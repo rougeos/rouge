@@ -1,4 +1,4 @@
-"""The sidebar's chevron (src/Sidebar.tsx): shown only while the pointer is over its row or while
+"""The sidebar's chevron (src/sidebar.tsx): shown only while the pointer is over its row or while
 the row is the keyboard's (the owner, 2026-12-16), toggling without selecting; the icons start
 where the section titles do. Read from pictures of the sidebar as drawn (the chevron changes only
 its opacity, so the tree alone cannot tell). Used by behaviour.py, in the desktop app."""

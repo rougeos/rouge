@@ -29,9 +29,9 @@ Every component of the library: whether it is in the first set or later, whether
 | --- | --- | --- | --- | --- | --- |
 | Row and Column | first | about 145 (extended) | none | yes | `row.tsx`, `column.tsx` |
 | Icon | first | everywhere | icon | yes (an external icon set) | `icon.tsx` |
-| Button | first | 40, plus 3 bound to commands | states, focus | yes | `Button.tsx` |
-| Button group, toolbar group | first | 7 | none | yes | `Button.tsx` |
-| Icon button | first | 35, plus 14 bound to commands | states, focus, icon | yes | `Button.tsx` |
+| Button | first | 40, plus 3 bound to commands | states, focus | yes | `button.tsx` |
+| Button group, toolbar group | first | 7 | none | yes | `buttonGroup.tsx`, `toolbarGroup.tsx` |
+| Icon button | first | 35, plus 14 bound to commands | states, focus, icon | yes | `iconButton.tsx` |
 | Copy button (icon button pattern) | first | 4 | clipboard (a platform service) | yes | no |
 | Tooltip | first | 9 direct; every icon button, select and command button | popup, overlay | yes | `tooltip.tsx` |
 | Overflow label with tooltip | first | 3 | popup, overlay, text measurement | yes | no |
@@ -77,7 +77,7 @@ Not in the reference, needed by a desktop platform's library:
 | Submenu | later; with the menu | popup, overlay, focus (hover intent with a safe triangle) | no | `menuList.tsx` |
 | Checkbox and radio menu items | later; with the menu | states | no | partly: checked items (`menuList.tsx`) |
 | Context menu | later; high | popup, overlay, focus | no (uses the native one) | `contextMenu.tsx` |
-| Menu bar and app menu | later | window, commands | no (native) | no |
+| Menu bar and app menu | later | window, commands | no (native) | partly: the menu bar drawn in the window (`menuBar.tsx`); no app menu |
 | Checkbox | later; high | states, focus | no | `checkbox.tsx` |
 | Radio group | later; high | states, focus | no | `radioGroup.tsx` |
 | Slider | later | states, focus, dnd (dragging) | no | `slider.tsx` |
@@ -92,7 +92,7 @@ Not in the reference, needed by a desktop platform's library:
 | Badge and status dot | later | none | no (used ad hoc) | partly: a count in a list row (`list.tsx`) |
 | Avatar | later | image | no | partly: initials in a list row (`list.tsx`) |
 | Number field, stepper | later | text, focus | no | no |
-| Search field (with clear button) | later | text | no (text input only) | `SearchField.tsx` |
+| Search field (with clear button) | later | text | no (text input only) | `searchField.tsx` |
 | Date and time pickers | later | popup, focus | no | no |
 | Colour picker | later | popup, dnd | no | no |
 | Form field (label, help, error) | later | none | no (labels are the caller's) | no |
@@ -100,7 +100,7 @@ Not in the reference, needed by a desktop platform's library:
 | Sheet and side panel | later | overlay, presence | no | no |
 | Split view and resize handle | later | dnd | outside its core | no |
 | Window frame and title bar | later; for the shell and our apps | window | no (platform title bar) | `windowFrame.tsx`, `windowContent.tsx` |
-| Sidebar (navigation) | later | window (materials), focus | outside its core | `Sidebar.tsx` |
+| Sidebar (navigation) | later | window (materials), focus | outside its core | `sidebar.tsx` |
 | Status bar | later | none | no | no |
 | Rich text view, Markdown | later | rich, image | outside its core | no |
 | Code view | later | rich, scroll | outside its core | no |

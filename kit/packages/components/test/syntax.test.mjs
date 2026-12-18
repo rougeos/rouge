@@ -15,7 +15,7 @@ test("the text is kept: joining the tokens gives the source back, line by line",
     ...readdirSync(join(kit, "apps/canvas/examples/tsx")).map((f) => ["tsx", join(kit, "apps/canvas/examples/tsx", f)]),
     ...readdirSync(join(kit, "apps/canvas/examples/rust-proposed")).map((f) => ["rust", join(kit, "apps/canvas/examples/rust-proposed", f)]),
     ["rust", join(kit, "crates/kit-macros/examples/cards.rs")],
-    ["tsx", join(kit, "packages/components/src/Button.tsx")],
+    ["tsx", join(kit, "packages/components/src/button.tsx")],
   ];
   for (const [lang, f] of files) {
     const src = readFileSync(f, "utf8");

@@ -313,4 +313,5 @@ record of what changed. What we draw now is this document's column, as `docs/bac
 
 The measuring programs used are ours: gesture generators and analyzers, and probes that call
 AppKit's public classes and run its calculators black-box. They were kept in the VM. The bench
-apps `akref` and `gplay` are in `kit/tests/bench/appkit/`.
+app `akref` is in `kit/tests/bench/appkit/`; `gplay` was deleted in T123 and is in the history
+before that commit.

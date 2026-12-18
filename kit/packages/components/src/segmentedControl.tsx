@@ -7,7 +7,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "./icon.tsx";
-import { pressable } from "./Button.tsx";
+import { pressable } from "./pressable.ts";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
@@ -153,7 +153,7 @@ function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
   const m = useMetrics(size);
 
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} {...pressable({ label: option.label, role: "radio", disabled: isDisabled, onPress: onPick, testID }, forced)} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} {...pressable({ label: option.label, role: "radio", isDisabled, onPress: onPick, testID }, forced)} aria-checked={isSelected} aria-selected={isSelected}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
       {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
     </Segment>

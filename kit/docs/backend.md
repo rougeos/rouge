@@ -273,11 +273,23 @@ What moves, then, moves because it asks: the switch's thumb and track (`transiti
 `spring-*`), `enter-*` and `exit-*` classes, matched and layout motion; and what the renderer
 runs as its own behaviour, not as a change: the caret's blink, the scroll bar's fade out and
 widening, scrolling's physics, loops (the busy indicator's ring). The checks are
-`first-frame.entries` (tests/lib/first_frame.py: every entry of the components and the
+`first-frame.entries` (tests/conformance/first_frame.py: every entry of the components and the
 prototypes, switched to in the canvas, draws no frame between the old entry and its settled
 picture) and the `settled.*` behaviour checks (packages/components/test/settled.py,
 apps/prototypes/test/settled.py), on `unsettled` and pictures sampled in wall time
-(tests/lib/frames.py). Lists have their own, frame by frame: `lists.*`
+(tests/lib/frames.py). When `first-frame.entries` fails, the pictures of its first five bad
+samples are kept, each in a folder of `first-frame-failures/` named after its number and entry:
+`bad.png` (the frame that broke the rule), `previous.png` (the frame sampled just before it, or
+the picture before the switch for the first sample), `settled.png`, and `sample.json` (the
+entry, the entry shown before the switch, the sample's number, time and frame, the difference
+from the settled picture as a box and a pixel count, and what `unsettled` reported). The folder
+is in the repository's `build/ci-logs/` when that exists: on a runner that is the job's logs
+artifact, `kit-logs-conformance-<arch>` (`gh run download <run> -n
+kit-logs-conformance-ARM64`). Elsewhere it is in the check's run folder,
+`first-frame/shots/` under `kit/tests/run` (or under `/tmp/kit-run-*` for a checkout on a long
+path).
+The check's FAIL line names each folder under `pictures`. Pictures of good samples are deleted
+as before. Lists have their own, frame by frame: `lists.*`
 (packages/components/test/lists.py) adds, removes and moves rows in every kind of list (keyed
 children of a scrolling view, the virtual list, the template list, List, Table, Sidebar),
 remounts them and changes their key, at rest and while a flick glides, and requires every

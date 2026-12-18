@@ -26,7 +26,7 @@ NODE = os.environ.get("KIT_NODE", "node")
 CANVAS = os.path.join(KIT, "packages", "canvas", "node", "cli.mjs")
 REACT = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 FOLDER = os.path.join(KIT, "apps", "prototypes", "files")
-STAGE = os.path.join(KIT, "apps", "canvas", "src", "Stage.tsx")
+STAGE = os.path.join(KIT, "apps", "canvas", "src", "entryHost.tsx")
 failures = []
 
 

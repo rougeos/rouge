@@ -570,7 +570,7 @@ def submenu_checks(a):
 
 
 def sidebar_checks(a):
-    """The sidebar (src/Sidebar.tsx): selection, keys, disclosure, actions, accessibility."""
+    """The sidebar (src/sidebar.tsx): selection, keys, disclosure, actions, accessibility."""
     states = lambda id: node(a, id).get("states") or []
     sb, home = node(a, "sb"), node(a, "sb-home")
     check("sidebar.a11y", sb.get("role") == "tree" and sb.get("label") == "Places" and home.get("role") == "treeitem"
@@ -629,7 +629,7 @@ def sidebar_checks(a):
 
 
 def toolbar_checks(a):
-    """The toolbar and the search field (src/Toolbar.tsx, src/SearchField.tsx)."""
+    """The toolbar and the search field (src/toolbar.tsx, src/searchField.tsx)."""
     tb, find_ = node(a, "tb"), node(a, "find")
     heads = [n.get("label") for n in walk(node(a, "tb")) if n.get("role") == "heading"]
     check("toolbar.a11y", tb.get("role") == "toolbar" and tb.get("label") == "Files" and find_.get("role") == "textbox"

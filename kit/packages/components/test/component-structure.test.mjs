@@ -16,22 +16,6 @@ const OUT_OF_SCOPE = [/^packages\/style\/test\//, /^tests\/style-conformance\//,
 // change that converts it, and nothing is added to it. A listed file that passes fails the test,
 // so that the list cannot go stale.
 const NOT_CONVERTED = new Set([
-  "apps/canvas/entries/demo.canvas.tsx",
-  "apps/canvas/entries/fake-data.canvas.tsx",
-  "apps/canvas/entries/lists.canvas.tsx",
-  "apps/canvas/entries/motion.canvas.tsx",
-  "apps/canvas/entries/scrolling.canvas.tsx",
-  "apps/canvas/entries/tokens.canvas.tsx",
-  "apps/canvas/examples/examples.canvas.tsx",
-  "apps/canvas/examples/page.tsx",
-  // menus.tsx renamed (T162): its one spread is the menu's render prop, `trigger={(props) =>
-  // <Button {...props}>…}`, the only way to give a menu its button today; open for the owner on
-  // the examples' Overview page.
-  "apps/canvas/examples/tsx/editMenus.tsx",
-  "apps/canvas/src/Agent.tsx",
-  "apps/canvas/src/Canvas.tsx",
-  "apps/canvas/src/Snapshot.tsx",
-  "apps/canvas/src/Stage.tsx",
   "apps/demo/src/App.tsx",
   "apps/demo/src/Basics.tsx",
   "apps/demo/src/Bench.tsx",
@@ -41,60 +25,24 @@ const NOT_CONVERTED = new Set([
   "apps/demo/src/Tasks.tsx",
   "apps/demo/src/TextScreen.tsx",
   "apps/demo/src/ui.tsx",
-  "apps/prototypes/desktop/Desktop.tsx",
-  "apps/prototypes/desktop/desktop.canvas.tsx",
-  "apps/prototypes/desktop/screen-corners.tsx",
-  "apps/prototypes/files/Files.tsx",
-  "apps/prototypes/files/files.canvas.tsx",
-  "apps/prototypes/materials/blur-test.canvas.tsx",
-  "apps/prototypes/materials/corners.tsx",
-  "apps/prototypes/materials/desktop.tsx",
-  "apps/prototypes/materials/looks.tsx",
-  "apps/prototypes/materials/material.tsx",
-  "apps/prototypes/materials/materials.canvas.tsx",
-  "apps/prototypes/messages/Messages.tsx",
-  "apps/prototypes/messages/messages.canvas.tsx",
-  "apps/prototypes/sidebar-fade/sidebar-fade.canvas.tsx",
-  "apps/prototypes/test/app/corners.tsx",
-  "apps/prototypes/test/app/desktop.tsx",
-  "apps/prototypes/test/app/files.tsx",
-  "apps/prototypes/test/app/materials.tsx",
-  "apps/prototypes/test/app/messages.tsx",
-  "apps/prototypes/windows/windows.canvas.tsx",
-  "apps/tasks/src/Choice.tsx",
-  "apps/tasks/src/Details.tsx",
-  "apps/tasks/src/Markdown.tsx",
-  "apps/tasks/src/NewTask.tsx",
-  "apps/tasks/src/TaskList.tsx",
-  "apps/tasks/src/Tasks.tsx",
-  "apps/tasks/src/main.tsx",
-  "apps/tasks/src/tasks.canvas.tsx",
-  "apps/web-demo/src/App.tsx",
   "packages/canvas/src/Variants.tsx",
   "packages/components/src/Button.canvas.tsx",
   // Also the pressable() helper and its spread, open for the owner (component-style.md).
-  "packages/components/src/Button.tsx",
   "packages/components/src/Choices.canvas.tsx",
   "packages/components/src/CodeView.canvas.tsx",
-  "packages/components/src/CodeView.tsx",
   "packages/components/src/Focus.canvas.tsx",
   "packages/components/src/Foundations.canvas.tsx",
   "packages/components/src/Gradients.canvas.tsx",
   "packages/components/src/IconsAt1x.canvas.tsx",
   "packages/components/src/Scale.canvas.tsx",
-  "packages/components/src/SearchField.tsx",
   "packages/components/src/Shadows.canvas.tsx",
   "packages/components/src/Sidebar.canvas.tsx",
-  "packages/components/src/Sidebar.tsx",
   "packages/components/src/Slider.canvas.tsx",
   "packages/components/src/Table.canvas.tsx",
   "packages/components/src/Toolbar.canvas.tsx",
   "packages/components/src/Window.canvas.tsx",
   "packages/components/src/fields.canvas.tsx",
-  // Its MenuTriggerProps keeps Button's PressableProps names (`open`) until stage 12 renames them.
-  "packages/components/src/menu.tsx",
   "packages/components/src/overlays.canvas.tsx",
-  "packages/components/src/preview.tsx",
   "packages/components/src/toggles.canvas.tsx",
   "packages/components/test/app/caret.tsx",
   "packages/components/test/app/desktop.tsx",
@@ -104,19 +52,37 @@ const NOT_CONVERTED = new Set([
   "packages/components/test/app/menus.tsx",
   "packages/components/test/app/tables.tsx",
   "packages/components/test/perf/main.tsx",
-  "packages/react/src/TemplateList.tsx",
-  "packages/react/src/VirtualList.tsx",
-  "packages/react/src/WebView.tsx",
   "tests/bench/onepass/main.tsx",
-  "tests/bench/scrollref/main.tsx",
   "tests/bench/threads/main.tsx",
 ]);
+
+// Breaks of a rule that were measured to cost too much to follow, each with its reason: the file,
+// the problems it may have (as the check words them, without the line), and exactly how many. A
+// problem beyond the count fails, and so does a count that is no longer reached.
+const MEASURED = {
+  // A page of code is a thousand runs or more, and each element and each paragraph is paid for on
+  // every visit (the canvas's switch check): each run and each line is a plain <text> with a whole
+  // class string, not a styled component. Measured in T148 (a code page's first visit 131 ms with a
+  // styled component per run, 40 ms without) and T190 (a paragraph a line: 304 elements instead
+  // of 1258, the switch 29 ms instead of 38). Listed in kit/docs/component-style.md.
+  "packages/components/src/codeView.tsx": { problem: "class strings: className on <text>", count: 10 },
+};
+
+/** The problems of `f` less its measured exception; the exception's own error if its count is off. */
+function unexcused(f, problems) {
+  const m = MEASURED[f];
+  if (!m) return problems;
+  const strip = (p) => p.replace(/line \d+: /, "");
+  const excused = problems.filter((p) => strip(p) === m.problem).length;
+  const rest = problems.filter((p) => strip(p) !== m.problem);
+  return excused === m.count ? rest : [...rest, `measured exception: ${excused} of "${m.problem}", ${m.count} expected (update MEASURED)`];
+}
 
 test("every component file follows the structure, or is listed as not converted yet", () => {
   const bad = [];
   for (const f of componentFiles()) {
     if (OUT_OF_SCOPE.some((r) => r.test(f)) || NOT_CONVERTED.has(f)) continue;
-    const { problems } = analyze(f);
+    const problems = unexcused(f, analyze(f).problems);
     if (problems.length) bad.push(`${f}\n  ${problems.join("\n  ")}`);
   }
   assert.deepEqual(bad, [], `component files that break the structure (kit/docs/component-style.md):\n${bad.join("\n")}`);
@@ -210,6 +176,18 @@ test("each rule catches what it names", () => {
   // A component's own className, passed on to a styled component, but not to a host element.
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace('className="grow"', "className={className}")), []);
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><view className={className} />")), ["class strings"]);
+  // ...except in the renderer's own components, whose host element is where a caller's classes land.
+  assert.deepEqual(rulesOf("packages/react/src/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><view className={className} />")), []);
+  assert.deepEqual(rulesOf("packages/react/src/switchRow.tsx", GOOD.replace("<Layout>", '<Layout><view className="grow" />')), ["class strings"]);
+  // A memoised generic component: exactly `memo(NameBody) as typeof NameBody`.
+  const generic = GOOD + "\nfunction SwitchRowListBody<T>(props: { readonly items: T[] }) { return <Label />; }\n";
+  assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody) as typeof SwitchRowListBody;\n"), []);
+  assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody);\n"), ["shape"]);
+  // A menu's trigger props may be spread where they are given (the same open question), and only there.
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button {...t}>A</Button>} />")), []);
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button>A</Button>} /><Button {...t}>B</Button>")), ["spreads"]);
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button {...t} {...other}>A</Button>} />")), ["spreads"]);
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Row><Button {...t}>A</Button><Button {...t}>B</Button></Row>} />")), ["spreads"]);
   // The pressable helper's host props may be spread (open for the owner).
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...pressable(p)}>")), []);
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("const { label, isChecked, isDisabled, onChange } = props;", "const { label, isChecked, isDisabled, onChange } = props;\n  const host = pressable(p);").replace("<Layout>", "<Layout {...host}>")), []);

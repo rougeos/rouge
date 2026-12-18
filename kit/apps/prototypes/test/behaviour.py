@@ -36,7 +36,7 @@ def double_click(a, id):
 
 
 def files_checks(a):
-    """The Files prototype (files/Files.tsx)."""
+    """The Files prototype (files/files.tsx)."""
     states = lambda id: node(a, id).get("states") or []
 
     def record_frames(act):
@@ -247,7 +247,7 @@ def files_checks(a):
 
 
 def messages_checks(a):
-    """The Messages prototype (messages/Messages.tsx)."""
+    """The Messages prototype (messages/messages.tsx)."""
     states = lambda id: node(a, id).get("states") or []
 
     def thread():
@@ -856,7 +856,7 @@ def files_ink():
 
 
 def desktop_checks(a):
-    """The desktop shell prototype (desktop/Desktop.tsx), both layouts."""
+    """The desktop shell prototype (desktop/desktop.tsx), both layouts."""
     exists = lambda id: bool(node(a, id))
     D = "desktop"
 
@@ -1028,7 +1028,7 @@ def desktop():
 
 
 def materials_checks(a):
-    """The Materials desktop example (materials/desktop.tsx): windows move by their title bars,
+    """The Materials desktop example (materials/materialsDesktop.tsx): windows move by their title bars,
     with real pointer input; the window pressed comes to the front; a drag ends where the pointer
     took it, never past it, also when the app answers each move late (T115)."""
     from kitapp import window_rect, SESSION
@@ -1351,7 +1351,7 @@ def looks_checks(a, settle, bar_point):
 
 
 def corners_checks(a):
-    """The screen corners to try (T133, desktop/screen-corners.tsx, materials/corners.tsx): the
+    """The screen corners to try (T133, desktop/screen-corners.ts, materials/cornersDesktop.tsx): the
     switch is there and square by default (the desktop drawn as before: its corner pixels are the
     menu bar's and the wallpaper's). With a radius chosen, for each of the top bar's five fits:
     the four corner pixels are black; the bar's first and last items lie inside the screen's

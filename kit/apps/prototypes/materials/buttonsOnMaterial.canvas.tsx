@@ -2,7 +2,7 @@
 // "Let's do a test of a new style of button just for when used on transclucent material that has
 // a solid white background. Maybe even raised a little (like the segmented selected state), and
 // have a canvas show it with the files app."). The Files window with its chrome in the desktop's
-// material (desktop.tsx, candidate A) over a light and a dark part of a wallpaper, and under it a
+// material (materialsDesktop.tsx, candidate A) over a light and a dark part of a wallpaper, and under it a
 // strip of buttons at each size and in every state, on the same material. The switch sets
 // ButtonSurfaceContext for this entry only; nothing else changes until the owner chooses.
 import { useState, type FC } from "react";
@@ -13,10 +13,10 @@ import {
   Button, ButtonSurfaceContext, Column, IconButton, JoinedButtons, Preview, Row, SegmentedControl, WindowChromeContext,
   type ButtonSurface, type ControlSize, type ForcedState,
 } from "@rouge-kit/components";
-import { Files } from "../files/Files.tsx";
+import { Files } from "../files/files.tsx";
 import { FIXTURE, NOW } from "../files/fixture.ts";
-import { chromeMaterial } from "./desktop.tsx";
-import { Poster } from "./material.tsx";
+import { chromeMaterial } from "./desktop.ts";
+import { Poster } from "./poster.tsx";
 
 //
 // Constants.
@@ -161,12 +161,12 @@ export const ButtonsOnMaterial: FC = () => {
                     {STATES.map(state => (
                       <Cell key={state.name}>
                         <Controls>
-                          <Button variant="light" size={size} disabled={state.isDisabled} forceState={state.force}>Edit</Button>
-                          <IconButton icon={folderPlus} label={`New Folder, ${state.name}`} size={size} checked={state.isOn} disabled={state.isDisabled} forceState={state.force} />
-                          <IconButton icon={share} label={`Share, ${state.name}`} size={size} bare checked={state.isOn} disabled={state.isDisabled} forceState={state.force} />
+                          <Button variant="light" size={size} isDisabled={state.isDisabled} forceState={state.force}>Edit</Button>
+                          <IconButton icon={folderPlus} label={`New Folder, ${state.name}`} size={size} isChecked={state.isOn} isDisabled={state.isDisabled} forceState={state.force} />
+                          <IconButton icon={share} label={`Share, ${state.name}`} size={size} isBare isChecked={state.isOn} isDisabled={state.isDisabled} forceState={state.force} />
                           <JoinedButtons label={`Back and Forward, ${state.name}`} size={size}>
-                            <IconButton icon={chevronLeft} label="Back" checked={state.isOn} disabled={state.isDisabled} forceState={state.force} />
-                            <IconButton icon={chevronRight} label="Forward" disabled={state.isDisabled} />
+                            <IconButton icon={chevronLeft} label="Back" isChecked={state.isOn} isDisabled={state.isDisabled} forceState={state.force} />
+                            <IconButton icon={chevronRight} label="Forward" isDisabled={state.isDisabled} />
                           </JoinedButtons>
                         </Controls>
                         <Caption>{state.name}</Caption>

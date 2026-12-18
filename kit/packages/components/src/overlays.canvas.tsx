@@ -7,7 +7,9 @@ import * as icons from "@rouge-kit/icons";
 import { Row } from "./row.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
-import { Button, IconButton, pressable } from "./Button.tsx";
+import { Button } from "./button.tsx";
+import { IconButton } from "./iconButton.tsx";
+import { pressable } from "./pressable.ts";
 import { ContextMenu } from "./contextMenu.tsx";
 import { Menu, type MenuTriggerProps } from "./menu.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
@@ -212,7 +214,7 @@ function PopoverDemo() {
   return (
     <Stage>
       <Row className="items-center gap-4">
-        <Button testID="pop-trigger" open={open} popup="dialog" onPress={() => setOpen(true)}>Details</Button>
+        <Button testID="pop-trigger" isOpen={open} popup="dialog" onPress={() => setOpen(true)}>Details</Button>
       </Row>
       {open ? (
         <Popover anchor="pop-trigger" label="Details" onClose={() => setOpen(false)} align="start">

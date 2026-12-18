@@ -35,7 +35,7 @@ const kit = (...args) => spawnSync(process.execPath, [CLI, ...args, "--folder", 
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-copyFileSync(join(KIT, "packages", "canvas", "test", "control.canvas.txt"), PROBE);
+copyFileSync(join(KIT, "tests", "conformance", "fixtures", "control.canvas.txt"), PROBE);
 const folders = [join(KIT, "apps", "canvas"), SCRATCH];
 
 let t0 = Date.now();
@@ -119,7 +119,7 @@ try {
   await attempt("added-file", async () => {
     const wait = async (ok) => { let h; for (let i = 0; i < 80; i++) { h = await c.health(); if (ok(h)) return h; await new Promise((r) => setTimeout(r, 100)); } return h; };
     const ADDED = join(SCRATCH, "added.canvas.tsx"), OTHER = join(SCRATCH, "other.canvas.tsx");
-    const AGENT = join(KIT, "apps", "canvas", "src", "Agent.tsx");
+    const AGENT = join(KIT, "apps", "canvas", "src", "agentCanvas.tsx");
     const agent = readFileSync(AGENT, "utf8");
     const file = (title) => `import { entry } from "@rouge-kit/canvas";\nexport const A = entry("${title}", () => <view />, { group: "Control" });\n`;
     const has = async (title) => (await c.entries()).entries.some((e) => e.title === title);

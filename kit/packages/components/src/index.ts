@@ -5,10 +5,13 @@ export { Column } from "./column.tsx";
 export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
-export {
-  Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons, pressable, ButtonSurfaceContext,
-  type ButtonProps, type ButtonSurface, type ButtonVariant, type JoinedButtonsProps, type IconButtonProps, type IconButtonVariant, type PressableProps,
-} from "./Button.tsx";
+export { pressable, type PressableProps, type PressableInput } from "./pressable.ts";
+export { ButtonSurfaceContext, type ButtonSurface } from "./button-surface.ts";
+export { Button, type ButtonProps, type ButtonVariant } from "./button.tsx";
+export { IconButton, type IconButtonProps, type IconButtonVariant } from "./iconButton.tsx";
+export { ButtonGroup } from "./buttonGroup.tsx";
+export { ToolbarGroup, type ToolbarGroupProps } from "./toolbarGroup.tsx";
+export { JoinedButtons, type JoinedButtonsProps } from "./joinedButtons.tsx";
 export { Switch, type SwitchProps } from "./switch.tsx";
 export { Checkbox, type CheckboxProps } from "./checkbox.tsx";
 export { RadioGroup, type RadioGroupProps, type RadioOption } from "./radioGroup.tsx";
@@ -32,11 +35,12 @@ export { Popover, type PopoverProps } from "./popover.tsx";
 export { Dialog, type DialogProps } from "./dialog.tsx";
 export { Slider, type SliderProps } from "./slider.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarTitleProps, type ToolbarSubtitleSize } from "./toolbar.tsx";
-export { SearchField, type SearchFieldProps } from "./SearchField.tsx";
-export { Sidebar, SIDEBAR_ROW_HEIGHT, scrollFadeStyle, type ScrollFadeSizes, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./Sidebar.tsx";
+export { SearchField, type SearchFieldProps } from "./searchField.tsx";
+export { Sidebar, SIDEBAR_ROW_HEIGHT, scrollFadeStyle, type ScrollFadeSizes, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./sidebar.tsx";
 export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./table.tsx";
 export { List, type ListProps, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 export { SelectionLookContext, useSelectionLook, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
 export { accentInk, contrast, luminance, over } from "./accent-ink.ts";
-export { CodeView, COPIED_MS, drawnRuns, tokenize, type CodeViewProps, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./CodeView.tsx";
+export { CodeView, COPIED_MS, type CodeViewProps } from "./codeView.tsx";
+export { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./syntax.ts";

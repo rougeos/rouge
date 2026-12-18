@@ -4,10 +4,11 @@
 import { render, log } from "@rouge-kit/react";
 import { LiveDb, setDb } from "@rouge-kit/live-query";
 import { openSqliteSync } from "@rouge-kit/react/platform";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FC } from "react";
+import { tiwi } from "@rouge-kit/style";
 import { answerWith, createWith, defaultFolder, FolderWatch } from "./folder.ts";
 import { localOffset } from "./format.ts";
-import { TasksView } from "./Tasks.tsx";
+import { TasksView } from "./tasksView.tsx";
 
 const folder = defaultFolder();
 const db = new LiveDb(openSqliteSync(":memory:"));
@@ -31,13 +32,29 @@ function useClock(): Date {
   return now;
 }
 
-function App() {
+//
+// Style.
+//
+
+const Shell = tiwi.view`
+  flex
+  flex-col
+  w-full
+  h-full
+  bg-chrome
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
   const now = useClock();
   return (
-    <view className="flex flex-col w-full h-full bg-chrome">
+    <Shell>
       <TasksView folder={folder} now={now} offset={localOffset(now)} onAnswer={onAnswer} onCreate={onCreate} />
-    </view>
+    </Shell>
   );
-}
+};
 
 render(<App />);

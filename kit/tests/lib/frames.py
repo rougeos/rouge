@@ -14,7 +14,7 @@ frames at 60 Hz, so it cannot fall between two samples. The rule each sample mus
 The renderer's own clock cannot be held in a window (its virtual clock is for headless runs), so
 samples are in wall time; each says which frame it saw.
 
-Used by tests/lib/first_frame.py (every canvas entry) and the prototypes' behaviour checks.
+Used by tests/conformance/first_frame.py (every canvas entry) and the prototypes' behaviour checks.
 Linux, in the headless session (tests/lib/session.sh)."""
 import json, os, subprocess, time
 
@@ -134,7 +134,7 @@ def landed(a, act, settle=1.0):
     return not off, {"frames": len(frames), "changed_at": changed, "between": len({i for i, *_ in off}), "off": off[:6]}
 
 
-def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0, scrolling=False):
+def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0, scrolling=False, keep=False):
     """Runs `act` and samples the window until it has been idle and settled for `still` s (at
     least `least` s, for a change that comes later on its own, at most `most` s). Returns a
     summary: the samples that broke the rule, by kind, and the elements seen unsettled with
@@ -142,7 +142,11 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
 
     `scrolling`: the action scrolls, so content moves on purpose and the pictures in between are
     not compared; an element drawn partly transparent (a row fading in as it enters) still
-    breaks the rule."""
+    breaks the rule.
+
+    `keep`: the summary also lists, under `kept`, each sample that broke the rule with the paths
+    of its picture, of the picture sampled just before it (the one before the action, for the
+    first sample) and of the settled one, which are left on disk for the caller to keep."""
     before = win.shot(f"{name}-before")
     f0 = win.call("frames")
     act()
@@ -171,8 +175,8 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
     win.call("idle", timeout=5)
     settled = win.shot(f"{name}-settled")
     ignore += rects(win, moving, scale)
-    bad, elements = [], {}
-    for s in samples:
+    bad, elements, kept, wrong = [], {}, [], []
+    for i, s in enumerate(samples):
         old = difference(s["shot"], before, ignore)[0] == 0
         diff = difference(s["shot"], settled, ignore)
         between = not old and diff[0] > 0 and not scrolling
@@ -182,10 +186,17 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
             e["samples"] += 1
             e["min_opacity"] = min(e["min_opacity"], round(u.get("opacity", 1.0), 3))
             e["moved"] = e["moved"] or "target" in u
-        if s["unsettled"] or between:
+        wrong.append(bool(s["unsettled"] or between))
+        if wrong[-1]:
             bad.append({"t": s["t"], "frame": s["frame"], "unsettled": len(s["unsettled"]),
                         "between": {"pixels": diff[0], "box": diff[1], "max": diff[2]} if between else None})
-        else:
+            kept.append({"sample": i + 1, "t": s["t"], "frame": s["frame"], "unsettled": s["unsettled"],
+                         "between": bad[-1]["between"], "shot": s["shot"],
+                         "previous": samples[i - 1]["shot"] if i else before, "settled": settled})
+    # A sample's picture is kept when it broke the rule, or, with `keep`, comes just before one
+    # that did.
+    for i, s in enumerate(samples):
+        if not wrong[i] and not (keep and i + 1 < len(samples) and wrong[i + 1]):
             os.remove(s["shot"])
     if not bad:
         for p in (before, settled):
@@ -196,6 +207,6 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
         # Everything seen, beside the pictures kept.
         with open(os.path.join(win.out, f"{name}.json"), "w") as f:
             json.dump({"samples": [{k: v for k, v in s.items() if k != "shot"} for s in samples], "elements": elements}, f, indent=1)
-    return {"ok": not bad, "samples": len(samples), "bad_samples": len(bad), "bad": bad[:6],
+    return {"ok": not bad, "samples": len(samples), "bad_samples": len(bad), "bad": bad[:6], **({"kept": kept} if keep else {}),
             "frames_seen": samples[-1]["frame"] if samples else 0,
             "elements": len(elements), "outermost": [{"id": k, **v} for k, v in tops[:6]]}

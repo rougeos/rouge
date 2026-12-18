@@ -3,7 +3,7 @@
 How a tool talks to a running canvas to look at an entry, measure it and try changes. The
 agent's guide is [apps/canvas/AGENTS.md](../apps/canvas/AGENTS.md); this is the protocol under it.
 Code: `packages/canvas/node/control/` (server, client, command line, headless sessions),
-`apps/canvas/src/control.ts` and `Agent.tsx` (the app's side), the core's review requests
+`apps/canvas/src/control.ts` and `agentCanvas.tsx` (the app's side), the core's review requests
 ([backend.md](backend.md)), and `packages/inspect` (`@rouge-kit/inspect`: the client of the inspect
 socket and the picture operations the server uses).
 

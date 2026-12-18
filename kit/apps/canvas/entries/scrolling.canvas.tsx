@@ -4,10 +4,23 @@
 // KIT_SCROLL_RECORD=FILE, the window records every scroll event and every drawn offset of both
 // lists, for tests/bench/scroll_analyze.py; kit/apps/canvas/dev/open-appkit-ref opens a native
 // AppKit list the size of the long one beside it (kit/apps/canvas/README.md, "Glide and stretch").
+import { memo, useEffect, type FC, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { List as KitList, RadioGroup } from "@rouge-kit/components";
 import { request, TemplateList } from "@rouge-kit/react";
-import { memo, useEffect, type ReactNode } from "react";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Types.
+//
+
+type Launch = "native" | "chosen";
+
+type ShortRecord = { key: string; name: string };
+
+//
+// Constants.
+//
 
 // Long enough for a flick to glide and reach an end; short enough to open at once. The same rows
 // as the AppKit reference's (60 of 28 points).
@@ -15,77 +28,448 @@ const ROWS = Array.from({ length: 60 }, (_, i) => i);
 // A short list: 12 rows in a view 196 points (7 rows) tall.
 const FEW_ROWS = Array.from({ length: 12 }, (_, i) => i);
 
-const Rows = memo(function Rows({ rows }: { rows: number[] }) {
+const LONG = Array.from({ length: 100 }, (_, i) => i);
+const SHORT = Array.from({ length: 14 }, (_, i) => i);
+// A short list, its bar long: pulled past an end, the bar shrinks by what the stretch leaves
+// empty, held to that end.
+const TWENTY = Array.from({ length: 20 }, (_, i) => i);
+const WIDE = Array.from({ length: 40 }, (_, i) => i);
+
+const FEW = Array.from({ length: 5 }, (_, i) => i);
+const FEW_ITEMS = FEW.map((i) => ({ id: String(i), title: `Row ${i + 1}` }));
+const FEW_RECORDS: ShortRecord[] = FEW.map((i) => ({ key: String(i), name: `Row ${i + 1}` }));
+
+// How fast a flick's glide starts, for the whole window (T080): as a native list launches it
+// (fitted on the owner's recordings; the default, their choice), or as they first felt it in
+// "Scrolling: compare".
+const LAUNCHES: { value: Launch; label: string }[] = [
+  { value: "native", label: "Launch: as a native list" },
+  { value: "chosen", label: "Launch: as first chosen (longer)" },
+];
+
+const GRID = Array.from({ length: 20 }, (_, i) => i);
+
+//
+// Props.
+//
+
+interface RowsProps {
+  readonly rows: number[];
+}
+
+interface RowProps {
+  readonly i: number;
+}
+
+interface PaneProps {
+  readonly title: string;
+  readonly children: ReactNode;
+}
+
+interface ShortTemplateProps {
+  readonly testID: string;
+  readonly shouldBounce: boolean;
+}
+
+//
+// Style.
+//
+
+const Stripe = tiwi.view`
+  flex
+  flex-row
+  items-center
+  h-7
+  px-3
+
+  ${{
+    shaded: "bg-fill-1",
+  }}
+`;
+
+const RowText = tiwi.text`
+  text-xs
+  text-primary
+`;
+
+const PaneBox = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-w-0
+  gap-1
+`;
+
+const PaneTitle = tiwi.text`
+  text-xs
+  font-medium
+  text-secondary
+  px-1
+`;
+
+const PaneFrame = tiwi.view`
+  flex
+  flex-col
+  rounded-lg
+  border
+  border-line-0
+  bg-surface-1
+`;
+
+// The first row's lists in "Scroll bar", and the lists of the entries after it, are a fixed 364
+// points (13 rows) tall; the short list with the long bar is 252 (9 rows).
+const Tall = tiwi.scroll`
+  h-[364px]
+  shrink-0
+`;
+
+const Low = tiwi.scroll`
+  h-[252px]
+  shrink-0
+`;
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  w-full
+  h-full
+  gap-4
+  p-4
+`;
+
+const PaneRow = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+  gap-4
+`;
+
+const WideFrame = tiwi.view`
+  flex
+  flex-col
+  h-16
+  rounded-lg
+  border
+  border-line-0
+  bg-surface-1
+`;
+
+const WideScroll = tiwi.scroll`
+  grow
+  min-w-0
+`;
+
+const ColumnCell = tiwi.view`
+  flex
+  items-center
+  justify-center
+  w-24
+  h-full
+
+  ${{
+    shaded: "bg-fill-1",
+  }}
+`;
+
+const Strip = tiwi.view`
+  flex
+  flex-row
+  w-full
+  gap-4
+  p-4
+`;
+
+const InsetTitle = tiwi.text`
+  text-xs
+  font-medium
+  text-secondary
+  px-1
+  truncate
+`;
+
+const RoundScroll = tiwi(Tall)`
+  rounded-4xl
+  corner-continuous
+  bg-surface-2
+`;
+
+const RoundFrame = tiwi.view`
+  flex
+  flex-col
+  rounded-4xl
+  corner-continuous
+  overflow-hidden
+  border
+  border-line-0
+  bg-surface-1
+`;
+
+const UnderFrame = tiwi.view`
+  relative
+  flex
+  flex-col
+  h-[364px]
+  shrink-0
+  rounded-lg
+  border
+  border-line-0
+  bg-surface-1
+  overflow-hidden
+`;
+
+const UnderScroll = tiwi.scroll`
+  grow
+  min-h-0
+  scroll-bar-inset-t-11
+`;
+
+const BarSpace = tiwi.view`
+  h-11
+  shrink-0
+`;
+
+const OverBar = tiwi.view`
+  absolute
+  top-0
+  left-0
+  right-0
+  h-11
+  flex
+  flex-row
+  items-center
+  px-3
+  bg-surface-2/80
+  border-b
+  border-line-0
+`;
+
+const OverBarTitle = tiwi.text`
+  text-xs
+  font-medium
+  text-primary
+`;
+
+const BouncyScroll = tiwi(Tall)`
+  bounce-always-y
+`;
+
+const ShortList = tiwi(TemplateList<ShortRecord>)`
+  h-[364px]
+  shrink-0
+  w-full
+  rounded-lg
+  bg-surface
+
+  ${{
+    bouncy: "bounce-always-y",
+  }}
+`;
+
+const ShortRow = tiwi.view`
+  w-full
+  h-7
+  px-3
+  justify-center
+`;
+
+const ListBox = tiwi.view`
+  flex
+  flex-col
+  h-[364px]
+  shrink-0
+`;
+
+const FullStrip = tiwi.view`
+  flex
+  flex-row
+  w-full
+  h-full
+  gap-4
+  p-4
+`;
+
+const Side = tiwi.view`
+  flex
+  flex-col
+  w-56
+  shrink-0
+  gap-2
+  px-1
+`;
+
+const SideTitle = tiwi.text`
+  text-xs
+  font-semibold
+  text-primary
+`;
+
+const Paragraph = tiwi.text`
+  text-xs
+  text-secondary
+  whitespace-normal
+  w-full
+`;
+
+const FullPane = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-w-0
+  h-full
+  gap-1
+`;
+
+const FillFrame = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-h-0
+  rounded-lg
+  border
+  border-line-0
+  bg-surface-1
+`;
+
+const FillScroll = tiwi.scroll`
+  grow
+  min-h-0
+`;
+
+const ShortScroll = tiwi.scroll`
+  h-[196px]
+  shrink-0
+`;
+
+const GridColumn = tiwi.view`
+  flex
+  flex-col
+`;
+
+const GridRow = tiwi.view`
+  flex
+  flex-row
+`;
+
+const Cell = tiwi.view`
+  flex
+  items-center
+  justify-center
+  w-20
+  h-20
+
+  ${{
+    shaded: "bg-fill-1",
+  }}
+`;
+
+const CellText = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+//
+// Component.
+//
+
+const RowsBody: FC<RowsProps> = props => {
+  const { rows } = props;
   return (
     <>
       {rows.map((i) => (
-        <view key={i} className={i % 2 ? "flex flex-row items-center h-7 px-3" : "flex flex-row items-center h-7 px-3 bg-fill-1"}>
-          <text className="text-xs text-primary">{`Row ${i + 1}`}</text>
-        </view>
+        <Stripe key={i} $shaded={i % 2 === 0}>
+          <RowText>{`Row ${i + 1}`}</RowText>
+        </Stripe>
       ))}
     </>
   );
-});
+};
+
+const Rows = memo(RowsBody) as typeof RowsBody;
+
+const Row: FC<RowProps> = props => {
+  const { i } = props;
+  return (
+    <Stripe $shaded={i % 2 === 0}>
+      <RowText>{`Row ${i + 1}`}</RowText>
+    </Stripe>
+  );
+};
+
+const Pane: FC<PaneProps> = props => {
+  const { title, children } = props;
+  return (
+    <PaneBox>
+      <PaneTitle>{title}</PaneTitle>
+      <PaneFrame>{children}</PaneFrame>
+    </PaneBox>
+  );
+};
+
+const ShortTemplate: FC<ShortTemplateProps> = props => {
+  const { testID, shouldBounce } = props;
+  return (
+    <ShortList items={FEW_RECORDS} keyField="key" rowHeight={28} testID={testID} $bouncy={shouldBounce}
+      row={(r) => (
+        <ShortRow role="listitem" aria-label={r.name}>
+          <RowText>{r.name}</RowText>
+        </ShortRow>
+      )} />
+  );
+};
+
+const GridBody: FC = () => (
+  <GridColumn>
+    {GRID.map((r) => (
+      <GridRow key={r}>
+        {GRID.map((c) => (
+          <Cell key={c} $shaded={(r + c) % 2 === 0}>
+            <CellText>{`${c + 1}, ${r + 1}`}</CellText>
+          </Cell>
+        ))}
+      </GridRow>
+    ))}
+  </GridColumn>
+);
+
+const Grid = memo(GridBody) as typeof GridBody;
+
+//
+// Entries.
+//
 
 // The overlay scroll bar every scrolling element draws (kit/docs/scrolling.md, "The overlay
 // scroll bar"): a long list, one that barely overflows, a horizontal strip, and a list without a
 // bar (scrollBar={false}), then the horizontal strip, then a short list whose bar is long. The first row's lists are a fixed 364 points (13 rows) tall, so each is what its
 // title says at any window size: "Just over" is one row longer than it shows. The stage's
 // appearance gives the light and the dark bar (`kit-canvas stage dark`; snapshots take both).
-const LONG = Array.from({ length: 100 }, (_, i) => i);
-const SHORT = Array.from({ length: 14 }, (_, i) => i);
-const LIST = "h-[364px] shrink-0";
-// A short list, its bar long: pulled past an end, the bar shrinks by what the stretch leaves
-// empty, held to that end.
-const TWENTY = Array.from({ length: 20 }, (_, i) => i);
-const LOW = "h-[252px] shrink-0";
-const WIDE = Array.from({ length: 40 }, (_, i) => i);
-
-function Row({ i }: { i: number }) {
-  return (
-    <view className={i % 2 ? "flex flex-row items-center h-7 px-3" : "flex flex-row items-center h-7 px-3 bg-fill-1"}>
-      <text className="text-xs text-primary">{`Row ${i + 1}`}</text>
-    </view>
-  );
-}
-
-function Pane({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <view className="flex flex-col grow min-w-0 gap-1">
-      <text className="text-xs font-medium text-secondary px-1">{title}</text>
-      <view className="flex flex-col rounded-lg border border-line-0 bg-surface-1">{children}</view>
-    </view>
-  );
-}
-
 export const Bar = entry("Scroll bar", () => (
-  <view className="flex flex-col w-full h-full gap-4 p-4">
-    <view className="flex flex-row shrink-0 gap-4">
+  <Page>
+    <PaneRow>
       <Pane title="Long (100 rows)">
-        <scroll testID="bar-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+        <Tall testID="bar-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
       </Pane>
       <Pane title="Just over (14 rows in 13)">
-        <scroll testID="bar-short" className={LIST}>{SHORT.map((i) => <Row key={i} i={i} />)}</scroll>
+        <Tall testID="bar-short">{SHORT.map((i) => <Row key={i} i={i} />)}</Tall>
       </Pane>
       <Pane title="No bar">
-        <scroll testID="bar-none" scrollBar={false} className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+        <Tall testID="bar-none" scrollBar={false}>{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
       </Pane>
-    </view>
-    <view className="flex flex-col h-16 rounded-lg border border-line-0 bg-surface-1">
-      <scroll testID="bar-wide" horizontal className="grow min-w-0">
+    </PaneRow>
+    <WideFrame>
+      <WideScroll testID="bar-wide" horizontal>
         {WIDE.map((i) => (
-          <view key={i} className={i % 2 ? "flex items-center justify-center w-24 h-full" : "flex items-center justify-center w-24 h-full bg-fill-1"}>
-            <text className="text-xs text-primary">{`Column ${i + 1}`}</text>
-          </view>
+          <ColumnCell key={i} $shaded={i % 2 === 0}>
+            <RowText>{`Column ${i + 1}`}</RowText>
+          </ColumnCell>
         ))}
-      </scroll>
-    </view>
-    <view className="flex flex-row shrink-0 gap-4">
+      </WideScroll>
+    </WideFrame>
+    <PaneRow>
       <Pane title="Short (20 rows in 9): pull past an end, the bar shrinks">
-        <scroll testID="bar-twenty" className={LOW}>{TWENTY.map((i) => <Row key={i} i={i} />)}</scroll>
+        <Low testID="bar-twenty">{TWENTY.map((i) => <Row key={i} i={i} />)}</Low>
       </Pane>
-    </view>
-  </view>
+    </PaneRow>
+  </Page>
 ), { group: "Lab/Scrolling" });
 
 // The bar's insets (kit/docs/scrolling.md, "Insets"): a list with rounded corners of its own
@@ -95,98 +479,72 @@ export const Bar = entry("Scroll bar", () => (
 // rounded corner of its own, ends it on its bottom edge (T176). The lists are a
 // fixed 364 points tall.
 export const BarInsets = entry("Scroll bar: insets", () => (
-  <view className="flex flex-row w-full gap-4 p-4">
-    <view className="flex flex-col grow min-w-0 gap-1">
-      <text className="text-xs font-medium text-secondary px-1 truncate">Rounded itself (20 pt)</text>
-      <scroll testID="bar-round" className={`${LIST} rounded-4xl corner-continuous bg-surface-2`}>
+  <Strip>
+    <PaneBox>
+      <InsetTitle>Rounded itself (20 pt)</InsetTitle>
+      <RoundScroll testID="bar-round">
         {LONG.map((i) => <Row key={i} i={i} />)}
-      </scroll>
-    </view>
-    <view className="flex flex-col grow min-w-0 gap-1">
-      <text className="text-xs font-medium text-secondary px-1 truncate">Rounded by its frame</text>
-      <view className="flex flex-col rounded-4xl corner-continuous overflow-hidden border border-line-0 bg-surface-1">
-        <scroll testID="bar-round-frame" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
-      </view>
-    </view>
-    <view className="flex flex-col grow min-w-0 gap-1">
-      <text className="text-xs font-medium text-secondary px-1 truncate">Under a bar (44 pt)</text>
-      <view className="relative flex flex-col h-[364px] shrink-0 rounded-lg border border-line-0 bg-surface-1 overflow-hidden">
-        <scroll testID="bar-under" className="grow min-h-0 scroll-bar-inset-t-11">
-          <view className="h-11 shrink-0" />
+      </RoundScroll>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Rounded by its frame</InsetTitle>
+      <RoundFrame>
+        <Tall testID="bar-round-frame">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+      </RoundFrame>
+    </PaneBox>
+    <PaneBox>
+      <InsetTitle>Under a bar (44 pt)</InsetTitle>
+      <UnderFrame>
+        <UnderScroll testID="bar-under">
+          <BarSpace />
           {LONG.map((i) => <Row key={i} i={i} />)}
-        </scroll>
-        <view className="absolute top-0 left-0 right-0 h-11 flex flex-row items-center px-3 bg-surface-2/80 border-b border-line-0">
-          <text className="text-xs font-medium text-primary">A bar over the list</text>
-        </view>
-      </view>
-    </view>
-  </view>
+        </UnderScroll>
+        <OverBar>
+          <OverBarTitle>A bar over the list</OverBarTitle>
+        </OverBar>
+      </UnderFrame>
+    </PaneBox>
+  </Strip>
 ), { group: "Lab/Scrolling" });
 
 // A list whose rows fit: with bounce-always-y a drag still stretches it and springs it back, as
 // the long list does at its top; without, nothing moves. No bar shows on either (nothing to
 // scroll). The lists are a fixed 364 points tall.
-const FEW = Array.from({ length: 5 }, (_, i) => i);
-
 export const Bounce = entry("Bounce when it fits", () => (
-  <view className="flex flex-row w-full gap-4 p-4">
+  <Strip>
     <Pane title="5 rows, bounce-always-y">
-      <scroll testID="bounce-on" className={`${LIST} bounce-always-y`}>{FEW.map((i) => <Row key={i} i={i} />)}</scroll>
+      <BouncyScroll testID="bounce-on">{FEW.map((i) => <Row key={i} i={i} />)}</BouncyScroll>
     </Pane>
     <Pane title="5 rows, without">
-      <scroll testID="bounce-off" className={LIST}>{FEW.map((i) => <Row key={i} i={i} />)}</scroll>
+      <Tall testID="bounce-off">{FEW.map((i) => <Row key={i} i={i} />)}</Tall>
     </Pane>
     <Pane title="100 rows, at its top">
-      <scroll testID="bounce-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+      <Tall testID="bounce-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
     </Pane>
-  </view>
+  </Strip>
 ), { group: "Lab/Scrolling" });
 
 // The same with the lists: a short List (its `bounce` prop) and a short template list (the class),
 // each with and without.
-const FEW_ITEMS = FEW.map((i) => ({ id: String(i), title: `Row ${i + 1}` }));
-const FEW_RECORDS = FEW.map((i) => ({ key: String(i), name: `Row ${i + 1}` }));
-
-function ShortTemplate({ testID, bounce }: { testID: string; bounce: boolean }) {
-  return (
-    <TemplateList items={FEW_RECORDS} keyField="key" rowHeight={28} testID={testID}
-      className={bounce ? "h-[364px] shrink-0 w-full rounded-lg bg-surface bounce-always-y" : "h-[364px] shrink-0 w-full rounded-lg bg-surface"}
-      row={(r) => (
-        <view role="listitem" aria-label={r.name} className="w-full h-7 px-3 justify-center">
-          <text className="text-xs text-primary">{r.name}</text>
-        </view>
-      )} />
-  );
-}
-
 export const BounceLists = entry("Bounce when it fits: lists", () => (
-  <view className="flex flex-row w-full gap-4 p-4">
+  <Strip>
     <Pane title="List, bounce">
-      <view className="flex flex-col h-[364px] shrink-0"><KitList label="Five rows" items={FEW_ITEMS} shouldBounce testID="bl-on" /></view>
+      <ListBox><KitList label="Five rows" items={FEW_ITEMS} shouldBounce testID="bl-on" /></ListBox>
     </Pane>
     <Pane title="List">
-      <view className="flex flex-col h-[364px] shrink-0"><KitList label="Five rows" items={FEW_ITEMS} testID="bl-off" /></view>
+      <ListBox><KitList label="Five rows" items={FEW_ITEMS} testID="bl-off" /></ListBox>
     </Pane>
     <Pane title="Template, bounce">
-      <ShortTemplate testID="bt-on" bounce />
+      <ShortTemplate testID="bt-on" shouldBounce />
     </Pane>
     <Pane title="Template">
-      <ShortTemplate testID="bt-off" bounce={false} />
+      <ShortTemplate testID="bt-off" shouldBounce={false} />
     </Pane>
     <Pane title="100 rows">
-      <scroll testID="bl-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+      <Tall testID="bl-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
     </Pane>
-  </view>
+  </Strip>
 ), { group: "Lab/Scrolling" });
-
-// How fast a flick's glide starts, for the whole window (T080): as a native list launches it
-// (fitted on the owner's recordings; the default, their choice), or as they first felt it in
-// "Scrolling: compare".
-type Launch = "native" | "chosen";
-const LAUNCHES: { value: Launch; label: string }[] = [
-  { value: "native", label: "Launch: as a native list" },
-  { value: "chosen", label: "Launch: as first chosen (longer)" },
-];
 
 export const Glide = entry("Glide and stretch", () => {
   const k = useKnobs({ launch: knob<Launch>("native", ["native", "chosen"]) });
@@ -194,37 +552,37 @@ export const Glide = entry("Glide and stretch", () => {
   // Back to the default when the entry goes away: the setting is the window's.
   useEffect(() => () => { request({ op: "launch", launch: "native" }); }, []);
   return (
-  <view className="flex flex-row w-full h-full gap-4 p-4">
-    <view className="flex flex-col w-56 shrink-0 gap-2 px-1">
-      <text className="text-xs font-semibold text-primary">Our scrolling, as a native Mac list</text>
-      <text className="text-xs text-secondary whitespace-normal w-full">
-        Every scrolling element, on every platform. After a flick the list glides on the curve a native Mac list draws, from the speed of your last movements. Pulled past an end it stretches less the further you pull, and less in a short list, then springs back without overshooting.
-      </text>
-      <text className="text-xs text-secondary whitespace-normal w-full">
-        A mouse wheel on a Mac moves 10 points a line, at once.
-      </text>
-      <RadioGroup label="Launch" testID="launch" size="small" options={LAUNCHES} value={k.launch} onChange={(v) => setKnobs({ launch: v })} />
-      <text className="text-xs text-secondary whitespace-normal w-full">
-        A native list's launch is the default. The first one you chose carries the same flick about 2.5 times as far.
-      </text>
-    </view>
-    <view className="flex flex-col grow min-w-0 h-full gap-1">
-      <text className="text-xs font-medium text-secondary px-1">Long (60 rows)</text>
-      <view className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
-        <scroll testID="scroll-long" className="grow min-h-0">
-          <Rows rows={ROWS} />
-        </scroll>
-      </view>
-    </view>
-    <view className="flex flex-col grow min-w-0 gap-1">
-      <text className="text-xs font-medium text-secondary px-1">Short (12 rows in 7)</text>
-      <view className="flex flex-col rounded-lg border border-line-0 bg-surface-1">
-        <scroll testID="scroll-short" className="h-[196px] shrink-0">
-          <Rows rows={FEW_ROWS} />
-        </scroll>
-      </view>
-    </view>
-  </view>
+    <FullStrip>
+      <Side>
+        <SideTitle>Our scrolling, as a native Mac list</SideTitle>
+        <Paragraph>
+          Every scrolling element, on every platform. After a flick the list glides on the curve a native Mac list draws, from the speed of your last movements. Pulled past an end it stretches less the further you pull, and less in a short list, then springs back without overshooting.
+        </Paragraph>
+        <Paragraph>
+          A mouse wheel on a Mac moves 10 points a line, at once.
+        </Paragraph>
+        <RadioGroup label="Launch" testID="launch" size="small" options={LAUNCHES} value={k.launch} onChange={(v) => setKnobs({ launch: v })} />
+        <Paragraph>
+          A native list's launch is the default. The first one you chose carries the same flick about 2.5 times as far.
+        </Paragraph>
+      </Side>
+      <FullPane>
+        <PaneTitle>Long (60 rows)</PaneTitle>
+        <FillFrame>
+          <FillScroll testID="scroll-long">
+            <Rows rows={ROWS} />
+          </FillScroll>
+        </FillFrame>
+      </FullPane>
+      <PaneBox>
+        <PaneTitle>Short (12 rows in 7)</PaneTitle>
+        <PaneFrame>
+          <ShortScroll testID="scroll-short">
+            <Rows rows={FEW_ROWS} />
+          </ShortScroll>
+        </PaneFrame>
+      </PaneBox>
+    </FullStrip>
   );
 }, { group: "Lab/Scrolling" });
 
@@ -233,41 +591,23 @@ export const Glide = entry("Glide and stretch", () => {
 // mostly goes along (panning="locked", the default); on the right it moves both, following the
 // fingers in any direction (panning="free", as the canvas's own stage does), each axis gliding
 // on from its own speed and stretching at its own edges. A mouse wheel is the same in both.
-const GRID = Array.from({ length: 20 }, (_, i) => i);
-
-const Grid = memo(function Grid() {
-  return (
-    <view className="flex flex-col">
-      {GRID.map((r) => (
-        <view key={r} className="flex flex-row">
-          {GRID.map((c) => (
-            <view key={c} className={(r + c) % 2 ? "flex items-center justify-center w-20 h-20" : "flex items-center justify-center w-20 h-20 bg-fill-1"}>
-              <text className="text-xs text-secondary">{`${c + 1}, ${r + 1}`}</text>
-            </view>
-          ))}
-        </view>
-      ))}
-    </view>
-  );
-});
-
 export const Panning = entry("Panning both ways", () => (
-  <view className="flex flex-row w-full h-full gap-4 p-4">
-    <view className="flex flex-col grow min-w-0 h-full gap-1">
-      <text className="text-xs font-medium text-secondary px-1">Locked: one axis at a time</text>
-      <view className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
-        <scroll testID="pan-locked" horizontal vertical className="grow min-h-0">
+  <FullStrip>
+    <FullPane>
+      <PaneTitle>Locked: one axis at a time</PaneTitle>
+      <FillFrame>
+        <FillScroll testID="pan-locked" horizontal vertical>
           <Grid />
-        </scroll>
-      </view>
-    </view>
-    <view className="flex flex-col grow min-w-0 h-full gap-1">
-      <text className="text-xs font-medium text-secondary px-1">Free: both axes, as the fingers go</text>
-      <view className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
-        <scroll testID="pan-free" horizontal vertical panning="free" className="grow min-h-0">
+        </FillScroll>
+      </FillFrame>
+    </FullPane>
+    <FullPane>
+      <PaneTitle>Free: both axes, as the fingers go</PaneTitle>
+      <FillFrame>
+        <FillScroll testID="pan-free" horizontal vertical panning="free">
           <Grid />
-        </scroll>
-      </view>
-    </view>
-  </view>
+        </FillScroll>
+      </FillFrame>
+    </FullPane>
+  </FullStrip>
 ), { group: "Lab/Scrolling" });

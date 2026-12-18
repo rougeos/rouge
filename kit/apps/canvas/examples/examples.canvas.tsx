@@ -7,11 +7,12 @@
 // too, compiled by the workflow when it can be (crates/kit-macros/examples/) and labeled
 // "proposed" when the interface it is written against does not exist (rust-proposed/).
 // apps/canvas/test/examples.test.mjs checks both.
-import type { ReactNode } from "react";
+import type { FC, ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { EXAMPLES, PAGES, type ExampleInfo } from "./catalog.ts";
-import { Example, Heading, PAGE_WIDTH, PageFrame, PageTitle, Prose, PROPOSED_NOTE, RUST_LABEL, type ExampleSources } from "./page.tsx";
+import { Example, PROPOSED_NOTE, RUST_LABEL, type ExampleSources } from "./example.tsx";
+import { ExamplePage, ExamplePageHeading, ExamplePageProse, ExamplePageTitle } from "./examplePage.tsx";
 
 import { Buttons } from "./tsx/buttons.tsx";
 import buttonsTsx from "./tsx/buttons.tsx?raw";
@@ -62,6 +63,10 @@ import { SettingRowPreview } from "./tsx/settingRow.tsx";
 import settingRowTsx from "./tsx/settingRow.tsx?raw";
 import settingRowRs from "./rust-proposed/setting_row.rs.txt?raw";
 
+//
+// Constants.
+//
+
 /** Each example's live result and texts, by its id in catalog.ts. */
 const SOURCES: Record<string, ExampleSources> = {
   "button": { live: () => <Buttons />, tsx: buttonsTsx, rust: buttonsRs },
@@ -85,80 +90,145 @@ const SOURCES: Record<string, ExampleSources> = {
 const GROUP = "Code examples";
 const settings = { group: GROUP, size: "content" as const, padding: 0, center: false };
 
-function Page({ id }: { id: string }) {
-  const page = PAGES.find((p) => p.id === id)!;
-  return (
-    <PageFrame style={{ w: PAGE_WIDTH }} testID={`examples-${id}`}>
-      <PageTitle>{page.title}</PageTitle>
-      {page.examples.map((info) => <Example key={info.id} info={info} sources={SOURCES[info.id]} />)}
-    </PageFrame>
-  );
+const rustState = (e: ExampleInfo) => RUST_LABEL[e.rust];
+
+//
+// Props.
+//
+
+interface PageProps {
+  readonly id: string;
 }
 
-// ------------------------------------------------------------------ the overview
+interface RowProps {
+  readonly cells: ReactNode[];
+  readonly widths: number[];
+  readonly isHead?: boolean;
+}
 
-const GapTable = tiwi.view`flex flex-col rounded-xl corner-continuous border-hairline border-line-1 overflow-hidden`;
-const TableRow = tiwi.view`flex flex-row items-start gap-4 px-4 py-2 border-b border-line-0 ${{ head: "bg-fill-1" }}`;
-const Cell = tiwi.text`text-xs text-primary whitespace-normal ${{ head: "font-semibold" }}`;
-const List = tiwi.view`flex flex-col gap-2`;
-const Point = tiwi.text`text-sm text-primary whitespace-normal`;
+//
+// Style.
+//
 
-function Row({ cells, head, widths }: { cells: ReactNode[]; head?: boolean; widths: number[] }) {
+const GapTable = tiwi.view`
+  flex
+  flex-col
+  rounded-xl
+  corner-continuous
+  border-hairline
+  border-line-1
+  overflow-hidden
+`;
+
+const TableRow = tiwi.view`
+  flex
+  flex-row
+  items-start
+  gap-4
+  px-4
+  py-2
+  border-b
+  border-line-0
+
+  ${{
+    head: "bg-fill-1",
+  }}
+`;
+
+const Cell = tiwi.text`
+  text-xs
+  text-primary
+  whitespace-normal
+
+  ${{
+    head: "font-semibold",
+  }}
+`;
+
+const List = tiwi.view`
+  flex
+  flex-col
+  gap-2
+`;
+
+const Point = tiwi.text`
+  text-sm
+  text-primary
+  whitespace-normal
+`;
+
+//
+// Component.
+//
+
+const Page: FC<PageProps> = props => {
+  const { id } = props;
+  const page = PAGES.find((p) => p.id === id)!;
   return (
-    <TableRow $head={head}>
+    <ExamplePage testID={`examples-${id}`}>
+      <ExamplePageTitle>{page.title}</ExamplePageTitle>
+      {page.examples.map((info) => <Example key={info.id} info={info} sources={SOURCES[info.id]} />)}
+    </ExamplePage>
+  );
+};
+
+
+const Row: FC<RowProps> = props => {
+  const { cells, widths, isHead } = props;
+  return (
+    <TableRow $head={isHead}>
       {cells.map((c, i) => (
         <view key={i} style={widths[i] ? { w: widths[i], shrink: 0 } : { grow: 1, shrink: 1, min_w: 0 }}>
-          <Cell $head={head}>{c}</Cell>
+          <Cell $head={isHead}>{c}</Cell>
         </view>
       ))}
     </TableRow>
   );
-}
+};
 
-const rustState = (e: ExampleInfo) => RUST_LABEL[e.rust];
 
-function OverviewPage() {
+const OverviewPage: FC = () => {
   const widths = [300, 80, 220, 0];
   return (
-    <PageFrame style={{ w: PAGE_WIDTH }} testID="examples-overview">
-      <PageTitle>Code examples</PageTitle>
-      <Prose>
+    <ExamplePage testID="examples-overview">
+      <ExamplePageTitle>Code examples</ExamplePageTitle>
+      <ExamplePageProse>
         For the components a developer uses most, the code that makes them, in TSX and in Rust, next to the live result, so that the
         developer experience can be read and judged. The code is shown exactly as it must be written today, awkward parts included.
         Each TSX example is the file the live result is rendered from, never retyped.
-      </Prose>
-      <Heading>How the examples are written</Heading>
-      <Prose>
+      </ExamplePageProse>
+      <ExamplePageHeading>How the examples are written</ExamplePageHeading>
+      <ExamplePageProse>
         Every example is a component file in the structure of kit/docs/component-style.md: its Props, its Style and its Component,
         each under its separator. Every element's look is a named Tiwi component in the Style section (tiwi.view, tiwi.text, or
         tiwi(Row) and tiwi(Column) for arranging), one utility a line; nothing in the JSX carries a class string, and no look is
         passed as a $gap, $align or $tone prop. The Rust column is the same file in Rust: the same three parts, and a tiwi! block
         declaring the same components with the same classes.
-      </Prose>
-      <Heading>What the Rust interface is today</Heading>
-      <Prose>
+      </ExamplePageProse>
+      <ExamplePageHeading>What the Rust interface is today</ExamplePageHeading>
+      <ExamplePageProse>
         Styles through tiwi! only: styled components with variants (and icon styles), resolved when the crate is compiled into the
         core's style values. There are no elements, components, state, events, windows, menus, queries or a way to run a Rust app:
         the crate where the runtime goes (crates/kit) is a README. So the Rust column is labeled, per example, with one of three
         states. Whatever the state, its Style section is real: every example's tiwi! block is compiled by the workflow, and a test
         checks that each of its components gives the same style as the TSX twin's, case by case (each variant on its own).
-      </Prose>
+      </ExamplePageProse>
       <List>
         <Point>{`${RUST_LABEL.compiled}: a file the workflow builds (cargo test -p kit-macros); only Styling is whole, since a style is all Rust can express.`}</Point>
         <Point>{`${RUST_LABEL.proposed}: ${PROPOSED_NOTE} Its Style section is compiled and checked; the rest is not. Where spec 13 is silent, the most natural reading was written, and each such choice is listed in the notes below, for you to decide.`}</Point>
         <Point>{`${RUST_LABEL.none}: where spec 13 gives no basis at all. None of the examples needed it.`}</Point>
       </List>
-      <Heading>Gaps, example by example</Heading>
-      <Prose>
+      <ExamplePageHeading>Gaps, example by example</ExamplePageHeading>
+      <ExamplePageProse>
         Every proposed example first needs the Rust runtime (spec 13, section 5): elements, components that re-run, use_state, events.
         Beyond it, each needs what the last column says.
-      </Prose>
+      </ExamplePageProse>
       <GapTable>
-        <Row head widths={widths} cells={["Example", "TSX", "Rust", "Rust also needs"]} />
+        <Row isHead widths={widths} cells={["Example", "TSX", "Rust", "Rust also needs"]} />
         {EXAMPLES.map((e) => <Row key={e.id} widths={widths} cells={[e.title, "Works", rustState(e), e.needs]} />)}
       </GapTable>
-      <Heading>Questions for you: where an interface does not take a Tiwi component</Heading>
-      <Prose>Writing every look as a Tiwi component found the places where a library component cannot be given one. Each is written today's way in the examples; the other way is what it would read like.</Prose>
+      <ExamplePageHeading>Questions for you: where an interface does not take a Tiwi component</ExamplePageHeading>
+      <ExamplePageProse>Writing every look as a Tiwi component found the places where a library component cannot be given one. Each is written today's way in the examples; the other way is what it would read like.</ExamplePageProse>
       <List>
         <Point>{'Select takes its width as a number: `<Select label="Size" options={SIZES} width={160} />`. Should it take a className, so that `const SizeChoice = tiwi(Select)`w-40`` works like every other look? The same holds for every control built on the pressable (Button, Switch, SegmentedControl): none takes a className.'}</Point>
         <Point>{'A table, a sidebar, a search field and a template list take their size from a wrapper: `const Frame = tiwi.view`w-96 h-44`` around `<Table … />`. Should they be extendable instead, `const DocumentsTable = tiwi(Table)`w-96 h-44``? The template list takes a className but only one class is allowed at a call site, so its rounded frame is a wrapper too.'}</Point>
@@ -167,8 +237,8 @@ function OverviewPage() {
         <Point>{'Row arranges its children centred unless told otherwise (its default alignment), so `tiwi(Row)`gap-2`` would centre them; the examples write `items-center` or `items-start` every time. The conversion (T161) removes the default, which makes the written one necessary.'}</Point>
         <Point>{'Rust: tiwi! can extend only a component declared in the same crate (its extension is a macro_rules! macro), so an app could not write `Layout = Column "…"` against kit\'s Column unless kit exports those macros; and it cannot extend a component that is not a tiwi! one (Select, Table). A variant option must be an identifier: a group option such as `"1.5"` has no Rust spelling.'}</Point>
       </List>
-      <Heading>The awkward parts, in short</Heading>
-      <Prose>The full list, with code and proposed shapes, is kit/docs/proposals/developer-experience-notes.md. The main ones:</Prose>
+      <ExamplePageHeading>The awkward parts, in short</ExamplePageHeading>
+      <ExamplePageProse>The full list, with code and proposed shapes, is kit/docs/proposals/developer-experience-notes.md. The main ones:</ExamplePageProse>
       <List>
         <Point>One idea, several spellings: a list's selection is `selected` and `onSelect` on the sidebar, `selected` and `onSelectionChange` (an array) on the table and the list; a row's identity is `rowKey` (a function) on the table, `keyField` (a name) on the template list, an `id` field that must be a string on the list.</Point>
         <Point>A visible label is the caller's: a text field or a select takes `label` as its accessible name only, so "Email" is written twice; a switch's visible label is its children; a button's label is its children but an icon button's is `label`.</Point>
@@ -177,11 +247,14 @@ function OverviewPage() {
         <Point>Props that exist only for previews (forceState, defaultOpen, defaultSubmenu, showGlyphs, revealChevrons...) sit beside the real ones in every component's props.</Point>
         <Point>Rust: the choices spec 13 does not make (how props, children, memos, icons, queries and running an app are spelled) are written out in the proposed column and listed in the notes.</Point>
       </List>
-    </PageFrame>
+    </ExamplePage>
   );
-}
+};
 
-// ------------------------------------------------------------------ the entries
+
+//
+// Entries.
+//
 
 export const Overview = entry("Overview", () => <OverviewPage />, settings);
 export const Button = entry("Button", () => <Page id="button" />, settings);

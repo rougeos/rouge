@@ -46,7 +46,9 @@ eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
 failed=0
 if want main || want menus || want desktop || want tables; then
-  timeout 300 python3 packages/components/test/behaviour.py || failed=$((failed + $?))
+  # A guard against a hang, not a budget: main, menus and tables in one process take about 295 s
+  # on a runner (measured 2026-12-18), and all four about 375 s on a slower machine.
+  timeout 900 python3 packages/components/test/behaviour.py || failed=$((failed + $?))
 fi
 if want prototypes; then timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?)); fi
 # No frame between an action and its settled picture (D70): the popups, then the prototypes.

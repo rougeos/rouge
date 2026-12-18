@@ -314,7 +314,7 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   a few lines in the frame's scroll step (`runtime/motion/tracks/scrolling.rs`, where the step
   takes the viewport's new extent from layout). It is not a `ScrollSpec` field because that
   struct is built by name in more than a thousand places across the renderer's crates.
-- **Why**: a following list (`followEnd`, the Messages thread) keeps its last row in view in the
+- **Why**: a following list (`shouldFollowEnd`, the Messages thread) keeps its last row in view in the
   same frame (D70) when the compose field under it grows or shrinks by a line or the window
   changes height. The field grows inside the renderer on the keystroke's frame, before any app
   commit, so the app cannot do it itself. `ScrollSpec::stick_bottom` keeps the end too, but holds
