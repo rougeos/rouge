@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T17:20Z
+updated: 2026-12-18T17:21Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T16:57Z Stage 6a on kit/t123-6a (from origin/main ec7d72fd), not yet committed: git mv packages/canvas/test/{control,broken}.canvas.txt to tests/conformance/fixtures/ (their only users, canvas-control.mjs and run.py, follow); leftovers: design/inventory.md's menu bar row says partly (menuBar.tsx, no app menu); the demo's TextScreen variant key isSpaced becomes the style word spaced (same class, no picture can move); apps/prototypes/test/window-motion.mjs takes stopHeadless from @rouge-kit/canvas/control (it is the canvas's session, not @rouge-kit/inspect). Left out of 6a: one SESS_STATE default (an edit of behaviour when unset, not a move; for 6b), and the three components tests' path imports (packages/components/test: after T161). Remote machine: typecheck and conformance canvas and canvas-control running (20261218-165732-4a52).
 - 2026-12-18T17:01Z Stage 6a pushed on kit/t123-6a (70f01da1), run 50344377107. Remote machine on the tree first: typecheck clean; conformance canvas and canvas-control 0 failed (canvas.throwing-entry reads broken.canvas.txt from its new place; canvas-control copies control.canvas.txt). Waiting on the run only, reading it with ci wait in the background (no long foreground call).
 - 2026-12-18T17:20Z Stage 6a run 50344377107 (kit/t123-6a at 70f01da1) passed, all 7 arm64 jobs; merges current main cleanly. Ready for the coordinator to read and land. Next free stage in my order: 7a (pure splits of crates/style-resolve/src/lib.rs, crates/core/src/style.rs, packages/style's resolve.mjs and tiwi-transform.mjs, the canvas control server.mjs), not started: waiting for the coordinator's word.
+- 2026-12-18T17:21Z Stage 6a landed on main as 2a1136f1 (run 50344377107 read: 7 arm64 jobs green; merged tree type-checked; the control export gives stopHeadless; no reference to the fixtures' old place is left). The canvas stayed healthy.
