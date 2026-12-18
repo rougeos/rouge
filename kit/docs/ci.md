@@ -42,11 +42,20 @@ toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid.
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
 | unit | `npm ci`, fonts, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros`, `npm test`, Cargo.lock unchanged |
-| behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
+| behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh` and `apps/canvas/test/switches.sh`; the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 | macos (arm64) | on a hosted macOS runner, from the start of the run: `crates/node-host/build-addon.sh`, the native module for macOS (below) |
+
+The test sessions run with no assistive client reading (`tests/lib/session.sh`: the AT-SPI bus
+is there, IsEnabled false), as a desktop without a screen reader does, and timings are judged on
+that. The conformance group `assistive` turns it on for its own windows: the accessibility checks,
+`canvas.health-assistive.assistive`, and the canvas's switches measured again, printed as REPORT
+lines named `.assistive` (`canvas.switch.assistive`, `canvas.first-visit.<entry>.assistive`; the
+same first visits without the suffix come from `canvas.switch`). A REPORT line is a measurement
+kept for comparison and judged by nobody; the job's summary lists them. What the difference is
+made of: [accessibility-cost.md](accessibility-cost.md).
 
 The six test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`) is the
 reference. x86_64 (`ubuntu-24.04`) runs the same jobs and reports, but its failures do not fail
@@ -63,7 +72,7 @@ against 671 s). So they are split in shards that run in parallel, each its own j
 container and session, rather than run faster in one job. The table is
 `tests/ci/behaviour-shards`: a shard's name and the parts it runs. The parts are those of
 `packages/components/test/behaviour.sh --list` (`main`, `menus24`, `desktop`, `tables`,
-`prototypes`, `settled`, `prototypes-settled`, `lists`, `blur`) plus `tasks` and `worker`; each
+`prototypes`, `settled`, `prototypes-settled`, `lists`, `caret`, `blur`) plus `tasks` and `worker`; each
 belongs to exactly one shard, and the `behaviour` job fails the run when one is in no shard or
 in two, when a shard did not run its parts, or when a shard's job has no entry in `kit.yml`.
 Locally, any parts run alone with `behaviour.sh --only lists,blur` (or `KIT_ONLY=lists,blur`),
@@ -83,8 +92,9 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `tables` | about 30 s | 3 |
 | `prototypes` | 92 to 96 s | 3 |
 | `settled`, `prototypes-settled` | 33 s and 40 s | 3 |
-| `lists` (54 of its 111 checks glide, about 4.3 s each) | 259 to 290 s | 2 |
-| `blur` | 24 to 28 s | 2 |
+| `lists` (54 of its 111 checks glide, about 4.3 s each) | 259 to 290 s; 308 s on 2026-12-18 | 2 |
+| `caret` (the caret's height, from T048) | 24 s | 1 |
+| `blur` | 24 to 28 s | 1 (2 until `caret` came: `lists` grew, so `lists` is alone) |
 | `tasks`, `worker` | 57 s and 42 s | 3 |
 
 Each of those times held 10 s per app started, the whole timeout of a wait for a socket that
