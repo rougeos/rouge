@@ -20,3 +20,4 @@ Main's run 50361012610 (on stage 13 of T161) failed with nothing failing: the fi
 ## Log
 
 - 2026-12-18T19:02Z started
+- 2026-12-18T19:02Z The guard raised from 300 s to 900 s on main as bfef74d2, committed by the coordinator directly (one line, test tooling; main's own run is its proof). The other guards read from the same failed log: the prototypes' run took 183 s of its 300.
