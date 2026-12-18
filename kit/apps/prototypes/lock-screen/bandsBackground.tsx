@@ -72,6 +72,9 @@ interface BandsBackgroundProps {
   readonly speed: number;
   readonly density: BackgroundDensity;
   readonly isFrozen?: boolean;
+  /** Without the glows: the crests, threads and particles alone (what the glows' soft shadows
+   *  cost is measured in kit/design/lock-screen.md). */
+  readonly isLean?: boolean;
 }
 
 //
@@ -103,7 +106,7 @@ const Particle = tiwi.view`
 //
 
 export const BandsBackground: FC<BandsBackgroundProps> = props => {
-  const { w, h, color, speed, density, isFrozen } = props;
+  const { w, h, color, speed, density, isFrozen, isLean } = props;
   const slide = (p: number, to: readonly [number, number]) => (isFrozen ? {} : { loop: { k: "slide", p: p / speed, to } });
   const pulse = (p: number) => (isFrozen ? {} : { loop: { k: "pulse", p: p / speed } });
   const clear = shade(color, 0, 0);
@@ -114,7 +117,7 @@ export const BandsBackground: FC<BandsBackgroundProps> = props => {
 
   return (
     <Layout role="none" focusable={false} testID="lock-background" style={{ abs: [0, 0], w, h, grad: { a: 180, s: [[0, shade(color, 0.9)], [0.6, shade(color, 0.74)], [1, shade(color, 0.88)]] } }}>
-      {GLOWS.map((g, i) => {
+      {(isLean ? [] : GLOWS).map((g, i) => {
         const d = g.d * w;
         return (
           <Layer key={`g-${i}`} role="none" style={{ abs: [g.x * w - d / 2, g.y * h - d / 2], w: d, h: d, ...slide(g.drift, [0.4 * (i % 2 === 0 ? 1 : -1), 0.15]) }}>

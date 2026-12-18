@@ -1,5 +1,6 @@
 // The lock screen's password field (T205): the library's secure text input, named for whose password
-// it takes, with a button that submits at its end, and one line under it that says the state:
+// it takes (the name is said twice: on the field, and on a group around it, because the renderer's
+// secure field does not carry its name to assistive technology today; kit/design/lock-screen.md), with a button that submits at its end, and one line under it that says the state:
 // checking, refused, too many attempts (the field closed for a while), or caps lock on. The line is
 // a status, so a screen reader hears a refusal when it appears; it keeps its height when empty, so
 // nothing moves. No shaking on a refusal: the line and the field's danger border say it.
@@ -79,7 +80,7 @@ export const SecretField: FC<SecretFieldProps> = props => {
 
   return (
     <Layout role="none" testID="lock-secret" $hidden={isHidden}>
-      <FieldRow role="none">
+      <FieldRow role="group" aria-label={strings.passwordFor(name)} testID="lock-secret-group">
         <TextInput
           label={strings.passwordFor(name)}
           value={value}

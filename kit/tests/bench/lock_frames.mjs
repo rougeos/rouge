@@ -5,7 +5,8 @@
 // the update (view, layout, paint), the encode (the painter's work) and their sum are reported as
 // median and 95th percentile in milliseconds, with the frames per second and the canvas process's
 // processor use over the same seconds (from /proc: user and system time, in cores), one JSON line
-// each. "still" is the same picture with the loops off: what the screen costs when nothing moves.
+// each. "still" is the same picture with the loops off: what the screen costs when nothing moves;
+// the light bands are also measured without their glows (`glows: false`).
 //
 //   node tests/bench/lock_frames.mjs [--sizes 1920x1080,2560x1440] [--backgrounds bands,dunes,wallpaper]
 //                                    [--densities medium,high] [--scale 1] [--seconds 4]
@@ -47,8 +48,8 @@ try {
     console.log(JSON.stringify({ size, frameSize: st.frameSize, scale: st.scale, painter: process.env.RUNE_CPU_FIRST ? "cpu" : "default" }));
     for (const background of backgrounds) {
       for (const density of background === "wallpaper" ? ["medium"] : densities) {
-        for (const moving of background === "wallpaper" ? [false] : [true, false]) {
-          await c.knobs({ background, density, size, moving });
+        for (const [moving, glows] of background === "wallpaper" ? [[false, true]] : background === "bands" ? [[true, true], [true, false], [false, true]] : [[true, true], [false, true]]) {
+          await c.knobs({ background, density, size, moving, glows });
           await sleep(500);
           const t0 = cpu(pid), w0 = Date.now();
           await ins.call({ op: "lists", record: true });
@@ -58,7 +59,7 @@ try {
           const f = rec.frames;
           const span = f.length > 1 ? (f[f.length - 1].at - f[0].at) / 1000 : seconds;
           console.log(JSON.stringify({
-            size, scale, background, density, moving, frames: f.length, fps: +(f.length / span).toFixed(1),
+            size, scale, background, density, moving, glows, frames: f.length, fps: +(f.length / span).toFixed(1),
             update: stats(f.map((x) => x.update)), encode: stats(f.map((x) => x.encode)),
             total: stats(f.map((x) => (x.update ?? 0) + (x.encode ?? 0))),
             cores: t0 === null || t1 === null ? null : +((t1 - t0) / ((w1 - w0) / 1000)).toFixed(2),

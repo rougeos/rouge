@@ -29,6 +29,8 @@ interface LockBackgroundProps {
   readonly speed: number;
   readonly density: BackgroundDensity;
   readonly isFrozen?: boolean;
+  /** The light bands without their glows (bandsBackground.tsx). */
+  readonly isLean?: boolean;
 }
 
 //
@@ -66,7 +68,7 @@ const Veil = tiwi.view`
 //
 
 export const LockBackground: FC<LockBackgroundProps> = props => {
-  const { kind, w, h, color, speed, density, isFrozen } = props;
+  const { kind, w, h, color, speed, density, isFrozen, isLean } = props;
 
   return (
     <>
@@ -76,7 +78,7 @@ export const LockBackground: FC<LockBackgroundProps> = props => {
           <Poster w={w} h={h} seed={8} label="" />
         </Bright>
       ) : null}
-      {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
+      {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
       {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
       {kind === "wallpaper" || kind === "bright" ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
       <Veil role="none" style={{ abs: [0, 0], w, h }} />
