@@ -15,6 +15,16 @@
 // The backend mounts about two viewports either side of the visible rows, so the band covers that.
 import { memo, useCallback, useRef, useState, type ReactNode } from "react";
 
+//
+// Types.
+//
+
+type Win = readonly [number, number];
+
+//
+// Constants.
+//
+
 /** Rows mounted behind the visible ones and ahead of them at rest, in viewports. */
 const BEHIND_VIEWPORTS = 2.5;
 const AHEAD_VIEWPORTS = 3;
@@ -27,19 +37,6 @@ const MAX_ROWS = ((n) => (n === 0 ? Infinity : n > 0 ? n : 200))(Number(process.
 const INITIAL: [number, number] = [0, 120];
 /** The proof's fixed overscan, kept for comparison (KIT_VLIST_AHEAD=fixed). */
 const FIXED = process.env.KIT_VLIST_AHEAD === "fixed" ? 20 : 0;
-
-export interface VirtualListProps<T> {
-  items: readonly T[];
-  rowHeight: number;
-  renderRow: (item: T, index: number) => ReactNode;
-  getKey: (item: T, index: number) => string | number;
-  className?: string;
-  testID?: string;
-  /** `false`: no scroll bar. */
-  scrollBar?: boolean;
-}
-
-type Win = readonly [number, number];
 
 /** The window to keep for visible rows `first..last` moving at `v` rows per millisecond. */
 function band(first: number, last: number, v: number, count: number): Win {
@@ -56,7 +53,27 @@ function band(first: number, last: number, v: number, count: number): Win {
   return [Math.max(0, a), Math.min(count, Math.max(b, last))];
 }
 
-function VirtualListImpl<T>({ items, rowHeight, renderRow, getKey, className, testID, scrollBar }: VirtualListProps<T>) {
+//
+// Props.
+//
+
+export interface VirtualListProps<T> {
+  readonly items: readonly T[];
+  readonly rowHeight: number;
+  readonly className?: string;
+  readonly testID?: string;
+  /** `false`: no scroll bar. */
+  readonly hasScrollBar?: boolean;
+  readonly renderRow: (item: T, index: number) => ReactNode;
+  readonly getKey: (item: T, index: number) => string | number;
+}
+
+//
+// Component.
+//
+
+function VirtualListBody<T>(props: VirtualListProps<T>) {
+  const { items, rowHeight, renderRow, getKey, className, testID, hasScrollBar } = props;
   const [win, setWin] = useState<Win>(INITIAL);
   const motion = useRef({ t: 0, first: 0, v: 0 });
   const count = items.length;
@@ -116,10 +133,10 @@ function VirtualListImpl<T>({ items, rowHeight, renderRow, getKey, className, te
   }
   // `index` is a host prop of rows inside a vlist (docs/protocol.md).
   return (
-    <vlist count={count} estimate={rowHeight} onRange={onRange} onRows={onRows} testID={testID} className={className} scrollBar={scrollBar}>
+    <vlist count={count} estimate={rowHeight} onRange={onRange} onRows={onRows} testID={testID} className={className} scrollBar={hasScrollBar}>
       {rows}
     </vlist>
   );
 }
 
-export const VirtualList = memo(VirtualListImpl) as typeof VirtualListImpl;
+export const VirtualList = memo(VirtualListBody) as typeof VirtualListBody;

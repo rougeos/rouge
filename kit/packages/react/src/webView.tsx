@@ -5,12 +5,16 @@
 // into and out of it in our order.
 //
 // Needs the native module built with its `web` feature (crates/node-host).
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type FC, type Ref } from "react";
 import { loadHost } from "./platform.ts";
-import type { BaseProps } from "./elements.ts";
+import type { CompiledStyle } from "./elements.ts";
+
+//
+// Types.
+//
 
 interface WebHost {
-  webOpen(source: string, url: string, transparent: boolean, onEvent: (json: string) => void): number;
+  webOpen(source: string, url: string, isTransparent: boolean, onEvent: (json: string) => void): number;
   webNavigate(id: number, url: string): void;
   webCommand(id: number, command: "back" | "forward" | "reload" | "stop"): void;
   webEval(id: number, script: string): void;
@@ -20,7 +24,7 @@ interface WebHost {
 export interface WebViewState {
   url: string;
   title: string;
-  loading: boolean;
+  isLoading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
 }
@@ -34,33 +38,55 @@ export interface WebViewHandle {
   eval(script: string): void;
 }
 
-export interface WebViewProps extends Omit<BaseProps, "children" | "ref"> {
-  /** The first address. Changing it navigates. */
-  src: string;
-  /** The page's own background shows through where it is transparent. */
-  transparent?: boolean;
-  onStateChange?: (s: WebViewState) => void;
-  onFirstFrame?: (ms: number) => void;
-  onLoadError?: (url: string, message: string) => void;
-}
+//
+// Constants.
+//
 
 let next = 1;
 
-export const WebView = forwardRef<WebViewHandle, WebViewProps>(function WebView({ src, transparent, onStateChange, onFirstFrame, onLoadError, ...rest }, ref) {
+//
+// Props.
+//
+
+export interface WebViewProps {
+  /** The first address. Changing it navigates. */
+  readonly src: string;
+  /** The page's own background shows through where it is transparent. */
+  readonly isTransparent?: boolean;
+  /** The accessible name. Default "Web page". */
+  readonly label?: string;
+  /** By default the view fills its parent (`w-full h-full`): put it in a box of the size wanted. */
+  readonly className?: string;
+  /** Inline style, merged after `className` (the same properties). */
+  readonly style?: CompiledStyle;
+  readonly testID?: string;
+  /** Navigation, history and scripts: `navigate`, `back`, `forward`, `reload`, `stop`, `eval`. */
+  readonly ref?: Ref<WebViewHandle>;
+  readonly onStateChange?: (s: WebViewState) => void;
+  readonly onFirstFrame?: (ms: number) => void;
+  readonly onLoadError?: (url: string, message: string) => void;
+}
+
+//
+// Component.
+//
+
+export const WebView: FC<WebViewProps> = props => {
+  const { src, isTransparent, label = "Web page", className, style, testID, ref, onStateChange, onFirstFrame, onLoadError } = props;
   const [source] = useState(() => `web-${process.pid}-${next++}`);
   const id = useRef(0);
-  const state = useRef<WebViewState>({ url: src, title: "", loading: true, canGoBack: false, canGoForward: false });
+  const state = useRef<WebViewState>({ url: src, title: "", isLoading: true, canGoBack: false, canGoForward: false });
   const handlers = useRef({ onStateChange, onFirstFrame, onLoadError });
   handlers.current = { onStateChange, onFirstFrame, onLoadError };
   const host = loadHost() as unknown as WebHost;
 
   useEffect(() => {
-    id.current = host.webOpen(source, src, !!transparent, (json) => {
+    id.current = host.webOpen(source, src, !!isTransparent, (json) => {
       const m = JSON.parse(json);
       const s = state.current;
       if (m.t === "url") s.url = m.url;
       else if (m.t === "title") s.title = m.title;
-      else if (m.t === "loading") Object.assign(s, { loading: m.loading, canGoBack: m.back, canGoForward: m.forward });
+      else if (m.t === "loading") Object.assign(s, { isLoading: m.loading, canGoBack: m.back, canGoForward: m.forward });
       else if (m.t === "first-frame") return handlers.current.onFirstFrame?.(m.ms);
       else if (m.t === "error") return handlers.current.onLoadError?.(m.url, m.message);
       handlers.current.onStateChange?.({ ...s });
@@ -86,5 +112,5 @@ export const WebView = forwardRef<WebViewHandle, WebViewProps>(function WebView(
   }));
 
   // A web view fills its parent unless styled otherwise: put it in a box of the size wanted.
-  return <surface source={source} focusable aria-label={rest["aria-label"] ?? "Web page"} {...rest} style={{ w: "full", h: "full", ...rest.style }} />;
-});
+  return <surface source={source} focusable aria-label={label} testID={testID} className={className} style={{ w: "full", h: "full", ...style }} />;
+};

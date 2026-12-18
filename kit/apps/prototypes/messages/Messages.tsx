@@ -272,7 +272,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
               items={records}
               keyField="id"
               rowHeight={40}
-              followEnd
+              shouldFollowEnd
               listRef={threadRef}
               /* Content insets: unified, the header's height at the top (the thread starts under
                  it and scrolls under it; the scroll bar starts there too); 12 pt at the bottom,
