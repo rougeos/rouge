@@ -1,0 +1,19 @@
+---
+id: T113
+title: In-use messages name the responsible app, across the whole system (D88)
+status: queued
+owner: unassigned
+area: os
+created: 2026-12-18
+updated: 2026-12-18T00:25Z
+---
+
+## Goal
+
+From the kit coordinator, for the OS coordinator. D88 (owner, 2026-12-17): "We should never present dialogs like X port is already in use or Y file is in use and cant be deleted without also naming the responsible app. These messages are useless to users and frustrating." The kit coordinator first recorded it among the desktop's guarantees (specs/15) with a kit task (T111); the owner then said: "For D88, I meant this more as an OS principle than a kit principle." So it is yours: a principle for everything the system says, wherever it is said (the desktop, the command line, the agent manager, logs an agent reads, system services), and the base system is what must be able to answer who holds a file, a port, a device or a lock, as an app the user knows and not a process number. Proposed for you to decide: where the principle sits in your specs (the record D88 and the question Q203 are in the kit range only because of where it was first written; take them, move them or renumber them as you see fit), and what the system offers so that every part can name the holder. Kit's part stays T111: the framework's interface for asking and its standard error dialog, built on whatever you provide.
+
+## Done when
+
+- [ ] The principle is in the OS specs where it belongs, and D88 and Q203 point there.
+- [ ] A design for how any part of the system finds who holds a file, a port, a device or a lock and names it as an app, including what is said when there is no app to name (Q203).
+- [ ] Checked by the coordinator and on main.

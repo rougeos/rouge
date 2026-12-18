@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T00:21Z
+updated: 2026-12-18T00:25Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ D88 (owner, 2026-12-17): "We should never present dialogs like X port is already
 - [ ] The framework has a way to ask who holds a file, a port or a device, and its standard error dialog names the app; a check holds a case of each.
 - [ ] The desktop's own messages (file manager, eject, settings) never say that something is in use without the name; a check reads every such message.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-18T00:25Z The owner, 2026-12-17: "For D88, I meant this more as an OS principle than a kit principle." The principle and the system's answer to who holds a thing go to the OS coordinator (T113). This task is narrowed to kit's part: the framework's way to ask who holds a file, a port or a device, and its standard error dialog saying it, built on what the base system provides; the first Done-when item (the design put to the owner) moves to T113.
