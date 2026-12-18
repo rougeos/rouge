@@ -18,6 +18,8 @@ os/tools/mac-vm stop
 
 `make` downloads the artifact with one `gh run download`, seals it with throwaway TEST keys (made for this disk and deleted after sealing), installs it with `make-disk-subvol` (32 GiB, `--size` to change) and writes `disk.qcow2`. Everything is under the main checkout's gitignored `build/mac-vm/`: the disk, the firmware's variable store (`efivars.fd`), the software TPM (`tpm/`), the SSH key, the serial log. The machine area is sealed to that TPM: keep the three together; a new `make` starts all three again. `/home` is in memory in the TEST image; the machine area survives a stop and start.
 
+A second VM beside the first (for another team or another test): set `MAC_VM_DIR` to another folder under `build/` and `MAC_VM_SSH_PORT` to another port, for `make` and for every later command. Each folder has its own disk, variable store, TPM state and key.
+
 `start` options: `--memory MB` (default 4096), `--cpus N` (default 4), `--window`. SSH is on `127.0.0.1:2290` (`MAC_VM_SSH_PORT`), QMP on `build/mac-vm/qmp.sock`, the serial console on `build/mac-vm/serial.sock`, logged to `serial.log`. The TEST image keeps `/etc` and `/root` in memory, so `start` types the key and `systemctl start sshd` on the serial console after every boot.
 
 ## The screen
