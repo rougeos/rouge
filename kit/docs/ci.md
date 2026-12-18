@@ -91,7 +91,9 @@ Each of those times held 10 s per app started, the whole timeout of a wait for a
 only the demo app opens (`tests/lib/kitapp.py`, `wait_sockets`): 140 s of the components suite.
 That wait now ends as soon as the app's own sockets are there. After the split, the shards'
 suites take 3m02s, 4m25s (lists alone is most of it) and 3m33s, and their jobs 3m46s to 6m04s
-with the container's setup (five runs); the check 5 to 11 s.
+with the container's setup (five runs); the check 5 to 11 s. With `caret` added and the shards
+re-evened (run 50192056839, 2026-12-18): suites 3m28s (shard 1), 5m06s (shard 2, `lists`
+alone) and 3m42s (shard 3), jobs 4m11s to 5m50s on arm64.
 
 Splitting further does not shorten a run today: the conformance job (9m15s to 10m16s) is the
 longest one, and a run is bounded by the build plus conformance. In conformance,
@@ -122,7 +124,7 @@ it runs, so they are not checked; x86_64 Macs are not built for. A patched rende
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
 
 It needs no other job, so it runs beside the Linux builds and does not delay them. Measured on
-2026-12-17: 9m17s cold (the build 8m24s, the renderer's main crate included; packing the
+2026-12-17: 9m17s cold (10m52s at the next pin, on 2026-12-18; the build 8m24s, the renderer's main crate included; packing the
 renderer 10 s, its upload 21 s) and 3m27s to 4m28s warm (the renderer's download 12 s and
 unpacking 9 s, the toolchain 9 s, our three crates 2m43s), while a run's last arm64 Linux job
 ends about 14 minutes after the push. A deliberate macOS-only type error in the backend failed
@@ -186,8 +188,9 @@ time under the example's features; the same happens locally.
   as another user; it is harmless.
 - `npm ci` warns that esbuild's install script is not allowed; the suites pass without it, as
   they do locally.
-- Counts on `main` at the time of writing (arm64 and x86_64 alike): components behaviour 438
-  PASS (192, 115 and 131 in the three shards), Tasks behaviour 90 PASS, worker 11 PASS, conformance 157 PASS, canvas restart and switches 8
+- Counts on `main` at the time of writing (arm64 and x86_64 alike; run 50185720021, and the
+  same in the shards of run 50192056839): components behaviour 468 PASS (225, 111 and 132 in the
+  three shards), Tasks behaviour 90 PASS, worker 11 PASS, conformance 188 PASS and 1 KNOWN, canvas restart and switches 8
   PASS each, snapshots 0 failed (67 component entries and 8 each for the prototypes and Tasks, at
   scales 1 and 2).
 - Steadiness: three runs of one commit gave the same result for every check on both
