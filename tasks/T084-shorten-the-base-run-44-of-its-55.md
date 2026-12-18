@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T00:49Z
+updated: 2026-12-18T01:15Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-18T00:04Z Batch 2 pushed (run 50188942226): images and seal-tools composed with --builders 4 after their deps are built one at a time; seals side by side in integrity (2 per group) and updates (3 per job); product image in its own artifact so test jobs download 3.9 instead of 5.8 GB; no cleanup in test jobs; freedesktop-sdk's pulled artifacts saved once per key (fdsdk-all entry); merged origin/main (cumulative fdsdk entry, 9513849). Cache usage 11.7 GB after main run 50174420668 saved its two fdsdk entries (2.9 GB each): saves above 10 GB succeed.
 - 2026-12-18T00:05Z Cache above 10 GB: both cumulative freedesktop-sdk entries of main's run 50174420668 were saved (aarch64 2.75 GB at 23:53 UTC, x86_64 2.78 GB at 00:03 UTC). The second was saved with 11.1 GB already stored, and the list of entries now adds up to 13.9 GB in 28 entries: the 10 GB wall is gone with the owner's budget of 40 dollars. The two old 1.8 GB entries stay until the branches that still ask for them by exact key have merged main
 - 2026-12-18T00:49Z The cumulative freedesktop-sdk entry was saved but never restored: the lookup used the plain key as its prefix, and GitHub returned the first entry ever saved, whose name is exactly that key (1.8 GB, 2026-12-16), in every run. Read in the log of the first image job to finish after the save (base/ci-fast, aarch64: 'Cache restored from key: fdsdk-aarch64-d80a...', 68 elements built again, Build 27 min). Fixed on main: the prefix now ends in '-run-', and a run that built none saves no new copy (the condition let a count of 0 through, so each run would have saved 2.8 GB per architecture)
+- 2026-12-18T01:15Z Cache at its 50 GB limit (52.4 GB in 50 entries at 01:14 UTC): the five branch runs that started before the lookup fix each saved a 2.8 GB copy of the cumulative entry per architecture. The coordinator deleted the ten branch copies, the two first entries with the plain key (superseded), and eight superseded entries of our own elements on base/accounts-space and main: 20 entries. Main's two cumulative entries were restored by main's run with the fix (last used 01:00 and 01:01 UTC)

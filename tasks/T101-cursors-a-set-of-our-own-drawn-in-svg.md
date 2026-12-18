@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:42Z
+updated: 2026-12-18T01:15Z
 parent: T093
 ---
 
@@ -40,3 +40,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T00:39Z Third round drawn by Codex at the Mac's sizes (arrow 11x17, pointing hand 16x19, open hand 16x18, closed hand 14x14 at 1x, measured by the preview script): an egg palm with no wrist, even round-tipped fingers with one line between neighbours, nothing inside the palm, a 1.32 px outline. The coordinator looked at the sheet on light and dark: clean and of one family; at 1x the open hand's fingers leave little white inside them and the fist's thumb is nearly lost. Copied to build/t101/astra3/; the page agent wires them in and brings the generated kinds to the same scale.
 - 2026-12-18T00:41Z Round 3: new drawn arrow and hands (Mac-sized, egg palm, 1.32 pt outline) in ours/drawn; every generated kind sized to the Mac's solid-pixel box at 1x within a pixel; copy/not-allowed/progress carry the full-size arrow with a badge below on a 28x36 canvas. build/t093-page rebuilt with macOS and Windows rows (69 sprites, 4.0 MB; headless light/dark clean). Sheets build/t101/ours-vs-ref-r3-*.png. Note updated. Pushed b46889e to kit/t101; CI not read yet.
 - 2026-12-18T00:42Z The review page shows the third round: every kind of ours within a pixel of the Mac's drawn size at 1x (table in the agent's report; copy, not-allowed and progress now carry the full arrow with a badge below, as the Mac does). The coordinator viewed the 2x sheet against the macOS row: arrow and hands sit at the Mac's scale; the resize arrows and the badges are heavier and plainer than the Mac's and are the next to draw by hand. Branch kit/t101 at b46889e, run not read yet.
+- 2026-12-18T01:15Z The owner on the third round, 2026-12-17: "we're trending in the right direction. The arrow cursors are still too big and old school, let's have a pass at that. For the spinners: Let's go with Gnome's design (adwaita), only for the spinner itself not the cursor next to it, and with the accent color in it instead of just the gray." The coordinator reads "the arrow cursors" as the resize arrows (solid double arrows with a shaft, 22 px wide), not the main arrow, and says so to the owner. Started: Codex draws the four resize cursors smaller and plainer (targets 17x9 and 13x13 at 1x); the page agent draws our own spinner in Adwaita's design from measurements (not their files: LGPL-3.0 or CC-BY-SA-3.0), with the accent in the moving part, as one vector the renderer turns (D83).
