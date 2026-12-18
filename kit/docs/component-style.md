@@ -165,5 +165,7 @@ examples use Tiwi. Booleans are bare adjectives (`disabled`, `open`, `invalid`),
 hold more than one component (`toggles.tsx`, `fields.tsx`, `menus.tsx`, `overlays.tsx`,
 `layout.tsx`), and `Row` and `Column` take `$gap` and `$align`.
 
-The conversion is task T161, in stages, each proven to change no picture. This section lists
-what is left and is removed when nothing is.
+The conversion is task T161, in stages, each proven to change no picture; the audit and the plan
+are in `docs/records/component-structure-audit.md`. The rules a machine can judge are checked in
+the unit job (`packages/components/test/component-structure.test.mjs`), which lists the files not
+converted yet; the list only shrinks. This section is removed when nothing is left.
