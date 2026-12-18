@@ -10,8 +10,8 @@
 // goes to the field (on B's clock it brings the field, the key typed in it); Left and Right, while
 // the field is empty, choose the person before or after; Return submits; Escape clears the field,
 // then goes back (to the clock in B, to the row with nobody chosen in A, to the first person in C).
-// Every person is also a button, which takes no keyboard focus, so a press leaves the keys in the
-// field. The power
+// Every person is also a button. A press on it, as any press outside a field, takes the keys from the
+// field (the framework's rule today); a press on the field gives them back (kit/design/lock-screen.md). The power
 // menu is at the bottom end in every state, so nobody is stuck. Nothing of a session behind the
 // screen is shown, only that one is open ("Signed in"). No entrance or exit motion: each state
 // appears whole in its first frame.
@@ -134,9 +134,6 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const [wait, setWait] = useState(LOCKOUT_S);
   const [attempts, setAttempts] = useState(0);
   const [isUnlocked, setIsUnlocked] = useState(false);
-  // A press anywhere but on a field takes the keyboard focus from it (the framework's rule), so a
-  // person chosen by a press gets a new field, which asks for the focus as it appears.
-  const [fieldMount, setFieldMount] = useState(0);
   const user = users[chosen]!;
 
   // The made-up check, and the count-down after too many refusals. Started by a submit only, so a
@@ -263,7 +260,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       ) : null}
       {showsRow && !isUnlocked ? (
         <Place role="none" style={{ abs: [slotX(0, win.slots, rowAvatar, w), rowTop] }}>
-          <UserRow users={users} chosen={isRow && isAtRest ? undefined : chosen} size={rowAvatar} window={win} onChoose={i => { choose(i); setFieldMount(m => m + 1); }} />
+          <UserRow users={users} chosen={isRow && isAtRest ? undefined : chosen} size={rowAvatar} window={win} onChoose={choose} />
         </Place>
       ) : null}
       {isUnlocked ? (
@@ -274,7 +271,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
           </Done>
         </Across>
       ) : (
-        <Place key={`${check === "locked" ? "closed" : "open"}-${fieldMount}`} role="none" style={{ abs: [fieldLeft, fieldTop] }}>
+        <Place key={check === "locked" ? "closed" : "open"} role="none" style={{ abs: [fieldLeft, fieldTop] }}>
           <SecretField
             name={user.name}
             value={text}

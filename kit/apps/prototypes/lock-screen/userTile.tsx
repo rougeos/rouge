@@ -4,8 +4,8 @@
 // others are drawn at 70% so that the chosen one leads. Nothing changes on hover: the ring says
 // who is chosen and the keyboard's ring says where the keys are, and a third look under the pointer
 // would compete with both (the owner's rule for ordinary controls, kept here on purpose). A press
-// is not animated. It takes no keyboard focus, so that a press leaves the keys in the password
-// field (as macOS's login window does); from the keyboard, Left and Right in the field choose.
+// is not animated. It takes no keyboard focus (from the keyboard, Left and Right in the password
+// field choose).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { pressable, useForced } from "@rouge-kit/components";

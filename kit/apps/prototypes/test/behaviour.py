@@ -1800,8 +1800,12 @@ def lock_checks(a):
     time.sleep(0.3)
     click(a, "lock-user-mei")
     check("lock.press-chooses", wait_label("Password for Mei Tanaka"), named())
+    # A press outside a field takes the keys from it (the framework's rule today: printed, not
+    # judged; kit/design/lock-screen.md); a press on the field gives them back.
+    print("lock: focused after a press on a person:", focused(a), flush=True)
+    click(a, "lock-field")
     typed("x")
-    check("lock.typing-after-press", "lock-field" in focused(a) and (node(a, "lock-submit").get("states") or []) == [s for s in (node(a, "lock-submit").get("states") or []) if s != "disabled"],
+    check("lock.typing-after-press", "lock-field" in focused(a) and "disabled" not in (node(a, "lock-submit").get("states") or []),
           [focused(a), node(a, "lock-submit").get("states")])
 
 
