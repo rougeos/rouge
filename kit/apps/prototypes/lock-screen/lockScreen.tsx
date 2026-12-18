@@ -219,7 +219,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const rowTop = isRow ? Math.round(h * 0.4) : design === "b" ? Math.round(h * 0.8) : Math.round(h * 0.74);
   const bigAvatar: AvatarSize = design === "b" ? "huge" : "large";
   const bigTop = design === "b" ? Math.round(h * 0.24) : Math.round(h * 0.36);
-  const fieldTop = isRow ? rowTop + AVATAR[rowAvatar].d + 8 + 16 + 64 : bigTop + AVATAR[bigAvatar].d + 12 + 28 + 28;
+  const fieldTop = isRow ? rowTop + AVATAR[rowAvatar].d + 8 + 16 + 64 : bigTop + AVATAR[bigAvatar].d + 12 + 28 + 12 + 20 + 20;
   const fieldLeft = isRow
     ? Math.min(Math.max(inset, slotX(slot, win.slots, rowAvatar, w) + TILE_W[rowAvatar] / 2 - FIELD_W / 2), w - inset - FIELD_W)
     : (w - FIELD_W) / 2;

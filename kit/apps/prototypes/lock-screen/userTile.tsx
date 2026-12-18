@@ -63,15 +63,27 @@ const Ring = tiwi.view`
 `;
 
 const Name = tiwi.text`
-  text-sm
   font-semibold
   text-white
   truncate
+
+  ${{
+    size: {
+      regular: `text-sm`,
+      compact: `text-xs`,
+    },
+  }}
 `;
 
 const Session = tiwi.text`
-  text-xs
   text-white/70
+
+  ${{
+    size: {
+      regular: `text-xs`,
+      compact: `text-[11px]`,
+    },
+  }}
 `;
 
 //
@@ -82,14 +94,15 @@ export const UserTile: FC<UserTileProps> = props => {
   const { user, size, isChosen, isEqual, testID, onPress } = props;
   const forced = useForced(undefined);
   const ring = AVATAR[size].d + 8;
+  const text = size === "tiny" ? "compact" : "regular";
 
   return (
     <Tile {...pressable({ label: strings.userLabel(user.name, user.isSignedIn), onPress, testID }, forced)} aria-selected={isChosen} style={{ w: TILE_W[size] }} $dim={!isChosen && !isEqual}>
       <Ring role="none" style={{ w: ring, h: ring }} $chosen={isChosen ? "yes" : "no"}>
         <Avatar name={user.name} color={user.color} size={size} />
       </Ring>
-      <Name role="none" style={{ max_w: TILE_W[size] - 8 }}>{user.name}</Name>
-      {user.isSignedIn ? <Session role="none">{strings.signedIn}</Session> : null}
+      <Name role="none" style={{ max_w: TILE_W[size] - 8 }} $size={text}>{user.name}</Name>
+      {user.isSignedIn ? <Session role="none" $size={text}>{strings.signedIn}</Session> : null}
     </Tile>
   );
 };

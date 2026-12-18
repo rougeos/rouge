@@ -57,6 +57,7 @@ const Message = tiwi(Row)`
   h-5
   items-center
   gap-1.5
+  text-white
 `;
 
 const MessageText = tiwi.text`

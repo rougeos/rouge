@@ -14,7 +14,7 @@ export const AVATAR: Record<AvatarSize, { readonly d: number; readonly text: num
 
 /** A user tile's width for each picture size: the picture and room for a name of about 14
  *  characters at 14 pt under it. */
-export const TILE_W: Record<AvatarSize, number> = { huge: 176, large: 144, medium: 120, small: 104, tiny: 88 };
+export const TILE_W: Record<AvatarSize, number> = { huge: 176, large: 144, medium: 120, small: 104, tiny: 100 };
 
 /** The gap between tiles in a row. */
 export const TILE_GAP = 16;

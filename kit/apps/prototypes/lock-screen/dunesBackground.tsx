@@ -1,9 +1,9 @@
-// The "dunes" background (T205), ours: a dusk sky of one color over four ridges of hills, each a
-// very large ellipse shaded top to bottom, that drift sideways at different speeds (the nearer, the
-// faster: depth by parallax), a low glow that rises and sinks over a minute, and stars that
-// twinkle. Calmer than the light bands: the only motion in the upper half, where the clock is, is
-// the stars' opacity. Every motion is a renderer loop and nothing is blurred: the glow is a few
-// discs of low opacity stacked, not a blur. Hidden from assistive technology, takes no press;
+// The "dunes" background (T205), ours: a dusk sky of one color over four ridges of hills, each the
+// top of a circle a few screens wide shaded top to bottom (the renderer has no free curves), that
+// drift sideways at different speeds (the nearer, the faster: depth by parallax), a low glow that
+// rises and sinks over a minute, and stars that twinkle. Calmer than the light bands: the only
+// motion in the upper half, where the clock is, is the stars' opacity. Every motion is a renderer
+// loop; the glow is a circle's soft shadow. Hidden from assistive technology, takes no press;
 // `isFrozen` draws the same picture without motion.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -15,6 +15,8 @@ import type { BackgroundDensity } from "./bandsBackground.tsx";
 //
 
 interface Ridge {
+  /** The circle's diameter, in screen widths. */
+  readonly d: number;
   /** Its crest's height, as a share of the screen's. */
   readonly top: number;
   /** How dark, toward black (0 to 1). */
@@ -31,21 +33,14 @@ interface Ridge {
 //
 
 const RIDGES: readonly Ridge[] = [
-  { top: 0.6, dark: 0.66, x: 0.3, p: 96, travel: 0.02 },
-  { top: 0.67, dark: 0.74, x: 0.75, p: 74, travel: 0.03 },
-  { top: 0.75, dark: 0.82, x: 0.15, p: 58, travel: 0.04 },
-  { top: 0.85, dark: 0.9, x: 0.6, p: 44, travel: 0.05 },
+  { d: 4, top: 0.6, dark: 0.66, x: 0.3, p: 96, travel: 0.015 },
+  { d: 3, top: 0.67, dark: 0.74, x: 0.8, p: 74, travel: 0.02 },
+  { d: 2.4, top: 0.76, dark: 0.82, x: 0.12, p: 58, travel: 0.03 },
+  { d: 3.4, top: 0.86, dark: 0.9, x: 0.6, p: 44, travel: 0.035 },
 ];
 
 const STAR_COUNT: Record<BackgroundDensity, number> = { low: 20, medium: 50, high: 110 };
 
-/** The glow's discs: diameter as a share of the screen's width, and opacity. */
-const GLOW = [
-  { d: 0.62, a: 0.05 },
-  { d: 0.44, a: 0.06 },
-  { d: 0.3, a: 0.08 },
-  { d: 0.18, a: 0.12 },
-];
 
 //
 // Props.
@@ -73,7 +68,7 @@ const Layer = tiwi.view`
   absolute
 `;
 
-const Disc = tiwi.view`
+const Round = tiwi.view`
   absolute
   rounded-full
 `;
@@ -92,9 +87,7 @@ export const DunesBackground: FC<DunesBackgroundProps> = props => {
   const { w, h, color, speed, density, isFrozen } = props;
   const slide = (p: number, to: [number, number]) => (isFrozen ? {} : { loop: { k: "slide", p: p / speed, to } });
   const pulse = (p: number) => (isFrozen ? {} : { loop: { k: "pulse", p: p / speed } });
-  const glowBox = GLOW[0]!.d * w;
-  const ridgeW = w * 2.4;
-  const ridgeH = h * 1.4;
+  const glow = w * 0.14;
 
   return (
     <Layout role="none" focusable={false} testID="lock-background" style={{ abs: [0, 0], w, h, grad: { a: 180, s: [[0, shade(color, 0.92)], [0.45, shade(color, 0.78)], [0.7, shade(color, 0.55)], [1, shade(color, 0.85)]] } }}>
@@ -102,17 +95,17 @@ export const DunesBackground: FC<DunesBackgroundProps> = props => {
         const size = 1 + noise(i, 11) * 1.8;
         return <Star key={`s-${i}`} role="none" style={{ abs: [noise(i, 12) * w, noise(i, 13) * 0.55 * h], w: size, h: size, opacity: 0.3 + noise(i, 14) * 0.6, ...pulse(3 + noise(i, 15) * 6) }} />;
       })}
-      <Layer role="none" style={{ abs: [w * 0.62 - glowBox / 2, h * 0.62 - glowBox / 2], w: glowBox, h: glowBox, ...slide(60, [0, 0.08]) }}>
-        {GLOW.map(g => {
-          const d = g.d * w;
-          return <Disc key={g.d} role="none" style={{ abs: [(glowBox - d) / 2, (glowBox - d) / 2], w: d, h: d, fill: tint(color, 0.55, g.a) }} />;
-        })}
+      <Layer role="none" style={{ abs: [w * 0.64 - glow / 2, h * 0.6 - glow / 2], w: glow, h: glow, ...slide(60, [0, 0.4]) }}>
+        <Round role="none" style={{ abs: [0, 0], w: glow, h: glow, fill: tint(color, 0.6, 0.35), shadow: [[0, 0, glow * 1.6, glow * 0.3, tint(color, 0.4, 0.3)]] }} />
       </Layer>
-      {RIDGES.map((r, i) => (
-        <Layer key={`r-${i}`} role="none" style={{ abs: [r.x * w - ridgeW / 2, r.top * h], w: ridgeW, h: ridgeH, ...slide(r.p, [r.travel * (i % 2 === 0 ? 1 : -1), 0]) }}>
-          <Disc role="none" style={{ abs: [0, 0], w: ridgeW, h: ridgeH, grad: { a: 180, s: [[0, shade(color, r.dark - 0.18)], [0.12, shade(color, r.dark)], [0.4, shade(color, Math.min(0.97, r.dark + 0.06))]] } }} />
-        </Layer>
-      ))}
+      {RIDGES.map((r, i) => {
+        const d = r.d * w;
+        return (
+          <Layer key={`r-${i}`} role="none" style={{ abs: [r.x * w - d / 2, r.top * h], w: d, h: d, ...slide(r.p, [r.travel * (i % 2 === 0 ? 1 : -1), 0]) }}>
+            <Round role="none" style={{ abs: [0, 0], w: d, h: d, grad: { a: 180, s: [[0, shade(color, r.dark - 0.2)], [120 / d, shade(color, r.dark)], [1, shade(color, Math.min(0.97, r.dark + 0.06))]] } }} />
+          </Layer>
+        );
+      })}
     </Layout>
   );
 };

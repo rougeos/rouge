@@ -1,7 +1,9 @@
 // What the lock screen is drawn over (T205): the user's own wallpaper (the desktop prototype's, or a
-// bright picture to judge legibility over), or one of the two animated backgrounds. Under the
-// clock and the names, every one gets the same veil: a gradient of black at 30% at the top and
-// the bottom, clear in the middle, so that white text keeps its contrast over a bright wallpaper.
+// bright picture to judge legibility over), or one of the two animated backgrounds. A wallpaper is
+// blurred (radius 40, once: it does not move) and dimmed by black at 25%, as GNOME and KDE treat
+// theirs, so that white text reads over any picture; the animated backgrounds are dark by design.
+// Under the clock and the names every one then gets the same veil: a gradient of black at 30% at
+// the top and the bottom, clear in the middle.
 // Never exposed to assistive technology and never takes a press.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -46,6 +48,11 @@ const Bright = tiwi.view`
   absolute
 `;
 
+const Dim = tiwi.view`
+  absolute
+  bg-black/25
+`;
+
 const Veil = tiwi.view`
   absolute
   bg-linear-to-b
@@ -65,12 +72,13 @@ export const LockBackground: FC<LockBackgroundProps> = props => {
     <>
       {kind === "wallpaper" ? <Wallpaper role="none" testID="lock-background" style={{ abs: [0, 0], w, h }} /> : null}
       {kind === "bright" ? (
-        <Bright role="none" testID="lock-background" style={{ abs: [0, 0], w, h }}>
+        <Bright role="none" testID="lock-background" style={{ abs: [0, 0], w, h, blur: 40 }}>
           <Poster w={w} h={h} seed={8} label="" />
         </Bright>
       ) : null}
       {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
       {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
+      {kind === "wallpaper" || kind === "bright" ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
       <Veil role="none" style={{ abs: [0, 0], w, h }} />
     </>
   );
