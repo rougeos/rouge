@@ -419,7 +419,7 @@ pub enum Request {
     Appearance { dark: Option<bool> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
-    /// How fast a flick's glide starts, for the whole process, until the owner chooses (T080):
+    /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
     /// `{"op":"launch","launch":"chosen"|"native"}`.
     Launch { launch: crate::backend::GlideLaunch },
 }
