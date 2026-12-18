@@ -46,8 +46,8 @@ export interface Scale {
 }
 
 /**
- * The candidate scales put to the owner (canvas: "Control sizes: compare"). B is in use (the
- * owner, 2026-12-16); A and C stay while the choice may still change.
+ * The candidate scales put to the owner. B is in use: the owner chose it on 2026-12-16 and kept
+ * it (T035; D62). A and C stay in the code; their canvas comparison was removed (T145).
  *
  * Checkbox and radio boxes follow the text, not the platform: macOS 27 draws them at 14, 16 and
  * 18 pt (small, regular, large), which the owner found too big at regular and large. Here a box

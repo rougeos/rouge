@@ -5,7 +5,7 @@ status: in-progress
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:41Z
+updated: 2026-12-18T06:00Z
 parent: T125
 ---
 
@@ -27,3 +27,5 @@ The owner, 2026-12-18: "For submenus in dropdowns and context menus, let's make 
 - 2026-12-18T05:21Z First remote run: a single jump straight down waited 450 ms (the apex had followed the pointer onto the new row before its hover arrived), and the checks read a 'highlighted' state the tree does not carry. Fixed: the move that brought the pointer onto a row is judged from the point before it; the checks read the submenus instead. Re-running.
 - 2026-12-18T05:32Z Remote run 20261218-052747-fb28 at 4fd787b5: main and menus parts pass, 0 failures (typecheck passed in the run before). Waiting on the workflow.
 - 2026-12-18T05:41Z Run 50232412938 at 4fd787b5: everything passed but the pictures (the submenu canvas entry's longer note reached past its stage). Stage made taller, note reworded; pushed 46d771a5, waiting on its run.
+- 2026-12-18T05:59Z Run 50234198151 at 46d771a5 passed, all jobs on both architectures. Ready for the coordinator; not verified: the feel with a real pointer (the owner's), and context-menu and menu-bar submenus are covered by the shared MenuList, not by a check of their own. The pause stays 450 ms, from the AppKit measurement already recorded (420 to 500 ms); not measured again.
+- 2026-12-18T06:00Z Landed on main as a signed commit; run 50234198151 on the branch read by the coordinator, 16 of 16 jobs; the landed files equal the tested ones; the owner's canvas reloaded it without a restart. The feel with a real pointer is the owner's to judge, in the entry "Menu: submenu".

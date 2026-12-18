@@ -137,7 +137,7 @@ export function WindowContent({ children, alone = false, testID }: { children?: 
 const Title = tiwi.text`text-xs font-semibold text-primary truncate min-w-0 shrink ${{ inactive: "text-tertiary" }}`;
 // The hit area: a 20 px square, transparent, around the light.
 // The light has a hairline edge, so that it stands off the title bar whatever the accent and the
-// display (owner, 2026-12-18, chosen from the canvas entry "Edges: before and after").
+// display (owner, 2026-12-18, T124, chosen from a canvas entry since removed).
 const Hit = tiwi.view`flex items-center justify-center size-5`;
 const Light = tiwi.view`
   flex items-center justify-center size-3 rounded-full bg-accent text-black/55 active:bg-accent-active

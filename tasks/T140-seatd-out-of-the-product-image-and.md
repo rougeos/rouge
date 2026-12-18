@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T05:46Z
+updated: 2026-12-18T05:53Z
 ---
 
 ## Goal
@@ -20,3 +20,6 @@ Two leftovers of the session layout (T085, spec 32 C1 and C5). Decided by the co
 ## Log
 
 - 2026-12-18T05:46Z started
+- 2026-12-18T05:46Z Handed to an agent by the coordinator (brief names the task; own worktree and branch, never main)
+- 2026-12-18T05:51Z Found: seatd comes from fdsdk vm/config/seatd.bst (preset) + components/libseat.bst; in the product only seatd.bst pulls libseat; anvil (TEST) links libseat, built with the logind backend. gamemode-daemon is listed by rouge/system.bst and enabled by our user preset; read gamemode 1.8.2 at the pinned commit: governor to performance and split_lock_mitigate=0 through polkit-gated pkexec helpers (root or the gamemode group only), ioprio BE0, screen-saver inhibit, renice off.
+- 2026-12-18T05:53Z Commit cacebbd3 pushed to base/seatd; base run 50235467314 started.

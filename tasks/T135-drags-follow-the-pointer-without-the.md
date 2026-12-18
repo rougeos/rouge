@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:46Z
+updated: 2026-12-18T06:02Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T115
@@ -55,3 +55,5 @@ Dragging: may an element follow the pointer on the interface thread, one step ah
 - 2026-12-18T05:32Z Step 2 (kit/t135-3): run 50230193812 with main merged passed in full, read by the coordinator. Not landed yet: T127 reached main just after and conflicts in three materials files, and T133b rewrites the same files next; the agent merges both once, then step 2 lands after T133b. Step 3's software blur cut is ready as a patch on kit/t135-4 with two checks (same pixels with it on and off; cheaper), read after step 2 is on main.
 - 2026-12-18T05:35Z kit/t135-3: merged origin/main (T127) and origin/kit/t133b; the Dragging switch now lives in useDesktopSwitches beside the material and the looks, its row on the screen corners' switches (Follows the pointer by default / Through the app); corners.switches-kept includes it; the prototypes part passes on the remote (follow checks, switches-kept). CI running.
 - 2026-12-18T05:46Z CI run 50233081297 on kit/t135-3 (7b7659c): every arm64 job and macOS green; x86_64 behaviour-3 failed follow-recorded (29 followed inputs against a bound of 30, on a slow runner; it does not decide the run). kit/t135-4 merged with kit/t135-3 locally, the bound lowered to 25; held unpushed until step 2 is on main (its CI fails blur-keep.cheaper until the pin moves to the patched fork commit).
+- 2026-12-18T05:46Z Step 2's second run (50233081297, main and the rounded-corners branch merged) passed on arm64 and macOS, read by the coordinator; one x86_64 check failed on a bound that counts inputs (29 against 30 on a slow runner), to be made independent of the runner's speed. Not landed: two other landings reached main during the run and conflict in two files, so the agent merges main once more and the landing follows that run. Bottleneck noted: three branches that touch the same prototype files each needed a merge and a 15 minute run after every other landing; the next ones are sequenced so that one lands before the next starts its final run.
+- 2026-12-18T06:02Z kit/t135-3 merged with main again (T133b squash, T128); follow-recorded now judged in proportions (3/4 of numbered moves drawn by following; followed delay at most 3/4 of the trip through the app). CI run 50234846778 on 0854bf0: arm64 and macOS green, x86 green but conformance still running at the verdict.
