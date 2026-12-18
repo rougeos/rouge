@@ -1,11 +1,11 @@
 ---
 id: T150
 title: Messages header in the content's own frosted material, name at the start; Tasks: sidebar level with the first row, two panels
-status: queued
+status: in-progress
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:47Z
+updated: 2026-12-18T05:48Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ The owner, 2026-12-18, after seeing T128 in the canvas: "The Messages app header
 - [ ] Tasks: the first row of the sidebar is level with the first row inside the panels, not with the panels' top edge; a check measures it
 - [ ] Tasks: the task list and the details are two separate panels with a gap between them, each with its own rounded corners, instead of one panel with a line; in the canvas window and in the real app
 - [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+
+## Log
+
+- 2026-12-18T05:48Z started
