@@ -1,11 +1,11 @@
 ---
 id: T176
 title: Sidebar scroll fade: the scroll bar's ends exactly on the panel's lines, the list to the window's bottom
-status: queued
+status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:02Z
+updated: 2026-12-18T09:03Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ The owner, 2026-12-18, on the scroll fade page after T167 (with a magnified pict
 - [ ] The faded sidebar's list runs to the window's bottom edge again, the fade touching that edge, with the bottom padding inside the list (the last row rests clear of the edge when scrolled to the end); the scroll bar has an end inset there so that the thumb ends exactly on the content panel's bottom line
 - [ ] Checks hold the thumb's two ends against the panel's lines within a quarter point and the list's bottom against the window's edge, light and dark; the sidebar without the fade is unchanged unless the zero-inset rule moves its bar, which is then shown
 - [ ] The workflow run read by the coordinator; landed on main; looked at magnified from the Mac's GPU renderer, both ends, with the thumb visible
+
+## Log
+
+- 2026-12-18T09:03Z started
