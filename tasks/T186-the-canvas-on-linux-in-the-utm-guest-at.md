@@ -5,7 +5,7 @@ status: in-progress
 owner: linux vm agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:26Z
+updated: 2026-12-18T10:43Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ The owner, 2026-12-18: "Also, can we do a deploy in UTM soon? I want to make sur
 
 ## Done when
 
-- [ ] kit/apps/canvas/dev/open brings up today's main in the Linux guest from a clean state and its health request is clean; what had to be fixed is fixed in the scripts; the guest's build goes through the shared build lock
-- [ ] Measured in the guest: frame times and input delay with each painter that works there (software, OpenGL, Vulkan if the proposed patch still applies), and the one to use by default for judging feel, with the numbers
-- [ ] A short page for the owner: how to open and stop it, what is the same as on real Linux hardware and what is not (the trackpad arrives as a mouse wheel in whole steps, no pinch, the graphics path), and what would be needed to judge the rest
+- [x] kit/apps/canvas/dev/open brings up today's main in the Linux guest from a clean state and its health request is clean; what had to be fixed is fixed in the scripts; the guest's build goes through the shared build lock
+- [x] Measured in the guest: frame times and input delay with each painter that works there (software, OpenGL, Vulkan if the proposed patch still applies), and the one to use by default for judging feel, with the numbers
+- [x] A short page for the owner: how to open and stop it, what is the same as on real Linux hardware and what is not (the trackpad arrives as a mouse wheel in whole steps, no pinch, the graphics path), and what would be needed to judge the rest
 - [ ] The Prototypes pages (Files, Messages, Tasks, the desktop, the window animations) looked at in the guest by the coordinator through the canvas's own pictures before the owner is told it is ready
 
 ## Log
@@ -29,3 +29,7 @@ The owner, 2026-12-18: "Also, can we do a deploy in UTM soon? I want to make sur
 - 2026-12-18T10:02Z Measuring in the guest with input written into the QEMU tablet's own input device (the path UTM's pointer and wheel take: kernel, libinput, sway, the canvas), display 5120x2820 at scale 2, UTM's window minimized. First finding: a custom display mode without a rate runs sway at '0 Hz' and frames come about 10% slower (53 against 56 to 58 a second while scrolling); the scripts now ask for 60 Hz. CPU painter: scrolling the 10,000-row table 56 fps, 5.6 ms a frame, 0.35 of a core, a wheel click to the first frame that moved 37 ms median; but anything with a blurred material is unusable: dragging a window on the materials desktop 2 fps, 370 to 500 ms a frame on 5 cores, about 0.9 s from input to frame; the window opening animation 7 fps, 50 to 325 ms a frame.
 - 2026-12-18T10:24Z Measured each painter in the guest (5120x2820 at scale 2, 60 Hz; input through the QEMU tablet's device). OpenGL: scrolling 57 to 59 fps, a wheel click to the frame that moved 26 ms median; dragging a window on the materials desktop 59.6 fps, the window drawn 14 ms after the input arrived; the opening animation's frames 16.6 ms apart (median); first frame 5.7 to 7.7 s after launch. CPU: scrolling 47 to 56 fps, click to frame 32 to 37 ms; materials 1 to 4 fps (370 to 1200 ms a frame on 5 cores); first frame 2.5 to 3 s. Vulkan needs the proposed patch still (unpatched, the canvas dies at the first frame with the same MoltenVK shader error); with it built in the guest only (a separate target folder, not on the fork): scrolling 58 fps, click to frame 24 ms, the material drag 23 fps (window drawn 33 ms after input), the animation 21 ms a frame. Pictures: CPU and Vulkan match the build machines' pictures to the pixel (apart from source changes since that run: the folder and share icons); OpenGL draws every backdrop blur as plain translucency (the renderer warns: the GL surface has no copy usage, so the backdrop copy is skipped) and cannot take the canvas's own shot (no pixel readback), so pictures came from grim in the guest. Default painter in open is now gl: the only one fast enough on every page; its missing blur is the price.
 - 2026-12-18T10:26Z Pushed kit/t186 (1d989e33): the scripts (UTM path check, the guest build through the shared lock with its time and memory, 60 Hz, --no-window for agents, the owner's window bounds kept, OpenGL by default) and kit/docs/linux-vm.md with its row in docs/README.md. Verified end to end from a stopped VM: open --no-window brought today's main up in 42 s with health clean (158 entries, every file loaded), a saved file reached the guest in 32 ms and its frame 344 ms after the save, stop stopped the canvas and the VM. Not verified: the owner's path with UTM's window shown (the display following the window, the minimized window brought back), which needs the window on the screen. VM left stopped.
+- 2026-12-18T10:43Z Workflow run 50275998899 on kit/t186 (1d989e33) passed on arm64 (build, unit and pictures, conformance, both behaviour shards). Done on my side; for the coordinator: the guest pages still need your look before the owner is told (done-when item 4), and the owner's path with UTM's window shown is untested.
+- 2026-12-18T10:43Z checked: kit/apps/canvas/dev/open brings up today's main in the Linux guest from a clean state and its health request is clean; what had to be fixed is fixed in the scripts; the guest's build goes through the shared build lock
+- 2026-12-18T10:43Z checked: Measured in the guest: frame times and input delay with each painter that works there (software, OpenGL, Vulkan if the proposed patch still applies), and the one to use by default for judging feel, with the numbers
+- 2026-12-18T10:43Z checked: A short page for the owner: how to open and stop it, what is the same as on real Linux hardware and what is not (the trackpad arrives as a mouse wheel in whole steps, no pinch, the graphics path), and what would be needed to judge the rest

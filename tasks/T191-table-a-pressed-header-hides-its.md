@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:32Z
+updated: 2026-12-18T10:40Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ The owner, 2026-12-18: "Table feedback: 1. Pressed header should hide separators
 - 2026-12-18T10:19Z started
 - 2026-12-18T10:27Z Item 1: header separators moved between the header cells and given adjacent-active: (the joined buttons' mechanism, reused as is; no backend change for it). Today a sortable header fills on press and sorts on release; one that does not sort takes no press: both kept. Pixel check in the tables part (four-column table r, light and dark). Item 2 will add a small protocol op (sv: set a shared value from the interface) and a cursor prop on elements; group_press.rs is not touched.
 - 2026-12-18T10:32Z Item 2 built on scratch branch kit/t191-wip (clean commits go to kit/t191 at the end): columns take isResizable, minWidth, maxWidth; the table takes onColumnResize(column, width). Rows follow through bind (w) to a shared value per column that the table sets with a new protocol op, sv (native.setValue), so no row is rendered again; elements take a cursor prop (col-resize). Item 3 drafted: column tone secondary, Files sets it on Date Modified, Size, Kind.
+- 2026-12-18T10:40Z Remote checks on the WIP: header press 12/12 pass (light, dark); resize drag/min/max/remount/no-sort/same-frame checks pass; a drag over 10,000 rows: 22 frames, update+encode p50 3.1 ms, p95 5.4 ms, max 6.5 ms (software painter, remote machine); prototypes part 0 failures before the new Files ink check. The resize handle came out as role group in our inspect tree (AccessKit calls it splitter): mapped to separator in inspect.rs; rerunning.
