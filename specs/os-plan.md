@@ -4,6 +4,16 @@
 
 The owner, 2026-12-18: "the priority is to get to a point where the fundamental bricks are in place so that other parts can start to be built on top of it (running the DE on top our own OS, doing some mac hardware support integration on top of our images, and so on). Things like the search index can wait, and can even be part of the DE layer rather than the core OS layer." And: "Let's make sure we have a clear plan that is properly prioritized and that we act on. I feel like you've gotten lost in the weeds a little bit."
 
+The owner, later the same day, on what the OS coordinator is for: "Your goal as the OS coordinator is to deliver a rock-solid core OS for other agents/coordinators to: build a DE on; build hardware support on; build Apple ecosystem integration services on. So that's what you need to have in mind: how to deliver the core OS + delivery mechanism + security fundations for everything else."
+
+So the OS part delivers three things, the core OS, the delivery mechanism and the security foundations, to three kinds of builders:
+
+| Who builds on it | What they need from the OS part | Brick |
+| --- | --- | --- |
+| The desktop | A session to run in; our OS on their Macs in a VM; a quick loop to try a build; the desktop as an image element | 1, 2, 3 |
+| Hardware support (Macs first) | A way to make a hardware variant of the image; a way to install on a machine | 4, 6 |
+| Apple ecosystem integration services, and any other team's services | A way to add a service, with the hardening, the place for state and secrets, and the caller check built in | 5 |
+
 So one test decides what the OS part works on next: **does it unblock someone building on top of the image?** Work that only makes an existing brick better waits, unless it loses data or breaks a boot.
 
 ## What stands today
@@ -20,14 +30,22 @@ Missing for others to build on: there is no session for a desktop to run in, no 
 | 2 | Our OS in a VM on an Apple Silicon Mac, with a screen | The desktop is developed on Macs; it cannot be tried on our OS there today | T209 | started |
 | 3 | A quick loop for trying a desktop build on a running machine, then the desktop as an image element | Without the first, every try costs a 45-minute image build; the second is "the DE on our OS" | T210, with kit's T074 | after 1 |
 | 4 | Hardware variants: a written, working way to add a machine family's kernel, drivers and firmware | What the Mac hardware work builds on | T211 | waits for the owner: which Macs first |
-| 5 | What the desktop's renderer needs from the Nvidia driver (T129: wgpu on OpenGL finds no adapter) | The desktop on the lab desktop's card | T129 | after 3's list says it matters |
+| 5 | Services on the OS: how another team adds one (element, hardened unit, state and secrets, who is calling, tests, review) with a skeleton | What the Apple ecosystem services and the desktop's helpers build on; the security foundations in a form others can use | T213 | after 1 and 2 |
+| 6 | Delivery: from a published image to an installed, updating machine, for people who are not us; the tags a machine follows | The delivery mechanism, beyond our own lab | T214 | after 4's answer |
+| 7 | What the desktop's renderer needs from the Nvidia driver (T129: wgpu on OpenGL finds no adapter) | The desktop on the lab desktop's card | T129 | after 3's list says it matters |
 
 Bricks 1 and 2 do not depend on each other and run side by side. Brick 3 starts when brick 1's session exists.
+
+## The three things delivered, and where each stands
+
+- **Core OS.** Stands: build from source on both architectures, start-up, accounts and their encrypted folders, Flatpak apps, memory, graphics drivers. Missing: the session (brick 1).
+- **Delivery mechanism.** Stands: every commit of `main` builds, is tested and is published; a machine updates through bootc and can go back; updates download only what changed. Missing: a quick loop for work in progress (brick 3), installing on a machine that is not the lab's (brick 6), hardware variants as a documented path (brick 4), release keys (the owner's, when a first release is near).
+- **Security foundations.** Stands: a signed and measured start-up (with TEST keys), one encrypted folder per user, the Flatpak sandbox with our file policy, hardened units for our own services, outside review of privileged code. Missing: these in a form another team can use without us (brick 5), and the owner's choice on app permissions beyond files (T091, in the inbox).
 
 ## Parked, and why
 
 - **File index (T144).** Built and tested on its branch, both outside reviews closed. Not merged: the owner's words above; it will probably live in the desktop layer.
-- **"Who holds this?" (T113).** The owner, 2026-12-18: "I don't think I said we needed a whole dedicated service for that. This was more of a guiding principles for OS dialogs (like deleting a file in the files app)." The coordinator had turned the principle (D88) into a privileged service that any local process can reach, and three review rounds went into hardening a surface the principle does not need. Kept on its branch; to be reworked as a library that a system app runs with the user's own rights, probably in the desktop layer. T198 (one shared caller check) loses its reason with it.
+- **"Who holds this?" (T113).** The owner, 2026-12-18: "I don't think I said we needed a whole dedicated service for that. This was more of a guiding principles for OS dialogs (like deleting a file in the files app)." The coordinator had turned the principle (D88) into a privileged service that any local process can reach, and three review rounds went into hardening a surface the principle does not need. Kept on its branch; to be reworked as a library that a system app runs with the user's own rights, probably in the desktop layer. Its caller check and its rule from a process to an app are the part worth keeping: they go into brick 5 as a library (T198 is folded into it).
 - **Later, in this order when the bricks stand:** what the status items need from the base system (T197), the account storage hardening pass (T178, before a first release), swap on disk and hibernation (T086), the sleep rules (T090), localization (T172), a machine that crashes at every start (T054), SMB (T104), stress-test agents (T072).
 
 ## Kept running, small
