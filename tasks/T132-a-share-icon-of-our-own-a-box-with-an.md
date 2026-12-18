@@ -1,11 +1,11 @@
 ---
 id: T132
 title: A share icon of our own: a box with an arrow, on the folder's lines
-status: queued
+status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:11Z
+updated: 2026-12-18T02:14Z
 ---
 
 ## Goal
@@ -17,3 +17,8 @@ The owner, 2026-12-18, after the coordinator explained why Lucide's share sits o
 - [ ] The share icon is our drawing, outline and filled twin, generated into the icon package; its bottom line and top are level with the folder icons'
 - [ ] A canvas entry shows the old icon, the new one and the alternates at toolbar sizes beside the folder icons
 - [ ] The workflow run read by the coordinator; landed on main; looked at in a picture from the Mac's renderer
+
+## Log
+
+- 2026-12-18T02:11Z started
+- 2026-12-18T02:14Z Rendered candidate A and three variants (shaft to 14, narrower box) beside folder-plus and download at 14-20 px, scale 1 and 2, light and dark, with CanvasKit in a Linux build machine. Chose A with the shaft shortened to y 14: the filled twin keeps 4 units of fill under the slot instead of 3, and the arrow sits 4 units into the box.

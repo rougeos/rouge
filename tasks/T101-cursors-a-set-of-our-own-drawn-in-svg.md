@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T01:54Z
+updated: 2026-12-18T02:15Z
 parent: T093
 ---
 
@@ -48,3 +48,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T01:50Z Round 5 drawn and looked at by the coordinator: copy, not-allowed, progress, alias, help and context-menu from one tailless head and one disc in the tail's place, all 15 x 18 at 1x with the same hot spot; the plus on an accent disc, not-allowed red (a neutral one kept beside it), the spinner inside the disc. Weak at 1x: the progress ring inside the disc and the question mark; white on the yellow accent is low in contrast. Being put into the set and the review page.
 - 2026-12-18T01:53Z Round 5: the pointer-with-a-sign family (copy, not-allowed, progress, alias, help, context-menu) is in ours/drawn, replacing the generated copy/not-allowed/progress; progress turns about (15, 16) from progress.json (960 ms, clockwise, linear), checked: only pixels inside the disc change between frames. copy/progress take the accent (checked in the files and on the accent rows); not-allowed fixed #ff453a. Merged origin/main first. build/t093-page rebuilt (72 files, 69 sprites, 4.1 MB; headless clean). Sheets build/t101/badges-r5-*.png. Pushed f1a9c8d; run 50204741884 in progress (previous push 31e7efb passed, run 50200962164).
 - 2026-12-18T01:54Z Round 5 is in the set on kit/t101 (f1a9c8d) and on the owner's review page (updated by the coordinator after reading the sheets and scanning the page). Seen beside the Mac's: our disc is about half the width of the Mac's badge (the whole cursor 15 x 18 at 1x against the Mac's 19 x 31), which is why the ring, the question mark and the curved arrow are soft at 1x; everything reads at 2x. Open for the owner: whether the disc should grow.
+- 2026-12-18T02:15Z The owner on round 5 (2026-12-18): a lot better; likes the circles and their consistency; their position is what must change: "Let's take inspiration from macOS who manages to center them in the center line of the cursor while at the same time not moving the base cursor." Measured on the Mac's copy cursor at 1x: the badge's centre is on the line through the tip at 22.5 degrees from vertical (the arrow's own axis), directly under the head, its left edge level with the arrow's, and the head is the unchanged base arrow. Round 6, made by the coordinator from round 5's drawings: the whole base arrow, unmoved, and the same disc with its sign moved onto that line under the head (centre 6 right of and 15 below the tip), over the tail; the drawing sits one unit higher in its box so the disc is not clipped, with the hot spot moved with it (6 3).
