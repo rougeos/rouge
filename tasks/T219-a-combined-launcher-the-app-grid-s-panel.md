@@ -1,11 +1,11 @@
 ---
 id: T219
 title: A combined launcher: the app grid's panel with the quick launcher's search
-status: queued
+status: in-progress
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:23Z
+updated: 2026-12-18T23:26Z
 parent: T204
 ---
 
@@ -21,3 +21,9 @@ A new candidate beside the existing ones, built from their parts: nothing the ow
 - [ ] Its place: centered above the dock when opened from the dock; in the middle of the screen when opened by a key or when the dock hides itself; a switch in the entry for each
 - [ ] A behaviour check for the focus on open, typing, the arrows, Return and Escape; the candidates the owner has already seen are unchanged
 - [ ] Looked at by the coordinator on main and put to the owner
+
+## Log
+
+- 2026-12-18T23:24Z started
+- 2026-12-18T23:24Z Started on branch kit/t219 from origin/main (12fd1fba). Reading the quick launcher's parts (launcherField, launcherResults, useLauncher) to reuse them in a new panel.
+- 2026-12-18T23:26Z Plan: a new component app-grid/combinedLauncher.tsx that hosts useLauncher (the launcher's state, keys and search) with the launcher's large field (LauncherField, center) and its results list (LauncherResults), and B's grid parts (AppGrid, PageDots, FolderPanel). Small additive props on shared parts, each defaulting to today's behavior: appSection and useLauncher take the apps to search (default the launcher's catalog), LauncherField takes its key list, LauncherResults a fixed height, Desktop a hasDock flag. Keyboard: the field keeps the focus; nothing selected on open (a switch for 'first app selected'); Down from the field enters the grid, Up from its top row returns to the field; with text, Up and Down are the results', Left and Right the caret's.
