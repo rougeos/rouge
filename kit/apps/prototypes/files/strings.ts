@@ -21,7 +21,6 @@ export const strings = {
   list: "List",
   columns: "Columns",
   gallery: "Gallery",
-  actions: "Actions",
   newFolder: "New Folder",
   share: "Share",
   shareTo: "Share To",

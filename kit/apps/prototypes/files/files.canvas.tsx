@@ -1,9 +1,12 @@
 // The Files prototype on the canvas: the window at a realistic size on its fixture disk, the
 // folder of 10,000 photos, an empty folder and a search with no matches, and the bottom bars put
-// to the owner. Each entry gets a fresh database from the fixture when it is opened.
-import { entry, knob, useKnobs } from "@rouge-kit/canvas";
+// to the owner. Each entry gets a fresh database from the fixture when it is opened. Back and
+// Forward are joined in one shape (Files.tsx; the owner, 2026-12-18, T184: "Let's used joined
+// buttons in the file app for the back forward"), so the switch and the compare entry that put the
+// two forms side by side (T126) are gone.
+import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Files, type FilesNavigation } from "./Files.tsx";
+import { Files } from "./Files.tsx";
 import { CAMERA_ROLL, DROP_BOX, FIXTURE, NOW, PLACES } from "./fixture.ts";
 import { Looks, LOOKS_NOTE, LookSwitches, useLooks } from "../materials/looks.tsx";
 
@@ -13,20 +16,13 @@ const GROUP = "Prototypes/Files";
 
 const FAKE = "What is fake: the disk is a fixture database (a few hundred files in nested folders and a folder of 10,000 photos), read through live queries; the time is fixed; opening a file, the share menu's targets and the free space are not real; the Icons, Columns and Gallery views are not built (disabled); a new folder is not put into renaming (the table has no editable cell yet).";
 
-// The canvas's switch (`navigation`): Back and Forward as two buttons (the default) or joined in
-// one shape with a separator (JoinedButtons, T126; the owner: "Not always, but sometimes").
-function MainWindow() {
-  const k = useKnobs({ navigation: knob<FilesNavigation>("separate", ["separate", "joined"]) });
-  return <Files navigation={k.navigation} />;
-}
-
 // The selection switches of T127 (materials/looks.tsx) over the window: Today by default.
 export const Main = entry("Files", () => {
   const looks = useLooks();
   return (
     <view className="flex flex-col gap-3">
       <LookSwitches looks={looks} testID="files-looks" />
-      <Looks looks={looks}><MainWindow /></Looks>
+      <Looks looks={looks}><Files /></Looks>
       <Note className="w-[980px]">{`Try: a place in the sidebar; a double click on a folder, or Ctrl+Down (Command on a Mac), to open it, Ctrl+Up for the enclosing folder; Back and Forward (Ctrl+[ and Ctrl+]), which keep each folder's selection; a header to sort; the search field, which filters the folder as you type; New Folder (Ctrl+Shift+N), which adds a row through the database. ${FAKE}`}</Note>
       <Note className="w-[980px]">{LOOKS_NOTE}</Note>
     </view>
@@ -81,12 +77,3 @@ export const Tones = entry("Files: unified tone (compare)", () => (
   </view>
 ), { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
-export const Navigation = entry("Files: Back and Forward joined (compare)", () => (
-  <view className="flex flex-col gap-3">
-    <Note className="w-[1856px]">For the owner to look at (T126): Back and Forward as two buttons, 4 apart (the default, as before), or joined in one shape with a short separator between them (JoinedButtons), as classic macOS toolbars grouped them. Each is still its own button and Tab stop; both are disabled until a folder has been opened (the Button entry "Joined buttons" shows them enabled, pressed and focused). The Files entry has the same choice as its navigation switch (a knob).</Note>
-    <view className="flex flex-row gap-24">
-      <view className="flex flex-col gap-1.5"><Caption>Separate (default)</Caption><Files width={880} height={300} testID="files-nav-separate" /></view>
-      <view className="flex flex-col gap-1.5"><Caption>Joined</Caption><Files width={880} height={300} navigation="joined" start={PLACES.pictures} testID="files-nav-joined" /></view>
-    </view>
-  </view>
-), { group: GROUP, size: [1904, 420], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
