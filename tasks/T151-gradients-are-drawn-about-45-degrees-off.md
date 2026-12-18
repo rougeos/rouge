@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:45Z
+updated: 2026-12-18T07:00Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees o
 - 2026-12-18T06:40Z Before and after for every entry in components, prototypes and the canvas: 13 entries change, every one through bg-linear-to-br or bg-linear-to-r. They are the Materials backdrop (5 entries and the blur frame cost), the Desktop prototype's wallpaper (3), the window frame's desktop, and Motion's loops and popup. None was tuned to an angle: all use named directions. The to-br ones were drawn top to bottom before and now run diagonally, as named. Side-by-side pictures in build/t151/compare. The RTL part of the brief does not apply: Tailwind has only physical gradient directions, and kit cannot lay out right to left yet (Q86). Also: Rune mirrors a linear gradient in a right-to-left container (rune el/direction.rs:236-240). That would be wrong for these physical classes once kit has RTL, so the backend will need to keep them physical then.
 - 2026-12-18T06:44Z Local checks before merging main: style unit 25/25, components unit 18/18, cargo tests for core, style-resolve and macros pass, style conformance 627/627 lines and 17 components, typecheck clean. snapshots.sh: gradients 40 PASS and 8 KNOWN at both scales; one other failure, checks.control-sizes (text 0.01 pt off centre in 'Search, C small'), an entry whose pixels my change does not touch (identical before and after). Merged origin/main (one conflict in snapshots.sh, both lines kept) as 7c3d8520 and pushed kit/t151.
 - 2026-12-18T06:45Z Paused for T155 (the owner's, ahead). kit/t151 is pushed at 7c3d8520 (origin/main merged in); its workflow run is waited on in the background, and its result goes in this log.
+- 2026-12-18T07:00Z Workflow run 50242355457 on 7c3d8520 (kit/t151, origin/main merged): passed, every arm64 job and macOS; x86_64 green but for conformance, still running when read. Finished on my side for the coordinator to read.

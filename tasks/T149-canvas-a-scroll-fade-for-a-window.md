@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:47Z
+updated: 2026-12-18T07:00Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect l
 - 2026-12-18T06:24Z unblocked
 - 2026-12-18T06:24Z Fork commit 94b58ee9 (same tree as the tested patch, parent 4ea55727). Pin moved on kit/t149 (nine lines, lockfile checked with cargo metadata --locked), patch note moved to the carried list, Sidebar initialScroll added and the compare page has middle and end entries for off-screen renders. Merged origin/main and pushed c03652bd without skip ci; reading the workflow run.
 - 2026-12-18T06:47Z Run 50239738263 (c03652bd): build, behaviour 1 and 2 passed on arm64; unit failed on a type error in the compare page (number values in SegmentedControl) and pictures on the page reaching outside its stage (1202 pt in 1130). Fixed both, tsc clean in the build machine; pushed.
+- 2026-12-18T07:00Z Run 50242875296 on 9f296590: every arm64 job passed (build, unit, pictures, conformance, behaviour 1-3, macOS compile); the fade part ran in shard 1 on the runner. x86_64 was still running conformance at the arm64 verdict.

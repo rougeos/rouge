@@ -5,7 +5,7 @@ status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:54Z
+updated: 2026-12-18T07:01Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ The owner, 2026-12-18, on the code example pages (T148): "I can't pan in the cod
 ## Log
 
 - 2026-12-18T06:54Z started
+- 2026-12-18T07:01Z Read the recorded gestures (rec-41, rec-40): about 100 two-finger gestures, most of them vertical (|dy| 100 to 800 pt, |dx| under a fifth of it), some horizontal. The recorder writes each event and each drawn frame, but not where the pointer was, which element took the gesture or the stage's offset (it only follows the testIDs named in KIT_SCROLL_RECORD_KEYS), so the record cannot say where a gesture went; frames were drawn during every gesture. Reading the canvas: an entry with size "content" (every code example page) is not put in the stage's scroll at all. Canvas.tsx gives the stage a <scroll horizontal vertical panning=free> only when the entry has a fixed size (frameSize returns null for "content") or is zoomed; at zoom 100% a content entry sits in a plain clipped view, so a page larger than the stage is cut and nothing can move it. Over a code view, a horizontal gesture still reaches that code view's own horizontal scroller (a long line moves), which is the only thing that moves. To be confirmed with real input next: a check (apps/canvas/test/pan.py) is written and runs first on the unchanged canvas.

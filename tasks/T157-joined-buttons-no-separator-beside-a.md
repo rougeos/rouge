@@ -5,7 +5,7 @@ status: in-progress
 owner: buttons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:53Z
+updated: 2026-12-18T06:58Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
 - 2026-12-18T06:50Z blocked: Waiting on the coordinator to approve the smallest mechanism for a separator to follow a neighbour's press, or to choose another
 - 2026-12-18T06:52Z unblocked
 - 2026-12-18T06:53Z Approved: adjacent-active: sibling variant. Branch kit/t157 from origin/main (a1630376); starting the implementation.
+- 2026-12-18T06:58Z Implemented adjacent-active: (core adjacent_press, TS and Rust resolvers + conformance lines, backend registration with immediate sibling groups in group_press.rs/view.rs), JoinedButtons separators (members are groups; transparent beside a pressed one; not drawn beside one on; continuous fill between two on), canvas states, behaviour checks joined.sep.* (light and dark, pointer, Space, open, two on, boxes unmoved). Rust change in core and backend: macOS type-check and Mac module rebuild needed at landing. Remote runs started: unit 20261218-065838-f56a, build+desktop behaviour 20261218-065840-aee6 (commit 4cb537ac, pushed with [skip ci]).
