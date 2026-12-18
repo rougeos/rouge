@@ -36,8 +36,12 @@ pub fn cred(fd: RawFd) -> io::Result<Cred> {
     let alive = if have {
         // SAFETY: signal 0 to a pidfd only checks that the process lives.
         let r = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, pidfd, 0, std::ptr::null::<libc::siginfo_t>(), 0) };
+        let e = io::Error::last_os_error().raw_os_error();
         unsafe { libc::close(pidfd) };
-        r == 0
+        // Only ESRCH means gone. EPERM means alive but not ours to signal:
+        // the root helper has no CAP_KILL, and another user's process is
+        // never its to signal (found in the VM test, run 50281492877).
+        r == 0 || e != Some(libc::ESRCH)
     } else {
         true
     };

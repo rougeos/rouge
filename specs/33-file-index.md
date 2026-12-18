@@ -179,6 +179,7 @@ The generator gives 5% of names a word in French, German, Spanish, Greek, Russia
 ### 7.4 What was found by measuring
 
 - **btrfs's tree search does not see what is not committed.** A file made after sign-in was not found after `Prepare` until `sync`: the change is in btrfs's delayed inodes until the next commit (every 30 s by default). Hence the `stat` of busy folders in each catch-up (section 4.1). With it, a file made at the top of `~/user` is found at once, and a file in a new folder deeper down too when its parent is busy.
+- **The helper cannot signal its callers.** The check that a caller is still alive (signal 0 through its pidfd) fails with `EPERM` in the helper, which has no `CAP_KILL`; the first VM run (50281492877) refused every index for that reason. Only `ESRCH` now means gone. The end-to-end script runs the helper with the unit's two capabilities only, so that it sees what the unit sees.
 - **`relatime` rewrites folders' inodes when they are read**, so the helper reported 19,783 "changed" folders after a restart in which nothing had changed; the change-time filter dropped them all (0 listed again, 60 ms). `noatime` (T178) removes that cost.
 
 ### 7.5 On the lab machine
