@@ -1,7 +1,9 @@
 // Shadows: each token on a plain box, spaced so no two shadows meet, for test/shadows-vs-browser.mjs
 // to compare with a browser's rendering of the same CSS values.
 import { entry } from "@rouge-kit/canvas";
+import { useState } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { SegmentedControl } from "./toggles.tsx";
 import { Column, Text } from "./layout.tsx";
 const Line = tiwi.view`flex flex-row items-start gap-[280px]`;
 
@@ -116,3 +118,64 @@ export const ElevationShadows = entry("Shadows: every elevation, before and afte
   </view>
 ), { group: "Components/Foundations", size: "content" });
 const Caption = tiwi.text`text-xs text-secondary`;
+
+// Window shadows: macOS's size, before and after (T155). Top: one window of each kind alone on white,
+// before (the tokens' values before T155, written out), after (shadow-window and
+// shadow-window-inactive) and with the proposed light values (light only; dark is the tokens'), for
+// test/shadows-window-macos.mjs to read the shadow's darkness by distance from each edge and set it
+// beside macOS's. Below: a selected window over an unselected one, before and after, on a plain
+// ground and on a wallpaper; the switch puts the proposed light values in "after".
+const WinBefore = tiwi.view`flex flex-col rounded-window corner-continuous bg-chrome ring-[0.5px] ring-line-2 ${{
+  state: {
+    active: "shadow-[0_24px_80px_rgb(0_0_0/0.32),0_8px_24px_rgb(0_0_0/0.18)] dark:shadow-[0_0_0_1px_rgb(0_0_0/0.6),0_2px_6px_rgb(0_0_0/0.4),0_24px_72px_rgb(0_0_0/0.6)]",
+    inactive: "shadow-[0_10px_15px_-3px_rgb(0_0_0/0.1),0_4px_6px_-4px_rgb(0_0_0/0.1)] dark:shadow-[0_0_0_1px_rgb(0_0_0/0.5),0_1px_3px_rgb(0_0_0/0.3),0_12px_36px_rgb(0_0_0/0.42)]",
+  },
+}} ${{ size: { probe: "w-[240px] h-[150px]", scene: "w-[200px] h-[120px]" } }}`;
+const WinAfter = tiwi.view`flex flex-col rounded-window corner-continuous bg-chrome ring-[0.5px] ring-line-2 ${{
+  state: { active: "shadow-window", inactive: "shadow-window-inactive" },
+}} ${{ size: { probe: "w-[240px] h-[150px]", scene: "w-[200px] h-[120px]" } }}`;
+// The light values proposed against macOS's (one layer each, fitted to its profile; T155), not the default.
+const WinProposed = tiwi.view`flex flex-col rounded-window corner-continuous bg-chrome ring-[0.5px] ring-line-2 ${{
+  state: { active: "shadow-[0_18px_41px_rgb(0_0_0/0.42)] dark:shadow-window", inactive: "shadow-[0_7px_17px_rgb(0_0_0/0.24)] dark:shadow-window-inactive" },
+}} ${{ size: { probe: "w-[240px] h-[150px]", scene: "w-[200px] h-[120px]" } }}`;
+const WinTitle = tiwi.text`self-center pt-2 text-xs font-semibold ${{ state: { active: "text-primary", inactive: "text-tertiary" } }}`;
+type When = "before" | "after" | "proposed";
+const WHEN_LABEL: Record<When, string> = { before: "Before", after: "After", proposed: "Light proposed" };
+function Win({ when, state, size, testID }: { when: When; state: "active" | "inactive"; size: "probe" | "scene"; testID?: string }) {
+  const Box = when === "before" ? WinBefore : when === "after" ? WinAfter : WinProposed;
+  return <Box $state={state} $size={size} testID={testID}><WinTitle $state={state}>{`${WHEN_LABEL[when]}, ${state === "active" ? "selected" : "not selected"}`}</WinTitle></Box>;
+}
+const SceneGround = tiwi.view`flex flex-row gap-[60px] px-[50px] pt-[50px] pb-[100px] ${{ tone: { plain: "bg-[#ececec] dark:bg-[#1e1e1e]", wallpaper: "bg-[#5b7fae]" } }}`;
+function WindowShadowsMacosEntry() {
+  const [light, setLight] = useState<"today" | "proposed">("today");
+  return (
+    <view className="flex flex-col">
+      <view className="flex flex-row items-center gap-3 p-4">
+        <Text>Light, after</Text>
+        <SegmentedControl label="Light window shadow" size="small" value={light} onChange={setLight} options={[{ value: "today", label: "Today's" }, { value: "proposed", label: "Proposed" }]} testID="wsh-light" />
+      </view>
+      <view className="flex flex-col gap-[130px] px-[110px] pt-[70px] pb-[120px] bg-white self-start" testID="wsh-probes">
+        {(["active", "inactive"] as const).map((state) => (
+          <view key={state} className="flex flex-row gap-[110px]">
+            {(["before", "after", "proposed"] as const).map((when) => (
+              <Win key={when} when={when} state={state} size="probe" testID={`wsh-probe-${when}-${state}`} />
+            ))}
+          </view>
+        ))}
+      </view>
+      <view className="flex flex-row">
+        {(["plain", "wallpaper"] as const).map((tone) => (
+          <SceneGround key={tone} $tone={tone}>
+            {(["before", light === "proposed" ? "proposed" : "after"] as const).map((when) => (
+              <view key={when} className="relative w-[340px] h-[190px]">
+                <view className="absolute top-0 start-0"><Win when={when} state="inactive" size="scene" /></view>
+                <view className="absolute top-[70px] start-[130px]"><Win when={when} state="active" size="scene" /></view>
+              </view>
+            ))}
+          </SceneGround>
+        ))}
+      </view>
+    </view>
+  );
+}
+export const WindowShadowsMacos = entry("Window shadows: macOS's size, before and after", () => <WindowShadowsMacosEntry />, { group: "Components/Foundations", size: "content" });
