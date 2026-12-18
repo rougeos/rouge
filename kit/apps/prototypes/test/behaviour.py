@@ -690,9 +690,14 @@ def materials_checks(a):
     stages = g.get("stages") or {}
     check("materials.drag-recorded",
           g.get("inputs", 0) >= 12 and g.get("inputs") - 2 <= g.get("shown", 0) <= g.get("inputs") and (g.get("delay") or {}).get("median", 0) > 0
-          and all(stages.get(k) for k in ("input-ui", "ui-received", "received-handled", "handled-sent", "sent-submitted",
-                                          "submitted-applied", "applied-encoded", "encoded-presented")),
-          {"inputs": g.get("inputs"), "shown": g.get("shown"), "delay": g.get("delay"), "stages": sorted(k for k, v in stages.items() if v)})
+          and all(stages.get(k) for k in ("input-ui", "ui-received", "received-handled", "handled-committing", "committing-sent",
+                                          "sent-submitted", "submitted-applied", "applied-encoded", "encoded-presented"))
+          # One clock for every stage: the app's are not ahead of the backend's.
+          and stages["sent-submitted"]["worst"] >= 0 and stages["ui-received"]["median"] >= 0
+          # Each frame's own parts on the interface thread.
+          and all((rec.get("frames") or {}).get(k) for k in ("interval", "busy", "update", "encode")) and (rec.get("frames") or {}).get("slowest"),
+          {"inputs": g.get("inputs"), "shown": g.get("shown"), "delay": g.get("delay"), "stages": sorted(k for k, v in stages.items() if v),
+           "sent-submitted": stages.get("sent-submitted"), "frames": sorted(k for k, v in (rec.get("frames") or {}).items() if v)})
     # The app answering each move 40 ms late: the window still lands where the pointer is, and
     # never past it (a drag placed from where it was last drawn would overshoot here).
     a.action("test-slow")
