@@ -1,24 +1,47 @@
 // The desktop shell prototype under test (test/behaviour.py): the desktop on both apps' fixtures
 // and the fixed time, as the canvas gives it. A zero-size button (`test-layout`) switches it to
 // the other layout, which the checks press without a pointer.
-import { useState } from "react";
+import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDb, toDate } from "@rouge-kit/canvas";
-import { Desktop, type DesktopLayout } from "../../desktop/Desktop.tsx";
+import { Desktop, type DesktopLayout } from "../../desktop/desktop.tsx";
 import { FIXTURE as FILES, NOW } from "../../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../../messages/fixture.ts";
 
-function App() {
+//
+// Style.
+//
+
+const Stage = tiwi.view`
+  relative
+  w-full
+  h-full
+`;
+
+// A switch the test presses through the inspect interface: it takes no room.
+const TestSwitch = tiwi.view`
+  absolute
+  left-0
+  top-0
+  size-0
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
   const [layout, setLayout] = useState<DesktopLayout>("bar-and-dock");
   return (
-    <view className="relative w-full h-full">
+    <Stage>
       <Desktop key={layout} layout={layout} />
-      <view role="button" aria-label="Switch Layout" className="absolute left-0 top-0 size-0" testID="test-layout"
+      <TestSwitch role="button" aria-label="Switch Layout" testID="test-layout"
         onPress={() => setLayout((l) => (l === "bar-and-dock" ? "taskbar" : "bar-and-dock"))} />
-    </view>
+    </Stage>
   );
-}
+};
 
 fixtureDb(`${FILES}\n${MESSAGES}`).then((db) => {
   setDb(db);

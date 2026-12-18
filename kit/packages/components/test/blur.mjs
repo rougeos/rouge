@@ -231,7 +231,7 @@ else {
   }
 }
 
-// The desktop example's window chrome (T115, apps/prototypes/materials/desktop.tsx): a material
+// The desktop example's window chrome (T115, apps/prototypes/materials/materialsDesktop.tsx): a material
 // over what is behind the window, so the wallpaper's blocks show through Files' sidebar, blurred
 // (its empty end varies in colour), and Messages' title bar over Files shows Files, not the
 // wallpaper: it differs from the same material on Files' own bar over the wallpaper.
@@ -251,7 +251,7 @@ if (desk) {
   // Messages' bar is the stretch over its side pane only (its content runs to the window's top
   // under a header of its own, T128), and all of that stretch is over Files: so it is set against
   // the same material where it is over the wallpaper, Files' bar between its title and its
-  // controls. Both windows have the one material (desktop.tsx): only what is behind them differs.
+  // controls. Both windows have the one material (materialsDesktop.tsx): only what is behind them differs.
   const overFiles = region(m[0] + 80 * S, m[1] + 8 * S, m[0] + 270 * S, m[1] + 20 * S);
   const overWall = region(f[0] + 240 * S, f[1] + 8 * S, f[0] + 330 * S, f[1] + 36 * S);
   const gap = Math.max(...[0, 1, 2].map((k) => Math.abs(overFiles.mean[k] - overWall.mean[k])));
