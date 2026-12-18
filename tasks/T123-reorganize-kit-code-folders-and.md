@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T20:38Z
+updated: 2026-12-18T20:39Z
 ---
 
 ## Goal
@@ -99,3 +99,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T20:34Z Stage 9's Rust part is proven on main's run 50373841161 (on 4484f5a1), second attempt of its five jobs that had lost the network: passed, both architectures and the macOS compile.
 - 2026-12-18T20:38Z Stage 8 ready: run 50378011823 on 4e735160 passed after re-running the three behaviour jobs that had failed at checkout (behaviour-1, behaviour-2 and the behaviour check now green). kit/t123-8 = f39ac2c3 (the split), b0c16204 (the temporary forced failure), 05520ad6 (its revert) and 4e735160 (merge of main).
 - 2026-12-18T20:38Z Stage 8 landed on main as 9d3d1e43 (run 50378011823 read: 7 arm64 jobs green, three on a second attempt after the checkout step failed on the runners' network; the coordinator checked the split line for line: only the import lines and two path names in docstrings differ; every file compiles; no reference to the moved files' old places is left). The agent's comparison: the conformance job's 220 verdict lines identical in order to main's green run. scroll_bar.py and pan_both.py stay in tests/lib (the first has a second user).
+- 2026-12-18T20:39Z T123 rests here. Stages that remain: stage 6b and the three components tests' path imports (wait for T161 to finish packages/components); stage 5 (needs a Mac run by the coordinator, and T161); the interface stages, stage 10, I1 to I15 (each waits for the owner's decision on its item); the reconciler and build_inner splits (wait for T119's next rework of the event path, the coordinator's decision (c)); candidate 16, icon-fit (waits for the owner); and candidate 17, the rest of tests/bench (goes to the next weekly review). Stage 12 of the candidates, the single thread model, is T200 (the coordinator's).
