@@ -43,6 +43,8 @@ function App() {
       </Row>
       {/* A transition class: width on a 300 ms curve. */}
       <Row><view testID="tween" className={wide ? "h-4 w-[240px] bg-blue-500 transition duration-300 ease-out" : "h-4 w-[40px] bg-blue-500 transition duration-300 ease-out"} /><view testID="follower" className="size-4 bg-blue-200" /></Row>
+      {/* An overshooting curve, played exactly: 250 ms, 5.3% (10.6 px) past each end at 157 ms. */}
+      <Row><view testID="overshoot" className={wide ? "h-4 w-[240px] bg-blue-500 transition duration-250 ease-[cubic-bezier(0.34,1.4,0.64,1)]" : "h-4 w-[40px] bg-blue-500 transition duration-250 ease-[cubic-bezier(0.34,1.4,0.64,1)]"} /></Row>
       {/* A spring class. */}
       <Row><view testID="spring" className={wide ? "h-4 w-[240px] bg-blue-500 spring-bouncy" : "h-4 w-[40px] bg-blue-500 spring-bouncy"} /></Row>
       {/* No motion asked for: lands at once. */}

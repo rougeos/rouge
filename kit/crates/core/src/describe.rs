@@ -175,7 +175,10 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
         put("lines", json!(n));
     }
     if let Some(mo) = &s.motion {
-        put("motion", json!({"duration": mo.duration, "bounce": mo.bounce}));
+        put("motion", match mo.bezier {
+            Some(b) => json!({"duration": mo.duration, "bezier": b}),
+            None => json!({"duration": mo.duration, "bounce": mo.bounce}),
+        });
     }
     if let Some(t) = s.enter {
         put("enter", json!(format!("{t:?}")));

@@ -221,7 +221,7 @@ tabular-nums
 text-xs tabular-nums proportional-nums
 normal-nums
 slashed-zero
-# --- motion (defect 3: an overshoot bezier keeps its bounce)
+# --- motion (defect 3, T147: a bezier that leaves 0..1 plays exactly)
 transition
 transition-all
 transition-none
@@ -235,6 +235,8 @@ transition ease-in
 transition ease-linear
 transition ease-[cubic-bezier(0.34,1.56,0.64,1)]
 transition duration-500 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]
+transition duration-250 ease-overshoot
+transition ease-[cubic-bezier(0.6,-0.28,0.735,0.045)]
 ease-out
 delay-150
 animate-spin

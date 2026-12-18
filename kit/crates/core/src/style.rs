@@ -280,14 +280,18 @@ pub struct Gradient {
     pub stops: Vec<(f32, ColorValue)>,
 }
 
-/// A spring that animates changes of layout and paint: a duration in seconds and a bounce
-/// (0 = critically damped; CSS easing curves compile to bounce 0).
+/// The curve that animates changes of layout and paint: a duration in seconds, and either a
+/// spring's bounce (0 = critically damped; CSS curves that settle inside 0..1 compile to bounce
+/// 0) or a CSS cubic Bézier's control points `[x1, y1, x2, y2]`, played exactly over the
+/// duration (a curve that leaves 0..1, such as an overshoot; `motion::Curve::Ease`).
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Motion {
     #[serde(rename = "d")]
     pub duration: f32,
     #[serde(rename = "b", default)]
     pub bounce: f32,
+    #[serde(rename = "e", default)]
+    pub bezier: Option<[f32; 4]>,
 }
 
 /// A tween: a duration in seconds and a CSS cubic Bézier's control points `[x1, y1, x2, y2]`.

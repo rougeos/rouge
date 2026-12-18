@@ -1358,7 +1358,7 @@ def main_window():
         a.action("switch", "focus")
         key("space")
         check("switch.space", out(a, "switch") == "false", out(a, "switch"))
-        # Motion, sampled from what is drawn: the thumb travels on its spring when the app's
+        # Motion, sampled from what is drawn: the thumb travels on its curve when the app's
         # state changes, and a pressed control keeps its size and place.
         def sample(ids, span=0.5):
             seen, t0 = [], time.time()
@@ -1372,7 +1372,7 @@ def main_window():
         xs = [d["switch-thumb"]["bounds"][0] for d in sample(["switch-thumb"]) if d.get("switch-thumb")]
         after = xs[-1] if xs else None
         between = [x for x in xs if after is not None and min(before, after) + 0.5 < x < max(before, after) - 0.5]
-        check("switch.thumb-moves-on-spring", after is not None and abs(after - before) > 10 and len(between) >= 2,
+        check("switch.thumb-moves", after is not None and abs(after - before) > 10 and len(between) >= 2,
               {"from": before, "to": after, "frames_between": len(between)})
         # The track's colour fades with the thumb, both ways, toggled from the keyboard: pictures
         # of the track taken through the inspect interface while it moves show colours between

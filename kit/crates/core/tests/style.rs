@@ -23,7 +23,7 @@ fn decodes_what_the_compiler_emits() {
     assert_eq!(s.enter, Some(Transition::SlideUp));
     assert_eq!(s.fill.unwrap().resolve(true), Color { r: 0x3a, g: 0x33, b: 0x66, a: 0xff });
     assert_eq!(s.hover.as_ref().unwrap().fill.unwrap().resolve(false), Color::rgb(0xeef0f4));
-    assert_eq!(s.motion, Some(Motion { duration: 0.2, bounce: 0.0 }));
+    assert_eq!(s.motion, Some(Motion { duration: 0.2, bounce: 0.0, bezier: None }));
     assert_eq!(s.shadow.as_ref().unwrap()[0].color.resolve(false).a, 0x1a);
     assert_eq!(s.grad.as_ref().unwrap().stops[1].1.resolve(false), Color { r: 0, g: 0, b: 255, a: 0x80 });
     assert_eq!(s.loop_.as_ref().unwrap().kind, LoopKind::Slide);

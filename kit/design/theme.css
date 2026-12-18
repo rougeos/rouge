@@ -283,8 +283,9 @@
   --motion-tooltip-delay: 700ms;  /* hover time before a tooltip opens; 0 ms to close;
                                      400 ms grace in which the next tooltip opens at once */
 
-  /* Curves. Standard tweens for fades; an overshoot for toggles; springs for anything that
-     changes size or place. The springs are given twice: as sampled curves for a web engine,
+  /* Curves. Standard tweens for fades; an overshoot for toggles, played exactly (the switch's
+     thumb: 250 ms, about 5% past its rest at 157 ms); springs for anything that changes size or
+     place. The springs are given twice: as sampled curves for a web engine,
      and as response and bounce for a spring engine. */
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
@@ -295,11 +296,9 @@
 
   /* Spring parameters, response in seconds and bounce (0 none, 1 undamped).
      expand: damping 0.75, overshoots about 3%, reaches 90% in 155 ms; for growing.
-     settle: damping 0.85, overshoots under 1%, reaches 90% in 180 ms; for collapsing.
-     toggle: the switch thumb's overshoot, as a spring. */
+     settle: damping 0.85, overshoots under 1%, reaches 90% in 180 ms; for collapsing. */
   --spring-expand: 0.35 0.25;
   --spring-settle: 0.35 0.15;
-  --spring-toggle: 0.25 0.3;
 }
 
 /* Tokens that are not colours and still differ in dark. Both style compilers read this block:

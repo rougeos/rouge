@@ -39,7 +39,7 @@ Every component of the library: whether it is in the first set or later, whether
 | Command button, command icon button | first | 17 | commands, popup | yes | no |
 | Text input | first | 9, plus 1 with a validation tooltip | text, focus | yes | `fields.tsx` |
 | Text area | first | 3 | text, scroll | yes | `fields.tsx` |
-| Switch | first | 4 | states, focus, presence (spring) | yes | `toggles.tsx` |
+| Switch | first | 4 | states, focus, motion (a timed overshoot curve) | yes | `toggles.tsx` |
 | Popup surface | first | under every menu and select | popup, overlay, scroll, focus | yes | `menus.tsx`, `overlays.tsx` |
 | Menu (trigger, items, group, item, command item) | first | 10 menus, 28 items | popup, overlay, focus, states, commands | yes | `menus.tsx` (no command items) |
 | Select (trigger, group, item) | first | 6 selects, 7 item lists | popup, overlay, focus, states | yes | `menus.tsx` |

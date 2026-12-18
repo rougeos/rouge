@@ -81,9 +81,14 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
-- **Curves.** A change moves on a spring: a CSS curve that settles becomes a spring of its
-  duration and overshoot, and one that ends at speed (ease-in, linear) is a build error, since no
-  spring draws it. Entrances and exits are tweens, so on an element with `enter-*` or `exit-*`
+- **Curves.** A change moves on a spring: a CSS curve that settles inside 0..1 (ease-out,
+  ease-in-out) becomes a spring of its duration with no bounce, and one that ends at speed
+  (ease-in, linear) is a build error, since no spring draws it. A `cubic-bezier()` that leaves
+  0..1 (an overshoot, such as `ease-overshoot`) is played exactly instead: the style compiler
+  gives it as `motion: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's size, place,
+  translation, scale, rotation and opacity follow the curve, overshoot included, while its
+  colours move over the same duration without one. Interrupted, such a change turns from where
+  it is, as a CSS transition does (a reversal takes the share of the duration already travelled). Entrances and exits are tweens, so on an element with `enter-*` or `exit-*`
   classes such a curve is accepted and times the entrance and exit alone, exactly: the style
   compiler gives it as `presence: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's other
   changes land at once. A motion of duration zero (`transition-none`) asks for no motion.

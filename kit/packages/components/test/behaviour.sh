@@ -12,7 +12,7 @@
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
-parts=(main menus desktop tables prototypes settled prototypes-settled lists caret blur)
+parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -51,6 +51,8 @@ if want prototypes-settled; then timeout 300 python3 apps/prototypes/test/settle
 # Every kind of list lands an added, removed or moved row in one frame, at rest and gliding (T044).
 if want lists; then timeout 600 python3 packages/components/test/lists.py || failed=$((failed + $?)); fi
 if want caret; then timeout 300 python3 packages/components/test/caret_height.py || failed=$((failed + $?)); fi
+# The switch's thumb on its curve, both ways, frame by frame (T147).
+if want switch; then timeout 300 python3 packages/components/test/switch_curve.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

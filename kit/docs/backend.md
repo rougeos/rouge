@@ -229,6 +229,15 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   as a spring of the same duration, because `El::motion` takes a spring only. `Spring::NONE` is
   still said on each element, not left to the root: Rune passes a spring down the tree, so the
   children of an element that moves would move on its spring.
+- For an element whose own curve is a tween (a motion style whose curve leaves 0..1, such as
+  the switch thumb's `ease-overshoot`), the exact tween as well, on everything Rune tweens per
+  element: `frame_motion`, `offset_motion`, `scale_motion`, `rotate_motion` and
+  `opacity_motion`, each `rune::Curve::tween_proportional` with `Easing::cubic` (Rune's cubic
+  keeps y control points outside 0..1, so the overshoot is drawn). `Blend::Proportional` is
+  CSS's rule for an interrupted transition: the new one starts from the drawn value, and a
+  reversal takes the share of the duration already travelled. Colours, corners, borders and
+  shadows stay on `motion(spring)`, the spring of the tween's duration with no bounce, as a
+  colour must not overshoot; Rune has no per-element tween for them.
 - `frame_motion(curve)` for an element without a curve that sits inside a moving box or beside
   a sibling that moves (`kit_core::motion::flow`): Rune moves each element's frame on its own
   spring, so a child or sibling on `Spring::NONE` would jump to its final place while the box

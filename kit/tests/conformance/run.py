@@ -656,6 +656,34 @@ def t_motion():
                      {"before": round(before, 1), "after": sp[:8] + sp[-1:], "largest_step": round(max(steps, default=0), 1)})], [s]
         tried(retargeted)
 
+        # A curve that leaves 0..1 plays exactly (T147): 250 ms of cubic-bezier(0.34, 1.4, 0.64,
+        # 1) passes each end by 5.3% of the travel (10.6 px of 200) and is at rest by 250 ms,
+        # growing and shrinking alike. A spring of the same overshoot would still be moving.
+        def overshoot():
+            out, sampled = [], []
+            for wide in (True, False):
+                if state["wide"] == wide:
+                    a.action("toggle")
+                    ins.idle(5)
+                # From rest at the other end: a turn that starts while the last one is still
+                # moving reverses it, on a shorter way with a smaller overshoot.
+                start = 40 if wide else 240
+                for _ in range(50):
+                    if w(drawn("overshoot")["overshoot"]) == start:
+                        break
+                    time.sleep(0.05)
+                time.sleep(0.1)
+                s = run(lambda: a.action("toggle"), ["overshoot"], span=0.6)
+                state["wide"] = wide
+                ov = [(t, x) for t, x in series(s, "overshoot", w) if x is not None]
+                end = 240 if wide else 40
+                past = max(x - 240 for _, x in ov) if wide else max(40 - x for _, x in ov)
+                out.append((f"motion.overshoot-{'grow' if wide else 'shrink'}", 6 <= past <= 12 and ov[-1][1] == end,
+                            {"past_the_end": round(past, 2), "width": [p for i, p in enumerate(ov) if i == 0 or p[1] != ov[i - 1][1]]}))
+                sampled.append(s)
+            return out, sampled
+        tried(overshoot)
+
         # A change made by a timer, with no input in the window when it lands.
         def timed():
             s = run(lambda: a.action("timer"), ["timed"], span=0.9)

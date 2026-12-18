@@ -279,7 +279,7 @@ All overlays render into one overlay root per window, above the app root, which 
 
 ## Motion
 
-The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch.
+The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch's thumb, played as the exact curve rather than as a spring.
 
 | What | Duration | Curve |
 | --- | --- | --- |
@@ -289,7 +289,8 @@ The motion is quick and quiet: fades and a 2% scale for things that appear, colo
 | Dialog in | 150 ms, opacity 0 → 1 and scale 0.98 → 1 | ease-out `cubic-bezier(0, 0, 0.2, 1)` |
 | Dialog out | 120 ms, the reverse | ease-in `cubic-bezier(0.4, 0, 1, 1)` |
 | Scrim in / out | 140 ms ease-out / 120 ms ease-in | |
-| Switch track colour and thumb | 250 ms | overshoot `cubic-bezier(0.34, 1.4, 0.64, 1)` (as a spring: response 0.25 s, bounce about 0.3) |
+| Switch thumb | 250 ms, the same turning on and off | overshoot `cubic-bezier(0.34, 1.4, 0.64, 1)` (`ease-overshoot`), played exactly: 50% of the travel at 37 ms, 90% at 87 ms, 5.3% past its rest at 157 ms (0.63 px of its 12 px), at rest at 250 ms |
+| Switch track colour | 250 ms, the same turning on and off | no overshoot: a colour must not pass the accent |
 | A surface changing size or shape (floating panels) | 300 ms | `cubic-bezier(0.22, 0.61, 0.36, 1)`, or the springs below |
 | Spinner | 1 s per turn, linear | |
 | Text shimmer (loading text) | 1.4 s loop, linear | a highlight band at 40% sweeping across |

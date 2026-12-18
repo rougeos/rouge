@@ -141,6 +141,13 @@ pub fn bezier_for_ease(e: &str) -> Option<[f64; 4]> {
     (p.len() == 4 && p.iter().all(|x| x.is_finite())).then(|| [p[0], p[1], p[2], p[3]])
 }
 
+/// The control points of a `cubic-bezier()` whose progress leaves 0..1 (a y control point
+/// outside it), or `None`: such a curve plays exactly, on its duration (see `timedEase`).
+pub fn timed_ease(e: &str) -> Option<[f64; 4]> {
+    let p = if e.trim().starts_with("cubic-bezier(") { bezier_for_ease(e)? } else { return None };
+    (p[1] < 0.0 || p[1] > 1.0 || p[3] < 0.0 || p[3] > 1.0).then_some(p)
+}
+
 /// A CSS timing function as a spring bounce, or why it has none (see `springForEase`).
 pub fn spring_for_ease(e: &str) -> Result<f64, String> {
     let t = e.trim();
@@ -1006,7 +1013,10 @@ impl Resolver {
                 // A curve no spring draws (ease-in, linear) is drawn exactly on an entrance or an
                 // exit, which are tweens: on an element with enter-* or exit-*, it times those alone.
                 let presence = part.contains_key("enter") || part.contains_key("exit");
+                // A curve that leaves 0..1 (an overshoot) plays exactly, on its duration.
+                let timed = vars.get("ease").and_then(|v| v.as_str()).and_then(timed_ease);
                 match spring_for_ease(&ease) {
+                    _ if timed.is_some() => { part.insert("motion".into(), json!({"d": d, "e": timed.unwrap()})); }
                     Ok(b) => { part.insert("motion".into(), json!({"d": d, "b": b})); }
                     Err(_) if presence && bezier_for_ease(&ease).is_some() => {
                         part.insert("presence".into(), json!({"d": d, "e": bezier_for_ease(&ease).unwrap()}));

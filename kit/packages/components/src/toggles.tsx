@@ -39,10 +39,14 @@ interface ToggleProps extends Omit<PressableProps, "onPress" | "popup" | "open" 
 
 // ---------------------------------------------------------------- Switch
 
-// Turning on or off, the track's colour fades between the off fill and the accent over the
-// thumb's 250 ms (--motion-toggle), with no bounce: the thumb may overshoot, a colour must not
-// pass the accent (owner, 2026-12-16: "the accent color of the switch should fade"),
-// whether by pointer or keyboard. A press shows on the thumb only, at once: it turns
+// Turning on or off, the thumb travels on the reference's curve, 250 ms of
+// cubic-bezier(0.34, 1.4, 0.64, 1) (--motion-toggle, `ease-overshoot`: about 5% past its rest,
+// then back), the same both ways (owner, 2026-12-18), and the track's colour fades between the
+// off fill and the accent over the same 250 ms, with no bounce: the thumb may overshoot, a
+// colour must not pass the accent (owner, 2026-12-16: "the accent color of the switch should
+// fade"), whether by pointer or keyboard. The thumb moves by its inline-start inset, not a
+// translation: the renderer moves its frame at paint without laying out again, and an inset
+// follows the reading direction where a translation would not. A press shows on the thumb only, at once: it turns
 // knob-pressed while the switch (its track, or the row with its label) is pressed; the track's
 // colour does not change (owner, 2026-12-16; macOS measured in the test VM: only the knob
 // changes). The track and the labelled row are groups (`group`), the thumb follows their press
@@ -53,7 +57,7 @@ const SwitchTrack = tiwi.view`
   focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled
 `;
 const SwitchThumb = tiwi.view`
-  absolute top-0.5 inset-s-0.5 w-[22px] h-4 rounded-full corner-continuous bg-knob group-active:bg-knob-pressed shadow-sm spring-toggle
+  absolute top-0.5 inset-s-0.5 w-[22px] h-4 rounded-full corner-continuous bg-knob group-active:bg-knob-pressed shadow-sm transition duration-250 ease-overshoot
   ${{ on: "inset-s-3.5" }}
 `;
 

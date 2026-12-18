@@ -45,8 +45,12 @@ column**, never an approximation. A class that does nothing alone and nothing wi
 component's other classes (a shadow colour with no shadow) is an error too. Among the cases:
 
 - Window units are window-relative (`w-screen`, `h-[calc(100vh-2rem)]`); `inset-x-0` keeps both
-  edges; an overshooting `cubic-bezier` becomes a spring with the matching bounce, and curves that
-  end at speed (`ease-in`, `ease-linear`) are errors; multi-part shadows keep every part, inset
+  edges; a `cubic-bezier` whose curve leaves 0..1 (an overshoot: `ease-overshoot`,
+  `ease-[cubic-bezier(0.34,1.4,0.64,1)]`) plays exactly over its duration, for place, size,
+  translation, scale, rotation and opacity, while colours take the same duration without
+  overshoot; curves that settle inside 0..1 become springs of their duration with no bounce
+  (a spring with bounce only from a `spring-*` class), and curves that end at speed (`ease-in`,
+  `ease-linear`) are errors; multi-part shadows keep every part, inset
   shadows included; `focus-visible:` is shown focus, distinct from `focus:`; `focus-within:`,
   `peer-*:`, structural variants and `delay-*` are errors.
 - Component states are variants: `open:`, `checked:`, `selected:`, `highlighted:`, `invalid:`,
