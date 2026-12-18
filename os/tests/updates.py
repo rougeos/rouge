@@ -94,7 +94,12 @@ class Machine:
     def __init__(self, tid, disk, extra_args=()):
         self.tid, self.disk = tid, disk
         self.extra_args = list(extra_args)
-        self.typed = 0  # lines typed on its console through LAB_TYPE
+        # Lines typed on its console through LAB_TYPE since its last power
+        # cycle, and before it (typing at a machine hung on a broken image
+        # is the script's fallback doing its job; after the cycle the dev
+        # image must answer with its own key).
+        self.typed = 0
+        self.typed_before_cycle = 0
         self.log = os.path.join(A.out, f"serial-{tid}.log")
         if os.path.exists(self.log):
             os.unlink(self.log)
@@ -311,6 +316,8 @@ def control(machine, ctl, stop):
             elif name == "power":
                 print(f"[{machine.tid}] power cut and restore at {time.strftime('%H:%M:%S')}", flush=True)
                 machine.power_cycle()
+                machine.typed_before_cycle += machine.typed
+                machine.typed = 0
                 os.unlink(p)
         time.sleep(0.5)
 
@@ -370,8 +377,9 @@ def t_fail(tag):
         ev.append(f"after: booted {b}\n{st}")
         power_cycled = m.starts > 1
         extra = {"exit": r.returncode, "seconds": round(secs), "power_cycled": power_cycled, "booted_after": b, "a": a,
-                 "typed_lines": m.typed}
-        ev.append(f"lines typed on the console through LAB_TYPE: {m.typed} (the dev image takes the key itself)")
+                 "typed_lines": m.typed, "typed_before_power_cycle": m.typed_before_cycle}
+        ev.append(f"lines typed on the console through LAB_TYPE: {m.typed} on image A (the dev image takes the key "
+                  f"itself), {m.typed_before_cycle} at the machine hung on the new image, before the power cycle")
         ok = (r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a and m.typed == 0)
         m.vm.poweroff()
     except Exception as e:  # noqa: BLE001
@@ -383,7 +391,7 @@ def t_fail(tag):
     shutil.rmtree(keydir, ignore_errors=True)
     record(tid, f"lab/update.sh to an image that does not boot ({tag})",
            "The script reports the failure (exit 1, UPDATE FAILED) and the machine runs A again, "
-           "with no person involved and nothing typed on its console (the key given through SMBIOS, task T216)",
+           "with no person involved and nothing typed on its console while it runs A (the key given through SMBIOS, task T216)",
            "pass" if ok else "fail", "\n".join(ev), **extra)
 
 

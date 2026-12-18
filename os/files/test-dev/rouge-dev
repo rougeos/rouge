@@ -5,8 +5,9 @@
 #
 #   rouge-dev keys       root's SSH keys from the developer's key list,
 #                        given when the disk or the VM was made
-#   rouge-dev host-key   the SSH host key, kept in the machine area so that
-#                        it is the same at every start of this disk
+#   rouge-dev host-key   the SSH host key, kept in the machine area of a
+#                        machine given a key, so that it is the same at
+#                        every start of this disk
 #   rouge-dev user       the test account dev: made if missing, signed in,
 #                        its user manager started
 #
@@ -76,7 +77,7 @@ cmd_keys() {
 cmd_host_key() {
     mkdir -p -m 0755 "$run"
     k=ssh_host_ed25519_key
-    if mountpoint -q "$area"; then
+    if [ -e "$run/keys-given" ] && mountpoint -q "$area"; then
         install -d -m 0700 "$area/dev"
         if [ ! -s "$area/dev/$k" ]; then
             rm -f "$area/dev/$k" "$area/dev/$k.pub"
@@ -86,11 +87,16 @@ cmd_host_key() {
         install -m 0600 "$area/dev/$k" "$run/$k"
         install -m 0644 "$area/dev/$k.pub" "$run/$k.pub"
     else
-        # No machine area (no TPM, or its secret refused): a key for this
-        # start only, said on the console.
+        # A machine given no key (the TEST image's other boots: nothing is
+        # written to their machine area), or no machine area (no TPM, or
+        # its secret refused): a key for this start only.
         rm -f "$run/$k" "$run/$k.pub"
         ssh-keygen -q -t ed25519 -N '' -C "rouge-dev host key (this start only)" -f "$run/$k"
-        log "the machine area is not open: this SSH host key lasts until the next start"
+        if [ -e "$run/keys-given" ]; then
+            log "the machine area is not open: this SSH host key lasts until the next start"
+        else
+            log "no developer key given: an SSH host key for this start only"
+        fi
     fi
     log "SSH host key $(ssh-keygen -l -f "$run/$k.pub" | awk '{print $2, $4}')"
 }

@@ -1884,8 +1884,6 @@ DEV_USER_CHECK = ("for i in $(seq 120); do s=$(systemctl show -P ActiveState rou
                   "u=$(id -u dev 2>/dev/null); echo \"uid ${u:-none}\"; "
                   "echo \"manager $(systemctl show -P ActiveState user@${u:-0}.service)\"; "
                   "echo \"as-user $(systemd-run -M dev@ --user --wait -P -q sh -c 'id -un; echo $HOME' 2>&1 | tr '\\n' ' ')\"; "
-                  "echo \"as-user-setpriv $(setpriv --reuid=$u --regid=$(id -g dev) --init-groups -- env XDG_RUNTIME_DIR=/run/user/$u "
-                  "systemd-run --user --wait -P -q sh -c 'id -un; echo $HOME' 2>&1 | tr '\\n' ' ')\"; "
                   "echo \"linger $(ls /var/lib/systemd/linger 2>&1 | tr '\\n' ' ')\"; "
                   "journalctl -b -o cat --no-pager -u rouge-dev-keys.service -u rouge-dev-user.service -u sshd.service 2>&1 | grep -v '^$' | tail -12")
 
@@ -1893,9 +1891,7 @@ DEV_USER_CHECK = ("for i in $(seq 120); do s=$(systemctl show -P ActiveState rou
 def dev_user_ok(out):
     kv_ = dict(l.split(" ", 1) for l in out.splitlines() if " " in l)
     return (kv_.get("unit") == "active success" and kv_.get("folder") == "open"
-            and kv_.get("manager") == "active"
-            and (kv_.get("as-user", "").split()[:2] == ["dev", "/home/dev"]
-                 or kv_.get("as-user-setpriv", "").split()[:2] == ["dev", "/home/dev"]))
+            and kv_.get("manager") == "active" and kv_.get("as-user", "").split()[:2] == ["dev", "/home/dev"])
 
 
 # D2: what the boot does with credentials left on the ESP (recorded). They
