@@ -54,7 +54,13 @@ fn round_trips_through_the_encoder() {
         ..Default::default()
     };
     assert_eq!(decode_batch(&encode_batch(&b)).unwrap(), b);
-    let answered = Batch { seq: 4, answers: Some(9), trace: Some(json!({"recv": 1.5})), ..Default::default() };
+    let answered = Batch {
+        seq: 4,
+        answers: Some(9),
+        trace: Some(json!({"recv": 1.5})),
+        input: Some(kit_core::protocol::InputAnswer { n: 7, received: 1.5, handled: 2.0, sent: 2.25 }),
+        ..Default::default()
+    };
     assert_eq!(decode_batch(&encode_batch(&answered)).unwrap(), answered);
 }
 

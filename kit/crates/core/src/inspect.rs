@@ -138,6 +138,13 @@ pub trait Inspector: Send + Sync {
     fn busy(&self) -> Result<Value, String> {
         Err("this backend cannot report a busy state".into())
     }
+    /// The delay of the recent drags (docs/protocol.md, "Drag delay"): for each pointer input
+    /// of a `track` gesture, the time to the frame that showed it and the stages between, and
+    /// the frame intervals meanwhile. Read only, recorded always, answered without the
+    /// interface thread.
+    fn drags(&self) -> Result<Value, String> {
+        Err("this backend cannot report drags".into())
+    }
     /// Scrolls the scroll area or list with this id to `y` points from its top: at once
     /// (`glide_ms` none), or gliding there over about `glide_ms` milliseconds, as a fling does.
     fn scroll(&self, _id: &str, _y: f32, _glide_ms: Option<f32>) -> Result<(), String> {
@@ -223,6 +230,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
             }
             "lists" => ins.lists(v.get("record").and_then(Value::as_bool)),
             "busy" => ins.busy(),
+            "drags" => ins.drags(),
             "scroll" => {
                 let id = s("id").ok_or("scroll needs an id")?;
                 let y = v.get("y").and_then(Value::as_f64).ok_or("scroll needs y")? as f32;
