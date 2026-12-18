@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:30Z
+updated: 2026-12-18T02:32Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ The owner, 2026-12-18: "For the canvas: when a view can be scrolling in both dir
 ## Log
 
 - 2026-12-18T02:30Z started
+- 2026-12-18T02:32Z Proposed names (object early): kit's <scroll> has no two-way form today (only vertical, or horizontal with 'horizontal'), so first a scroll that scrolls both ways: <scroll horizontal vertical> (both flags; 'horizontal' alone stays horizontal-only, none stays vertical), core Props.vertical beside Props.horizontal. The lock: panning="locked" | "free" on <scroll> (core Props.panning: Panning::Locked default | Free); it only matters for a trackpad or touch gesture over a scroll that scrolls both ways; wheel and keyboard unchanged. Where it locks today: the renderer's own gesture routing (runtime/scroll/x.rs and x/lock.rs, upstream behaviour, not a patch of ours, not the AppKit preset): the axis is picked from the opening motion once it reaches 1 pt (|dx| > |dy| horizontal if a horizontal viewport is under the pointer, else vertical) and kept for the whole gesture and its glide; the trackpad pan, rubber band and glide machinery is single-axis per gesture. Free needs a renderer patch (two-axis pan, stretch and glide). Branch kit/t134.
