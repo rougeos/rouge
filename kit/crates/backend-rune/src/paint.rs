@@ -24,11 +24,14 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     let secs = std::time::Duration::from_secs_f32;
     let b = c.blink;
     let line = t.line_height.unwrap_or(t.size * kit_core::style::NORMAL_LEADING).max(1.0);
+    // The selection's highlight spans what the caret spans on each line, joined between lines
+    // (kit/docs/caret.md, "Selection").
     let style = rune::CaretStyle::new()
         .width(c.width)
         .radius(c.radius)
         .extent(c.extent.height(t.size, line) / line)
-        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps));
+        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps))
+        .selection_follows();
     // The font the renderer draws `t` with: its ascender and descender per em.
     let around = rune::text::primary_extents(text_style(t)).and_then(|(asc, desc)| c.extent.around_baseline(t.size, asc, desc));
     match around {
