@@ -322,7 +322,6 @@ const Live: FC<LiveProps> = props => {
         text={launcher.text}
         answer={launcher.answer}
         selectedId={launcher.selectedId}
-        shouldAutoFocus
         testID="launcher"
         onChangeText={launcher.setText}
         onKey={launcher.onKey}
