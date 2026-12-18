@@ -1,11 +1,11 @@
 ---
 id: T149
 title: Canvas: a scroll fade for a window sidebar, to try
-status: queued
+status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:37Z
+updated: 2026-12-18T05:38Z
 ---
 
 ## Goal
@@ -19,3 +19,8 @@ The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect l
 - [ ] It is something a developer can ask for on any scroll view (a prop or a class, vertical and horizontal, with the sizes adjustable), with nothing specific to the renderer in what they write; it is not made the default of the Sidebar: the owner chooses after trying it
 - [ ] It costs nothing while the list is still and is measured while scrolling (frame cost with and without, scale 1 and 2); scrolling and the scroll bar behave exactly as before
 - [ ] Checks: pictures at the top, the middle and the bottom of the list, and a check of the fade's height against the scroll position; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+
+## Log
+
+- 2026-12-18T05:37Z started
+- 2026-12-18T05:38Z Brief given: the effect described from the coordinator's reading of the reference (an alpha fade of the content, 12% of the scroller up to 40 pt at each end, 4 pt at rest at an end, growing over the first 96 pt of scrolling), as an opt-in on any scroll view and on the Sidebar, with a compare page; the agent first reports whether the renderer can mask a subtree.

@@ -5,7 +5,7 @@ status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:36Z
+updated: 2026-12-18T05:38Z
 ---
 
 ## Goal
@@ -23,3 +23,6 @@ The owner, 2026-12-18: "As part of the canvas: let's also add a page with code e
 ## Log
 
 - 2026-12-18T05:36Z started
+- 2026-12-18T05:37Z Plan sent to the coordinator: CodeView in the component library; examples in apps/canvas/examples as their own files, source text through a build-time ?raw import (Vite natively, a small esbuild plugin in the snapshot bundler); Rust today is tiwi! only (crates/kit is a README), so most Rust columns say what is missing; own tokenizer for TSX and Rust.
+- 2026-12-18T05:38Z What the Rust interface is today: styles through tiwi! only (styled components with variants, and icon styles), resolved at compile time into the core's style values; no elements, components, state, events, windows, menus, queries or a way to run a Rust app (crates/kit is a README). The page's Rust column therefore has three labeled states: 'Rust, compiled' (styling), 'Rust, proposed (not built)' (spec 13's design written out, not compiled), and 'Not designed'.
+- 2026-12-18T05:38Z The agent's plan, accepted by the coordinator: a code view component with our own small tokenizer for TSX and Rust; the examples in their own folder, one file each, their text read from the file at build time; one page per topic. Found while planning: the Rust interface today is styles only (the tiwi! macro); there are no Rust elements, components, state, events, windows or a way to run a Rust app. So the Rust side of each example is labeled as one of three things: compiled (styling), proposed and not built (the design in spec 13 written out for that example, with every choice the spec does not make listed in the notes), or not designed. Told to the owner.
