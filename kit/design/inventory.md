@@ -29,9 +29,9 @@ Every component of the library: whether it is in the first set or later, whether
 | --- | --- | --- | --- | --- | --- |
 | Row and Column | first | about 145 (extended) | none | yes | `row.tsx`, `column.tsx` |
 | Icon | first | everywhere | icon | yes (an external icon set) | `icon.tsx` |
-| Button | first | 40, plus 3 bound to commands | states, focus | yes | `Button.tsx` |
-| Button group, toolbar group | first | 7 | none | yes | `Button.tsx` |
-| Icon button | first | 35, plus 14 bound to commands | states, focus, icon | yes | `Button.tsx` |
+| Button | first | 40, plus 3 bound to commands | states, focus | yes | `button.tsx` |
+| Button group, toolbar group | first | 7 | none | yes | `buttonGroup.tsx`, `toolbarGroup.tsx` |
+| Icon button | first | 35, plus 14 bound to commands | states, focus, icon | yes | `iconButton.tsx` |
 | Copy button (icon button pattern) | first | 4 | clipboard (a platform service) | yes | no |
 | Tooltip | first | 9 direct; every icon button, select and command button | popup, overlay | yes | `tooltip.tsx` |
 | Overflow label with tooltip | first | 3 | popup, overlay, text measurement | yes | no |

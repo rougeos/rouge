@@ -104,7 +104,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
     <>
       {menus.map((m, i) => (
         <TitleBox key={m.title} ref={(n: any) => { refs.current[i] = n; }} measure role="none" testID={`${keyOf(i)}-at`}>
-          {title(m, { onPress: () => { if (!hold.isOurs()) show(i, false); }, onTrack: (e) => { if (e.phase === "down") pressed.current = i; hold.onTrack(e); }, open: open?.i === i, popup: "menu", testID: keyOf(i) })}
+          {title(m, { onPress: () => { if (!hold.isOurs()) show(i, false); }, onTrack: (e) => { if (e.phase === "down") pressed.current = i; hold.onTrack(e); }, isOpen: open?.i === i, popup: "menu", testID: keyOf(i) })}
         </TitleBox>
       ))}
       {open && menu ? (

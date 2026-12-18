@@ -32,7 +32,7 @@ export const Buttons: FC = () => {
         <Button onPress={save}>Save</Button>
         <Button variant="primary" onPress={save}>Save</Button>
         <Button variant="light" onPress={save}>Save</Button>
-        <Button icon={trash} disabled>Delete</Button>
+        <Button icon={trash} isDisabled>Delete</Button>
       </ButtonGroup>
       <ButtonGroup>
         <Button size="small">Small</Button>

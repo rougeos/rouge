@@ -11,10 +11,9 @@ import { MenuList } from "./menuList.tsx";
 //
 
 /** What a menu's trigger (or a menu bar's title) is given: spread on a pressable control. Its
- *  names are those of the pressable control's props (Button.tsx, PressableProps), `open`
- *  included, until those are renamed (T161, stage 12). */
+ *  names are those of the pressable control's props (pressable.ts, PressableProps). */
 export interface MenuTriggerProps {
-  readonly open: boolean;
+  readonly isOpen: boolean;
   readonly popup: "menu";
   readonly testID: string;
   readonly onPress: () => void;
@@ -62,7 +61,7 @@ export const Menu: FC<MenuProps> = props => {
   return (
     <>
       <TriggerBox ref={box} measure role="none">
-        {trigger({ onPress: () => { if (!hold.isOurs()) setIsOpen(true); }, onTrack: hold.onTrack, open: isOpen, popup: "menu", testID: key })}
+        {trigger({ onPress: () => { if (!hold.isOurs()) setIsOpen(true); }, onTrack: hold.onTrack, isOpen, popup: "menu", testID: key })}
       </TriggerBox>
       {isOpen ? (
         <MenuList

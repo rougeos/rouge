@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { check, copy } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { Button } from "./Button.tsx";
+import { Button } from "./button.tsx";
 import { strings } from "./strings.ts";
 import { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type TokenLines } from "./syntax.ts";
 
@@ -107,7 +107,7 @@ export function CodeView({ code, language, title, badge, note, lineNumbers, onCo
           {badge ? <Badge testID={testID && `${testID}-badge`}><BadgeText>{badge}</BadgeText></Badge> : null}
           <Spacer />
           {onCopy ? (
-            <Button variant="light" bare size="small" icon={copied ? check : copy} onPress={press} testID={testID && `${testID}-copy`}>
+            <Button variant="light" isBare size="small" icon={copied ? check : copy} onPress={press} testID={testID && `${testID}-copy`}>
               {copied ? strings.copied : strings.copy}
             </Button>
           ) : null}

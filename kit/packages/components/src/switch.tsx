@@ -14,7 +14,7 @@
 // their press (`group-active:`, group_press in the core).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { pressable } from "./Button.tsx";
+import { pressable } from "./pressable.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
@@ -114,7 +114,7 @@ export const Switch: FC<SwitchProps> = props => {
   const [isChecked, setIsChecked] = useControlled(isCheckedGiven, isInitiallyChecked, onChange);
   const forced = useForced(forceState);
   const m = useMetrics(size);
-  const host = pressable({ disabled: isDisabled, forceState, testID, label: label ?? children, role: "switch", onPress: () => setIsChecked(!isChecked) }, forced);
+  const host = pressable({ isDisabled, forceState, testID, label: label ?? children, role: "switch", onPress: () => setIsChecked(!isChecked) }, forced);
 
   if (!children) {
     return (

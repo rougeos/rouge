@@ -12,7 +12,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Row, Column, Text | `row.tsx`, `column.tsx`, `text.tsx` | Row and Column are `flex`, a direction and `min-w-0`, extended with `tiwi(Row)`; Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
 | Link | `link.tsx` | A pressable run inside a sentence: a text element inside a text element is a run of one paragraph, which wraps and truncates as one text (`kit/docs/proposals/inline-text.md`); primary, underlined, no change under the pointer, the focus ring from the keyboard around each line |
 | Icon | `icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `isFilled` only for icons with a twin (a type error otherwise) |
-| Button, IconButton, ButtonGroup, ToolbarGroup | `Button.tsx` | The shared pressable behavior is `pressable()` |
+| Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons | `button.tsx`, `iconButton.tsx`, `buttonGroup.tsx`, `toolbarGroup.tsx`, `joinedButtons.tsx` (a joined member: `joinedMember.tsx`) | The shared pressable behavior is `pressable()` (`pressable.ts`) |
 | Switch, Checkbox, RadioGroup, SegmentedControl | `switch.tsx`, `checkbox.tsx`, `radioGroup.tsx`, `segmentedControl.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
 | TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field |
 | SearchField | `SearchField.tsx` | A text input with the magnifier and a clear button; Escape clears |

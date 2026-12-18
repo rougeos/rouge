@@ -89,7 +89,7 @@ function toolbarOf(s: State, testID: string) {
       <ToolbarSpace />
       <SegmentedControl label={strings.show} value={s.filter} onChange={s.setFilter} options={FILTERS} testID={`${testID}-filter`} />
       {/* A task needs an area: without a list of areas there is nothing to choose from. */}
-      <IconButton icon={squarePen} label={strings.newTask} disabled={!s.areas.length} onPress={() => s.setNewOpen(true)} testID={`${testID}-new`} />
+      <IconButton icon={squarePen} label={strings.newTask} isDisabled={!s.areas.length} onPress={() => s.setNewOpen(true)} testID={`${testID}-new`} />
       <SearchBox role="none"><SearchField variant="light" value={s.search} onChange={s.setSearch} testID={`${testID}-search`} /></SearchBox>
     </Toolbar>
   );

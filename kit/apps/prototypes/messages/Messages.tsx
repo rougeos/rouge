@@ -303,7 +303,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
               <TextArea isGrowing shouldReturnSubmit label={strings.message} placeholder={strings.message} value={draft} onChange={setDraft} onSubmit={send}
                 isDisabled={open == null} shouldAutoFocus testID={`${testID}-field`} />
             </Field>
-            <IconButton icon={arrowUp} label={strings.send} variant="primary" round disabled={!draft.trim() || open == null}
+            <IconButton icon={arrowUp} label={strings.send} variant="primary" isRound isDisabled={!draft.trim() || open == null}
               onPress={() => send(draft)} testID={`${testID}-send`} />
           </Compose>
         </WindowContent>

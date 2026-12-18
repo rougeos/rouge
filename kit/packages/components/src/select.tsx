@@ -3,7 +3,7 @@ import { chevronsUpDown } from "@rouge-kit/icons";
 import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC } from "react";
-import { pressable } from "./Button.tsx";
+import { pressable } from "./pressable.ts";
 import { Icon } from "./icon.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
@@ -143,7 +143,7 @@ export const Select: FC<SelectProps> = props => {
   }
   const at = { abs: [m.pad - LABEL_INSET, -(LIST_PAD + above)] };
   const host = pressable({
-    label, disabled: isDisabled, forceState, testID, popup: "listbox", open: !!open || forced.open,
+    label, isDisabled, forceState, testID, popup: "listbox", isOpen: !!open || forced.open,
     onPress: () => { if (!hold.isOurs()) show(); }, onTrack: hold.onTrack,
   }, forced);
 

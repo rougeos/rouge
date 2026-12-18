@@ -51,7 +51,7 @@ function App() {
         <JoinedButtons label="History" testID="jb">
           <IconButton testID="jb-0" icon={chevronLeft} label="Back" onPress={() => setJoined((j) => j + "b")} />
           <IconButton testID="jb-1" icon={chevronRight} label="Forward" onPress={() => setJoined((j) => j + "f")} />
-          <IconButton testID="jb-2" icon={share} label="Share" disabled />
+          <IconButton testID="jb-2" icon={share} label="Share" isDisabled />
         </JoinedButtons>
         <ToolbarTitle title="Files" subtitle="3 Items" testID="tb-title" />
         <ToolbarSpace />
@@ -83,8 +83,8 @@ function App() {
         {/* T157: separators beside a member that is on (a toggle, a popup open). */}
         <view className="h-2" />
         <JoinedButtons label="View" size="small" testID="jd">
-          <IconButton testID="jd-0" icon={star} label="Favorite" checked={dOn} onPress={() => setDOn((v) => !v)} />
-          <IconButton testID="jd-1" icon={ellipsis} label="More" popup="menu" open={dOpen} onPress={() => setDOpen((v) => !v)} />
+          <IconButton testID="jd-0" icon={star} label="Favorite" isChecked={dOn} onPress={() => setDOn((v) => !v)} />
+          <IconButton testID="jd-1" icon={ellipsis} label="More" popup="menu" isOpen={dOpen} onPress={() => setDOpen((v) => !v)} />
           <IconButton testID="jd-2" icon={share} label="Share" />
         </JoinedButtons>
       </view>

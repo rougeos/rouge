@@ -3,7 +3,7 @@
 // it closes (D70).
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
-import { Button } from "./Button.tsx";
+import { Button } from "./button.tsx";
 import { useInPreview } from "./preview.tsx";
 import { strings } from "./strings.ts";
 
@@ -119,7 +119,7 @@ export const Dialog: FC<DialogProps> = props => {
         {children ? <Body>{children}</Body> : undefined}
         <Actions>
           <Button size="large" isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
-          <Button size="large" variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} disabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+          <Button size="large" variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
         </Actions>
       </Panel>
     </Scrim>

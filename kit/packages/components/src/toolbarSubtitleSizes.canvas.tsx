@@ -6,7 +6,8 @@ import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, panelLeft, share } from "@rouge-kit/icons";
 import { Column } from "./column.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
-import { IconButton, ToolbarGroup } from "./Button.tsx";
+import { IconButton } from "./iconButton.tsx";
+import { ToolbarGroup } from "./toolbarGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { SearchField } from "./SearchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle, type ToolbarSubtitleSize } from "./toolbar.tsx";
@@ -66,7 +67,7 @@ export const ToolbarSubtitleSizes: FC = () => {
               <ToolbarGroup label="Navigation">
                 <IconButton icon={panelLeft} label="Sidebar" />
                 <IconButton icon={chevronLeft} label="Back" />
-                <IconButton icon={chevronRight} label="Forward" disabled />
+                <IconButton icon={chevronRight} label="Forward" isDisabled />
               </ToolbarGroup>
               <ToolbarTitle title="Documents" subtitle="28 Items" subtitleSize={size} testID={`subtitle-${isActive ? "active" : "inactive"}`} />
               <ToolbarSpace />

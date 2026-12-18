@@ -195,9 +195,9 @@ function Toolbar({ current, version, sized, settings, set, onScale }: {
       <Select testID="size" label="Stage size" options={SIZES} value={settings.size} onChange={(v) => set({ size: v as SizeChoice })} />
       <Select testID="background" label="Background" options={BACKGROUNDS} value={settings.background} onChange={(v) => set({ background: v as BackgroundChoice })} />
       <view className="flex flex-row items-center gap-1">
-        <Tooltip label="Zoom Out (−)"><IconButton testID="zoom-out" icon={zoomOut} label="Zoom Out" bare onPress={() => step(-1)} disabled={settings.scale <= SCALES[0]} /></Tooltip>
+        <Tooltip label="Zoom Out (−)"><IconButton testID="zoom-out" icon={zoomOut} label="Zoom Out" isBare onPress={() => step(-1)} isDisabled={settings.scale <= SCALES[0]} /></Tooltip>
         <Select testID="scale" label="Zoom" options={scales.map((v) => ({ value: String(v), label: percent(v) }))} value={String(settings.scale)} onChange={(v) => onScale(Number(v))} width={76} />
-        <Tooltip label="Zoom In (+)"><IconButton testID="zoom-in" icon={zoomIn} label="Zoom In" bare onPress={() => step(1)} disabled={settings.scale >= SCALES[SCALES.length - 1]} /></Tooltip>
+        <Tooltip label="Zoom In (+)"><IconButton testID="zoom-in" icon={zoomIn} label="Zoom In" isBare onPress={() => step(1)} isDisabled={settings.scale >= SCALES[SCALES.length - 1]} /></Tooltip>
       </view>
     </view>
   );

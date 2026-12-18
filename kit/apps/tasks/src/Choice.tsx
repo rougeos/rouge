@@ -101,11 +101,11 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
             </Problem>
           ) : null}
           <Row role="none">
-            <Button variant="primary" disabled={!onAnswer || sending || (pick == null && !text.trim())} onPress={send} testID={`${testID}-send`}>
+            <Button variant="primary" isDisabled={!onAnswer || sending || (pick == null && !text.trim())} onPress={send} testID={`${testID}-send`}>
               {words.send}
             </Button>
             {answer != null ? (
-              <Button disabled={sending} onPress={() => setChangingFrom(null)} testID={`${testID}-cancel`}>{strings.cancel}</Button>
+              <Button isDisabled={sending} onPress={() => setChangingFrom(null)} testID={`${testID}-cancel`}>{strings.cancel}</Button>
             ) : null}
           </Row>
         </>

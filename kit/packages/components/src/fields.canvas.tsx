@@ -4,7 +4,7 @@ import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
 import { TextInput } from "./textInput.tsx";
 import { TextArea } from "./textArea.tsx";
-import { Button } from "./Button.tsx";
+import { Button } from "./button.tsx";
 import { Shortcut } from "./shortcut.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
