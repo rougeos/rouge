@@ -8,6 +8,9 @@ ConditionEnvironment=FLATPAK_USER_DIR
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/rouge/flatpak-remotes
+# Each remote's network fetch is cut at a minute (see the script); the
+# unit never holds anything up, it runs beside the session.
+TimeoutStartSec=5min
 
 [Install]
 WantedBy=default.target

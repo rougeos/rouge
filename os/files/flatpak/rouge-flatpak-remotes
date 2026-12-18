@@ -1,12 +1,37 @@
 #!/bin/sh
-# Adds to the user's Flatpak installation every remote the image names
-# (/usr/share/rouge/flatpak/remotes/<name>.flatpakrepo, keys included) that
-# it does not have yet (specs/03-app-model.md section 4.1). Run as the user
-# when their session starts (rouge-flatpak-remotes.service). A remote the
-# user changed or removed is left as it is until it is missing.
-set -eu
-for f in /usr/share/rouge/flatpak/remotes/*.flatpakrepo; do
+# Adds to the user's Flatpak installation each remote the image names
+# (/usr/share/rouge/flatpak/remotes/<name>.flatpakrepo, its key included)
+# that the installation does not have (specs/03-app-model.md section 4.1).
+# Run as the user when their session starts (rouge-flatpak-remotes.service).
+#
+# A remote the installation already has, enabled or disabled, is not
+# touched: not even through remote-add --if-not-exists, which would still
+# reset the remote's filter from the file. A remote the user removed is
+# added again at the next sign-in. One file that fails does not stop the
+# others; the script then exits non-zero. The directory may be given as
+# the first argument (for tests).
+set -u
+dir=${1:-/usr/share/rouge/flatpak/remotes}
+have=$(flatpak remotes --user --show-disabled --columns=name) || {
+  echo "rouge-flatpak-remotes: cannot list the user's remotes" >&2
+  exit 1
+}
+rc=0
+for f in "$dir"/*.flatpakrepo; do
   [ -e "$f" ] || continue
   name=$(basename "$f" .flatpakrepo)
-  flatpak remote-add --user --if-not-exists "$name" "$f"
+  if printf '%s\n' "$have" | grep -qxF -- "$name"; then
+    continue
+  fi
+  # remote-add writes the remote, then fetches its extra metadata, which
+  # can take minutes without a network; the remote is usable without it.
+  # So the fetch gets a minute, and what counts is whether the remote is
+  # there afterwards.
+  timeout 60 flatpak remote-add --user "$name" "$f"
+  if flatpak remotes --user --show-disabled --columns=name | grep -qxF -- "$name"; then
+    continue
+  fi
+  echo "rouge-flatpak-remotes: adding $name from $f failed" >&2
+  rc=1
 done
+exit $rc

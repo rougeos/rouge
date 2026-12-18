@@ -12,7 +12,7 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, os/tests/flatpak-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1163,21 +1163,25 @@ FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 
 
 def part_fp():
-    """F1 to F3: the session's variables, an install from a small signed
-    repository made in the guest into the user's folder and nothing written
-    outside it, a second user who sees none of it, and a run with our
-    patched Flatpak (D108) under the folder's read-only root. The guest has
-    no outside network (QEMU's restrict=on): no test downloads anything."""
+    """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
+    session's variables, an install from a small signed repository made in
+    the guest into the user's folder and nothing written outside it, a
+    second user who sees none of it, a run with our patched Flatpak (D108)
+    under the folder's read-only root, the system's policy against an app
+    that asks for everything, the account service's repair of what it
+    finds in a folder, and the remotes it adds. The guest has no outside
+    network (QEMU's restrict=on): no test downloads anything."""
     b = Box("FP")
     b.netdev = ",restrict=on"
     b.boot()
     b.push(FG, "/run/ag/fg.py")
     b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
-    b.ag("setup", "u1", "u2")
-    b.ag("prep", "u1", "in")
-    b.ag("prep", "u2", "in")
+    b.ag("setup", "u1", "u2", "u3")
+    for u in ("u1", "u2", "u3"):
+        b.ag("prep", u, "in")
     pw = b.state["users"]["u1"]["pw"]
-    rc, out = b.run(f"python3 /run/ag/fg.py all u1 '{pw}' u2 2>/run/ag/fg.err", timeout=1800)
+    pw3 = b.state["users"]["u3"]["pw"]
+    rc, out = b.run(f"python3 /run/ag/fg.py all u1 '{pw}' u2 u3 '{pw3}' 2>/run/ag/fg.err", timeout=2400)
     try:
         r = last_json(out)
     except ValueError:
@@ -1188,7 +1192,7 @@ def part_fp():
     h = "/home/u1"
     want = {"XDG_CONFIG_HOME": f"{h}/config/xdg/config", "XDG_DATA_HOME": f"{h}/config/xdg/data",
             "XDG_STATE_HOME": f"{h}/config/xdg/state", "XDG_CACHE_HOME": f"{h}/config/cache",
-            "FLATPAK_USER_DIR": f"{h}/config/cache/flatpak", "FLATPAK_APP_DATA_DIR": f"{h}/apps/{{id}}/data",
+            "FLATPAK_USER_DIR": f"{h}/config/flatpak", "FLATPAK_APP_DATA_DIR": f"{h}/apps/{{id}}/data",
             "GNUPGHOME": f"{h}/config/xdg/data/gnupg", "HISTFILE": f"{h}/config/xdg/state/bash/history"}
 
     # F1: the session.
@@ -1197,35 +1201,44 @@ def part_fp():
     uid = b.state["users"]["u1"]["uid"]
     menv_ok = all(env.get(k) == v for k, v in want.items())
     dirs = env.get("XDG_DATA_DIRS", "").split(":")
-    data_dirs_ok = bool(dirs) and dirs[0] == f"{h}/config/cache/flatpak/exports/share"
+    data_dirs_ok = bool(dirs) and dirs[0] == f"{h}/config/flatpak/exports/share"
     run_ok = env.get("XDG_RUNTIME_DIR") == f"/run/user/{uid}" and "bus" in env.get("DBUS_SESSION_BUS_ADDRESS", "")
     pam = r.get("pam", {})
     penv = pam.get("env", {})
     pam_ok = pam.get("open_session") == 0 and all(penv.get(k) == v for k, v in want.items())
-    cache = m.get("cache", "")
-    cache_ok = re.match(r"u1 700 256 directory", cache) is not None
+    subvol_ok = all(re.match(r"u1 700 256 directory", m.get(f"subvolume_{n}", "")) for n in ("cache", "flatpak"))
     remotes = m.get("remotes", [1, ""])
     remotes_ok = remotes[0] == 0 and re.search(r"^flathub\s+https://dl\.flathub\.org/repo/", remotes[1], re.M) is not None
     key_ok = "same-file-as-fdsdk" in m.get("flathub_key_from_usr", "") and "flathub.trustedkeys.gpg" in m.get("flathub_key_from_usr", "")
-    record("F1", "A signed-in user's session has the folder's variables, a bus, and Flathub",
+    so = r.get("system_override", {})
+    so_ok = (so.get("resolves") == "/usr/share/rouge/flatpak/overrides/global"
+             and re.search(r"^filesystems=!host:reset;", so.get("content", ""), re.M) is not None
+             and "sysinit.target" in so.get("tmpfiles_before", "").split()
+             and sorted(so.get("tmpfiles_result", "").split()) == ["active", "success"])
+    record("F1", "A signed-in user's session has the folder's variables, a bus, and Flathub; the policy is in place before it",
            "the user's systemd manager (sign-in through the service) and a PAM session of rouge-signin both have "
            "XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME under config/xdg, XDG_CACHE_HOME=config/cache, "
-           "FLATPAK_USER_DIR=config/cache/flatpak and FLATPAK_APP_DATA_DIR=apps/{id}/data (spec 04 section 9.3); "
+           "FLATPAK_USER_DIR=config/flatpak and FLATPAK_APP_DATA_DIR=apps/{id}/data (spec 04 section 9.3); "
            "the manager also has XDG_RUNTIME_DIR, the session bus, and the installation's exports first on "
-           "XDG_DATA_DIRS (Flatpak's generator ran after ours); config/cache is a subvolume (inode 256) owned by "
-           "the user, 0700; the user's installation has the flathub remote with its key, from the file in /usr, "
-           "added when the session started (with no network)",
-           menv_ok and data_dirs_ok and run_ok and pam_ok and cache_ok and remotes_ok and key_ok,
+           "XDG_DATA_DIRS (Flatpak's generator ran after ours); config/flatpak and config/cache are subvolumes "
+           "(inode 256) owned by the user, 0700; the user's installation has the flathub remote with its key, from "
+           "the file in /usr, added when the session started (with no network); the system's global override "
+           "resolves to the image's file, starts with the reset (!host:reset), and is linked by "
+           "systemd-tmpfiles-setup, which ran and is ordered before sysinit.target, so before any service or "
+           "session",
+           menv_ok and data_dirs_ok and run_ok and pam_ok and subvol_ok and remotes_ok and key_ok and so_ok,
            f"manager vars {menv_ok}, data dirs {data_dirs_ok}, runtime/bus {run_ok}, PAM {pam_ok}, "
-           f"cache {cache_ok}, remotes {remotes_ok}, key {key_ok}\n" + json.dumps(m, indent=1)[:5000]
-           + "\nPAM: " + json.dumps(pam, indent=1)[:2500])
+           f"subvolumes {subvol_ok}, remotes {remotes_ok}, key {key_ok}, system override {so_ok}\n"
+           + json.dumps(m, indent=1)[:5000] + "\nPAM: " + json.dumps(pam, indent=1)[:2500]
+           + "\nsystem override: " + json.dumps(so, indent=1)[:3000])
 
     # F2: install; where every byte went; the other user.
     i = r.get("install", {})
     o = r.get("other", {})
     lk = r.get("leaks", {}).get("paths")
-    inst_ok = (i.get("install", [1])[0] == 0 and "org.rouge.Test" in i.get("list", [1, ""])[1]
-               and "/active/files" in i.get("deploy", ""))
+    inst_ok = (i.get("install", [1])[0] == 0 and i.get("install_greedy", [1])[0] == 0
+               and "org.rouge.Test.Greedy" in i.get("list", [1, ""])[1]
+               and "/active/files" in i.get("deploy", "") and "config/flatpak/app/" in i.get("deploy", ""))
     root_ok = i.get("root_before") == ["apps", "config", "user"] and i.get("root_after") == ["apps", "config", "user"]
     sys_ok = (i.get("system_installation") == ["/var/lib/flatpak/overrides d", "/var/lib/flatpak/overrides/global l "
                                                 "/usr/share/rouge/flatpak/overrides/global"]
@@ -1234,8 +1247,8 @@ def part_fp():
     other_ok = ("org.rouge.Test" not in o.get("list", [0, "org.rouge.Test"])[1] and o.get("info", [0])[0] != 0
                 and o.get("read_folder", [0])[0] != 0 and o.get("read_installation", [0])[0] != 0)
     record("F2", "An app installs into the user's folder, nothing is written outside it, another user sees nothing",
-           "from a signed repository made in the machine: the app and its runtime install into "
-           "config/cache/flatpak (the user installation); the folder's root is still exactly apps, config, user; "
+           "from a signed repository made in the machine: the two apps and their runtime install into "
+           "config/flatpak (the user installation); the folder's root is still exactly apps, config, user; "
            "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
            "directory, which is memory, and the system's own logs and state excepted; a directory in which an entry "
            "was only made and removed is listed, not judged), the system installation "
@@ -1262,9 +1275,21 @@ def part_fp():
                 and seen <= {f"{h}/user", f"{h}/apps/org.rouge.Test/data", f"{h}/config"}
                 and {f"{h}/config/xdg", f"{h}/apps/org.rouge.Test/app.toml", f"{h}/apps/fg-other-app", f"{h}/.var"} <= hidden
                 and not inside.get("config_file") and inside.get("apps_entry") == [f"{h}/apps/org.rouge.Test"]
-                and re.search(r"filesystems=~/user;?$", perms, re.M) is not None and "home" not in perms.replace("~/", ""))
+                and granted_filesystems(perms) == ["~/user"])
     root_ok = ru.get("root_after") == ["apps", "config", "user"]
     rm_ok = (rm.get("uninstall", [1])[0] == 0 and not rm.get("left_files") and "org.rouge.Test" not in rm.get("list", [1, "org.rouge.Test"])[1])
+    # The parser refuses every bad value, and nothing is made for it.
+    g = r.get("greedy", {})
+    bad = g.get("bad_templates", {})
+    tmpl_ok = (len(bad) >= 11 and all("Ignoring FLATPAK_APP_DATA_DIR" in v[1] and "rc=0" not in v[1] for v in bad.values())
+               and g.get("root_after") == ["apps", "config", "user"])
+    # --delete-data with our layout.
+    dd = r.get("delete_data", {})
+    after = set(dd.get("after", "").split())
+    dd_ok = (dd.get("one", [1])[0] == 0 and dd.get("greedy_folder_left") is False
+             and dd.get("all", [1])[0] == 0 and "No app data to delete" in dd.get("again", [1, ""])[1]
+             and {"./org.rouge.Gone", "./org.rouge.Gone/app.toml", "./fg-no-data/keep", "./fg-other-app/secret"} <= after
+             and "./org.rouge.Gone/data" not in after and not any("Greedy" in a for a in after))
     record("F3", "The app runs under the folder's read-only root, keeps its data in apps/<id>/data, reaches only ~/user",
            "with our patched Flatpak (D108): the app runs; its XDG_DATA_HOME is apps/org.rouge.Test/data/data and "
            "what it writes there lands in the folder, owned by the user; the system's global override, in the "
@@ -1272,12 +1297,99 @@ def part_fp():
            "gets only ~/user (writable), its own data folder, and none of config/xdg, its app.toml, another app's "
            "folder or ~/.var (config/ appears only as the empty path to Flatpak's own hidden installation, with no "
            "file in it); the folder's root is still apps, config, user; removing the app (spec 03 section 9) "
-           "leaves no file that names it (empty directories of the OSTree repository are listed)",
-           run_ok and data_ok and reach_ok and root_ok and rm_ok,
-           f"run {run_ok}, data {data_ok}, reach {reach_ok}, root {root_ok}, removal {rm_ok}\n"
-           + json.dumps(ru, indent=1)[:5000] + "\nremoval: " + json.dumps(rm, indent=1)[:2500])
+           "leaves no file that names it (empty directories of the OSTree repository are listed); every malformed "
+           "FLATPAK_APP_DATA_DIR (an empty, . or .. component, a trailing slash, {id} twice, inside a component, "
+           "first or missing, a relative path) is refused with a warning and the run fails without making anything; "
+           "flatpak uninstall --delete-data removes an app's data folder and the app's folder it leaves empty, keeps "
+           "a folder that holds the app's record, skips entries of apps/ with no data folder, and finds nothing the "
+           "second time",
+           run_ok and data_ok and reach_ok and root_ok and rm_ok and tmpl_ok and dd_ok,
+           f"run {run_ok}, data {data_ok}, reach {reach_ok}, root {root_ok}, removal {rm_ok}, templates {tmpl_ok}, "
+           f"delete-data {dd_ok}\n"
+           f"host variables seen inside the sandbox (recorded): "
+           f"{ {k: v for k, v in inside.items() if k.startswith('passed_')} }\n"
+           + json.dumps(ru, indent=1)[:5000] + "\nremoval: " + json.dumps(rm, indent=1)[:2500]
+           + "\ntemplates: " + json.dumps(bad, indent=1)[:4000] + "\ndelete-data: " + json.dumps(dd, indent=1)[:2500])
+
+    # F5: the policy against an app that asks for everything; sub-sandboxes.
+    gin = kv_lines(g.get("run", [1, ""])[1])
+    gperms = g.get("permissions", [1, ""])[1]
+    reached = gin.get("reached", [])
+    gd = f"{h}/apps/org.rouge.Test.Greedy/data"
+    policy_ok = (g.get("run", [1])[0] == 0 and not reached and len(gin.get("hidden", [])) == 10
+                 and set(gin.get("visible", [])) == {f"{h}/user", f"{gd}/data"} and gin.get("wrote_user") == ["yes"]
+                 and granted_filesystems(gperms) == ["~/user"])
+    spawned = g.get("spawned", "")
+    spawn_ok = (gin.get("gdbus") != ["absent"]
+                and f"fg-spawn-plain: XDG_DATA_HOME={gd}/data" in spawned
+                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S", spawned) is not None
+                and "fg-spawn-sandbox: XDG_DATA_HOME=" in spawned)
+    gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
+    record("F5", "An app that asks for every kind of file access gets only ~/user and its own data; sub-sandboxes keep the layout",
+           "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
+           "~/apps, /home and /var reaches none of ten marker files (config, config/cache, config/flatpak, "
+           "config/xdg/config, data and state, another app's data folder, this folder's other app's data folder, "
+           "/var/lib, /etc), sees ~/user (and writes there) and its own data folder, and flatpak info shows ~/user "
+           "as its only granted filesystem; three sub-sandboxes started through the Flatpak portal (plain, "
+           "clear-env, and --sandbox with a folder exposed) start and write where the layout says (each start "
+           "fails if the layout is lost: the default ~/.var/app cannot be made); what the app gets of the session "
+           "bus, Flatpak's bus name and devices, which the policy does not cover yet, is recorded, not judged",
+           policy_ok and spawn_ok,
+           f"policy {policy_ok}, sub-sandboxes {spawn_ok}\nnot covered by the policy (recorded): {json.dumps(gap)}\n"
+           f"spawned: {spawned}\n" + json.dumps(g.get("run"), indent=1)[:4000] + "\npermissions: " + gperms[:1500])
+
+    # F6: the account service's repair of config/flatpak.
+    rp = r.get("repair", {})
+    usv = "u3 700 256 directory"
+    def note(k):
+        return (rp.get(k) or {}).get("session") or ""
+    def ok_in(k):
+        return (rp.get(k) or {}).get("ok") is True
+    repair_ok = (rp.get("start", "").startswith(usv)
+                 and rp.get("root_dir_planted", "").startswith("root 755") and ok_in("root_dir")
+                 and "config/flatpak repaired" in note("root_dir") and rp.get("root_dir_after", "").startswith(usv)
+                 and rp.get("root_subvolume_planted", "").startswith("root 755 256") and ok_in("root_subvolume")
+                 and "config/flatpak repaired" in note("root_subvolume") and rp.get("root_subvolume_after", "").startswith(usv)
+                 and ok_in("user_dir") and "plain directory" in note("user_dir")
+                 and rp.get("user_dir_after", "").startswith("u3 ") and " 256 " not in rp.get("user_dir_after", "")
+                 and ok_in("link") and "symbolic link" in note("link")
+                 and "symbolic link" in rp.get("link_after", "") and "/run/fg-target" in rp.get("link_after", "")
+                 and rp.get("target_after", "").split() == ["root", "755", "0"]
+                 and ok_in("restore") and "config/flatpak made" in note("restore") and rp.get("restore_after", "").startswith(usv))
+    record("F6", "The account service makes config/flatpak as the user, repairs a leftover, and leaves anything else",
+           "config/flatpak is the user's subvolume, 0700, from the start; an empty directory of root's put in its "
+           "place, and an empty subvolume of root's, are each removed and made again as the user's subvolume at "
+           "the next sign-in, which says so; a plain directory of the user's is left and reported; a symbolic link "
+           "to a directory outside is left and reported, and its target is untouched (root's, 755, empty); with the "
+           "link removed, the next sign-in makes it again; every sign-in succeeds. What a snapshot shows in place "
+           "of a nested subvolume on this kernel is recorded",
+           repair_ok, f"repair {repair_ok}\nplaceholder: {rp.get('placeholder')}\n" + json.dumps(rp, indent=1)[:5000])
+
+    # F7: the remotes the image adds.
+    rs = r.get("remotes", {})
+    def has(text, name):
+        return re.search(rf"^{re.escape(name)}\b", text or "", re.M) is not None
+    before = (rs.get("before") or [1, ""])[1]
+    remotes_ok = ((rs.get("modify") or [1])[0] == 0 and "disabled" in before and "fg-filter" in before
+                  and (rs.get("after") or [1, ""])[1] == before and "success" in (rs.get("rerun") or [1, ""])[1]
+                  and "rc=1" in (rs.get("script") or [1, ""])[1] and has((rs.get("added") or [1, ""])[1], "b-good")
+                  and not has((rs.get("added") or [1, ""])[1], "a-bad")
+                  and has((rs.get("restored") or [1, ""])[1], "flathub") and not has((rs.get("restored") or [1, ""])[1], "b-good")
+                  and "disabled" not in (rs.get("restored") or [1, ""])[1])
+    record("F7", "The image's remotes are added once; a remote the user has is left alone; one bad file stops nothing",
+           "with flathub disabled and given a filter by the user, starting rouge-flatpak-remotes again succeeds and "
+           "changes neither (remote-add --if-not-exists would reset the filter); from a directory with an unreadable "
+           "file and a good one, the good remote is added and the script exits non-zero",
+           remotes_ok, f"remotes {remotes_ok}\n" + json.dumps(rs, indent=1)[:4000])
     b.crashscan("0")
     b.poweroff()
+
+
+def granted_filesystems(perms):
+    """The filesystem entries an app is granted, from flatpak info
+    --show-permissions (those that are not negated)."""
+    m = re.search(r"^filesystems=(.*)$", perms or "", re.M)
+    return sorted(e for e in (m.group(1).split(";") if m else []) if e and not e.startswith("!"))
 
 
 def kv_lines(text):

@@ -4,9 +4,17 @@
 # user's installation and app data in their folder, are the account
 # service's (rouge/accounts.bst, 50-rouge-session).
 #
-# - The global override every app gets (~/user, and not the rest of the
-#   home folder), linked at every boot from the system installation's
-#   overrides, which our Flatpak applies to the users' installations.
+# - The global override every app gets, linked at every boot from the
+#   system installation's overrides, which our Flatpak applies to the
+#   users' installations (D108). What every app may reach of the files
+#   (decisions D24 and D26, specs/03-app-model.md section 5): ~/user,
+#   read-write, and its own data folder, apps/<id>/data, which Flatpak adds
+#   itself; nothing else. `--nofilesystem=host:reset` drops every
+#   filesystem entry of the layers below it (the app's own metadata): home,
+#   host, the xdg-* names, ~ paths and absolute paths alike. Cancelling
+#   entries one by one (`!home;!host`) would leave every other entry an app
+#   asks for. The file is written by this build's own Flatpak, so that its
+#   syntax is the one that Flatpak reads.
 # - The remotes the image names, with their keys: Flathub's file, as
 #   freedesktop-sdk pins it (vm/config/flathub.bst), copied under /usr so
 #   that its key is verified with the rest of /usr (/etc is writable by
@@ -35,6 +43,21 @@ variables:
   userunitdir: '%{indep-libdir}/systemd/user'
 
 config:
+  build-commands:
+  - |
+    t="$(mktemp -d)"
+    HOME="$t" FLATPAK_USER_DIR="$t/user" FLATPAK_SYSTEM_DIR="$t/system" FLATPAK_CONFIG_DIR="$t/etc" \
+      flatpak override --user --nofilesystem=host:reset --filesystem='~/user'
+    cp "$t/user/overrides/global" global-override
+    rm -rf "$t"
+    cat global-override
+    # Exactly the reset, the host entry it implies, and ~/user; the reset first.
+    test "$(grep -c . global-override)" = 2
+    grep -qx '\[Context\]' global-override
+    fs="$(sed -n 's/^filesystems=//p' global-override)"
+    case "$fs" in '!host:reset;'*) ;; *) echo "the reset is not first: $fs"; exit 1 ;; esac
+    test "$(printf '%s' "$fs" | tr ';' '\n' | grep . | sort | tr '\n' ' ')" = '!host !host:reset ~/user '
+
   install-commands:
   - install -Dm644 global-override "%{install-root}%{datadir}/rouge/flatpak/overrides/global"
   - install -Dm644 rouge-flatpak.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"

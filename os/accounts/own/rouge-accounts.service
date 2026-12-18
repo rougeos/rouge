@@ -28,8 +28,9 @@ NoNewPrivileges=yes
 # Mounts, loop and device-mapper devices (SYS_ADMIN, MKNOD); the users'
 # folders and processes (CHOWN, FOWNER, FSETID, DAC_*, KILL, SYS_PTRACE to
 # read their /proc entries); libcryptsetup's locked memory (IPC_LOCK,
-# SYS_RESOURCE).
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_MKNOD CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_IPC_LOCK CAP_SYS_RESOURCE
+# SYS_RESOURCE); a child that takes the user's identity to make the
+# subvolumes in the user's config (SETUID, SETGID; src/session.rs).
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_MKNOD CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_IPC_LOCK CAP_SYS_RESOURCE CAP_SETUID CAP_SETGID
 # Its own sockets, device-mapper's uevents, the kernel's crypto interface.
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_ALG
 SystemCallArchitectures=native
