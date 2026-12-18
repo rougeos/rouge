@@ -2,17 +2,60 @@
 // preferred size and background. The snapshot command drives it through the inspect interface
 // only: it reads `snap-info`, takes a picture of `canvas-frame` in light and dark, and presses
 // `snap-next`.
-import { useCallback, useState } from "react";
-import { useEntries } from "./Canvas.tsx";
-import { Frame, frameSize } from "./Stage.tsx";
-import { DEFAULTS } from "./state.ts";
-import type { EntryFile } from "./entries.ts";
+import { useCallback, useState, type FC } from "react";
+import { tiwi } from "@rouge-kit/style";
 import { matchesOnly } from "@rouge-kit/canvas/node/discover";
+import type { EntryFile } from "./entries.ts";
+import { Frame } from "./frame.tsx";
+import { frameSize } from "./frame-size.ts";
+import { DEFAULTS } from "./state.ts";
+import { useEntries } from "./use-entries.ts";
+
+//
+// Constants.
+//
 
 /** Free-size entries are pictured at this size. */
 const FREE: [number, number] = [800, 600];
 
-export function SnapshotCanvas({ files, only }: { files: EntryFile[]; only?: string }) {
+//
+// Props.
+//
+
+interface SnapshotCanvasProps {
+  readonly files: EntryFile[];
+  readonly only?: string;
+}
+
+//
+// Style.
+//
+
+const Shell = tiwi.view`
+  flex
+  flex-col
+  w-full
+  h-full
+  bg-surface-1
+`;
+
+const Marks = tiwi.view`
+  flex
+  flex-row
+`;
+
+const Stage = tiwi.view`
+  flex
+  flex-row
+  items-start
+`;
+
+//
+// Component.
+//
+
+export const SnapshotCanvas: FC<SnapshotCanvasProps> = props => {
+  const { files, only } = props;
   const { loaded, version } = useEntries(files);
   const items = loaded.items.filter((i) => matchesOnly(only, i));
   const [at, setAt] = useState(0);
@@ -37,16 +80,16 @@ export function SnapshotCanvas({ files, only }: { files: EntryFile[]; only?: str
   const content = item?.entry.size === "content";
   const settings = { ...DEFAULTS, size: content || frameSize(item ?? ({ entry: {} } as any), DEFAULTS) ? "preferred" as const : "800x600" as const };
   return (
-    <view className="flex flex-col w-full h-full bg-surface-1">
-      <view className="flex flex-row" style={{ h: 4 }}>
+    <Shell>
+      <Marks style={{ h: 4 }}>
         <view testID="snap-info" role="status" aria-label={JSON.stringify(info)} style={{ w: 4, h: 4 }} />
         <view testID="snap-next" role="button" aria-label="Next entry" onPress={() => setAt((a) => a + 1)} style={{ w: 4, h: 4 }} />
-      </view>
+      </Marks>
       {item ? (
-        <view className="flex flex-row items-start" style={content ? undefined : { w: size[0], h: size[1] }}>
+        <Stage style={content ? undefined : { w: size[0], h: size[1] }}>
           <Frame key={item.id} item={item} settings={settings} version={version} onError={onError} onReady={onReady} />
-        </view>
+        </Stage>
       ) : null}
-    </view>
+    </Shell>
   );
-}
+};

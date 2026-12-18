@@ -1,26 +1,16 @@
-// The layout of the code examples' pages: a title, a sentence, the live result, and the code in
-// TSX and Rust side by side, each labeled with what it is (catalog.ts).
-import type { ReactNode } from "react";
+// One code example on its page (examplePage.tsx): a title, a sentence, the live result, and the
+// code in TSX and Rust side by side, each labeled with what it is (catalog.ts).
+import type { FC, ReactNode } from "react";
 import { CodeView } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import type { ExampleInfo } from "./catalog.ts";
 import { copyText } from "./clipboard.ts";
+import { ExamplePageHeading, ExamplePageProse } from "./examplePage.tsx";
 import { shown } from "./region.ts";
 
-/** One page's width: two code columns of about 88 characters each. */
-export const PAGE_WIDTH = 1440;
-
-export const PageFrame = tiwi.view`flex flex-col gap-10 p-10 bg-surface-1`;
-export const PageTitle = tiwi.text`text-xl font-semibold text-primary`;
-export const Prose = tiwi.text`text-sm text-secondary whitespace-normal`;
-export const Heading = tiwi.text`text-lg font-semibold text-primary`;
-const Section = tiwi.view`flex flex-col gap-4`;
-const Live = tiwi.view`flex flex-row items-center justify-center p-8 min-h-32 rounded-xl corner-continuous bg-surface-2 border border-line-0`;
-const Columns = tiwi.view`flex flex-row items-start gap-4`;
-const Column = tiwi.view`flex flex-col flex-1 min-w-0`;
-const NotDesigned = tiwi.view`flex flex-col gap-2 p-4 rounded-xl corner-continuous bg-surface-3 border-hairline border-line-1`;
-const Label = tiwi.text`text-xs font-medium text-primary-solid`;
-const Aside = tiwi.text`text-xs text-secondary whitespace-normal`;
+//
+// Constants.
+//
 
 export const RUST_LABEL = {
   compiled: "Rust, compiled",
@@ -29,20 +19,96 @@ export const RUST_LABEL = {
 } as const;
 export const PROPOSED_NOTE = "This interface does not exist yet; this is the design in spec 13 written out.";
 
+//
+// Props.
+//
+
 export interface ExampleSources {
   /** The live result, rendered from the TSX file shown. */
-  live: () => ReactNode;
+  readonly live: () => ReactNode;
   /** The TSX file's whole text (a raw import of the same file). */
-  tsx: string;
+  readonly tsx: string;
   /** The Rust file's whole text, when there is one. */
-  rust?: string;
+  readonly rust?: string;
 }
 
-export function Example({ info, sources }: { info: ExampleInfo; sources: ExampleSources }) {
+interface ExampleProps {
+  readonly info: ExampleInfo;
+  readonly sources: ExampleSources;
+}
+
+//
+// Style.
+//
+
+const Section = tiwi.view`
+  flex
+  flex-col
+  gap-4
+`;
+
+const Live = tiwi.view`
+  flex
+  flex-row
+  items-center
+  justify-center
+  p-8
+  min-h-32
+  rounded-xl
+  corner-continuous
+  bg-surface-2
+  border
+  border-line-0
+`;
+
+const Columns = tiwi.view`
+  flex
+  flex-row
+  items-start
+  gap-4
+`;
+
+const Column = tiwi.view`
+  flex
+  flex-col
+  flex-1
+  min-w-0
+`;
+
+const NotDesigned = tiwi.view`
+  flex
+  flex-col
+  gap-2
+  p-4
+  rounded-xl
+  corner-continuous
+  bg-surface-3
+  border-hairline
+  border-line-1
+`;
+
+const Label = tiwi.text`
+  text-xs
+  font-medium
+  text-primary-solid
+`;
+
+const Aside = tiwi.text`
+  text-xs
+  text-secondary
+  whitespace-normal
+`;
+
+//
+// Component.
+//
+
+export const Example: FC<ExampleProps> = props => {
+  const { info, sources } = props;
   return (
     <Section testID={`example-${info.id}`}>
-      <Heading>{info.title}</Heading>
-      <Prose>{info.says}</Prose>
+      <ExamplePageHeading>{info.title}</ExamplePageHeading>
+      <ExamplePageProse>{info.says}</ExamplePageProse>
       <Live testID={`example-${info.id}-live`}>{sources.live()}</Live>
       <Columns>
         <Column>
@@ -86,4 +152,4 @@ export function Example({ info, sources }: { info: ExampleInfo; sources: Example
       {info.aside ? <Aside>{info.aside}</Aside> : null}
     </Section>
   );
-}
+};

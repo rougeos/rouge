@@ -2,9 +2,9 @@
 // `virtual:canvas-entries`, which kit-canvas builds from the folders it is pointed at.
 import { render } from "@rouge-kit/react";
 import { files } from "virtual:canvas-entries";
-import { Canvas } from "./Canvas.tsx";
-import { SnapshotCanvas } from "./Snapshot.tsx";
-import { AgentCanvas } from "./Agent.tsx";
+import { Canvas } from "./canvas.tsx";
+import { SnapshotCanvas } from "./snapshotCanvas.tsx";
+import { AgentCanvas } from "./agentCanvas.tsx";
 import { loadSettings } from "./state.ts";
 
 if (process.env.KIT_CANVAS_MODE === "snapshot") {

@@ -13,33 +13,24 @@ import { native, TemplateList, when, type HostNode, type KeyDownEvent } from "@r
 import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint } from "@rouge-kit/icons";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { ago } from "./format.ts";
+import { markOf, type Mark } from "./marks.ts";
 import { GROUPS, type ListRow } from "./store.ts";
 import { strings } from "./strings.ts";
 
-export interface TaskListProps {
-  rows: readonly ListRow[];
-  /** The selected file. */
-  selected: string | null;
-  onSelect: (file: string) => void;
-  now: Date;
-  offset: number;
-  emptyText: string;
-  /** Under group headers (the default), or in one run with none (the inbox). */
-  grouped?: boolean;
-  testID: string;
-}
+//
+// Types.
+//
 
-export type Mark = "queued" | "in-progress" | "done" | "blocked" | "waiting" | "broken";
 type Sel = "rest" | "fill" | "accent";
 
 interface Rec {
   key: string;
   kind: "task" | "header" | "first";
-  header: boolean;
-  task: boolean;
-  first: boolean;
+  isHeader: boolean;
+  isTask: boolean;
+  isFirst: boolean;
   heading: string;
   count: string;
   title: string;
@@ -50,13 +41,17 @@ interface Rec {
   mark: Mark;
   tint: Mark | "on";
   label: string;
-  selected: boolean;
+  isSelected: boolean;
   /** Selected while the list has the focus: the text turns to the ink on the accent. */
-  onAccent: boolean;
+  isOnAccent: boolean;
   sel: Sel;
   /** Waiting on the owner: the row's question mark carries an id the checks find in drawn frames. */
-  waiting: boolean;
+  isWaiting: boolean;
 }
+
+//
+// Constants.
+//
 
 const MARKS: Record<Mark, IconData> = {
   queued: circle,
@@ -70,48 +65,234 @@ const TINTS = ["queued", "in-progress", "done", "blocked", "waiting", "broken", 
 const SELS = ["rest", "fill", "accent"] as const;
 
 /** A task row's height, and a header's (the first header has no room above it). */
-export const ROW_HEIGHT = 44;
-
-const Rows = tiwi.view`flex flex-col min-h-0 grow focus-visible:ring-2 ring-focus-ring ring-inset`;
-const Body = tiwi.view`flex flex-col grow min-h-0 w-full`;
-const Empty = tiwi.view`grow items-center justify-center px-4`;
-const EmptyText = tiwi.text`text-tertiary`;
-
-// The first header's row is 28 pt, as a sidebar row, and its heading fills it (its text sits at
-// the bottom, pb-1), so the heading's top is the row's top: the sidebar's first row is level
-// with it (T150).
-const Slot = tiwi.view`w-full px-2.5 ${{ kind: { task: "h-11", header: "h-9 pt-3", first: "h-7" } }}`;
-const Header = tiwi.view`flex flex-row items-end w-full h-full px-1.5 pb-1 gap-1.5`;
-const HeaderText = tiwi.text`text-xs font-semibold text-tertiary truncate min-w-0`;
-const HeaderCount = tiwi.text`text-xs text-tertiary tabular-nums`;
-const Line = tiwi.view`
-  flex flex-row items-center w-full h-full px-1.5 gap-2 rounded-md corner-continuous text-primary
-  ${{ sel: { rest: "", fill: "bg-fill-3 inactive:bg-fill-2", accent: "bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary" } }}
-`;
-// The mark's ink: its status's, or the ink on the accent while the row is selected in a focused list.
-const MarkCell = tiwi.view`w-4 h-full shrink-0 items-center justify-center ${{
-  tint: { queued: "text-tertiary", "in-progress": "text-accent", done: "text-positive", blocked: "text-warning", waiting: "text-warning", broken: "text-danger", on: "text-on-accent inactive:text-secondary" },
-}}`;
-const Texts = tiwi.view`flex flex-col w-0 grow min-w-0 justify-center`;
-const TextLine = tiwi.view`flex flex-row items-center w-full min-w-0`;
-const Title = tiwi.text`grow w-0 min-w-0 truncate`;
-const Second = tiwi.text`grow w-0 min-w-0 truncate text-secondary ${{ on: "text-on-accent inactive:text-secondary" }}`;
-const End = tiwi.text`shrink-0 ms-2 text-secondary tabular-nums ${{ on: "text-on-accent inactive:text-secondary" }}`;
+const ROW_HEIGHT = 44;
 
 const TITLE_TEXT = { size: 13, lh: 18 } as const;
 const SMALL_TEXT = { size: 12, lh: 16 } as const;
 const MARK_ICON = { w: 14, h: 14, shrink: 0 } as const;
 
-/** A task's mark: broken, waiting on the owner (a question mark), blocked, else its status. */
-export function markOf(r: Pick<ListRow, "error" | "status" | "blocked" | "waiting">): Mark {
-  if (r.error != null) return "broken";
-  if (r.waiting) return "waiting";
-  if (r.blocked) return "blocked";
-  return r.status ?? "queued";
+//
+// Props.
+//
+
+interface TaskListProps {
+  readonly rows: readonly ListRow[];
+  /** The selected file. */
+  readonly selected: string | null;
+  readonly now: Date;
+  readonly offset: number;
+  readonly emptyText: string;
+  /** Under group headers (the default), or in one run with none (the inbox). */
+  readonly isGrouped?: boolean;
+  readonly testID: string;
+  readonly onSelect: (file: string) => void;
 }
 
-export function TaskList({ rows, selected, onSelect, now, offset, emptyText, grouped = true, testID }: TaskListProps) {
-  const [focused, setFocused] = useState(false);
+//
+// Style.
+//
+
+const Rows = tiwi.view`
+  flex
+  flex-col
+  min-h-0
+  grow
+  focus-visible:ring-2
+  ring-focus-ring
+  ring-inset
+`;
+
+const Body = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-h-0
+  w-full
+`;
+
+const Empty = tiwi.view`
+  grow
+  items-center
+  justify-center
+  px-4
+`;
+
+const EmptyText = tiwi.text`
+  text-tertiary
+`;
+
+// The first header's row is 28 pt, as a sidebar row, and its heading fills it (its text sits at
+// the bottom, pb-1), so the heading's top is the row's top: the sidebar's first row is level
+// with it (T150).
+const Slot = tiwi.view`
+  w-full
+  px-2.5
+
+  ${{
+    kind: {
+      task: "h-11",
+      header: `
+        h-9
+        pt-3
+      `,
+      first: "h-7",
+    },
+  }}
+`;
+
+const Header = tiwi.view`
+  flex
+  flex-row
+  items-end
+  w-full
+  h-full
+  px-1.5
+  pb-1
+  gap-1.5
+`;
+
+const HeaderText = tiwi.text`
+  text-xs
+  font-semibold
+  text-tertiary
+  truncate
+  min-w-0
+`;
+
+const HeaderCount = tiwi.text`
+  text-xs
+  text-tertiary
+  tabular-nums
+`;
+
+const Line = tiwi.view`
+  flex
+  flex-row
+  items-center
+  w-full
+  h-full
+  px-1.5
+  gap-2
+  rounded-md
+  corner-continuous
+  text-primary
+
+  ${{
+    sel: {
+      rest: "",
+      fill: `
+        bg-fill-3
+        inactive:bg-fill-2
+      `,
+      accent: `
+        bg-accent
+        text-on-accent
+        inactive:bg-fill-2
+        inactive:text-primary
+      `,
+    },
+  }}
+`;
+
+// The mark's ink: its status's, or the ink on the accent while the row is selected in a focused list.
+const MarkCell = tiwi.view`
+  w-4
+  h-full
+  shrink-0
+  items-center
+  justify-center
+
+  ${{
+    tint: {
+      queued: "text-tertiary",
+      "in-progress": "text-accent",
+      done: "text-positive",
+      blocked: "text-warning",
+      waiting: "text-warning",
+      broken: "text-danger",
+      on: `
+        text-on-accent
+        inactive:text-secondary
+      `,
+    },
+  }}
+`;
+
+const Texts = tiwi.view`
+  flex
+  flex-col
+  w-0
+  grow
+  min-w-0
+  justify-center
+`;
+
+const TextLine = tiwi.view`
+  flex
+  flex-row
+  items-center
+  w-full
+  min-w-0
+`;
+
+const Title = tiwi.text`
+  grow
+  w-0
+  min-w-0
+  truncate
+`;
+
+const Second = tiwi.text`
+  grow
+  w-0
+  min-w-0
+  truncate
+  text-secondary
+
+  ${{
+    on: `
+      text-on-accent
+      inactive:text-secondary
+    `,
+  }}
+`;
+
+const End = tiwi.text`
+  shrink-0
+  ms-2
+  text-secondary
+  tabular-nums
+
+  ${{
+    on: `
+      text-on-accent
+      inactive:text-secondary
+    `,
+  }}
+`;
+
+// Rows 3 pt in from the list's ends, as the component library's List: its scroll bar follows that
+// content inset, so its knob at rest is level with the first row.
+const List = tiwi(TemplateList<Rec>)`
+  grow
+  min-h-0
+  w-full
+  py-[3px]
+`;
+
+// Over a waiting task's question mark: an id the checks find in drawn frames.
+const WaitingMark = tiwi.view`
+  absolute
+  inset-0
+`;
+
+//
+// Component.
+//
+
+export const TaskList: FC<TaskListProps> = props => {
+  const { rows, selected, now, offset, emptyText, isGrouped = true, testID, onSelect } = props;
+  const [isFocused, setFocused] = useState(false);
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
   const order = useMemo(() => rows.map((r) => r.file), [rows]);
@@ -122,36 +303,36 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, gro
     for (const r of rows) counts.set(r.grp, (counts.get(r.grp) ?? 0) + 1);
     let grp = -1;
     for (const r of rows) {
-      if (grouped && r.grp !== grp) {
+      if (isGrouped && r.grp !== grp) {
         grp = r.grp;
         const name = strings.groups[GROUPS[grp] ?? "done"];
         const n = counts.get(grp) ?? 0;
         out.push({
-          key: `group:${GROUPS[grp]}`, kind: out.length === 0 ? "first" : "header", header: true, task: false, first: out.length === 0, heading: name, count: String(n),
-          title: "", meta: "", tid: "", when: "", glyph: circle, mark: "queued", tint: "queued", label: strings.groupLabel(name, n), selected: false, onAccent: false, sel: "rest", waiting: false,
+          key: `group:${GROUPS[grp]}`, kind: out.length === 0 ? "first" : "header", isHeader: true, isTask: false, isFirst: out.length === 0, heading: name, count: String(n),
+          title: "", meta: "", tid: "", when: "", glyph: circle, mark: "queued", tint: "queued", label: strings.groupLabel(name, n), isSelected: false, isOnAccent: false, sel: "rest", isWaiting: false,
         });
       }
       const mark = markOf(r);
-      const on = r.file === selected;
-      const sel: Sel = !on ? "rest" : focused ? "accent" : "fill";
+      const isOn = r.file === selected;
+      const sel: Sel = !isOn ? "rest" : isFocused ? "accent" : "fill";
       if (r.error != null) {
         out.push({
-          key: r.file, kind: "task", header: false, task: true, first: false, heading: "", count: "", title: r.file, meta: r.error, tid: "", when: "",
-          glyph: MARKS.broken, mark, tint: sel === "accent" ? "on" : mark, label: strings.brokenLabel(r.file), selected: on, onAccent: sel === "accent", sel, waiting: false,
+          key: r.file, kind: "task", isHeader: false, isTask: true, isFirst: false, heading: "", count: "", title: r.file, meta: r.error, tid: "", when: "",
+          glyph: MARKS.broken, mark, tint: sel === "accent" ? "on" : mark, label: strings.brokenLabel(r.file), isSelected: isOn, isOnAccent: sel === "accent", sel, isWaiting: false,
         });
         continue;
       }
       const when = r.updated_at != null ? ago(r.updated_at, now, offset) : "";
       const status = strings.status[r.status ?? "queued"];
       out.push({
-        key: r.file, kind: "task", header: false, task: true, first: false, heading: "", count: "", title: r.title ?? "", meta: `${r.owner} · ${r.area_name ?? r.area}`,
+        key: r.file, kind: "task", isHeader: false, isTask: true, isFirst: false, heading: "", count: "", title: r.title ?? "", meta: `${r.owner} · ${r.area_name ?? r.area}`,
         tid: r.tid ?? "", when, glyph: MARKS[mark], mark, tint: sel === "accent" ? "on" : mark,
         label: strings.rowLabel(r.title ?? "", r.tid ?? "", status, mark, r.owner ?? "", r.area_name ?? r.area ?? "", when),
-        selected: on, onAccent: sel === "accent", sel, waiting: mark === "waiting",
+        isSelected: isOn, isOnAccent: sel === "accent", sel, isWaiting: mark === "waiting",
       });
     }
     return out;
-  }, [rows, selected, focused, now, offset, grouped]);
+  }, [rows, selected, isFocused, now, offset, isGrouped]);
 
   // The keyboard moves over the tasks only; the row reached is kept in view in the frame that
   // draws the move.
@@ -187,7 +368,6 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, gro
   const pressRef = useRef(press);
   pressRef.current = press;
 
-
   return (
     <Rows
       ref={wrapRef}
@@ -204,45 +384,42 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, gro
         {rows.length === 0 ? (
           <Empty role="none"><EmptyText testID={`${testID}-empty`}>{emptyText}</EmptyText></Empty>
         ) : (
-          <TemplateList
+          <List
             items={records}
             keyField="key"
             rowHeight={ROW_HEIGHT}
             listRef={listRef}
-            /* Rows 3 pt in from the list's ends, as the component library's List: its scroll bar
-               follows that content inset, so its knob at rest is level with the first row. */
-            className="grow min-h-0 w-full py-[3px]"
             testID={`${testID}-list`}
             row={(r) => (
               <Slot role="none" $kind={r.kind.is("task", "header", "first")}>
-                {when(r.header, (
+                {when(r.isHeader, (
                   <Header role="heading" aria-label={r.label} testID={`${testID}-${r.key}`}>
                     <HeaderText>{r.heading}</HeaderText>
                     <HeaderCount>{r.count}</HeaderCount>
                   </Header>
                 ))}
-                {when(r.task, (
+                {when(r.isTask, (
                   <Line
                     $sel={r.sel.is(...SELS)}
                     role="option"
                     testID={`${testID}-${r.key}`}
                     aria-label={r.label}
-                    aria-selected={r.selected}
+                    aria-selected={r.isSelected}
                     focusable={false}
                     onPress={() => pressRef.current(String(r.key))}
                   >
                     <MarkCell role="none" $tint={r.tint.is(...TINTS)}>
                       <icon glyph={r.glyph} stroke={2} style={MARK_ICON} />
-                      {when(r.waiting, <view role="none" className="absolute inset-0" testID={`${testID}-${r.key}-waiting`} />)}
+                      {when(r.isWaiting, <WaitingMark role="none" testID={`${testID}-${r.key}-waiting`} />)}
                     </MarkCell>
                     <Texts role="none">
                       <TextLine role="none">
                         <Title style={TITLE_TEXT}>{r.title}</Title>
-                        <End $on={r.onAccent} style={SMALL_TEXT}>{r.when}</End>
+                        <End $on={r.isOnAccent} style={SMALL_TEXT}>{r.when}</End>
                       </TextLine>
                       <TextLine role="none">
-                        <Second $on={r.onAccent} style={SMALL_TEXT}>{r.meta}</Second>
-                        <End $on={r.onAccent} style={SMALL_TEXT}>{r.tid}</End>
+                        <Second $on={r.isOnAccent} style={SMALL_TEXT}>{r.meta}</Second>
+                        <End $on={r.isOnAccent} style={SMALL_TEXT}>{r.tid}</End>
                       </TextLine>
                     </Texts>
                   </Line>
@@ -254,4 +431,4 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, gro
       </Body>
     </Rows>
   );
-}
+};

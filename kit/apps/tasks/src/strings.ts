@@ -57,7 +57,7 @@ export const strings = {
   areas: "Areas",
   inboxEmpty: "Nothing Waiting on You",
   waitingOnYou: "Waiting on You",
-  /** New Task (NewTask.tsx). */
+  /** New Task (newTaskDialog.tsx). */
   newTask: "New Task",
   newTaskHint: "The area's coordinator picks it up and gives it to an agent.",
   taskTitle: "Title",
@@ -68,7 +68,7 @@ export const strings = {
   canvasCannotCreate: "The canvas does not write files: open the app with dev/open to create a task.",
   /** A task nobody has been given yet (D78). */
   unassignedNotice: (area: string) => `Unassigned: waiting for the ${area} coordinator`,
-  /** A choice waiting on the owner (Choice.tsx). */
+  /** A choice waiting on the owner (choice.tsx). */
   yourChoice: "Your Choice",
   choice: "Choice",
   /** An open question (no options): answered in writing. */

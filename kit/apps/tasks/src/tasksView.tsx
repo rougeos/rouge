@@ -1,0 +1,69 @@
+// The Tasks app (specs/14-task-board.md): a sidebar of lists (the owner's inbox, all tasks, one
+// list per area), the selected list's tasks, grouped by status, and the selected task's details
+// beside it. Tasks are changed by agents through tools/task, or in an editor; the changes made from
+// the window (the owner's answer to a question, a new task) are written by tools/task too
+// (choice.tsx, newTaskDialog.tsx). The
+// window follows the folder (folder.ts) through live queries on the in-memory database (store.ts),
+// so a change to a file is one pass of the interface: its row moves, the counts change and the
+// details redraw in the same frame.
+//
+// `TasksView` (tasksView.tsx) is the app's own window (WindowFrame's `isAppWindow`: opened without its title bar,
+// the window's own controls where the drawn lights are); `TasksWindow` (tasksWindow.tsx) puts it in the drawn window
+// frame, at a size, for the canvas. Both in the unified window layout the Files and Messages
+// prototypes use (windowFrame.tsx): the toolbar and the sidebar on the window's chrome tone with no
+// lines, the task list and the details on the content card, the list's end edge a line.
+import type { FC } from "react";
+import { WindowContent, WindowFrame } from "@rouge-kit/components";
+import { strings } from "./strings.ts";
+import { TasksBody } from "./tasksBody.tsx";
+import { TasksToolbar } from "./tasksToolbar.tsx";
+import type { Answerer } from "./choice.ts";
+import type { Creator } from "./folder.ts";
+import type { Filter, View } from "./store.ts";
+import { useTasks, type Panels } from "./tasks-state.ts";
+
+//
+// Props.
+//
+
+export interface TasksProps {
+  /** The folder's key in the database (its path in the app). */
+  readonly folder: string;
+  readonly now: Date;
+  /** The zone times are shown in, minutes east of UTC. */
+  readonly offset?: number;
+  /** The list shown first; default: the inbox when something waits on the owner, else all tasks. */
+  readonly initialView?: View;
+  /** The file selected first; default: the first task of the list as drawn, below the files that
+   *  need attention. */
+  readonly start?: string | null;
+  readonly initialSearch?: string;
+  readonly initialFilter?: Filter;
+  /** Writes the owner's answer to a question (tools/task answer); none: the form cannot send. */
+  /** The task list and the details as two cards (default) or one card with a line between. */
+  readonly panels?: Panels;
+  /** Previews only: New Task open. */
+  readonly isNewTaskInitiallyOpen?: boolean;
+  readonly testID?: string;
+  readonly onAnswer?: Answerer;
+  /** Creates a task (tools/task new); none: New Task cannot send. */
+  readonly onCreate?: Creator;
+}
+
+//
+// Component.
+//
+
+/** The app in its own window: the frame fills it, and the window's own controls sit where the
+ *  drawn frame's lights are (WindowFrame's `isAppWindow`). */
+export const TasksView: FC<TasksProps> = props => {
+  const { folder, now, offset = 0, panels = "two", testID = "tasks", onAnswer, onCreate } = props;
+  const s = useTasks(props);
+  return (
+    <WindowFrame title={strings.appName} isAppWindow testID={testID} layout="unified" toolbar={<TasksToolbar state={s} testID={testID} />}>
+      <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} testID={testID}
+        card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} />
+    </WindowFrame>
+  );
+};
+

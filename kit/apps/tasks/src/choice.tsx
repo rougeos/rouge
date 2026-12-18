@@ -8,40 +8,140 @@
 import { tiwi } from "@rouge-kit/style";
 import { Button, Icon, RadioGroup, TextArea } from "@rouge-kit/components";
 import { check, triangleExclamationPoint } from "@rouge-kit/icons";
-import { useState } from "react";
-import { lastAnswer, type Choice as ChoiceData } from "./choice.ts";
+import { useState, type FC } from "react";
+import { lastAnswer, type Answerer, type Choice as ChoiceData } from "./choice.ts";
 import { logTime } from "./format.ts";
 import { strings } from "./strings.ts";
 
-/** Writes an answer for a task; rejects with a one-line reason. */
-export type Answerer = (tid: string, answer: { option?: number; text?: string }) => Promise<void>;
+//
+// Props.
+//
 
-const Box = tiwi.view`flex flex-col w-full gap-3 px-4 py-3 rounded-md corner-continuous bg-fill-1`;
-const Heading = tiwi.text`text-xs font-semibold text-secondary`;
-const Question = tiwi.text`w-full whitespace-normal text-sm font-semibold text-primary`;
-const Row = tiwi.view`flex flex-row items-center w-full gap-2`;
-const Options = tiwi.view`flex flex-col w-full gap-1`;
-const OptionRow = tiwi.view`flex flex-row items-start w-full gap-2`;
-const OptionMark = tiwi.view`shrink-0 w-3.5 pt-0.5 text-accent`;
-const OptionText = tiwi.text`grow w-0 whitespace-normal text-xs ${{ tone: { on: "text-primary font-semibold", off: "text-secondary" } }}`;
-const Written = tiwi.text`w-full whitespace-normal text-xs text-primary`;
-const When = tiwi.text`grow text-xs text-tertiary`;
-const Problem = tiwi.view`flex flex-row items-start w-full gap-2 text-danger`;
-const ProblemText = tiwi.text`grow w-0 whitespace-normal text-xs text-primary`;
-
-export interface ChoiceProps {
-  choice: ChoiceData;
-  tid: string;
+interface ChoiceProps {
+  readonly choice: ChoiceData;
+  readonly tid: string;
   /** The file's text: a change to it ends a send in progress. */
-  raw: string;
-  done: boolean;
-  now: Date;
-  offset: number;
-  onAnswer?: Answerer;
-  testID: string;
+  readonly raw: string;
+  readonly isDone: boolean;
+  readonly now: Date;
+  readonly offset: number;
+  readonly testID: string;
+  readonly onAnswer?: Answerer;
 }
 
-export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }: ChoiceProps) {
+//
+// Style.
+//
+
+const Box = tiwi.view`
+  flex
+  flex-col
+  w-full
+  gap-3
+  px-4
+  py-3
+  rounded-md
+  corner-continuous
+  bg-fill-1
+`;
+
+const Heading = tiwi.text`
+  text-xs
+  font-semibold
+  text-secondary
+`;
+
+const Question = tiwi.text`
+  w-full
+  whitespace-normal
+  text-sm
+  font-semibold
+  text-primary
+`;
+
+const Row = tiwi.view`
+  flex
+  flex-row
+  items-center
+  w-full
+  gap-2
+`;
+
+const Options = tiwi.view`
+  flex
+  flex-col
+  w-full
+  gap-1
+`;
+
+const OptionRow = tiwi.view`
+  flex
+  flex-row
+  items-start
+  w-full
+  gap-2
+`;
+
+const OptionMark = tiwi.view`
+  shrink-0
+  w-3.5
+  pt-0.5
+  text-accent
+`;
+
+const OptionText = tiwi.text`
+  grow
+  w-0
+  whitespace-normal
+  text-xs
+
+  ${{
+    tone: {
+      on: `
+        text-primary
+        font-semibold
+      `,
+      off: "text-secondary",
+    },
+  }}
+`;
+
+const Written = tiwi.text`
+  w-full
+  whitespace-normal
+  text-xs
+  text-primary
+`;
+
+const When = tiwi.text`
+  grow
+  text-xs
+  text-tertiary
+`;
+
+const Problem = tiwi.view`
+  flex
+  flex-row
+  items-start
+  w-full
+  gap-2
+  text-danger
+`;
+
+const ProblemText = tiwi.text`
+  grow
+  w-0
+  whitespace-normal
+  text-xs
+  text-primary
+`;
+
+//
+// Component.
+//
+
+export const Choice: FC<ChoiceProps> = props => {
+  const { choice, tid, raw, isDone, now, offset, testID, onAnswer } = props;
   const answer = lastAnswer(choice);
   const [pick, setPick] = useState<string | undefined>(undefined);
   const [text, setText] = useState("");
@@ -51,16 +151,16 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
   // file has one more.
   const [changingFrom, setChangingFrom] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const sending = sentFrom != null && sentFrom === raw;
-  const form = !done && (answer == null || changingFrom === choice.answers.length);
+  const isSending = sentFrom != null && sentFrom === raw;
+  const showsForm = !isDone && (answer == null || changingFrom === choice.answers.length);
   const label = (n: number, t: string) => (choice.lean === n ? `${t} ${strings.recommended}` : t);
-  const open = choice.options.length === 0;
-  const words = open
-    ? { heading: form ? strings.yourQuestion : strings.question, text: strings.reply, hint: strings.replyHint, send: strings.sendReply, change: strings.changeReply }
-    : { heading: form ? strings.yourChoice : strings.choice, text: strings.writtenAnswer, hint: strings.writtenAnswerHint, send: strings.sendAnswer, change: strings.changeAnswer };
+  const isOpen = choice.options.length === 0;
+  const words = isOpen
+    ? { heading: showsForm ? strings.yourQuestion : strings.question, text: strings.reply, hint: strings.replyHint, send: strings.sendReply, change: strings.changeReply }
+    : { heading: showsForm ? strings.yourChoice : strings.choice, text: strings.writtenAnswer, hint: strings.writtenAnswerHint, send: strings.sendAnswer, change: strings.changeAnswer };
 
   const send = () => {
-    if (!onAnswer || sending) return;
+    if (!onAnswer || isSending) return;
     const option = pick != null ? Number(pick) : undefined;
     const written = text.trim() || undefined;
     if (option == null && written == null) return;
@@ -80,20 +180,20 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
     <Box role="group" aria-label={words.heading} testID={testID}>
       <Heading role="heading">{words.heading}</Heading>
       <Question testID={`${testID}-question`}>{choice.question}</Question>
-      {form ? (
+      {showsForm ? (
         <>
-          {!open ? (
+          {!isOpen ? (
             <RadioGroup
               label={choice.question}
               options={choice.options.map((o) => ({ value: String(o.n), label: label(o.n, o.text) }))}
               value={pick}
               onChange={setPick}
-              isDisabled={sending}
+              isDisabled={isSending}
               testID={`${testID}-options`}
             />
           ) : null}
           <TextArea label={words.text} placeholder={words.hint} value={text} onChange={setText}
-            minLines={2} maxLines={8} isDisabled={sending} testID={`${testID}-text`} />
+            minLines={2} maxLines={8} isDisabled={isSending} testID={`${testID}-text`} />
           {error != null ? (
             <Problem role="status" testID={`${testID}-error`}>
               <Icon icon={triangleExclamationPoint} size={14} />
@@ -101,29 +201,29 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
             </Problem>
           ) : null}
           <Row role="none">
-            <Button variant="primary" isDisabled={!onAnswer || sending || (pick == null && !text.trim())} onPress={send} testID={`${testID}-send`}>
+            <Button variant="primary" isDisabled={!onAnswer || isSending || (pick == null && !text.trim())} onPress={send} testID={`${testID}-send`}>
               {words.send}
             </Button>
             {answer != null ? (
-              <Button isDisabled={sending} onPress={() => setChangingFrom(null)} testID={`${testID}-cancel`}>{strings.cancel}</Button>
+              <Button isDisabled={isSending} onPress={() => setChangingFrom(null)} testID={`${testID}-cancel`}>{strings.cancel}</Button>
             ) : null}
           </Row>
         </>
       ) : (
         <>
-          {!open ? <Options role="list" testID={`${testID}-options`}>
+          {!isOpen ? <Options role="list" testID={`${testID}-options`}>
             {choice.options.map((o) => {
-              const on = answer?.option === o.n;
+              const isOn = answer?.option === o.n;
               return (
-                <OptionRow key={o.n} role="listitem" aria-label={`${on ? `${strings.chosen}: ` : ""}${label(o.n, o.text)}`} testID={`${testID}-option-${o.n}`}>
-                  <OptionMark role="none">{on ? <Icon icon={check} size={14} stroke={2.5} /> : null}</OptionMark>
-                  <OptionText $tone={on ? "on" : "off"}>{label(o.n, o.text)}</OptionText>
+                <OptionRow key={o.n} role="listitem" aria-label={`${isOn ? `${strings.chosen}: ` : ""}${label(o.n, o.text)}`} testID={`${testID}-option-${o.n}`}>
+                  <OptionMark role="none">{isOn ? <Icon icon={check} size={14} stroke={2.5} /> : null}</OptionMark>
+                  <OptionText $tone={isOn ? "on" : "off"}>{label(o.n, o.text)}</OptionText>
                 </OptionRow>
               );
             })}
           </Options> : null}
           {answer != null && answer.option == null ? (
-            <Written testID={`${testID}-written`}>{open ? strings.replied(answer.text) : strings.wrote(answer.text)}</Written>
+            <Written testID={`${testID}-written`}>{isOpen ? strings.replied(answer.text) : strings.wrote(answer.text)}</Written>
           ) : null}
           {answer?.note != null ? <Written testID={`${testID}-note`}>{strings.note(answer.note)}</Written> : null}
           {answer != null && answer.option != null && answer.note == null && answer.text !== choice.options[answer.option - 1]?.text ? (
@@ -131,7 +231,7 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
           ) : null}
           <Row role="none">
             <When testID={`${testID}-when`}>{answer != null ? strings.answeredAt(logTime(answer.at, now, offset)) : strings.notAnswered}</When>
-            {!done ? (
+            {!isDone ? (
               <Button onPress={() => { setError(null); setPick(undefined); setText(""); setChangingFrom(choice.answers.length); }} testID={`${testID}-change`}>{words.change}</Button>
             ) : null}
           </Row>
@@ -139,4 +239,4 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
       )}
     </Box>
   );
-}
+};

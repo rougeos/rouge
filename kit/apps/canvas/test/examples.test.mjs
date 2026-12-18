@@ -12,7 +12,7 @@ import { BASES, RUST_OUT, TS_OUT, generate, rustPath, rustStyles, shape, tsxStyl
 const kit = new URL("../../../", import.meta.url).pathname;
 const dir = join(kit, "apps/canvas/examples");
 const page = readFileSync(join(dir, "examples.canvas.tsx"), "utf8");
-const pageHelpers = readFileSync(join(dir, "page.tsx"), "utf8");
+const pageHelpers = readFileSync(join(dir, "example.tsx"), "utf8");
 
 /** The page's imports: module path -> the names bound. */
 const imports = [...page.matchAll(/^import\s+(.+?)\s+from\s+"([^"]+)";$/gm)].map((m) => ({ what: m[1], from: m[2] }));

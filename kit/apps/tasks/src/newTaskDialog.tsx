@@ -10,39 +10,82 @@
 import { tiwi } from "@rouge-kit/style";
 import { Dialog, Icon, Select, TextArea, TextInput } from "@rouge-kit/components";
 import { triangleExclamationPoint } from "@rouge-kit/icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import type { Creator } from "./folder.ts";
 import type { AreaRow } from "./store.ts";
 import { strings } from "./strings.ts";
 
-const Form = tiwi.view`flex flex-col w-full gap-3`;
-const Field = tiwi.view`flex flex-col w-full gap-1`;
-const Label = tiwi.text`text-xs text-secondary`;
-const Problem = tiwi.view`flex flex-row items-start w-full gap-2 text-danger`;
-const ProblemText = tiwi.text`grow w-0 whitespace-normal text-xs text-primary`;
+//
+// Props.
+//
 
-export interface NewTaskDialogProps {
-  areas: readonly AreaRow[];
+interface NewTaskDialogProps {
+  readonly areas: readonly AreaRow[];
   /** The area preset: the list shown, when it is an area; else the first area. */
-  area: string | null;
+  readonly area: string | null;
   /** Every file of the folder with its task id: the dialog closes when the new one is in. */
-  files: readonly { file: string; tid: string | null }[];
-  onCreate?: Creator;
+  readonly files: readonly { file: string; tid: string | null }[];
+  readonly testID: string;
+  readonly onCreate?: Creator;
   /** The new task is in the folder (its file and area). */
-  onDone: (file: string, area: string) => void;
-  onCancel: () => void;
-  testID: string;
+  readonly onDone: (file: string, area: string) => void;
+  readonly onCancel: () => void;
 }
 
-export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, onCancel, testID }: NewTaskDialogProps) {
+//
+// Style.
+//
+
+const Form = tiwi.view`
+  flex
+  flex-col
+  w-full
+  gap-3
+`;
+
+const Field = tiwi.view`
+  flex
+  flex-col
+  w-full
+  gap-1
+`;
+
+const Label = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const Problem = tiwi.view`
+  flex
+  flex-row
+  items-start
+  w-full
+  gap-2
+  text-danger
+`;
+
+const ProblemText = tiwi.text`
+  grow
+  w-0
+  whitespace-normal
+  text-xs
+  text-primary
+`;
+
+//
+// Component.
+//
+
+export const NewTaskDialog: FC<NewTaskDialogProps> = props => {
+  const { areas, area: preset, files, testID, onCreate, onDone, onCancel } = props;
   const [title, setTitle] = useState("");
   const [area, setArea] = useState(() => (preset && areas.some((a) => a.aid === preset) ? preset : areas[0]?.aid ?? ""));
   const [goal, setGoal] = useState("");
   // Running: the tool has not answered yet; then the id it gave, until the watch brings it in.
-  const [running, setRunning] = useState(false);
+  const [isRunning, setRunning] = useState(false);
   const [waitFor, setWaitFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const busy = running || waitFor != null;
+  const isBusy = isRunning || waitFor != null;
   // Return in the title field and the dialog's default button may both press Create in one tick.
   const sent = useRef(false);
 
@@ -52,7 +95,7 @@ export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, on
   }, [arrived]);
 
   const create = () => {
-    if (busy || sent.current || !onCreate || !title.trim() || !area) return;
+    if (isBusy || sent.current || !onCreate || !title.trim() || !area) return;
     sent.current = true;
     setError(null);
     setRunning(true);
@@ -67,9 +110,9 @@ export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, on
       title={strings.newTask}
       description={strings.newTaskHint}
       confirmLabel={strings.create}
-      isConfirmDisabled={busy || !onCreate || !title.trim() || !area}
+      isConfirmDisabled={isBusy || !onCreate || !title.trim() || !area}
       onConfirm={create}
-      onCancel={() => { if (!busy) onCancel(); }}
+      onCancel={() => { if (!isBusy) onCancel(); }}
       isWide
       testID={testID}
     >
@@ -77,17 +120,17 @@ export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, on
         <Field role="none">
           <Label>{strings.taskTitle}</Label>
           <TextInput label={strings.taskTitle} placeholder={strings.taskTitleHint} value={title} onChange={setTitle} onSubmit={create}
-            isDisabled={busy} shouldAutoFocus testID={`${testID}-title`} />
+            isDisabled={isBusy} shouldAutoFocus testID={`${testID}-title`} />
         </Field>
         <Field role="none">
           <Label>{strings.area}</Label>
           <Select label={strings.area} options={areas.map((a) => ({ value: a.aid, label: a.name }))} value={area} onChange={setArea}
-            isDisabled={busy} testID={`${testID}-area`} />
+            isDisabled={isBusy} testID={`${testID}-area`} />
         </Field>
         <Field role="none">
           <Label>{strings.goal}</Label>
           <TextArea label={strings.goal} placeholder={strings.goalHint} value={goal} onChange={setGoal} minLines={3} maxLines={8}
-            isDisabled={busy} testID={`${testID}-goal`} />
+            isDisabled={isBusy} testID={`${testID}-goal`} />
         </Field>
         {error != null ? (
           <Problem role="status" testID={`${testID}-error`}>
@@ -98,4 +141,4 @@ export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, on
       </Form>
     </Dialog>
   );
-}
+};
