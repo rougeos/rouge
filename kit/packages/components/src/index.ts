@@ -7,7 +7,10 @@ export {
   Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons, pressable,
   type ButtonProps, type ButtonVariant, type JoinedButtonsProps, type IconButtonProps, type IconButtonVariant, type PressableProps,
 } from "./Button.tsx";
-export { Switch, Checkbox, RadioGroup, SegmentedControl, type SwitchProps, type CheckboxProps, type RadioGroupProps, type RadioOption, type SegmentedControlProps, type SegmentOption } from "./toggles.tsx";
+export { Switch, type SwitchProps } from "./switch.tsx";
+export { Checkbox, type CheckboxProps } from "./checkbox.tsx";
+export { RadioGroup, type RadioGroupProps, type RadioOption } from "./radioGroup.tsx";
+export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from "./segmentedControl.tsx";
 export { TextInput, TextArea, type TextInputProps, type TextAreaProps } from "./fields.tsx";
 export { WindowFrame, WindowContent, TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowFrameProps, type WindowLayout, type WindowChromePreview } from "./Window.tsx";
 export { Shortcut, formatShortcut, shortcutKeys, currentPlatform, type ShortcutProps, type Platform } from "./Shortcut.tsx";

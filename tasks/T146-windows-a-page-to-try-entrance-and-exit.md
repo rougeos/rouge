@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:57Z
+updated: 2026-12-18T09:08Z
 ---
 
 ## Goal
@@ -57,3 +57,4 @@ The research could not find the iOS effect you describe (a subtle 3D arrival, to
 - 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the page with its panel. One fault seen: the label 'Close halfway through' runs under its switch in the panel (the label is longer than its column). Sent back to the agent as a small fix. The animation itself is for the owner to try; the coordinator sends no input on the owner's Mac.
 - 2026-12-18T08:46Z kit/t146-2 (827ce942): the panel's "Close halfway through" label (138 pt of text in the 96 pt column) is now "Close midway"; new check window-motion.labels-light/dark (each row label's natural width, read through a w-auto override, against its control's x) failed on the old label and passes on the new one, 11 rows; page texts and comments in American spelling (center, color). Local build machine: part windows all pass (two GAPs, T156), unit, spelling and structure tests pass. Pushed once; run 50259759387.
 - 2026-12-18T08:57Z Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. The page stays open for the owner to try; the label fix is on kit/t146-2 (run 50259759387).
+- 2026-12-18T09:08Z The label fix landed (run 50259759387 read; one line resolved against the renamed switch props). Looked at on the Mac's GPU renderer: 'Close midway' fits its column.

@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:57Z
+updated: 2026-12-18T09:08Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Two small faults in the checks, found by agents on 2026-12-18. (1) tests/bench/w
 - 2026-12-18T08:26Z control-sizes cause: an icon edge column at a fractional position reads 42 light / 37 dark against ink threshold 40, so the icon measured 20 vs 19 device columns and was taken for text in one appearance only (0.21 vs 0.03 pt). textPart now measures icon width by coverage. Old vs new on main's CI pictures: no new failures, measured-not-held counts unchanged. On kit/t173, run 50256637469.
 - 2026-12-18T08:38Z Seen once, 2026-12-18 08:21Z, run 50254966313, unit-pictures on arm64: 'node packages/components/test/inline-text.mjs' printed its nine checks as PASS within 0.1 s and then did not exit for 60 s (stopped by the time limit); the same script ended at once at scale 1 in the same job, in the branch's own run, and in the re-run of the job. Node 26 in the box. If it shows again on another script: a process that hangs on exit, to look at as its own fault (the picture checks end with process.exit after synchronous work).
 - 2026-12-18T08:57Z Seen 2026-12-18, main's run 50258584269, x86_64 conformance: canvas.switch FAIL, median 1.43 frames, worst 6.19, the late one the long lists example. arm64 passed the same check. To look at with the weekly performance review: whether the check should print UNJUDGED on a loaded runner as the drag checks now do, or whether the rewritten examples made that entry slower to show.
+- 2026-12-18T09:08Z The control sizes rounding is fixed with T173's landing (e01c094f). Left: the two one-off items logged above (a process that hung on exit; canvas.switch late on x86_64).

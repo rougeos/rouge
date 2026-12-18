@@ -30,6 +30,8 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
                                for a signed-out folder)
   admin USER on|off            mark or unmark an administrator
   wipe USER                    remove the account and all its data (D128)
+  space                        the partition, its reserve, and per open folder: its size, free
+                               space, what the service could still add, and its level (D155)
   reconcile                    finish interrupted changes, lock signed-in folders, take folders back in
   ping                         check that the service answers
   pam                          for pam_exec: PAM_TYPE auth (password on standard input) or account
@@ -48,7 +50,7 @@ fn build(args: &[String]) -> Result<Value, String> {
     let pw = || env("PASSWORD").ok_or("PASSWORD is not set".to_string());
     let newpw = || env("NEWPASSWORD").ok_or("NEWPASSWORD is not set".to_string());
     Ok(match cmd {
-        "list" | "reconcile" | "ping" | "signout-all" => json!({"op": cmd}),
+        "list" | "reconcile" | "ping" | "signout-all" | "space" => json!({"op": cmd}),
         "status" | "signout" | "wipe" => json!({"op": cmd, "user": user()?}),
         "signin" => json!({"op": "signin", "user": user()?, "password": pw()?}),
         "passwd" => {

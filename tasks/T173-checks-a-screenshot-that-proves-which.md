@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:47Z
+updated: 2026-12-18T09:08Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ Found on 2026-12-18 while a blur check failed in the workflow (T135): a screensh
 - 2026-12-18T08:31Z Remote timing, prototypes behaviour (no fork patch, present answers sent): main 145.2 s and 143.9 s; with T173 139.2 s and 137.9 s, 140 pass 0 fail each, blur-keep 10 of 10 judged.
 - 2026-12-18T08:46Z Merged origin/main (f62202a8). Remote on the merged kit tree (run 20261218-084056-556f): build, unit suite, and behaviour parts prototypes, prototypes-settled and blur passed, 187 PASS, 0 FAIL, blur-keep 10 of 10 judged. Pushed; workflow run 50259716177.
 - 2026-12-18T08:47Z Coordinator: the fork patch read (it mirrors the GPU path's condition in render/submit.rs; every function it calls exists at the fork's tip) and applied to the fork as 950b7f0a4 on top of the shadow corner fix. The pin moves with T168's branch.
+- 2026-12-18T09:08Z Landed on main as e01c094f (signed) on run 50259716177, read by the coordinator (7 jobs and the macOS compile, green). The Mac module is not rebuilt for it: the owner's canvas does not use the request; the next restart (T168's pin move) builds it in.

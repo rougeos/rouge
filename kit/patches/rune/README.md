@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and a linear gradient toward a corner whose angle follows the box's proportions, as CSS's (T151).
+This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), a linear gradient toward a corner whose angle follows the box's proportions, as CSS's (T151), and presentation feedback from the compositor for frames the CPU painter draws on Wayland, so that the inspect interface's `present` can say a frame is on screen (T173; the patch's message holds its notes).
 
 ## Moving to a newer upstream
 

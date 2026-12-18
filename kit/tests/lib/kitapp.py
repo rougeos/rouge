@@ -125,6 +125,12 @@ class Inspect:
     def frames(self):
         return self.call("frames", wait=3)
 
+    def present(self, timeout=10):
+        """One more frame, drawn even with nothing changed, and the answer once it is on screen:
+        `frame`, `batch` (the last batch applied before it), `shown` ("display": the display
+        system confirmed it; "sent": the platform only took it). docs/backend.md, `present`."""
+        return self.call("present", wait=timeout + 5, timeout=timeout)
+
 
 class App:
     """The demo (or another bundle) started in its own process, with the inspect interface and
@@ -401,8 +407,21 @@ def pointer(*cmd):
     time.sleep(0.03)
 
 
+# After a frame the platform only took ("sent"), how long the compositor may take to show it: two
+# refreshes at 60 Hz and some. A frame the display confirmed needs none.
+SENT_GRACE_S = 0.05
+
+
 def screenshot(app, path):
-    """The window as the compositor shows it (grim). The inspect interface's `snapshot` is the
-    backend's own rendering; this is the one that includes the compositor's work."""
+    """The window as the compositor shows it (grim), at least as new as everything applied before
+    the call: the window draws one more frame first and the capture waits until it is on screen
+    (the inspect interface's `present`). Returns that answer (`frame`, `batch`, `shown`), so a
+    check can say which frame it compared. Without it, a capture on a slow machine showed a frame
+    from before the state the tree reported (T135, T173). The inspect interface's `snapshot` is
+    the backend's own rendering of its next frame; this one includes the compositor's work."""
+    shown = app.inspect.present()
+    if shown.get("shown") != "display":
+        time.sleep(SENT_GRACE_S)
     o = window_rect(app.p.pid)
     subprocess.run(["grim", "-g", f"{o['x']},{o['y']} {o['width']}x{o['height']}", path], timeout=10)
+    return shown

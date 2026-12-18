@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:00Z
+updated: 2026-12-18T09:01Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T08:15Z Stage 2 run 50252412929 on 5d80355f: passed (arm64: build, unit-pictures, conformance, both behaviour shards). Ready to land.
 - 2026-12-18T08:43Z Stage 2 merged with main (c8580417: T162, T146, T166, T169, T164, T157): new callers renamed (examples notifications.tsx and settingRow.tsx, windows.canvas.tsx, toolbarSubtitleSizes.canvas.tsx import); style-rules conflict resolved keeping T164's new rule and one ring-matching implementation (main's, which reads across lines). tsc clean; components unit 31/31; examples test 8/8. Pictures, main against the stage, every entry, scale 1 and 2, light and dark: 640 each, 634 identical; the 6 others are the switch-and-checkbox example page (renamed prop in the shown source) and design-motion loops (differs between renders of main alone). The 'Play sounds' label is still missing on main after T162: the labelled switch's label is truncate plus flex-1 (basis 0, min width 0) in a row sized to its content, so it gets no width. Pushed.
 - 2026-12-18T09:00Z Stage 2 merged run 50259423843 on 25a58c9f: passed on arm64. Ready to land.
+- 2026-12-18T09:01Z Stage 2 (the toggles as four files, props as predicates) landed on main as 5714a9cd (signed) on run 50259423843, read by the coordinator (every arm64 job green; 7 jobs). TSX only: the owner's canvas reloaded it, healthy, 160 entries; the structure test passes on main (4 of 4). Found by the agent, not fixed: a Switch with a visible label in a row sized to its content shows no label (the label is truncate plus flex-1, so it has no width to start from); it shows on the code example page 'Switch and checkbox' as a missing 'Play sounds'. To fix in stage 3's branch as its own commit.
+- 2026-12-18T09:01Z Stage 2 landed (5714a9cd). Scratch copy in the build machine deleted (2.3 GB). Stage 3 (fields) started on kit/t161-3 from main e31546ee.

@@ -1420,29 +1420,33 @@ def blur_keep():
             o = Others(os.getpgid(a.p.pid))
             k = 0
             places = []  # both windows' bounds at each shot, from the tree
-            moving = []  # shots taken while frames were still being drawn
+            moving = []  # shots whose frame was not shown (the window hid, or no answer)
+            frames = []  # the frame each shot shows, and the last batch it holds (present)
 
             def shot():
-                # The compositor's picture once the window has stopped drawing: idle, then no new
-                # frame for two and a half of its recent frames' time (50 ms to 0.8 s) on either
-                # side of the capture. A fixed wait was not enough: on a loaded machine a frame
-                # takes 270 to 800 ms, and the capture showed a frame from before the press, with
-                # the tree already at the new places (run 50237974860, and on a build machine
-                # with the app on one core).
+                # The compositor's picture of a frame drawn after everything the window had done
+                # (idle, then `present` inside kitapp.screenshot). Before T173 a fixed wait, then
+                # a hold on the frame counter, stood in for it: on a loaded machine a frame takes
+                # 270 to 800 ms, and a capture showed a frame from before the press, with the
+                # tree already at the new places (run 50237974860).
                 a.inspect.idle(5)
-                recent = (a.inspect.call("drags").get("frames") or {}).get("recent", [])[-5:]
-                hold = min(0.8, max(0.05, 2.5 * max([f.get("busy") or 0 for f in recent] or [0]) / 1000))
-                give_up = time.time() + 20
-                while True:
-                    f0 = a.frame()
-                    time.sleep(hold)
-                    screenshot(a, os.path.join(out, f"{k:02d}.png"))
-                    time.sleep(hold)
-                    if a.frame() == f0:
+                # The app's answers to the input (the window raised, its place committed) come as
+                # batches a little later: wait until it has committed nothing new for 0.1 s, read
+                # from the batch each frame holds. `present` alone sees only what was applied.
+                last, quiet_by = a.inspect.present().get("batch"), time.time() + 10
+                while time.time() < quiet_by:
+                    time.sleep(0.1)
+                    now = a.inspect.present().get("batch")
+                    if now == last:
                         break
-                    if time.time() > give_up:
-                        moving.append(k)
-                        break
+                    last = now
+                try:
+                    got = screenshot(a, os.path.join(out, f"{k:02d}.png"))
+                except Exception as e:  # noqa: BLE001
+                    got = {"error": str(e)}
+                frames.append(got)
+                if got.get("discarded") or got.get("frame") is None:
+                    moving.append(k)
                 t = a.tree()
                 places.append([find(t, f"mat-desk-{w}")["bounds"] for w in ("files", "messages")])
             # The back window (Files) moves under nothing; the front one (Messages) stays still
@@ -1493,13 +1497,13 @@ def blur_keep():
             a.inspect.idle(5)
             costs = sorted(f["encode"] for f in drawn[1:] if f.get("encode") is not None)
             encode = round(costs[len(costs) // 2], 1) if costs else None
-            return k, encode, o, places, moving
+            return k, encode, o, places, moving, frames
         finally:
             a.stop()
 
     tmp = tempfile.mkdtemp(prefix="blur-keep-")
-    n0, off, o0, p0, m0 = run("0", os.path.join(tmp, "off"))
-    n1, on, o1, p1, m1 = run("1", os.path.join(tmp, "on"))
+    n0, off, o0, p0, m0, f0 = run("0", os.path.join(tmp, "off"))
+    n1, on, o1, p1, m1, f1 = run("1", os.path.join(tmp, "on"))
     names = sorted(os.listdir(os.path.join(tmp, "off")))
     differ = [f for f in names if not filecmp.cmp(os.path.join(tmp, "off", f), os.path.join(tmp, "on", f), shallow=False)]
     seen = {"shots": len(names), "differ": differ}
@@ -1518,19 +1522,23 @@ def blur_keep():
             k = int(f[:2])
             # Windows in other places mean the two drags ended differently, which is not the keep's.
             seen[f] = {"pixels": sum(1 for p in px if p), "box": d.getbbox(), "most": max(px),
-                       "windows": p0[k] if p0[k] == p1[k] else {"off": p0[k], "on": p1[k]}}
+                       "windows": p0[k] if p0[k] == p1[k] else {"off": p0[k], "on": p1[k]},
+                       "frames": {"off": f0[k], "on": f1[k]}}
             if os.path.isdir(logs):
                 for s in ("off", "on"):
                     shutil.copy(os.path.join(tmp, s, f), os.path.join(logs, f"blur-keep-{s}-{f}"))
     unsettled = sorted(set(m0) | set(m1))
     if unsettled:
-        seen["still drawing"] = unsettled
+        seen["not shown"] = unsettled
+    # How each shot's frame was known to be on screen: "display" (the compositor said so) or
+    # "sent" (handed over, then a short grace).
+    seen["shown"] = sorted({str(f.get("shown")) for f in f0 + f1})
     judged = len(names) - len(unsettled)
     print(f"blur-keep.same-pixels: {judged} of {len(names)} shots judged", flush=True)
     if judged < len(names) / 2:
-        print(f"NOTE blur-keep.same-pixels: fewer than half the shots were judged ({judged} of {len(names)}): the window was still drawing at {unsettled}", flush=True)
+        print(f"NOTE blur-keep.same-pixels: fewer than half the shots were judged ({judged} of {len(names)}): no frame was shown for {unsettled}", flush=True)
     if n0 == n1 == len(names) == 10 and differ and all(int(f[:2]) in unsettled for f in differ):
-        print(f"UNJUDGED blur-keep.same-pixels: not judged (the window was still drawing at those shots) {json.dumps(seen, default=str)[:600]}", flush=True)
+        print(f"UNJUDGED blur-keep.same-pixels: not judged (no frame was shown for those shots) {json.dumps(seen, default=str)[:600]}", flush=True)
     else:
         check("blur-keep.same-pixels", n0 == n1 == len(names) == 10 and not differ, seen)
     seen = {"encode_ms_off": off, "encode_ms_on": on, "other_cores": [o0.cores, o1.cores], "cpus": o0.cpus}

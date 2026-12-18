@@ -1,15 +1,18 @@
 // Switch, checkbox, radio group and segmented control in every state.
 import { entry, variants } from "@rouge-kit/canvas";
 import { alignLeft, alignCenter, alignRight, list, layoutGrid } from "@rouge-kit/icons";
-import { Switch, Checkbox, RadioGroup, SegmentedControl } from "./toggles.tsx";
+import { Switch } from "./switch.tsx";
+import { Checkbox } from "./checkbox.tsx";
+import { RadioGroup } from "./radioGroup.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
 import { Text } from "./layout.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 
-const states: Record<string, { forceState?: ForcedState[]; disabled?: boolean }> = {
+const states: Record<string, { forceState?: ForcedState[]; isDisabled?: boolean }> = {
   Rest: {},
   Pressed: { forceState: ["press"] },
   Focus: { forceState: ["focus"] },
-  Disabled: { disabled: true },
+  Disabled: { isDisabled: true },
 };
 
 export const Switches = entry("Switch", () => (
@@ -17,7 +20,7 @@ export const Switches = entry("Switch", () => (
     {variants(
       { Off: false, On: true },
       states,
-      (on, s) => <Switch label="Wi-Fi" checked={on} {...s} />,
+      (on, s) => <Switch label="Wi-Fi" isChecked={on} {...s} />,
       { columnWidth: 80 },
     )}
     <text className="text-xs text-tertiary whitespace-normal mt-4 w-[640px]">Pressed: the thumb only, at once, knob-pressed (ours: #e6e6e6 in light, as the slider's knob, #d1d1d1 in dark); the track's colour does not change (macOS, measured: only the knob changes). A press from Space does not show on the thumb yet: the renderer reports pointer presses only. Turned on or off, the thumb moves on the reference's curve, 250 ms of cubic-bezier(0.34, 1.4, 0.64, 1) (about 5% past its rest, then back), the same both ways, and the track fades between the off fill and the accent over the same 250 ms, without bounce.</text>
@@ -27,7 +30,7 @@ export const Switches = entry("Switch", () => (
 export const Checkboxes = entry("Checkbox", () => (
   <Preview>
     {variants(
-      { Off: { checked: false }, On: { checked: true }, Mixed: { mixed: true } },
+      { Off: { isChecked: false }, On: { isChecked: true }, Mixed: { isMixed: true } },
       states,
       (row, s) => <Checkbox {...row} {...s}>Remember</Checkbox>,
       { columnWidth: 110 },
@@ -40,8 +43,8 @@ export const Radios = entry("Radio group", () => (
   <Preview>
     <view className="flex flex-row gap-10">
       <RadioGroup label="Appearance" defaultValue="auto" options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "auto", label: "Automatic" }]} />
-      <RadioGroup label="Forced" defaultValue="b" forceOptionState={{ a: ["press"], b: ["focus"] }} options={[{ value: "a", label: "Pressed" }, { value: "b", label: "Focused, on" }, { value: "c", label: "Disabled", disabled: true }]} />
-      <RadioGroup label="Disabled" defaultValue="x" disabled options={[{ value: "x", label: "On" }, { value: "y", label: "Off" }]} />
+      <RadioGroup label="Forced" defaultValue="b" forceOptionState={{ a: ["press"], b: ["focus"] }} options={[{ value: "a", label: "Pressed" }, { value: "b", label: "Focused, on" }, { value: "c", label: "Disabled", isDisabled: true }]} />
+      <RadioGroup label="Disabled" defaultValue="x" isDisabled options={[{ value: "x", label: "On" }, { value: "y", label: "Off" }]} />
     </view>
     <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: 14 px circles in 26 px rows; on, the accent with a 6 px white dot. Arrow keys move the selection; Tab enters at the selected option.</text>
   </Preview>
@@ -52,10 +55,10 @@ export const Segmented = entry("Segmented control", () => (
     <view className="flex flex-col gap-4">
       <SegmentedControl label="View" defaultValue="list" options={[{ value: "list", label: "List" }, { value: "grid", label: "Grid" }, { value: "columns", label: "Columns" }]} />
       <SegmentedControl label="View" defaultValue="list" options={[{ value: "list", label: "List", icon: list }, { value: "grid", label: "Grid", icon: layoutGrid }]} />
-      <view className="w-40"><SegmentedControl label="Align" defaultValue="center" equal options={[{ value: "left", label: "Left", icon: alignLeft, iconOnly: true }, { value: "center", label: "Center", icon: alignCenter, iconOnly: true }, { value: "right", label: "Right", icon: alignRight, iconOnly: true }]} /></view>
+      <view className="w-40"><SegmentedControl label="Align" defaultValue="center" hasEqualSegments options={[{ value: "left", label: "Left", icon: alignLeft, isIconOnly: true }, { value: "center", label: "Center", icon: alignCenter, isIconOnly: true }, { value: "right", label: "Right", icon: alignRight, isIconOnly: true }]} /></view>
       <SegmentedControl label="Forced" defaultValue="a" forceOptionState={{ b: ["press"], c: ["focus"] }} options={[{ value: "a", label: "Selected" }, { value: "b", label: "Pressed" }, { value: "c", label: "Focused" }]} />
-      <SegmentedControl label="One Disabled" defaultValue="a" options={[{ value: "a", label: "Day" }, { value: "b", label: "Week", disabled: true }, { value: "c", label: "Month" }]} />
-      <SegmentedControl label="Disabled" defaultValue="a" disabled options={[{ value: "a", label: "Day" }, { value: "b", label: "Week" }, { value: "c", label: "Month" }]} />
+      <SegmentedControl label="One Disabled" defaultValue="a" options={[{ value: "a", label: "Day" }, { value: "b", label: "Week", isDisabled: true }, { value: "c", label: "Month" }]} />
+      <SegmentedControl label="Disabled" defaultValue="a" isDisabled options={[{ value: "a", label: "Day" }, { value: "b", label: "Week" }, { value: "c", label: "Month" }]} />
     </view>
     <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: a 26 px fill-2 track, 2 px inset; the selected segment is surface-1 (dark: fill-4) with shadow-xs, radius 8 inside the track's 10. Arrow keys move focus, Space selects. A single disabled segment (Week) takes tertiary ink and is skipped, as AppKit's; the whole control disabled fades.</text>
   </Preview>
@@ -68,7 +71,7 @@ function SettingsList({ pressed }: { pressed?: boolean }) {
           of its target; a checkbox belongs to a form that is applied with a button. */}
       {[["Wi-Fi", true], ["Bluetooth", false], ["Do Not Disturb", false], ["Show in Menu Bar", true]].map(([name, on]) => (
         <view key={name as string} className="flex flex-col justify-center min-h-9 pt-1.5 pb-1.25 border-b border-line-0">
-          <Switch defaultChecked={on as boolean} forceState={pressed ? ["press"] : undefined}>{name as string}</Switch>
+          <Switch isInitiallyChecked={on as boolean} forceState={pressed ? ["press"] : undefined}>{name as string}</Switch>
         </view>
       ))}
       <view className="flex flex-row items-center justify-between min-h-9 pt-1.5 pb-1.25">

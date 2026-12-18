@@ -13,7 +13,7 @@ one command at a time:
     ag.py diskuse USER                what a folder takes on the partition, and gives back
     ag.py prep USER in|out            sign USER in or out
     ag.py calibrate                   time each request kind
-    ag.py partA ROUNDS | partC | partD PAIRS | partE N
+    ag.py partA ROUNDS | partC [META_ROUNDS] | partD PAIRS | partE N
     ag.py crashscan SINCE             service crashes in this boot's journal
     ag.py homed-ran                   whether systemd-homed or its helpers ran this boot
     ag.py empty-records               Part F: empty the machine area's account records
@@ -33,6 +33,7 @@ import json
 import os
 import random
 import re
+import shutil
 import signal
 import stat
 import subprocess
@@ -1706,7 +1707,7 @@ def cmd_diskuse(user):
     """Spec 26 section 10: what a folder takes on the partition as it fills
     and empties. 256 MiB of random data is written in the folder and
     deleted; the image's allocated size is read after each step, and after
-    sign-out (which trims the folder)."""
+    sign-out (which shrinks the folder and punches the image beyond it)."""
     u = S["users"][user]
     img = f"{IMAGES}/{user}.home"
     res = {"image_apparent": os.stat(img).st_size, "allocated_signed_out": allocated(img)}
@@ -1715,6 +1716,7 @@ def cmd_diskuse(user):
         event("harness-diskuse-signin-failed", user=user, reply=p.get("reply"))
         return res
     res["allocated_signed_in"] = allocated(img)
+    res["space_signed_in"] = (svc_space().get("open") or {}).get(user)
     path = f"/home/{user}/user/ag-diskuse"
     with open(path, "wb") as f:
         for _ in range(256):
@@ -1731,13 +1733,88 @@ def cmd_diskuse(user):
         time.sleep(1)
     res["allocated_30s_after_delete"] = allocated(img)
     ok, reply, _ = signout(user)
-    res["signout"] = {k: reply.get(k) for k in ("ok", "trimmed_bytes", "error")}
+    res["signout"] = {k: reply.get(k) for k in ("ok", "trimmed_bytes", "shrink", "image_allocated", "error")}
     res["allocated_after_signout"] = allocated(img)
     st = os.statvfs(IMAGES)
     res["home_free"] = st.f_bavail * st.f_frsize
     res["home_size"] = st.f_blocks * st.f_frsize
     res["grew_mib"] = (res["allocated_after_write"] - res["allocated_signed_in"]) >> 20
     res["given_back_mib"] = (res["allocated_after_write"] - res["allocated_after_signout"]) >> 20
+    return res
+
+
+def _churn_free(user, mib=128):
+    """Write then delete `mib` MiB in the folder, so its sign-out has free
+    space to shrink."""
+    path = f"/home/{user}/user/ag-churn"
+    with open(path, "wb") as f:
+        for _ in range(mib):
+            f.write(os.urandom(1 << 20))
+        f.flush()
+        os.fsync(f.fileno())
+    os.unlink(path)
+    os.sync()
+
+
+def cmd_signoutfail(user):
+    """Review 2 of D155, finding 2: a sign-out that fails once the folder was
+    forgotten and shrunk must not leave it open, unwatched and with
+    holes. (a) The close fails (test hook "signout-space 1"): the folder
+    stays open, watched, wholly allocated (rule_gap 0). (b) The close fails
+    and so does that re-adoption (step 2): the folder is left unwatched, but
+    it has no holes (no trim since review 5);
+    the next sign-in finds it open, with nothing left to allocate, and
+    watches it."""
+    res = {}
+    cmd_prep(user, "in")
+    if not is_open(user):
+        event("harness-signoutfail-signin-failed", user=user)
+        return res
+    try:
+        _churn_free(user)
+        with open(PAUSE, "w") as f:
+            f.write(f"fail signout-space {user} 1\n")
+        ok, reply, _ = signout(user)
+        res["a_signout"] = {"ok": ok, "error": reply.get("error"), "shrink": reply.get("shrink")}
+        res["a_open"] = is_open(user)
+        res["a_space"] = (svc_space().get("open") or {}).get(user)
+        _churn_free(user)
+        with open(PAUSE, "w") as f:
+            f.write(f"fail signout-space {user} 1\nfail signout-space {user} 2\n")
+        ok, reply, _ = signout(user)
+        res["b_signout"] = {"ok": ok, "error": reply.get("error")}
+        res["b_open"] = is_open(user)
+        res["b_space_before"] = (svc_space().get("open") or {}).get(user)
+    finally:
+        if os.path.exists(PAUSE):
+            os.unlink(PAUSE)
+    ok, which, reply = signin(user, passwords_of(user))
+    res["b_signin"] = {"ok": ok, "already": reply.get("already"), "adopted_bytes": reply.get("adopted_bytes"),
+                       "error": reply.get("error")}
+    res["b_space_after"] = (svc_space().get("open") or {}).get(user)
+    ok, reply, _ = signout(user)
+    res["final_signout"] = {"ok": ok, "error": reply.get("error"), "data_may_be_lost": reply.get("data_may_be_lost")}
+    res["final_open"] = is_open(user)
+    return res
+
+
+def cmd_imagesize():
+    """What one OS image takes on the partition (to size the system reserve,
+    spec 26 section 10): the users' partition's use, and the stores that
+    hold deployed images."""
+    res = {}
+    st = os.statvfs(IMAGES)
+    res["partition_size"] = st.f_blocks * st.f_frsize
+    res["partition_free"] = st.f_bavail * st.f_frsize
+    for p in ("/sysroot/composefs", "/sysroot/ostree/repo", "/sysroot/state", "/sysroot/ostree/deploy", "/sysroot"):
+        if os.path.exists(p):
+            r = subprocess.run(["du", "-sxB1", p], capture_output=True, text=True)
+            a = subprocess.run(["du", "-sxB1", "--apparent-size", p], capture_output=True, text=True)
+            res[p] = {"disk": r.stdout.split()[0] if r.stdout else r.stderr[:200],
+                      "apparent": a.stdout.split()[0] if a.stdout else a.stderr[:200]}
+    r = subprocess.run(["btrfs", "filesystem", "usage", "-b", IMAGES], capture_output=True, text=True)
+    res["btrfs_usage"] = r.stdout[:1500]
+    res["space"] = svc_space()
     return res
 
 
@@ -1754,6 +1831,181 @@ def cmd_homed_ran():
     sock = os.path.exists("/run/systemd/userdb/io.systemd.Home")
     ran = bool(started or procs or j or sock)
     return {"ran": ran, "started": started, "procs": procs, "journal": j[:500], "home_socket": sock}
+
+
+# D158: one account never reads or writes another account's files, even
+# after the owner opens them up (chmod 777, an ACL naming the other user).
+
+def _acl_bytes(entries):
+    """A POSIX ACL in the kernel's xattr form (version 2): (tag, perm, id)."""
+    import struct
+    return struct.pack("<I", 2) + b"".join(struct.pack("<HHI", t, p, i) for t, p, i in entries)
+
+
+def _open_up(path, other_uid, is_dir):
+    """As the owner: mode 777 (666 for a file) and an ACL naming other_uid
+    with every right (setfacl if the image has it, else the system call)."""
+    out = {}
+    try:
+        os.chmod(path, 0o777 if is_dir else 0o666)
+        out["chmod"] = "ok"
+    except OSError as e:
+        out["chmod"] = errno.errorcode.get(e.errno, str(e))
+    acl = _acl_bytes([(0x01, 7, 0xFFFFFFFF), (0x02, 7, other_uid), (0x04, 7, 0xFFFFFFFF),
+                      (0x10, 7, 0xFFFFFFFF), (0x20, 7, 0xFFFFFFFF)])
+    names = ["system.posix_acl_access"] + (["system.posix_acl_default"] if is_dir else [])
+    for n in names:
+        try:
+            os.setxattr(path, n, acl)
+            out[n] = "ok"
+        except OSError as e:
+            out[n] = errno.errorcode.get(e.errno, str(e))
+    return out
+
+
+def _as_user_groups(user, fn):
+    """as_user, but with the user's own supplementary groups (initgroups),
+    as a session of theirs would have."""
+    import pwd
+    uid = S["users"][user]["uid"]
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(r)
+        try:
+            os.initgroups(pwd.getpwuid(uid).pw_name, uid)
+            os.setgid(uid)
+            os.setuid(uid)
+            res = fn()
+            os.write(w, json.dumps({"ok": True, "res": res, "groups": os.getgroups()}).encode())
+            os._exit(0)
+        except BaseException as e:  # noqa: BLE001 - reported to the parent
+            os.write(w, json.dumps({"ok": False, "error": repr(e)}).encode())
+            os._exit(1)
+    os.close(w)
+    data = b""
+    while True:
+        chunk = os.read(r, 65536)
+        if not chunk:
+            break
+        data += chunk
+    os.close(r)
+    os.waitpid(pid, 0)
+    try:
+        return json.loads(data)
+    except ValueError:
+        return {"ok": False, "error": "child gave no answer"}
+
+
+def _attempts(d):
+    """Every way of reading or writing under d: what each gave (ok or the errno)."""
+    def t(fn):
+        try:
+            fn()
+            return "ok"
+        except OSError as e:
+            return errno.errorcode.get(e.errno, str(e))
+    f = os.path.join(d, ".d158")
+    return {
+        "list": t(lambda: os.listdir(d)),
+        "stat_file": t(lambda: os.stat(f)),
+        "open_read": t(lambda: os.close(os.open(f, os.O_RDONLY))),
+        "open_write": t(lambda: os.close(os.open(f, os.O_WRONLY | os.O_APPEND))),
+        "create": t(lambda: os.close(os.open(os.path.join(d, ".d158-other"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))),
+        "mkdir": t(lambda: os.mkdir(os.path.join(d, ".d158-dir"))),
+        "rename": t(lambda: os.rename(f, f + "-moved")),
+        "unlink": t(lambda: os.unlink(f)),
+        "chdir": t(lambda: os.chdir(d)),
+    }
+
+
+def cmd_crossuser(owner, other):
+    for u in (owner, other):
+        cmd_prep(u, "in")
+    other_uid = S["users"][other]["uid"]
+    home = f"/home/{owner}"
+    dirs = [home] + [f"{home}/{x}" for x in ("apps", "config", "user")]
+    have_setfacl = shutil.which("setfacl") is not None
+    before = {d: os.stat(d).st_mode & 0o7777 for d in dirs}
+
+    def open_up():
+        done = {}
+        for d in dirs:
+            f = os.path.join(d, ".d158")
+            try:
+                with open(f, "w") as fh:
+                    fh.write("owner's\n")
+            except OSError as e:
+                done[f] = {"create": errno.errorcode.get(e.errno, str(e))}
+            else:
+                done[f] = _open_up(f, other_uid, False)
+            done[d] = _open_up(d, other_uid, True)
+        return done
+
+    opened = as_user(owner, open_up)
+    seen = _as_user_groups(other, lambda: {d: _attempts(d) for d in dirs})
+    # What the owner set is checked to be in place (so the test means something).
+    rc_acl = subprocess.run(["getfacl", "-p"] + dirs, capture_output=True, text=True) if have_setfacl else None
+    modes = {}
+    for d in dirs:
+        for p in (d, os.path.join(d, ".d158")):
+            try:
+                st = os.stat(p)
+                modes[p] = oct(st.st_mode & 0o7777)
+                modes[p + " acl"] = "yes" if os.getxattr(p, "system.posix_acl_access") else "no"
+            except OSError as e:
+                modes.setdefault(p, errno.errorcode.get(e.errno, str(e)))
+    leaks = {d: {k: v for k, v in r.items() if v == "ok"} for d, r in (seen.get("res") or {}).items()}
+    leaks = {d: v for d, v in leaks.items() if v}
+
+    def close_down():
+        for d in dirs:
+            f = os.path.join(d, ".d158")
+            for p, m in ((f, 0o600), (d, before[d])):
+                for n in ("system.posix_acl_access", "system.posix_acl_default"):
+                    try:
+                        os.removexattr(p, n)
+                    except OSError:
+                        pass
+                try:
+                    os.chmod(p, m)
+                except OSError:
+                    pass
+            try:
+                os.unlink(f)
+            except OSError:
+                pass
+        return True
+
+    as_user(owner, close_down)
+    return {"opened_up": opened, "other": seen, "modes_while_open": modes, "leaks": leaks,
+            "setfacl_in_image": have_setfacl, "getfacl": rc_acl.stdout[-3000:] if rc_acl else None,
+            "judged_ok": bool(seen.get("ok")) and not leaks and bool(seen.get("res"))}
+
+
+def cmd_sharedwritable():
+    """Places on a file system that survives a restart where two unprivileged
+    accounts could both write: recorded, not changed (D158 finding)."""
+    keep = {"btrfs", "ext4", "xfs", "vfat", "erofs", "composefs", "overlay", "squashfs"}
+    mnts = []
+    for l in subprocess.run(["findmnt", "-rn", "-o", "TARGET,FSTYPE,SOURCE,OPTIONS"], capture_output=True,
+                            text=True).stdout.splitlines():
+        f = l.split(" ")
+        if len(f) >= 2 and f[1] in keep and not f[0].startswith("/home/"):
+            mnts.append(f)
+    found = {}
+    for f in mnts:
+        tgt = f[0].replace("\\x20", " ")
+        r = subprocess.run(["find", tgt, "-xdev", "(", "-path", "/home/*", "-prune", ")", "-o", "!", "-type", "l",
+                            "(", "-perm", "-0002", "-o", "-perm", "-0020", ")", "-printf", "%M %u:%g %p\\n"],
+                           capture_output=True, text=True, timeout=600)
+        lines = [x for x in r.stdout.splitlines() if x]
+        if lines:
+            found[tgt] = lines[:200]
+    mem = subprocess.run(["findmnt", "-rn", "-o", "TARGET,FSTYPE", "/etc", "/var", "/tmp", "/var/tmp", "/home"],
+                         capture_output=True, text=True).stdout
+    return {"persistent_mounts": [" ".join(f[:3]) for f in mnts], "group_or_world_writable": found,
+            "etc_var_tmp": mem}
 
 
 def cmd_prep(user, how):
@@ -1906,7 +2158,9 @@ def fill(path_dir, user=None, reserve_mib=0):
     """Fill a file system until it refuses: preallocated files, halving the
     size each time one is refused, down to 1 MiB; then 64 KiB files, then
     1-byte files, until ENOSPC (or EDQUOT)."""
-    def f():
+    top = path_dir
+
+    def f(path_dir=top):
         os.makedirs(path_dir, exist_ok=True)
         st = os.statvfs(path_dir)
         res = {"free_before": st.f_bavail * st.f_frsize, "preallocated": 0, "files": 0, "small": 0, "tiny": 0}
@@ -1927,7 +2181,9 @@ def fill(path_dir, user=None, reserve_mib=0):
                 continue
             os.close(fd)
         end = time.time() + 300
-        for size, key, cap in ((65536, "small", 400000), (1, "tiny", 20000)):
+        # Filling down to a level (reserve_mib): the preallocated files only;
+        # the small files would go on past it.
+        for size, key, cap in (((65536, "small", 400000), (1, "tiny", 20000)) if not reserve_mib else ()):
             chunk = b"\0" * size
             for i in range(cap):
                 if time.time() > end:
@@ -1953,8 +2209,23 @@ def fill(path_dir, user=None, reserve_mib=0):
         res = r.get("res", r)
     else:
         res = f()
+        # With folders open, the service answers a partition below its
+        # reserve by taking back the folders' unused space (D155): filled
+        # again, after its next tick, until the partition stays full.
+        passes = 1
+        while not reserve_mib and isinstance(res, dict) and res.get("free_after", 0) > 64 * 1024 * 1024 and passes < 6:
+            time.sleep(7)
+            more = f(f"{top}/pass-{passes}")
+            passes += 1
+            for k in ("preallocated", "files", "small", "tiny"):
+                res[k] = res.get(k, 0) + more.get(k, 0)
+            res["free_after"] = more.get("free_after")
+            res["small_stop"] = more.get("small_stop", res.get("small_stop"))
+        res["passes"] = passes
     # The part means nothing if the file system was not in fact full.
-    if not isinstance(res, dict) or res.get("free_after", 1 << 40) > 64 * 1024 * 1024 or "small_stop" not in res:
+    if reserve_mib:
+        pass
+    elif not isinstance(res, dict) or res.get("free_after", 1 << 40) > 64 * 1024 * 1024 or "small_stop" not in res:
         event("harness-fill-incomplete", where=path_dir, fill=res)
     return res
 
@@ -1969,7 +2240,7 @@ def part_c():
     change and a record change; then the checks of fail conditions 1 to 3."""
     user = sorted(S["users"])[1]
     out = {}
-    for case in ("folder", "partition"):
+    for case in ("folder",):
         ctx = f"C-{case}"
         u = S["users"][user]
         ok, which, reply = signin(user, passwords_of(user))
@@ -2061,7 +2332,377 @@ def part_c():
         res["check"] = check_user(user, ctx, rk=True)
         out[case] = res
         save()
+    # D155 (spec 31 section 5, "What to test"): the partition full while
+    # folders are open.
+    out.update(part_c_space(META_ROUNDS))
     return out
+
+
+
+# --- Part C under D155 (spec 31; spec 26 section 10) -------------------------
+
+META_ROUNDS = 3
+KLOG_BAD = re.compile(r"critical space allocation|I/O error|BTRFS (error|critical)|forced readonly|Transaction aborted|"
+                      r"loop[0-9]+.*(error|fail)|blk_update_request|Buffer I/O", re.I)
+
+
+def klog_since(t):
+    """Kernel lines since `t` that mean a loop or btrfs error."""
+    r = subprocess.run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager", f"--since=@{int(t)}"],
+                       capture_output=True, text=True)
+    return [l for l in r.stdout.splitlines() if KLOG_BAD.search(l)][:20]
+
+
+def syncfs(path):
+    import ctypes
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        r = ctypes.CDLL(None, use_errno=True).syncfs(fd)
+        return 0 if r == 0 else errno.errorcode.get(ctypes.get_errno(), str(ctypes.get_errno()))
+    finally:
+        os.close(fd)
+
+
+def write_until_full(path, max_mib):
+    """As the folder's owner would: write 1 MiB pieces of random data until
+    write() refuses (or max_mib). Returns the bytes accepted, their hash,
+    the errno that stopped it, and fsync's and syncfs's results."""
+    def f():
+        h = hashlib.sha256()
+        n, err = 0, None
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            for _ in range(max_mib):
+                b = os.urandom(1 << 20)
+                try:
+                    k = os.write(fd, b)
+                except OSError as e:
+                    err = errno.errorcode.get(e.errno, str(e.errno))
+                    break
+                h.update(b[:k])
+                n += k
+                if k < len(b):
+                    continue
+            try:
+                os.fsync(fd)
+                fs = 0
+            except OSError as e:
+                fs = errno.errorcode.get(e.errno, str(e.errno))
+        finally:
+            os.close(fd)
+        return {"bytes": n, "digest": h.hexdigest(), "stopped_by": err, "fsync": fs}
+    r = as_user(path.split("/")[2], f)
+    res = r.get("res") if r.get("ok") else {"error": r.get("error")}
+    res["syncfs"] = syncfs(os.path.dirname(path))
+    st = os.statvfs(os.path.dirname(path))
+    res["read_only"] = bool(st.f_flag & os.ST_RDONLY)
+    return res
+
+
+def kept(path, w):
+    """Whether `path` holds exactly what write_until_full accepted."""
+    try:
+        h = hashlib.sha256()
+        n = 0
+        with open(path, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+                n += len(b)
+        return n == w.get("bytes") and h.hexdigest() == w.get("digest")
+    except OSError as e:
+        return f"error: {errno.errorcode.get(e.errno, e.errno)}"
+
+
+def svc_space():
+    ok, reply, _ = fe("space")
+    return reply if ok else {"error": reply.get("error")}
+
+
+def rule_holds(ctx):
+    """Every open folder's file system is allocated in its image (D155)."""
+    sp = svc_space()
+    gaps = {u: v.get("rule_gap") for u, v in (sp.get("open") or {}).items()}
+    bad = {u: g for u, g in gaps.items() if g != 0}
+    if bad or "error" in sp:
+        event("fail-d155-rule-broken", ctx=ctx, gaps=gaps, space=sp.get("error"))
+    return not bad
+
+
+def fill_meta(path_dir, limit_s=600):
+    """Fill the partition's metadata: small files with large extended
+    attributes, then empty files, until ENOSPC or the time limit."""
+    os.makedirs(path_dir, exist_ok=True)
+    n, t0, stop = 0, time.time(), None
+    val = b"x" * 3800
+    while time.time() - t0 < limit_s:
+        p = f"{path_dir}/m{n}"
+        try:
+            fd = os.open(p, os.O_WRONLY | os.O_CREAT, 0o600)
+            os.close(fd)
+            for k in range(4):
+                os.setxattr(p, f"user.f{k}", val)
+            n += 1
+        except OSError as e:
+            stop = errno.errorcode.get(e.errno, str(e.errno))
+            break
+    os.sync()
+    return {"files": n, "stopped_by": stop, "seconds": round(time.time() - t0)}
+
+
+def new_space_user(name):
+    """An account made as a user would get it: no size given, so the image
+    is as large as the partition, and the folder grows with the free space."""
+    pw = f"{name}-first-{random.getrandbits(32):08x}"
+    ok, reply, _ = fe("create", name, env={"NEWPASSWORD": pw})
+    if not ok:
+        event("setup-failed", user=name, reply=reply)
+        return False
+    S["users"][name] = {"pw": pw, "alt": [], "rk": reply.get("recovery_key"), "uid": reply["uid"],
+                        "admin": False, "files": {}, "n": 0}
+    return True
+
+
+def part_c_space(meta_rounds):
+    out = {}
+    for name in ("c1", "c2"):
+        if name not in S["users"] and not new_space_user(name):
+            return {"error": f"could not create {name}"}
+    fillp = f"{IMAGES}/.ag-fill"
+
+    # 1. One folder open, the partition then filled (data and metadata, as
+    #    root, past the reserve). A large write gets ENOSPC from write();
+    #    fsync and syncfs succeed; the sign-out says `closed`; nothing is
+    #    lost; the next sign-in shows everything; no kernel error.
+    t0 = time.time()
+    res = {}
+    ok, _, reply = signin("c1", passwords_of("c1"))
+    res["signin"] = (reply or {}).get("space") if ok else reply
+    write_file("c1", "known-1", 1 << 20)
+    rule_holds("C-full")
+    res["fill"] = fill(fillp)
+    res["meta"] = fill_meta(f"{fillp}/meta", 300)
+    w = write_until_full("/home/c1/user/c-big", 64 << 10)
+    res["write"] = w
+    if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
+        event("fail-d155-write-not-refused-cleanly", ctx="C-full", write=w)
+    rule_holds("C-full-after")
+    res["space_full"] = svc_space()
+    ok, reply, _ = signout("c1")
+    res["signout"] = {k: reply.get(k) for k in ("ok", "outcome", "flush_error", "data_may_be_lost", "shrink", "error")}
+    if reply.get("outcome") != "closed":
+        event("fail2-d155-signout-not-clean", ctx="C-full", reply=res["signout"])
+    check_closed("c1", "C-full")
+    # Sign-in while still full: refused (NoDiskSpace, limit 7) or allowed.
+    ok, _, reply = signin("c1", passwords_of("c1"))
+    res["signin_full"] = "ok" if ok else (reply or {}).get("error", "")[:300]
+    if ok:
+        res["kept_while_full"] = kept("/home/c1/user/c-big", w)
+        signout("c1")
+    elif "NoDiskSpace" not in (reply or {}).get("error", ""):
+        event("fail1-cannot-sign-in", user="c1", ctx="C-full-signin", reply=reply)
+    unfill(fillp)
+    ok, _, reply = signin("c1", passwords_of("c1"))
+    res["signin_after_free"] = "ok" if ok else (reply or {}).get("error", "")[:300]
+    if not ok:
+        event("fail1-cannot-sign-in", user="c1", ctx="C-full-after-free", reply=reply)
+    else:
+        res["kept"] = kept("/home/c1/user/c-big", w)
+        if res["kept"] is not True:
+            event("fail2-silent-loss-on-full-partition", user="c1", ctx="C-full", kept=res["kept"])
+        verify_files("c1", "C-full")
+        os.unlink("/home/c1/user/c-big")
+        signout("c1")
+    res["kernel"] = klog_since(t0)
+    res["check"] = check_user("c1", "C-full-check", rk=True)
+    if res["kernel"]:
+        event("fail-d155-kernel-errors", ctx="C-full", lines=res["kernel"])
+    out["partition"] = res
+    save()
+
+    # 2. Two folders: the second signs in while the first holds the free
+    #    space; the partition filled down to its reserve; both write to their
+    #    limit (ENOSPC); the first signs out; the second can then use the
+    #    space it gave back. Then filled completely: still ENOSPC at write.
+    t0 = time.time()
+    res = {}
+    ok1, _, r1 = signin("c1", passwords_of("c1"))
+    ok2, _, r2 = signin("c2", passwords_of("c2"))
+    res["signin"] = {"c1": (r1 or {}).get("space") if ok1 else r1, "c2": (r2 or {}).get("space") if ok2 else r2,
+                     "taken_back": (r2 or {}).get("taken_back")}
+    if not (ok1 and ok2):
+        event("fail1-cannot-sign-in", ctx="C-two", replies=[r1, r2])
+    rule_holds("C-two")
+    sp = svc_space()
+    res["fill"] = fill(fillp, reserve_mib=(sp.get("reserve", 0) >> 20) + 64)
+    w1 = write_until_full("/home/c1/user/c-two", 64 << 10)
+    w2 = write_until_full("/home/c2/user/c-two", 64 << 10)
+    res["write"] = {"c1": w1, "c2": w2}
+    for u, w in (("c1", w1), ("c2", w2)):
+        if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
+            event("fail-d155-write-not-refused-cleanly", ctx=f"C-two-{u}", write=w)
+    # c1's write is checked, then deleted: what it held is what c1 gives
+    # back at its sign-out, for c2.
+    res["kept_c1_c-two"] = kept("/home/c1/user/c-two", w1)
+    if res["kept_c1_c-two"] is not True:
+        event("fail2-silent-loss-on-full-partition", user="c1", ctx="C-two", file="c-two", kept=res["kept_c1_c-two"])
+    os.unlink("/home/c1/user/c-two")
+    ok, reply, _ = signout("c1")
+    res["signout_c1"] = {k: reply.get(k) for k in ("ok", "outcome", "shrink", "rebalanced", "image_allocated", "error")}
+    if reply.get("outcome") != "closed":
+        event("fail2-d155-signout-not-clean", ctx="C-two", reply=res["signout_c1"])
+    res["space_after"] = svc_space()
+    w3 = write_until_full("/home/c2/user/c-two-more", 256)
+    res["write_after"] = w3
+    if w3.get("bytes", 0) < (256 << 20) or w3.get("stopped_by"):
+        event("fail-d155-space-not-handed-back", ctx="C-two", write=w3, space=res["space_after"])
+    res["fill_all"] = fill(f"{fillp}/rest")
+    w4 = write_until_full("/home/c2/user/c-two-last", 64 << 10)
+    res["write_full"] = w4
+    if w4.get("stopped_by") != "ENOSPC" or w4.get("fsync") != 0 or w4.get("syncfs") != 0:
+        event("fail-d155-write-not-refused-cleanly", ctx="C-two-full", write=w4)
+    rule_holds("C-two-full")
+    ok, reply, _ = signout("c2")
+    if reply.get("outcome") != "closed":
+        event("fail2-d155-signout-not-clean", ctx="C-two-c2", reply=reply)
+    unfill(fillp)
+    for u, path, w in (("c2", "c-two", w2), ("c2", "c-two-more", w3), ("c2", "c-two-last", w4)):
+        if not is_open(u):
+            ok, _, reply = signin(u, passwords_of(u))
+            if not ok:
+                event("fail1-cannot-sign-in", user=u, ctx="C-two-after", reply=reply)
+                continue
+        k = kept(f"/home/{u}/user/{path}", w)
+        res[f"kept_{u}_{path}"] = k
+        if k is not True:
+            event("fail2-silent-loss-on-full-partition", user=u, ctx="C-two", file=path, kept=k)
+        os.unlink(f"/home/{u}/user/{path}")
+    for u in ("c1", "c2"):
+        signout(u)
+    res["kernel"] = klog_since(t0)
+    res["check"] = check_user("c2", "C-two-check", rk=True)
+    if res["kernel"]:
+        event("fail-d155-kernel-errors", ctx="C-two", lines=res["kernel"])
+    out["two"] = res
+    save()
+
+    # 3. Snapshots inside the folder: a file kept only by a snapshot; the
+    #    partition full; writes still refused at write(), nothing lost.
+    t0 = time.time()
+    res = {}
+    signin("c1", passwords_of("c1"))
+    w0 = write_until_full("/home/c1/user/c-snap-base", 256)
+    snap = "/home/c1/user/.c-snap"
+    r = subprocess.run(["btrfs", "subvolume", "snapshot", "-r", "/home/c1/user", snap], capture_output=True, text=True)
+    res["snapshot"] = r.returncode == 0 or r.stderr.strip()[:200]
+    os.unlink("/home/c1/user/c-snap-base")
+    res["fill"] = fill(fillp)
+    w = write_until_full("/home/c1/user/c-snap", 64 << 10)
+    res["write"] = w
+    if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
+        event("fail-d155-write-not-refused-cleanly", ctx="C-snap", write=w)
+    rule_holds("C-snap")
+    ok, reply, _ = signout("c1")
+    if reply.get("outcome") != "closed":
+        event("fail2-d155-signout-not-clean", ctx="C-snap", reply=reply)
+    unfill(fillp)
+    signin("c1", passwords_of("c1"))
+    res["kept"] = kept("/home/c1/user/c-snap", w)
+    res["kept_in_snapshot"] = kept(f"{snap}/c-snap-base", w0)
+    if res["kept"] is not True or res["kept_in_snapshot"] is not True:
+        event("fail2-silent-loss-on-full-partition", user="c1", ctx="C-snap", kept=res["kept"], snap=res["kept_in_snapshot"])
+    subprocess.run(["btrfs", "subvolume", "delete", snap], capture_output=True)
+    os.unlink("/home/c1/user/c-snap")
+    signout("c1")
+    res["kernel"] = klog_since(t0)
+    if res["kernel"]:
+        event("fail-d155-kernel-errors", ctx="C-snap", lines=res["kernel"])
+    out["snapshot"] = res
+    save()
+
+    # 4. The partition's metadata full, round after round (spec 31 section
+    #    6, E2's open point): each round, data and metadata filled, then the
+    #    folder churns (rewrites, small files, deletions) until it is full.
+    #    Any write into the space set aside that fails is a fail.
+    res = {"rounds": 0, "failed_rounds": 0, "details": []}
+    t0 = time.time()
+    signin("c1", passwords_of("c1"))
+    for i in range(meta_rounds):
+        d = {"round": i + 1}
+        d["fill"] = fill(fillp)["free_after"]
+        d["meta"] = fill_meta(f"{fillp}/meta", 120)
+        d["churn"] = churn("c1", i)
+        d["syncfs"] = syncfs("/home/c1/user")
+        d["read_only"] = bool(os.statvfs("/home/c1/user").f_flag & os.ST_RDONLY)
+        d["kernel"] = klog_since(t0)
+        bad = d["churn"].get("failed") or d["syncfs"] != 0 or d["read_only"] or d["kernel"]
+        res["rounds"] += 1
+        if bad:
+            res["failed_rounds"] += 1
+            event("fail-d155-meta-round", ctx=f"C-meta-{i + 1}", detail=d)
+        res["details"].append(d)
+        unfill(fillp)
+        if bad:
+            break
+    ok, reply, _ = signout("c1")
+    res["signout"] = reply.get("outcome")
+    if reply.get("outcome") != "closed":
+        event("fail2-d155-signout-not-clean", ctx="C-meta", reply=reply)
+    res["seconds"] = round(time.time() - t0)
+    out["meta"] = res
+    save()
+    return out
+
+
+def churn(user, seed):
+    """Inside the folder, as its owner: rewrite a 256 MiB file in place,
+    make 2,000 small files, delete half, then write until ENOSPC. Every
+    error other than ENOSPC from write() or creat() is a failure."""
+    def f():
+        base = f"/home/{user}/user/churn"
+        os.makedirs(base, exist_ok=True)
+        r = {"failed": None, "rewritten": 0, "small": 0, "full_at": None}
+        big = f"{base}/big"
+        try:
+            fd = os.open(big, os.O_RDWR | os.O_CREAT, 0o600)
+            for i in range(256):
+                os.pwrite(fd, os.urandom(1 << 20), i << 20)
+                r["rewritten"] += 1
+            os.fsync(fd)
+            os.close(fd)
+        except OSError as e:
+            if e.errno != errno.ENOSPC:
+                r["failed"] = f"rewrite: {e}"
+                return r
+        for i in range(2000):
+            try:
+                with open(f"{base}/s{seed}-{i}", "wb") as fh:
+                    fh.write(os.urandom(2048))
+                r["small"] += 1
+            except OSError as e:
+                if e.errno != errno.ENOSPC:
+                    r["failed"] = f"small: {e}"
+                    return r
+                break
+        for i in range(0, r["small"], 2):
+            os.unlink(f"{base}/s{seed}-{i}")
+        n = 0
+        try:
+            with open(f"{base}/fill{seed}", "wb") as fh:
+                while n < (64 << 30):
+                    fh.write(os.urandom(1 << 20))
+                    n += 1 << 20
+        except OSError as e:
+            if e.errno != errno.ENOSPC:
+                r["failed"] = f"fill: {e}"
+            r["full_at"] = n
+        try:
+            os.unlink(f"{base}/fill{seed}")
+            os.sync()
+        except OSError as e:
+            r["failed"] = f"unlink: {e}"
+        return r
+    a = as_user(user, f)
+    return a.get("res") if a.get("ok") else {"failed": a.get("error")}
 
 
 def part_d(pairs):
@@ -2330,10 +2971,18 @@ def main():
         res = cmd_rereview()
     elif cmd == "needsrepair":
         res = cmd_needsrepair()
+    elif cmd == "imagesize":
+        res = cmd_imagesize()
+    elif cmd == "signoutfail":
+        res = cmd_signoutfail(args[0])
     elif cmd == "diskuse":
         res = cmd_diskuse(args[0])
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
+    elif cmd == "crossuser":
+        res = cmd_crossuser(*args)
+    elif cmd == "sharedwritable":
+        res = cmd_sharedwritable()
     elif cmd == "prep":
         res = cmd_prep(*args)
     elif cmd == "calibrate":
@@ -2341,6 +2990,8 @@ def main():
     elif cmd == "partA":
         res = part_a(int(args[0]))
     elif cmd == "partC":
+        if args:
+            globals()["META_ROUNDS"] = int(args[0])
         res = part_c()
     elif cmd == "partD":
         res = part_d(int(args[0]))

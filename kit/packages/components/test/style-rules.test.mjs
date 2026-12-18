@@ -95,7 +95,7 @@ test("one focus ring for every component", () => {
 
 // One control scale (src/scale.ts): the controls take their height, radius, text and padding
 // from the scale, so no control template has size variants or a height class of its own.
-const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle"]);
+const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle", "OptionRow", "LabelledRow"]);
 // No ring of its own (focus.ts, NO_FOCUS_RING) only on a list, a table or a sidebar whose selection
 // shows the focus by itself: anything else that takes the focus keeps its ring.
 test("no element turns its focus ring off but the lists", () => {

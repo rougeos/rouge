@@ -1,11 +1,11 @@
 ---
 id: T175
 title: macOS: windows without a title bar, the system's lights where kit puts its own
-status: queued
+status: in-progress
 owner: apps agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:00Z
+updated: 2026-12-18T09:05Z
 ---
 
 ## Goal
@@ -24,3 +24,5 @@ The owner, 2026-12-18: "On macOS, let's adopt the style without titlebar, and po
 ## Log
 
 - 2026-12-18T09:00Z assigned: apps agent
+- 2026-12-18T09:01Z started
+- 2026-12-18T09:05Z Names, before building. (1) The request, given where the window is opened, because the window exists before the app's script runs (the renderer chooses a full-size content view only when it creates the window): window option `titleBar: "hidden"` (default "shown"): `kit-react start|dev --title-bar hidden`, `launch({ titleBar })`, env KIT_TITLE_BAR; core `WindowSpec::title_bar: TitleBar::{Shown, Hidden}`; Rust interface (spec 13 s5, designed): the same field on the window spec. On macOS: content under a transparent, title-less bar, the system's controls kept; elsewhere nothing changes for now. (2) Host props, platform-neutral: `windowControls={{ start, center }}` on a view: the window's own controls go here (start edge of the first, their center line, window points); the backend sizes the element to their extent and it takes no room when the window has none over the content (a platform title bar, full screen, Linux today). `movesWindow`: pressing and dragging the element moves the window, controls inside keep their presses, a double press does what the platform does on a title bar. (3) Components: `WindowFrame isAppWindow`: the frame fills the app's own window (no drawn edge, shadow or size), its bar moves the window, and in place of drawn lights it holds the window's controls at the drawn lights' start and center line (barMetrics), for every toolbar size. The Tasks app's TasksView moves onto it (its hand-copied strip and card go). (4) Check: the inspect tree's window node gets `controls`: the system buttons' real frames. Renderer at the pin has all of it (App::titlebar, Titlebar::traffic_lights, Cx::set_titlebar, Cx::chrome_insets, El::window_drag): no fork change.

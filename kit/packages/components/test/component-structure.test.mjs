@@ -106,7 +106,6 @@ const NOT_CONVERTED = new Set([
   "packages/components/src/overlays.tsx",
   "packages/components/src/preview.tsx",
   "packages/components/src/toggles.canvas.tsx",
-  "packages/components/src/toggles.tsx",
   "packages/components/test/app/caret.tsx",
   "packages/components/test/app/desktop.tsx",
   "packages/components/test/app/fade.tsx",
@@ -219,4 +218,5 @@ test("each rule catches what it names", () => {
   assert.deepEqual(rulesOf("x/switch.tsx", GOOD), ["exports"], "a file named after none of its components");
   // The pressable helper's host props may be spread (open for the owner).
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...pressable(p)}>")), []);
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("const { label, isChecked, isDisabled, onChange } = props;", "const { label, isChecked, isDisabled, onChange } = props;\n  const host = pressable(p);").replace("<Layout>", "<Layout {...host}>")), []);
 });
