@@ -5,7 +5,7 @@ status: in-progress
 owner: launcher agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:15Z
+updated: 2026-12-18T22:19Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ The desktop has a quick launcher with very fast search (D174): one key opens it,
 - 2026-12-18T22:14Z The owner, 2026-12-18: "In the same way that you started explorations for system overlays, let's also start explorations for: - Notifications + notification center (let's consider multiple options, the one on the right like macOS, but also the one on the middle like Gnome). Feel free to look at more OSes for inspirations. - Spotlight-like launcher. - App launcher (app-grid type launcher)." The second item is this task's first: candidates for the launcher's form and behaviour with made-up results in the canvas, for the owner to choose (Q168 a), with the rules already given (speed first; the list on screen when a key is pressed is the list the key acts on). Given to an agent.
 - 2026-12-18T22:15Z assigned: launcher agent
 - 2026-12-18T22:15Z started
+- 2026-12-18T22:19Z The owner, 2026-12-18, on the hover rule: "No-hover is not a 100% rule. More of a general design principle. Notifications are not \"normal\" UI anyway." (D62, refined.) Hover may be used where the surface is not an ordinary control and it is the better design; each use is named with its reason in the report.

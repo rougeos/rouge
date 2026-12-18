@@ -5,7 +5,7 @@ status: in-progress
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:15Z
+updated: 2026-12-18T22:19Z
 ---
 
 ## Goal
@@ -22,3 +22,6 @@ The owner, 2026-12-18: "In the same way that you started explorations for system
 
 - 2026-12-18T22:15Z assigned: app grid agent
 - 2026-12-18T22:15Z started
+- 2026-12-18T22:18Z Started on branch kit/t204. Plan: research in kit/design/app-grid.md; candidates in kit/apps/prototypes/app-grid/ (A full-screen grid over a blurred desktop, B a panel from the dock, C a GNOME-like overview where the search field and the grid are one surface, D a list with automatic categories), all over the desktop prototype, made-up apps in three sets (12, about 40, about 150); a behaviour check beside overlay_checks.
+- 2026-12-18T22:18Z For the launcher agent (T143), so that C's field and T143's results can become one surface later: (1) the results list takes its query as a prop and returns rows synchronously for the text it was given, each row carrying the number of the answer it came from (D175's rule: the list on screen when a key is pressed is the list the key acts on); (2) the app rows are the same records the grid shows (an id, a name, an icon, a tint), so that one press of Return opens the same app whether it is shown as a tile or as a row; (3) a way to say 'apps only, laid out as tiles' (the grid) or 'every kind, as rows' (the results), so that typing in C can swap the grid for the results in place without moving the field; (4) the keyboard's place passed in and out (selected id), so that Up from the first row can return to the field and Escape clears the text before it closes. C filters the made-up apps by name with a plain function and does none of this ranking.
+- 2026-12-18T22:19Z The owner, 2026-12-18, on the hover rule: "No-hover is not a 100% rule. More of a general design principle. Notifications are not \"normal\" UI anyway." (D62, refined.) Hover may be used where the surface is not an ordinary control and it is the better design; each use is named with its reason in the report.

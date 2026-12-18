@@ -1,11 +1,11 @@
 ---
 id: T205
 title: Desktop: the lock screen with user selection, and animated backgrounds
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: lock screen agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:16Z
+updated: 2026-12-18T22:19Z
 ---
 
 ## Goal
@@ -17,3 +17,10 @@ The owner, 2026-12-18, adding to the explorations started the same day (notifica
 - [ ] A written comparison of how the main systems do the lock and sign-in screen (macOS, Windows 11, GNOME, KDE Plasma, iPadOS, ChromeOS, the game consoles), in kit/design, with what each gets right and wrong and what the candidates take from them
 - [ ] Candidates in the canvas under Prototypes / Desktop with made-up users: one user, a few, many; the password field and its states (empty, typing, wrong, checking); the clock; a user's own wallpaper and at least two animated backgrounds drawn by our renderer, one in the manner the owner named; light and dark; what each animated background costs in frame time and how it stops when it should; one inbox question for the owner
 - [ ] The chosen design built as a shell piece; what it needs from the base system (accounts, sign-in, accessibility before sign-in) listed for the OS coordinator
+
+## Log
+
+- 2026-12-18T22:16Z assigned: lock screen agent
+- 2026-12-18T22:16Z started
+- 2026-12-18T22:18Z Started: branch kit/t205 from main; reading the decisions on users and sign-in, the overlay exploration as the model, the renderer's loops (spin, pulse, ping, slide with any period and travel; no radial gradients, no shaders). Research of the other systems and of the console's background delegated to a helper, written into kit/design/lock-screen.md.
+- 2026-12-18T22:19Z The owner, 2026-12-18, on the hover rule: "No-hover is not a 100% rule. More of a general design principle. Notifications are not \"normal\" UI anyway." (D62, refined.) Hover may be used where the surface is not an ordinary control and it is the better design; each use is named with its reason in the report.

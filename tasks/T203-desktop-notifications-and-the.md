@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:15Z
+updated: 2026-12-18T22:19Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ The owner, 2026-12-18: "In the same way that you started explorations for system
 
 - 2026-12-18T22:15Z assigned: overlays agent
 - 2026-12-18T22:15Z started
+- 2026-12-18T22:19Z The owner, 2026-12-18, on the hover rule: "No-hover is not a 100% rule. More of a general design principle. Notifications are not \"normal\" UI anyway." (D62, refined.) Hover may be used where the surface is not an ordinary control and it is the better design; each use is named with its reason in the report.
