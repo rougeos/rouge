@@ -20,8 +20,8 @@ The image carries no key. Keys are given to the machine when its disk or VM is m
 
 | Where | How | What reads it |
 | --- | --- | --- |
-| A VM (QEMU) | SMBIOS type 11: `-smbios type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=BASE64` (or `-fw_cfg name=opt/io.systemd.credentials/ssh.authorized_keys.root,file=KEYS`) | systemd itself: `systemd-tmpfiles-setup` writes `/root/.ssh/authorized_keys` (`provision.conf`) |
-| A real disk | A plain file on the ESP: `loader/credentials/rouge.dev.authorized_keys.cred`, public keys, one a line | `rouge-dev-keys.service`, dev image only |
+| **Any disk, the default** (a real machine, QEMU, Apple's Virtualization framework) | A plain file on the disk's ESP: `loader/credentials/rouge.dev.authorized_keys.cred`, public keys, one a line, written when the disk is made. It travels with the disk and needs nothing from the hypervisor | `rouge-dev-keys.service`, dev image only |
+| A QEMU VM, as a convenience | SMBIOS type 11: `-smbios type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=BASE64` (or `-fw_cfg name=opt/io.systemd.credentials/ssh.authorized_keys.root,file=KEYS`). Apple's Virtualization framework offers neither | systemd itself: `systemd-tmpfiles-setup` writes `/root/.ssh/authorized_keys` (`provision.conf`) |
 
 Either path, or both, and `rouge.dev.authorized_keys` through SMBIOS too. The SSH server (`sshd.service`, enabled in `05-rouge-test.preset`) takes keys only: no password, no keyboard-interactive, root by key only (`/etc/ssh/sshd_config.d/50-rouge-dev.conf`).
 
@@ -58,27 +58,32 @@ Plainly: the folder's encryption protects nothing on a dev machine. The password
 
 ## Using it
 
-**A VM.** Give the key through SMBIOS, forward a port, keep the TPM state with the disk (the host key and the test account live in the machine area, which the TPM opens):
+**On a Mac: a raw aarch64 disk with one's key, for QEMU or Apple's Virtualization framework (VZ).** `os/tools/mac-vm` downloads, seals, installs and writes the key to the ESP ([mac-vm.md](mac-vm.md)):
 
-```
--smbios type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=$(base64 < key.pub | tr -d '\n')
--netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n0
-swtpm socket --tpm2 --tpmstate dir=DISK.tpm ...     (the same folder at every start)
-```
+1. Pick a green base run of `main` (`os/tools/ci-wait latest main base.yml`); its artifact `image-aarch64` is the TEST/dev image.
+2. `os/tools/mac-vm make RUN_ID [--size 32G] [--key ~/.ssh/id_ed25519.pub]`. It writes `build/mac-vm/disk.qcow2` with `build/mac-vm/ssh/id_ed25519.pub` (made if missing) and the keys of `--key` on the ESP. Sealed with throwaway TEST keys, deleted after: nothing checks them in a VM without Secure Boot.
+3. For QEMU: `os/tools/mac-vm start`, then `os/tools/mac-vm ssh` (127.0.0.1:2290). Nothing is typed.
+4. For VZ: `qemu-img convert -O raw build/mac-vm/disk.qcow2 disk.raw` (Homebrew's qemu; the copy stays sparse on APFS), and give `disk.raw` to VZ as a virtio block device with EFI boot and NAT networking; SSH to the address the guest takes (it prints it with `ip -4 -br addr` on its console, or read the host's DHCP leases).
 
-then `ssh -p 2222 root@127.0.0.1`. Checked in CI on x86_64 (integrity test D1, update test F); the same arguments are expected to work on aarch64 (`-machine virt` with edk2 takes SMBIOS through fw_cfg), not yet checked there.
+Keep the TPM state with the disk where there is one (QEMU's swtpm folder, `build/mac-vm/tpm/`): the host key and the test account live in the machine area, which the TPM opens. A disk started on a new TPM gets a new host key, and its old machine area cannot be opened (below).
 
 **A real disk.** Before the first start, put the public keys at `loader/credentials/rouge.dev.authorized_keys.cred` on its ESP; or, on a running machine reached another way, `lab/ssh.sh install-key` (or the same by hand). The file stays on the ESP across updates.
+
+## With no TPM at all
+
+VZ attaches no TPM unless asked, and those Macs have none. The dev image still starts and SSH still works: the key is on the ESP and the SSH server only *wants* the machine area. What goes: the machine ID is new at every start (the initrd derives it from the TPM, and says so); the machine area cannot be opened (`rouge-machine-area.service` fails after waiting 10 s for a TPM); so the account service, which requires the area, does not start, and the test account is neither made nor signed in (`rouge-dev-user.service` fails on its dependency); and the SSH host key lasts one start (`rouge-dev: the machine area is not open: this SSH host key lasts until the next start` on the console), so a client must forget it at each start. Integrity test D3 starts the dev disk with no TPM and records all of this. That no account can exist on a machine without a TPM is a property of the image as it stands (spec 04 section 3.6: "a machine without a TPM gets no area"), not of the dev door; reported to the coordinator.
 
 ## Checks
 
 - Integrity test D1 (group memory): start 1 with key A on the ESP and nothing typed, SSH answers; a password login is refused; `dev` is signed in and its user manager runs commands. Start 2, a new QEMU on the same disk and TPM with key B through SMBIOS: keys A and B both work against the host key recorded at start 1, and `dev` is signed in again.
 - Integrity test D2 (recorded): what the boot does with credentials planted on the ESP from the running system (one sealed to the TPM with no PCR policy, one with the null key, one plain).
+- Integrity test D3 (recorded except SSH): the same disk started with no TPM at all.
 - Integrity test PD (group product): above.
 - Update test F: `lab/update.sh` against a VM given the lab key through SMBIOS, which fails if any line had to be typed on the console.
 
 ## Later
 
 - SSH straight in as `dev` (today: root, then `systemd-run -M dev@ --user` or `run0 -u dev`).
-- The same door checked on aarch64 in CI, and the Mac VM tool (T209) using it.
+- A start under Apple's Virtualization framework itself checked (today: QEMU under HVF, and D3's start with no TPM on x86_64).
+- A test account on a machine with no TPM: it needs a machine area that opens without one (spec 04 section 3.6).
 - The finding in D2, for every image: see T216's log.
