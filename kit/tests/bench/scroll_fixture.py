@@ -3,7 +3,10 @@
 into a replay fixture for the scroll-replay check: the scroll events AppKit received (its own
 timestamps, deltas and phases) and the offsets it drew, from the gesture's first event.
 
-    scroll_fixture.py GESTURE.appkit.jsonl OUT.json "where it was recorded" [--name NAME]
+    scroll_fixture.py GESTURE.appkit.jsonl OUT.json "where it was recorded" [--name NAME] [--both locked|free]
+
+--both: a recording of the reference's two-way grid (`akref --both`, `--free` for free panning):
+the start is [x, y], each frame [t, x, y], and the fixture says its layout and panning.
 """
 import json, sys
 
@@ -17,11 +20,18 @@ for line in open(src):
     (ev if r["k"] == "ev" else fr).append(r)
 t0 = ev[0]["hw"]
 pre = [f for f in fr if f["t"] < t0]
-start = pre[-1]["y"] if pre else 0
-frames = [[0.0, start]] + [[round(f["t"] - t0, 4), f["y"]] for f in fr if f["t"] >= t0]
+both = opt("--both")
+if both:
+    start = [pre[-1]["x"], pre[-1]["y"]] if pre else [0, 0]
+    frames = [[0.0, *start]] + [[round(f["t"] - t0, 4), f["x"], f["y"]] for f in fr if f["t"] >= t0]
+else:
+    start = pre[-1]["y"] if pre else 0
+    frames = [[0.0, start]] + [[round(f["t"] - t0, 4), f["y"]] for f in fr if f["t"] >= t0]
 events = [dict(t=round(e["hw"] - t0, 4), dx=e["dx"], dy=e["dy"], phase=PHASE.get(e["phase"], 0), momentum=MOM.get(e["momentum"], 0),
                **({} if e.get("precise", True) else {"line": True})) for e in ev]
 name = opt("--name") or src.split("/")[-1].split(".")[0]
 fx = dict(name=name, recorded=where, start=start, events=events, appkit=frames)
+if both:
+    fx = dict(name=name, recorded=where, layout="both", panning=both, start=start, events=events, appkit=frames)
 json.dump(fx, open(out, "w"), separators=(",", ":"))
 print(name, len(events), "events", len(frames), "frames")

@@ -92,11 +92,9 @@ Linux, eased) until the wheel is designed with our compositor. The fixture's not
 as one line each, 60 ms apart; what a real mouse delivers (fractional and accelerated line
 counts) is not measured yet.
 
-A diagonal fixture (more horizontal than vertical over a vertical-only list) is not kept yet.
-AppKit locks the gesture to its dominant axis, so the list does not move; ours moved it 120 pt.
-The fix is a renderer change (a scroll physics option that leaves a vertical-only list still
-under a mostly horizontal trackpad gesture). The fixture joins the check when that change is
-pinned.
+A diagonal gesture (more horizontal than vertical) over a vertical-only list moves nothing, as
+AppKit's: the AppKit preset's cross-axis rule. It is checked by `pan.list-diagonal` ("Both ways",
+below).
 
 ## Acceptance run: whole gestures, live
 
@@ -429,6 +427,58 @@ top, down and then up. The first stretches as far as the long list at its top, w
 ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
 the same on "Bounce when it fits: lists": a five-row List with `bounce` and a five-row template
 list with `bounce-always-y`, each beside the same list without it.
+
+## Both ways
+
+`<scroll horizontal vertical>` scrolls both ways (a canvas, a large image, a wide table);
+`horizontal` alone scrolls horizontally and neither flag vertically, as before. Its `panning`
+says what a two-finger trackpad gesture does over it:
+
+- `"locked"` (the default): the gesture moves the axis it mostly goes along, and only that one.
+  The renderer picks the axis from the first point of movement (`|dx| > |dy|` horizontal,
+  otherwise vertical) and keeps it for the whole gesture and its glide. A list or a table
+  wants this: a drag down a column does not drift sideways.
+- `"free"`: both axes follow the fingers from the first movement, in any direction, as a design
+  tool's canvas does. The canvas's own stage uses it.
+
+A mouse wheel and the keyboard are the same either way. In Rust, `Props::vertical` and
+`Props::panning` (`Panning::Locked`, `Panning::Free`).
+
+**What AppKit does,** measured in the macOS test VM (`akref --both`, with `--free` for
+`usesPredominantAxisScrolling` off, over a 4,000 by 4,000 point grid in 600 by 500; the fixtures
+are in `tests/data/scroll-both/`):
+
+| Gesture | Locked (AppKit's default): ends at | Free: ends at | The fingers' path |
+|---|---|---|---|
+| diagonal, 240 by 120, held, lifted | 240, 0 | 240, 120 | 240, 120 |
+| curve: up, then turning left, held, lifted | 55, 182 | 82, 202 | 82, 202 |
+| diagonal flick (200 by 100, then momentum) | 650, 0 | 648, 277 | |
+
+- Locked, AppKit decides per event: each event moves its own dominant axis only, so a curved
+  path moves both axes, one at a time. Ours decides once per gesture, so the same curve moves
+  only the vertical axis. A known difference, kept: per-event switching makes a list drift.
+- Free, AppKit's offsets follow the fingers' path exactly, frame by frame.
+- Free, the glide after a flick is two glides, one per axis, each from its own speed: the
+  diagonal flick's fingers went 2 to 1, its glide went 2.53 to 1 (the cubic glide's distance
+  grows as the speed to the 4/3), and the slower axis stopped first. Ours does the same.
+
+**Ours, free** (`runtime/scroll/free_pan.rs` in our fork, `El::free_pan`): each axis follows the
+fingers 1:1 and stretches past its own edges with the list's stretch; when the fingers lift,
+each axis is released from its own speed with the list's launch and glides on the list's cubic,
+or returns from past its edge with the list's return, independently. An axis that stays still
+while the other moves counts as still, so a flick that turns from vertical to horizontal glides
+further horizontally. Only a trackpad pans freely: a touchscreen's pan stays locked (not
+designed yet).
+
+The check `pan-both` (conformance, headless, `tests/lib/pan_both.py`) replays the fixtures:
+locked moves one axis only; free follows the fingers at every frame and rests where they
+stopped, as AppKit; a diagonal flick's two glides keep AppKit's proportion within 15% and each
+is what that axis alone would glide; a flick into a corner stretches and returns the axis that
+reached its edge while the other still glides; and a vertical-only list under a mostly
+horizontal gesture stays still. AppKit's glide lengths are not compared: the momentum it was
+sent in the VM is scripted. `pan.live.locked` and `pan.live.free` (in the `scroll-bar`
+conformance run) drag diagonally over the canvas entry "Scrolling / Panning both ways" in a
+real session. The feel under a real trackpad has not been compared.
 
 ## Frames on Linux: the sidebar check
 
