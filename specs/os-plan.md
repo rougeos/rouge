@@ -28,6 +28,7 @@ Missing for others to build on: there is no session for a desktop to run in, no 
 | --- | --- | --- | --- | --- |
 | 1 | A signed-in user's graphical session: logind session, the user's services, one named unit for the compositor, running as the user | The desktop needs a place to run; today only root's test tool starts a compositor | T208 | started |
 | 2 | Our OS in a VM on an Apple Silicon Mac, with a screen | The desktop is developed on Macs; it cannot be tried on our OS there today | T209 | started |
+| 2b | A dev image: reachable over SSH from the first start with a key given when the disk is made, a user already signed in (owner, 2026-12-18: "We'll also need dev variants of our images, with maybe built-in ssh access from baked-in public keys so that we can connect agents right away + a preconfigured user and other things like that.") | Every agent and person who works on a running image: the desktop's quick loop, the hardware work, the lab | T216 | started |
 | 3 | A quick loop for trying a desktop build on a running machine, then the desktop as an image element | Without the first, every try costs a 45-minute image build; the second is "the DE on our OS" | T210, with kit's T074 | after 1 |
 | 4 | Hardware variants: a written, working way to add a machine family's kernel, drivers and firmware | What the Mac hardware work builds on | T211 | waits for the owner: which Macs first |
 | 5 | Services on the OS: how another team adds one (element, hardened unit, state and secrets, who is calling, tests, review) with a skeleton | What the Apple ecosystem services and the desktop's helpers build on; the security foundations in a form others can use | T213 | after 1 and 2 |
@@ -35,7 +36,7 @@ Missing for others to build on: there is no session for a desktop to run in, no 
 | 7 | Containers built in: rootless Podman that real images run on, tested in every build (owner, 2026-12-18: "we're going to need robust, builtin container support. Probably through podman? We can discuss the details.") | Dev environments (no terminal on the main system), other teams' services, agents later | T215 | design with the owner first; one small part can start at once: subordinate ID ranges per account |
 | 8 | What the desktop's renderer needs from the Nvidia driver (T129: wgpu on OpenGL finds no adapter) | The desktop on the lab desktop's card | T129 | after 3's list says it matters |
 
-Bricks 1 and 2 do not depend on each other and run side by side. Brick 3 starts when brick 1's session exists.
+Bricks 1, 2 and 2b do not depend on each other and run side by side; 2's tool and the lab's tools move to 2b's image when it lands. Brick 3 starts when brick 1's session exists.
 
 ## The three things delivered, and where each stands
 

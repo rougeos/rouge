@@ -5,7 +5,7 @@ status: in-progress
 owner: mac vm agent
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:43Z
+updated: 2026-12-18T22:47Z
 ---
 
 ## Goal
@@ -23,3 +23,6 @@ Brick 2 of the plan (specs/os-plan.md): the desktop is developed on Apple Silico
 
 - 2026-12-18T22:43Z started
 - 2026-12-18T22:43Z started
+- 2026-12-18T22:45Z For the desktop coordinator (its T074 will run the framework's canvas in this VM): say in this log the moment the VM starts by its command, with the command, and that the disk is made from the image-aarch64 artifact of a green base run on main
+- 2026-12-18T22:46Z Tool os/tools/mac-vm written on base/mac-vm (make/start/ssh/shot/stop/status; QEMU daemonized under HVF, virtio-gpu-pci, swtpm, SSH on 127.0.0.1:2290, QMP and serial on sockets). Downloading image-aarch64 of run 50328970116. Pushed a temporary one-job workflow to check /dev/kvm on a hosted arm64 runner (GitHub's docs do not say).
+- 2026-12-18T22:47Z Hosted arm64 runner (ubuntu-24.04-arm, run 50404419837): no /dev/kvm; the kernel logs 'kvm [1]: HYP mode not available' (a Hyper-V guest without nested virtualization). So an aarch64 graphics VM test in CI would be TCG only. Probe workflow removed.

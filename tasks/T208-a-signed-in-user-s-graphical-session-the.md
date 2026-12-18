@@ -5,7 +5,7 @@ status: in-progress
 owner: session agent
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:43Z
+updated: 2026-12-18T22:46Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ Brick 1 of the plan (specs/os-plan.md): the desktop needs a place to run. Today 
 
 - 2026-12-18T22:42Z started
 - 2026-12-18T22:43Z started
+- 2026-12-18T22:46Z Worktree build/worktrees/session on base/session from origin/main. Design: system template rouge-session@USER.service (User=, PAMName=rouge-signin, TTYPath=/dev/tty8, type wayland) whose leader imports the logind session's variables into the user manager and starts the user unit rouge-compositor.service (session.slice, BindsTo graphical-session.target); TEST image fills it with anvil. VM test goes into the integrity graphics group (its job is 8 min, the shortest).
