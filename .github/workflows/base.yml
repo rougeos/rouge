@@ -144,10 +144,13 @@ jobs:
         path: fdsdk-cache
         # Entries are cumulative and named after the run that saved them: an
         # exact key never matches, and the newest entry for this
-        # freedesktop-sdk version is restored by prefix (the first entries,
-        # named with the plain key, match the prefix too).
+        # freedesktop-sdk version is restored by prefix. The prefix ends in
+        # "-run-" on purpose: with the plain key as the prefix, GitHub
+        # returned the first entry ever saved, whose name is exactly that
+        # key, and never a newer one (seen 2026-12-18: every run built the
+        # same 71 elements again).
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: ${{ env.FDSDK_KEY }}
+        restore-keys: ${{ env.FDSDK_KEY }}-run-
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
@@ -232,7 +235,7 @@ jobs:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: env.OWN_CACHE_SAVE == 'true' && env.FDSDK_BUILT != '' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
+      if: env.OWN_CACHE_SAVE == 'true' && env.FDSDK_BUILT != '' && env.FDSDK_BUILT != '0' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
