@@ -1,8 +1,9 @@
 // The system change overlay put to the owner (T194): where the desktop shows a change made from the
 // keyboard or a device (volume, brightness, a microphone's mute, a new output, caps lock), and in
 // what box. The first entry is the whole screen of the desktop prototype, its windows behind, with
-// one candidate and one change at a time; the second sets every change in every box over a bright
-// and a dark wallpaper, so that the pictures hold them all. The values are made up.
+// one candidate and one change at a time; the other two set every change in every box over a
+// bright and a dark wallpaper, so that the pictures hold them all (two entries, because a
+// snapshot is at most about 1,100 pt tall). The values are made up.
 import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -76,8 +77,10 @@ const STRIP_PAD = 24;
 const STRIP_GAP = 16;
 const CELL_H: Record<SystemOverlayDesign, number> = { pill: 44, square: 200, bar: 28 };
 
+const CASES_NOTE = "Every change in every box, over a bright and a dark part of a wallpaper (the poster of the Materials entries, and the same under a near-black veil). A and B are the same pill in two places; D is shown in a slice of the menu bar; C, the classic square, has an entry of its own. The first entry has the places and the numbers.";
+
 const NOTES = [
-  "For the owner to choose (T194): what the desktop shows when a value changes from the keyboard or a device. One design for every change: an icon, a level when the change has one, a short label when the icon alone would not say it (a new output's name, Microphone Off, Caps Lock On, Disc Ejected). Muted keeps the level, faint, so that the step it returns to shows. All four sit on the popup material (frosted-2 over the 30 pt popup blur, a line-1 hairline), with the primary ink for the icon and the label and the opaque inverse ink for the level over a fill-4 track. Light and dark follow the appearance (D on the canvas); the second entry sets every change over a bright and a dark wallpaper.",
+  "For the owner to choose (T194): what the desktop shows when a value changes from the keyboard or a device. One design for every change: an icon, a level when the change has one, a short label when the icon alone would not say it (a new output's name, Microphone Off, Caps Lock On, Disc Ejected). Muted keeps the level, faint, so that the step it returns to shows. All four sit on the popup material (frosted-2 over the 30 pt popup blur, a line-1 hairline), with the primary ink for the icon and the label and the opaque inverse ink for the level over a fill-4 track. Light and dark follow the appearance (D on the canvas); the two \"every change\" entries set each change over a bright and a dark wallpaper.",
   "A, pill under the menu bar, at its end, as macOS since version 26: 232 by 44 pt, a full radius, 8 pt under the bar and from the screen's edge, below the status items whose values it shows; an 18 pt icon, a 170 by 4 pt level, a 13 pt label over it; the menu shadow. B, the same pill centered 12 pt above the dock, where GNOME and Windows 11 put theirs, near the keyboard on a laptop and clear of the menu bar's menus and of notifications at the top end. C, the classic square of the older macOS: 200 by 200 pt, radius 20, centered, its bottom 140 pt above the screen's; a 96 pt icon over a level of 16 segments (8 by 6 pt, 2 apart, one a key step) or a 14 pt label; the floating panel's shadow. D (ours, after the phone's volume that grows out of its edge and the menu bar's own status items): a capsule 24 pt tall that takes the place of the status items in the menu bar, 2 pt from its top and 6 from its end; a 14 pt icon, the 13 pt label in line, an 88 by 4 pt level. D draws nothing over the windows, but over a full screen app without a menu bar it would need the bar to come down, and it is the smallest to read at a glance.",
   "How long it stays: 1.5 s after the last change, for all four (GNOME's 1,500 ms; the classic macOS one stayed about as long), then it is gone at once. While a key repeats, or a key is pressed again before then, the overlay stays where it is: the level moves to the new step in place, the icon follows the level (the speaker's waves), the 1.5 s start again from the last change, and nothing appears again or restarts. A change of another kind (brightness after volume) replaces the content in the same box. It appears and disappears without motion (a fade, if the owner asks for one, would be 100 ms in and out, as GNOME's). Nothing changes on hover, it never takes the focus or a press (the pointer goes through to what is under it), and it is shown on the display with the pointer.",
   "Icons from our set, as near as it has: a keyboard for the keyboard's light (no keyboard with a light), an arrow over a bar for caps lock. The muted speaker, the sun, the microphone with a slash, the headphones and eject exist. Assistive technology hears the change as a status (\"Volume, 56%\"), never a control.",
@@ -86,6 +89,11 @@ const NOTES = [
 //
 // Props.
 //
+
+interface CasesProps {
+  readonly designs: readonly SystemOverlayDesign[];
+  readonly note: string | undefined;
+}
 
 interface StripProps {
   readonly design: SystemOverlayDesign;
@@ -96,7 +104,17 @@ interface StripProps {
 // Style.
 //
 
-const Layout = tiwi(Column)`
+const Layout = tiwi(Row)`
+  items-start
+  gap-6
+`;
+
+const Main = tiwi(Column)`
+  gap-3
+`;
+
+const Notes = tiwi(Column)`
+  w-[392px]
   gap-3
 `;
 
@@ -151,14 +169,14 @@ const Place = tiwi.view`
 `;
 
 const Note = tiwi.text`
-  w-[1440px]
+  w-[392px]
   text-xs
   text-tertiary
   whitespace-normal
 `;
 
 const CasesLayout = tiwi(Column)`
-  gap-5
+  gap-3
 `;
 
 const CasesNote = tiwi.text`
@@ -243,50 +261,61 @@ const Compare: FC = () => {
 
   return (
     <Layout>
-      <Controls>
-        <Control>
-          <ControlLabel>Design</ControlLabel>
-          <SegmentedControl label="Design" options={CANDIDATES} value={candidate} size="small" testID="overlay-design" onChange={setCandidate} />
-        </Control>
-        <Control>
-          <ControlLabel>Change</ControlLabel>
-          <SegmentedControl label="Change" options={CHANGE_OPTIONS} value={changeId} size="small" testID="overlay-change" onChange={setChangeId} />
-        </Control>
-      </Controls>
-      <Screen>
-        <Desktop layout="bar-and-dock" testID="overlay-desktop" />
-        <Place role="none" $at={candidate}>
-          <SystemOverlay
-            design={DESIGN[candidate]}
-            announcement={change.announcement}
-            icon={change.icon}
-            level={change.level}
-            label={change.text}
-            isMuted={change.isMuted}
-            testID="overlay"
-          />
-        </Place>
-      </Screen>
-      {NOTES.map(n => <Note key={n}>{n}</Note>)}
+      <Main>
+        <Controls>
+          <Control>
+            <ControlLabel>Design</ControlLabel>
+            <SegmentedControl label="Design" options={CANDIDATES} value={candidate} size="small" testID="overlay-design" onChange={setCandidate} />
+          </Control>
+          <Control>
+            <ControlLabel>Change</ControlLabel>
+            <SegmentedControl label="Change" options={CHANGE_OPTIONS} value={changeId} size="small" testID="overlay-change" onChange={setChangeId} />
+          </Control>
+        </Controls>
+        <Screen>
+          <Desktop layout="bar-and-dock" testID="overlay-desktop" />
+          <Place role="none" $at={candidate}>
+            <SystemOverlay
+              design={DESIGN[candidate]}
+              announcement={change.announcement}
+              icon={change.icon}
+              level={change.level}
+              label={change.text}
+              isMuted={change.isMuted}
+              testID="overlay"
+            />
+          </Place>
+        </Screen>
+      </Main>
+      <Notes>
+        {NOTES.map(n => <Note key={n}>{n}</Note>)}
+      </Notes>
     </Layout>
   );
 };
 
-const Cases: FC = () => (
-  <CasesLayout>
-    <CasesNote>Every change in every box, over a bright and a dark part of a wallpaper (the poster of the Materials entries, and the same under a near-black veil). A and B are the same pill in two places; D is shown in a slice of the menu bar. The first entry has the places and the numbers.</CasesNote>
-    {(["pill", "square", "bar"] as const).map(design => (
-      <Column key={design} className="gap-1.5">
-        <Caption>{design === "pill" ? "A and B: the pill" : design === "square" ? "C: the classic square" : "D: in the menu bar"}</Caption>
-        <Strip design={design} isDark={false} />
-        <Strip design={design} isDark />
-      </Column>
-    ))}
-  </CasesLayout>
-);
+const Cases: FC<CasesProps> = props => {
+  const { designs, note } = props;
+
+  return (
+    <CasesLayout>
+      {note === undefined ? null : <CasesNote>{note}</CasesNote>}
+      {designs.map(design => (
+        <Column key={design} className="gap-1.5">
+          <Caption>{design === "pill" ? "A and B: the pill" : design === "square" ? "C: the classic square" : "D: in the menu bar"}</Caption>
+          <Strip design={design} isDark={false} />
+          <Strip design={design} isDark />
+        </Column>
+      ))}
+    </CasesLayout>
+  );
+};
 
 export const SystemOverlayCompare = entry("Desktop: system change overlay (compare)", () => <Compare />,
-  { group: GROUP, size: [1488, 1300], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+  { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
-export const SystemOverlayCases = entry("Desktop: system change overlay, every change (compare)", () => <Cases />,
-  { group: GROUP, size: [1328, 1760], padding: 24, background: "sunken" });
+export const SystemOverlayCases = entry("Desktop: system change overlay, every change in A, B and D (compare)", () => <Cases designs={["pill", "bar"]} note={CASES_NOTE} />,
+  { group: GROUP, size: [1328, 760], padding: 24, background: "sunken" });
+
+export const SystemOverlaySquares = entry("Desktop: system change overlay, every change in C (compare)", () => <Cases designs={["square"]} note={undefined} />,
+  { group: GROUP, size: [1328, 1040], padding: 24, background: "sunken" });
