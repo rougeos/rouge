@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T05:17Z
+updated: 2026-12-18T05:18Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ A service of the base system that indexes the files of a signed-in user so that 
 - [ ] A design with measurements of the candidates on a large folder (time to first index, cost of following changes, query time), put to the owner where it is a product choice (Q168)
 - [ ] The index service in the image, per user, inside the user's folder, with tests
 - [ ] A query interface the desktop's launcher uses, meeting the agreed speed
+
+## Log
+
+- 2026-12-18T05:18Z The owner, the same day: "Spotlight these days on mac is extremely slow, we'll have to design the whole thing for speed speed speed from the ground up." Speed is the first constraint of the design (D174): targets with numbers, measured in every build, and a source that cannot answer within the target is not added to the list

@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:04Z
+updated: 2026-12-18T05:20Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ The owner, 2026-12-18: "The general visuals, even with the transparency, is too 
 - 2026-12-18T04:13Z Merged origin/kit/land38 (T126, T125, packages/cli) into kit/t127 (Table.tsx: both the framed prop and the selection looks; Files entry: both the navigation knob and the selection switches). The accent look now draws in the accent's ink (accent-ink, chosen by contrast) in List, Table and Sidebar, and the separate accent-ink look is dropped; Messages.tsx is back to main's (look=accent). Running the components behaviour (all parts, prototypes included) and snapshots.sh on the build machine before pushing.
 - 2026-12-18T04:28Z Merged origin/kit/land38 again (T134, and 371dbbae which fixes the desktop menu-bar picture check) as 207877b and pushed. On the build machine before the push: unit 18/18; components behaviour, all parts with the prototypes, 0 failures (516 PASS, including files.layout.*, joined.*, looks.*, corners.switches-kept); snapshots.sh: every picture check passes, shadows-window 10/10 per scale; blur-scroll.mjs failed once with 'the stage is not shown' and passed alone (load).
 - 2026-12-18T05:04Z Merged origin/main (the land38 stack, landed) as c4afd05: the two conflicts were the same files as land38's on both sides, kept as merged; the branch now differs from main only by T127's 29 files. Run 50224951191 on 207877b had passed every job but conformance arm64 and behaviour-2 x86_64 (still running) when this push replaced it. Pushed; reading the new run.
+- 2026-12-18T05:20Z Run 50229440627 on c4afd055 (main merged in) passed, 17/17 jobs; reported to the coordinator.

@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T05:07Z
+updated: 2026-12-18T05:20Z
 ---
 
 ## Goal
@@ -52,3 +52,4 @@ Change the account service so that a user's folder is never larger than the disk
 - 2026-12-18T03:57Z Base run 50212379659 completed: failure only in accounts short-3 (the report change, fixed in 2ebf133); O12 PASS with the shipped service's sign-out shrink from 1056964608 to 268435456 bytes (through /proc/PID/fd/N, non-dumpable), O28 PASS with adopted_bytes 0 (the failed sign-out had allocated its holes again). 2ebf133 merged with main as 6ba5a8a and pushed; base run 50220987057 started.
 - 2026-12-18T05:05Z Base run 50220987057 (6ba5a8a, with the report fix 2ebf133): every job passed (images both arches, accounts O, short-1/2/3, updates, integrity, verdicts). Round 4 ready for the coordinator's review; not marked done.
 - 2026-12-18T05:07Z Round 4 (3f0657b, 2ebf133, merged with main as 6ba5a8a) green on base run 50220987057. Three independent reviews started on it, none given the earlier findings: a reviewer of ours with the whole tree, Astra 6.3 at xhigh and Gemini Neon 4 at high on the service's source and the two spec extracts. Not merged until they are read
+- 2026-12-18T05:20Z Fifth review read (three independent readings: ours, Astra 6.3, Gemini Neon 4). All three found the same core problems in round 4: a shrink that outlives its timeout or a restart can be punched under; the trim at sign-out leaves an open folder with holes while something may still write, and the repair after a failed close cannot be guaranteed; the sign-out's wait for the service's own step can give up while the step is on the mount; several places on the mount are outside the table (status, a cloned registration, the close after a failed sign-in); a failed or skipped flush can be reported clean. Coordinator's conclusion: five rounds each found as much again, so this round cuts machinery first (no trim of a folder anything can write to, no re-allocation after a failed close, no stall guessing for our own steps: the sign-out fails cleanly instead, a punch only after a shrink this call ran and with no exclusive operation reported by the kernel, one close protocol) and fixes what is left after. One experiment owed first: whether a write into allocated space can still fail for lack of METADATA on the outer file system. Not merged. Review in build/accounts-space-review/review-5.md (not tracked)
