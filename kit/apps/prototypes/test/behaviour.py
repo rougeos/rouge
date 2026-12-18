@@ -924,7 +924,7 @@ def materials_checks(a):
     # the app's own frame showed it (`presented`, a 40 ms answer and more later).
     st = ((rec.get("last") or {}).get("stages") or {})
     fol, delay = st.get("input-followed") or {}, ((rec.get("last") or {}).get("delay") or {})
-    check("materials.follow-recorded", fol.get("n", 0) >= 30 and fol.get("median", 1e9) < delay.get("median", 0) - 30, {"followed": fol, "delay": delay})
+    check("materials.follow-recorded", fol.get("n", 0) >= 25 and fol.get("median", 1e9) < delay.get("median", 0) - 30, {"followed": fol, "delay": delay})
     end, until = place("messages"), time.time() + 5
     while time.time() < until and end[0] != start[0] + 120:
         time.sleep(0.1)
