@@ -2025,16 +2025,16 @@ def combined_checks(a):
 
     # The pointer: a press on an app opens it; a press outside the panel leaves.
     reopen()
-    click(a, "cl-grid-maps")
+    click(a, "cl-grid-calendar")
     settle()
-    check("combined.press-opens", out(a, "cl-opened") == "Maps|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+    check("combined.press-opens", out(a, "cl-opened") == "Calendar|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
     reopen()
     o = window_rect(a.p.pid)
     pointer("move", int(o["x"] + 24), int(o["y"] + 800))
     pointer("click")
     time.sleep(0.3)
     settle()
-    check("combined.press-outside-leaves", out(a, "cl-open") == "false" and out(a, "cl-opened") == "Maps|open", [out(a, "cl-open"), out(a, "cl-opened")])
+    check("combined.press-outside-leaves", out(a, "cl-open") == "false" and out(a, "cl-opened") == "Calendar|open", [out(a, "cl-open"), out(a, "cl-opened")])
 
 
 def combined():
