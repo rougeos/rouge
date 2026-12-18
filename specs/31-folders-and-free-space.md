@@ -8,7 +8,7 @@
 
 **How we keep the rule and still share free space (D101).** Each folder's file system has a size that the account service changes while the folder is open:
 
-- **At sign-in**, the service sets space aside for the folder's file system: its current size, plus a share of the partition's free space. It does this in 1 MiB pieces.
+- **At sign-in**, the service sets space aside for the folder's file system: its current size, plus a share of the partition's free space. It does this in pieces that never cross a multiple of 64 MiB of the image, and gives space back only from such a multiple (since T188, E7; 1 MiB pieces before).
 - **While the user works**, the service grows the folder in steps as it fills: it sets the space aside first, then grows the file system online.
 - **At sign-out**, the service shrinks the folder within a time limit and gives back the image beyond its new end. (The design study also trimmed it; removed after the fifth review, spec 26 section 10, "The cut", rule 1.)
 - **A reserve** of the partition is never handed to folders. It is kept for system updates and for the partition's own bookkeeping.
@@ -17,7 +17,7 @@ The low-space warnings come from the same numbers. Because the folder's own free
 
 This is what systemd-homed does by default (no discard while open, space set aside at activation, shrink-and-grow resizing, weighted sharing between users), with two changes:
 
-- **Space is set aside in small pieces.** Doing it in one large piece is what leaked about 256 MiB per sign-in on btrfs.
+- **Space is set aside in aligned pieces, and given back only from their boundaries.** Doing it in one large piece, then punching holes through it, is what leaked about 256 MiB per sign-in on btrfs (E6, E7).
 - **The folder's file system size changes,** not the image's.
 
 **Why not the cheaper options.** A reserve or quotas on top of sparse images do not prevent the silent loss. They only make it rarer: the folder's file system still believes it has the whole partition. Fixed-size folders, fully allocated, are safe and simplest, but they give up shared free space (D101).
@@ -25,10 +25,11 @@ This is what systemd-homed does by default (no discard while open, space set asi
 **The two facts that drive this:**
 
 1. **A fully allocated image never failed a write, even with the partition completely full.** Measured with both the data and the metadata space of the partition exhausted (experiment E2): five rounds of 1.2 GB churn, 3,000 small files and a snapshot inside the folder. The outer partition showed 0 errors, no write was lost and the folder's scrub found no errors. A sparse image in the same situation lost the write silently (E1).
-2. **The leak that made homed's model look unusable comes from setting space aside in one large piece. It goes away with 1 MiB pieces.** Ten sign-in/sign-out cycles writing 8 MiB each:
+2. **The leak that made homed's model look unusable comes from punching holes through large extents.** Ten sign-in/sign-out cycles writing 8 MiB each, with a trim at sign-out:
    - One `fallocate` call: the partition lost 2,577 MiB.
    - 1 MiB pieces: it lost nothing (used space tracked the image within 6 MiB).
    - Setting aside 16 GiB in 1 MiB pieces took 58 ms (E5, E6).
+   - **Corrected by E7 (T188, 2026-12-18):** 1 MiB pieces cost one call per MiB, 12.7 s for 1 TB (11.3 s on the lab machine's 944 GiB). What leaks is any extent a punch cuts through (btrfs keeps a disk extent whole while part of it is referenced), so pieces of 64 MiB that never cross a multiple of 64 MiB, with the image punched only from such a multiple, leak nothing and take 0.22 s for 1 TB. That is what is built.
 
 ## 1. The problem, reproduced
 
@@ -108,9 +109,10 @@ This matches spec 26 section 6.6. In mechanism, here is what happens:
 - **The leak.** Spec 23 section 6.7 measured about 256 MiB lost per sign-in with homed on btrfs. E6 reproduces it without homed (`e6-whole.out`): ten cycles of one `fallocate` call, 8 MiB written, trimmed at sign-out, took the partition from 256 to 2,577 MiB used while the image held 285 MiB.
   - **The cause, inferred and consistent with the numbers:** btrfs frees an on-disk extent only when nothing references any part of it. One large `fallocate` makes extents of up to 128 MiB. A few written blocks keep a whole extent, and the trim's hole-punching cannot free it. The next sign-in sets aside a new extent for the same hole.
   - **The cure, verified (E6, `e6-steps.out`):** the same ten cycles, setting space aside in 1 MiB pieces, lost nothing (partition used 291 MiB for an image of 285 MiB).
-- **Time at sign-in: negligible, verified (E5).** On an empty 70 GiB btrfs, setting aside 1, 4, 16 and 64 GiB took 3 to 5 ms each. 16 GiB in 1 MiB pieces took 58 ms and 2.7 MB of the partition's metadata. Re-backing a 4 GiB folder at sign-in after a trim took 38 ms (E4).
+  - **What exactly leaks, and the cheaper cure (E7, T188, `e7-piece-size.py`, `e7.out`; build machine, kernel 7.2).** btrfs frees a disk extent only when no part of it is referenced any more, and a punch (a trim's, or the service's punch of the image's tail at sign-out) that cuts through an extent drops the reference to one part only: the whole extent stays on the partition, and the next sign-in allocates a new extent for the part punched. The space is "used" on the partition but counted in no file's allocation. With 1 MiB pieces no punch at a 1 MiB boundary cuts an extent, which is why E6's second run lost nothing. Without the trim (spec 26 section 10, rule 1), only the tail punch is left, and it cuts at most one extent per sign-out. Thirty cycles on a 64 GiB partition, the image grown to everything above a 4 GiB reserve, then punched beyond an end that moves by 8 MiB a cycle: punched at that exact end, the partition held 0 (1 MiB pieces), 8.0 (16 MiB), 29.6 (64 MiB), 60.4 (128 MiB), 131 (256 MiB) and 248 MiB (one call) more per cycle than the image; punched from the next multiple of the piece size, 0 for every size. The cost of that rounding is at most one piece less one MiB kept beyond a closed folder's file system.
+- **Time at sign-in: negligible, verified (E5), but not in 1 MiB pieces on a large disk (E7).** On an empty 70 GiB btrfs, setting aside 1, 4, 16 and 64 GiB took 3 to 5 ms each. 16 GiB in 1 MiB pieces took 58 ms and 2.7 MB of the partition's metadata. Re-backing a 4 GiB folder at sign-in after a trim took 38 ms (E4).
   - These were measured in the build VM on the Mac's SSD, on a young file system.
-  - On an old, fragmented partition the time and metadata grow with the number of pieces. That is still only metadata, not data written (inferred).
+  - **On a 1 TB partition (E7, a sparse file, so only metadata is written; 1017 GiB set aside):** 1 MiB pieces took 12.7 s (1,041,375 calls), 157 MiB of the partition's metadata, and the commit after punching it all back 5.8 s; 16 MiB pieces 0.83 s; 64 MiB 0.22 s, 2 MiB of metadata, a commit of 0.08 s; 128 MiB 0.19 s; 256 MiB 0.065 s; one call 0.04 s. The lab machine (1 TB NVMe, 944 GiB) measured 11.3 s for 1 MiB pieces in the service and 0.15 s for one `fallocate` of 900 GiB, so the build machine's numbers carry over.
 - **Our default size (the whole partition) makes this option impossible as such.** A folder sized to the partition cannot be fully backed while anything else is on it, and two such folders can never be open together. homed avoids this with resizing (above), which is why option 4 below is option 2 plus resizing.
 - **Snapshots inside the folder** use the folder's own space, so the folder sees them honestly. Space freed while open (a deleted file, a deleted snapshot) goes back to the partition only at sign-out.
 - **NOCOW is required, and so is never snapshotting the images' subvolume.** Verified (E2, SNAP=1): after a read-only snapshot of `@homes`, a fully allocated image on a full partition failed at its first commit, as badly as a sparse one: I/O errors, read-only, last write lost. A snapshot shares the image's blocks, so every first write must be copied (copy-on-write) and needs new space. A reflink or dedupe of an image would do the same (inferred).
@@ -168,7 +170,7 @@ All 30 files were intact. Shrinking costs the time to move what lies above the n
 **Costs of (a).**
 
 - **Space.** Each open folder holds its current size: what it uses, plus its share of the free space, plus anything freed since sign-in. A closed folder holds what it uses plus about 128 MiB, because of the shrink at sign-out (there is no trim since review 5; the cost is in spec 26 section 10).
-- **Time.** Milliseconds at sign-in and at each growth step. At sign-out, a shrink limited by a time budget (no trim since the fifth review).
+- **Time.** At sign-in, about 0.2 s per TB set aside in 64 MiB pieces (E7; 1 MiB pieces took 11 to 13 s per TB, which is why they were replaced); milliseconds at each growth step. At sign-out, a shrink limited by a time budget (no trim since the fifth review).
 - **Complexity.** A growth loop in the service (watch each open folder's free space every second or two; set aside a step; grow). A weighted share between open folders and the reserve, as homed does. A shrink at sign-out. Checks that each image stays NOCOW and unshared.
 
 **Interactions of (a).**
@@ -293,7 +295,7 @@ The owner asked whether we could carry the out-of-tree btrfs per-file encryption
 ## 6. Not verified
 
 - **Whether btrfs guarantees** that writing into set-aside NOCOW space never needs new metadata space. E2 found no failure in five rounds with metadata full; a mailing-list thread titled "fallocate does not prevent ENOSPC on write" exists, but its content could not be read (the page refused the fetch).
-- **Timings on real hardware,** on an aged partition, and at sizes above 64 GiB. All numbers here come from a VM on an SSD with young file systems.
+- **Timings on real hardware,** on an aged partition, and at sizes above 64 GiB. All numbers here come from a VM on an SSD with young file systems, except the lab machine's sign-in on 1 TB (T188) and E7 on a 1 TB sparse partition.
 - **Whether a running btrfs shrink can be cancelled cleanly** (for the sign-out budget).
 - **The cost of the FIEMAP shared-extent check** on a large image.
 - **Option 1's emergency brake,** and a quota on `@homes` producing the same loss as ENOSPC (inferred from the loop device's error path, which E1 shows for ENOSPC).
@@ -313,5 +315,6 @@ In [experiments/31-disk-full](experiments/31-disk-full/), with the scratch path 
 | E4: sign-out shrink and trim, sign-in re-backing | `e4-shrink-time.sh` | `e4.out` |
 | E5: `fallocate` and punch timing, 1 to 64 GiB | `e5-fallocate-time.sh` | `e5.out` |
 | E6: allocate at sign-in and trim at sign-out, one piece against 1 MiB pieces | `e6-allocate-at-signin-leak.sh` | `e6-whole.out`, `e6-steps.out` |
+| E7 (T188): piece size against time and metadata on 1 TB, against the leak over 30 cycles (punch at the exact end, or from the next multiple of the piece), and the partition's metadata nearly full | `e7-piece-size.py` | `e7.out` |
 
-The environment: a Linux build machine (an OrbStack machine on a Mac), kernel 7.2.12, as root, with loop-mounted scratch file systems of 4 to 70 GiB (sparse) under a scratch folder in the machine's home. That folder was deleted afterwards, with no loop device, mapping or mount left.
+The environment: a Linux build machine (an OrbStack machine on a Mac), kernel 7.2.12, as root, with loop-mounted scratch file systems of 4 to 70 GiB (sparse; E7: 64 GiB and 1 TB) under a scratch folder in the machine's home. That folder was deleted afterwards, with no loop device, mapping or mount left.

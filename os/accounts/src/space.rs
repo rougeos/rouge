@@ -10,10 +10,10 @@
 //! folder's own btrfs runs out first, and `write()` gets ENOSPC.
 //!
 //! Every change keeps the rule at every instant, in this order only:
-//! - growing: allocate (in 1 MiB pieces), fsync the image, then grow the
+//! - growing: allocate (in pieces, `STEP`), fsync the image, then grow the
 //!   file system (`btrfs filesystem resize`, which commits);
 //! - shrinking: shrink the file system (which commits), commit again, then
-//!   punch the image beyond the new end.
+//!   punch the image from the first multiple of `STEP` beyond the new end.
 //! A kill or a power cut between two steps leaves either space allocated
 //! beyond the file system (harmless, given back at the next resize or
 //! sign-out) or nothing changed. No intent is needed: the image and the file
@@ -49,9 +49,19 @@ use std::time::{Duration, Instant};
 /// Where the LUKS2 data segment starts in the image (spec 26 section 6.5:
 /// the segment must be at exactly this offset).
 pub const DATA_OFFSET: u64 = 16 << 20;
-/// Space is set aside in pieces of this size: one large `fallocate` leaked
-/// about 256 MiB per sign-in on btrfs, 1 MiB pieces nothing (spec 31, E6).
+/// The unit of every size the service plans and sets (file systems,
+/// shrinks, grows): 1 MiB.
 pub const PIECE: u64 = 1 << 20;
+/// Space is set aside in calls that never cross a multiple of `STEP` in the
+/// image, so every extent btrfs makes for it lies within one `STEP`-aligned
+/// piece; and the image is punched only from a multiple of `STEP`, so a
+/// punch never cuts through an extent. An extent cut through stays whole on
+/// the partition while its other part is referenced: that was E6's leak (a
+/// trim's holes inside large extents), and it comes back with large pieces
+/// whenever a punch cuts one (spec 31, E7: 30 MiB a cycle with 64 MiB pieces
+/// punched at the exact end, nothing punched at the next multiple). 1 MiB
+/// pieces cost one call per MiB: 11 s for 944 GiB on the lab machine (E7).
+pub const STEP: u64 = 64 << 20;
 /// The inner file system made at creation, at most.
 pub const INITIAL_FS: u64 = 1 << 30;
 /// The smallest inner file system the service makes or shrinks to (btrfs
@@ -142,7 +152,8 @@ pub fn hole_bytes(f: &File, from: u64, to: u64) -> Res<u64> {
     Ok(holes(f, from, to)?.iter().map(|(a, b)| b - a).sum())
 }
 
-/// Allocate every hole of `[from, to)`, in pieces aligned to 1 MiB, then
+/// Allocate every hole of `[from, to)`, from 1 MiB boundaries, in calls
+/// that never cross a multiple of `STEP`, then
 /// fsync the file, so the allocation is durable before anything relies on
 /// it. Returns the bytes newly allocated. A partition that runs out is an
 /// error (`allocate_upto` stops there instead).
@@ -177,19 +188,36 @@ pub fn allocate_while(f: &File, from: u64, to: u64, stop: &dyn Fn() -> bool) -> 
                 // rely on what was allocated (review 5, C2).
                 return Ok((n, p.max(from)));
             }
-            let len = PIECE.min(to - p);
-            // SAFETY: fallocate on an open descriptor; mode 0 allocates.
-            if unsafe { libc::fallocate(f.as_raw_fd(), 0, p as libc::off_t, len as libc::off_t) } != 0 {
-                let e = std::io::Error::last_os_error();
-                if e.raw_os_error() == Some(libc::ENOSPC) {
-                    reached = p.max(from);
-                    break 'outer;
+            // To the next multiple of STEP at most (spec 31, E7).
+            let end = ((p / STEP + 1) * STEP).min(round_up(b)).min(to);
+            match fallocate(f, p, end - p) {
+                Ok(()) => n += end - p,
+                Err(e) if e.raw_os_error() == Some(libc::ENOSPC) => {
+                    // Less room than the call asked for: the rest of it 1 MiB
+                    // at a time, to the last piece the partition gives.
+                    let mut q = p;
+                    while q < end {
+                        let len = PIECE.min(end - q);
+                        match fallocate(f, q, len) {
+                            Ok(()) => n += len,
+                            Err(e) if e.raw_os_error() == Some(libc::ENOSPC) => {
+                                reached = q.max(from);
+                                break 'outer;
+                            }
+                            Err(e) => {
+                                let _ = f.sync_all();
+                                return Err(format!("allocate {} MiB at {} MiB of the image: {e}", len >> 20, q >> 20));
+                            }
+                        }
+                        q += len;
+                    }
                 }
-                let _ = f.sync_all();
-                return Err(format!("allocate {} MiB at {} MiB of the image: {e}", len >> 20, p >> 20));
+                Err(e) => {
+                    let _ = f.sync_all();
+                    return Err(format!("allocate {} MiB at {} MiB of the image: {e}", (end - p) >> 20, p >> 20));
+                }
             }
-            n += len;
-            p += PIECE;
+            p = end;
         }
     }
     // Nothing allocated: nothing to make durable, and no sync (review 6,
@@ -198,6 +226,22 @@ pub fn allocate_while(f: &File, from: u64, to: u64, stop: &dyn Fn() -> bool) -> 
         f.sync_all().map_err(|e| format!("fsync the image: {e}"))?;
     }
     Ok((n, reached))
+}
+
+fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
+    // SAFETY: fallocate on an open descriptor; mode 0 allocates.
+    if unsafe { libc::fallocate(f.as_raw_fd(), 0, at as libc::off_t, len as libc::off_t) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Where the image is punched from, beyond a file system ending at image
+/// byte `end`: the next multiple of `STEP`, so that no extent is cut through
+/// (the bytes between stay allocated beyond the file system, which is
+/// harmless, and are the first a grow uses again).
+pub fn punch_from(end: u64) -> u64 {
+    end.div_ceil(STEP) * STEP
 }
 
 /// Give back `[from, to)` of the image (its size kept), then fsync.
@@ -945,7 +989,7 @@ pub fn shrink_open(user: &str, image: &File, dir: &File, to: u64, budget: Durati
         return Err(format!("the file system reads {} MiB after a shrink to {} MiB: nothing punched", now >> 20, t >> 20));
     }
     check("punch")?;
-    punch(image, DATA_OFFSET + now, file_len(image)?)?;
+    punch(image, punch_from(DATA_OFFSET + now), file_len(image)?)?;
     eprintln!("{user:?}: shrunk from {} to {} MiB in {:.2} s", size >> 20, now >> 20, t0.elapsed().as_secs_f64());
     Ok(now)
 }
@@ -1181,7 +1225,7 @@ pub fn after_mount(user: &str, plan: &Plan, image: &File, path: &str) -> Res<u64
             return Err(format!("NoDiskSpace: the folder of {user} reads {} MiB after its shrink to {} MiB; nothing punched", now >> 20, n >> 20));
         }
         quiet_at(&dir, "punch")?;
-        punch(image, DATA_OFFSET + now, file_len(image)?)?;
+        punch(image, punch_from(DATA_OFFSET + now), file_len(image)?)?;
         eprintln!("{user:?}: brought from {} MiB under the rule at {} MiB in {:.1} s", plan.found >> 20, now >> 20, t0.elapsed().as_secs_f64());
     }
     let (size, _) = dev_info(&dir)?;
@@ -2710,13 +2754,60 @@ mod root {
         let _torn = Torn(base.clone());
         let p = format!("{}/stop.img", folder::IMAGES);
         let f = File::options().read(true).write(true).create(true).truncate(true).open(&p).unwrap();
-        f.set_len(64 * M).unwrap();
+        f.set_len(8 * STEP).unwrap();
         let n = std::sync::atomic::AtomicU64::new(0);
         let stop = || n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 3;
-        let (got, reached) = allocate_while(&f, 0, 64 * M, &stop).unwrap();
+        let (got, reached) = allocate_while(&f, 0, 8 * STEP, &stop).unwrap();
         eprintln!("stopped: {} MiB allocated, reached {} MiB", got >> 20, reached >> 20);
-        assert_eq!((got, reached), (3 * M, 3 * M));
-        assert_eq!(hole_bytes(&f, 0, 64 * M).unwrap(), 61 * M);
+        assert_eq!((got, reached), (3 * STEP, 3 * STEP));
+        assert_eq!(hole_bytes(&f, 0, 8 * STEP).unwrap(), 5 * STEP);
+    }
+
+    // T188: sign-in and sign-out on a 1 TB partition (a sparse file: only
+    // metadata is written). Measurement, with bounds that a return to one
+    // call per MiB (11 s on the lab machine, 7 s here) would break.
+    #[test]
+    #[ignore = "root, measurement"]
+    fn a_large_partition_signs_in_and_out_quickly() {
+        let base = setup("t188-large", "1T");
+        let _torn = Torn(base.clone());
+        let vk = create("lg", 1 << 40);
+        let img = disk().image("lg").unwrap();
+        for round in 0..2 {
+            let t0 = Instant::now();
+            let p = sign_in("lg", &vk).unwrap();
+            let took = t0.elapsed().as_secs_f64();
+            rule_holds("lg");
+            let o = opened("lg");
+            let (size, _) = dev_info(&o.dir).unwrap();
+            drop(o);
+            let rep = report();
+            let mut flaps = Vec::new();
+            for _ in 0..3 {
+                let r = rebalance();
+                if !r.is_empty() {
+                    flaps.push(r);
+                }
+            }
+            eprintln!("MEASURE round {round}: sign-in {took:.2} s (space {:.2} s), fs {} MiB, image {} MiB, {} extents; \
+                       machine {}, partition free {} MiB, reserve {} MiB; rebalances after: {flaps:?}",
+                      p.seconds, size >> 20, allocated_bytes(&img) >> 20, out(&format!("filefrag {}/lg.home", folder::IMAGES)).trim(),
+                      rep["machine_level"], rep["partition_free"].as_u64().unwrap_or(0) >> 20, rep["reserve"].as_u64().unwrap_or(0) >> 20);
+            std::fs::write(format!("{}/user/f{round}", folder::home_of("lg")), vec![round as u8; 8 << 20]).unwrap();
+            let t1 = Instant::now();
+            let (v, c) = super::sign_out("lg", Duration::from_secs(10), || Ok(()));
+            let close = t1.elapsed().as_secs_f64();
+            plain(&c.unwrap());
+            let t2 = Instant::now();
+            let after = rebalance();
+            let reb = t2.elapsed().as_secs_f64();
+            eprintln!("MEASURE round {round}: sign-out {close:.2} s ({v}), then the rebalance {reb:.2} s ({after:?}); image {} MiB",
+                      allocated_bytes(&img) >> 20);
+            assert_eq!(rep["machine_level"], "ok", "below the reserve right after the sign-in: {rep}");
+            assert!(flaps.is_empty(), "the folder was resized again with nothing changed: {flaps:?}");
+            assert!(p.seconds < 2.0 && took < 5.0, "the sign-in took {took:.2} s, its space step {:.2} s", p.seconds);
+            assert!(close < 5.0 && reb < 2.0, "the sign-out took {close:.2} s and the rebalance after it {reb:.2} s");
+        }
     }
 
     // Review 5, C1: the cost of not trimming (measurement only).
