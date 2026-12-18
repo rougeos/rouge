@@ -759,7 +759,11 @@ f = os.open("f-" + mode, os.O_CREAT | os.O_RDWR, 0o644, dir_fd=d)
 os.write(f, b"x" * 4096)
 keep = []
 if mode == "map":
-    keep.append(mmap.mmap(f, 4096, prot=mmap.PROT_READ))
+    # trackfd=False: Python's mmap would keep a descriptor of its own.
+    try:
+        keep.append(mmap.mmap(f, 4096, prot=mmap.PROT_READ, trackfd=False))
+    except TypeError:
+        keep.append(mmap.mmap(f, 4096, prot=mmap.PROT_READ))
     os.close(f)
 elif mode == "fd":
     pass
