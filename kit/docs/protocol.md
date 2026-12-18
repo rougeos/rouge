@@ -223,8 +223,11 @@ edges until right-to-left layout is mapped). In an animated batch `scale`, `rot`
 `rotateX` and `rotateY` move on the element's curve like its other changes; `scaleX`, `scaleY`,
 `perspective` and `transformOrigin` land at once. An element turned about X or Y, or scaled along
 one axis, is drawn into a layer of its own and composited as a projected quad (hit testing follows
-the projection), on the GPU painter and on the software painter alike; what that costs a frame is
-measured in `docs/proposals/window-animations.md`.
+the projection). One gap, found 2026-12-18 and not yet understood: on Linux without a GPU (the
+software painter, in the renderer's pictures that every check uses) `rotateX`, `rotateY`,
+`rot`, `scaleX` and `scaleY` are taken into the element's bounds but not drawn; uniform `scale`,
+`off` and `opacity` are. Frame costs and the details are in
+`docs/proposals/window-animations.md`, section 7.
 
 ### Bindings on the drawing thread
 

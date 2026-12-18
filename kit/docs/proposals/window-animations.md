@@ -299,7 +299,60 @@ Read in the renderer at the pinned commit (`kit/Cargo.toml`), 2026-12-18:
 
 ## 7. Measurements
 
-Filled in from the runs on Linux (section left for the results; see T146's log).
+**Frame times** (`tests/bench/window_frames.mjs`), on the remote build machine (18 processors,
+in the workflow's container: no GPU, so the renderer draws with its software painter, as it would
+on a machine without one), 2026-12-18, at the commit before the window was widened (600 by 380 pt).
+The page loops its opening and closing for 4 s on the picture wallpaper; only frames drawn are
+counted. Milliseconds, median and 95th percentile; "update" is the view, layout and paint lists,
+"encode" the painter's drawing.
+
+| Scale, chrome | Animation | Update | Encode | Frames a second |
+| --- | --- | --- | --- | --- |
+| 1, translucent | Top first (tilt) | 1.7 / 4.5 | 21.8 / 54.9 | 23 |
+| 1, translucent | Top first (stretch) | 3.7 / 4.8 | 25.2 / 53.8 | 17 |
+| 1, translucent | Fade and scale | 1.7 / 4.4 | 46.6 / 51.0 | 13 |
+| 1, opaque | Top first (tilt) | 1.5 / 3.8 | 14.8 / 18.6 | 38 |
+| 1, opaque | Top first (stretch) | 2.9 / 4.2 | 13.4 / 16.7 | 37 |
+| 1, opaque | Fade and scale | 1.2 / 3.1 | 12.6 / 15.0 | 28 |
+| 2, translucent | Top first (tilt) | 1.2 / 3.7 | 42.2 / 99.2 | 12 |
+| 2, translucent | Top first (stretch) | 2.8 / 3.5 | 44.3 / 103.4 | 11 |
+| 2, translucent | Fade and scale | 1.2 / 4.3 | 93.9 / 98.7 | 9 |
+| 2, opaque | Top first (tilt) | 1.0 / 3.3 | 38.2 / 42.7 | 17 |
+| 2, opaque | Top first (stretch) | 2.7 / 3.8 | 38.6 / 44.3 | 16 |
+| 2, opaque | Fade and scale | 1.2 / 3.9 | 42.0 / 46.2 | 14 |
+
+What they say, with one reservation that outweighs the rest: **on these machines the renderer does
+not draw the turn at all** (below), so the rows for the two "Top first" readings measure the zoom,
+the travel and the fade, not a tilted or stretched window.
+
+- With opaque chrome the openings cost what the fade costs (14.8 ms median at scale 1 against
+  12.6, 38.2 against 42.0 at scale 2). Every frame repaints the whole desktop, which is most of
+  the cost: the frames drawn while the window was still ("None") encode in 12 to 16 ms at scale 1
+  and about 38 ms at scale 2.
+- The translucent chrome is what costs: its backdrop blur is drawn again each frame the window
+  moves, 47 ms median for the fade at scale 1 and 94 ms at scale 2. The opening from the icon is
+  cheaper than the fade because the window is small for much of it.
+- The stretch's update is 1 to 2 ms more, from the page stepping the scale itself every 8 ms.
+- The software painter does not keep up with 60 frames a second here, at either scale, even
+  opaque. The GPU painter was not measured (no GPU on the build machines).
+
+**What is not drawn on Linux without a GPU** (found 2026-12-18, build machine and remote, the
+renderer at the pinned commit). The core decodes `rotateX` and the others, and the renderer takes
+them into an element's bounds (a 720 by 390 window under `rotate-12` reports a 785 by 531 box),
+but the picture is not transformed: neither `rotateX` and `rotateY`, nor the existing `rot`
+(the `rotate-*` classes), nor `scaleX` and `scaleY`, on any element. Uniform `scale`, `off` and
+`opacity` are drawn. Seen in the renderer's own pictures (the snapshot every check and every
+picture of the framework uses) with the software painter. Whether the GPU painter draws them was
+not checked. Until this is understood, the pictures under the build folder show the zoom and the
+travel of every animation but not the tilt or the stretch, and the behaviour check's `tilt-drawn`
+fails.
+
+**Geometry**: the behaviour check (`apps/prototypes/test/window-motion.mjs`, the part `windows`)
+finds the window's top and bottom edges in the renderer's picture at held points and compares them
+with the page's model: "Top first (tilt)" within about 1 pt at 0.5 and 1 (2.5 pt allowed; at
+these points the tilt is under 2° and changes an edge by under 2 pt), and the plain zoom from the
+centre of the screen at 0.3. Its `tilt-drawn` check holds Glide at 12° and expects the bottom edge
+narrower by what the model says; it fails while the turn is not drawn.
 
 ## Sources
 

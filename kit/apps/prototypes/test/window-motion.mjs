@@ -106,18 +106,34 @@ try {
       const ok = !!d && Math.abs(d.top - want.top) <= 2.5 && Math.abs(d.bottom - want.bottom) <= 2.5 && Math.abs(d.topW - want.topW) <= 4 && Math.abs(d.bottomW - want.bottomW) <= 4;
       check(`held-${hold}`, ok, `drawn ${fmt(d) ?? "nothing"}; motion.ts ${fmt(want)} (points)`);
     }
-    // From the center of the screen, at 0.3: the top edge still below its place and the bottom
-    // edge above its own (both edges travel outward, as on the phone), where motion.ts says.
+    // From the center of the screen, at 0.3, with the plain zoom (From the dock's kind, which has
+    // no tilt): the top edge still below its place and the bottom edge above its own (both edges
+    // travel outward, as on the phone), where motion.ts says.
     {
-      const sc = { ...s, from: "center" };
-      await c.knobs({ from: "center", holdSide: "open", hold: 0.3 });
+      const sc = { ...defaultSettings("dock"), from: "center" };
+      await c.knobs({ kind: "dock", from: "center", holdSide: "open", hold: 0.3 });
       const shot = await c.shot("#wa-desktop", { pad: 0, scale: 1, out: join(out, "held-center-0.3.png") });
       const d = drawnEdges(silhouette(shot.path, 1));
       const e = edges(scrubPose(sc, "open", GEOMETRY, 0.3), GEOMETRY, sc.perspective);
       const want = { top: WIN.y + e.top.y, bottom: WIN.y + WIN.h + e.bottom.y };
       check("held-center-0.3", !!d && Math.abs(d.top - want.top) <= 2.5 && Math.abs(d.bottom - want.bottom) <= 2.5 && d.top > WIN.y + 10 && d.bottom < WIN.y + WIN.h - 10,
         `drawn top ${d?.top.toFixed(1)}, bottom ${d?.bottom.toFixed(1)}; motion.ts top ${want.top.toFixed(1)}, bottom ${want.bottom.toFixed(1)}; at rest ${WIN.y} and ${WIN.y + WIN.h} (points)`);
-      await c.knobs({ hold: null, from: "dock" });
+    }
+
+    // The tilt is drawn: Glide at 12 degrees, held at its start (opacity 0.4, full size, tipped
+    // about its top edge), draws the bottom edge narrower and higher than the top edge's width
+    // and the rest height, by what motion.ts says.
+    {
+      const g = defaultSettings("glide");
+      const open = { ...g.open, tilt: 12, scale: 1 };
+      await c.knobs({ kind: "glide", from: "dock", open, holdSide: "open", hold: 0 });
+      const shot = await c.shot("#wa-desktop", { pad: 0, scale: 1, out: join(out, "held-tilt-12.png") });
+      const d = drawnEdges(silhouette(shot.path, 1));
+      const e = edges(scrubPose({ ...g, open }, "open", GEOMETRY, 0), GEOMETRY, g.perspective);
+      const want = { bottom: WIN.y + WIN.h + e.bottom.y, narrower: e.top.w - e.bottom.w };
+      check("tilt-drawn", !!d && Math.abs(d.bottom - want.bottom) <= 2.5 && Math.abs((d.topW - d.bottomW) - want.narrower) <= 4,
+        `drawn bottom ${d?.bottom.toFixed(1)}, bottom narrower than top by ${d ? (d.topW - d.bottomW).toFixed(1) : "?"}; motion.ts bottom ${want.bottom.toFixed(1)}, narrower by ${want.narrower.toFixed(1)} (points)`);
+      await c.knobs({ kind: "top", open: null, hold: null, from: "dock" });
     }
 
     // An opening closed halfway through, ten times slower: the window's zoom and place move on
