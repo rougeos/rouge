@@ -385,9 +385,12 @@ pub enum Event {
     /// released: `phase` is `down`, `move` or `up`; `x`, `y` are where, in the node's own points
     /// from its start edge (the left, or the right in a right-to-left layout) and its top; `w`,
     /// `h` its size; on `up`, `canceled` says the gesture was taken away (Escape, the window
-    /// lost focus) and whatever it moved should go back.
+    /// lost focus) and whatever it moved should go back; `dx`, `dy` the pointer's travel since
+    /// the press in window points, which does not depend on where the node is drawn, so a node
+    /// that moves under its own drag (a window by its title bar) places itself at its place at
+    /// the press plus the travel.
     #[serde(rename = "track")]
-    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, canceled: bool },
+    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]

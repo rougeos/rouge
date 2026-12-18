@@ -177,6 +177,8 @@ Order, proposed:
 
 ### 3.1 What the system can check
 
+**Refined by the owner (2026-12-17, recorded in [D85](../decisions/D085-no-app-runs-in-the-background-unseen.md)):** "The 'nothing runs unseen' rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So our own system apps are left out of the background list and need no indicator, though the table in section 1.1 gives them app scopes like any other app. Proposed by the OS coordinator, not decided: "our own system apps" are the programs that ship inside the verified OS image, and nothing a user installs can be one; the list is then a fact of the image (their app ids, written by the build), not something an app can claim. Whether every first-party app in the image is exempt or only a named few (the owner named the Files app) is open under Q200. The other four guarantees still hold for them.
+
 "Running in the background" = **a subject with live processes and no mapped window**, after a grace period (the portal frontend waits one extra pass, 5 s, before acting; CHECKED `background.c` at 1.22.1, fetched 2026-12-17). Subjects are the ones of section 1: an app (all instances), an environment (agents and dev environments), and nothing else (the desktop's own services are not "apps").
 
 Sources:

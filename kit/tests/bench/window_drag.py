@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""How far a dragged window's frames trail the pointer (T115): the Materials desktop example
+(apps/prototypes/test/app/materials.tsx, the app on its worker as always), its Files window dragged
+by its title bar with real pointer input, one move of `--step` px every 1/60 s for `--seconds`,
+there and back. Each drawn frame's window place says which move it shows; the delay is from when
+that move was sent to the session's virtual pointer to when the frame showing it was drawn (the
+frame's end in the backend, before the compositor shows it). Reported in ms and in frames of
+60 Hz, median, 95th percentile and worst, one JSON line. Runs inside a headless session
+(tests/lib/session.sh), with the test apps built (apps/prototypes/test/behaviour.sh --build-only).
+
+    tests/bench/window_drag.py [--seconds 3] [--step 2] [--answer-ms 0]
+"""
+import argparse, json, os, statistics, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from kitapp import App, SESSION, find, pointer, window_rect, loadavg  # noqa: E402
+
+FRAME = 1000 / 60
+
+
+def raw(*cmd):
+    with open(os.path.join(SESSION, "vinput"), "w") as f:
+        f.write(" ".join(str(c) for c in cmd) + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seconds", type=float, default=3)
+    ap.add_argument("--step", type=int, default=2)
+    ap.add_argument("--answer-ms", type=int, default=0, help="the app holds each move this long (test-slow gives 40)")
+    ap.add_argument("--plain", action="store_true", help="the windows' opaque chrome, no material (a baseline)")
+    args = ap.parse_args()
+    a = App(bundle=os.path.join(KIT, "apps", "prototypes", "test", "app", "dist", "materials.mjs"), size="1200x760",
+            env={"KIT_WATCH_DRAWN": "mat-desk-files", "MAT_PLAIN_CHROME": "1" if args.plain else "0"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        if args.answer_ms:
+            a.action("test-slow")
+            a.inspect.idle(5)
+        b = find(a.tree(), "mat-desk-files")["bounds"]
+        o = window_rect(a.p.pid)
+        x, y = int(o["x"] + b[0] + b[2] * 0.5), int(o["y"] + b[1] + 12)
+        x0 = b[0]
+        pointer("move", x, y)
+        raw("down")
+        time.sleep(0.2)
+        a.inspect.call("lists", record=True)
+        n = int(args.seconds * 60)
+        half = n // 2
+        sent = []  # (time ms, travel px) per move, in order
+        t0 = time.time()
+        for i in range(1, n + 1):
+            travel = args.step * (i if i <= half else 2 * half - i)
+            due = t0 + i / 60
+            while time.time() < due:
+                time.sleep(0.0005)
+            raw("move", x + travel, y)
+            sent.append((time.time() * 1000, travel))
+        time.sleep(0.3)
+        rec = a.inspect.call("lists", record=False)
+        raw("up")
+        delays = []
+        last_i = 0
+        for f in rec.get("drawn", []):
+            r = f["nodes"].get("mat-desk-files", {}).get("rect")
+            if not r:
+                continue
+            travel = round(r[0] - x0)
+            # The latest move, from the last one matched on, whose travel the frame shows.
+            for i in range(last_i, len(sent)):
+                if sent[i][1] == travel and sent[i][0] <= f["at"]:
+                    last_i = i
+            if sent[last_i][1] == travel and sent[last_i][0] <= f["at"]:
+                delays.append(f["at"] - sent[last_i][0])
+        delays.sort()
+        q = lambda p: delays[min(len(delays) - 1, int(round(p * (len(delays) - 1))))] if delays else None
+        work = lambda k: sorted(f[k] for f in rec.get("frames", []) if f.get(k) is not None)
+        med = lambda xs: round(statistics.median(xs), 2) if xs else None
+        out = {"moves": len(sent), "frames": len(delays), "answer_ms": args.answer_ms, "plain": args.plain, "load": loadavg(),
+               "update_ms": med(work("update")), "encode_ms": med(work("encode")),
+               "delay_ms": {"median": round(statistics.median(delays), 1) if delays else None, "p95": round(q(0.95), 1) if delays else None, "worst": round(delays[-1], 1) if delays else None},
+               "frames_behind": {"median": round(statistics.median(delays) / FRAME, 2) if delays else None, "p95": round(q(0.95) / FRAME, 2) if delays else None, "worst": round(delays[-1] / FRAME, 2) if delays else None}}
+        print(json.dumps(out), flush=True)
+    finally:
+        a.stop()
+
+
+if __name__ == "__main__":
+    main()

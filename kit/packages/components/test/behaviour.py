@@ -846,15 +846,18 @@ def desktop():
 
 
 def main():
+    # A filtered run (KIT_ONLY=main,menus24,desktop,tables; behaviour.sh --only) runs the parts
+    # named, in the same order as a full run; names of behaviour.sh's other parts are ignored.
     only = [x for x in os.environ.get("KIT_ONLY", "").split(",") if x]
-    if only:
-        # A filtered run (KIT_ONLY=main,menus24,desktop,tables): only the parts named.
-        for name, run in (("menus24", menus_at_24), ("desktop", desktop), ("tables", tables)):
-            if name in only:
-                run()
-        if "main" not in only:
-            print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
-            sys.exit(len(failures))
+    for name, run in (("main", main_window), ("menus24", menus_at_24), ("desktop", desktop), ("tables", tables)):
+        if not only or name in only:
+            run()
+    print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+    sys.exit(len(failures))
+
+
+def main_window():
+    """The main test app's controls, in one window."""
     # The switch's frames are recorded for interrupted.py (KIT_WATCH_DRAWN).
     a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_WATCH_DRAWN": "switch,switch-thumb,switch-l-track,switch-l-thumb,checkbox-box,radios-b-circle"})
     try:
@@ -1059,14 +1062,6 @@ def main():
         rings.dialog_modality(a, check, "dlg-open", "dlg")
     finally:
         a.stop()
-    if only:
-        print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
-        sys.exit(len(failures))
-    menus_at_24()
-    desktop()
-    tables()
-    print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
-    sys.exit(len(failures))
 
 
 if __name__ == "__main__":
