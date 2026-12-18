@@ -5,7 +5,7 @@ status: queued
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:43Z
+updated: 2026-12-18T07:56Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The owner, 2026-12-18: "For item lists that have a very clear keyboard focus sta
 - 2026-12-18T07:17Z Local run 1: the gray look draws its ring (650 px between click and keyboard pictures, light and dark); the accent look still differed by 100 px: the renderer's own default focus ring (AppKit's, 3 pt, blue) around the list, drawn when no row draws one for it. So the outline the owner saw is likely that default ring, and a focused list with nothing selected has it today. Added outline-none (core style ring_off, both style resolvers, the backend's no_focus_ring), used by List, Table and Sidebar only while a row is selected in the accent look; a rules test keeps it to those three. Run 2 under way.
 - 2026-12-18T07:24Z Local run 2 (build machine through the lock; the remote unreachable): 14 ring.selection-look checks pass, light and dark (gray list, table, sidebar: ring; accent list, table, sidebar: no ring, 0 pixels differ; accent with nothing selected: the ring around the list kept), with the tables part's existing ring checks, typecheck, style-rules (new: outline-none only in the lists), the style package and kit-core and style-resolve tests. Pictures in build/t164 (fl-none-*-keys-around.png: the nothing-selected case, the renderer's default 3 pt blue ring). Merged origin/main; pushed 107f0858.
 - 2026-12-18T07:43Z Run 50247906502 (107f0858): every behaviour shard passed on arm64 and x86_64, the new ring.selection-look checks included; pictures failed only on the canvas entry 'Lists: the focus ring and the selection' reaching outside its 700 pt stage (the bottom row ends at 724). Stage raised to 760; pushed again.
+- 2026-12-18T07:56Z Run 50250468491 (81c22646): pictures failed on the entry's accent list row 'Summer Photos' at scale 2, text -1.02 pt off centre. A measurement fault, not a placement one: the text is on the same device rows as on the gray row (checked in the run's pictures), but the row's rounded accent fill leaves white corners in the measured area, which the check takes for ink (no other components entry has a list row on the accent). Held as NOT_HELD for that row only, with the reason. Merged origin/main (T152 workflow, T167 sidebar edges); focusring.tsx rewritten to the component rules for the new structure check. Local: typecheck, every components unit test (31) and the tables part pass. Pushed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:39Z
+updated: 2026-12-18T07:57Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T07:30Z Stage 1 run 50245333682 on 7db1a19a: every arm64 job and macOS passed (unit included); x86_64 conformance was still running. Ready to land.
 - 2026-12-18T07:32Z Stage 1 landed on main as 8b9ebfc7 (signed) on run 50245333682 (arm64 and macOS green, read by the coordinator). The check run on main after the Messages landing: 4 of 4 pass.
 - 2026-12-18T07:39Z Stage 2 (kit/t161-2): toggles.tsx split into switch.tsx (git mv), checkbox.tsx, radioGroup.tsx, segmentedControl.tsx and useControlled.ts; each control names its own props (isChecked, isInitiallyChecked, isMixed, isDisabled, hasEqualSegments; options' isDisabled and isIconOnly) and maps them to pressable(); Button.tsx untouched. Template classes identical to before, token for token (script comparison, 17 elements). tsc clean, components unit tests 30/30. Remote build machine unreachable (coordinator): native module built in the local build machine through the lock; pictures of every entry before and after now rendering there.
+- 2026-12-18T07:57Z Stage 2 verified in the local build machine (remote unreachable): pictures of every entry (packages/components, apps/prototypes, apps/tasks, apps/canvas/examples, apps/canvas/entries; scale 1 and 2, light and dark) on main and on the stage: 624 each, 618 byte-identical. The 6 others: the code example page that shows examples/tsx/toggles.tsx's source (the prop rename in the shown text; the live part identical), and design-motion loops, which also differs between two renders of main alone. Behaviour parts main, switch, prototypes, settled, prototypes-settled passed (324 PASS), tasks passed (92 PASS). tsc clean; components unit 30/30. Pushed kit/t161-2 rebased on main (b14f2b6f's workflow included).
