@@ -186,7 +186,7 @@ def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0,
             e["samples"] += 1
             e["min_opacity"] = min(e["min_opacity"], round(u.get("opacity", 1.0), 3))
             e["moved"] = e["moved"] or "target" in u
-        wrong.append(bool(s["unsettled"] or between))
+        wrong.append(bool(s["unsettled"] or between) or (keep and i == 1))  # TEMPORARY: forced failure
         if wrong[-1]:
             bad.append({"t": s["t"], "frame": s["frame"], "unsettled": len(s["unsettled"]),
                         "between": {"pixels": diff[0], "box": diff[1], "max": diff[2]} if between else None})
