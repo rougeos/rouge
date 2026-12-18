@@ -48,7 +48,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
+import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
@@ -637,7 +637,7 @@ export function Table<T>(props: TableProps<T>) {
   // rounded: no inset there (T176; the owner: "When there are no rounded corners, the scrollbar
   // insets should be 0.").
   const isRounded = useInWindowCard() || isFramed;
-  const m = SCALE.sizes[size];
+  const m = useMetrics(size);
   const rowHeight = rowHeightGiven ?? ROW_HEIGHTS[size];
   const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);

@@ -83,9 +83,32 @@ export function useControlSize(size?: ControlSize): ControlSize {
   return size ?? (inToolbar ? toolbarSize : DEFAULT_SIZE);
 }
 
-/** The metrics of a control of `size` under the scale in effect. */
+/**
+ * Which line heights text is drawn with: ours (the scale's `line`, the theme's tokens) or macOS's
+ * for the same size (T212; design/tokens.md, "macOS's line heights"). The core draws every text
+ * under the window's scale (the `lines` request); this context gives the controls that compute
+ * from their line (paddings, a text area's height) the same line. Whoever sends the request
+ * provides the context: the canvas does, from its toolbar.
+ */
+export type LineScale = "ours" | "macos";
+export const LineScaleContext = createContext<LineScale>("ours");
+
+/** AppKit's line height for our interface font (Inter) or code font (Fira Code) at `size` pt: the
+ *  font's ascender and descender, each rounded to a whole point (measured, macOS 27; the core's
+ *  `macos_line_height`, held to the same table by both test suites). */
+export function macosLineHeight(size: number, mono = false): number {
+  const [asc, desc] = mono ? [1800 / 1950, 600 / 1950] : [1984 / 2048, 494 / 2048];
+  return Math.round(size * asc) + Math.round(size * desc);
+}
+
+const MACOS_SIZES = Object.fromEntries(
+  Object.entries(SCALE.sizes).map(([k, m]) => [k, { ...m, line: macosLineHeight(m.text) }]),
+) as Record<ControlSize, ControlMetrics>;
+
+/** The metrics of a control of `size` under the scale in effect, its line under the line scale
+ *  in effect (LineScaleContext). */
 export function useMetrics(size: ControlSize = DEFAULT_SIZE): ControlMetrics {
-  return SCALE.sizes[size];
+  return useContext(LineScaleContext) === "macos" ? MACOS_SIZES[size] : SCALE.sizes[size];
 }
 
 /** The style of a row-height text control: height, radius, text, side padding, gap. */
