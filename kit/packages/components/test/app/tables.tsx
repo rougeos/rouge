@@ -10,8 +10,8 @@ interface Row { id: string; name: string; size: number; locked?: boolean }
 const NAMES = ["Apple", "Banana", "Cherry", "Charlie", "Date", "Elder", "Fig", "Grape", "Hazel", "Invoice"];
 const rows = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, name: `${NAMES[i % 10]} ${i}`, size: (i * 37) % 900, locked: n < 100 && i === 4 }));
 const COLUMNS: TableColumn<Row>[] = [
-  { id: "name", title: "Name", value: (r) => r.name, sortable: true },
-  { id: "size", title: "Size", value: (r) => `${r.size} KB`, width: 90, numeric: true, sortable: true },
+  { id: "name", title: "Name", value: (r) => r.name, isSortable: true },
+  { id: "size", title: "Size", value: (r) => `${r.size} KB`, width: 90, isNumeric: true, isSortable: true },
 ];
 // Four columns over 10,000 rows (T191): a press on a middle header hides the two separators
 // beside it and leaves the third; the first three are resizable, their widths held here and shown
@@ -20,16 +20,16 @@ interface Doc { id: string; name: string; modified: string; size: number; kind: 
 const DOCS: Doc[] = Array.from({ length: 10000 }, (_, i) => ({ id: `d${i}`, name: `${NAMES[i % 10]} ${i}`, modified: `Dec ${(i % 28) + 1}, 2026`, size: (i * 53) % 900, kind: i % 3 ? "Document" : "Folder" }));
 const WIDTHS = { name: 150, modified: 130, size: 80 };
 const docColumns = (w: typeof WIDTHS): TableColumn<Doc>[] => [
-  { id: "name", title: "Name", value: (d) => d.name, width: w.name, sortable: true, isResizable: true },
-  { id: "modified", title: "Date Modified", value: (d) => d.modified, width: w.modified, sortable: true, isResizable: true },
-  { id: "size", title: "Size", value: (d) => `${d.size} KB`, width: w.size, numeric: true, isResizable: true, maxWidth: 120 },
-  { id: "kind", title: "Kind", value: (d) => d.kind, sortable: true },
+  { id: "name", title: "Name", value: (d) => d.name, width: w.name, isSortable: true, isResizable: true },
+  { id: "modified", title: "Date Modified", value: (d) => d.modified, width: w.modified, isSortable: true, isResizable: true },
+  { id: "size", title: "Size", value: (d) => `${d.size} KB`, width: w.size, isNumeric: true, isResizable: true, maxWidth: 120 },
+  { id: "kind", title: "Kind", value: (d) => d.kind, isSortable: true },
 ];
 
 const ITEMS: ListItem[] = [
   { id: "a", title: "Alpha", icon: fileText, accessory: 3 },
   { id: "b", title: "Bravo", icon: folder },
-  { id: "c", title: "Charlie", icon: fileText, disabled: true },
+  { id: "c", title: "Charlie", icon: fileText, isDisabled: true },
   { id: "d", title: "Delta", icon: fileText },
 ];
 
@@ -58,7 +58,7 @@ function App() {
       <view className="flex flex-row gap-6">
         <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
           <Table testID="t" label="Files" rows={sorted} rowKey={(r) => r.id} columns={COLUMNS} isDisabled={(r) => !!r.locked}
-            onSelectionChange={setSel} sort={sort} onSort={setSort} />
+            onSelectionChange={setSel} sort={sort ?? undefined} onSort={setSort} />
         </view>
         <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
           <Table testID="tl" label="Many" rows={long} rowKey={(r) => r.id} columns={COLUMNS} onSelectionChange={setLongSel} />
@@ -75,7 +75,7 @@ function App() {
       </view>
       <view className="flex flex-row gap-6">
         <view className="flex flex-col w-[560px] h-[240px] bg-surface-2 rounded-lg">
-          <Table key={mount} testID="r" label="Documents" rows={DOCS} rowKey={(d) => d.id} columns={docColumns(widths)} sort={docSort} onSort={setDocSort}
+          <Table key={mount} testID="r" label="Documents" rows={DOCS} rowKey={(d) => d.id} columns={docColumns(widths)} sort={docSort ?? undefined} onSort={setDocSort}
             onColumnResize={(column, width) => setWidths((w) => ({ ...w, [column]: width }))} />
         </view>
         <view className="flex flex-col gap-4">

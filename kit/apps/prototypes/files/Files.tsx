@@ -189,11 +189,11 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   const shownSelected = selected.filter((k) => byId.has(k));
 
   const columns = useMemo<TableColumn<FileItem>[]>(() => [
-    { id: "name", title: strings.name, value: (f) => f.name, sortable: true, icon: iconFor },
+    { id: "name", title: strings.name, value: (f) => f.name, isSortable: true, icon: iconFor },
     // The columns beside the name in a lighter ink (owner, T191).
-    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, sortable: true, tone: "secondary" },
-    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, numeric: true, sortable: true, tone: "secondary" },
-    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, sortable: true, tone: "secondary" },
+    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, isSortable: true, tone: "secondary" },
+    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, isNumeric: true, isSortable: true, tone: "secondary" },
+    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, isSortable: true, tone: "secondary" },
   ], [now]);
 
   // ---------------------------------------------------------------- navigation
@@ -342,7 +342,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
                 if (e.cmd && e.key === "ArrowUp") { enclosing(); return true; }
                 return false;
               }}
-              reveal={reveal}
+              reveal={reveal ?? undefined}
               emptyText={search ? strings.noMatches : strings.emptyFolder}
               testID={`${testID}-table`}
             />

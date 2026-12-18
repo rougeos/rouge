@@ -21,8 +21,8 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Slider | `slider.tsx` | A range control: the core's adjust and track events |
 | Toolbar, ToolbarTitle, ToolbarSpace | `Toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
 | Sidebar | `Sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
-| Table | `Table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
-| List | `List.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
+| Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
+| List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFrame, WindowContent | `Window.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
 | Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (`shortcut-notation.ts`) |
 | CodeView | `CodeView.tsx` | Source text in the monospace font, colored by our own tokenizer for TSX and Rust (`syntax.ts`) with the `syntax-*` tokens; a header with a badge, a note and a Copy button when the caller gives `onCopy`; long lines scroll sideways. Its text is not selectable (a colored line is several text elements) |
