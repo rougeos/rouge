@@ -1,11 +1,11 @@
 ---
 id: T097
 title: CI: the behaviour job is 15 minutes of a 20 minute run; split it
-status: in-progress
+status: done
 owner: CI agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T01:04Z
+updated: 2026-12-18T01:05Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ Measured 2026-12-17: a green run of the framework's checks takes a median of 20 
 
 - [x] The behaviour checks run in parallel shards on both architectures; no check lost (the count of PASS lines is the same as before the split).
 - [x] A green run's time before and after, measured on at least five runs.
-- [ ] kit/docs/ci.md and the pointer in AGENTS.md state the measured times.
-- [ ] Checked by the coordinator and on main.
+- [x] kit/docs/ci.md and the pointer in AGENTS.md state the measured times.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -38,3 +38,10 @@ Measured 2026-12-17: a green run of the framework's checks takes a median of 20 
 - 2026-12-18T00:24Z Merged origin/main into kit/t099 (a merge commit, pushed). Shards re-evened from main's run 50185720021 (one job: behaviour.py 250 s, prototypes 101 s, settled 33 s, prototypes settled 41 s, lists 308 s, caret 24 s, blur 28 s): shard 1 main,menus24,desktop,caret,blur; shard 2 lists alone; shard 3 unchanged. Checked my files against main's Compare removal and new pictures/bench: nothing of mine names the HEAVY lists, the pictures or fixed counts (only ci.md's counts, to be updated from the run). Run on the merged tree started.
 - 2026-12-18T00:48Z Run 50192056839 on the merged tree (f983ed9) green on both architectures. Counts equal main's run 50185720021 per suite: components behaviour 468 PASS (shards 225 + 111 + 132), Tasks 90, worker 11 (569 behaviour PASS, 0 KNOWN, 0 FAIL); conformance 188 PASS 1 KNOWN; snapshots 214, restart 8, switches 8; on both architectures. Shard suites arm64 3m28s, 5m06s, 3m42s; jobs 4m11s, 5m50s, 5m29s. Push to last arm64 result 13m23s (conformance 8m39s ends last). x86_64 build was cold (12m26s), so the run ended at 21m05s. ci.md updated (counts, caret, shard times), pushed; its run started.
 - 2026-12-18T01:04Z Run 50195615396 on kit/t099 at 251e3b5 (the doc commit on the merged tree) green on both architectures: push to last arm64 result 14m43s; shards 4m12s, 5m44s, 4m34s; conformance 9m30s ends last. Reported to the coordinator; nothing marked done.
+- 2026-12-18T01:05Z checked: kit/docs/ci.md and the pointer in AGENTS.md state the measured times.
+- 2026-12-18T01:05Z checked: Checked by the coordinator and on main.
+- 2026-12-18T01:05Z done
+
+## Result
+
+The behaviour job is three shards per architecture with a guard that every part ran once; a green run takes about 15 minutes from push to the last arm64 result (median 14m47s over five runs, against 20m48s). The coordinator read run 50195615396 on the branch merged with main: 569 PASS, 0 FAIL in the shards on both architectures, the same counts as main's unsplit run; landed on main as 76969ea with the tree identical to the tested one. Left as the next limits: the conformance job (9 to 10 minutes, about 83 s of it one wait), runs on main queueing behind each other, and 16 jobs a run against the organization's 60.
