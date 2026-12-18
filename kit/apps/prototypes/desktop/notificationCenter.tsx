@@ -412,7 +412,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
         </Stack>
       ) : list}
       {design === "middle" ? (
-        <Calendar role="group" aria-label={S.month}>
+        <Calendar role="group" aria-label={S.today}>
           <DateLine role="heading">{S.today}</DateLine>
           <MonthRow role="none">
             <MonthName>{S.month}</MonthName>
@@ -421,7 +421,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
               <IconButton label={S.nextMonth} icon={chevronRight} size="small" variant="light" testID={`${testID}-next`} />
             </MonthButtons>
           </MonthRow>
-          <Grid role="none">
+          <Grid role="group" aria-label={S.month}>
             {S.weekdays.map((d, i) => (
               <Day key={`w${i}`} role="none"><DayText $look="weekday">{d}</DayText></Day>
             ))}
