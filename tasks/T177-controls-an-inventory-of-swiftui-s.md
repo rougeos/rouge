@@ -5,12 +5,27 @@ status: in-progress
 owner: inventory agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:14Z
+updated: 2026-12-18T09:15Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The owner, 2026-12-18: "Do an inventory of standard SwiftUI controls, and tell me what we're missing. You can create a task that asks me which ones to implement of that. I think we could also from some 'fancier' SwiftUI-type controls, like the animated numbers (when counting down a time for example)." An inventory of SwiftUI's standard controls and views, each set against what the component library has today, so that the owner can pick what to build; and a second list of the fancier pieces SwiftUI gives (animated number changes, symbol effects, gauges and the like), each with what it would take in our framework.
+
+## Choice
+
+Which of these groups of controls should we build, and in what order? The inventory is kit/docs/proposals/controls-inventory.md (121 standard SwiftUI controls: we have 25, have 29 in part, lack 67; and 38 livelier pieces). Each group's items and sizes are in its Part 3. Pick any number, in your order; sizes are agent-days and rough.
+
+1. 1. Form controls a settings app needs: form layouts, labeled content, group box, disclosure group, stepper, number field, the full alert (about 24 days; Settings first)
+2. 2. Pickers for dates and colors (about 22 days; Mail and Calendar first)
+3. 3. Navigation and presentation: split views with a draggable divider, inspector, tabs, sheets, commands (about 53 days; Files and the browser first)
+4. 4. Data display, lists and search: progress and spinners, empty states, table and outline completion, grids, token field, search suggestions (about 75 days; Files and Mail first)
+5. 5. Lively pieces, the animated number first: symbol effects, gauges, timers, matched geometry, shimmer, swipe actions (about 56 days; a yes allows these motions as exceptions to the motion rules)
+6. 6. System views and services, later: charts, map, photos picker, video player, web view, share, file panels (98 days and more; each needs design)
+7. Only the animated number now, the rest later
+8. None for now
 
 ## Done when
 
@@ -30,3 +45,5 @@ The owner, 2026-12-18: "Do an inventory of standard SwiftUI controls, and tell m
 - 2026-12-18T09:14Z checked: A document lists every standard SwiftUI control and container a desktop app uses (macOS first, iPad where it adds something), grouped, each with: what it is, whether we have it (the component's name), have it in part (what is missing), or lack it; and what building it would take (size, and whether the renderer already offers the piece)
 - 2026-12-18T09:14Z checked: A second list: the fancier SwiftUI pieces (numeric text transitions, symbol effects, content transitions, gauges, progress styles, matched geometry, phase and keyframe animation, haptic-like feedback, and others found), same columns, with how each would be written in our interface
 - 2026-12-18T09:14Z checked: A recommendation: which to build first and why, in a few groups the owner can say yes or no to
+- 2026-12-18T09:15Z The inventory landed on main (a106d8f7, docs only): kit/docs/proposals/controls-inventory.md. 121 standard controls: 25 had, 29 in part, 67 missing; 38 livelier pieces. Read by the coordinator (sections, the six groups, the animated number's sketch). Found wrong in our own files while reading, to fix with the canvas cleanup or the next docs pass: the design inventory lists the text link and the menu bar as not built and has no row for joined buttons; the components README leaves out joined buttons and the menu bar; our spring-snappy and spring-bouncy share SwiftUI's preset names but not its values; the core refuses linear curves and delays, which a timer's progress bar and staggered motion need.
+- 2026-12-18T09:15Z asked: Which of these groups of controls should we build, and in what order? The inventory is kit/docs/proposals/controls-inventory.md (121 standard SwiftUI controls: we have 25, have 29 in part, lack 67; and 38 livelier pieces). Each group's items and sizes are in its Part 3. Pick any number, in your order; sizes are agent-days and rough. (1: 1. Form controls a settings app needs: form layouts, labeled content, group box, disclosure group, stepper, number field, the full alert (about 24 days; Settings first); 2: 2. Pickers for dates and colors (about 22 days; Mail and Calendar first); 3: 3. Navigation and presentation: split views with a draggable divider, inspector, tabs, sheets, commands (about 53 days; Files and the browser first); 4: 4. Data display, lists and search: progress and spinners, empty states, table and outline completion, grids, token field, search suggestions (about 75 days; Files and Mail first); 5: 5. Lively pieces, the animated number first: symbol effects, gauges, timers, matched geometry, shimmer, swipe actions (about 56 days; a yes allows these motions as exceptions to the motion rules); 6: 6. System views and services, later: charts, map, photos picker, video player, web view, share, file panels (98 days and more; each needs design); 7: Only the animated number now, the rest later; 8: None for now)
