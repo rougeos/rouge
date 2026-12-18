@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:31Z
+updated: 2026-12-18T06:46Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight ki
 - 2026-12-18T06:30Z Committed on kit/t152, not pushed (the coordinator tells the OS coordinator first): a plan (x86_64) job on branches only (one compare call with the workflow's token; the x86_64 build needs it); x86_64 on main always, on a branch when the run is started with the new x86_64 input, when the head commit holds [x86_64], or when the branch changes against main the container, toolchain, Cargo, npm lock, native module build files or kit.yml; ci status hides the skipped x86_64 jobs with one line; ci x86 starts a run with them. Plan script tested in a Linux machine with a stand-in gh for the four cases (a listed file, none, the call failing, the commit word).
 - 2026-12-18T06:31Z The agent's measurement over the 49 kit runs that ended between 05:10 and 06:26 UTC: 2144 job-minutes, of which x86_64 1016 (47%, deciding no run) and runs later cancelled 571 (27%). The change is written (a small plan job decides on a branch; x86_64 always on main; on a branch for architecture-specific files, a word in the commit message, or on request). The OS coordinator told before the push; go given, with three more cuts from the agent's list to do on the same branch: two behaviour shards instead of three, unit tests inside the pictures job, the macOS job only when Rust or the native module changed.
 - 2026-12-18T06:31Z Go from the coordinator (the OS coordinator told). Pushed kit/t152: its diff touches kit.yml, so the plan job must choose x86_64 by the path rule.
+- 2026-12-18T06:46Z Run 50240650453 (the first push; its diff touches kit.yml): the plan job chose x86_64 by the path rule; arm64 and macOS green, x86_64 was still going when I pushed the next commit (which cancels it). Pushed the two-shards commit alone (cf8a2db1) to measure it.
+- 2026-12-18T06:46Z Correction: in run 50240650453 the plan chose x86_64 because that commit's own message quotes the word [x86_64] (the commit-word rule, proven by accident), not by the path rule; the next run, whose head commit does not hold the word, proves the path rule.

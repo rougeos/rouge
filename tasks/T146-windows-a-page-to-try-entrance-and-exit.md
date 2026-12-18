@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:18Z
+updated: 2026-12-18T06:46Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ The research could not find the iOS effect you describe (a subtle 3D arrival, to
 - 2026-12-18T05:47Z Pushed 0e961f40 to kit/t146: behaviour part 'windows' (shard 1: apps/prototypes/test/window-motion.mjs), bench tests/bench/window_frames.mjs, docs (protocol.md 'Transforms', style README). The native module is building in a local Linux build machine for pictures and frame times.
 - 2026-12-18T06:11Z CI run 50234961738 on 0e961f4 failed: the page's panel reaches below the stage (pictures check), and a held-point check in window-motion assumed the top edge leads at 0.5 (on this desktop both edges rise and the top has further to go; it is home first only at about 0.68). Fixing both. Waiting since about 8 minutes for a slot of the shared lock in the local build machine (another agent's suites hold them).
 - 2026-12-18T06:18Z Remote run at b60ac17: typecheck passes; unit tests 7/7; behaviour part 'windows' 7/7 (open, close, held 0/0.5/1 against motion.ts within 1 pt, an opening closed halfway in slow motion with no jump: largest step 0.018 in scale, reduce motion fades only). Finding: on our desktop the dock is below the window, so from the icon the top edge rises 445 pt and the bottom edge 80 pt; in points the bottom edge is nearer its place all along, and only the stretch reading makes the top edge visibly lead (at 0.3: top 23% of its way left, bottom 18% with the 6 degree tilt, 40% with the stretch). A 6 degree tilt holds the bottom edge back at most 4.6 pt. Written into the proposal, section 4. Window widened to 720 pt (at 600 the Files table lost its name column).
+- 2026-12-18T06:46Z The agent found that on the software painter (Linux, headless) rotation, perspective turns and one-axis scale are not drawn, so the tilt cannot be seen or checked in the workflow's pictures. The coordinator rendered a probe on the Mac's GPU painter from main: rotate-12 and rotate-45 are drawn there. The perspective turn on the GPU painter is to be looked at in the macOS test VM by the agent. The software painter's gap is T156.

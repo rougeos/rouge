@@ -1,7 +1,7 @@
 ---
 id: T155
 title: Window shadows: as large as macOS's for the selected window, in dark first
-status: queued
+status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
@@ -19,3 +19,7 @@ The owner, 2026-12-18, after seeing the dark shadows of T142: "The new dark mode
 - [ ] The other elevations (menus, popovers, tooltips, cards) are not changed; the light window shadow is changed only if the owner says so (shown as a proposal if it is as far from macOS's as the dark one was)
 - [ ] A canvas entry shows a selected window over an unselected one, before and after, light and dark, on a plain ground and a wallpaper; the cost of the larger shadow per frame stated for the software and the GPU painter
 - [ ] kit/design/tokens.md updated; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer by the coordinator
+
+## Log
+
+- 2026-12-18T06:45Z started
