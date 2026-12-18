@@ -8,7 +8,7 @@ The canvas entries (file `kit/apps/prototypes/desktop/notifications.canvas.tsx`)
 - **Desktop: notification banners, every kind (compare)**: each kind of banner side by side.
 - **Desktop: notification banners, three at once in A, B and C (compare)**.
 - **Desktop: notification center A, every case (compare)**: a few notices with groups closed, a group open, many (the list scrolls), and empty with Do Not Disturb on.
-- **Desktop: notification center B and C (compare)**.
+- **Desktop: notification center B and C (compare)**: B on the desktop's wallpaper, and C beside it on the canvas's own ground. (The picture checks read a slider's track against the entry's background, so C's sliders cannot be measured on the wallpaper.)
 
 The components are `notificationCard.tsx` (one notice, as a banner or as a row of the center) and `notificationCenter.tsx`, with the made-up notices in `notifications.ts`. The behaviour check is `notification_checks` in `kit/apps/prototypes/test/behaviour.py`.
 
