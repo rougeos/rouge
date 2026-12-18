@@ -43,7 +43,8 @@ a Unix socket at that path (docs/backend.md).
 `seq` numbers commits. `input` (optional, `{"n", "received", "handled", "sent"}`, wall-clock
 milliseconds) names the latest `track` input the app handled since its last batch, when it
 reached the app's thread, when its handler returned and when this batch was sent ("Drag
-delay"). `notify: true` asks for a `presented` event once the frame containing
+delay"). A batch may name an input and carry no ops: the app handled it and placed nothing new,
+which is what an element that follows the drag waits for ([drags.md](drags.md)). `notify: true` asks for a `presented` event once the frame containing
 this batch is on screen. `animate: true` lets the batch's changes move as each element's motion
 asks (below, "Motion"); without it (the default) the batch lands at once. The ops of a batch
 apply in order, all before the same frame.
@@ -183,6 +184,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
 | `source` | A `surface`'s source: the name its producer presents frames under. |
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
+| `follow` | The node follows a drag on the interface thread, where the app will place it: `{"handle", "axes", "within", "step", "stops", "grab", "value"}` ([drags.md](drags.md)). |
 | `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f": filled twin}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
@@ -210,9 +212,11 @@ so it is seen).
 - `scroll_value: "feed"` on a `scroll` publishes its vertical offset as the value `feed`.
 - `drag: {"axis": "x"|"y"|"both", "value": "card", "spring": [d, b]}` makes the node follow the
   pointer while pressed and spring back on release; its offset is published as `card`.
-- `bind: [{"p": "opacity"|"scale"|"rotate"|"blur"|"x"|"y", "src": "feed", "i": [a, b], "o": [c, d], "extend": false}]`
+- `bind: [{"p": "opacity"|"scale"|"rotate"|"blur"|"x"|"y"|"w"|"h", "src": "feed", "i": [a, b], "o": [c, d], "extend": false}]`
   maps a value through a linear interpolation onto a property, every frame. `rotate` is in
-  degrees; `x`, `y` and `blur` in points. Without `extend` the output is clamped to `o`.
+  degrees; `x`, `y` and `blur` in points. `w` and `h` are the node's width and height in
+  points, laid out again in the frame and not smoothed (a slider's fill beside its followed
+  knob, [drags.md](drags.md)). Without `extend` the output is clamped to `o`.
 
 No event reaches the client and no rebuild runs while these move.
 
@@ -305,7 +309,9 @@ handler returned, the commit was sent), `submitted` (the commit reached the back
 `encoded` (the first frame drawn after it) and `presented` (the display time that frame was
 aimed at, where the display paces the window, on macOS: `displayTime`; else its encoding). An input the app merged away
 ("Merged events") or answered without a commit of its own is shown by the next one it answered
-(`shownBy`). The answer:
+(`shownBy`). An input that moved an element that follows the drag ([drags.md](drags.md)) also
+has `followed`: the first frame drawn after the interface thread placed it (in `stages`,
+`input-followed`). The answer:
 
 - `inputs`: the last 300, each with `n`, `id`, `phase`, `input`, and each stage as milliseconds
   after `input`;
