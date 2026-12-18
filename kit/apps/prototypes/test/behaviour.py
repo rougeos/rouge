@@ -1373,11 +1373,6 @@ def blur_keep():
     busy = max(o0.cores or 0, o1.cores or 0) > o0.cpus - 2
     if busy or off is None or on is None:
         print(f"UNJUDGED blur-keep.cheaper: not judged ({'the machine is busy' if busy else 'no frames recorded'}) {seen}", flush=True)
-    elif on > 0.97 * off:
-        # Turning the keep on changed nothing: the renderer at this pin has no keep to turn on
-        # (the setting is read by the renderer only once its patch is in). Waiting for the pin
-        # (T135); the pin's move removes this branch, so that a keep that stops working fails.
-        print(f"SKIP blur-keep.cheaper: waiting for the pin, the renderer keeps no blur (encode unchanged with the keep on) {seen}", flush=True)
     else:
         check("blur-keep.cheaper", on <= 0.9 * off, seen)
 

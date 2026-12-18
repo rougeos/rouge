@@ -223,7 +223,7 @@ software painter spent 42 ms of a 50 ms frame encoding at scale 1, and 103 ms at
 that is the pyramid of each blurred region, which was computed again every frame. That includes the
 regions whose backdrop did not change: the still window's chrome, the menu bar and the dock.
 
-### The software painter (built: `kit/patches/rune/proposed/cpu-blur-keep.patch`)
+### The software painter (carried on the fork; `kit/patches/rune/README.md`)
 
 - **What it keeps.** Up to 8 results, 48 MiB at most, counting the sampled pixels and the results.
   They are trimmed and released with the painter's other blur buffers.
