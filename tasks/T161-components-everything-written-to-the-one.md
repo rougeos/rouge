@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:43Z
+updated: 2026-12-18T09:00Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T07:57Z Stage 2 verified in the local build machine (remote unreachable): pictures of every entry (packages/components, apps/prototypes, apps/tasks, apps/canvas/examples, apps/canvas/entries; scale 1 and 2, light and dark) on main and on the stage: 624 each, 618 byte-identical. The 6 others: the code example page that shows examples/tsx/toggles.tsx's source (the prop rename in the shown text; the live part identical), and design-motion loops, which also differs between two renders of main alone. Behaviour parts main, switch, prototypes, settled, prototypes-settled passed (324 PASS), tasks passed (92 PASS). tsc clean; components unit 30/30. Pushed kit/t161-2 rebased on main (b14f2b6f's workflow included).
 - 2026-12-18T08:15Z Stage 2 run 50252412929 on 5d80355f: passed (arm64: build, unit-pictures, conformance, both behaviour shards). Ready to land.
 - 2026-12-18T08:43Z Stage 2 merged with main (c8580417: T162, T146, T166, T169, T164, T157): new callers renamed (examples notifications.tsx and settingRow.tsx, windows.canvas.tsx, toolbarSubtitleSizes.canvas.tsx import); style-rules conflict resolved keeping T164's new rule and one ring-matching implementation (main's, which reads across lines). tsc clean; components unit 31/31; examples test 8/8. Pictures, main against the stage, every entry, scale 1 and 2, light and dark: 640 each, 634 identical; the 6 others are the switch-and-checkbox example page (renamed prop in the shown source) and design-motion loops (differs between renders of main alone). The 'Play sounds' label is still missing on main after T162: the labelled switch's label is truncate plus flex-1 (basis 0, min width 0) in a row sized to its content, so it gets no width. Pushed.
+- 2026-12-18T09:00Z Stage 2 merged run 50259423843 on 25a58c9f: passed on arm64. Ready to land.
