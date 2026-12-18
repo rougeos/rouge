@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T14:41Z
+updated: 2026-12-18T15:02Z
 ---
 
 ## Goal
@@ -66,3 +66,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T14:20Z Stage 7 is proven on main's run 50306551443 (on 30609488): passed, both architectures and the macOS compile.
 - 2026-12-18T14:22Z Stage 9 (overlays) on kit/t161-9: overlays.tsx split into tooltip.tsx, popover.tsx and dialog.tsx. Renamed: Tooltip defaultOpen -> isInitiallyOpen; Dialog confirmDisabled -> isConfirmDisabled, destructive -> isDestructive, wide -> isWide. One forced word in apps/canvas/examples/tsx/deleteConfirmation.tsx (coordinator, option A). The toolbar header comment no longer shows a ToolbarGroup (now JoinedButtons, as the Files toolbar does). Uncontrolled forms renamed so far, an open naming point for the owner: Switch and Checkbox isInitiallyChecked (stage 2), Tooltip isInitiallyOpen (stage 9); menus' defaultOpen (Menu, Select boolean; MenuBar a string) come in stage 10.
 - 2026-12-18T14:41Z Stage 8 is proven on main's run 50314121402 (on 9e055d2f): passed, both architectures and the macOS compile.
+- 2026-12-18T15:02Z Stage 9 run 50318374213 on kit/t161-9 (dc3bf91b, merged with main) passed: build, unit and pictures, conformance, both behaviour shards. Locally: tsc clean, unit 31/31, examples 8/8; behaviour parts run apart and timed on the build machine: main 144 s (135 pass), menus+desktop+tables 231 s (159 pass), prototypes+lists+fade 448 s (305 pass), no failure; main, menus, desktop and tables are one python process under a 300 s limit, so together (about 375 s) they exceed it there. Pictures 645/648 identical (the others the motion loops), trees the same but the loops; conformance scroll-bar, lists and first-frame (112) pass. No .rs example changed. Ready for the coordinator.
