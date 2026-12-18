@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:24Z
+updated: 2026-12-18T09:44Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T09:01Z Stage 2 (the toggles as four files, props as predicates) landed on main as 5714a9cd (signed) on run 50259423843, read by the coordinator (every arm64 job green; 7 jobs). TSX only: the owner's canvas reloaded it, healthy, 160 entries; the structure test passes on main (4 of 4). Found by the agent, not fixed: a Switch with a visible label in a row sized to its content shows no label (the label is truncate plus flex-1, so it has no width to start from); it shows on the code example page 'Switch and checkbox' as a missing 'Play sounds'. To fix in stage 3's branch as its own commit.
 - 2026-12-18T09:01Z Stage 2 landed (5714a9cd). Scratch copy in the build machine deleted (2.3 GB). Stage 3 (fields) started on kit/t161-3 from main e31546ee.
 - 2026-12-18T09:24Z Stage 3: Switch label fix. A first try (label truncate alone, row justify-between) showed the label in content-sized rows but changed the settings list at scale 1 (truncate clips to the text's box and cut the last ink column of one glyph). Now the label is min-w-0 text-ellipsis (ellipsis without clip): settings list identical, 'Play sounds' shown, long labels still end in an ellipsis in a narrow row (checked with a scratch entry). Full pictures and behaviour running on the local build machine (remote unreachable).
+- 2026-12-18T09:44Z Stage 3 pushed: kit/t161-3 at daf1a411 (fields.tsx split into textInput.tsx and textArea.tsx with predicate props; Switch label fix as its own commit f21a9964, label min-w-0 text-ellipsis, row justify-between). Local build machine (remote unreachable): pictures 640/640, 635 identical; differs only code-examples--switch-and-checkbox (Play sounds now shown, scale 1 and 2) and design-motion--loops (not deterministic). New check switch.label-shown-in-content-sized-row fails on main (44 px), passes on the branch (118 px). tsc clean, components unit 31/31, behaviour main,switch,prototypes pass. Run 50268956335.
