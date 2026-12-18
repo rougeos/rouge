@@ -8,6 +8,7 @@ supersedes: []
 superseded_by: []
 refined_by: []
 specs:
+  - specs/00-vision.md
   - specs/15-desktop-guarantees.md
 ---
 
@@ -49,6 +50,7 @@ Q203: the cases covered, how the holder is found, what the message offers beside
 
 ## Links
 
+- [specs/00-vision.md](../specs/00-vision.md): the principle, as one of the owner's refinements of the vision for the whole OS.
 - [specs/15-desktop-guarantees.md](../specs/15-desktop-guarantees.md): the desktop's guarantees to the user.
 - [D85](D085-no-app-runs-in-the-background-unseen.md): no app runs in the background unseen.
 - Tasks T113 (the principle and the system's part, with the OS coordinator) and T111 (the app framework's part).

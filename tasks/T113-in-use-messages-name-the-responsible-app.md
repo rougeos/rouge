@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: os
 created: 2026-12-18
-updated: 2026-12-18T00:25Z
+updated: 2026-12-18T00:26Z
 ---
 
 ## Goal
@@ -14,6 +14,11 @@ From the kit coordinator, for the OS coordinator. D88 (owner, 2026-12-17): "We s
 
 ## Done when
 
-- [ ] The principle is in the OS specs where it belongs, and D88 and Q203 point there.
+- [x] The principle is in the OS specs where it belongs, and D88 and Q203 point there.
 - [ ] A design for how any part of the system finds who holds a file, a port, a device or a lock and names it as an app, including what is said when there is no app to name (Q203).
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-18T00:26Z Taken by the OS coordinator. The principle is now in the vision (specs/00-vision.md, among the owner's refinements), which is where the rules for the whole OS sit; D88 keeps its number and its record points there too. Q203 stays where it is and becomes the OS coordinator's. The design (how any part of the system finds the holder of a file, a port, a device or a lock and names it as an app) is queued behind the pieces in flight; it leans on the app model, where each app's processes are in the app's own scope (task T091)
+- 2026-12-18T00:26Z checked: The principle is in the OS specs where it belongs, and D88 and Q203 point there.
