@@ -36,6 +36,12 @@ Not weighed yet. What the outline already implies, as the coordinator reads it:
 - The compositor is ours, so it can do this itself: a second scene beside the user's desktop, a window shown or worked there, and overlays above it. A desktop built on someone else's compositor could not.
 - The guarantees hold in this mode as anywhere else: the way back to the desktop always works (D84), and an agent at work is never unseen (D85).
 
+## Refinement, 2026-12-17: the user chooses how the agent answers
+
+The owner, the same day: "i think we should let the user decide whether the agent can also reply with voice, in addition to taking actions on screen. Or just provide feedback through the overlay."
+
+So in this mode the agent always acts on screen, and how it speaks back is the user's setting: by voice as well, or only through the overlay. It is the owner's leaning ("i think"), recorded as the direction for the design (Q204), which also has to say where the choice is made and what the default is.
+
 ## Open
 
 Q204: the whole design. Also open: which open project the owner meant by "OpenSkydive"; the coordinator did not identify it with certainty and it is to be confirmed before it is studied.
