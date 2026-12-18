@@ -439,6 +439,7 @@ def messages_checks(a):
           {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
     key("Return")
     header_checks(a)
+    compose_checks(a)
 
 
 def knob_at(a, list_id, to):
@@ -470,6 +471,31 @@ def knob_at(a, list_id, to):
     k = sb.knob(alpha, s, floor=0.1)
     time.sleep(1.2)  # the bar fades before the next reading
     return (k["top"], round(k["top"] + k["len"], 2)) if k else None
+
+
+def compose_checks(a):
+    """New Message (T153): the toolbar's icon button at the top end of the sidebar, in the row of
+    the window's lights: its centre on the lights' centre line (within half a point), its end
+    edge at the side pane's content inset, where the search field below ends; named New Message
+    (its tooltip too); in the tree after the lights and before the search field, so Tab reaches
+    it there."""
+    cb, zb, sb_ = bounds(a, "messages-compose"), bounds(a, "messages-close"), bounds(a, "messages-search")
+    n = node(a, "messages-compose")
+    check("messages.compose-level-with-lights", cb is not None and zb is not None and abs((cb[1] + cb[3] / 2) - (zb[1] + zb[3] / 2)) <= 0.5,
+          {"compose": cb, "close": zb})
+    check("messages.compose-at-sidebar-end", cb is not None and sb_ is not None and abs((cb[0] + cb[2]) - (sb_[0] + sb_[2])) <= 0.5
+          and abs(cb[3] - 28) < 0.5, {"compose": cb, "search": sb_})
+    order = [x.get("id") for x in walk(a.tree()) if x.get("id") in ("messages-close", "messages-compose", "messages-search")]
+    check("messages.compose-named-and-in-order", n is not None and n.get("role") == "button" and n.get("label") == "New Message"
+          and order == ["messages-close", "messages-compose", "messages-search"], {"role": n and n.get("role"), "label": n and n.get("label"), "order": order})
+    # From the keyboard: Shift-Tab from the search field reaches it, Tab goes back.
+    click(a, "messages-search")
+    key("shift+Tab")
+    back = focused(a)
+    key("Tab")
+    fwd = focused(a)
+    check("messages.compose-by-keyboard", "messages-compose" in back and "messages-compose" not in fwd
+          and any((i or "").startswith("messages-search") for i in fwd), {"after shift-Tab": back, "after Tab": fwd})
 
 
 def header_pixels(a, hb, tb):

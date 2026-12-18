@@ -10,7 +10,7 @@ import { Looks, LOOKS_NOTE, LookSwitches, useLooks } from "../materials/looks.ts
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
 const GROUP = "Prototypes/Messages";
 
-const FAKE = "What is fake: the people and messages are a fixture database (sixteen conversations, one of 600 messages over two months), read through live queries; the time is fixed when the entry opens and runs on from there; the other side is a timer that answers each message after a moment with the next of a few canned replies; nothing is sent anywhere; New Message and the details are not built.";
+const FAKE = "What is fake: the people and messages are a fixture database (sixteen conversations, one of 600 messages over two months), read through live queries; the time is fixed when the entry opens and runs on from there; the other side is a timer that answers each message after a moment with the next of a few canned replies; nothing is sent anywhere; New Message is not built (its button, at the top of the sidebar, does nothing yet), nor are the details.";
 
 // The selection switches of T127 (materials/looks.tsx) over the window: Today by default.
 export const Main = entry("Messages", () => {
