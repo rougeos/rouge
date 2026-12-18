@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:17Z
+updated: 2026-12-18T00:18Z
 parent: T093
 ---
 
@@ -33,3 +33,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T00:11Z Build and page now take one direction for ours (drafts A/B/C removed) plus hand-drawn kinds: ours/drawn/<kind>.svg or --ours-drawn DIR, viewBox 0 0 24 24, hot spot in data-hot="x y" (data-delay for frames); generated kinds fill the rest, spinner and accent unchanged. Tested on a sample folder into build/t101/page-test (hot spots scale correctly, no console errors). build/t093-page not rebuilt, as asked. Pushed to kit/t101.
 - 2026-12-18T00:13Z Owner, 2026-12-17: "for our own DE, we can just use SVG cursors everywhere, and even beyond that: not use limited framerate animations. We could use real SVG animations for the spinners for example so that they render at 120hz on supported screens. We also don't need to allow apps to override cursors." Recorded as Q98 with the coordinator's reading and three points to settle (bitmap files still built for programs outside the cursor-shape protocol; hiding the pointer and pictures for drawing apps; the animation declared in the drawing and evaluated by our renderer). For the drawing work it means: the SVG is the shipped form, drawn for any scale, still fitted to whole pixels at 1x.
 - 2026-12-18T00:17Z D83 (owner, 2026-12-17) settles the form: vector cursors drawn by the compositor, moving ones animated by our renderer at the display's rate, apps choosing a kind and supplying a picture only for a non-standard cursor; the compositor's part is T106, the recognisable bitmap set is Q98.
+- 2026-12-18T00:18Z Codex drew the arrow and the three hands (nine passes on its own renders): one continuous outline per hand, white fill, 1.1 px near-black outline with a thin white edge outside, no shadow; the arrow black with a 1 px white edge and slightly rounded corners. The coordinator looked at them enlarged and at true size on light and dark: a clear step up; the outline is on the heavy side and the open hand's last two fingers crowd at 24 px. Sources copied to build/t101/astra/; the first agent wires them into the page as the single draft of ours.
