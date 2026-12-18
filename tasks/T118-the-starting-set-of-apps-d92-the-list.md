@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-18T01:24Z
+updated: 2026-12-18T02:23Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ For when the owner starts the apps coordinator, once the UI framework is more fl
 
 - [ ] An order of building and a task per app, agreed with the owner.
 - [ ] The shared architecture for apps with libraries and adapters proposed to the owner (Q209).
+
+## Log
+
+- 2026-12-18T02:23Z The owner added an app to the list (2026-12-18): "Other app to add to the list: app store." Recorded as a refinement of D92 and a row in spec 17; the catalog behind it is decided elsewhere (Flatpak, D21; all of Flathub, D124).
