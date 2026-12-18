@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T17:23Z
+updated: 2026-12-18T17:29Z
 ---
 
 ## Goal
@@ -65,3 +65,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T17:21Z Stage 6a landed on main as 2a1136f1 (run 50344377107 read: 7 arm64 jobs green; merged tree type-checked; the control export gives stopHeadless; no reference to the fixtures' old place is left). The canvas stayed healthy.
 - 2026-12-18T17:21Z Stage 7a, Rust part, started on kit/t123-7a-rust from origin/main fd192019: crates/style-resolve/src/lib.rs (1189 lines) and crates/core/src/style.rs (901 lines), pure moves of whole items into modules.
 - 2026-12-18T17:23Z 7a Rust, split done locally (not committed): style-resolve lib.rs 1189 -> lib.rs 399 (constants, Issue, Resolver, resolve, resolve_in_context, pick) + variants.rs 70 (VARIANTS, rank, pseudo, state_props, variant_error, split_variants) + ease.rs 54 (bounce_for_overshoot, bezier_for_ease, timed_ease, spring_for_ease) + utility.rs 687 (shadow_list and the Resolver methods from spacing to shadow_theme, utility included); public names re-exported at the crate root, unchanged. Made pub(crate): VARIANTS, rank, pseudo, state_props, variant_error, Resolver::utility (resolve() calls them). core style.rs 901 -> style.rs 369 (Style, BREAKPOINTS, States, Env) + style/values.rs 440 (Color .. Ring) + style/text.rs 103 (Inherited, TextStyle, the text constants, single_line_input_padding), re-exported with pub use, so kit_core::style::X paths do not change; no visibility widened. A line-multiset comparison old vs new shows only the module lines, headers and the pub(crate) words. Nothing names the renderer. Remote: tests, check of backend-rune and node-host, style conformance (20261218-172303-3a54).
+- 2026-12-18T17:29Z 7a Rust: first remote compile failed on a textual macro scope (merge_fields, defined in style.rs and used in text.rs) and warned on an unused import in variants.rs; fixed by 'use merge_fields;' after the macro and dropping the import. Then on the remote machine: kit-style-resolve, kit-core and kit-macros tests all ok, no warning from those crates; check of backend-rune and node-host clean (only their old warnings); style conformance components 67 cases equal. Pushed kit/t123-7a-rust (192c9f33), run 50349674579 (Rust changed, so the macOS compile runs). Meanwhile starting the JS part locally on kit/t123-7a-js.

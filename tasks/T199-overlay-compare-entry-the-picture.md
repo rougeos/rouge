@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T17:14Z
+updated: 2026-12-18T17:31Z
 parent: T194
 ---
 
@@ -27,3 +27,4 @@ The entry 'Desktop: system change overlay (compare)' sometimes changes after its
 - 2026-12-18T16:52Z Coordinator: read the agent's result. About 190 switches to the overlay entries passed on the remote machine and on runners, and the failing sample on main differed over the whole window (sidebar and top edge included, where no entry can draw), so the entry is not the likely cause; it may be the canvas, the renderer or how the picture is taken. Decision: no change to the entry. The check is to keep the pictures of a failing sample (the frame, the one before, the settled one) where the run's logs artifact picks them up, so the next occurrence shows its cause; the check's verdict is unchanged. The task stays open until an occurrence is read.
 - 2026-12-18T16:54Z The first-frame check keeps a failure's pictures (coordinator's choice): frames.watch(keep=True) keeps the bad sample, the one before it and the settled picture; first_frame.py copies the first five bad samples of a run to first-frame-failures/NN-entry/ (bad.png, previous.png, settled.png, sample.json) under the repository's build/ci-logs when it exists (the job's logs artifact), else in the run folder; verdict, thresholds and sampling unchanged; docs/backend.md says where and how. Remote check with a temporary fade-in on one entry: FAIL as expected, the four files written and readable (1280x800 pictures). Now the same forcing on a runner (unmarked push).
 - 2026-12-18T17:14Z Forced failure on a runner, run 50343447228 (a32c21f9): conformance failed as forced (first-frame.entries, the A, B and D entry's note fading in), and the job's logs artifact kit-logs-conformance-ARM64 holds first-frame-failures/01-.../bad.png, previous.png, settled.png (1280x800, read: the bad frame shows the note half faded in, previous is the compare entry, settled the note at full ink) and sample.json (entry, entry shown before, sample 1 at 838 ms, frame 1, box [313, 104, 1280, 289], 8,777 pixels, unsettled []). Forcing commit reverted; clean unmarked push made.
+- 2026-12-18T17:31Z Clean run 50347082433 on 2de39924: passed. Branch kit/t199 against main: docs/backend.md, tests/lib/first_frame.py, tests/lib/frames.py. Ready for the coordinator.
