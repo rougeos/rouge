@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T01:35Z
+updated: 2026-12-18T01:48Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-18T01:15Z Cache at its 50 GB limit (52.4 GB in 50 entries at 01:14 UTC): the five branch runs that started before the lookup fix each saved a 2.8 GB copy of the cumulative entry per architecture. The coordinator deleted the ten branch copies, the two first entries with the plain key (superseded), and eight superseded entries of our own elements on base/accounts-space and main: 20 entries. Main's two cumulative entries were restored by main's run with the fix (last used 01:00 and 01:01 UTC)
 - 2026-12-18T01:19Z Run 50188942226 (batch 2), image jobs: cut 2 rejected. On x86_64 the three images composed side by side took 16.8 to 18.0 min each (1107 s for the phase, against ~10.5 min one after another); on aarch64 two took 5.4-5.6 min against ~7. Reverted (f-commit on base/ci-fast). The run restored the plain fdsdk entry (the restore-keys trap) and built 71/68 freedesktop-sdk elements again. fdsdk-all entries saved: 8.2 GB raw, 3.72 (aarch64) and 3.78 GB (x86_64) compressed, export 65-130 s. Saves above 10 GB succeeded ('Cache saved', checked by gh-cache); usage reached 51.2 GB at 01:11 UTC and GitHub then evicted entries down to 20.6 GB (both plain fdsdk entries on main and the branches' -run- copies are gone; main's cumulative entries remain).
 - 2026-12-18T01:35Z The corrected lookup is proven on main (run 50195713198, fff26a6): both image jobs restored the cumulative entry (fdsdk-<arch>-...-run-50174420668-1), built 0 freedesktop-sdk elements and saved no new copy. Build step 16.1 min on x86_64 and 13.4 min on aarch64, against 49 and 41 min in the run before; image job 32 and 23 min, against 67 and 52
+- 2026-12-18T01:48Z Run 50188942226 test jobs (green): cut 5 rejected, seals side by side were slower on 4-processor runners (tamper-2 two seals 5.1 min vs 4.2, product 5.5 vs 3.9, updates F three seals 11.4 vs 6.9); reverted to one after another. Split artifact kept: test jobs' downloads 0.6-1.9 min this run (5.0 in lint, which takes all three). Run 3 pushed (50204125586) with main merged (fff26a6: fdsdk restore by the -run- prefix), housekeeping of superseded entries, restored key and built count as a notice in every run.
