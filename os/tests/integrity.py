@@ -1310,7 +1310,7 @@ def t_graphics():
         src, sess = v.run("rouge-test-graphics session 2>&1; echo vt=$(cat /sys/class/tty/tty0/active); "
                           "loginctl list-sessions --no-legend", timeout=60)
         props = dict(re.findall(r"^(\w+)=(.*)$", sess, re.M))
-        vt = props.get("vt", "")
+        vt = props.get("vt", "").removeprefix("tty")  # sysfs gives "tty7"
         checks["logind session"] = (src == 0 and props.get("Active") == "yes" and props.get("Type") == "wayland"
                                     and props.get("Seat") == "seat0" and props.get("TTY") == f"tty{vt}"
                                     and props.get("VTNr") == vt and props.get("Class") in ("user", "user-early")

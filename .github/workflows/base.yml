@@ -556,7 +556,7 @@ jobs:
           fi
           echo "seatd_gamemoded_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'echo "seatd in rouge-test:"; ls -d /usr/bin/seatd /usr/lib/*/libseat.so.* /usr/lib/systemd/system/seatd.service /etc/systemd/system/*.wants/seatd.service 2>&1' | tee -a out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'echo "seatd in rouge-test:"; ls -d /usr/bin/seatd /usr/lib/*/libseat.so.* /usr/lib/systemd/system/seatd.service /etc/systemd/system/*.wants/seatd.service 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
         # layerkeep's cut (spec 29): layers, components with a layer of their
         # own, and large components that had to share a bin for lack of
         # budget (big_but_shared), with every own layer listed for the record.
