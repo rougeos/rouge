@@ -14,7 +14,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures  # noqa: E402
+from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW  # noqa: E402
 import rings  # noqa: E402
 
 
@@ -632,6 +632,33 @@ def desktop_checks(a):
           for n in walk(node(a, f"{D}-files-table-list"))), [disabled, n_before, n_after])
     key("Escape")
     settle()
+    # The menu bar: with a menu open, the pointer on another title opens that one in its place
+    # (no press), and Right moves on to the next; every row of every menu is the one menu size.
+    titles = {t: centre(a, f"{D}-bar-files-{t}") for t in ("file", "edit", "view", "go", "window", "help")}
+    bar_open = lambda: [t for t in titles if exists(f"{D}-bar-files-{t}-menu")]
+    rows = {}
+    x, y = titles["file"]
+    pointer("move", int(x), int(y))
+    pointer("click")
+    settle()
+    seen = [bar_open()]
+    rows.update(item_rows(a))
+    for t in ("edit", "view", "go"):
+        x, y = titles[t]
+        pointer("move", int(x), int(y))
+        settle()
+        seen.append(bar_open())
+        rows.update(item_rows(a))
+    pointer("move", 700, 600)
+    key("Right")
+    settle()
+    seen.append(bar_open())
+    rows.update(item_rows(a))
+    key("Escape")
+    settle()
+    check("desktop.bar.menus-switch", seen == [["file"], ["edit"], ["view"], ["go"], ["window"]] and not bar_open(), seen)
+    off = {k: [h for _, h in v if h is None or abs(h - MENU_ROW) > 0.1] for k, v in rows.items()}
+    check("desktop.bar.one-item-size", len(rows) >= 5 and not any(off.values()), {"surfaces": sorted(rows), "off": {k: v for k, v in off.items() if v}})
 
     def no_hover_change(name, ids):
         # Each piece is painted the same in every frame while the pointer crosses them.
