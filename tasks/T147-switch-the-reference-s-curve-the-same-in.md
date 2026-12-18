@@ -1,11 +1,11 @@
 ---
 id: T147
 title: Switch: the reference's curve, the same in both directions
-status: queued
+status: in-progress
 owner: switch agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:29Z
+updated: 2026-12-18T05:30Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ The owner, 2026-12-18, on the switch in the canvas: "It looks like the switch do
 - [ ] If the style layer could not express an overshooting cubic-bezier before, it can now, in general and not for the switch alone, with nothing specific to the renderer in what a developer writes; the note in kit/design/gaps.md and tokens.md corrected
 - [ ] A check holds the curve: the thumb's position at fixed times in both directions against the curve's values, and the two directions mirror each other
 - [ ] The workflow run read by the coordinator; landed on main; the entry's intermediate frames from the Mac's renderer looked at by the coordinator
+
+## Log
+
+- 2026-12-18T05:30Z started
