@@ -18,7 +18,7 @@ On a Mac a menu can be used in one gesture: press a title in the menu bar, drag 
 - [x] Press on a menu-bar title, drag, release on an item: the item is chosen; release outside: the menu closes (or stays open after a quick click, as on a Mac: the rule written down and checked)
 - [x] The same for a select and for a menu button
 - [x] A check for each in the behaviour suite; the existing menu checks unchanged
-- [ ] The workflow run read by the coordinator; landed on main
+- [x] The workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -34,6 +34,7 @@ On a Mac a menu can be used in one gesture: press a title in the menu bar, drag 
 - 2026-12-18T06:50Z checked: A check for each in the behaviour suite; the existing menu checks unchanged
 - 2026-12-18T06:52Z Landed on main as 183aa5bb (signed) on run 50239108478, read by the coordinator: 16 of 16 after a re-run of one job whose only failure was the drag branch's timing check materials.follow-first-frame on a loaded runner (3 frames where it wants 4). The files that differ from the tested ones differ only by what main gained since (the switch check). The owner's canvas reloaded it healthy. Not built: a context menu in one gesture.
 - 2026-12-18T07:32Z done
+- 2026-12-18T07:32Z checked: The workflow run read by the coordinator; landed on main
 
 ## Result
 

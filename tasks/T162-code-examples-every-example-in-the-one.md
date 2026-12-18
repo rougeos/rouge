@@ -5,7 +5,7 @@ status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:21Z
+updated: 2026-12-18T07:32Z
 parent: T161
 ---
 
@@ -24,3 +24,4 @@ The code examples (T148) show the structure of D94: each TSX example is a compon
 ## Log
 
 - 2026-12-18T07:21Z started
+- 2026-12-18T07:32Z Restructured all 15 TSX examples to kit/docs/component-style.md (Props/Style/Component, every look a named Tiwi component with tiwi(Row)/tiwi(Column), one utility a line, no class strings or $gap/$align/$tone props, export const Name: FC), files renamed after their components; the Rust twins in the same three parts with a tiwi! Style section. New: apps/canvas/examples/styles.mjs reads both Style sections; the examples test checks they declare the same components, and generates the two halves of the style equality test (tests/style-conformance/examples.tsx, crates/kit-macros/tests/generated/examples.rs), so every example's tiwi! block is compiled and compared variant by variant. New page 'How a component is written' (SettingRow). Overview and notes updated. Remote run 20261218-073228-2577: checks and live-result pictures before and after.

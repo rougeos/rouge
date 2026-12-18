@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:32Z
+updated: 2026-12-18T07:34Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees o
 - 2026-12-18T07:32Z checked: Conformance cases for gradients against the reference browser, and a picture check; existing uses of gradients in the components and prototypes looked at before and after, and any that had been tuned by eye to the wrong angle corrected
 - 2026-12-18T07:32Z checked: The workflow run read by the coordinator; landed on main
 - 2026-12-18T07:32Z main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Left open on purpose: the eight directions toward a corner of a box that is not square need the proposed renderer patch, which the coordinator has yet to review and push to the fork.
+- 2026-12-18T07:34Z The proposed renderer patch reviewed by the coordinator (the five places that handle a gradient's kind are all covered; the angle atan2(x h, -y w) checked by hand: for a box twice as wide as tall, to bottom right is 153.4 degrees, not the 116.6 the patch's note says, which is the angle of a line pointing at the corner; the code is right, the note's number is wrong) and pushed to the fork as f3484354 on top of 94b58ee9. Not compiled at that tip by the coordinator: the agent proved the same diff on 5132c7ee. Kit's side (the pin, the backend's call, the core's corner field, the KNOWN marks) goes with the next branch that moves the pin.
