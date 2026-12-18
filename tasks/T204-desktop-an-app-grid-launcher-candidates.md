@@ -5,7 +5,7 @@ status: in-progress
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:35Z
+updated: 2026-12-18T22:46Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18: "In the same way that you started explorations for system
 - 2026-12-18T22:19Z The owner, 2026-12-18, on the hover rule: "No-hover is not a 100% rule. More of a general design principle. Notifications are not \"normal\" UI anyway." (D62, refined.) Hover may be used where the surface is not an ordinary control and it is the better design; each use is named with its reason in the report.
 - 2026-12-18T22:28Z First draft pushed on kit/t204 (f4a371d9): four candidates (A full screen, B panel over the dock, C overview, D list) in kit/apps/prototypes/app-grid/, a live entry and 21 case entries under Prototypes/Desktop, app_grid_checks in the prototypes' behaviour test, a unit test of the data and the keys. Remote: type check, structure test and the unit test pass. Workflow run started; behaviour check running on the remote machine.
 - 2026-12-18T22:35Z Behaviour check app_grid_checks: 12 of 12 pass on the remote machine at 661474cd (keyboard place at opening, arrows across rows and columns matched against the drawn bounds, Down stops at the last row, Return opens, typing filters, Escape clears then leaves, a group opens and Escape closes it first, roles: a dialog named Apps, a grid named Apps of 5 rows of buttons named by their apps); pointer checks added at 7e?; research written in kit/design/app-grid.md. Waiting for workflow run 50401807388's pictures (its jobs queued about 10 minutes for runners).
+- 2026-12-18T22:46Z Pictures of run 50401807388 (at f4a371d9) read, light and dark: A, B and D lay out as intended; fixed from them: C's names unreadable on the scrim in the light appearance (C now on A's material), D's sidebar cut a category name (wider). The run's unit job failed on the hover allow-list (the tile's Pointer knob): added there with its reason. Pointer checks pass on the remote machine (14 of 14 app_grid checks). New run started on the fixes.
