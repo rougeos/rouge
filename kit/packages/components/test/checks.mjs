@@ -8,7 +8,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readPng, dominant, inkBand, ink, extreme, at, devBox, round } from "./picture.mjs";
-import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
+import { CONTROL_SIZES, SCALE } from "../src/scale.ts";
 
 /** Tolerances, in points. A quarter point is half a device pixel at scale 2. */
 export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25, same: 0.05 };
@@ -35,7 +35,6 @@ export function snapped(box, scale) {
 export const NOT_HELD = [
   [/,20: (label|text) -?[\d.]+ pt off centre vertically/, "20 pt controls (12 pt labels and field text, lowered half a point, scale.ts `lower`): the ink box depends on the letters (an ascender or a digit at the top) and is off by up to 0.6 pt for the same placement, and the placeholder's 0.3 pt renderer offset assumed for fields does not show at 12 pt; held by test/cap-centring.mjs, which measures the cap height and baseline: 0.13 pt low at scale 2 and 1"],
   [/lists-the-focus-ring-and-the-selection (light|dark) option "Summer Photos" #fr-l-accent-photos @.*: text -?[\d.]+ pt off centre vertically/, "a list's row on the accent's rounded fill, in no other components entry: the fill's corners, white against it, fall in the measured area and are taken for the label's ink (-1 pt at scale 2); the label is on the same device rows as on the gray row above it, which passes"],
-  [/^choices--/, "choice entries compare candidates; their offsets are findings for the owner, held once a candidate is chosen and the entry removed"],
 ];
 /** Icons drawn symmetric on their grid: only these must centre exactly (others carry their drawing's own offset, reported). */
 export const SYMMETRIC = new Set(["Settings", "Add", "Clear", "Close", "More", "Search"]);
@@ -335,32 +334,33 @@ export function checkFolder(dir) {
   const scale = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")).scale ?? 2;
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".tree.json")).sort()) {
     const slug = f.slice(0, -".tree.json".length);
-    // The component library's entries, and the prototypes' screens built from it.
-    if (!slug.startsWith("components-") && !slug.startsWith("prototypes-")) continue;
+    // The component library's entries (Foundations, Components, Patterns and the library's
+    // fixtures in Lab), and the prototypes' screens built from it; the Tasks app's screens, the
+    // other Lab entries and the code examples are not measured here.
+    if (!/^(foundations|components|patterns|lab-fixtures|prototypes)-/.test(slug) || slug.startsWith("prototypes-tasks--")) continue;
     const proto = slug.startsWith("prototypes-");
     const tree = JSON.parse(readFileSync(join(dir, f), "utf8"));
     const [ox, oy] = tree.bounds;
     for (const n of overflow(tree)) failures.push(`${slug}: ${n.role} "${n.label ?? n.id}" reaches outside the stage (${n.bounds.map(round).join(",")} in ${tree.bounds.map(round).join(",")})`);
-    if (slug === "components-control-sizes--control-sizes") {
+    if (slug === "foundations-layout--control-sizes") {
       // Every control at every size of the scale in use is that scale's height (a checkbox or
       // radio row too), and a row's controls share one centre line.
-      const keys = Object.keys(CANDIDATES).filter((k) => CANDIDATES[k] === SCALE);
       const byRow = {};
       (function walk(n) {
-        const m = /^size-([ABC])-(small|regular|large)-(button|default|icon-label|icon|field|segments|checkbox|select|radio|switch)$/.exec(n.id ?? "");
+        const m = /^size-(small|regular|large)-(button|default|icon-label|icon|field|segments|checkbox|select|radio|switch)$/.exec(n.id ?? "");
         if (m) {
-          const want = CANDIDATES[m[1]].sizes[m[2]].height, h = round(n.bounds[3]);
-          if (Math.abs(h - want) > 0.01) failures.push(`control sizes: ${m[3]} at ${m[1]} ${m[2]} is ${h} pt high, not ${want}`);
-          (byRow[`${m[1]} ${m[2]}`] ??= []).push({ what: m[3], mid: n.bounds[1] + n.bounds[3] / 2 });
-          rows.push({ what: `size ${m[1]} ${m[2]} ${m[3]}`, height: h });
+          const want = SCALE.sizes[m[1]].height, h = round(n.bounds[3]);
+          if (Math.abs(h - want) > 0.01) failures.push(`control sizes: ${m[2]} at ${m[1]} is ${h} pt high, not ${want}`);
+          (byRow[m[1]] ??= []).push({ what: m[2], mid: n.bounds[1] + n.bounds[3] / 2 });
+          rows.push({ what: `size ${m[1]} ${m[2]}`, height: h });
         }
         for (const c of n.children ?? []) walk(c);
       })(tree);
-      for (const k of keys) for (const s of CONTROL_SIZES) {
-        const r = byRow[`${k} ${s}`] ?? [];
-        if (r.length < 10) failures.push(`control sizes: ${r.length} controls found at ${k} ${s}, expected 10`);
+      for (const s of CONTROL_SIZES) {
+        const r = byRow[s] ?? [];
+        if (r.length < 10) failures.push(`control sizes: ${r.length} controls found at ${s}, expected 10`);
         const mids = r.map((x) => x.mid);
-        if (mids.length && Math.max(...mids) - Math.min(...mids) > 0.01) failures.push(`control sizes: the ${k} ${s} row's centre lines differ (${r.map((x) => `${x.what} ${round(x.mid)}`).join(", ")})`);
+        if (mids.length && Math.max(...mids) - Math.min(...mids) > 0.01) failures.push(`control sizes: the ${s} row's centre lines differ (${r.map((x) => `${x.what} ${round(x.mid)}`).join(", ")})`);
       }
     }
     for (const r of rowCentring(tree)) if (Math.abs(r.dy) > TOL.ring) failures.push(`${slug}: label "${r.label}" is ${r.dy} pt off the centre line of ${r.control}`);
@@ -386,7 +386,7 @@ export function checkFolder(dir) {
       const under = at(pic, 2, 2).slice(0, 3);
       const accent = mode === "light" ? [240, 177, 0] : [208, 135, 0];
       const ringColour = accent.map((c, i) => Math.round((c + under[i]) / 2));
-      if (slug === "components-focus--focus-ring") {
+      if (slug === "foundations-focus--focus-ring") {
         // Every focusable control, forced focused, draws the one ring: same width, offset, colour.
         for (const n of nodes(tree)) {
           const box = [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]];

@@ -2,12 +2,12 @@
 // under it), the selected entry on the stage to the right.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { addKeyListener, instantly, native, request, type HostNode, type ZoomEvent } from "@rouge-kit/react";
-import { filterItems, loadEntries, type EntryFile, type Loaded, type Item } from "./entries.ts";
+import { filterItems, listedItems, loadEntries, type EntryFile, type Loaded, type Item } from "./entries.ts";
 import { loadSettings, saveSettings, type Settings, type SizeChoice, type BackgroundChoice } from "./state.ts";
 import { ErrorView, Frame, frameSize } from "./Stage.tsx";
 import { useControl } from "./control.ts";
 import { noteSwitch } from "./recorder.ts";
-import { TextInput, Select, SegmentedControl, IconButton, Tooltip } from "@rouge-kit/components";
+import { TextInput, Select, SegmentedControl, IconButton, Tooltip, Checkbox } from "@rouge-kit/components";
 import { search, sun, moon, zoomIn, zoomOut } from "@rouge-kit/icons";
 
 // ------------------------------------------------------------------ stage settings
@@ -128,6 +128,8 @@ function Sidebar({ items, shown, loaded, loading, settings, set }: {
 }) {
   // One handler for every row, so a selection re-renders only the two rows whose state changed.
   const onSelect = useCallback((id: string) => set({ selected: id }), [set]);
+  const listed = listedItems(items, settings.showHidden).length;
+  const hidden = items.length - listedItems(items, false).length;
   const rows: ReactNode[] = [];
   let group: string | null = null;
   for (const it of shown) {
@@ -157,8 +159,12 @@ function Sidebar({ items, shown, loaded, loading, settings, set }: {
         ))}
         <view className="h-2" />
       </scroll>
-      <view className="flex flex-row items-center h-8 ps-3 pe-3 border-t-hairline border-line-1">
-        <text testID="canvas-count" className="text-xs text-tertiary">{loading ? "Loading entries…" : `${shown.length} of ${items.length} entries`}</text>
+      <view className="flex flex-row items-center justify-between gap-2 h-8 ps-3 pe-3 border-t-hairline border-line-1">
+        <text testID="canvas-count" className="text-xs text-tertiary truncate">{loading ? "Loading entries…" : `${shown.length} of ${listed} entries`}</text>
+        {/* Hidden entries are checks' fixtures (the entry's `hidden` setting): listed on demand. */}
+        {hidden > 0 ? (
+          <Checkbox testID="canvas-show-hidden" size="small" isChecked={settings.showHidden} onChange={(v) => set({ showHidden: v })}>{`Show ${hidden} hidden`}</Checkbox>
+        ) : null}
       </view>
     </view>
   );
@@ -204,9 +210,13 @@ export function useEntries(initial: EntryFile[]) {
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let live = true;
-    const load = (files: EntryFile[]) =>
-      loadEntries(files).then((l) => {
-        if (!live) return;
+    // Loads can overlap (a file's own update and the list's, when a file is added or deleted):
+    // only the latest one started lands, so an older list read before a change cannot win.
+    let latest = 0;
+    const load = (files: EntryFile[]) => {
+      const n = ++latest;
+      return loadEntries(files).then((l) => {
+        if (!live || n !== latest) return;
         // Dev mode times the save from here (the next commit carries it) ...
         (globalThis as any).__scheduleRefresh?.();
         // ... and reloaded entries land at once: their remounted elements do not replay
@@ -216,6 +226,7 @@ export function useEntries(initial: EntryFile[]) {
           setVersion((v) => v + 1);
         });
       });
+    };
     load(initial);
     // The list of entry files changed, or one of them did (hot reload).
     (globalThis as any).__canvasFiles = (files: EntryFile[]) => load(files);
@@ -238,7 +249,7 @@ export function Canvas({ files }: { files: EntryFile[] }) {
   useEffect(() => { request({ op: "appearance", dark: settings.dark }); }, [settings.dark]);
 
   const items = loaded.items;
-  const shown = useMemo(() => filterItems(items, settings.filter), [items, settings.filter]);
+  const shown = useMemo(() => filterItems(items, settings.filter, settings.showHidden), [items, settings.filter, settings.showHidden]);
   const current = items.find((i) => i.id === settings.selected) ?? shown[0] ?? items[0];
   shownRef.current = current?.id ?? null;
 

@@ -35,10 +35,10 @@ export const FocusRing = entry("Focus ring", () => (
       <Cell><Text $tone="secondary">Text area</Text><Wide><TextArea label="Notes" value="Two lines of text in the area." minLines={2} forceState={["focus"]} /></Wide></Cell>
     </Row>
   </Stage></Preview>
-), { group: "Components/Focus", size: "content" });
+), { group: "Foundations/Focus", size: "content" });
 
 // Invalid and focused: the danger border stays under the ring either way; the choice is the ring.
-export const InvalidFocus = entry("Text input: invalid and focused", () => (
+export const InvalidFocus = entry("Text input: invalid and focused (compare)", () => (
   <Preview><Stage>
     <Row $gap="6" $align="start">
       {([
@@ -53,4 +53,4 @@ export const InvalidFocus = entry("Text input: invalid and focused", () => (
       ))}
     </Row>
   </Stage></Preview>
-), { group: "Components/Focus", size: "content" });
+), { group: "Components/Text input", size: "content" });

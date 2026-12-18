@@ -30,7 +30,7 @@ const maxAt = args.indexOf("--max");
 const limit = maxAt >= 0 ? Number(args.splice(maxAt, 2)[1]) : 0.02;
 const [dir, chromium, scaleArg = "2"] = args;
 const scale = Number(scaleArg);
-const slug = "components-foundations--shadow-tokens";
+const slug = "lab-fixtures--shadow-tokens";
 const tree = JSON.parse(readFileSync(join(dir, `${slug}.tree.json`), "utf8"));
 const [ox, oy, tw, th] = tree.bounds;
 const tmp = mkdtempSync(join(tmpdir(), "shadows-"));

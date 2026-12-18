@@ -81,4 +81,4 @@ export const ToolbarSubtitleSizes: FC = () => {
 };
 
 export const ToolbarSubtitleSizeCompare = entry("Toolbar title: subtitle size (compare)", () => <ToolbarSubtitleSizes />,
-  { group: "Components/Toolbar", size: "content", background: "sunken" });
+  { group: "Patterns/Toolbar", size: "content", background: "sunken" });

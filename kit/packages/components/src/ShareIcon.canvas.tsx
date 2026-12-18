@@ -78,4 +78,4 @@ export const ShareIcon = entry("Share icon", () => (
       ))}
     </Column>
   </Preview>
-), { group: "Components/Foundations", size: "content" });
+), { group: "Foundations/Icons", size: "content" });

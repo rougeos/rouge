@@ -35,7 +35,7 @@ arrow-down, arrow-down-to-line, arrow-left, arrow-right, arrow-up, audio-lines, 
 
 Five weaker twins of the first batch were in the list. Four were redrawn: users (the person behind is a whole figure with the front one knocked out of it), panel-left (filled whole, with the divider as a cut), folder-open (a wider gap at the flap) and app-window (dividers at full gap width, stopped short of the top edge). copy now knocks the front sheet out of the back one, but its back sheet already ended clear of the front, so its drawing did not change. image, share and calendar are not among the reference app's icons and were left as they were. Copy, share and calendar were redrawn later (see "The three redrawn for small sizes").
 
-Every pair is on the canvas, in the entry "Icon twins" (Components/Foundations), at 14, 16, 20 and 24 px. Judged there at scale 2 in light and dark, of the 61 drawn or redrawn in this batch:
+Every pair is on the canvas, in the entry "Icon twins" (Foundations/Icons), at 14, 16, 20 and 24 px. Judged there at scale 2 in light and dark, of the 61 drawn or redrawn in this batch:
 
 - **Need a designer (5):** folder-git-2 (the graph knocked out of the folder reads as a blob), earth (the coastline cuts break the disc into pieces), crosshair (a disc with notches loses the crosshair at 14 and 16 px), container (the ribs read as letters), square-mouse-pointer (the pointer shows only as the gap around it).
 - **Acceptable (14):** boxes, rocket, pipette (the gap between bulb and tube closes up), square-pen, sticky-note-plus, globe, cookie (the chips are specks at 14 px), library-big, image-down, key-round (the dot is small), locate-fixed, folder-open, copy, app-window.
@@ -85,7 +85,7 @@ Copy, share and calendar were judged the weakest twins at 14 px and scale 1, and
 - **calendar:** the box starts at 4 instead of 2 (18 tall, 20 wide), so the rings stand 3 units clear above it (1.75 px at 14 px); the first version merged them into the header, where they showed as 1-unit bumps (0.58 px, invisible at scale 1). The header gap stays 2 units.
 - **copy:** the sheet behind is filled too, as an L around the front sheet with the 1.5 knock gap; the first version kept it as a 2-unit stroke (1.17 px at 14 px), which scale 1 draws grey.
 
-They are on the canvas in "Icon twins in a toolbar" (Components/Icon button), beside folder and star.
+They are on the canvas at the top of "Icon twins" (Foundations/Icons), in a toolbar beside folder and star.
 
 ## Regenerating
 

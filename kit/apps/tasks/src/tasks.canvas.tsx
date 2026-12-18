@@ -13,7 +13,7 @@ import { TasksWindow, type Panels } from "./Tasks.tsx";
 import { strings } from "./strings.ts";
 
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
-const GROUP = "Apps/Tasks";
+const GROUP = "Prototypes/Tasks";
 
 /** The time the entries see: the fixture's times are set before it. */
 export const NOW = "2026-12-16T18:00:00Z";

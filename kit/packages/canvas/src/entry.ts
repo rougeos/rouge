@@ -49,6 +49,10 @@ export interface EntrySettings {
    *  caret, a spinner), or `true` when the entry plays by itself. The check that an entry's
    *  first frame is its settled frame (D70) leaves these out. Default: nothing moves. */
   moving?: true | readonly string[];
+  /** A fixture that a check opens, not a page: left out of the sidebar, its filter and the arrow
+   *  keys unless the canvas's "Show hidden" setting is on. The control API still lists it (with
+   *  `hidden: true`) and opens it, and `snapshot` still draws it. Default: false. */
+  hidden?: boolean;
 }
 
 export interface Entry extends EntrySettings {

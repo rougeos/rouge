@@ -36,7 +36,7 @@ function Notes() {
 }
 
 export const Database = entry("A fixture database and fake time", () => <Notes />, {
-  group: "Canvas/Fake data",
+  group: "Lab/Canvas fakes",
   size: [480, 300],
   db: FIXTURE,
   now: "2026-03-02T08:15:00Z",
@@ -67,4 +67,4 @@ export const Requests = entry("Requests: loading, done, failed", () => (
     <Request label="Settles after 1.2 s" delay={1200} />
     <Request label="Fails after 0.8 s" delay={800} fail="The server did not answer" />
   </view>
-), { group: "Canvas/Fake data", size: [640, 220], background: "sunken" });
+), { group: "Lab/Canvas fakes", size: [640, 220], background: "sunken" });

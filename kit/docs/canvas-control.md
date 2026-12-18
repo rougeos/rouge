@@ -45,7 +45,7 @@ override and forced state. `entryError` is set when the shown entry threw.
 | `health` | | `loading` (true until the first entry list has arrived: answered at once, and 0 entries then is not a result), `ok`, `entries` (how many are listed), `files` (entry files found), `failed` (`file`, `message`: each entry file that failed to load). `assistive`: whether an assistive client (a screen reader, an automation or window tool) is reading the window's accessibility tree; the window then keeps that tree up to date in every frame, which is part of what a frame costs. `build` when a saved file does not compile. `kit-canvas health` exits 1 when one failed, 2 while still loading; `--wait S` asks again until loading has finished (up to S seconds); each new failure is also written to the canvas's log as `{"event":"entry-error","file":…,"message":…}`. `dev/open` and `dev/open-mac` ask for it after the first frame. |
 | `sync` | | (just the sync) |
 | `drags` | | The window's record of the recent drags: the delay from each pointer input to the frame that showed it, with its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay"). Read only, answered at once (no sync). `kit-canvas drags` prints the last gesture's spread and the median of each stage. |
-| `entries` | | `entries` (`id`, `title`, `group`, `size`, `current`), `fileErrors` |
+| `entries` | | `entries` (`id`, `title`, `group`, `size`, `background`, `moving`, `hidden`, `current`), `fileErrors`. Hidden entries (fixtures for checks) are listed and opened like the others; only the sidebar leaves them out. |
 | `open` | `entry` (id, `Group/Title`, title or a part of it), `stage` | `entry`, `frameSize`, `error` |
 | `stage` | `appearance` (`light`, `dark`), `size` (`WxH`, a preset, `entry`), `background`, `zoom` (0.25 to 8, about the stage's centre), `scale` (1, 2, 3) | `settings`, `frameSize`, `scale` |
 | `knobs` | `set` (values) | `schema`, `values` |
@@ -105,7 +105,7 @@ centre, device pixels, to 0.1), `massOffCenter` (the same for the ink's weighted
 ```js
 import { canvas } from "@rouge-kit/canvas/control";
 const c = await canvas({ start: true });          // the agent canvas for kit/, started if needed
-await c.open("Demo/Components/Button");
+await c.open("Lab/Fixtures/Demo button");
 const m = await c.measure("cell=Primary/Rest >> role=button", { scale: 2 });
 assert.ok(Math.abs(m.ink.offCenter.y) <= 0.25);
 c.close();

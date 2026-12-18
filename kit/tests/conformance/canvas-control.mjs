@@ -53,6 +53,9 @@ try {
   await attempt("entries", async () => {
     const r = await c.entries();
     check("entries", r.entries.length >= 19 && r.entries.some((e) => e.title === "Probe") && r.fileErrors.length === 0, { count: r.entries.length });
+    // A hidden entry (a fixture: the demo's Button, opened below) is listed, and says so.
+    const button = r.entries.find((e) => e.id.endsWith("demo.canvas.tsx#Buttons"));
+    check("entries.hidden-listed", button?.hidden === true && r.entries.find((e) => e.title === "Probe")?.hidden === false, { button });
   });
 
   // Health: every entry file loaded; one that cannot (a package that does not exist) is listed
@@ -82,9 +85,37 @@ try {
     check("health.recovers", back.ok, back);
   });
 
+  // Loaded entry files deleted under the running canvas, as a checkout deletes them: one alone, and
+  // one in the same moment as another entry file changes (whose update re-reads the list). Their
+  // entries leave the list and nothing is reported as failed (once, the canvas kept two deleted
+  // files and reported them failed to load until it was restarted).
+  await attempt("deleted-file", async () => {
+    const wait = async (ok) => { let h; for (let i = 0; i < 80; i++) { h = await c.health(); if (ok(h)) return h; await new Promise((r) => setTimeout(r, 100)); } return h; };
+    const file = (name, title) => `import { entry } from "@rouge-kit/canvas";\nexport const A = entry("${title} A", () => <view />, { group: "Control" });\nexport const B = entry("${title} B", () => <view />, { group: "Control" });\n`;
+    const GONE = join(SCRATCH, "gone.canvas.tsx"), GONE2 = join(SCRATCH, "gone-too.canvas.tsx"), KEPT = join(SCRATCH, "kept.canvas.tsx");
+    for (const [i, cases] of [[0, "alone"], [1, "with a change"]]) {
+      const before = (await wait((h) => h.ok)).entries;
+      const gone = i ? GONE2 : GONE;
+      writeFileSync(gone, file(gone, `Gone ${i}`));
+      if (i) writeFileSync(KEPT, file(KEPT, "Kept"));
+      const added = await wait((h) => h.entries >= before + (i ? 4 : 2));
+      await c.open(`Control/Gone ${i} A`); // loaded and shown, so the deletion removes a module in use
+      await c.open(i ? "Control/Kept A" : "Control/Probe");
+      rmSync(gone);
+      if (i) writeFileSync(KEPT, file(KEPT, "Kept") + "// changed\n");
+      const after = await wait((h) => h.entries === added.entries - 2);
+      await new Promise((r) => setTimeout(r, 1500)); // a late failure would show by now
+      const settled = await c.health();
+      check(`deleted-file.${cases.replace(/ /g, "-")}`, added.entries === before + (i ? 4 : 2) && after.entries === added.entries - 2 && settled.ok && settled.failed.length === 0 && settled.entries === after.entries,
+        { before, added: added.entries, after: after.entries, settled: { ok: settled.ok, entries: settled.entries, failed: settled.failed } });
+    }
+    rmSync(KEPT);
+    await wait((h) => h.ok);
+  });
+
   await attempt("open", async () => {
-    const r = await c.open("Demo/Components/Button");
-    check("open", r.entry.title === "Button" && r.frameSize[0] === 480 && r.frameSize[1] === 240, { entry: r.entry.title, frame: r.frameSize });
+    const r = await c.open("Lab/Fixtures/Demo button");
+    check("open", r.entry.title === "Demo button" && r.frameSize[0] === 480 && r.frameSize[1] === 240, { entry: r.entry.title, frame: r.frameSize });
     const bad = await c.open("No such entry").then(() => null, (e) => e);
     check("open.unknown", bad && /no entry/i.test(bad.message), { error: bad?.message });
   });
@@ -159,7 +190,7 @@ try {
     const hov = await c.measure("#probe", { ink: false });
     check("state.hover", hov.style.fill && hov.style.fill !== rest.style.fill, { rest: rest.style.fill, hover: hov.style.fill });
     await c.state("#probe", { hover: false });
-    await c.open("Demo/Components/Button");
+    await c.open("Lab/Fixtures/Demo button");
     const plain = "cell=Plain/Rest >> role=button";
     await c.state(plain, { hover: false });
     await c.baseline("plain-rest", "cell=Plain/Rest", { pad: 4 });
@@ -300,7 +331,7 @@ try {
       { widths: [...new Set(tried.samples.map(w))], end: tried.end.bounds });
     await c.reset();
 
-    await c.open("Demo/Components/Button");
+    await c.open("Lab/Fixtures/Demo button");
     const btn = "cell=Primary/Rest >> role=button";
     const rest = await c.drawn(btn);
     const edge = [rest.bounds[0] + 5, rest.bounds[1] + rest.bounds[3] / 2]; // on the fill, beside the label
@@ -319,10 +350,10 @@ try {
   // A field's text and a button's label, same font and line height, sit at the same place: each
   // centred in its box to a quarter of a device pixel at scale 2.
   await attempt("text-placement", async () => {
-    await c.open("Demo/Components/Field");
+    await c.open("Lab/Fixtures/Demo field");
     const empty = await c.measure("cell=Empty/ >> kind=input", { scale: 2 });
     const filled = await c.measure("cell=Filled/ >> kind=input", { scale: 2 });
-    await c.open("Demo/Components/Button");
+    await c.open("Lab/Fixtures/Demo button");
     const button = await c.measure("cell=Primary/Rest >> role=button", { scale: 2 });
     const plain = await c.measure("cell=Plain/Rest >> role=button", { scale: 2 });
     const ys = [empty, filled, button, plain].map((m) => m.ink?.offCenter?.y);
@@ -331,7 +362,7 @@ try {
   });
 
   await attempt("cli", async () => {
-    await c.open("Demo/Components/Button");
+    await c.open("Lab/Fixtures/Demo button");
     let p = kit("measure", "cell=Primary/Rest >> role=button", "--json");
     const j = JSON.parse(p.stdout);
     check("cli.json", p.status === 0 && j.result?.style?.height === 32 && j.sync && typeof j.ms === "number", { status: p.status, stderr: p.stderr.slice(0, 300) });

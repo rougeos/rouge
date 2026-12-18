@@ -62,7 +62,7 @@ export const Toolbars = entry("Toolbar", () => (
     <Window title="Documents" />
     <Window title="Documents (inactive)" active={false} search="Reports" />
   </view>
-), { group: "Components/Toolbar", size: "content", background: "sunken" });
+), { group: "Patterns/Toolbar", size: "content", background: "sunken" });
 
 export const ToolbarSizes = entry("Toolbar: control size (compare)", () => (
   <view className="flex flex-col gap-4 p-6">
@@ -72,7 +72,7 @@ export const ToolbarSizes = entry("Toolbar: control size (compare)", () => (
     <Caption>Regular</Caption>
     <Window title="Regular" size="regular" />
   </view>
-), { group: "Components/Toolbar", size: "content", background: "sunken" });
+), { group: "Patterns/Toolbar", size: "content", background: "sunken" });
 
 const fieldStates: Record<string, Partial<SearchFieldProps>> = {
   Empty: {},
@@ -94,4 +94,4 @@ export const SearchFields = entry("Search field", () => (
       <Note className="w-[760px]">A text input with the magnifier before the text and a clear button after it while there is text. Escape clears the field and stays in it (as AppKit's search field); Return reports the search. The caret, selection and focus ring are a text input's. The light variant sits with a toolbar's filled buttons.</Note>
     </view>
   </Preview>
-), { group: "Components/Toolbar", size: "content" });
+), { group: "Components/Search field", size: "content" });
