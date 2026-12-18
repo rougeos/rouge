@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T21:12Z
+updated: 2026-12-18T21:16Z
 ---
 
 ## Goal
@@ -117,3 +117,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T20:46Z Stage 17: the library's 17 canvas entry files converted (718d1bef): file names, entry titles, groups, order and note texts unchanged (compared with a script against the originals: same entries, groups and order in all 17, every note and comment kept); tsc clean, analyzer 0 problems in every src/*.canvas.tsx, structure and style tests 11/11; 17 lines off NOT_CONVERTED. tests/bench/hmr.py follows the demo's renames (src/basics.tsx, src/button.tsx; the class, shared-component and variant edits now match the one-utility-a-line text): run once on the build machine, all six kinds found their line once and hot-reloaded, save to frame (ms) class 58/47/49, handler 62/44/55 (handler took effect: +2), new-state 59/61/43 (state reset, as a new hook does), shared-component 47/53/49, variant 42/58/44, theme-token 95/110/108; the sources were restored byte for byte. docs/records/component-structure-audit.md still names the old files: a dated record, left as written.
 - 2026-12-18T20:58Z Stage 17 checks, on the build machine, after merging main (reorganization stage 8, merged cleanly; no old demo path in the split conformance files): tsc clean; unit 31/31; canvas examples 8/8; behaviour canvas-pan 13, worker 11, restart 8, switches 8, no failures; conformance (every group but pan-both, single and clean-install) 168 PASS, 2 FAIL: mac-list and scroll-replay, both reading the release scroll-trace tool that this harness replaces with /bin/true (as pan-both before), left to the workflow; pictures 647/648 identical at scales 1 and 2 against main, the one that differs is Foundations/Motion Loops (the animation, as every stage), trees 323/324 the same, the other being Loops.
 - 2026-12-18T21:12Z Stage 16 is proven on main's run 50383719277 (on 9d3d1e43, which also holds reorganization stage 8): passed, both architectures.
+- 2026-12-18T21:16Z Stage 17 pushed (kit/t161-17 at 6a3bbf1c, main merged): run 50387086335 green on arm64 (x86_64 and macOS not asked for: nothing architecture-specific, no Rust). Behaviour 871 PASS 0 FAIL in 2 shards; tasks 95; worker 11; conformance 212 PASS 0 FAIL 1 KNOWN (mac-list and scroll-replay pass there, with the real scroll-trace tool); clean-install snapshots 162 entries, 0 failed. Ready for the coordinator. Next: stage 18.
