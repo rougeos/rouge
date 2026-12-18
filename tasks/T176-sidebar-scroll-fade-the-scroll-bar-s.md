@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:11Z
+updated: 2026-12-18T10:19Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ The owner, 2026-12-18, on the scroll fade page after T167 (with a magnified pict
 - 2026-12-18T09:40Z Measured after (fade.py at scale 1, light and dark, window 300 tall in the test app): faded list 38 to 300 (window edge), thumb exactly 38 at the top and 292 at the end (panel lines), last row at the end on 292, first row 70 as before; sidebar without the fade unchanged (list 42 to 300, thumb 47 to 296). Survey of every canvas entry with a scroll area (155 pictures, before and after, bar showing): 13 entries' bars moved, all from 3 pt to 0 at corner-less ends (tables, the list grid, the Scrolling entries, a bar over scrolling content, the sidebar fade pages). Pictures under build/t176/pairs and build/t176/magnified. Checks on the remote machine next.
 - 2026-12-18T09:48Z Remote machine (run 20261218-093957-c5c8 on 4175c943): backend scroll_bar tests, tsc, style tests, conformance scroll-bar (all PASS, bar-under 44 to the bottom edge, bar-round 14.5 as before), bounce, Messages and List bar checks pass. Merged origin/main; pushed 7ec30d34 for the workflow run.
 - 2026-12-18T10:11Z Workflow run 50269714518 on 7ec30d34 passed (build, unit-pictures, conformance, behaviour 1 and 2, macOS compile; x86_64 not run, nothing architecture-specific changed). Ready for the coordinator.
+- 2026-12-18T10:19Z Coordinator's follow-up: an end clipped by a frame's rounded corner keeps the corner clearance. The backend sets the bar's track at build, before layout, so it cannot tell whether a clipping ancestor's corner meets the area's: the clearance is written where the frame is known (the table when framed or in the window's card, bottom only, 4.5; the materials entry, 6.5 both ends); the entries' tables are now framed tables. New check scroll-bar.corner.* (knob end at the clearance, its coverage at the end equal to the middle's). Merged origin/main.
