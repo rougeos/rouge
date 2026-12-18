@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T19:31Z
+updated: 2026-12-18T19:42Z
 ---
 
 ## Goal
@@ -89,3 +89,6 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T19:12Z Stage 9 Rust: a first remote compile found key_name also used in build_inner; widened it to pub(crate) and imported it in view.rs (amended, unpushed). Remote run 20261218-191006-3b5b: cargo check of kit-backend-rune and kit-node-host (all targets) gives the same two warnings as main, both from before (scroll_record's unused 'start', an unneeded mut); kit-backend-rune tests ok. Pushed kit/t123-9-rust.
 - 2026-12-18T19:18Z Stage 7c is proven on main's run 50359714166 (on f6fcfd4e): passed, both architectures.
 - 2026-12-18T19:31Z Stage 9 Rust: workflow run 50368720331 on ec74a32b passed: 7 arm64 jobs, plus the macOS compile (macos (arm64) success, 3m11s). Pictures: 586/586 byte-identical to main's latest green run 50366621741 (480080f8; between it and the branch's base only stage 3b's 18 files, none drawn). Conformance switch, lists, first-frame and one-pass before/after running on the remote.
+- 2026-12-18T19:39Z Stage 9 Rust ready: remote run 20261218-193128-244c, conformance switch, lists, first-frame and one-pass: before (ff3d8152) 10 PASS, 0 failed; after (the branch) 10 PASS, 0 failed, the same check names. With run 50368720331 (macOS compile included) and 586/586 identical pictures, kit/t123-9-rust (ec74a32b) is ready to land. The TS part waits for the coordinator's choice (a, b or c, logged above).
+- 2026-12-18T19:42Z Stage 9's Rust part landed on main as 4484f5a1 (run 50368720331 read: 7 arm64 jobs and the macOS compile green; the coordinator checked the move line for line: only the four visibility words, the imports and the re-exports differ). The Mac module rebuilt in 51 s; the canvas (rec-55), the Tasks app and the AppKit reference reopened healthy; 44 pictures on the Mac's renderer identical before and after. Coordinator's decision on the reconciler: option (c), it stays whole. Its sections assign shared module-level state, so a split is a rewrite of most body lines of the code everything drawn depends on, for tidiness alone; it is split when the event path is next reworked (T119), by whoever changes it. Splitting view.rs's build_inner by element kind: not now, for the same reason. kit/t080b is a merged leftover: deleted with the other merged branches at the next housekeeping. Next: stage 8.
+- 2026-12-18T19:42Z Stage 3b is proven on main's run 50367476540 (on 6c78c4d1): passed, both architectures.
