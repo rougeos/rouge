@@ -9,7 +9,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 
 | Component | File | Notes |
 | --- | --- | --- |
-| Row, Column, Text | `layout.tsx` | Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
+| Row, Column, Text | `row.tsx`, `column.tsx`, `text.tsx` | Row and Column are `flex`, a direction and `min-w-0`, extended with `tiwi(Row)`; Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
 | Link | `link.tsx` | A pressable run inside a sentence: a text element inside a text element is a run of one paragraph, which wraps and truncates as one text (`kit/docs/proposals/inline-text.md`); primary, underlined, no change under the pointer, the focus ring from the keyboard around each line |
 | Icon | `icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `isFilled` only for icons with a twin (a type error otherwise) |
 | Button, IconButton, ButtonGroup, ToolbarGroup | `Button.tsx` | The shared pressable behavior is `pressable()` |

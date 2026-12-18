@@ -39,6 +39,7 @@ const Layout = tiwi(Column)`
 `;
 
 const Cases = tiwi(Row)`
+  items-center
   gap-3
 `;
 

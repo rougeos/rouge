@@ -27,7 +27,7 @@ Every component of the library: whether it is in the first set or later, whether
 
 | Component | Set | Uses | Core primitives | In reference | Built |
 | --- | --- | --- | --- | --- | --- |
-| Row and Column | first | about 145 (extended) | none | yes | `layout.tsx` |
+| Row and Column | first | about 145 (extended) | none | yes | `row.tsx`, `column.tsx` |
 | Icon | first | everywhere | icon | yes (an external icon set) | `icon.tsx` |
 | Button | first | 40, plus 3 bound to commands | states, focus | yes | `Button.tsx` |
 | Button group, toolbar group | first | 7 | none | yes | `Button.tsx` |

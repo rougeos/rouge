@@ -9,7 +9,9 @@
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
-import { Row, Column, Text } from "./layout.tsx";
+import { Row } from "./row.tsx";
+import { Column } from "./column.tsx";
+import { Text } from "./text.tsx";
 import { drawing, raster, crisp, pathData, type Drawing, type FitMode } from "./icon-fit.ts";
 import { COMPARED } from "./icon-fit-cases.ts";
 
@@ -67,18 +69,18 @@ function AsDrawn({ d, label }: { d: Drawing; label: string }) {
 function Compare({ px, stroke }: { px: number; stroke: number }) {
   const cases = ICONS.flatMap((i) => [{ i, filled: false }, ...(i.f ? [{ i, filled: true }] : [])]);
   return (
-    <Column $gap="4">
+    <Column className="gap-4">
       <Caption>
         {`${px} px at scale 1, outline stroke ${stroke} units (${Math.round(stroke * px / 24 * 100) / 100} px today). Each picture is the icon's pixels at scale 1, magnified; under it, the share of touched pixels that are fully opaque. Both come from a model of the drawing: the renderer draws stroke ends and round corners a little lighter, so on its own pixels a fitted outline with stems reads 0.1 to 0.2 lower (docs/icons-at-1x.md).`}
       </Caption>
       {MODES.map(({ mode, name }) => (
-        <Column key={mode} $gap="1.5">
+        <Column key={mode} className="gap-1.5">
           <Text $size="xs" $weight="semibold">{name}</Text>
-          <Row $gap="2" $align="start">
+          <Row className="items-start gap-2">
             {cases.map(({ i, filled }) => {
               const d = drawing(i, px, stroke, filled, mode);
               return (
-                <Column key={i.name + filled} $gap="1" $align="center" style={{ w: Math.max(px * MAG, 72) }}>
+                <Column key={i.name + filled} className="items-center gap-1" style={{ w: Math.max(px * MAG, 72) }}>
                   {mode === "today" ? <Text $size="xs" $tone="secondary" $truncate>{`${i.name}${filled ? " ·f" : ""}`}</Text> : null}
                   <Pixels d={d} testID={`fit-${mode}-${i.name}${filled ? "-filled" : ""}-${px}`} />
                   <Text $size="xs" $tone="tertiary">{crisp(raster(d)).toFixed(2)}</Text>
@@ -88,11 +90,11 @@ function Compare({ px, stroke }: { px: number; stroke: number }) {
           </Row>
         </Column>
       ))}
-      <Column $gap="1.5">
+      <Column className="gap-1.5">
         <Text $size="xs" $weight="semibold">As drawn by the renderer, at this display's scale: one row a way, in the order above</Text>
-        <Column $gap="2" className="bg-white p-2 self-start">
+        <Column className="gap-2 bg-white p-2 self-start">
           {MODES.map(({ mode }) => (
-            <Row key={mode} $gap="1.5">
+            <Row key={mode} className="items-center gap-1.5">
               {cases.map(({ i, filled }) => (
                 <AsDrawn key={i.name + filled} d={drawing(i, px, stroke, filled, mode)} label={`${mode}:${i.name}${filled ? "-filled" : ""}@${px}`} />
               ))}

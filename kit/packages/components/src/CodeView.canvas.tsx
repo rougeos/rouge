@@ -12,7 +12,7 @@ import { Button, Column, Text } from "@rouge-kit/components";
 export function Counter({ start = 0 }: { start?: number }) {
   const [count, setCount] = useState(start);
   return (
-    <Column $gap="2" $align="start">
+    <Column className="items-start gap-2">
       <Button variant="primary" onPress={() => setCount(count + 1)}>Add one</Button>
       <Text $tone="secondary">{\`Pressed \${count} times\`}</Text>
     </Column>

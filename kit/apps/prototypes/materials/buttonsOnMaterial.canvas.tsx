@@ -66,6 +66,7 @@ const Caption = tiwi.text`
 `;
 
 const Scenes = tiwi(Row)`
+  items-center
   gap-6
 `;
 
@@ -124,7 +125,7 @@ export const ButtonsOnMaterial: FC = () => {
   const paint = chromeMaterial("a");
 
   const scene = (isDark: boolean) => (
-    <Column $gap="1.5">
+    <Column className="gap-1.5">
       <Caption>{isDark ? "Over the wallpaper's dark part" : "Over the wallpaper's light part"}</Caption>
       <Scene style={{ w: SCENE_W, h: SCENE_H }}>
         <Poster w={SCENE_W} h={SCENE_H} seed={isDark ? 6 : 8} label="" />
@@ -153,7 +154,7 @@ export const ButtonsOnMaterial: FC = () => {
           <Poster w={STRIP_W} h={STRIP_H} seed={3} label="" />
           <StripContent style={{ abs: [0, 0], w: STRIP_W, h: STRIP_H, fill: paint.fill, bblur: paint.bblur, bsat: paint.bsat }}>
             <Preview>
-              <Column $gap="4">
+              <Column className="gap-4">
                 {SIZES.map(size => (
                   <StripRow key={size}>
                     <SizeLabel>{size}</SizeLabel>

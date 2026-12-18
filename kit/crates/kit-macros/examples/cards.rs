@@ -13,14 +13,8 @@ mod layout {
 
     // Stands in for the library's Row: kit's components do not exist in Rust yet.
     tiwi! {
-        pub Row = view "flex flex-row min-w-0" {
-            align: { start: "items-start", center: "items-center", end: "items-end", baseline: "items-baseline", stretch: "items-stretch" },
-            defaults: { align: center },
-        }
-        pub Column = view "flex flex-col min-w-0" {
-            align: { start: "items-start", center: "items-center", end: "items-end", stretch: "items-stretch" },
-            defaults: { align: stretch },
-        }
+        pub Row = view "flex flex-row min-w-0"
+        pub Column = view "flex flex-col min-w-0"
     }
 }
 use layout::{Column, Row};
