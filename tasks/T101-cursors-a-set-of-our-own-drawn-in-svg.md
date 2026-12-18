@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T05:11Z
+updated: 2026-12-18T05:13Z
 parent: T093
 ---
 
@@ -58,3 +58,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T05:08Z Round 7 reviewed by the coordinator (the page's screenshots and the overlay looked at; the text scanned for private names, none) and the private review page updated with it: the sign disc 18 pt with a 1 pt ring, centred 9 right of and 22 below the tip (the reference: 9 and 21); hands shipped at +15% with +25% beside them; the wait spinner at 22 pt with 18, 20 and 24 beside it; a shadow of 1 pt down, 1.5 pt of blur, 22% black on every kind, with none and the reference's strength beside it. Waiting for the owner's look. Not landed: kit/t101 and its run are still to be read.
 - 2026-12-18T05:08Z Kit run 50228637991 on 667c60fd: every arm64 job green so far (build, unit, pictures, behaviour 1-3, macOS); conformance still running when read.
 - 2026-12-18T05:11Z The owner on round 7: "For the cursors: when there's a circle, remove the pointer's tail." Round 8: the pointers that carry a disc use the arrow's head without its tail; the disc placed again under the head; the rest of round 7 unchanged and still waiting for the owner's word.
+- 2026-12-18T05:13Z The owner, on the coordinator's brief for round 8: "I didn't ask for the circle to be moved." The brief had invited the agent to place the disc again; corrected: round 8 removes the tail and changes nothing else (the disc stays at round 7's position and size). The coordinator's mistake: adding a change the owner had not asked for to something they had just reviewed.
