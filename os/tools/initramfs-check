@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Report on an initramfs, and check that it holds the storage drivers.
+
+    os/tools/initramfs-check [--required FILE] [--modules-dep FILE] [--list OUT] IMAGE
+
+IMAGE is a unified kernel image (a PE file with an .initrd section) or an
+initramfs image as dracut writes it (cpio archives, the last one may be
+compressed with zstd). Prints the size of each part: the UKI's sections,
+each archive of the initramfs, and the uncompressed contents grouped by
+kind (kernel modules by directory, firmware, udev's hardware database,
+libraries, the rest). With --list, writes every file with its size, one a
+line, for a diff against another build.
+
+With --modules-dep, the system's modules.dep: the check fails if a module
+in the initramfs lacks one of its dependencies there (dracut skips a
+dependency silently when its name is in omit_drivers).
+
+With --required, FILE lists kernel modules by name (one a line, '#' starts
+a comment, '-' and '_' are the same, as the kernel treats them). The check
+fails, and prints what is missing, if any of them is not in the initramfs.
+The list is os/files/bootc/initramfs-required-<arch>, for the disks and
+disk controllers the image must find (spec 24 section 12.12).
+
+Needs python3 and the zstd command.
+"""
+import argparse
+import collections
+import os
+import re
+import struct
+import subprocess
+import sys
+
+
+def pe_sections(data):
+    if data[:2] != b"MZ":
+        return None
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe:pe + 4] != b"PE\0\0":
+        return None
+    n = struct.unpack_from("<H", data, pe + 6)[0]
+    off = pe + 24 + struct.unpack_from("<H", data, pe + 20)[0]
+    out = []
+    for _ in range(n):
+        name = data[off:off + 8].rstrip(b"\0").decode()
+        vsize, _, rsize, ptr = struct.unpack_from("<IIII", data, off + 8)
+        out.append((name, ptr, min(vsize, rsize) if vsize else rsize))
+        off += 40
+    return out
+
+
+def parse_newc(data, pos, files):
+    """Parse one newc archive from pos; return the position after it."""
+    while True:
+        if data[pos:pos + 6] not in (b"070701", b"070702"):
+            raise ValueError(f"bad cpio header at {pos}")
+        hdr = data[pos:pos + 110]
+        mode = int(hdr[14:22], 16)
+        fsize = int(hdr[54:62], 16)
+        nsize = int(hdr[94:102], 16)
+        name = data[pos + 110:pos + 110 + nsize - 1].decode(errors="replace")
+        pos = (pos + 110 + nsize + 3) & ~3
+        if name == "TRAILER!!!":
+            return pos
+        kind = "l" if (mode & 0o170000) == 0o120000 else ("f" if (mode & 0o170000) == 0o100000 else "d")
+        if kind == "f":
+            files.append((name.lstrip("./").lstrip("/"), fsize))
+        pos = (pos + fsize + 3) & ~3
+
+
+def read_initramfs(data):
+    """Split into archives: [(label, stored bytes, files)]."""
+    parts = []
+    pos = 0
+    while pos < len(data):
+        while pos < len(data) and data[pos] == 0:
+            pos += 1
+        if pos >= len(data):
+            break
+        if data[pos:pos + 6] in (b"070701", b"070702"):
+            files = []
+            end = parse_newc(data, pos, files)
+            label = "microcode" if all(f[0].startswith("kernel/") for f in files) else "uncompressed"
+            if any(f[0] == "early_cpio" for f in files) and len(files) <= 2:
+                label = "early marker"
+            parts.append((label, end - pos, files))
+            pos = end
+        elif data[pos:pos + 4] == b"\x28\xb5\x2f\xfd":
+            raw = subprocess.run(["zstd", "-dc"], input=data[pos:], stdout=subprocess.PIPE, check=True).stdout
+            files = []
+            p = 0
+            while p < len(raw):
+                while p < len(raw) and raw[p] == 0:
+                    p += 1
+                if p >= len(raw):
+                    break
+                p = parse_newc(raw, p, files)
+            parts.append(("zstd", len(data) - pos, files))
+            break
+        else:
+            raise ValueError(f"unknown archive format at offset {pos}")
+    return parts
+
+
+def group(path):
+    p = path
+    m = re.match(r"(usr/)?lib/modules/[^/]+/kernel/(.*)", p)
+    if m:
+        rest = m.group(2).split("/")
+        depth = 2 if rest[0] in ("drivers", "fs", "net", "crypto", "sound") and len(rest) > 2 else 1
+        return "modules/" + "/".join(rest[:depth])
+    if re.match(r"(usr/)?lib/modules/", p):
+        return "modules (indexes)"
+    if re.match(r"(usr/)?lib/firmware/", p):
+        return "firmware"
+    if "hwdb.bin" in p or "/hwdb.d/" in p:
+        return "udev hardware database"
+    if re.search(r"/lib[^/]*\.so", p) or re.match(r"(usr/)?lib(64)?/[^/]*\.so", p):
+        return "libraries"
+    if re.match(r"(usr/)?s?bin/", p):
+        return "programs"
+    if re.match(r"(usr/)?lib/systemd/", p) or re.match(r"(usr/)?lib/udev/", p):
+        return "systemd and udev (units, rules, helpers)"
+    if p.startswith("kernel/"):
+        return "microcode"
+    return "other"
+
+
+def mb(n):
+    return f"{n / 1e6:.1f} MB"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("image")
+    ap.add_argument("--required")
+    ap.add_argument("--list")
+    ap.add_argument("--modules-dep")
+    a = ap.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
+    data = open(a.image, "rb").read()
+
+    secs = pe_sections(data)
+    if secs is not None:
+        print(f"UKI {os.path.basename(a.image)}: {mb(len(data))}")
+        for name, ptr, size in secs:
+            if size >= 100_000:
+                print(f"  {name:10} {mb(size)}")
+        initrd = [s for s in secs if s[0] == ".initrd"]
+        if not initrd:
+            sys.exit("initramfs-check: no .initrd section")
+        _, ptr, size = initrd[0]
+        data = data[ptr:ptr + size]
+
+    parts = read_initramfs(data)
+    allfiles = []
+    print(f"initramfs: {mb(len(data))} stored")
+    for label, stored, files in parts:
+        unc = sum(f[1] for f in files)
+        print(f"  {label:13} {mb(stored)} stored, {len(files)} files, {mb(unc)} uncompressed")
+        allfiles += files
+
+    groups = collections.Counter()
+    counts = collections.Counter()
+    for name, size in allfiles:
+        g = group(name)
+        groups[g] += size
+        counts[g] += 1
+    print(f"contents, uncompressed ({len(allfiles)} files, {mb(sum(groups.values()))}):")
+    for g, size in sorted(groups.items(), key=lambda x: -x[1]):
+        print(f"  {g:44} {counts[g]:5} files {mb(size):>9}")
+
+    if a.list:
+        with open(a.list, "w") as f:
+            for name, size in sorted(allfiles):
+                f.write(f"{size}\t{name}\n")
+
+    have = set()
+    for name, _ in allfiles:
+        base = os.path.basename(name)
+        m = re.match(r"(.*)\.ko(\.(zst|xz|gz))?$", base)
+        if m and "/modules/" in "/" + name:
+            have.add(m.group(1).replace("-", "_"))
+    failed = False
+
+    if a.modules_dep:
+        def modname(path):
+            return re.sub(r"\.ko(\.(zst|xz|gz))?$", "", os.path.basename(path)).replace("-", "_")
+        lacking = []
+        for line in open(a.modules_dep):
+            if ":" not in line:
+                continue
+            mod, deps = line.split(":", 1)
+            if modname(mod) not in have:
+                continue
+            for d in deps.split():
+                if modname(d) not in have:
+                    lacking.append(f"{modname(mod)} needs {modname(d)}")
+        if lacking:
+            print(f"initramfs-check: {len(lacking)} dependencies of modules in the initramfs are missing from it:", file=sys.stderr)
+            for l in lacking:
+                print(f"  {l}", file=sys.stderr)
+            failed = True
+        else:
+            print(f"initramfs-check: the dependencies of all {len(have)} modules are present")
+
+    if a.required:
+        want = []
+        for line in open(a.required):
+            line = line.split("#", 1)[0].strip()
+            if line:
+                want.append(line)
+        missing = [w for w in want if w.replace("-", "_") not in have]
+        if missing:
+            print(f"initramfs-check: {len(missing)} required storage modules missing from the initramfs:", file=sys.stderr)
+            for w in missing:
+                print(f"  {w}", file=sys.stderr)
+            failed = True
+        else:
+            print(f"initramfs-check: all {len(want)} required storage modules present")
+
+    if failed:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

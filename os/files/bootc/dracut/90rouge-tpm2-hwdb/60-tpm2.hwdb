@@ -1,0 +1,15 @@
+# The TPM entries of udev's hardware database, as systemd 261.5 ships them
+# in hwdb.d/60-tpm2.hwdb (freedesktop-sdk keeps only the compiled database,
+# not its sources). The initrd's database is built from this file alone
+# (module-setup.sh); the build fails if the image's full database has a
+# TPM2_ property that this file lacks, so a systemd update is noticed.
+#
+# Currently, the only relevant property to set here is TPM2_BROKEN_NVPCR=1,
+# which should be set on TPMs where NvPCRs don't work. Specifically, because
+# on some hardware the combination of TPMA_NV_ORDERLY + TPM2_NT_EXTEND cause
+# NV_Extend() operations to time out. For details, see:
+# https://github.com/systemd/systemd/issues/40485
+
+# ST33TPHF2ESPI Firmware 73.4
+tpm2:*:mfSTM:*:fw73.4.*:
+ TPM2_BROKEN_NVPCR=1
