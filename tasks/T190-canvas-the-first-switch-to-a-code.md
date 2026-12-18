@@ -5,7 +5,7 @@ status: in-progress
 owner: canvas agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:12Z
+updated: 2026-12-18T12:29Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ Main's run 50269128083 (a451ef62, 2026-12-18) failed its arm64 conformance job o
 - 2026-12-18T12:11Z Proof run 50287225641 (kit/t190 at 9a63d3b0), all jobs green: canvas.switch passed 21 times in a row on each architecture (the conformance job's own run, then twenty more), no late switch in any. Worst switch per run: arm64 3.92 to 4.94 frames, median at most 1.54; x86_64 3.22 to 4.52 frames, median at most 1.24; at least 3.9 of 4 cores free throughout. In the run before (50281190487) one of arm64's twenty runs failed and the loop of that run hid its verdict, so its cause is not known; x86_64 had passed twenty of twenty there too. The temporary stage is out again (bdde9a17, [skip ci]); the branch against main is now CodeView.tsx, the switch check's report (run.py, switch.py, reconciler.ts behind KIT_TRACE_NATIVE) and its line in docs/environment.md, and it merges main cleanly. The limit was not touched. Done on my side; ready for the coordinator to read and land.
 - 2026-12-18T12:11Z checked: Measured: what the first switch to a code example entry spends its time on (the script's work, the commit, layout, text shaping, the first frame), on arm64 and x86_64, against an ordinary entry
 - 2026-12-18T12:12Z Landed on main as 61820d9a (run 50287225641 read: all green, the switch check 21 of 21 on both architectures; merged tree type-checked).
+- 2026-12-18T12:29Z The fault showed once more on main before the fix: run 50290849290 on d5215d71, canvas.switch late on SmallApp and Table (6.2 to 6.66 frames). The run on the fix (50292653961) is the one to read.

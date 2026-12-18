@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:07Z
+updated: 2026-12-18T12:29Z
 ---
 
 ## Goal
@@ -51,3 +51,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T12:00Z Stage 5 landed on main as d5215d71 (run 50287854322 read: arm64 and the macOS compile green; merged tree type-checked, structure test 4 of 4, no use of the removed props or of layout.tsx left).
 - 2026-12-18T12:01Z Stage 6 (Table and List) started on kit/t161-6 from origin/main.
 - 2026-12-18T12:07Z Stage 6: table.tsx and list.tsx in sections with named styles; props readonly, predicates (isNumeric, isSortable, isAlternating, isFramed, shouldBounce, shouldAutoFocus, ListItem.isDisabled), undefined for sort and reveal; callers changed only where TypeScript forced it. tsc clean. Native module being rebuilt (the build machine's predates T176 and T191's crate changes) before the checks.
+- 2026-12-18T12:29Z Main's run 50290849290 on stage 5 (d5215d71) failed in one check only, arm64 conformance's canvas.switch: late first visits to the code examples (SmallApp 6.2 frames, worst 6.66), the fault of T190, whose fix is the next commit on main (61820d9a, run 50292653961 in progress). Everything else in the run passed. Stage 5 is judged on that next run.
