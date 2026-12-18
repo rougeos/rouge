@@ -191,3 +191,9 @@ So "nothing changes on hover" is the default for ordinary controls (buttons, fie
 
 Which surfaces count as "not normal" beyond notifications was not said, and is judged case by case.
 
+## Refinement, 2026-12-18: tabular figures only where numbers must line up
+
+The owner, after asking why the 1 in a sidebar's counts looked different: "For now, let's try to only use tabular nums when it's _really_ needed. Like when numbers are one above the other and need to match. We'll decide later if we do something about the 1."
+
+The cause is the font: Inter's tabular figures keep every digit's shape and center it in a wider cell, except the 1, which is a separate, wider glyph (about twice the ink of the normal 1). So figures are proportional by default, and tabular only in a true column of figures: a table's number cells, a code view's line numbers, a column of live values. Taken out the same day: the counts at the end of sidebar and list rows, the list's badge, the Tasks app's group counts, times, task numbers and list markers. What to do about the tabular 1 itself (another font feature, a drawing of our own, equal spacing done by the renderer) is not decided.
+

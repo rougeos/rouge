@@ -368,7 +368,6 @@ const Accessory = tiwi.text`
   shrink-0
   ms-2
   text-secondary
-  tabular-nums
 
   ${{
     ink: {
@@ -506,7 +505,6 @@ const Badge = tiwi.view`
 const BadgeText = tiwi.text`
   text-on-accent
   font-semibold
-  tabular-nums
   text-[11px]
   leading-4
 

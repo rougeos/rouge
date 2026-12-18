@@ -361,7 +361,6 @@ const Badge = tiwi.text`
   ms-1.5
   me-1
   text-tertiary
-  tabular-nums
 
   ${{
     ink: {

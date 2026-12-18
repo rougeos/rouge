@@ -135,7 +135,6 @@ const Marker = tiwi.text`
   shrink-0
   text-xs
   text-secondary
-  tabular-nums
   min-w-3
   text-end
 `;

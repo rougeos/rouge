@@ -162,7 +162,6 @@ const HeaderText = tiwi.text`
 const HeaderCount = tiwi.text`
   text-xs
   text-tertiary
-  tabular-nums
 `;
 
 const Line = tiwi.view`
@@ -261,7 +260,6 @@ const End = tiwi.text`
   shrink-0
   ms-2
   text-secondary
-  tabular-nums
 
   ${{
     on: `
