@@ -63,7 +63,7 @@ From the reference's feature code (generic patterns not in its core folder):
 | Popover (floating panel) | later; early candidate | 3 | popup, overlay, presence | outside its core | `overlays.tsx` |
 | Combobox (search field over a list) | later | 3 | text, popup, vlist, focus | outside its core | no |
 | Option list / toggle group | later | 1 | focus, states | outside its core | no |
-| Toolbar | later | several panels | window (materials) | outside its core | `Toolbar.tsx` |
+| Toolbar | later | several panels | window (materials) | outside its core | `toolbar.tsx` |
 | Tab bar | later | 1 | scroll, focus, dnd (reordering) | outside its core | no |
 | Scroll edge fade and glaze | later | about 70 | scroll (scroll-linked values) | as global styles | no |
 | Loading shimmer, activity dots | later | 13 | loops | as global styles | no |

@@ -9,7 +9,7 @@ import { List, type ListItem } from "./list.tsx";
 import { Preview } from "./preview.tsx";
 import { WindowContent } from "./windowContent.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
-import { Toolbar, ToolbarTitle } from "./Toolbar.tsx";
+import { Toolbar, ToolbarTitle } from "./toolbar.tsx";
 
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
 const Caption = tiwi.text`text-xs text-secondary`;

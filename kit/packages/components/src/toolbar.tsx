@@ -30,13 +30,66 @@
 //
 // Dragging the window by the toolbar's empty areas is the core's to provide (a region that moves
 // the window when pressed and dragged, by meaning); until it exists the toolbar marks nothing.
-import type { ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
+import type { FC, ReactNode } from "react";
 import { InToolbar } from "./toolbar-context.ts";
 
-const Bar = tiwi.view`flex flex-row items-center gap-2.5 grow min-w-0 h-full`;
-const TitleBlock = tiwi.view`flex flex-col justify-center min-w-0 shrink`;
-const Title = tiwi.text`text-xs font-semibold text-primary truncate inactive:text-tertiary`;
+//
+// Types.
+//
+
+/** The subtitle's size: regular, 13 pt on an 18 pt line (the default); on trial (T166), small,
+ *  12 on 16 (the small controls' text), and smaller, 11 on 16. */
+export type ToolbarSubtitleSize = "regular" | "small" | "smaller";
+
+//
+// Props.
+//
+
+export interface ToolbarProps {
+  /** The toolbar's accessible name. */
+  readonly label?: string;
+  readonly testID?: string;
+  readonly children?: ReactNode;
+}
+
+export interface ToolbarTitleProps {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly subtitleSize?: ToolbarSubtitleSize;
+  readonly testID?: string;
+}
+
+//
+// Style.
+//
+
+const Bar = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-2.5
+  grow
+  min-w-0
+  h-full
+`;
+
+const TitleBlock = tiwi.view`
+  flex
+  flex-col
+  justify-center
+  min-w-0
+  shrink
+`;
+
+const Title = tiwi.text`
+  text-xs
+  font-semibold
+  text-primary
+  truncate
+  inactive:text-tertiary
+`;
+
 // Each size's line box is the ladder's, and its top margin brings its cap height 4 pt under the
 // title's baseline (T166, measured from the pixels: test/toolbar_title.py).
 const Subtitle = tiwi.text`
@@ -45,42 +98,57 @@ const Subtitle = tiwi.text`
 
   ${{
     size: {
-      regular: `text-xs -mt-1`,
-      small: `text-[12px] leading-[16px] -mt-[3px]`,
-      smaller: `text-[11px] leading-[16px] -mt-1`,
+      regular: `
+        text-xs
+        -mt-1
+      `,
+      small: `
+        text-[12px]
+        leading-[16px]
+        -mt-[3px]
+      `,
+      smaller: `
+        text-[11px]
+        leading-[16px]
+        -mt-1
+      `,
     },
-    $defaultVariants: { size: "regular" },
+    $defaultVariants: {
+      size: "regular",
+    },
   }}
 `;
 
-/** The subtitle's size: regular, 13 pt on an 18 pt line (the default); on trial (T166), small,
- *  12 on 16 (the small controls' text), and smaller, 11 on 16. */
-export type ToolbarSubtitleSize = "regular" | "small" | "smaller";
+const Space = tiwi.view`
+  grow
+  min-w-0
+`;
 
-export interface ToolbarProps {
-  /** The toolbar's accessible name. */
-  label?: string;
-  children?: ReactNode;
-  testID?: string;
-}
+//
+// Component.
+//
 
 /** The toolbar's row: groups, a title, spaces and fields, 10 pt apart. */
-export function Toolbar({ label, children, testID }: ToolbarProps) {
-  return <InToolbar.Provider value={true}><Bar role="toolbar" aria-label={label} testID={testID}>{children}</Bar></InToolbar.Provider>;
-}
+export const Toolbar: FC<ToolbarProps> = props => {
+  const { label, testID, children } = props;
+  return (
+    <InToolbar.Provider value={true}>
+      <Bar role="toolbar" aria-label={label} testID={testID}>{children}</Bar>
+    </InToolbar.Provider>
+  );
+};
 
 /** The window's title in the toolbar, with an optional subtitle under it; it is cut before any control is. */
-export function ToolbarTitle({ title, subtitle, subtitleSize, testID }: { title: string; subtitle?: string; subtitleSize?: ToolbarSubtitleSize; testID?: string }) {
+export const ToolbarTitle: FC<ToolbarTitleProps> = props => {
+  const { title, subtitle, subtitleSize, testID } = props;
   return (
     // A group, so the title and subtitle stay together (and apart from the controls) for assistive technology.
     <TitleBlock role="group" testID={testID}>
       <Title role="heading">{title}</Title>
-      {subtitle ? <Subtitle $size={subtitleSize}>{subtitle}</Subtitle> : null}
+      {subtitle ? <Subtitle $size={subtitleSize}>{subtitle}</Subtitle> : undefined}
     </TitleBlock>
   );
-}
+};
 
 /** Flexible space: pushes what follows to the toolbar's end. */
-export function ToolbarSpace() {
-  return <view role="none" className="grow min-w-0" />;
-}
+export const ToolbarSpace: FC = () => <Space role="none" />;

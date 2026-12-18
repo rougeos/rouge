@@ -91,7 +91,7 @@ export interface WindowFrameProps {
   readonly zoomLabel?: string;
   readonly controlsLabel?: string;
   readonly testID?: string;
-  /** The toolbar area, joined with the title bar: a <Toolbar> (Toolbar.tsx), which then shows the
+  /** The toolbar area, joined with the title bar: a <Toolbar> (toolbar.tsx), which then shows the
    *  title itself (ToolbarTitle); `title` stays the window's accessible name. */
   readonly toolbar?: ReactNode;
   /** A row of menus under the title bar (a layout with menus in the window rather than in a

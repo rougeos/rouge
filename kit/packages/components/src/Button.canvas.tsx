@@ -4,7 +4,7 @@ import { folder, plus, search, settings, trash2, star, ellipsis, panelLeft, shar
 import { tiwi } from "@rouge-kit/style";
 import { Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons } from "./Button.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
-import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
+import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
 import type { ControlSize } from "./scale.ts";
 import { Preview, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
