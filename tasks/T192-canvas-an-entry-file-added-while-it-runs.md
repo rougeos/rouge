@@ -1,7 +1,7 @@
 ---
 id: T192
 title: Canvas: an entry file added while it runs drops out of the list at the next hot update
-status: queued
+status: in-progress
 owner: canvas agent
 area: kit
 created: 2026-12-18
@@ -20,3 +20,4 @@ Found by the coordinator on 2026-12-18 in the owner's running canvas: three entr
 ## Log
 
 - 2026-12-18T12:12Z assigned: canvas agent
+- 2026-12-18T12:12Z started

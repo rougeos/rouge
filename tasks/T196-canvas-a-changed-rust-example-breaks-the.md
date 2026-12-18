@@ -1,11 +1,11 @@
 ---
 id: T196
 title: Canvas: a changed Rust example breaks the hot update until a restart
-status: queued
+status: in-progress
 owner: canvas agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:01Z
+updated: 2026-12-18T12:12Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ A change to a Rust code example makes the running canvas report a build failure.
 
 - [ ] Saving a change to a .rs example under a running canvas updates the Styling example's Rust code and leaves health ok
 - [ ] A check holds it
+
+## Log
+
+- 2026-12-18T12:12Z started
