@@ -9,7 +9,7 @@ cd "$root"
 export DO_NOT_TRACK=1
 repeat=${1:-1}
 scripts=${2:-slow,wheel,fling-1200,fling-2500,fling-5000,jump,glide,pagedown}
-(cd apps/demo && timeout 120 node ../../packages/react/node/cli.mjs build)
+(cd apps/demo && timeout 120 node ../../packages/cli/node/cli.mjs build)
 out=tests/results/lists
 mkdir -p "$out"
 run() { # scale res size label args...

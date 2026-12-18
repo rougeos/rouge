@@ -9,7 +9,7 @@ export DO_NOT_TRACK=1
 painters=${1:-cpu shipped}
 tests=${2:-startup,memory,interact,click,block,typing,idle,sizes}
 shift $(( $# > 2 ? 2 : $# )) || true
-(cd apps/demo && timeout 120 node ../../packages/react/node/cli.mjs build)
+(cd apps/demo && timeout 120 node ../../packages/cli/node/cli.mjs build)
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
 mkdir -p tests/results tests/run

@@ -54,7 +54,7 @@ fi
 out=$KIT_MAC_BUILD/tasks$MAC_KEY
 mkdir -p "$out"
 cd "$KIT"
-node packages/react/node/cli.mjs build --entry apps/tasks/src/main.tsx --css apps/tasks/src/app.css --out "$out/app.mjs" >&2
+node packages/cli/node/cli.mjs build --entry apps/tasks/src/main.tsx --css apps/tasks/src/app.css --out "$out/app.mjs" >&2
 
 export RUNE_CPU_FIRST=off
 $background && export RUNE_OPEN_INACTIVE=1
@@ -65,7 +65,7 @@ export TASKS_DIR=$dir KIT_TITLE=Tasks KIT_INSPECT=$MAC_RUN/tasks-inspect.sock
 (( ${#KIT_INSPECT} < 100 )) || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
 rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer"
 log=$KIT_MAC_BUILD/tasks$MAC_KEY.log
-nohup node packages/react/node/cli.mjs start --bundle "$out/app.mjs" --size "$size" > "$log" 2>&1 < /dev/null &
+nohup node packages/cli/node/cli.mjs start --bundle "$out/app.mjs" --size "$size" > "$log" 2>&1 < /dev/null &
 echo $! > "$pidfile"
 for _ in $(seq 150); do
   grep -q '\[tasks\] showing' "$log" 2>/dev/null && [[ -S $KIT_INSPECT ]] && break

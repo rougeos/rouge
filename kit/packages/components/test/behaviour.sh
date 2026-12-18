@@ -28,13 +28,13 @@ done
 export KIT_ONLY=$only
 want() { [ -z "$only" ] || [[ ",$only," == *",$1,"* ]]; }
 
-node "$kit/packages/react/node/fonts.mjs" check "the behaviour tests"
+node "$kit/packages/cli/node/fonts.mjs" check "the behaviour tests"
 cd "$kit/packages/components/test/app"
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
