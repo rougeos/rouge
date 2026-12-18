@@ -6,12 +6,12 @@
 // focus shows a 2 px ring that follows the control's corners; open looks pressed; disabled fades
 // to 40% and stays legible. The press fills keep the reference's pressed rung (one rung above
 // its hover, which we do not show).
-import { Children, createContext, Fragment, useContext, type ReactNode } from "react";
+import { Children, createContext, Fragment, isValidElement, useContext, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { TrackEvent } from "@rouge-kit/react";
 import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
-import { useForced, type ForcedState } from "./preview.tsx";
+import { useForced, useInPreview, type ForcedState } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 
@@ -104,6 +104,7 @@ export function Button({ children, variant, size, pill, icon, iconFilled, label,
   if (joined) {
     return (
       <Member $ink="text" $dim={joined.dim} style={{ ...controlStyle(m), ...corners(joined.at, m.radius) }} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
+        <PressEdges at={joined.at} />
         {icon ? (
           <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
             {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
@@ -172,6 +173,7 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
   if (joined) {
     return (
       <Member $ink="icon" $dim={joined.dim} $selected={checked} style={{ w: m.height, h: m.height, ...corners(joined.at, m.radius) }} {...pressable({ ...p, label, pressed: checked }, forced)}>
+        <PressEdges at={joined.at} selected={checked} />
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
         </IconContext.Provider>
@@ -225,13 +227,21 @@ export function ToolbarGroup({ children, label }: { children: ReactNode; label?:
 // in dark land on the standalone button's pressed fill-4 (black 15.4% against 15%, white 22.6%
 // against 22%); a checked toggle the same, one rung further while pressed. The keyboard's ring is
 // drawn inside the member (`ring-inset`), following its part of the shape, so it does not cover a
-// neighbour. The separator: 1 pt wide, half the control's height, centred, line-2 over the shape;
-// it stays while a neighbour is pressed (ours: a separator that hides beside a pressed member
-// needs the press of a sibling, which the core does not give a style; AppKit hides its dividers
-// beside a selected segment, which a group of buttons does not have).
+// neighbour. The separator: 1 pt wide, half the control's height, centred, line-2 over the shape.
+// It is not drawn beside a member that is pressed (pointer or Space) or on (a toggle on, its popup
+// open), as AppKit hides its dividers beside a selected segment (owner, T157: "hide separators on
+// sides of a pressed or activated button (without a gap)"): hidden by ink, its 1 pt column kept,
+// so nothing moves. The rule: a column between two members draws the separator when both are at
+// rest, nothing when exactly one is active (pressed, on or open), and the active fill, as tall as
+// the shape, when both are, so that they read as one with no gap. A member's pressed fill is
+// drawn 1 pt wider than its box on each side that has a column (`PressEdge`, on its own press,
+// `group-active:`), and a column goes transparent while either neighbour is pressed
+// (`adjacent-active:`, at once, no view run), so the pressed fill covers it whatever the
+// neighbours' on state: a column that comes after a member in the tree paints above that member's
+// edge, hence the transparency. On and open come from the members' props.
 const Shape = tiwi.view`flex flex-row items-stretch shrink-0 corner-continuous bg-fill-2`;
 const Member = tiwi.view`
-  flex flex-row items-center justify-center shrink-0 corner-continuous
+  group flex flex-row items-center justify-center shrink-0 corner-continuous
   active:bg-fill-3 dark:active:bg-fill-2 open:bg-fill-3 dark:open:bg-fill-2
   focus-visible:ring-2 ring-focus-ring ring-inset disabled:opacity-disabled
   ${{
@@ -241,7 +251,42 @@ const Member = tiwi.view`
     $defaultVariants: { ink: "icon" },
   }}
 `;
-const Joint = tiwi.view`w-px shrink-0 self-center bg-line-2`;
+/** A member's pressed fill over the column beside it: 1 pt outside its box, at its start or its
+ *  end, as tall as the shape, shown only while the member is pressed. */
+const PressEdge = tiwi.view`
+  absolute top-0 bottom-0 w-px
+  group-active:bg-fill-3 dark:group-active:bg-fill-2
+  ${{
+    side: { start: "-start-px", end: "-end-px" },
+    selected: "group-active:bg-fill-4 dark:group-active:bg-fill-3",
+    $defaultVariants: { side: "start" },
+  }}
+`;
+const Joint = tiwi.view`
+  w-px shrink-0 self-center bg-line-2 adjacent-active:bg-transparent
+  ${{
+    beside: { none: "", one: "bg-transparent", both: "bg-fill-3 dark:bg-fill-2 adjacent-active:bg-transparent" },
+    $defaultVariants: { beside: "none" },
+  }}
+`;
+
+/** The pressed fill's edges over the columns beside a member (none at the shape's ends). */
+function PressEdges({ at, selected }: { at: JoinedAt; selected?: boolean }) {
+  return (
+    <>
+      {at === "middle" || at === "last" ? <PressEdge role="none" $side="start" $selected={selected} /> : null}
+      {at === "middle" || at === "first" ? <PressEdge role="none" $side="end" $selected={selected} /> : null}
+    </>
+  );
+}
+
+/** Whether a member is on, from its props: a toggle on or its popup open (in a preview, forced
+ *  open too). */
+function isOn(c: ReactNode, preview: boolean): boolean {
+  if (!isValidElement(c)) return false;
+  const p = c.props as { checked?: boolean; open?: boolean; forceState?: ForcedState[] };
+  return !!p.checked || !!p.open || (preview && !!p.forceState?.includes("open"));
+}
 
 type JoinedAt = "only" | "first" | "middle" | "last";
 const JoinedContext = createContext<{ at: JoinedAt; size?: ControlSize; dim: boolean } | null>(null);
@@ -255,7 +300,9 @@ function corners(at: JoinedAt, r: number): { radius: number } | { corners: [numb
 }
 
 export interface JoinedButtonsProps {
-  /** Buttons and icon buttons (or what renders one, a menu's trigger): each becomes a part of the shape. */
+  /** Buttons and icon buttons (or what renders one, a menu's trigger): each becomes a part of the
+   *  shape. A member is on when its `checked` or `open` prop says so (read here, to hide the
+   *  separators beside it), so an element that renders one passes those through. */
   children: ReactNode;
   /** Names the group for assistive technology. */
   label?: string;
@@ -272,11 +319,16 @@ export function JoinedButtons({ children, label, size: sizeGiven, testID }: Join
   const dim = useInToolbar();
   const items = Children.toArray(children);
   const n = items.length;
+  const preview = useInPreview();
+  const on = items.map((c) => isOn(c, preview));
+  // The column before member i, by how many of its neighbours are on; between two that are on it
+  // is as tall as the shape, in their fill.
+  const beside = (i: number) => (on[i - 1] && on[i] ? "both" : on[i - 1] || on[i] ? "one" : "none");
   return (
     <Shape role="group" aria-label={label} style={{ h: m.height, radius: m.radius }} testID={testID}>
       {items.map((c, i) => (
         <Fragment key={i}>
-          {i > 0 ? <Joint role="none" style={{ h: Math.round(m.height / 2) }} testID={testID && `${testID}-sep-${i}`} /> : null}
+          {i > 0 ? <Joint role="none" $beside={beside(i)} style={{ h: beside(i) === "both" ? m.height : Math.round(m.height / 2) }} testID={testID && `${testID}-sep-${i}`} /> : null}
           <JoinedContext.Provider value={{ at: n === 1 ? "only" : i === 0 ? "first" : i === n - 1 ? "last" : "middle", size, dim }}>{c}</JoinedContext.Provider>
         </Fragment>
       ))}

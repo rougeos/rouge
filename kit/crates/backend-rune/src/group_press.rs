@@ -7,6 +7,13 @@
 //! view run and no spring. The members of a group are its descendants, at any depth: a member
 //! follows every group around it. This is the press family only: nothing here follows hover.
 //!
+//! `adjacent-active:` (the `adjacent_press` state) is the same press seen from beside: an element
+//! follows the groups just before and just after it among its parent's children (immediate
+//! neighbours only, not their descendants' groups), as the separator between two joined buttons
+//! hides while either button is pressed. Its view registers it with those siblings
+//! (`neighbours`, `adjacent`), and their press sets its live colours as a group's sets its
+//! members'.
+//!
 //! Space held on a focused group reports a press too, from the key going down to its coming up
 //! (the renderer's keyboard press, patches/rune/README.md), so a switch, a checkbox or a radio
 //! shows a press from the keyboard as from the pointer. Not covered: an element's own pressed
@@ -77,8 +84,28 @@ pub fn leave() {
 /// Member `id` of the groups being built: its fill and border (each `(rest, pressed)`) show
 /// the pressed colour while any of them is pressed, or always when a group or the member itself
 /// is forced pressed. Outside a group the element keeps its rest colours.
-pub fn member(mut e: El, id: NodeId, fill: Option<(Color, Color)>, border: Option<(Color, Color)>, forced: bool) -> El {
+pub fn member(e: El, id: NodeId, fill: Option<(Color, Color)>, border: Option<(Color, Color)>, forced: bool) -> El {
     let groups = BUILDING.with(|b| b.borrow().clone());
+    register(e, id, &groups, fill, border, forced)
+}
+
+/// Element `id` beside the groups `groups` (`adjacent-active:`; each `(group, forced pressed)`,
+/// from `neighbours`): as `member`, following those groups instead of the ones around it.
+pub fn adjacent(e: El, id: NodeId, groups: &[(NodeId, bool)], fill: Option<(Color, Color)>, border: Option<(Color, Color)>, forced: bool) -> El {
+    register(e, id, groups, fill, border, forced)
+}
+
+/// The groups beside `id` among its parent's children `siblings`, in order: the one just before
+/// and the one just after, each only if `is_group` says it is a group.
+pub fn neighbours(siblings: &[NodeId], id: NodeId, is_group: impl Fn(NodeId) -> bool) -> Vec<NodeId> {
+    let Some(i) = siblings.iter().position(|&s| s == id) else { return Vec::new() };
+    let before = i.checked_sub(1).map(|j| siblings[j]);
+    let after = siblings.get(i + 1).copied();
+    [before, after].into_iter().flatten().filter(|&s| is_group(s)).collect()
+}
+
+/// Registers `id`'s live fill and border with `groups`; outside any it keeps its rest colours.
+fn register(mut e: El, id: NodeId, groups: &[(NodeId, bool)], fill: Option<(Color, Color)>, border: Option<(Color, Color)>, forced: bool) -> El {
     if groups.is_empty() {
         return e;
     }
@@ -98,9 +125,32 @@ pub fn member(mut e: El, id: NodeId, fill: Option<(Color, Color)>, border: Optio
     let m = Rc::new(m);
     GROUPS.with(|g| {
         let mut g = g.borrow_mut();
-        for (group, _) in &groups {
+        for (group, _) in groups {
             g.entry(*group).or_default().insert(id, m.clone());
         }
     });
     e
+}
+
+#[cfg(test)]
+mod tests {
+    use super::neighbours;
+
+    #[test]
+    fn neighbours_are_the_immediate_sibling_groups() {
+        // A row of joined buttons: groups 1, 3, 5 with separators 2 and 4 between them.
+        let row = [1, 2, 3, 4, 5];
+        let group = |id| id % 2 == 1;
+        assert_eq!(neighbours(&row, 2, group), vec![1, 3]);
+        assert_eq!(neighbours(&row, 4, group), vec![3, 5]);
+        // Not farther: the separator after 3 does not follow 1.
+        assert!(!neighbours(&row, 4, group).contains(&1));
+        // The ends have one side; a non-group neighbour does not count.
+        assert_eq!(neighbours(&row, 1, |_| true), vec![2]);
+        assert_eq!(neighbours(&row, 5, |_| true), vec![4]);
+        assert_eq!(neighbours(&row, 3, |_| false), Vec::<u32>::new());
+        // Alone, or not among them.
+        assert!(neighbours(&[7], 7, |_| true).is_empty());
+        assert!(neighbours(&row, 9, |_| true).is_empty());
+    }
 }

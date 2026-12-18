@@ -64,6 +64,23 @@ fn later_wins_and_conditional_parts_merge() {
     assert_eq!(h.scale, Some(1.1));
 }
 
+/// `adjacent-active:` (adjacent_press): decoded, merged like the other interaction states, and
+/// kept as a nested part through resolve (dark's part lands in it) for the backend to paint.
+#[test]
+fn adjacent_press_merges_and_survives_resolve() {
+    let mut a = style(json!({"fill":"#000000","adjacent_press":{"fill":"#00000000"},"dark":{"adjacent_press":{"bc":"#ffffff"}}}));
+    a.merge(&style(json!({"adjacent_press":{"bc":"#111111"}})));
+    let p = a.adjacent_press.as_ref().unwrap();
+    assert_eq!(p.fill.unwrap().resolve(false).a, 0);
+    assert_eq!(p.bc.unwrap().resolve(false), Color::rgb(0x111111));
+    assert!(a.group_press.is_none());
+    let env = |dark| Env { dark, inactive: false, width: 800.0, height: 600.0 };
+    let light = a.resolve(&env(false), States::default());
+    assert_eq!(light.adjacent_press.unwrap().bc.unwrap().resolve(false), Color::rgb(0x111111));
+    let dark = a.resolve(&env(true), States::default());
+    assert_eq!(dark.adjacent_press.unwrap().bc.unwrap().resolve(true), Color::rgb(0xffffff));
+}
+
 #[test]
 fn resolves_breakpoints_dark_and_disabled() {
     let s = style(json!({"pt":1,"sm":{"pt":2},"lg":{"pt":3},"dark":{"opacity":0.5,"lg":{"pt":4}},"disabled":{"opacity":0.4}}));

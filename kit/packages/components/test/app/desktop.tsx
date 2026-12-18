@@ -35,6 +35,9 @@ function App() {
   const [q, setQ] = useState("");
   const [found, setFound] = useState("");
   const [joined, setJoined] = useState("");
+  // T157: a toggle and a popup's trigger, side by side, to turn a member on.
+  const [dOn, setDOn] = useState(false);
+  const [dOpen, setDOpen] = useState(false);
   // A slider that follows the pointer (T135, docs/drags.md), its app answering each change 40 ms
   // late, as a busy app would.
   const [fs, setFs] = useState(50);
@@ -76,6 +79,13 @@ function App() {
           <Button testID="jc-0" onPress={() => setJoined((j) => j + "0")}>Smaller</Button>
           <Button testID="jc-1" onPress={() => setJoined((j) => j + "1")}>Actual Size</Button>
           <Button testID="jc-2" onPress={() => setJoined((j) => j + "2")}>Larger</Button>
+        </JoinedButtons>
+        {/* T157: separators beside a member that is on (a toggle, a popup open). */}
+        <view className="h-2" />
+        <JoinedButtons label="View" size="small" testID="jd">
+          <IconButton testID="jd-0" icon={star} label="Favorite" checked={dOn} onPress={() => setDOn((v) => !v)} />
+          <IconButton testID="jd-1" icon={ellipsis} label="More" popup="menu" open={dOpen} onPress={() => setDOpen((v) => !v)} />
+          <IconButton testID="jd-2" icon={share} label="Share" />
         </JoinedButtons>
       </view>
     </view>

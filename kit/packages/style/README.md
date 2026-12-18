@@ -59,6 +59,10 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   exist for other surfaces. `group-active:` sets an element's background or border while an
   ancestor marked `group` is pressed, at once (a switch's thumb while its row or track is
   pressed, a checkbox's box while its row is pressed); other properties under it are errors.
+  `adjacent-active:` sets an element's background or border while the element just before or
+  just after this one, among its parent's children, is a group and is pressed (both sides,
+  immediate neighbours only; the separator between two joined buttons); other properties under
+  it are errors. `peer-*` stays an error; its message points here.
   `group-focus-visible:` draws an element's ring while the nearest ancestor marked `group` has
   focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the

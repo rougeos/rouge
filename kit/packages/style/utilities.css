@@ -92,6 +92,10 @@
    Tailwind's own; all of them follow the component's state here, not a CSS selector. */
 @custom-variant selected (&[aria-selected="true"]);
 @custom-variant highlighted (&[data-highlighted]);
+/* While the element just before or just after this one, among its parent's children, is a group
+   and is pressed (the separator between two joined buttons): resolved by the backend from the
+   neighbours' press, as group-active: is from an ancestor's. */
+@custom-variant adjacent-active (&:is(.group:active + *, :has(+ .group:active)));
 /* The window is not the active one (or the element is inside one drawn inactive): resolved by
    the backend from the window's activation, as dark: is from the appearance. */
 @custom-variant inactive (&:where([data-inactive] *, [data-inactive]));

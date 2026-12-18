@@ -558,6 +558,10 @@ pub struct Style {
     /// While an ancestor marked `group` is pressed (`group-active:`): a switch's thumb while its
     /// track is pressed. The fill and the border only.
     pub group_press: Option<Box<Style>>,
+    /// While the element just before or just after this one, among its parent's children, is a
+    /// group and is pressed (`adjacent-active:`): the separator between two joined buttons hides
+    /// beside a pressed one. Immediate neighbours only. The fill and the border only.
+    pub adjacent_press: Option<Box<Style>>,
     /// While an ancestor marked `group` has focus that shows, from the keyboard
     /// (`group-focus-visible:`): the row a list's keyboard is on draws the list's ring. The ring
     /// only.
@@ -611,7 +615,7 @@ impl Style {
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
             blur bblur bsat rot scale off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e size weight lh lhr tracking color italic mono liga tabular align truncate
             wrap_text lines select caret ph sel motion presence enter exit loop_ group);
-        merge_boxes!(self, o; hover press group_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
+        merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);
     }
 

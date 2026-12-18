@@ -302,6 +302,11 @@ group-hover:bg-white
 group-active:bg-knob-pressed
 bg-knob group-active:bg-black/10 dark:group-active:bg-white
 group-active:text-white
+adjacent-active:bg-transparent
+bg-line-2 adjacent-active:bg-transparent dark:adjacent-active:border-white/10
+adjacent-active:text-white
+adjacent-active:group-active:bg-black
+peer-active:bg-black
 group-focus-visible:ring-2 ring-focus-ring ring-inset
 group-focus-visible:ring-2 ring-focus-ring
 group-focus-visible:bg-fill-3
