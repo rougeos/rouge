@@ -409,7 +409,8 @@ SWITCH_MAX_WAIT_MS = float(os.environ.get("KIT_SWITCH_MAX_WAIT_MS", "15"))
 def first_visits(lines):
     """Each entry's first visit, slowest first: frames, ms, and the JavaScript render beside it."""
     out = [{"entry": l["entry"].split(":", 1)[-1], "frames": l["toPresentedFrames"], "ms": l.get("toPresentedMs"),
-            "renderMs": (l.get("js") or {}).get("renderMs"), "ops": l.get("ops")}
+            "renderMs": (l.get("js") or {}).get("renderMs"), "ops": l.get("ops"),
+            "viewMs": (l.get("js") or {}).get("viewMs"), "built": (l.get("js") or {}).get("built")}
            for l in lines if l.get("event") == "switch" and l.get("round") == 0 and "toPresentedFrames" in l]
     return sorted(out, key=lambda v: -v["frames"])
 
@@ -432,7 +433,7 @@ def switch_measure(rounds=2, name="switch", health=False):
     shutil.rmtree(run, ignore_errors=True)
     os.makedirs(run)
     control = os.path.join(run, "control.sock")
-    env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=os.path.join(run, "inspect.sock"),
+    env = dict(os.environ, KIT_TRACE="1", KIT_TRACE_NATIVE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=os.path.join(run, "inspect.sock"),
                XDG_STATE_HOME=os.path.join(run, "state"), KIT_CANVAS_CONTROL=control)
     log = open(os.path.join(run, "canvas.log"), "w")
     p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", os.path.join(kit, "apps", "canvas")],
@@ -505,9 +506,11 @@ def switch_run(suffix=""):
     m = switch_measure(name="switch", health=bool(suffix))
     s, firsts, o = m["summary"], m["firsts"], m["others"]
     json.dump(m["lines"], open(os.path.join(RESULTS, f"switch{suffix}.json"), "w"), indent=1)
-    print(f"first visits{suffix and ' (' + suffix[1:] + ')'}, slowest first (frames of 60 Hz, ms, React's render ms, ops in the batch):", flush=True)
+    print(f"first visits{suffix and ' (' + suffix[1:] + ')'}, slowest first (frames of 60 Hz, ms, React's render ms, ops in the batch, "
+          "our view build ms and the elements it built):", flush=True)
     for v in firsts:
-        print(f"  {v['frames']:6.2f}  {v['ms'] or 0:7.1f} ms  render {v['renderMs'] if v['renderMs'] is not None else '?':>6}  ops {v['ops'] or 0:>5}  {v['entry']}", flush=True)
+        print(f"  {v['frames']:6.2f}  {v['ms'] or 0:7.1f} ms  render {v['renderMs'] if v['renderMs'] is not None else '?':>6}  ops {v['ops'] or 0:>5}"
+              f"  view {v['viewMs'] if v['viewMs'] is not None else '?':>6}  built {v['built'] if v['built'] is not None else '?':>5}  {v['entry']}", flush=True)
     free = None if o.cores is None else round(o.cpus - o.cores, 2)
     wait = None if o.waited_ms is None or not s.get("switches") else round(o.waited_ms / s["switches"], 1)
     seen = {"switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),

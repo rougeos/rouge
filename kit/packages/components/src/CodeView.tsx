@@ -58,21 +58,24 @@ const Gutter = tiwi.view`flex flex-col items-end py-3 ps-3 pe-2 shrink-0`;
 const Lines = tiwi.view`flex flex-col items-start py-3 ps-3 pe-4 shrink-0`;
 const Line = tiwi.view`flex flex-row h-5 shrink-0`;
 const LineNumber = tiwi.text`font-mono text-code-sm text-tertiary-solid tabular-nums`;
-/** One run of a line, in its kind's ink. Plain elements with whole class strings rather than a
- *  styled component: a page of code is a thousand runs or more, and a styled component's render
- *  per run doubled the time to show one (the canvas's switch check, T148). */
+/** One run of a line, in its kind's ink: a run of the line's paragraph (inline text,
+ *  docs/proposals/inline-text.md), which brings the font and the plain ink, so a plain run is
+ *  bare text and a colored one sets only its color. Plain elements with whole class strings rather
+ *  than styled components, and one paragraph a line rather than a row of texts: a page of code is
+ *  a thousand runs or more, and each element and each paragraph is paid for on every visit (the
+ *  canvas's switch check, T148, T190). */
 function run(kind: TokenKind, text: string, key: number) {
   switch (kind) {
-    case "keyword": return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-keyword">{text}</text>;
-    case "string": return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-string">{text}</text>;
-    case "number": return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-number">{text}</text>;
-    case "comment": return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-comment">{text}</text>;
-    case "type": return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-type">{text}</text>;
-    case "function": return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-function">{text}</text>;
-    case "tag": return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-tag">{text}</text>;
-    case "attribute": return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-attribute">{text}</text>;
-    case "punctuation": return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-punctuation">{text}</text>;
-    default: return <text key={key} className="font-mono text-code-sm shrink-0 text-syntax-plain">{text}</text>;
+    case "keyword": return <text key={key} className="text-syntax-keyword">{text}</text>;
+    case "string": return <text key={key} className="text-syntax-string">{text}</text>;
+    case "number": return <text key={key} className="text-syntax-number">{text}</text>;
+    case "comment": return <text key={key} className="text-syntax-comment">{text}</text>;
+    case "type": return <text key={key} className="text-syntax-type">{text}</text>;
+    case "function": return <text key={key} className="text-syntax-function">{text}</text>;
+    case "tag": return <text key={key} className="text-syntax-tag">{text}</text>;
+    case "attribute": return <text key={key} className="text-syntax-attribute">{text}</text>;
+    case "punctuation": return <text key={key} className="text-syntax-punctuation">{text}</text>;
+    default: return text;
   }
 }
 
@@ -120,9 +123,9 @@ export function CodeView({ code, language, title, badge, note, lineNumbers, onCo
         <scroll horizontal className="grow min-w-0" testID={testID && `${testID}-lines`}>
           <Lines>
             {lines.map((line, i) => (
-              <view key={i} role="none" className="flex flex-row h-5 shrink-0">
+              <text key={i} role="none" className="font-mono text-code-sm text-syntax-plain h-5 shrink-0">
                 {drawnRuns(line).map((t, j) => run(t.kind, t.text, j))}
-              </view>
+              </text>
             ))}
           </Lines>
         </scroll>
