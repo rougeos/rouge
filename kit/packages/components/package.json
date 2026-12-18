@@ -14,7 +14,8 @@
     "@rouge-kit/style": "*"
   },
   "devDependencies": {
-    "@rouge-kit/canvas": "*"
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/cli": "*"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

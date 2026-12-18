@@ -1,0 +1,20 @@
+{
+  "name": "@rouge-kit/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The kit-react command: starts an app in one Node process (the launcher), dev mode with Vite and React Fast Refresh, production bundles, and the design language's fonts",
+  "exports": {
+    "./launch": "./node/launch.mjs",
+    "./build": "./node/build.mjs",
+    "./fonts": "./node/fonts.mjs"
+  },
+  "bin": {
+    "kit-react": "./node/cli.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  }
+}

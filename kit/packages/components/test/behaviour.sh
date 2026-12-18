@@ -11,8 +11,8 @@
 # listed here does not run in CI, so a new check goes in a part, or in a new part added here.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
-# test/behaviour.py's own parts (main, menus24, desktop, tables), then the other files.
-parts=(main menus24 desktop tables prototypes settled prototypes-settled lists caret blur)
+# test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
+parts=(main menus desktop tables prototypes settled prototypes-settled lists caret blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -28,19 +28,20 @@ done
 export KIT_ONLY=$only
 want() { [ -z "$only" ] || [[ ",$only," == *",$1,"* ]]; }
 
-node "$kit/packages/react/node/fonts.mjs" check "the behaviour tests"
+node "$kit/packages/cli/node/fonts.mjs" check "the behaviour tests"
 cd "$kit/packages/components/test/app"
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry menus.tsx --css app.css --out dist/menus.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
 failed=0
-if want main || want menus24 || want desktop || want tables; then
+if want main || want menus || want desktop || want tables; then
   timeout 300 python3 packages/components/test/behaviour.py || failed=$((failed + $?))
 fi
 if want prototypes; then timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?)); fi

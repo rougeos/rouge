@@ -23,7 +23,7 @@ optional job (`KIT_THREAD=interface tests/conformance/run.sh`).
 
 ## The interface-thread model
 
-`crates/node-host/src/here.rs`, `packages/react/node/launch.mjs`.
+`crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`.
 
 1. The launcher calls `runHere(title, width, height, args, start, drain)` while the main script
    runs. Node's own event loop has not started then (`performance.nodeTiming.loopStart` is -1,
@@ -129,7 +129,7 @@ click. Now:
 
 In dev mode an error nothing caught (a throw in a timer, a promise nobody awaited) does not end
 the worker: it is logged as `app-error` and the app goes on, as a page in a browser does
-(`packages/react/node/dev-worker.mjs`). A built app ends on one, and its window shows it.
+(`packages/cli/node/dev-worker.mjs`). A built app ends on one, and its window shows it.
 
 Not built: starting a new worker in the same window. The backend accepts a new `connect` (it
 clears the ended state), but the main thread cannot start one while it is held drawing; it would

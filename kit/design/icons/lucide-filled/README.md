@@ -47,7 +47,27 @@ The reference app's own drawings that replace Lucide's: the chat bubble raised 0
 
 Where we draw our own outline (`../overrides/<name>.svg`), its twin is constructed by the same rules in `twins.mjs` (`own`), from our drawing's geometry, and `build.mjs` writes it beside the outline as `../overrides/<name>.filled.svg`. The icon set's manifest then names both as overrides.
 
-- **share** (T132, 2026-12-18): the owner asked for a share icon of our own in Lucide's construction, showing a box with an arrow rising out of it, level with the folder icons (Lucide's share runs from 2 to 22 on the grid, the folders from 3 to 20). The outline is a box 16 units wide and 10 tall (centre lines 4 to 20 and 10 to 20, corner radius 2), open at the top where the arrow leaves it (the top edge's two stubs end 2 units clear of the shaft), and an arrow from 3 down to 14 with a head 3 units wide each side. The twin fills the box and stands the shaft in a slot 6 units wide, as the twin of Lucide's share does, so the gap each side of the shaft is 2 units and 4 units of fill stay under the slot. The twin of Lucide's share above stays for the comparison page; the icon set no longer ships it.
+- **share** (T132 and T139, 2026-12-18): the owner asked for a share icon of our own in Lucide's construction, showing a box with an arrow rising out of it (Lucide's share runs from 2 to 22 on the grid, the folders from 3 to 20). The first drawing (T132) put the whole icon on the folder's lines, with a box 16 by 10; the owner found it better than Lucide's but the box too small (rule below). The drawing that ships (T139): a box 18 wide and 12 tall (centre lines 3 to 21 and 8 to 20, corner radius 2), open at the top where the arrow leaves it (the top edge's two stubs end 2 units clear of the shaft), and an arrow from 2 down to 13 with a head 3 units wide each side. At 16 px and a 1.75 stroke the box's top edge lands on one pixel row (92% of row 5); at a top of 9 it would split over two rows at 58%. The twin fills the box and stands the shaft in a slot 6 units wide, as the twin of Lucide's share does, so the gap each side of the shaft is 2 units and 5 units of fill stay under the slot. The twin of Lucide's share above stays for the comparison page; the icon set no longer ships it.
+
+### The rule for a box with something rising out of it
+
+The owner, 2026-12-18, on the first drawing of share: "For the share icon: better. The box can be a little taller, it's okay if the arrow ends a little higher than the folder. It's the when the main box shape is off that it looks bad."
+
+So, for an icon made of a box (or tray) and a part that rises out of it or passes its edge: the **box** is what must sit right beside its neighbours: its bottom on the folder's bottom line (20 on the grid), its top near the folder body's top (6; the share's is at 8), its height and weight close to the folder body's. The **part** that rises (an arrow) may pass the folder's top line (3), up to the grid's edge. `packages/icons/test/icons.test.mjs` holds share to it: the box's ink bottom on the folder's within half a unit, its ink top from the folder body's ink top (5) to 3 units below it, the arrow only inside the grid.
+
+Other icons of the set that miss the folder's lines (centre lines, top to bottom; the folder is 3 to 20), and whether this rule would apply (none redrawn):
+
+| Icon | Lines | Under this rule? |
+|---|---|---|
+| upload | 3 to 21 | Yes: a tray (3 to 21 wide, 15 to 21) with an arrow rising out of it; the tray's bottom is a unit low and the tray is short (6). |
+| download | 3 to 21 | Yes, the same tray with the arrow coming down into it; the tray's bottom a unit low. |
+| import | 3 to 19 | Yes: a box (5 to 19) with an arrow entering through its open top; the box's bottom a unit high. |
+| external-link | 3 to 21 | Yes: a box (6 to 21) with an arrow leaving past its top right corner; the box's bottom a unit low. |
+| hard-drive-upload, hard-drive-download | 2 to 22 | Yes: a drive (14 to 22) with an arrow above it; the drive's bottom two units low, and it is short (8). |
+| log-out, log-in | 3 to 21 | No: the bracket is the box and nothing rises above it; the arrow goes sideways. Held whole, the bracket's bottom is a unit low. |
+| archive | 3 to 21 | No: a box with a lid and nothing rising; held whole, a unit low. |
+| file-up, file-down | 2 to 22 | No: the arrow is inside the page; a page icon like every file icon (2 to 22). |
+| share-2 | 2 to 22 | No: three nodes joined by lines, no box. |
 
 ## Lucide, adjusted
 

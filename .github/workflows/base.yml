@@ -1,6 +1,7 @@
-# The from-source base: cache coverage, the product and TEST images, the
-# sealing tools, lint and measurements on both architectures; then, on
-# x86_64, the integrity tests (integrity.yml). Images pass between jobs as
+# The from-source base: cache coverage, the product and TEST images and the
+# sealing tools on both architectures; then, beside each other, lint and
+# measurements on both architectures and, on x86_64, the integrity tests
+# (integrity.yml). Images pass between jobs as
 # workflow artifacts; nothing is published to a registry.
 #
 # Our own elements' artifacts are kept between runs with GitHub's cache
@@ -63,9 +64,14 @@ defaults:
     shell: bash
 
 # A new push cancels the run in progress on a branch, but never on main:
-# every change to main gets a complete run.
+# every change to main gets a complete run. Runs on main do not wait for
+# one another either (the group is the commit there): on 2026-12-18 a merge
+# waited 52 minutes for the run of the merge before it to finish, and the
+# next one 35. Two runs at once share nothing but GitHub's cache, whose
+# entries are named by tree or by run, and the moving tag `lab`, which
+# lab.yml moves only for the newest commit.
 concurrency:
-  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
+  group: base-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -87,6 +93,12 @@ jobs:
           runner: ubuntu-24.04
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
+    # actions: write, for the housekeeping of GitHub's cache after a save
+    # (os/tools/gh-cache); a pull request from a fork gets a read-only token
+    # whatever this says, and its jobs never save or delete.
+    permissions:
+      contents: read
+      actions: write
     steps: &image-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
@@ -111,7 +123,11 @@ jobs:
         hf() { { git ls-files -s os/elements/freedesktop-sdk.bst os/elements/plugins
                  printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^  - file-owners$/d' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
         echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
-        os/tools/ci-prepare
+        echo "FDSDK_ALL_KEY=fdsdk-all-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
+        # The image job's peak use of disk is above what is free before the
+        # cleanup, so the cleanup is needed; it runs while the caches are
+        # restored and the build starts (task T084).
+        CLEANUP=background os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     # Two entries: our kernel (keyed on what decides its build) and our other
@@ -151,6 +167,18 @@ jobs:
         # same 71 elements again).
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: ${{ env.FDSDK_KEY }}-run-
+    # Every freedesktop-sdk artifact this build used, which it would
+    # otherwise pull from freedesktop-sdk's public cache (437 artifacts,
+    # about 3 minutes, on 2026-12-17; task T084). Saved once per
+    # freedesktop-sdk key; a stale entry is harmless (BuildStream's keys).
+    - name: Restore freedesktop-sdk's artifacts from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: fdsdk-all-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}
+        restore-keys: fdsdk-all-${{ matrix.arch }}-
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
@@ -158,8 +186,10 @@ jobs:
         sudo -E os/tools/own-cache import own-cache-kernel
         sudo -E os/tools/own-cache import own-cache
         sudo -E os/tools/own-cache import fdsdk-cache
+        sudo -E os/tools/own-cache import fdsdk-all-cache
         echo "cache_import_seconds=$(( $(date +%s) - t0 ))" | tee out/cache-${{ matrix.arch }}.txt
         echo "fdsdk_cache_hit=${{ steps.fdsdk-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "fdsdk_all_cache_hit=${{ steps.fdsdk-all-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
     - name: Cache coverage
@@ -169,6 +199,10 @@ jobs:
       id: build
       run: |
         t0=$(date +%s)
+        # One element at a time (buildstream.conf). Composing the three
+        # images side by side was tried (task T084, base run 50188942226):
+        # on x86_64 each took 17 to 18 minutes instead of 3.5, so 18 in all
+        # instead of about 11; on aarch64 two took 5.5 instead of 7.
         sudo -E $BST build oci/image.bst oci/test/image.bst ${NVIDIA_IMAGE:-} rouge/seal-tools.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # freedesktop-sdk's public cache lists artifacts it can no longer serve,
@@ -206,29 +240,22 @@ jobs:
     - name: Save our elements to GitHub's cache
       if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true'
       run: |
-        acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
-        own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
-             rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst
-             test/sleep-evidence.bst rouge/crash-logs.bst rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/firmware.bst)
-        # Nvidia's driver (spec 28): rouge-nvidia and the TEST image, x86_64
-        # with our kernel only. The images themselves are not cached.
-        if [ -n "${NVIDIA_IMAGE:-}" ]; then
-          own+=(nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst)
-        fi
-        # The graphics test tools (task T069), TEST image only.
-        own+=(test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst)
+        # The list lives in os/tools/own-elements, shared with repro.yml.
+        mapfile -t own < <(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} cache)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         if [ "${KERNEL}" = rouge ]; then
-          sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst kernel/relink-kit.bst -- --option kernel rouge | tail -3
+          sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kernel) -- --option kernel rouge | tail -3
         fi
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
         { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-own
       if: env.OWN_CACHE_SAVE == 'true' && steps.own-cache.outputs.cache-hit != 'true' && hashFiles('own-cache/buildstream/artifacts/refs/**') != ''
       with:
         path: own-cache
         key: ${{ env.OWN_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-kernel
       # Never an empty entry: a branch's own entry is restored before main's
       # under the same key, so an empty one makes every later run on that
       # branch build the kernel again (an hour; seen 2026-12-17).
@@ -237,35 +264,246 @@ jobs:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-fdsdk
       if: env.OWN_CACHE_SAVE == 'true' && env.FDSDK_BUILT != '' && env.FDSDK_BUILT != '0' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+    - name: Export the freedesktop-sdk artifacts used
+      id: fdsdk-all-export
+      if: steps.build.outcome == 'success' && env.OWN_CACHE_SAVE == 'true' && steps.fdsdk-all-cache.outputs.cache-hit != 'true'
+      run: |
+        t0=$(date +%s)
+        # Those the entry above holds (built here or restored) left out.
+        { sudo find fdsdk-cache/buildstream/artifacts/refs -type f -printf '%f\n' 2>/dev/null || true; } | sort -u > /tmp/fdsdk-kept-keys
+        sudo find "$BST_CACHE/buildstream/artifacts/refs/freedesktop-sdk" -type f -printf '%f\n' | sort -u | comm -23 - /tmp/fdsdk-kept-keys > /tmp/fdsdk-all-keys
+        sudo -E os/tools/own-cache export-keys fdsdk-all-cache /tmp/fdsdk-all-keys | tail -1 | tee -a out/cache-${{ matrix.arch }}.txt
+        sudo chown -R "$(id -u)" fdsdk-all-cache
+        echo "fdsdk_all_raw_bytes=$(du -sb fdsdk-all-cache | cut -f1) export_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-fdsdk-all
+      if: steps.fdsdk-all-export.outcome == 'success' && hashFiles('fdsdk-all-cache/buildstream/artifacts/refs/**') != ''
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}
+    # A save that GitHub refuses (a full or read-only cache) does not fail
+    # its step, and then every later run builds again: so each save is
+    # checked, and a refused one shows as a warning and in cache-ARCH.txt.
+    # The older entries of each family on this ref are then deleted, so that
+    # the cache stays within its 10 GB (task T084). Never fails the job.
+    - name: Check the saves and prune older entries of GitHub's cache
+      if: always() && env.OWN_CACHE_SAVE == 'true'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        f=out/cache-${{ matrix.arch }}.txt; a=${{ matrix.arch }}
+        if [ "${{ steps.save-own.outcome }}" = success ]; then os/tools/gh-cache check "$OWN_KEY" own_cache | tee -a $f; fi
+        if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
+        if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
+        if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY" fdsdk_all_cache | tee -a $f; fi
+        os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
+        os/tools/gh-cache prune "own-$a-kernel-" 2
+        # Cumulative (each holds all before it): the newest is enough.
+        os/tools/gh-cache prune "fdsdk-$a-" 1
+        os/tools/gh-cache prune "fdsdk-all-$a-" 1
+    - name: Record the cache's use
+      if: always()
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/gh-cache usage | tee -a out/cache-${{ matrix.arch }}.txt
+    # Each image checked out, then packed and compressed in the background
+    # while the next is checked out (BuildStream itself runs one at a time).
+    # The tests need only the compressed archives; the lint and the
+    # measurements run beside the tests, in the lint job below.
     - name: Export the images and the sealing tools
       run: |
-        sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}
-        TARGET=oci/test/image.bst sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-test-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}
-        if [ -n "${NVIDIA_IMAGE:-}" ]; then
-          TARGET=$NVIDIA_IMAGE sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-nvidia-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}
-        fi
+        a=${{ matrix.arch }}
+        pids=()
+        for e in "rouge oci/image.bst" "rouge-test oci/test/image.bst" ${NVIDIA_IMAGE:+"rouge-nvidia $NVIDIA_IMAGE"}; do
+          set -- $e
+          sudo rm -rf os/.checkout-$1
+          sudo -E $BST artifact checkout --deps none --directory /src/.checkout-$1 $2
+          { sudo os/tools/pack-oci os/.checkout-$1 out/$1-$a.oci.tar.zst > out/archive-$1.txt && sudo rm -rf os/.checkout-$1; } &
+          pids+=($!)
+        done
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
-        sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-${{ matrix.arch }}.tar.zst
+        sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
-    - name: Lint and measure
+        for p in "${pids[@]}"; do wait "$p"; done
+        cat out/archive-*.txt | tee out/archives-$a.txt
+        rm out/archive-*.txt
+        echo "seal_tools_zst_bytes=$(stat -c %s out/seal-tools-$a.tar.zst)" | tee -a out/archives-$a.txt
+    - name: Record time and disk
+      if: always()
+      run: |
+        {
+          echo "job=image arch=${{ matrix.arch }} runner=${{ matrix.runner }} kernel=${KERNEL} accounts=${ACCOUNTS_SERVICE} own_cache=${OWN_CACHE}"
+          echo "build_seconds=${BUILD_SECONDS:-unknown}"
+          echo "job_seconds=$(( $(date +%s) - JOB_START ))"
+          sudo os/tools/disk-sampler stop /tmp/disk
+          echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
+          cat /tmp/ci-prepare-cleanup.log 2>/dev/null || true
+        } | tee out/metrics-image-${{ matrix.arch }}.txt
+        # Read in every run: which freedesktop-sdk entry was restored, and how
+        # many of its elements had to be built from source all the same.
+        # A build that failed early leaves these files out: not an error here.
+        hit=$(sed -n 's/^fdsdk_cache_hit=//p' out/cache-${{ matrix.arch }}.txt 2>/dev/null || true)
+        built=$(sed -n 's/^fdsdk_elements_built=//p' out/upstream-built-${{ matrix.arch }}.txt 2>/dev/null || true)
+        echo "::notice title=freedesktop-sdk (${{ matrix.arch }})::entry restored: ${hit:-none}; elements built from source: ${built:-unknown}"
+        { echo "fdsdk_entry_restored=${hit:-none} fdsdk_elements_built=${built:-unknown}"
+          cat out/metrics-image-${{ matrix.arch }}.txt out/cache-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/archives-${{ matrix.arch }}.txt 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY" || true
+    - name: Collect logs
+      if: always()
+      run: sudo tar -C "$BST_CACHE" -czf out/bst-logs-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true
+    # The TEST image and the sealing tools, which every test job needs; the
+    # product images apart, so that only the jobs that use them download
+    # them (eleven jobs download at once, and a download took from 1 to 10
+    # minutes; task T084).
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: image-${{ matrix.arch }}
+        path: |
+          out/rouge-test-${{ matrix.arch }}.oci.tar.zst
+          out/seal-tools-${{ matrix.arch }}.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: image-product-${{ matrix.arch }}
+        path: out/rouge-${{ matrix.arch }}.oci.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: ignore
+    # rouge-nvidia apart, so that only the jobs that test it download it.
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: env.NVIDIA_IMAGE != ''
+      with:
+        name: image-nvidia-${{ matrix.arch }}
+        path: out/rouge-nvidia-${{ matrix.arch }}.oci.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: error
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-image-${{ matrix.arch }}
+        path: |
+          out/*.txt
+          out/bst-logs-*.tar.gz
+        retention-days: 14
+
+  image-aarch64:
+    name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
+    strategy:
+      matrix:
+        include:
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    # actions: write, for the housekeeping of GitHub's cache after a save
+    # (os/tools/gh-cache); a pull request from a fork gets a read-only token
+    # whatever this says, and its jobs never save or delete.
+    permissions:
+      contents: read
+      actions: write
+    steps: *image-steps
+
+  # GitHub's cache: the entries of branches deleted or merged into main and
+  # of closed pull requests are deleted (os/tools/gh-cache). On main only;
+  # elsewhere it lists what it would delete. Never fails the run.
+  cache-housekeeping:
+    name: cache housekeeping
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Delete the entries of merged or deleted branches
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        os/tools/gh-cache sweep ${{ github.ref != 'refs/heads/main' && '--dry-run' || '' }}
+        os/tools/gh-cache usage
+
+  # The lint and the measurements of each architecture's images, beside the
+  # tests: every check that the image job ran before (task T084), on the
+  # same images, loaded from the archives the tests use. A failed check
+  # fails the run; the lab disk waits for it, so that nothing that failed a
+  # check is published.
+  lint-x86_64:
+    name: lint (${{ matrix.arch }})
+    needs: image-x86_64
+    strategy:
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps: &lint-steps
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        # As in the image job: rouge-nvidia on x86_64 with our kernel.
+        if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then echo "NVIDIA_IMAGE=1" >> "$GITHUB_ENV"; fi
+        CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
+        command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+        sudo os/tools/disk-sampler start /tmp/disk
+        mkdir -p out
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: image-${{ matrix.arch }}
+        path: in
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: image-product-${{ matrix.arch }}
+        path: in
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: env.NVIDIA_IMAGE != ''
+      with:
+        name: image-nvidia-${{ matrix.arch }}
+        path: in
+    # archives-ARCH.txt: each archive's sha256 and size, as the image job
+    # wrote it.
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: report-image-${{ matrix.arch }}
+        path: in/report
+    - name: Load the images
       run: |
         products=rouge; [ -n "${NVIDIA_IMAGE:-}" ] && products="rouge rouge-nvidia"
+        echo "PRODUCTS=$products" >> "$GITHUB_ENV"
         for v in $products rouge-test; do
-          sudo podman load -i out/$v-${{ matrix.arch }}.oci.tar | tee out/load.txt
-          id=$(awk '/Loaded image/ {print $NF}' out/load.txt)
-          sudo podman tag "$id" localhost/$v:${{ matrix.arch }}
+          sudo LAYERKEEP_REPORT=out/layerkeep-$v.json os/tools/load-image in/$v-${{ matrix.arch }}.oci.tar.zst localhost/$v:${{ matrix.arch }}
+        done
+        sudo chown "$(id -u)" out/layerkeep-*.json
+    - name: Lint and measure
+      run: |
+        products="$PRODUCTS"
+        arch=${{ matrix.arch }}
+        for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:${{ matrix.arch }} bootc container lint 2>&1 | tee out/lint-$v-${{ matrix.arch }}.txt
+          # The archive's size and sha256, of the tar itself, from the image job.
+          read -r _ sum bytes _ < <(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | tr '=' ' ' | awk '{print $1, $3, $5, $7}')
           {
             echo "variant=$v"
             echo "image_bytes_uncompressed=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Size}}')"
             echo "layers=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{len .RootFS.Layers}}')"
-            echo "oci_archive_bytes=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar)"
+            echo "oci_archive_bytes=$bytes"
             echo "image_id=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Id}}')"
-            sha256sum out/$v-${{ matrix.arch }}.oci.tar
+            echo "$sum  out/$v-$arch.oci.tar"
           } | tee -a out/image-${{ matrix.arch }}.txt
         done
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
@@ -311,7 +549,6 @@ jobs:
         # own, and large components that had to share a bin for lack of
         # budget (big_but_shared), with every own layer listed for the record.
         for v in $products rouge-test; do
-          tar -xOf out/$v-${{ matrix.arch }}.oci.tar ./layerkeep/report.json > out/layerkeep-$v.json
           jq -r --arg v "$v" '[.layers[] | select(.id | startswith("single:"))] as $s |
             "layerkeep_\($v): layers=\(.layers | length) components=\(.components) own_layer=\($s | length) smallest_own_bytes=\([$s[].bytes] | min) big_but_shared=\(if (.big_but_shared | length) == 0 then "none" else (.big_but_shared | join(",")) end)"' \
             out/layerkeep-$v.json | tee -a out/image-${{ matrix.arch }}.txt
@@ -338,64 +575,42 @@ jobs:
         if [ -n "${NVIDIA_IMAGE:-}" ]; then
           diff out/enabled-units-rouge-${{ matrix.arch }}.txt out/enabled-units-rouge-nvidia-${{ matrix.arch }}.txt && echo "enabled units: rouge-nvidia = rouge" | tee -a out/image-${{ matrix.arch }}.txt
         fi
+        # Sizes as before, from the image job.
         for v in $products rouge-test; do
-          sudo podman rmi localhost/$v:${{ matrix.arch }} >/dev/null
-          zstd -T0 -10 --rm -q out/$v-${{ matrix.arch }}.oci.tar
-          echo "oci_archive_zst_bytes_$v=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
+          echo "oci_archive_zst_bytes_$v=$(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | sed 's/.*zst_bytes=//')" | tee -a out/image-${{ matrix.arch }}.txt
         done
-        echo "seal_tools_zst_bytes=$(stat -c %s out/seal-tools-${{ matrix.arch }}.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
+        grep '^seal_tools_zst_bytes=' in/report/archives-$arch.txt | tee -a out/image-${{ matrix.arch }}.txt
     - name: Record time and disk
       if: always()
       run: |
         {
-          echo "job=image arch=${{ matrix.arch }} runner=${{ matrix.runner }} kernel=${KERNEL} accounts=${ACCOUNTS_SERVICE} own_cache=${OWN_CACHE}"
-          echo "build_seconds=${BUILD_SECONDS:-unknown}"
+          echo "job=lint arch=${{ matrix.arch }} runner=${{ matrix.runner }}"
           echo "job_seconds=$(( $(date +%s) - JOB_START ))"
           sudo os/tools/disk-sampler stop /tmp/disk
-          echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
-        } | tee out/metrics-image-${{ matrix.arch }}.txt
-        cat out/metrics-image-${{ matrix.arch }}.txt out/cache-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/image-${{ matrix.arch }}.txt 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
-    - name: Collect logs
-      if: always()
-      run: sudo tar -C "$BST_CACHE" -czf out/bst-logs-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: image-${{ matrix.arch }}
-        path: |
-          out/rouge-${{ matrix.arch }}.oci.tar.zst
-          out/rouge-test-${{ matrix.arch }}.oci.tar.zst
-          out/seal-tools-${{ matrix.arch }}.tar.zst
-        retention-days: 5
-        compression-level: 0
-        if-no-files-found: ignore
-    # rouge-nvidia apart, so that only the jobs that test it download it.
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      if: env.NVIDIA_IMAGE != ''
-      with:
-        name: image-nvidia-${{ matrix.arch }}
-        path: out/rouge-nvidia-${{ matrix.arch }}.oci.tar.zst
-        retention-days: 5
-        compression-level: 0
-        if-no-files-found: error
+          cat /tmp/ci-prepare-cleanup.log 2>/dev/null || true
+        } | tee out/metrics-lint-${{ matrix.arch }}.txt
+        cat out/image-${{ matrix.arch }}.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
-        name: report-image-${{ matrix.arch }}
-        path: |
-          out/*.txt
-          out/bst-logs-*.tar.gz
+        name: report-lint-${{ matrix.arch }}
+        path: out/*.txt
         retention-days: 14
 
-  image-aarch64:
-    name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
+  lint-aarch64:
+    name: lint (${{ matrix.arch }})
+    needs: image-aarch64
     strategy:
       matrix:
         include:
         - arch: aarch64
           runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 300
-    steps: *image-steps
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps: *lint-steps
 
   integrity:
     needs: image-x86_64
@@ -423,11 +638,11 @@ jobs:
       run-id: ${{ github.run_id }}
 
   # The hardware lab's disk (lab/README.md, spec 25): the TEST image sealed
-  # with the lab's long-lived test key (D133), on every push to main and to
-  # this week's branch, and by hand. Only lab.yml names the lab-signing environment.
+  # with the lab's long-lived test key (D133), on every push to main and by
+  # hand. Only lab.yml names the lab-signing environment.
   lab:
-    needs: image-x86_64
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
+    needs: [image-x86_64, lint-x86_64]
+    if: (github.ref == 'refs/heads/main' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read
       actions: read

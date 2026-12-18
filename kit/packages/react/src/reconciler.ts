@@ -106,6 +106,11 @@ const tracer = () => (trace ??= { ranges: [], rows: [] });
 // React commit a second time before the task ends; sent as it came, the first commit could be
 // drawn without the second. A batch animates only if every commit in it does.
 let pendingAnimate: boolean | undefined;
+// The latest drag input handled since the last batch: the next batch names it (`input`), with
+// when it arrived here, when its handler returned and when the batch was sent, so the backend
+// can measure the delay from the input to the frame that shows it (docs/protocol.md, "Drag
+// delay").
+let answeredInput: { n: number; received: number; handled: number } | undefined;
 let flushQueued = false;
 function commitDone() {
   const animate = committed && instantDepth === 0;
@@ -133,6 +138,8 @@ function flush(force = false) {
   const msg: Record<string, unknown> = { seq, notify: notifyNext, animate, ops };
   if (answering !== undefined) msg.answers = answering;
   if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
+  if (answeredInput) msg.input = { ...answeredInput, sent: wall() };
+  answeredInput = undefined;
   answering = undefined;
   trace = undefined;
   const batch = JSON.stringify(msg);
@@ -244,6 +251,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
+  if (p.vertical) w.vertical = true;
+  if (p.panning === "free") w.panning = "free";
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
   if (p.initialScroll != null) w.scroll_start = p.initialScroll;
@@ -377,6 +386,9 @@ function deliverHeld() {
 
 function dispatch(json: string) {
   const m = JSON.parse(json);
+  // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
+  // delay").
+  if (m.t === "track") m.received = wall();
   const k = mergeKey(m);
   if (k) {
     if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
@@ -467,7 +479,15 @@ function handle(m: any, traced = false) {
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
-      case "track": p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled }); break;
+      case "track":
+        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
+        if (m.input !== undefined) {
+          // Named by the batch this handler's commit goes out in, in this turn; a handler that
+          // changed nothing sends none, and its input must not be named by a later, unrelated one.
+          const a = (answeredInput = { n: m.input, received: m.received ?? wall(), handled: wall() });
+          (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) answeredInput = undefined; });
+        }
+        break;
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
@@ -702,6 +722,8 @@ export function request<T = unknown>(req: object): T {
 /** Synchronous reads published by the main thread (no round trip through the event queue). */
 export const native = {
   stats: () => request<Record<string, number>>({ op: "stats" }),
+  /** The recent drags' delay from input to frame (docs/protocol.md, "Drag delay"). */
+  drags: () => request<Record<string, unknown>>({ op: "drags" }),
   rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
   scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
   value: (name: string) => request<number | null>({ op: "value", name }),

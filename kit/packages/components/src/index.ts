@@ -3,16 +3,16 @@ export type { FocusRingPlacement } from "./focus.ts";
 export { Row, Column, Text } from "./layout.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./Icon.tsx";
 export {
-  Button, IconButton, ButtonGroup, ToolbarGroup, pressable,
-  type ButtonProps, type ButtonVariant, type IconButtonProps, type IconButtonVariant, type PressableProps,
+  Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons, pressable,
+  type ButtonProps, type ButtonVariant, type JoinedButtonsProps, type IconButtonProps, type IconButtonVariant, type PressableProps,
 } from "./Button.tsx";
 export { Switch, Checkbox, RadioGroup, SegmentedControl, type SwitchProps, type CheckboxProps, type RadioGroupProps, type RadioOption, type SegmentedControlProps, type SegmentOption } from "./toggles.tsx";
 export { TextInput, TextArea, type TextInputProps, type TextAreaProps } from "./fields.tsx";
-export { WindowFrame, WindowContent, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowFrameProps, type WindowLayout, type WindowChromePreview } from "./Window.tsx";
+export { WindowFrame, WindowContent, TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowFrameProps, type WindowLayout, type WindowChromePreview } from "./Window.tsx";
 export { Shortcut, formatShortcut, shortcutKeys, currentPlatform, type ShortcutProps, type Platform } from "./Shortcut.tsx";
 export { SCALE, CANDIDATES, CONTROL_SIZES, DEFAULT_SIZE, ScaleContext, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
 export { strings, type Strings } from "./strings.ts";
-export { Menu, ContextMenu, Select, DEFAULT_MENU_ROW, type MenuRowSize, type MenuProps, type MenuEntry, type ContextMenuProps, type SelectProps, type SelectOption } from "./menus.tsx";
+export { Menu, MenuBar, ContextMenu, Select, MENU_SIZE, SUBMENU_GAP, type MenuBarProps, type MenuBarMenu, type MenuProps, type MenuEntry, type ContextMenuProps, type SelectProps, type SelectOption } from "./menus.tsx";
 export { Tooltip, Popover, Dialog, TOOLTIP_DELAY_MS, type TooltipProps, type PopoverProps, type DialogProps } from "./overlays.tsx";
 export { Slider, type SliderProps } from "./Slider.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps } from "./Toolbar.tsx";
@@ -21,3 +21,5 @@ export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type 
 export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./Table.tsx";
 export { List, type ListProps, type ListItem } from "./List.tsx";
 export { type SelectionMode } from "./selection.ts";
+export { SelectionLookContext, useSelectionLook, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
+export { accentInk, contrast, luminance, over } from "./accent-ink.ts";

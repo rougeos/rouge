@@ -41,8 +41,7 @@ const percent = (s: number) => `${Math.round(s * 100)}%`;
  * few frames; a pinch follows the fingers directly.
  */
 function useStageZoom(scale: number, set: (p: Partial<Settings>) => void, pad: number) {
-  const outer = useRef<HostNode>(null); // the stage's vertical scroll
-  const inner = useRef<HostNode>(null); // the horizontal scroll inside it
+  const stage = useRef<HostNode>(null); // the stage's scroll, both ways
   const offset = useRef({ x: 0, y: 0 });
   const shown = useRef(scale);
   shown.current = scale;
@@ -71,11 +70,10 @@ function useStageZoom(scale: number, set: (p: Partial<Settings>) => void, pad: n
     const mine = ++anchoring.current;
     const scroll = () => {
       if (shown.current !== s || anchoring.current !== mine) return;
-      const i = inner.current, o = outer.current;
-      if (i) native.scrollTo(i, p.x, 0);
-      if (o) native.scrollTo(o, 0, p.y);
-      const xi = i ? native.scroll(i) : null, yo = o ? native.scroll(o) : null;
-      const held = (!xi || Math.abs(xi[0] - p.x) < 1) && (!yo || Math.abs(yo[1] - p.y) < 1);
+      const n = stage.current;
+      if (n) native.scrollTo(n, p.x, p.y);
+      const at = n ? native.scroll(n) : null;
+      const held = !at || (Math.abs(at[0] - p.x) < 1 && Math.abs(at[1] - p.y) < 1);
       if (!held && ++tries < 60) setTimeout(scroll, 16);
       else setTimeout(() => { if (anchoring.current === mine) anchoring.current = 0; }, 50);
     };
@@ -109,10 +107,9 @@ function useStageZoom(scale: number, set: (p: Partial<Settings>) => void, pad: n
   }, [glide]);
 
   const onZoom = useCallback((e: ZoomEvent) => zoomBy(e.scale, e.x, e.y, e.wheel), [zoomBy]);
-  const onScrollY = useCallback((p: { x: number; y: number }) => { if (!anchoring.current) offset.current = { ...offset.current, y: p.y }; }, []);
-  const onScrollX = useCallback((p: { x: number; y: number }) => { if (!anchoring.current) offset.current = { ...offset.current, x: p.x }; }, []);
+  const onScroll = useCallback((p: { x: number; y: number }) => { if (!anchoring.current) offset.current = { x: p.x, y: p.y }; }, []);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  return { outer, inner, onZoom, onScrollX, onScrollY, zoomBy, zoomTo };
+  return { stage, onZoom, onScroll, zoomBy, zoomTo };
 }
 
 // ------------------------------------------------------------------ the sidebar
@@ -302,13 +299,13 @@ export function Canvas({ files }: { files: EntryFile[] }) {
           // stays inside it, off the sidebar and the toolbar.
           <view ref={stageBox} measure className="flex flex-col grow min-h-0" style={{ clip: true }} onZoom={onZoom}>
             {size ? (
-              // Its bar ends clear of the window's rounded bottom corner (16 points: kit/docs/scrolling.md).
-              <scroll ref={zoom.outer} testID="canvas-stage" className="grow min-h-0 bg-surface-3 scroll-bar-inset-b-[7.5px]" onScroll={zoom.onScrollY}>
-                <scroll ref={zoom.inner} horizontal className="w-full" onScroll={zoom.onScrollX}>
-                  <view className={sized ? "flex flex-row p-8" : "flex flex-row"}>
-                    <Frame item={current} settings={settings} version={version} size={freeZoom ? freeSize : null} />
-                  </view>
-                </scroll>
+              // One scroll both ways, panned freely: a trackpad moves the frame in any direction,
+              // as a design tool's canvas does. Its vertical bar ends clear of the window's rounded
+              // bottom corner (16 points: kit/docs/scrolling.md).
+              <scroll ref={zoom.stage} testID="canvas-stage" horizontal vertical panning="free" className="grow min-h-0 bg-surface-3 scroll-bar-inset-b-[7.5px]" onScroll={zoom.onScroll}>
+                <view className={sized ? "flex flex-row p-8" : "flex flex-row"}>
+                  <Frame item={current} settings={settings} version={version} size={freeZoom ? freeSize : null} />
+                </view>
               </scroll>
             ) : (
               <view testID="canvas-stage" className="flex flex-col grow min-h-0">

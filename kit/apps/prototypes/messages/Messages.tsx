@@ -1,6 +1,8 @@
 // The Messages prototype: conversations in a list (each person's initials in a disc, their name,
 // the last message, its time and an unread count) and the open conversation's thread as a
-// template list of bubbles that opens at its end, with a field to write in at the bottom. Built
+// template list of bubbles that opens at its end, with a field to write in at the bottom. In the
+// unified layout the thread runs to the window's top, under a translucent header that carries
+// the open conversation's name (T128). Built
 // only from the component library and our list elements, on a fixture database read through
 // live queries (spec 10). Sending inserts a message through the database: the thread and the
 // conversation list both follow in the same pass. A reply arrives a moment later. Opening a
@@ -15,8 +17,9 @@ import { useLiveQuery } from "@rouge-kit/live-query";
 import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { arrowUp } from "@rouge-kit/icons";
-import { IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { barMetrics, IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowChromeContext, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { chromeMaterial } from "../materials/desktop.tsx";
 import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage } from "./format.ts";
@@ -57,7 +60,7 @@ interface Conversation {
 // messages of one run, 8 pt where the side changes, and a time over a message after a gap of an
 // hour. A bubble is at most 420 pt wide and its text wraps. All ours.
 const Item = tiwi.view`flex flex-col w-full px-4 ${{ gap: { turn: "pt-2", same: "pt-0.5" } }}`;
-const Rest = tiwi.view`flex flex-col w-full ${{ last: "pb-3" }}`;
+const Rest = tiwi.view`flex flex-col w-full`;
 const Stamp = tiwi.text`self-center text-tertiary pt-2 pb-1`;
 const Line = tiwi.view`flex flex-row w-full ${{ mine: { yes: "justify-end", no: "justify-start" } }}`;
 // Ours on a variant of the accent, as the reference app draws them (the owner, D062, 2026-12-16):
@@ -77,6 +80,26 @@ const Compose = tiwi.view`flex flex-row items-end gap-2 shrink-0 px-3 py-2.5 bor
 const Field = tiwi.view`grow min-w-0`;
 const Empty = tiwi.view`flex flex-col grow w-full items-center justify-center`;
 const EmptyText = tiwi.text`text-tertiary`;
+
+// Unified: the content runs to the window's top. The window frame keeps its bar (the window's
+// lights, over the sidebar: 44 pt, the toolbar's large controls and the toolbar inset above and
+// below, barMetrics); the content's column is drawn over the bar's place (a negative top margin
+// of the bar's height, set in the component), so the card starts at the toolbar inset (8 pt)
+// below the window's top edge, as it is 8 pt in from the end and the bottom, its corner
+// concentric with the window's. Built here: WindowFrame has no layout in which the content takes
+// the bar's place (what it would need is in T128's log).
+const Column = tiwi.view`flex flex-col grow min-w-0 pt-2`;
+// The header over the thread's top: the bar's part over the card (36 pt: it ends where the bar
+// ends), its title on the bar's centre line, level with the window's lights (the inset under it,
+// as the card's inset is above it); a translucent material with the thread blurred through it, a
+// hairline under it. The thread's top content inset is the header's height (HEADER_PT below), so
+// the first message starts below it, and the scroll bar starts there too (it follows the content
+// inset).
+const Header = tiwi.view`absolute top-0 inset-x-0 flex flex-row items-center justify-center px-4 pb-2 border-b-hairline border-line-1`;
+// The thread's top inset, written whole for the class compiler: the header's height, the bar's
+// (44) less the inset (8). The check messages.first-message-below-header holds the two together.
+const HEADER_PT = "pt-[36px]";
+const HeaderTitle = tiwi.text`text-xs font-semibold text-primary truncate min-w-0 inactive:text-tertiary`;
 
 const CONVERSATIONS_SQL = `
   SELECT c.id, p.name, p.initials,
@@ -170,12 +193,26 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
     if (was.open === open && was.mine >= 0 && mine > was.mine && thread[thread.length - 1]?.mine) native.show(threadRef.current, "end");
   }, [thread, open]);
 
-  const toolbar = (
+  const unified = layout === "unified";
+  // The header's material: the window chrome's when a desktop gives one (the Materials desktop),
+  // else the desktop example's default chrome material (candidate A, materials/desktop.tsx).
+  const chrome = useContext(WindowChromeContext);
+  const headerPaint = chrome.material ?? chromeMaterial("a");
+  // The bar's height, as WindowFrame sets it for its default toolbar size (large).
+  const bar = barMetrics(useMetrics("large").height);
+
+  // Unified, the bar holds the window's lights only (an empty toolbar keeps it a toolbar's
+  // height); the name is in the content's header. Divided, as before: the toolbar's title.
+  const toolbar = unified ? <view role="none" /> : (
     <Toolbar label={strings.appName} testID={`${testID}-toolbar`}>
       <ToolbarTitle title={person || strings.appName} subtitle={typing != null && typing === open ? strings.typing : undefined} testID={`${testID}-title`} />
       <ToolbarSpace />
     </Toolbar>
   );
+
+  // To the top only where the bar is right above the content: a row of menus under the bar (the
+  // desktop prototype's other layout) keeps the content under it.
+  const wrap = (content: ReactNode) => (unified && !menuBar ? <Column role="none" style={{ mt: -bar.height }}>{content}</Column> : content);
 
   return (
     <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
@@ -194,6 +231,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
             testID={`${testID}-list`}
           />
         </SidePane>
+        {wrap(
         <WindowContent testID={`${testID}-content`}>
           {open == null ? (
             <Empty role="status" aria-label={strings.noConversation} testID={`${testID}-empty`}><EmptyText>{strings.noConversation}</EmptyText></Empty>
@@ -205,13 +243,14 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
               rowHeight={40}
               followEnd
               listRef={threadRef}
-              /* In the unified card, the thread reaches the card's rounded top corner: its scroll
-                 bar keeps clear of it (Window.tsx, useInWindowCard). */
-              className={layout === "unified" ? "grow min-h-0 w-full scroll-bar-inset-t-[1.5px]" : "grow min-h-0 w-full"}
+              /* Content insets: unified, the header's height at the top (the thread starts under
+                 it and scrolls under it; the scroll bar starts there too); 12 pt at the bottom,
+                 above the field, for the newest message. */
+              className={unified ? `grow min-h-0 w-full ${HEADER_PT} pb-3` : "grow min-h-0 w-full pb-3"}
               testID={`${testID}-thread`}
               row={(m) => (
                 <Item role="listitem" aria-label={m.label} testID={`${testID}-m-${m.id}`} $gap={m.gap.is("turn", "same")}>
-                  <Rest role="none" $last={m.last}>
+                  <Rest role="none">
                     {when(m.hasStamp, <Stamp style={STAMP_TEXT}>{m.stamp}</Stamp>)}
                     <Line role="none" $mine={m.mine.is("yes", "no")}>
                       <Bubble role="none" $mine={m.mine.is("yes", "no")}>
@@ -223,6 +262,11 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
               )}
             />
           )}
+          {unified ? (
+            <Header role="none" testID={`${testID}-header`} style={{ ...headerPaint, h: bar.height - TOOLBAR_INSET }}>
+              {person ? <HeaderTitle role="heading" testID={`${testID}-header-title`}>{person}</HeaderTitle> : null}
+            </Header>
+          ) : null}
           <Compose role="none">
             <Field role="none">
               <TextArea grow returnSubmits label={strings.message} placeholder={strings.message} value={draft} onChange={setDraft} onSubmit={send}
@@ -232,6 +276,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
               onPress={() => send(draft)} testID={`${testID}-send`} />
           </Compose>
         </WindowContent>
+        )}
       </Body>
     </WindowFrame>
   );

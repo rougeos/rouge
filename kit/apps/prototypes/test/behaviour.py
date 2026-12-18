@@ -8,13 +8,14 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
 import math, os, sys, time
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, find, centre, pointer  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures  # noqa: E402
+from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
+from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW  # noqa: E402
 import rings  # noqa: E402
 
 
@@ -211,11 +212,10 @@ def messages_checks(a):
         lst = node(a, "messages-list")
         return [n for n in walk(lst) if n.get("role") == "option"] if lst else []
 
-    def subtitle():
-        t = node(a, "messages-title")
-        # The title block's texts, less the title itself (the heading, or the first).
-        texts = [n.get("label") for n in walk(t) if n.get("role") in ("text", "heading") and n.get("label")] if t else []
-        return texts[1] if len(texts) > 1 else None
+    def header():
+        # The content's header (unified layout): its title, or None with no conversation open.
+        t = node(a, "messages-header-title")
+        return t.get("label") if t else None
 
     def lists_now(key):
         cur = a.inspect.call("lists") or {}
@@ -256,7 +256,7 @@ def messages_checks(a):
           {"frames": len(new), "places": places[:4]})
     check("messages.open-reads", node(a, "messages-list-2").get("label") == "Theo Lindqvist" and "selected" in states("messages-list-2"),
           node(a, "messages-list-2").get("label"))
-    # Sending: the thread and the conversation list follow, and the other side starts typing.
+    # Sending: the thread and the conversation list follow.
     click(a, "messages-list-4")
     click(a, "messages-field")
     typed("See you at seven")
@@ -265,13 +265,13 @@ def messages_checks(a):
     rows, opts = thread(), options()
     ok, _ = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
     check("messages.send-adds-and-reorders", rows and rows[-1].get("label") == "You: See you at seven" and ok
-          and opts and opts[0].get("id") == "messages-list-4" and "disabled" in states("messages-send") and subtitle() == "Typing…",
-          [rows[-1].get("label") if rows else None, ok, [o.get("id") for o in opts[:3]], states("messages-send"), subtitle()])
+          and opts and opts[0].get("id") == "messages-list-4" and "disabled" in states("messages-send"),
+          [rows[-1].get("label") if rows else None, ok, [o.get("id") for o in opts[:3]], states("messages-send")])
     time.sleep(2.0)
     rows = thread()
-    check("messages.reply-arrives", rows and rows[-1].get("label", "").startswith("Jonah Becker: ") and subtitle() is None
-          and node(a, "messages-list-4").get("label") == "Jonah Becker",
-          [rows[-1].get("label") if rows else None, subtitle(), node(a, "messages-list-4").get("label")])
+    check("messages.reply-arrives", rows and rows[-1].get("label", "").startswith("Jonah Becker: ")
+          and node(a, "messages-list-4").get("label") == "Jonah Becker" and header() == "Jonah Becker",
+          [rows[-1].get("label") if rows else None, node(a, "messages-list-4").get("label"), header()])
     # Scrolled up in the long conversation, a reply arriving leaves the view where it is: the same
     # messages in the same places.
     def in_sight():
@@ -287,8 +287,8 @@ def messages_checks(a):
     seen_before = in_sight()
     time.sleep(2.0)
     seen_after = in_sight()
-    check("messages.reply-keeps-place-when-scrolled-up", seen_before and seen_before == seen_after and subtitle() is None,
-          {"before": seen_before[:3], "after": seen_after[:3], "subtitle": subtitle()})
+    check("messages.reply-keeps-place-when-scrolled-up", seen_before and seen_before == seen_after,
+          {"before": seen_before[:3], "after": seen_after[:3]})
     # Return in an empty field sends nothing.
     before = len([o for o in options()])
     key("Return")
@@ -438,6 +438,118 @@ def messages_checks(a):
     check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * 18) < 0.5 and overflowing > 0 and past and not outside,
           {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
     key("Return")
+    header_checks(a)
+
+
+def knob_at(a, list_id, to):
+    """The scroll bar's knob of `list_id` at rest at its top (`to` "top") or its end ("end"), read
+    from a picture of its strip just after a wheel scroll shows it: (top, bottom) in points from
+    the list's top, or None (tests/lib/scroll_bar.py reads it)."""
+    import scroll_bar as sb
+    b = bounds(a, list_id)
+    o = window_rect(a.p.pid)
+    pointer("move", int(o["x"] + b[0] + b[2] / 2), int(o["y"] + b[1] + b[3] / 2))
+    time.sleep(0.15)
+    # At the end, then a notch away and back: the bar shows on the wheel's frames.
+    a.inspect.call("scroll", id=list_id, y=0 if to == "top" else 10 ** 7)
+    a.inspect.idle(5)
+    away, back = (30, -300) if to == "top" else (-30, 300)
+    pointer("scroll", away)
+    time.sleep(0.1)
+    pointer("scroll", back)
+    a.inspect.idle(5)
+    time.sleep(0.1)
+
+    class Shots:
+        n = 0
+        run = os.path.join(KIT, "tests", "results")
+
+        def call(self, op, **kw):
+            return a.inspect.call(op, **kw)
+    _, _, alpha, s = sb.Canvas.strip(Shots(), b, darker_only=True)
+    k = sb.knob(alpha, s, floor=0.1)
+    time.sleep(1.2)  # the bar fades before the next reading
+    return (k["top"], round(k["top"] + k["len"], 2)) if k else None
+
+
+def header_checks(a):
+    """The content's header and the scroll bar's ends (T128): the thread runs to the window's top
+    under a translucent header that carries the open conversation's name; the first message is
+    fully visible under it at the top, messages scroll under it, and the scroll bar's knob at
+    rest is level with the first row at the top and the last at the end, in the thread (whose
+    top content inset is the header's height) and in the conversation list (a List, whose rows
+    start 3 pt in: the general rule, that a bar follows its list's content inset)."""
+    click(a, "messages-list-2")
+    on_two = node(a, "messages-header-title")
+    click(a, "messages-list-1")
+    title = node(a, "messages-header-title")
+    check("messages.header-names-the-conversation", on_two and on_two.get("label") == "Theo Lindqvist" and on_two.get("role") == "heading"
+          and title and title.get("label") == "Maya Okafor", [on_two and on_two.get("label"), title and title.get("label")])
+    # Its paint: translucent, over a blur of the thread.
+    st = (a.inspect.call("node", id="messages-header") or {}).get("style") or {}
+    fill = st.get("fill") or ""
+    check("messages.header-is-a-material", (st.get("backdropBlur") or 0) > 0 and len(fill) == 9 and fill[7:] != "ff",
+          {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate")})
+
+    def drawn(id):
+        # As drawn (the header and the card are not in the accessibility tree).
+        return (a.inspect.call("drawn", id=id) or {}).get("bounds")
+    hb, lb, cb, wb = drawn("messages-header"), bounds(a, "messages-thread"), drawn("messages-content"), bounds(a, "messages")
+
+    def rows_now():
+        # In the order drawn, top to bottom.
+        return sorted((r for r in walk(node(a, "messages-thread")) if r.get("role") == "listitem" and r.get("bounds")), key=lambda r: r["bounds"][1])
+    # The card runs to the window's top (8 pt in, as at the end and the bottom); the header is at
+    # the card's top, as wide as the card, and ends where the window's bar ends (44 pt from the
+    # window's top: the toolbar's large controls and 8 above and below, T126); the thread starts
+    # at the card's top.
+    check("messages.content-to-the-top", abs(cb[1] - wb[1] - 8) < 0.5 and abs(hb[1] - cb[1]) < 0.5 and abs(hb[1] + hb[3] - wb[1] - 44) < 0.5
+          and abs(hb[2] - cb[2]) < 0.5 and abs(lb[1] - cb[1]) < 0.5, {"window": wb, "card": cb, "header": hb, "thread": lb})
+    # The name on the bar's centre line, level with the window's lights.
+    tb, zb = bounds(a, "messages-header-title"), bounds(a, "messages-close")
+    check("messages.header-title-level-with-lights", tb is not None and zb is not None
+          and abs((tb[1] + tb[3] / 2) - (zb[1] + zb[3] / 2)) < 1, {"title": tb, "close": zb})
+    # At the top: the first message starts at the header's bottom, fully visible.
+    a.inspect.call("scroll", id="messages-thread", y=0)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    rows = rows_now()
+    first = rows[0]["bounds"] if rows else None
+    check("messages.first-message-below-header", first is not None and rows[0]["id"] == "messages-m-1" and abs(first[1] - (hb[1] + hb[3])) < 0.5,
+          {"first": rows[0]["id"] if rows else None, "bounds": first, "header": hb})
+    # Scrolled: messages pass under the header, which stays where it was.
+    a.inspect.call("scroll", id="messages-thread", y=200)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    under = [r["id"] for r in rows_now() if r["bounds"][1] < hb[1] + hb[3] - 1 and r["bounds"][1] + r["bounds"][3] > hb[1] + 1]
+    check("messages.thread-scrolls-under-header", bool(under) and drawn("messages-header") == hb, {"under": under[:3], "header": drawn("messages-header")})
+    # The knob, at the top and at the end of the thread, against its first and last rows.
+    lt = lb[1]
+    top = knob_at(a, "messages-thread", "top")
+    rows = rows_now()
+    first_top = rows[0]["bounds"][1] - lt if rows else None
+    end = knob_at(a, "messages-thread", "end")
+    rows = rows_now()
+    # The last row ends 12 pt above the field (the thread's bottom content inset).
+    last_end = rows[-1]["bounds"][1] + rows[-1]["bounds"][3] - lt if rows else None
+    check("messages.thread-bar-starts-with-first-row", top is not None and first_top is not None and abs(top[0] - first_top) <= 1,
+          {"knob": top, "first_row_top": first_top, "header": hb[3]})
+    check("messages.thread-bar-ends-with-last-row", end is not None and last_end is not None and abs(end[1] - last_end) <= 1.5,
+          {"knob": end, "last_row_end": last_end, "list": lb[3]})
+    # The conversation list: a plain List, rows 3 pt in from its ends.
+    lb = bounds(a, "messages-list-list")
+    top = knob_at(a, "messages-list-list", "top")
+    opts = sorted((o for o in walk(node(a, "messages-list")) if o.get("role") == "option" and o.get("bounds")), key=lambda o: o["bounds"][1])
+    first_top = opts[0]["bounds"][1] - lb[1] if opts else None
+    end = knob_at(a, "messages-list-list", "end")
+    opts = sorted((o for o in walk(node(a, "messages-list")) if o.get("role") == "option" and o.get("bounds")), key=lambda o: o["bounds"][1])
+    last_end = opts[-1]["bounds"][1] + opts[-1]["bounds"][3] - lb[1] if opts else None
+    check("list.bar-starts-with-first-row", top is not None and first_top is not None and abs(first_top - 3) < 0.5 and abs(top[0] - first_top) <= 1,
+          {"knob": top, "first_row_top": first_top})
+    check("list.bar-ends-with-last-row", end is not None and last_end is not None and abs(lb[3] - last_end - 3) < 0.5 and abs(end[1] - last_end) <= 1.5,
+          {"knob": end, "last_row_end": last_end, "list": lb[3]})
+    a.inspect.call("scroll", id="messages-list-list", y=0)
+    a.inspect.idle(5)
 
 
 def messages():
@@ -454,6 +566,99 @@ def messages():
         a.stop()
 
 
+def files_layout_checks(a):
+    """The window's top (T126): the toolbar's controls as far from the bar's top and bottom as the
+    last one is from the window's end edge (the toolbar inset, 8), the lights centred on them; the
+    table filling the content card from its top, its header edge to edge, and a press on a corner
+    header filling the cell up to the card's rounded corner and no further."""
+    b = lambda id: bounds(a, id)
+    win, back, search = b("files"), b("files-back"), b("files-search")
+    close, table, header = b("files-close"), b("files-table"), b("files-table-header")
+    hn, hk = b("files-table-h-name"), b("files-table-h-kind")
+    if not all([win, back, search, close, table, header, hn, hk]):
+        check("files.layout.found", False, [win, back, search, close, table, header, hn, hk])
+        return
+    # The content card has no role, so it is not in the tree: its edges are found on the window's
+    # own rendering, scanning from inside the table outwards (up from its middle, and towards the
+    # window's end edge) for the first pixel of the window's background (the bar's, right of the
+    # search field).
+    from PIL import Image
+    import tempfile
+    full = os.path.join(tempfile.mkdtemp(prefix="kit-t126-"), "window.png")
+    a.inspect.call("snapshot", path=full, rect=[int(win[0]), int(win[1]), int(win[2]), int(win[3])])
+    im = Image.open(full).convert("RGB")
+    at = lambda X, Y: im.getpixel((int(X - int(win[0])), int(Y - int(win[1]))))
+    d = lambda c, e: sum(abs(c[i] - e[i]) for i in range(3))
+    bg = at(win[0] + win[2] - 4, back[1] + back[3] / 2)
+    mx = table[0] + table[2] / 2
+    # A pixel is the card's unless it is the background (the card's hairline, drawn on its first
+    # device pixel at scale 1, is the card's).
+    card_px = lambda c: d(c, bg) > 6
+    y = table[1] + 6
+    while y > win[1] and card_px(at(mx, y - 1)):
+        y -= 1
+    x = table[0] + table[2] - 10
+    while x < win[0] + win[2] - 1 and card_px(at(x + 1, table[1] + 100)):
+        x += 1
+    card = [table[0], y, x + 1 - table[0], table[3]]
+    top = back[1] - win[1]
+    below = card[1] - (back[1] + back[3])
+    side = win[0] + win[2] - (search[0] + search[2])
+    same_row = all(abs(b(i)[1] - back[1]) < 0.01 and abs(b(i)[3] - back[3]) < 0.01 for i in ("files-forward", "files-view", "files-new-folder", "files-search"))
+    check("files.layout.toolbar-spaces-equal", abs(top - 8) < 0.01 and abs(below - 8) < 0.01 and abs(side - 8) < 0.01 and same_row
+          and abs(win[0] + win[2] - (card[0] + card[2]) - 8) < 0.01,
+          {"above": top, "below": below, "end side": side, "card end inset": win[0] + win[2] - (card[0] + card[2]), "same row": same_row})
+    cx, cy = close[0] + close[2] / 2 - win[0], close[1] + close[3] / 2 - win[1]
+    mid = back[1] + back[3] / 2 - win[1]
+    check("files.layout.lights-centred", abs(cy - mid) < 0.01 and abs(cx - cy) < 0.01, {"close centre": [cx, cy], "controls' centre": mid})
+    check("files.layout.table-at-top", abs(table[1] - card[1]) < 0.01 and abs(header[1] - card[1]) < 0.01,
+          {"card": card, "table": table, "header": header})
+    check("files.layout.header-edge-to-edge", abs(hn[0] - table[0]) < 0.01 and abs(hk[0] + hk[2] - (card[0] + card[2])) < 0.01
+          and abs(header[0] - card[0]) < 0.01 and abs(header[2] - card[2]) < 0.01, {"card": card, "name": hn, "kind": hk})
+
+    # A press held on each top corner header: a picture of the corner from the window's own
+    # rendering, the pointer then dragged off so that nothing sorts.
+    o = window_rect(a.p.pid)
+    d = tempfile.mkdtemp(prefix="kit-t126-")
+    for name, cell, corner in (("name", hn, "start"), ("kind", hk, "end")):
+        r = [int(cell[0]) - 4, int(cell[1]) - 4, int(cell[2]) + 8, int(cell[3]) + 8]
+        rest_p = os.path.join(d, f"{name}-rest.png")
+        a.inspect.call("snapshot", path=rest_p, rect=r)
+        x, y = o["x"] + cell[0] + cell[2] / 2, o["y"] + cell[1] + cell[3] / 2
+        pointer("move", int(x), int(y))
+        pointer("down")
+        time.sleep(0.25)
+        a.inspect.idle(5)
+        down_p = os.path.join(d, f"{name}-down.png")
+        a.inspect.call("snapshot", path=down_p, rect=r)
+        pointer("move", int(x), int(y) + 200)
+        time.sleep(0.1)
+        pointer("up")
+        time.sleep(0.3)
+        rest, down = Image.open(rest_p).convert("RGB"), Image.open(down_p).convert("RGB")
+        sx, sy = rest.width / r[2], rest.height / r[3]
+        px = lambda im, X, Y: im.getpixel((min(im.width - 1, int((X - r[0]) * sx)), min(im.height - 1, int((Y - r[1]) * sy))))
+        diff = lambda c, e: max(abs(c[i] - e[i]) for i in range(3))
+        # Inside the cell, by its edges: pressed (differs from rest) all round; just outside it, not.
+        # On the card's sides the first pixel is the card's hairline, drawn over what the card
+        # holds: the press is looked for on the pixel next to it.
+        x0, x1, y0, y1 = cell[0], cell[0] + cell[2], cell[1], cell[1] + cell[3]
+        inner = [((x0 + x1) / 2, y0 + 1.5), ((x0 + x1) / 2, y1 - 0.5), (x0 + (1.5 if corner == "start" else 0.5), (y0 + y1) / 2), (x1 - (1.5 if corner == "end" else 0.5), (y0 + y1) / 2)]
+        outer = [((x0 + x1) / 2, y1 + 1.5)] + ([(x1 + 1.5, (y0 + y1) / 2)] if corner == "start" else [(x0 - 1.5, (y0 + y1) / 2)])
+        pressed_in = [diff(px(down, X, Y), px(rest, X, Y)) for X, Y in inner]
+        pressed_out = [diff(px(down, X, Y), px(rest, X, Y)) for X, Y in outer]
+        check(f"files.layout.header-press-fills-cell.{name}", all(v >= 4 for v in pressed_in) and all(v <= 1 for v in pressed_out),
+              {"inside, by each edge": pressed_in, "outside": pressed_out})
+        # The corner: the outermost pixel of the card's rounded corner shows the window's background
+        # (as at rest), while the pixel 10 pt along the top edge, under the hairline, is pressed.
+        cxp = x0 + 0.5 if corner == "start" else x1 - 0.5
+        along = x0 + 10 if corner == "start" else x1 - 10
+        bg = px(rest, cxp, y0 - 2)
+        check(f"files.layout.header-press-clipped-to-corner.{name}", diff(px(down, cxp, y0 + 0.5), bg) <= 3 and diff(px(down, along, y0 + 1.5), px(rest, along, y0 + 1.5)) >= 4,
+              {"corner pixel pressed": px(down, cxp, y0 + 0.5), "window background": bg, "10 pt along, pressed": px(down, along, y0 + 1.5), "at rest": px(rest, along, y0 + 1.5)})
+    check("files.layout.header-press-sorts-nothing", "ascending" in (node(a, "files-table-h-name").get("states") or []), node(a, "files-table-h-name").get("states"))
+
+
 def files():
     a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "files"})
     try:
@@ -461,6 +666,7 @@ def files():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
+        files_layout_checks(a)
         files_checks(a)
         rings.no_ring_on_press(a, check, [x for x in ["files-sidebar-documents", first_row(a, "files-table"), "files-table-h-name", "files-back", "files-path-1"] if x and node(a, x)])
     finally:
@@ -538,6 +744,33 @@ def desktop_checks(a):
           for n in walk(node(a, f"{D}-files-table-list"))), [disabled, n_before, n_after])
     key("Escape")
     settle()
+    # The menu bar: with a menu open, the pointer on another title opens that one in its place
+    # (no press), and Right moves on to the next; every row of every menu is the one menu size.
+    titles = {t: centre(a, f"{D}-bar-files-{t}") for t in ("file", "edit", "view", "go", "window", "help")}
+    bar_open = lambda: [t for t in titles if exists(f"{D}-bar-files-{t}-menu")]
+    rows = {}
+    x, y = titles["file"]
+    pointer("move", int(x), int(y))
+    pointer("click")
+    settle()
+    seen = [bar_open()]
+    rows.update(item_rows(a))
+    for t in ("edit", "view", "go"):
+        x, y = titles[t]
+        pointer("move", int(x), int(y))
+        settle()
+        seen.append(bar_open())
+        rows.update(item_rows(a))
+    pointer("move", 700, 600)
+    key("Right")
+    settle()
+    seen.append(bar_open())
+    rows.update(item_rows(a))
+    key("Escape")
+    settle()
+    check("desktop.bar.menus-switch", seen == [["file"], ["edit"], ["view"], ["go"], ["window"]] and not bar_open(), seen)
+    off = {k: [h for _, h in v if h is None or abs(h - MENU_ROW) > 0.1] for k, v in rows.items()}
+    check("desktop.bar.one-item-size", len(rows) >= 5 and not any(off.values()), {"surfaces": sorted(rows), "off": {k: v for k, v in off.items() if v}})
 
     def no_hover_change(name, ids):
         # Each piece is painted the same in every frame while the pointer crosses them.
@@ -633,7 +866,8 @@ def materials_checks(a):
         # On the title bar's empty stretch, in screen pixels (scale 1): Files' middle; Messages'
         # end part, which Files (in front, where it starts) does not cover.
         b, o = place(id), window_rect(a.p.pid)
-        return int(o["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(o["y"] + b[1] + 12)
+        # 4 pt down: above the toolbar's controls, inside the 8 pt toolbar inset (T126).
+        return int(o["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(o["y"] + b[1] + 4)
 
     def raw(*cmd):
         with open(os.path.join(SESSION, "vinput"), "w") as f:
@@ -682,6 +916,17 @@ def materials_checks(a):
     start = place("messages")
     drag("messages", (-200, -60))
     check("materials.drag-other-to-front", front() == "messages" and place("messages")[0] == start[0] - 200, [front(), start, place("messages")])
+    # The window recorded that drag itself (the `drags` request, docs/protocol.md, "Drag
+    # delay"): every input shown by a frame (but the press and the release, when they change
+    # nothing the app draws), with a delay and each stage of the trip.
+    rec = a.inspect.call("drags")
+    g = rec.get("last") or {}
+    stages = g.get("stages") or {}
+    check("materials.drag-recorded",
+          g.get("inputs", 0) >= 12 and g.get("inputs") - 2 <= g.get("shown", 0) <= g.get("inputs") and (g.get("delay") or {}).get("median", 0) > 0
+          and all(stages.get(k) for k in ("input-ui", "ui-received", "received-handled", "handled-sent", "sent-submitted",
+                                          "submitted-applied", "applied-encoded", "encoded-presented")),
+          {"inputs": g.get("inputs"), "shown": g.get("shown"), "delay": g.get("delay"), "stages": sorted(k for k, v in stages.items() if v)})
     # The app answering each move 40 ms late: the window still lands where the pointer is, and
     # never past it (a drag placed from where it was last drawn would overshoot here).
     a.action("test-slow")
@@ -745,87 +990,227 @@ def materials_checks(a):
         end = place("messages")
     check("materials.slow-cancel-restores", end[:2] == start[:2], [start, end])
     a.action("test-slow")
+    settle()
+    looks_checks(a, settle, bar_point)
+
+
+def looks_checks(a, settle, bar_point):
+    """T127's switches on the Materials desktop example: each starts where it was (the window
+    material A, the selections Today), and each changes what is drawn when pressed, read from
+    pictures of the parts it paints."""
+    from collections import Counter
+    shots = os.path.join(KIT, "tests", "results", "looks")
+    os.makedirs(shots, exist_ok=True)
+
+    def checked(id):
+        return "checked" in (node(a, id).get("states") or [])
+
+    def colour(id, name):
+        """The most common colour of `id`'s picture: its fill, under its text."""
+        p = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=p, id=id)
+        im = Image.open(p).convert("RGB")
+        return Counter(im.getdata()).most_common(1)[0][0]
+
+    def mean(id, name):
+        p = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=p, id=id)
+        im = Image.open(p).convert("RGB")
+        px = list(im.getdata())
+        return tuple(round(sum(c[k] for c in px) / len(px)) for k in range(3))
+
+    def pick(id):
+        click(a, id)
+        settle()
+
+    # The defaults: nothing already seen changes.
+    check("looks.defaults", checked("mat-desk-chrome-a") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
+          [checked("mat-desk-chrome-a"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
+    # The window material: D (lighter) paints Files' sidebar lighter than A; back to A, as before.
+    side = "mat-desk-files-sidebar"
+    under_a = mean(side, "material-a")
+    pick("mat-desk-chrome-d")
+    under_d = mean(side, "material-d")
+    pick("mat-desk-chrome-a")
+    again = mean(side, "material-a-again")
+    check("looks.material-switches", checked("mat-desk-chrome-a") and sum(under_d) > sum(under_a) + 30 and max(abs(again[k] - under_a[k]) for k in range(3)) <= 2,
+          [under_a, under_d, again])
+    # Files in front, so its window is active; then a row of its table pressed (the table has the focus).
+    x, y = bar_point("files")
+    pointer("move", x, y)
+    pointer("click")
+    settle()
+    row = None
+    for n in walk(node(a, "mat-desk-files-table")):
+        if n.get("role") == "row" and str(n.get("id", "")).startswith("mat-desk-files-table-") and "header" not in str(n.get("id")):
+            row = n["id"]
+            break
+    pick(row)
+    today = colour(row, "row-today")
+    # Accent: the accent (#f0b100) while the table has the focus. The switch takes the press, so
+    # the row is pressed again to give the table the focus back.
+    pick("mat-desk-looks-list-accent")
+    pick(row)
+    accent = colour(row, "row-accent")
+    # Tint: a tint of the accent, focused or not.
+    pick("mat-desk-looks-list-tint")
+    tint = colour(row, "row-tint")
+    pick("mat-desk-looks-list-today")
+    back = colour(row, "row-today-again")
+    yellow = lambda c: c[0] - c[2]
+    check("looks.selection-switches",
+          yellow(today) < 12 and abs(accent[0] - 0xf0) <= 6 and abs(accent[1] - 0xb1) <= 6 and accent[2] <= 8
+          and yellow(tint) > 40 and sum(tint) > sum(accent) and back == today,
+          {"today": today, "accent": accent, "tint": tint, "today again": back})
+    # The sidebar's: Tint paints the selected place's row with the accent's tint; Today, as before.
+    # (Means: the row is over the translucent chrome, whose pixels vary with what is behind.)
+    place = next((n["id"] for n in walk(node(a, side)) if "selected" in (n.get("states") or []) and n.get("role") == "treeitem"), None)
+    s_today = mean(place, "side-today")
+    pick("mat-desk-looks-sidebar-tint")
+    s_tint = mean(place, "side-tint")
+    pick("mat-desk-looks-sidebar-today")
+    s_back = mean(place, "side-today-again")
+    check("looks.sidebar-switches", yellow(s_tint) > yellow(s_today) + 25 and max(abs(s_back[k] - s_today[k]) for k in range(3)) <= 2,
+          {"today": s_today, "tint": s_tint, "today again": s_back})
 
 
 def corners_checks(a):
-    """The screen corners to try (T133, materials/corners.tsx): the switch is there and square by
-    default (the desktop drawn as before: its corner pixels are the menu bar's and the
-    wallpaper's); with a radius chosen, the four corner pixels are black and the top bar's first
-    and last items lie inside the corner's curve, clear of it by at least their own distance from
-    the screen's top edge (the floating strip's: by at least its gap to the edge). The curve is
-    the renderer's continuous corner: a quarter superellipse of 1.25 r, exponent 2^1.5."""
+    """The screen corners to try (T133, desktop/screen-corners.tsx, materials/corners.tsx): the
+    switch is there and square by default (the desktop drawn as before: its corner pixels are the
+    menu bar's and the wallpaper's). With a radius chosen, for each of the top bar's five fits:
+    the four corner pixels are black; the bar's first and last items lie inside the screen's
+    curve, clear of it by at least their own distance from the top edge (a floating strip's: by
+    at least the strip's gap to the edge), and a strip's items clear its own rounded ends by their
+    distance from its top. The capsule's ends are half its height. The black bar: the band is
+    black edge to edge, and the area under it has rounded corners at its top too (the pixels just
+    under the bar at the screen's sides are black). The curves are the renderer's continuous
+    corners: a quarter superellipse of 1.25 r, exponent 2^1.5; once 1.25 r reaches half the
+    shorter side, of that half side, exponent 2.1435."""
     import tempfile
     from PIL import Image
-    W, H = 1200, 760
-    n = 2 ** 1.5
+    W, H, BAR_H = 1200, 760, 28
 
-    def curve(r, steps=96):
-        e = 1.25 * r
-        pts = []
-        for k in range(steps + 1):
-            t = k / steps * math.pi / 2
-            pts.append((e - e * math.cos(t) ** (2 / n), e - e * math.sin(t) ** (2 / n)))
-        return pts
+    def shape(r, side=float("inf")):
+        m = side / 2
+        return (m, 2.14354693) if r >= m else (min(1.25 * r, m), 2 ** 1.5)
 
-    def inside(r, x, y):
-        e = 1.25 * r
+    def curve(c, steps=96):
+        e, n = c
+        return [(e - e * math.cos(k / steps * math.pi / 2) ** (2 / n), e - e * math.sin(k / steps * math.pi / 2) ** (2 / n)) for k in range(steps + 1)]
+
+    def inside(c, x, y):
+        e, n = c
         if x < 0 or y < 0:
             return False
         if x >= e or y >= e:
             return True
         return ((e - x) / e) ** n + ((e - y) / e) ** n <= 1
 
-    def clear(r, x0, y0, x1, y1):
-        # The rect (corner frame) against the curve: -1 when its corner is outside the screen.
-        if not inside(r, x0, y0):
+    def clear(c, x0, y0, x1, y1):
+        # The rect (corner frame) against the curve: -1 when its corner is outside the shape.
+        if not inside(c, x0, y0):
             return -1
-        return min(math.hypot(max(x0 - px, 0, px - x1), max(y0 - py, 0, py - y1)) for px, py in curve(r))
+        return min(math.hypot(max(x0 - px, 0, px - x1), max(y0 - py, 0, py - y1)) for px, py in curve(c))
 
     def ends():
         # The bar's first and last items, by their place in the bar (the inspect tree's children).
         items = [c for c in node(a, "mat-menubar").get("children", []) if (c.get("bounds") or [0, 0, 0, 0])[3] > 0]
         return items[0]["bounds"], items[-1]["bounds"]
 
-    def corner_pixels():
+    def picture():
         p = os.path.join(tempfile.mkdtemp(prefix="kit-corners-"), "screen.png")
         a.inspect.call("snapshot", path=p, rect=[0, 0, W, H])
         im = Image.open(p).convert("RGB")
-        sx = im.width / W
-        return [im.getpixel((x, y)) for x, y in ((0, 0), (im.width - 1, 0), (0, round(H * sx) - 1), (im.width - 1, round(H * sx) - 1))]
+        s = im.width / W
+        return lambda x, y: im.getpixel((min(round(x * s), im.width - 1), min(round(y * s), im.height - 1)))
+
+    def corner_pixels(px):
+        return [px(0, 0), px(W, 0), px(0, H), px(W, H)]
 
     def settle():
         a.inspect.idle(5)
         time.sleep(0.3)
 
-    black = lambda px: max(px) <= 8
+    black = lambda p: max(p) <= 8
     states = lambda id: node(a, id).get("states") or []
     check("corners.switch", node(a, "corners-radius").get("role") == "radiogroup" and node(a, "corners-radius").get("label") == "Screen corners"
-          and [c.get("label") for c in node(a, "corners-radius").get("children", [])] == ["Square", "10", "16", "22"],
-          [node(a, "corners-radius").get("label"), [c.get("label") for c in node(a, "corners-radius").get("children", [])]])
-    px = corner_pixels()
+          and [c.get("label") for c in node(a, "corners-radius").get("children", [])] == ["Square", "10", "16", "22"]
+          and [c.get("label") for c in node(a, "corners-bar").get("children", [])] == ["Items clear the curve", "On the corner's centre", "Floating strip", "Capsule", "Black bar"],
+          [node(a, "corners-radius").get("label"), [c.get("label") for c in node(a, "corners-radius").get("children", [])],
+           [c.get("label") for c in node(a, "corners-bar").get("children", [])]])
+    px = corner_pixels(picture())
     first, last = ends()
     check("corners.default-square", "checked" in states("corners-radius-square") and not any(black(p) for p in px)
           and bounds(a, "mat-menubar") == [0.0, 0.0, 1200.0, 28.0] and first[0] == 16.0 and abs(W - (last[0] + last[2]) - 16) < 0.01,
           {"square": states("corners-radius-square"), "corners": px, "bar": bounds(a, "mat-menubar"), "first": first, "last": last})
     for radius in (10, 16, 22):
         a.action(f"corners-radius-r{radius}")
-        for fit in ("clear", "centre", "float"):
+        for fit in ("clear", "centre", "float", "capsule", "black"):
             a.action(f"corners-bar-{fit}")
             settle()
-            px = corner_pixels()
+            pic = picture()
+            px = corner_pixels(pic)
             first, last = ends()
             bar = bounds(a, "mat-menubar")
+            strip = fit in ("float", "capsule")
             # Each end item in its own corner's frame (the end one mirrored).
             f = (first[0], first[1], first[0] + first[2], first[1] + first[3])
             l = (W - last[0] - last[2], last[1], W - last[0], last[1] + last[3])
-            need = (lambda rect: (bar[1] if fit == "float" else rect[1]) - 0.25)
-            cf, cl = clear(radius, *f), clear(radius, *l)
-            check(f"corners.r{radius}-{fit}", "checked" in states(f"corners-radius-r{radius}") and all(black(p) for p in px)
-                  and cf >= need(f) and cl >= need(l),
-                  {"corners": px, "bar": bar, "first": [round(v, 1) for v in f], "clear": round(cf, 2), "last": [round(v, 1) for v in l], "clear_last": round(cl, 2)})
+            need = (lambda rect: (bar[1] if strip else rect[1]) - 0.25)
+            screen = shape(radius)
+            cf, cl = clear(screen, *f), clear(screen, *l)
+            seen = {"corners": px, "bar": bar, "first": [round(v, 1) for v in f], "clear": round(cf, 2), "last": [round(v, 1) for v in l], "clear_last": round(cl, 2)}
+            ok = "checked" in states(f"corners-radius-r{radius}") and "checked" in states(f"corners-bar-{fit}") and all(black(p) for p in px) and cf >= need(f) and cl >= need(l)
+            if strip:
+                # Against the strip's own ends: its radius the screen's less the gap (float, at
+                # most half its height) or half its height (capsule).
+                sr = bar[3] / 2 if fit == "capsule" else min(max(radius - bar[1], 0), bar[3] / 2)
+                own = shape(sr, bar[3])
+                sf = clear(own, f[0] - bar[0], f[1] - bar[1], f[2] - bar[0], f[3] - bar[1])
+                sl = clear(own, l[0] - bar[0], l[1] - bar[1], l[2] - bar[0], l[3] - bar[1])
+                seen.update({"strip_radius": sr, "clear_strip": round(sf, 2), "clear_strip_last": round(sl, 2)})
+                ok = ok and sf >= f[1] - bar[1] - 0.25 and sl >= l[1] - bar[1] - 0.25
+                if fit == "capsule":
+                    ok = ok and bar[3] == BAR_H and bar[1] >= 6
+            if fit == "black":
+                # The band: black at its middle and its ends; the area's top corners: black just
+                # under the band at the screen's sides, the wallpaper further in.
+                band = [pic(W / 2, 2), pic(1, BAR_H / 2), pic(W - 1, BAR_H / 2)]
+                area = [pic(0.5, BAR_H + 0.5), pic(W - 0.5, BAR_H + 0.5)]
+                inner = pic(1.25 * radius + 4, BAR_H + 1.25 * radius + 4)
+                seen.update({"band": band, "area_top_corners": area, "inside": inner})
+                ok = ok and bar == [0.0, 0.0, 1200.0, 28.0] and all(black(p) for p in band + area) and not black(inner)
+            check(f"corners.r{radius}-{fit}", ok, seen)
     a.action("corners-bar-clear")
     a.action("corners-radius-square")
     settle()
+    # The other switches hold across these (T127): a window material and the selection looks,
+    # chosen, stay chosen through a new corner, the two newer top bars (the black bar moves the
+    # window material's control off the band) and a new case, which draw the desktop again from
+    # scratch; then everything back as it was.
+    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent")
+    for id in picked:
+        a.action(id)
+    a.action("corners-radius-r16")
+    settle()
+    after_corner = [("checked" in states(id)) for id in picked]
+    after_bars = []
+    for fit in ("capsule", "black"):
+        a.action(f"corners-bar-{fit}")
+        settle()
+        after_bars += [("checked" in states(id)) for id in picked]
+    a.action("corners-bar-clear")
+    a.action("corners-case-corners")
+    settle()
+    after_case = [("checked" in states(id)) for id in picked]
+    a.action("corners-case-free")
+    a.action("corners-radius-square")
+    a.action("mat-desk-chrome-a")
+    a.action("mat-desk-looks-list-today")
+    a.action("mat-desk-looks-sidebar-today")
+    settle()
+    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
+          {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})
 
 
 def corners():

@@ -1,0 +1,29 @@
+---
+id: T142
+title: Shadows: every shadow token gets a dark-mode value
+status: in-progress
+owner: look agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T05:36Z
+parent: T127
+---
+
+## Goal
+
+The owner, 2026-12-18: "For the request I had to strengthen the window shadow in dark mode, we might need to strengthen the base token we use, since that shadow is just pretty much invisible in dark mode. Actually: all the shadow tokens need adjusting in dark mode." So the fix is at the tokens, for every elevation (controls, popovers and menus, tooltips, dialogs and sheets, windows), not in the window alone: on a dark ground a shadow of the light appearance's strength does not show, so each token gets a dark value of its own.
+
+## Done when
+
+- [ ] Every shadow token has a dark value, chosen by looking and by measurement (the edge of the raised surface against a dark ground behind it, in numbers) and with macOS's dark appearance as the reference for how a raised surface is told from what is under it; the light values unchanged
+- [ ] The window's shadow in dark mode comes from its token, not from a special case; whatever T127 added for the window alone is folded into the tokens
+- [ ] A canvas entry shows every elevation, before and after, light and dark, on a plain dark ground, a wallpaper and over another window; pictures viewed by the coordinator
+- [ ] kit/design/tokens.md updated; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T05:10Z started
+- 2026-12-18T05:13Z Measured in the macOS test VM (macOS 27.0.1, 1x; build/t142/shadows.swift and menu.swift, numbers only). Window, shadow alpha by distance below the bottom edge: light key 0.42@1px, 0.31@2, 0.28@8, 0.22@16, 0.10@32, 0.03@48, 0@64; dark key 0.98@1px (a near-opaque 1 px outline), 0.56@2, 0.49@8, 0.39@16, 0.18@32, 0.05@48: the same extent, about 1.8 times as opaque. Not key: light 0.16@2, 0.11@8, 0.03@16; dark outline 0.90, then 0.34@2, 0.22@8, 0.06@16. Dark windows have a 1 px light rim inside the edge (edge pixel 70,69,72 against 43,42,45 inside; top 78 against 52). Native menu over a #929292 ground, darkening in levels below: light 19@1pt, 11@6, 4@12, 0@24; dark: a near-black 1 px outline (127 levels), then 23@1, 14@6, 5@12; light rim inside in dark (bottom edge 177 against 140).
+- 2026-12-18T05:20Z Found on the way (not T142's to fix): the software renderer draws CSS linear gradients about 45 degrees off. bg-linear-to-b draws from the top end corner to the bottom start corner, bg-linear-to-br draws straight down, bg-linear-to-r leans down. The compiler hands over the right angle (to-b = 180). The probe pictures are in build/t142/grad. No conformance case covers gradients. The comparison entry uses a solid mid-blue wallpaper instead.
+- 2026-12-18T05:21Z Tokens: every shadow has light and dark layers (dark-only layers transparent in light and the reverse; the backend now skips a layer transparent in the drawn appearance, so each appearance draws only its own). Light unchanged; dark adds a dark outline (0.5 pt for 2xs/xs/sm, 1 pt above) and a darker, tighter lift; new shadow-menu (menus, popovers) and shadow-window / shadow-window-inactive (T127's dark values folded in, Window.tsx has no dark: special case). Entry 'Shadows: every elevation, before and after' (replaces T127's window entry) and test/shadows-elevation.mjs: 69/69 at scale 1 and 2. Dark, menu, levels darker right outside the edge before -> after: dark ground 3 -> 10, wallpaper 12.5 -> 40.5, over a window 4 -> 12; dialog 6 -> 13.8, 25.6 -> 55, 7.9 -> 16.8; light identical on all three grounds.
+- 2026-12-18T05:36Z Rebased on main (T127 landed as 8645bf2f): kit/t142 = origin/main + one commit e87e49ee, pushed. Local checks on the build machine: behaviour all parts 0 failures (516 PASS), snapshots.sh all checks pass, shadows.elevation 69/69 at both scales, components unit 18/18; style unit test for shadow-floating's layer count updated (3 -> 6 layers).

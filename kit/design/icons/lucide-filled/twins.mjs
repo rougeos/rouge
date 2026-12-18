@@ -316,8 +316,8 @@ function batch2() {
 // share, for the comparison page; the icon set ships this one.
 export const own = {
   share: {
-    note: 'Our share (T132): a box open at the top, its bottom line and top level with the folder\'s (3 to 20), with an arrow rising out of it. The box is filled and the shaft stands in a slot 6 units wide, as in the twin of Lucide\'s share, so the gap each side of the shaft is 2 units; the slot\'s round bottom keeps the same 2 units below the shaft\'s end, and leaves 4 units of fill under it.',
-    steps: [fill(rect(4, 10, 16, 10, 2)), hole('M9 8V14A3 3 0 0 0 15 14V8Z'), stroke('M12 3v11'), stroke('M9 6l3-3l3 3')],
+    note: 'Our share (T132, redrawn in T139): a box open at the top with an arrow rising out of it. The box is held to the folder\'s lines (its bottom on the folder\'s bottom, 20; its top at 8, 2 below the folder body\'s top; 18 wide, 3 to 21); the arrow may pass the folder\'s top (its tip at 2, as Lucide\'s). The box is filled and the shaft stands in a slot 6 units wide, as in the twin of Lucide\'s share, so the gap each side of the shaft is 2 units; the slot\'s round bottom keeps the same 2 units below the shaft\'s end (13), and leaves 5 units of fill under it.',
+    steps: [fill(rect(3, 8, 18, 12, 2)), hole('M9 6V13A3 3 0 0 0 15 13V6Z'), stroke('M12 2v11'), stroke('M9 5l3-3l3 3')],
   },
 };
 

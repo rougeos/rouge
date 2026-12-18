@@ -1,11 +1,11 @@
 ---
 id: T084
 title: Shorten the base run: 44 of its 55 minutes are set-up, not tests
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T02:35Z
+updated: 2026-12-18T05:31Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 
 ## Done when
 
-- [ ] Each long step broken down from the logs, with the time of its parts
-- [ ] Cuts proposed, each with the minutes it should save and what it risks
-- [ ] The agreed cuts made on a branch, with a run that shows the new times
+- [x] Each long step broken down from the logs, with the time of its parts
+- [x] Cuts proposed, each with the minutes it should save and what it risks
+- [x] The agreed cuts made on a branch, with a run that shows the new times
 
 ## Log
 
@@ -38,3 +38,11 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-18T01:35Z The corrected lookup is proven on main (run 50195713198, fff26a6): both image jobs restored the cumulative entry (fdsdk-<arch>-...-run-50174420668-1), built 0 freedesktop-sdk elements and saved no new copy. Build step 16.1 min on x86_64 and 13.4 min on aarch64, against 49 and 41 min in the run before; image job 32 and 23 min, against 67 and 52
 - 2026-12-18T01:48Z Run 50188942226 test jobs (green): cut 5 rejected, seals side by side were slower on 4-processor runners (tamper-2 two seals 5.1 min vs 4.2, product 5.5 vs 3.9, updates F three seals 11.4 vs 6.9); reverted to one after another. Split artifact kept: test jobs' downloads 0.6-1.9 min this run (5.0 in lint, which takes all three). Run 3 pushed (50204125586) with main merged (fff26a6: fdsdk restore by the -run- prefix), housekeeping of superseded entries, restored key and built count as a notice in every run.
 - 2026-12-18T02:35Z Run 50204125586 (batch 1 + kept batch-2 parts, main merged) green in 43.8 min: image x86_64 17.1 (Build 8.3: fdsdk entry restored by -run- prefix, 0 freedesktop-sdk elements built, Pull Queue 0 thanks to the fdsdk-all entry, layerkeep restored not built), lint 6.4 / 4.2, slowest test tamper-2 26.3 (tests 17.3). Rebalanced SL1/SL2 to boot; os/tools/own-elements is now the one list for base.yml and repro.yml; merged origin/main with base/graphics (graphics check moved with the lint job, graphics elements in the list, group kept). Final run 50210484107.
+- 2026-12-18T03:07Z Run 50210484107 failed: x86_64 Build stopped after 1.8 min on a crates.io download in test/gfx-client.bst (cargo2 plugin: TypeError, a failed download returned None; upstream plugin bug, not this branch's change), and the summary step then exited 2 because a file was missing. Fixed the summary step; merged origin/main (base/image-diet: rouge/firmware.bst added to os/tools/own-elements); layers-series restore-keys now FDSDK_KEY-run-. aarch64 image 25.0 min (Build 16.4: new graphics deps), lint aarch64 5.3. Rerun 50214723060.
+- 2026-12-18T04:01Z Rerun 50214723060 green in 50.9 min. Image x86_64 27.9 (Build 19.4: fdsdk entry restored, 0 freedesktop-sdk elements built, but 25 own elements rebuilt because the merged graphics and firmware elements had no cached copy yet: anvil 4.3 min, gfx-client 2.9; 4 freedesktop-sdk artifacts, llvm among them, pulled because the fdsdk-all entry predates the graphics deps and is not saved again on an exact hit). aarch64 image 18.0. Lint 7.4 / 2.3. Slowest test job tamper-1 22.4 after the rebalance (boot 21.0, tamper-2 20.9). own and kernel saves verified. Steady state from 50204125586 plus this rebalance: about 17 + 22 = 40 min, against 78.2 on main 50195713198. Branch work finished; report to the coordinator.
+- 2026-12-18T04:03Z Merged into main by the coordinator (6988e17) after reading the cache tool, the housekeeping job, the job graph and the small tools, with the result in spec 08 section 4.4 and the tools in os/README.md; branch deleted. The merge started base run 50221684577 and, because repro.yml changed, repro run 50221684510 (the first to compare the graphics tools and the firmware element). To read before this is marked done: main's run with the new layout, its lab job (lab.yml's change ran on no branch) and the housekeeping job's deletions
+- 2026-12-18T05:31Z checked: Each long step broken down from the logs, with the time of its parts
+- 2026-12-18T05:31Z checked: Cuts proposed, each with the minutes it should save and what it risks
+- 2026-12-18T05:31Z checked: The agreed cuts made on a branch, with a run that shows the new times
+- 2026-12-18T05:31Z Main's first run with the new layout (50221684577, 6988e17) read by the coordinator: every job green, the lab job included (its change had run on no branch) and the lint jobs beside the tests; image jobs 28 and 18 min (new elements built once), slowest test job 23 min; 52 min from the image jobs' start to the last result. The housekeeping job deleted 21 entries of merged branches and superseded ones; the cache stood at 36.2 GB in 59 entries after it. A whole run with every cache warm is still to be measured (next run on main)
+- 2026-12-18T05:31Z done

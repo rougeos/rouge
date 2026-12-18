@@ -12,13 +12,13 @@ them is proposed under T123, not decided).
 
 ## An app at run time
 
-Read by the launcher (`packages/react/node`), the native module (`crates/node-host`), the core or
+Read by the launcher (`packages/cli`), the native module (`crates/node-host`), the core or
 the backend, whatever the app.
 
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_ADDON` | `packages/react/node/addon.mjs` | The native module's path. Default: `target/addon/kit_node_host.node` of the workspace (`crates/node-host/build-addon.sh` writes it). The launcher sets it for the app's worker. |
-| `KIT_THREAD` | `packages/react/node/launch.mjs` | Where a production bundle's JavaScript runs: `worker` (the default, D76) or `interface` (`docs/threads.md`). `kit-react start --interface`, `--worker` and `--single` choose the same way. Dev mode always uses a worker. |
+| `KIT_THREAD` | `packages/cli/node/launch.mjs` | Where a production bundle's JavaScript runs: `worker` (the default, D76) or `interface` (`docs/threads.md`). `kit-react start --interface`, `--worker` and `--single` choose the same way. Dev mode always uses a worker. |
 | `KIT_TITLE` | `launch.mjs` | The window's title. Default `kit`. |
 | `KIT_INSPECT` | `crates/node-host` | Serve the inspect interface on this Unix socket path (`crates/core/src/inspect.rs`). Unset: no socket. |
 | `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` | `crates/core/src/backend.rs` (`Fonts::from_env`) | The interface and code fonts, each a list of font files separated by `:`. The launcher fills them from `fonts/files/` (`fonts/fetch.sh`) when unset. |
@@ -90,7 +90,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_LISTS_TMP` | `tests/bench/lists_mac.py` | Its scratch folder. |
 | `KIT_PROBE_OUT`, `KIT_PROBE_SECONDS`, `KIT_PROBE_SKIP_MEMORY` | `tests/tools/web-probe` | The web view measurements' output folder, how long `show` stays open, and skipping the memory pass. |
 | `KIT_CI_LOGS` | `tests/ci/stage.sh`, `suite.sh` | The CI job's log folder. |
-| `KIT_BOX_IMAGE` | `tests/ci/box.sh` | The container image. Default Fedora 44. |
+| `KIT_BOX_IMAGE` | `tests/ci/box.sh` | A base image to install everything in, instead of the prepared image or the pinned Fedora 44 of `tests/ci/box-base` (`docs/ci.md`). |
 | `KIT_IN_BOX` | `tests/ci/box.sh` | `1`: already inside the container (the remote machine), run here. |
 | `KIT_REMOTE_HOST`, `KIT_REMOTE_ROOT`, `KIT_REMOTE_SESSION` | `tests/tools/remote` | The remote machine, its checkout and its session. Kept in the gitignored `build/remote.env` of the main checkout, never in tracked files (`docs/remote.md`). |
 

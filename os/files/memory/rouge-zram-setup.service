@@ -1,0 +1,16 @@
+# Sets up /dev/zram0 for compressed swap and turns zswap off (task T085);
+# dev-zram0.swap turns it on. See /usr/libexec/rouge/zram-setup.
+[Unit]
+Description=Compressed memory (zram) for swap
+DefaultDependencies=no
+Before=dev-zram0.swap swap.target shutdown.target
+Conflicts=shutdown.target
+After=systemd-modules-load.service
+ConditionVirtualization=!container
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rouge/zram-setup
+# After dev-zram0.swap has turned it off at shutdown.
+ExecStop=-/bin/sh -c 'echo 1 > /sys/block/zram0/reset'

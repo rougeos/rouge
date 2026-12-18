@@ -107,6 +107,21 @@ pub struct Batch {
     /// Diagnostics: timings the interface measured for this commit (`docs/lists.md`). Not part
     /// of what is drawn; a backend may record it or ignore it.
     pub trace: Option<Value>,
+    /// The latest pointer input the app handled before this commit, so the backend can measure
+    /// the delay from that input to the frame that shows it (the `drags` request). Not part of
+    /// what is drawn; a backend may record it or ignore it.
+    pub input: Option<InputAnswer>,
+}
+
+/// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
+/// milliseconds: when the app's thread received it, when its handler returned, and when the
+/// commit it led to was sent.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct InputAnswer {
+    pub n: u64,
+    pub received: f64,
+    pub handled: f64,
+    pub sent: f64,
 }
 
 /// Which events a node's client listens for (the `ev` prop), as bits.
@@ -177,6 +192,10 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
     let answers = v.get("answers").and_then(Value::as_u64);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
+    let input = v.get("input").and_then(|i| {
+        let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        Some(InputAnswer { n: i.get("n")?.as_u64()?, received: f("received"), handled: f("handled"), sent: f("sent") })
+    });
     let Some(list) = v.get("ops").and_then(Value::as_array) else { return Err("no ops".into()) };
     let mut ops = Vec::with_capacity(list.len());
     for op in list {
@@ -227,7 +246,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             t => return Err(format!("unknown op {t}")),
         });
     }
-    Ok(Batch { seq, notify, animate, ops, answers, trace })
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -257,6 +276,9 @@ pub fn encode_batch(b: &Batch) -> String {
     }
     if let Some(t) = &b.trace {
         v["trace"] = t.clone();
+    }
+    if let Some(i) = &b.input {
+        v["input"] = json!({"n": i.n, "received": i.received, "handled": i.handled, "sent": i.sent});
     }
     v.to_string()
 }
@@ -388,9 +410,10 @@ pub enum Event {
     /// lost focus) and whatever it moved should go back; `dx`, `dy` the pointer's travel since
     /// the press in window points, which does not depend on where the node is drawn, so a node
     /// that moves under its own drag (a window by its title bar) places itself at its place at
-    /// the press plus the travel.
+    /// the press plus the travel. `input` numbers the window's pointer inputs; the commit the app
+    /// makes after handling one names it back ([`Batch::input`]), for the delay measure.
     #[serde(rename = "track")]
-    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool },
+    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool, input: u64 },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
@@ -422,6 +445,9 @@ pub enum Request {
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
     /// `{"op":"launch","launch":"chosen"|"native"}`.
     Launch { launch: crate::backend::GlideLaunch },
+    /// The delay of the recent drags, from each pointer input to the frame that showed it, with
+    /// its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay").
+    Drags,
 }
 
 impl Request {
@@ -435,6 +461,7 @@ impl Request {
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
             "marks" => Request::Marks,
+            "drags" => Request::Drags,
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }

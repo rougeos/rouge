@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, NODE, RUN, centre, pointer, loadavg  # noqa: E402
 
 bundle = os.path.join(RUN, "threads-typing.mjs")
-subprocess.run([NODE, os.path.join(KIT, "packages/react/node/cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx", "--out", bundle,
+subprocess.run([NODE, os.path.join(KIT, "packages/cli/node/cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx", "--out", bundle,
                 "--css", "tests/bench/threads/app.css"], cwd=KIT, check=True, capture_output=True, timeout=120)
 
 

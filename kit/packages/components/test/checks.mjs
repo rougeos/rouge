@@ -185,9 +185,19 @@ function nodes(tree) {
   const out = [];
   // A node a scroll view clips (wholly or in part) is not measured: not all of it is drawn.
   const inside = ([x, y, w, h], [cx, cy, cw, ch]) => x >= cx - 0.5 && y >= cy - 0.5 && x + w <= cx + cw + 0.5 && y + h <= cy + ch + 0.5;
+  // A snapshot's tree leaves overlays out, so where a popup is open its bounds are not known.
+  // The other popup triggers beside the open one (a menu bar's titles, which the open menu's
+  // soft shadow reaches) are not measured here: they are measured closed in an entry where none
+  // is open (T125).
+  const beside = new Set();
+  (function sib(n) {
+    const kids = n.children ?? [];
+    if (kids.some((c) => (c.states ?? []).includes("expanded"))) for (const c of kids) if ((c.states ?? []).includes("collapsed")) beside.add(c);
+    for (const c of kids) sib(c);
+  })(tree);
   (function walk(n, clip) {
     if (clip && !inside(n.bounds, clip)) return;
-    if (ROLES.has(n.role)) out.push(n);
+    if (ROLES.has(n.role) && !beside.has(n)) out.push(n);
     for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip);
   })(tree, null);
   return out;
@@ -467,7 +477,12 @@ export function checkFolder(dir) {
         // A slider knob's half-transparent ring lies over the knob's own drop shadow (below) and
         // the track (at the sides), so the colour the width is read from changes by side: read
         // 1.3 to 2 pt where it is drawn 2 pt all round (magnified, both modes, scale 1 and 2).
-        const ring = n.role === "slider" ? null : ringWidths(pic, box, ringColour);
+        // A borderless control on a fill of the ring's own colour (a row's action on a row drawn
+        // in a tint of the accent, T127) is on that fill, not inside a ring: its inside, 2 pt in
+        // from its start edge, reads as the ring's colour, which a control's own fill never does.
+        const [ix0, iy0, , iy1] = devBox(pic, box);
+        const onRingFill = dist(at(pic, ix0 + 2 * scale, Math.round((iy0 + iy1) / 2)), ringColour) <= 60;
+        const ring = n.role === "slider" || onRingFill ? null : ringWidths(pic, box, ringColour);
         if (ring) {
           row.ring = ring;
           if (Math.max(...ring) - Math.min(...ring) > TOL.ring) failures.push(`${what}: ring uneven ${ring.join(" / ")}`);

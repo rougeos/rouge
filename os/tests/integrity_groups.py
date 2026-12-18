@@ -6,7 +6,7 @@ per group below, then one verdict job. Every test in integrity.TESTS must be
 in exactly one group: a test in no group would never run, so `plan` refuses
 it (and integrity.py runs the groups' tests, in this order, when run alone).
 Adding a test is one entry in GROUPS (and in NEEDS if it needs a disk that
-not every job makes).
+not every job makes; in NO_TEST_DISK if it does not need the TEST disk).
 
     integrity_groups.py plan [--only T1,T2]
         Print the job matrix (JSON) for the tests asked for (all by default).
@@ -27,19 +27,27 @@ import sys
 # Run order within a group matters: B0 records the baseline that E1 and T10
 # compare with, so B0 comes first in its group, before them.
 GROUPS = {
-    "boot": ["B0", "S1", "E1", "T10", "P0", "PN", "U1"],    # plus product, rouge-nvidia and image B disks
-    "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # about 1000 s
-    "tamper-2": ["T3", "T7", "T5", "T6", "SL1", "SL2", "SL3"],  # plus the sealing determinism check
+    # Seconds of tests and whole job in base run 50204125586 (task T084),
+    # before SL1 and SL2 moved from tamper-2 to boot to even the jobs out.
+    "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2"],  # plus the image B disk; 342 s + 274 s
+    "product": ["P0", "PN"],                                 # the product images only, no TEST disk; 157 s, job 793 s
+    "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
+    "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
     "graphics": ["G1"],                                      # anvil and the test clients on a virtual screen; records G1 and G2
+    "memory": ["M1"],                                         # one boot of a 4 GiB machine, a few minutes
 }
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
 NEEDS = {"P0": "product", "PN": "nvidia", "U1": "imageb"}
 
+# Tests that boot only the product images (with P0, P1 and P2): a group made
+# only of these does not seal or install the TEST image (task T084).
+NO_TEST_DISK = {"P0", "PN"}
+
 # The group whose job also does the once-per-run checks (sealing twice for
 # determinism, lint of the sealed image, the disk layout); if it is not asked
-# for, the first group that is.
+# for, the first group asked for that has a TEST disk.
 ONCE = "tamper-2"
 
 
@@ -79,9 +87,13 @@ def plan(only):
         ts = [t for t in ts if t in want]
         if ts:
             include.append({"group": g, "tests": ",".join(ts),
-                            "needs": " ".join(sorted({NEEDS[t] for t in ts if t in NEEDS})), "once": False})
-    once = next((i for i in include if i["group"] == ONCE), include[0])
+                            "needs": " ".join(sorted({NEEDS[t] for t in ts if t in NEEDS})), "once": False,
+                            "testdisk": any(t not in NO_TEST_DISK for t in ts)})
+    # The once-per-run checks seal and install the TEST image.
+    once = next((i for i in include if i["group"] == ONCE),
+                next((i for i in include if i["testdisk"]), include[0]))
     once["once"] = True
+    once["testdisk"] = True
     return {"include": include}
 
 

@@ -8,12 +8,14 @@
 // details redraw in the same frame.
 //
 // `TasksView` fills its container (the app's window); `TasksWindow` puts it in the drawn window
-// frame, at a size, for the canvas.
+// frame, at a size, for the canvas. Both in the unified window layout the Files and Messages
+// prototypes use (Window.tsx): the toolbar and the sidebar on the window's chrome tone with no
+// lines, the task list and the details on the content card, the list's end edge a line.
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { tiwi } from "@rouge-kit/style";
-import { IconButton, SearchField, SegmentedControl, Sidebar, Toolbar, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "@rouge-kit/components";
+import { barMetrics, IconButton, SearchField, SegmentedControl, Sidebar, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
 import { folder as folderIcon, inbox, listTodo, squarePen } from "@rouge-kit/icons";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Details } from "./Details.tsx";
 import type { Answerer } from "./Choice.tsx";
 import type { Creator } from "./folder.ts";
@@ -46,19 +48,27 @@ export interface TasksProps {
 }
 
 const Body = tiwi.view`relative flex flex-row w-full grow min-h-0`;
-const Lists = tiwi.view`flex flex-col w-[188px] shrink-0 h-full px-1 py-1.5 bg-surface-2 border-r border-line-0`;
-const ListPane = tiwi.view`flex flex-col w-[300px] shrink-0 h-full pt-1.5 bg-surface-2 border-r border-line-0`;
-const Main = tiwi.view`flex flex-col grow min-w-0 h-full bg-surface-1`;
+// The sidebar on the window's background, as the Files prototype's (no background or edge of its own).
+const Lists = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-1`;
+// On the card: the task list, a line at its end, and the details.
+const Split = tiwi.view`flex flex-row w-full grow min-h-0`;
+const ListPane = tiwi.view`flex flex-col w-[300px] shrink-0 h-full pt-1 border-r border-line-0`;
+const Main = tiwi.view`flex flex-col grow min-w-0 h-full`;
 const Empty = tiwi.view`flex flex-col grow w-full items-center justify-center gap-1 px-8`;
 const EmptyTitle = tiwi.text`text-sm font-semibold text-tertiary`;
 const EmptyText = tiwi.text`text-xs text-tertiary whitespace-normal text-center`;
 const SearchBox = tiwi.view`w-[180px] shrink`;
-const Column = tiwi.view`flex flex-col w-full h-full`;
-// The real window's toolbar strip. The window frame (WindowFrame) draws a frame of a fixed size,
-// with its own controls, for previews; it has no form that fills a real window yet, so the app
-// gives the toolbar the frame's bar as it is (52 pt, surface-2, a line under it) until the
-// unified window layout does this (a gap, noted in the app's report).
-const Strip = tiwi.view`flex flex-row items-center shrink-0 h-[52px] px-3 pt-px bg-surface-2 border-b border-line-0`;
+const Column = tiwi.view`flex flex-col w-full h-full bg-chrome`;
+// The real window's toolbar strip and content card. The window frame (WindowFrame) draws a frame
+// of a fixed size, with its own controls, for previews; it has no form that fills a window the
+// platform draws, and its unified layout (which WindowContent reads) cannot be set without it. So
+// the app gives the strip the unified bar as it is (its controls' height and the toolbar inset
+// above and below, barMetrics; on the chrome tone, no line; the platform's title bar holds the
+// window's controls; the height set in TasksView) and the card WindowContent's look in the
+// unified layout, copied from Window.tsx (a gap, in T128's log: a layout provider, or a frame that
+// fills a platform window, would let this go).
+const Strip = tiwi.view`flex flex-row items-center shrink-0 ps-3`;
+const Card = tiwi.view`flex flex-col grow min-w-0 min-h-0 me-2 mb-2 rounded-window-card corner-continuous bg-surface-1 overflow-hidden ring-[0.5px] ring-line-1`;
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: strings.all },
@@ -165,15 +175,22 @@ function sectionsOf(s: State): SidebarSection[] {
 export function TasksView(props: TasksProps) {
   const { folder, now, offset = 0, testID = "tasks" } = props;
   const s = useTasks(props);
+  // As WindowFrame sets its bar for its default toolbar size (large).
+  const bar = barMetrics(useMetrics("large").height);
   return (
     <Column role="none">
-      <Strip role="none">{toolbarOf(s, testID)}</Strip>
-      <TasksBody s={s} folder={folder} now={now} offset={offset} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID} />
+      <Strip role="none" style={{ h: bar.height, pr: TOOLBAR_INSET }}>{toolbarOf(s, testID)}</Strip>
+      <TasksBody s={s} folder={folder} now={now} offset={offset} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID}
+        card={(c) => <Card role="none" testID={`${testID}-content`}>{c}</Card>} />
     </Column>
   );
 }
 
-function TasksBody({ s, folder, now, offset, onAnswer, onCreate, testID }: { s: State; folder: string; now: Date; offset: number; onAnswer?: Answerer; onCreate?: Creator; testID: string }) {
+function TasksBody({ s, folder, now, offset, onAnswer, onCreate, testID, card }: {
+  s: State; folder: string; now: Date; offset: number; onAnswer?: Answerer; onCreate?: Creator; testID: string;
+  /** The content card around the task list and the details. */
+  card: (children: ReactNode) => ReactNode;
+}) {
   const empty = s.total === 0;
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
   const listEmpty = empty ? "" : s.search ? strings.noMatches : s.view === "inbox" ? strings.inboxEmpty : strings.noTasks;
@@ -182,32 +199,36 @@ function TasksBody({ s, folder, now, offset, onAnswer, onCreate, testID }: { s: 
       <Lists role="none">
         <Sidebar label={strings.sidebar} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
       </Lists>
-      <ListPane role="none">
-        <TaskList
-          rows={s.rows}
-          selected={s.shown}
-          onSelect={s.select}
-          now={now}
-          offset={offset}
-          emptyText={listEmpty}
-          grouped={s.view !== "inbox"}
-          testID={`${testID}-list`}
-        />
-      </ListPane>
-      <Main role="none">
-        {empty ? (
-          <Empty role="status" testID={`${testID}-empty`}>
-            <EmptyTitle>{strings.noTasks}</EmptyTitle>
-            <EmptyText>{strings.noTasksDetail}</EmptyText>
-          </Empty>
-        ) : s.shown == null ? (
-          <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
-        ) : (
-          <scroll key={s.shown} className="grow min-h-0 w-full" testID={`${testID}-details-scroll`}>
-            <Details folder={folder} file={s.shown} now={now} offset={offset} onSelect={s.select} onAnswer={onAnswer} testID={`${testID}-details`} />
-          </scroll>
-        )}
-      </Main>
+      {card(<Split role="none">
+        <ListPane role="none">
+          <TaskList
+            rows={s.rows}
+            selected={s.shown}
+            onSelect={s.select}
+            now={now}
+            offset={offset}
+            emptyText={listEmpty}
+            grouped={s.view !== "inbox"}
+            testID={`${testID}-list`}
+          />
+        </ListPane>
+        <Main role="none">
+          {empty ? (
+            <Empty role="status" testID={`${testID}-empty`}>
+              <EmptyTitle>{strings.noTasks}</EmptyTitle>
+              <EmptyText>{strings.noTasksDetail}</EmptyText>
+            </Empty>
+          ) : s.shown == null ? (
+            <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
+          ) : (
+            /* The details reach the card's rounded corners at its end: the scroll bar keeps clear
+               of them (scroll-bar-inset-y-[1.5px], as the table in the card; Window.tsx). */
+            <scroll key={s.shown} className="grow min-h-0 w-full scroll-bar-inset-y-[1.5px]" testID={`${testID}-details-scroll`}>
+              <Details folder={folder} file={s.shown} now={now} offset={offset} onSelect={s.select} onAnswer={onAnswer} testID={`${testID}-details`} />
+            </scroll>
+          )}
+        </Main>
+      </Split>)}
       {s.newOpen ? (
         <NewTaskDialog areas={s.areas} area={s.view.startsWith("area:") ? s.view.slice("area:".length) : null} files={s.files}
           onCreate={onCreate} onDone={s.openNew} onCancel={() => s.setNewOpen(false)} testID={`${testID}-new-task`} />
@@ -221,9 +242,10 @@ export function TasksWindow({ width = 1100, height = 640, active = true, ...prop
   const testID = props.testID ?? "tasks";
   const s = useTasks(props);
   return (
-    <WindowFrame title={strings.appName} active={active} width={width} height={height} testID={testID}
+    <WindowFrame title={strings.appName} active={active} width={width} height={height} testID={testID} layout="unified"
       toolbar={toolbarOf(s, testID)}>
-      <TasksBody s={s} folder={props.folder} now={props.now} offset={props.offset ?? 0} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID} />
+      <TasksBody s={s} folder={props.folder} now={props.now} offset={props.offset ?? 0} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID}
+        card={(c) => <WindowContent testID={`${testID}-content`}>{c}</WindowContent>} />
     </WindowFrame>
   );
 }

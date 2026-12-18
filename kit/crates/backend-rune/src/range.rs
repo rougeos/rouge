@@ -47,7 +47,9 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
             let x = if d.direction() == rune::Direction::Rtl { d.w - d.x } else { d.x };
             // The travel is in window points, mirrored like x when right to left.
             let dx = if d.direction() == rune::Direction::Rtl { -d.dx } else { d.dx };
-            emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled });
+            // Numbered, so the commit the app makes for it can be matched to it (drags.rs).
+            let input = crate::drags::input(id, phase, d.time());
+            emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input });
             tx.live_only();
         });
     }

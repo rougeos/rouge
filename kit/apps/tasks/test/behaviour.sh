@@ -4,9 +4,9 @@
 # tools/task when kit/ is a copy without the repository around it.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
-node "$kit/packages/react/node/fonts.mjs" check "the Tasks app's behaviour tests"
+node "$kit/packages/cli/node/fonts.mjs" check "the Tasks app's behaviour tests"
 cd "$kit/apps/tasks"
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs
 if [ "${1:-}" = "--build-only" ]; then exit 0; fi
 cd "$kit"
 mkdir -p tests/run

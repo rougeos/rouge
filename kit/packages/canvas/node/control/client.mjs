@@ -65,6 +65,8 @@ export class Canvas {
   close() { this.sock?.end(); this.sock = null; }
 
   status() { return this.request("status"); }
+  /** The recent drags' delay from input to frame, with its stages (docs/protocol.md, "Drag delay"). */
+  drags() { return this.request("drags"); }
   /** Waits for saved files to be applied (every request does this first). */
   sync() { return this.request("sync"); }
   entries() { return this.request("entries"); }

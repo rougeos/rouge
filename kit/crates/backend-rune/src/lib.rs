@@ -14,6 +14,7 @@
 #![recursion_limit = "256"]
 
 mod busy;
+mod drags;
 mod group_focus;
 mod group_press;
 mod icons;
@@ -207,6 +208,7 @@ fn run_loop(w: WindowSpec) {
     let app = platform::apply(app, w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
+        drags::frame_encoded(f);
     });
     let _ = HANDLE.set(app.handle());
     if let Some(path) = &w.inspect
@@ -289,6 +291,11 @@ impl Backend for RuneBackend {
         // The batch is also kept where a frame waiting for rows can read it before it is
         // applied (rows.rs); it leaves that queue just before it is applied.
         rows::note_submit(&batch);
+        // The input the app answered with this commit, for the drags' delay (drags.rs).
+        let input = batch.input.map(|a| {
+            drags::submitted(a);
+            a.n
+        });
         let seq = batch.seq;
         let b = Arc::new(batch);
         rows::submitted(b.clone());
@@ -298,6 +305,9 @@ impl Backend for RuneBackend {
             let changed = host.apply_batch(batch, tx);
             rows::applied(seq);
             rows::watch(host, seq);
+            if let Some(n) = input {
+                drags::applied(n);
+            }
             // The app answered: a busy window is drawn as usual again.
             changed | busy::answered()
         });
@@ -334,6 +344,7 @@ impl Backend for RuneBackend {
                 }
                 json!(true)
             }
+            Request::Drags => drags::report(),
             Request::Launch { launch } => {
                 platform::set_launch(launch);
                 json!(true)

@@ -1,5 +1,6 @@
 `tiwi!`: components declared once with Tailwind classes and typed variants, the Rust form of
-`@rouge-kit/style`'s `tiwi.view\`…\`` (decision D65).
+`@rouge-kit/style`'s `tiwi.view\`…\`` (decision D65). The elements are those of the TypeScript
+side: `view`, `text`, `input`, `scroll` and `icon`.
 
 ```rust
 tiwi! {

@@ -5,7 +5,7 @@ status: in-progress
 owner: graphics agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T02:04Z
+updated: 2026-12-18T04:40Z
 ---
 
 ## Goal
@@ -46,3 +46,5 @@ Nothing graphical has run on our OS on real hardware yet: the image boots to a t
 - 2026-12-18T00:05Z Graphics branch pushed with main merged (the cumulative cache) and both G1 test fixes (a36f6f3, run 50189100761)
 - 2026-12-18T02:04Z Run 50189100761 on the branch (a36f6f3, main merged, both test fixes) is green in every job: G1 PASS with all twelve checks ok (kmscube now read while it runs: 20,175 colours, grey background), G2 PASS; the graphics group took 18 minutes beside the others. Merged into main by the coordinator (branch name removed from base.yml); the lab image built from main now carries the graphics tools
 - 2026-12-18T02:04Z checked: The same in a VM without a graphics card (software rendering), as a test in every build
+- 2026-12-18T03:33Z Main's run on the merge (50206457406, 65b45ac) read by the coordinator: every job green, the new graphics group included (14 min); the x86_64 image job took 40 min, building the graphics test tools on main for the first time. The lab desktop returns to the standard lab image once main's next run (both merges) has published it
+- 2026-12-18T04:40Z The lab desktop is back on the standard lab image (rouge-lab:lab, built from 6ffb1f9: the cut image with the graphics tools): 113 MiB downloaded in 5 s, back after 58 s, no failed unit, the graphics tools present, firmware 658 MB, start-up 15.3 s

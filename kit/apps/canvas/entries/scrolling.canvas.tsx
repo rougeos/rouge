@@ -226,3 +226,47 @@ export const Glide = entry("Glide and stretch", () => {
   </view>
   );
 }, { group: "Scrolling" });
+
+// Panning a view that scrolls both ways (kit/docs/scrolling.md, "Both ways"): the same large
+// grid twice. On the left, as lists and tables want, a trackpad gesture moves only the axis it
+// mostly goes along (panning="locked", the default); on the right it moves both, following the
+// fingers in any direction (panning="free", as the canvas's own stage does), each axis gliding
+// on from its own speed and stretching at its own edges. A mouse wheel is the same in both.
+const GRID = Array.from({ length: 20 }, (_, i) => i);
+
+const Grid = memo(function Grid() {
+  return (
+    <view className="flex flex-col">
+      {GRID.map((r) => (
+        <view key={r} className="flex flex-row">
+          {GRID.map((c) => (
+            <view key={c} className={(r + c) % 2 ? "flex items-center justify-center w-20 h-20" : "flex items-center justify-center w-20 h-20 bg-fill-1"}>
+              <text className="text-xs text-secondary">{`${c + 1}, ${r + 1}`}</text>
+            </view>
+          ))}
+        </view>
+      ))}
+    </view>
+  );
+});
+
+export const Panning = entry("Panning both ways", () => (
+  <view className="flex flex-row w-full h-full gap-4 p-4">
+    <view className="flex flex-col grow min-w-0 h-full gap-1">
+      <text className="text-xs font-medium text-secondary px-1">Locked: one axis at a time</text>
+      <view className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
+        <scroll testID="pan-locked" horizontal vertical className="grow min-h-0">
+          <Grid />
+        </scroll>
+      </view>
+    </view>
+    <view className="flex flex-col grow min-w-0 h-full gap-1">
+      <text className="text-xs font-medium text-secondary px-1">Free: both axes, as the fingers go</text>
+      <view className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
+        <scroll testID="pan-free" horizontal vertical panning="free" className="grow min-h-0">
+          <Grid />
+        </scroll>
+      </view>
+    </view>
+  </view>
+), { group: "Scrolling" });

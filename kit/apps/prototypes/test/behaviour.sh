@@ -5,13 +5,13 @@
 # builds the apps for it.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
-node "$kit/packages/react/node/fonts.mjs" check "the prototypes' behaviour tests"
+node "$kit/packages/cli/node/fonts.mjs" check "the prototypes' behaviour tests"
 cd "$kit/apps/prototypes/test/app"
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry files.tsx --css app.css --out dist/files.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry messages.tsx --css app.css --out dist/messages.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry materials.tsx --css app.css --out dist/materials.mjs
-timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry corners.tsx --css app.css --out dist/corners.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry files.tsx --css app.css --out dist/files.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry messages.tsx --css app.css --out dist/messages.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry materials.tsx --css app.css --out dist/materials.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry corners.tsx --css app.css --out dist/corners.mjs
 if [ "${1:-}" = "--build-only" ]; then exit 0; fi
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"

@@ -41,7 +41,6 @@ defaults:
 env:
   ARCH: ${{ inputs.arch || 'x86_64' }}
   KERNEL: ${{ inputs.kernel || 'rouge' }}
-  ELEMENTS: rouge/bootc.bst rouge/bootc-config.bst rouge/presets.bst rouge/oci-tools.bst rouge/initramfs.bst rouge/accounts.bst rouge/machine-area.bst rouge/layerkeep.bst rouge/crash-logs.bst test/autologin.bst test/sleep-evidence.bst oci/image.bst oci/test/image.bst
 
 jobs:
   build:
@@ -59,12 +58,10 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner (no cache of our own elements)
       run: |
-        e="$ELEMENTS"
-        [ "$KERNEL" = rouge ] && e="kernel/linux.bst kernel/relink-kit.bst $e"
-        # Nvidia's driver and rouge-nvidia (D142, spec 28): x86_64 with our
-        # kernel only.
-        [ "$KERNEL" = rouge ] && [ "$ARCH" = x86_64 ] && e="$e nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst oci/nvidia/image.bst"
-        echo "ELEMENTS=$e" >> "$GITHUB_ENV"
+        # Our elements, the kernel's and Nvidia's included where they are
+        # built, and the images: the list base.yml caches, from one place
+        # (os/tools/own-elements).
+        echo "ELEMENTS=$(os/tools/own-elements $ARCH $KERNEL own repro | tr '\n' ' ')" | tee -a "$GITHUB_ENV"
         os/tools/ci-prepare
         mkdir -p out/elements
         { echo "copy=${{ matrix.copy }} runner=$(hostname) kernel=$(uname -r) cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"; } | tee out/host.txt

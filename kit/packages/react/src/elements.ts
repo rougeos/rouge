@@ -258,7 +258,15 @@ export interface InputProps extends BaseProps {
 export type ScrollPlace = "start" | "end" | { row: string } | { visible: string };
 
 export interface ScrollProps extends BaseProps {
+  /** Scrolls horizontally; with `vertical` too, both ways (alone, a scroll area scrolls vertically). */
   horizontal?: boolean;
+  /** With `horizontal`: scrolls both ways. */
+  vertical?: boolean;
+  /** How a trackpad gesture moves a scroll area that scrolls both ways: along its dominant axis
+   *  only (`"locked"`, the default, as lists and tables want), or along both at once, following
+   *  the fingers in any direction (`"free"`: a canvas, a map, a large image). A mouse wheel and
+   *  the keyboard are the same either way. */
+  panning?: "locked" | "free";
   /** Where it shows from when it is built, before its first frame is drawn. */
   initialScroll?: ScrollPlace;
 
