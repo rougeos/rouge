@@ -5,7 +5,7 @@ status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T05:31Z
+updated: 2026-12-18T05:47Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-18T05:31Z checked: The agreed cuts made on a branch, with a run that shows the new times
 - 2026-12-18T05:31Z Main's first run with the new layout (50221684577, 6988e17) read by the coordinator: every job green, the lab job included (its change had run on no branch) and the lint jobs beside the tests; image jobs 28 and 18 min (new elements built once), slowest test job 23 min; 52 min from the image jobs' start to the last result. The housekeeping job deleted 21 entries of merged branches and superseded ones; the cache stood at 36.2 GB in 59 entries after it. A whole run with every cache warm is still to be measured (next run on main)
 - 2026-12-18T05:31Z done
+- 2026-12-18T05:47Z The warm run asked for: main run 50229568344 (03caf727), every cache warm, took 41 min from start to last result (05:05:55 to 05:47 UTC); image jobs 15 min each, slowest test job 23 min (tamper-1). It started while the previous main run was still going (the two overlapped by 24 min), so main runs no longer queue behind one another
