@@ -45,7 +45,9 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
             let canceled = d.phase == Phase::Up && d.cancelled();
             // From the start edge: the left, or the right when the element reads right to left.
             let x = if d.direction() == rune::Direction::Rtl { d.w - d.x } else { d.x };
-            emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, canceled });
+            // The travel is in window points, mirrored like x when right to left.
+            let dx = if d.direction() == rune::Direction::Rtl { -d.dx } else { d.dx };
+            emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled });
             tx.live_only();
         });
     }

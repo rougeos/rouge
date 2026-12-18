@@ -2,7 +2,9 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|pictures|conformance
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance
+# behaviour runs every behaviour suite; behaviour-SHARD only the parts that tests/ci/behaviour-shards
+# gives that shard, in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -31,6 +33,20 @@ behaviour)
   stage tasks "bash apps/tasks/test/behaviour.sh" || failed=1
   stage worker "bash apps/canvas/test/worker.sh" || failed=1
   ;;
+behaviour-*)
+  shard=${1#behaviour-}
+  parts=$(python3 "$here/shards.py" parts "$shard") || exit 2
+  setup
+  comp=; tasks=; worker=
+  for p in $parts; do
+    case $p in tasks) tasks=1 ;; worker) worker=1 ;; *) comp+=${comp:+,}$p ;; esac
+  done
+  # What this shard ran, for the guard job (tests/ci/shards.py check).
+  echo "$shard $parts" >"$KIT_CI_LOGS/shard.txt"
+  [ -z "$comp" ] || stage components "bash packages/components/test/behaviour.sh --only $comp" || failed=1
+  [ -z "$tasks" ] || stage tasks "bash apps/tasks/test/behaviour.sh" || failed=1
+  [ -z "$worker" ] || stage worker "bash apps/canvas/test/worker.sh" || failed=1
+  ;;
 pictures)
   setup
   stage snapshots 'eval "$(tests/lib/session.sh start 2)"; trap "tests/lib/session.sh stop" EXIT
@@ -42,6 +58,6 @@ conformance)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|pictures|conformance" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance" >&2; exit 2 ;;
 esac
 exit "$failed"

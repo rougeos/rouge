@@ -1,0 +1,110 @@
+# The framework's builds and checks on the remote build machine
+
+The owner has provided a second machine for remote builds (T078). It runs kit's builds and
+targeted checks in the same Fedora 44 container as the workflow (`kit/tests/ci/`, `kit/docs/ci.md`),
+so that they do not load the owner's laptop and keep going when the laptop sleeps. It is reached
+with the owner's remote tool; one command, `kit/tests/tools/remote`, does everything from a
+worktree.
+
+## Setting it up
+
+The machine is named outside the repository: the repository is public. Put three lines in the
+gitignored `build/remote.env` of the main checkout (or of your worktree), or in the environment:
+
+```sh
+KIT_REMOTE_HOST=<the remote tool's label for the machine>
+KIT_REMOTE_ROOT=<the absolute path of the repository's checkout on it>
+KIT_REMOTE_SESSION=<the remote tool's session to run in>
+```
+
+The coordinator has the values. Without them the command says what to set and exits 2.
+
+## Using it
+
+The machine works on what is pushed: push your `kit/<name>` branch first.
+
+```sh
+kit/tests/tools/remote run kit/t061-menu-keys -- crates/node-host/build-addon.sh
+kit/tests/tools/remote run kit/t061-menu-keys -- 'eval "$(tests/lib/session.sh start 2)"; bash packages/components/test/behaviour.sh menu'
+kit/tests/tools/remote suite kit/t061-menu-keys behaviour   # the workflow's job, after its build job
+
+id=$(kit/tests/tools/remote start kit/t061-menu-keys -- 'npm ci && npm test')
+kit/tests/tools/remote status "$id"    # queued, running, passed, failed, lost, unknown
+kit/tests/tools/remote wait "$id"      # prints the output as it comes, exits with the run's status
+kit/tests/tools/remote log "$id"       # the whole output so far
+kit/tests/tools/remote list            # the newest runs, and the machine's free disk
+kit/tests/tools/remote stop "$id"
+```
+
+- `run` and `suite` start a run and follow it: the output comes in pieces, every couple of
+  minutes, and the command exits with the run's status. `start` (and `suite --start`) returns a
+  run id at once.
+- A run lives on the machine, in its own container. It goes on when the laptop sleeps or the
+  command that started it is killed; `wait` and `log` read it afterwards (runs are kept 14 days).
+- The command runs as in the workflow's container: from `kit/`, as the user `ci`, with Node and
+  the Rust toolchain of `kit/rust-toolchain.toml`, sway and Mesa's software renderers, and the
+  workflow's scripts working in place (`tests/ci/suite.sh` runs inside the container,
+  `KIT_IN_BOX=1`). The worktree is at `/src`, the logs of `suite` in `/src/build/ci-logs`.
+- `suite JOB` runs `tests/ci/suite.sh build` and then `tests/ci/suite.sh JOB` (unit, behaviour,
+  pictures or conformance): the same stages as the workflow's jobs, so the same FAIL lines.
+  It needs a branch that has `KIT_IN_BOX` in `tests/ci/box.sh` (main after T078).
+- A failed run prints its FAIL lines like the workflow does; `lost` means its container ended
+  without a status (the machine's Linux VM was restarted, for instance): start it again.
+  `unknown` means the machine's docker did not answer that time; `wait` keeps asking.
+- Exit status: the run's own for `run`, `suite` and `wait`; 2 for a usage or configuration
+  error; 3 when the machine cannot be reached; for `status`, 0 passed, 1 failed or lost, 4 still
+  going.
+
+## When to use it, and when the workflow
+
+- Use it for the quick loop: build what you changed, run the one suite or the one check your
+  change touches, on Linux, without queueing for the laptop's build machine. A warm build of our
+  own crates takes about half a minute there.
+- Use the workflow (`kit/docs/ci.md`) for the full check before landing, for x86_64, and for
+  anything the coordinator will read: a branch lands on a workflow run, not on a remote run.
+- Never wait on the machine. If it cannot be reached (exit 3), if it says its disk is short, or
+  if your run is queued behind others for long, push and use the workflow instead, and say so in
+  your task's log.
+- Pictures and anything on macOS stay elsewhere: the machine runs the Linux container only.
+
+## How it works
+
+On the machine, under the checkout's gitignored `build/` and nowhere else:
+
+- `build/kit-remote/`: cargo's home (the downloaded crates and the renderer's git checkout), npm's
+  cache, the locks, the runs (`runs/<id>/`: log, exit status, times) and the scripts the command
+  sends with every call (it installs nothing on the machine).
+- `build/worktrees/kit-remote-<n>`: one worktree per slot, each with its own `kit/target`.
+  A run takes a free slot (the one that last ran its branch, if free) and checks its commit out
+  there, so cargo rebuilds only what differs from that slot's last run. A slot's first target
+  folder is a copy-on-write clone of another slot's, so the renderer is compiled once.
+- A docker image `kit-remote-env:<hash>`: the Fedora image set up once by
+  `tests/ci/setup-fedora.sh --rust`, rebuilt (about a minute) when that script or the toolchain
+  changes; older ones are removed.
+
+## Limits
+
+- The machine is for kit only for now, by the owner, 2026-12-17 (the base-OS work does not build
+  there). If that changes, these limits are revisited.
+- An Apple Silicon Mac: 18 cores, 36 GB of memory. The macOS test VM runs on the same host
+  (about 16 GB, and it stays up): the two share the host, so a heavy job in one slows the other.
+  The Mac's Linux VM, where the containers run, is capped at 32 GB since 2026-12-17 (it was
+  16 GB); that cap is a ceiling, not memory the host has to spare, so kit's containers get
+  explicit limits that sum to what the host has free with the macOS test VM up.
+- Two slots (`KR_SLOTS`): two kit runs at once, a third waits. Each run's container is limited
+  to 6.5 GB (`KR_MEM`), so the two sum to the 13 GB the host had free with the macOS test VM up,
+  less 4 GB kept for the host (measured 2026-12-17: 48% of its memory free when idle, never
+  under 34% with three runs at once, one of them compiling the renderer). Cargo runs 6 jobs per
+  run (`KR_JOBS`); one compile of the renderer's main crate at a time (5.9 GB there, and it
+  passes within the 6.5 GB limit). Were the macOS test VM stopped, three slots of 7 GB would fit.
+  The values are at the top of the script's machine side; `build/kit-remote/limits.env` on the
+  machine overrides them.
+- The suites are bound by waiting, not by the processors: the components behaviour suite took
+  the same 11 minutes alone and with two other runs beside it.
+- Disk: kit keeps within 30 GB there (image about 3.4 GB, cargo's home about 1 GB, each slot's
+  target folder emptied before a run when it passes 8 GB, worktrees about 1 GB each with their
+  `node_modules`). No run starts with less than 15 GB free on the machine.
+- arm64 only: x86_64 is checked by the workflow.
+- The command reads output through the remote tool's terminal: a run's output is plain text,
+  and a very long log (over about 100,000 lines) is cut in `log`; read `/src/build/ci-logs` with
+  a `run` instead.

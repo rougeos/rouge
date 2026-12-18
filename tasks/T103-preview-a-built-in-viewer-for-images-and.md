@@ -1,0 +1,23 @@
+---
+id: T103
+title: Preview: a built-in viewer for images and PDFs (D168)
+status: queued
+owner: kit coordinator
+area: apps
+created: 2026-12-17
+updated: 2026-12-17T23:27Z
+---
+
+## Goal
+
+For the desktop's vision, not for now. The owner, 2026-12-17: "To add to the DE vision: quick look/preview equivalents." (D168). This task is the Preview half: a built-in app that opens images and PDFs, the default for both, in the manner of Preview on macOS. What it covers beyond viewing is not decided (Q163): on macOS, Preview also marks up and signs PDFs, fills forms, reorders and merges pages, crops, resizes and converts images. It shares its rendering of each kind of file with Quick Look. Created by the OS coordinator from the owner's message; the apps coordinator owns it.
+
+## Done when
+
+- [ ] The app's scope put to the owner: viewing only, or which editing
+- [ ] Images and PDFs open in it by default, on both architectures
+
+## Log
+
+- 2026-12-17T23:27Z assigned: kit coordinator
+- 2026-12-17T23:27Z Taken by the kit coordinator, who coordinates apps for now; queued, not started. It shares its rendering of each kind of file with Quick Look (T102).

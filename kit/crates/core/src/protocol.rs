@@ -385,9 +385,12 @@ pub enum Event {
     /// released: `phase` is `down`, `move` or `up`; `x`, `y` are where, in the node's own points
     /// from its start edge (the left, or the right in a right-to-left layout) and its top; `w`,
     /// `h` its size; on `up`, `canceled` says the gesture was taken away (Escape, the window
-    /// lost focus) and whatever it moved should go back.
+    /// lost focus) and whatever it moved should go back; `dx`, `dy` the pointer's travel since
+    /// the press in window points, which does not depend on where the node is drawn, so a node
+    /// that moves under its own drag (a window by its title bar) places itself at its place at
+    /// the press plus the travel.
     #[serde(rename = "track")]
-    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, canceled: bool },
+    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
@@ -416,45 +419,9 @@ pub enum Request {
     Appearance { dark: Option<bool> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
-    /// Measurements: whose trackpad scrolling the window uses from now on, to compare them under
-    /// the same hands: `{"op":"scrolling","mode":"own"|"system-glide"|"platform"|"mac-list"}` (or the
-    /// older `"platform": true`, the platform's).
-    Scrolling { mode: ScrollingMode },
-}
-
-/// Whose trackpad scrolling a window uses (`Request::Scrolling`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ScrollingMode {
-    /// Ours: the glide after the fingers lift and the stretch and return at the ends are
-    /// computed from the finger deltas; the platform's momentum events are ignored.
-    #[default]
-    Own,
-    /// The platform's glide with our ends: its momentum events move the content after the
-    /// fingers lift (on macOS, AppKit's), and where that glide reaches an end it becomes our
-    /// stretch and return; the rest of the platform's momentum is ignored. The fingers drag and
-    /// stretch as in ours.
-    SystemGlide,
-    /// The platform's: its momentum moves the content and stops dead at the ends (on macOS);
-    /// no stretch.
-    Platform,
-    /// Ours, with the physics of a native macOS list (`backend::ScrollPhysics::MacList`) in
-    /// place of the window's own.
-    MacList,
-}
-
-impl ScrollingMode {
-    pub fn name(self) -> &'static str {
-        match self {
-            ScrollingMode::Own => "own",
-            ScrollingMode::SystemGlide => "system-glide",
-            ScrollingMode::Platform => "platform",
-            ScrollingMode::MacList => "mac-list",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<ScrollingMode> {
-        [ScrollingMode::Own, ScrollingMode::SystemGlide, ScrollingMode::Platform, ScrollingMode::MacList].into_iter().find(|m| m.name() == s)
-    }
+    /// How fast a flick's glide starts, for the whole process, until the owner chooses (T080):
+    /// `{"op":"launch","launch":"chosen"|"native"}`.
+    Launch { launch: crate::backend::GlideLaunch },
 }
 
 impl Request {
@@ -468,13 +435,10 @@ impl Request {
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
             "marks" => Request::Marks,
-            "scrolling" => Request::Scrolling {
-                mode: match v.get("mode").and_then(Value::as_str) {
-                    Some(m) => ScrollingMode::parse(m).ok_or_else(|| format!("unknown scrolling mode {m}"))?,
-                    None if v.get("platform").and_then(Value::as_bool) == Some(true) => ScrollingMode::Platform,
-                    None => ScrollingMode::Own,
-                },
-            },
+            "launch" => {
+                let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
+                Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
+            }
             o => return Err(format!("unknown request {o}")),
         })
     }

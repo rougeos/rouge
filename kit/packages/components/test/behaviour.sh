@@ -1,29 +1,56 @@
 #!/usr/bin/env bash
 # The components' behaviour and accessibility tests (Linux, inside the build machine): builds the
-# test apps, starts a headless session at scale 1, runs test/behaviour.py and then the
-# prototypes' flows (apps/prototypes/test/behaviour.py) in the same session, stops the session.
-# The exit status is the number of failures of both.
+# test apps, starts a headless session at scale 1, runs its parts in that session, stops the
+# session. The exit status is the number of failures.
+#
+#   packages/components/test/behaviour.sh                    # every part
+#   packages/components/test/behaviour.sh --only lists,blur  # the parts named (or KIT_ONLY=lists,blur)
+#   packages/components/test/behaviour.sh --list             # the parts, in the order they run
+#
+# The parts are the unit CI splits the suite by (tests/ci/behaviour-shards): a part that is not
+# listed here does not run in CI, so a new check goes in a part, or in a new part added here.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
+# test/behaviour.py's own parts (main, menus24, desktop, tables), then the other files.
+parts=(main menus24 desktop tables prototypes settled prototypes-settled lists caret blur)
+only=${KIT_ONLY:-}
+while [ $# -gt 0 ]; do
+  case $1 in
+  --only) only=${2:?--only names parts, comma-separated}; shift 2 ;;
+  --only=*) only=${1#--only=}; shift ;;
+  --list) printf '%s\n' "${parts[@]}"; exit 0 ;;
+  *) echo "usage: $0 [--only PART,...] | --list" >&2; exit 2 ;;
+  esac
+done
+for p in ${only//,/ }; do
+  [[ " ${parts[*]} " == *" $p "* ]] || { echo "behaviour.sh: no part named $p (--list)" >&2; exit 2; }
+done
+export KIT_ONLY=$only
+want() { [ -z "$only" ] || [[ ",$only," == *",$1,"* ]]; }
+
 node "$kit/packages/react/node/fonts.mjs" check "the behaviour tests"
 cd "$kit/packages/components/test/app"
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
+timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
 failed=0
-timeout 300 python3 packages/components/test/behaviour.py || failed=$((failed + $?))
-[ -z "${KIT_ONLY:-}" ] || [[ ",$KIT_ONLY," == *,prototypes,* ]] && { timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?)); }
+if want main || want menus24 || want desktop || want tables; then
+  timeout 300 python3 packages/components/test/behaviour.py || failed=$((failed + $?))
+fi
+if want prototypes; then timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?)); fi
 # No frame between an action and its settled picture (D70): the popups, then the prototypes.
-[ -z "${KIT_ONLY:-}" ] && { timeout 300 python3 packages/components/test/settled.py || failed=$((failed + $?)); }
-[ -z "${KIT_ONLY:-}" ] && { timeout 300 python3 apps/prototypes/test/settled.py || failed=$((failed + $?)); }
+if want settled; then timeout 300 python3 packages/components/test/settled.py || failed=$((failed + $?)); fi
+if want prototypes-settled; then timeout 300 python3 apps/prototypes/test/settled.py || failed=$((failed + $?)); fi
 # Every kind of list lands an added, removed or moved row in one frame, at rest and gliding (T044).
-[ -z "${KIT_ONLY:-}" ] || [[ ",$KIT_ONLY," == *,lists,* ]] && { timeout 600 python3 packages/components/test/lists.py || failed=$((failed + $?)); }
+if want lists; then timeout 600 python3 packages/components/test/lists.py || failed=$((failed + $?)); fi
+if want caret; then timeout 300 python3 packages/components/test/caret_height.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
-[ -z "${KIT_ONLY:-}" ] || [[ ",$KIT_ONLY," == *,blur,* ]] && { timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); }
+if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi
 exit "$failed"

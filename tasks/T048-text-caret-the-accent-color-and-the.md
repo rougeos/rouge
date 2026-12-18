@@ -1,11 +1,11 @@
 ---
 id: T048
 title: Text caret: the accent color, and the height macOS draws
-status: in-progress
+status: done
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:19Z
+updated: 2026-12-17T22:51Z
 parent: T030
 ---
 
@@ -17,7 +17,7 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 
 - [x] Measured on the macOS test VM: caret height and offset for our field text at each control size, written in kit/docs/caret.md.
 - [x] Ours matches within half a point at 1x and 2x, in fields of every size and in a text area; the caret is the accent in both appearances; pictures looked at.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -38,3 +38,11 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 - 2026-12-17T21:50Z Pin moved on kit/t048 to fe37b7e24 (tag pin-2026-12-17e): Cargo.toml's eight lines and only the revision in Cargo.lock (cargo update -p rune also re-resolved unrelated windows-sys entries, so the lock was edited by revision alone; cargo metadata --locked accepts it). Patch note gains 'In the pin since'. Pushed kit/t048 (head 6678d63); workflow run 50166039982 running.
 - 2026-12-17T22:19Z Workflow run 50166039982 on kit/t048 (6678d63) passed: build, unit, behaviour, pictures, conformance on arm64 and x86_64. In CI's behaviour log every caret-height, caret-rows, caret-width and caret.* check passes (regular field 13.01 above / 3.01 below at scale 1). Behaviour took 15m03s, the same as main's latest run (14m27s): the 7 minutes in docs/ci.md is out of date. Ready for the coordinator to land.
 - 2026-12-17T22:19Z coordinator: the agent's run 50166039982 green on both architectures. Stacked on the text area fix (T077) as kit/land21 for one run on the combined tree (both change the backend's view and paint code; they merged without conflict), to land both with one restart of the canvas.
+- 2026-12-17T22:51Z checked: Measured on the macOS test VM: caret height and offset for our field text at each control size, written in kit/docs/caret.md.
+- 2026-12-17T22:51Z checked: Ours matches within half a point at 1x and 2x, in fields of every size and in a text area; the caret is the accent in both appearances; pictures looked at.
+- 2026-12-17T22:51Z checked: Checked by the coordinator and on main.
+- 2026-12-17T22:51Z done
+
+## Result
+
+On main since 2026-12-17 (bc07c52). Read by the coordinator before landing: run 50171532904 on the combined tree, all ten jobs green on arm64 and x86_64 (components behaviour 468, Tasks 90, worker 11). After landing, on the Mac: the native module rebuilt at the new renderer pin in 137 s, the canvas reopened from main on the GPU painter with 122 entries from 26 files and no errors in its log; the entries rendered from main off screen and looked at. The caret hangs from the text's baseline as AppKit draws it: measured from drawn pixels 12.01/3.01, 13.01/3.01 and 14.01/3.01 pt above/below the baseline at the three sizes, at scales 1 and 2, light and dark, in fields and on both lines of a text area, against AppKit's 12/3, 13/3, 14/3 (before: up to 0.74 pt off and different at each scale). Renderer patch fe37b7e24 on our fork (an opt-in caret span from the drawn baseline). Left open: kit/docs/caret.md still says macOS fades the caret in on focus, which the owner disputed (T030); to be re-measured or corrected.

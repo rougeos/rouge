@@ -1,11 +1,11 @@
 ---
 id: T085
 title: Swap: compressed memory (zram) and out-of-memory handling, as the specs intend
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T21:58Z
+updated: 2026-12-18T01:27Z
 ---
 
 ## Goal
@@ -22,3 +22,8 @@ The image has no swap of any kind today (checked on the lab desktop, 2026-12-17:
 ## Log
 
 - 2026-12-17T21:58Z The owner decided on 2026-12-17 that swap on disk and hibernation are also needed (D165, task T086). This task is unchanged and goes first: compressed memory, with swap on disk to sit behind it later
+- 2026-12-18T00:37Z started
+- 2026-12-18T00:37Z Started, together with the first step of the guarantees' design (spec 32 section 2: the session's layout that keeps the desktop ahead of apps), because both set what systemd-oomd watches. Branch base/memory
+- 2026-12-18T00:38Z Agent (base/memory) started: plan is measure zram settings first on an existing aarch64 TEST image under HVF (run 50163240781's artifact), then build the zram and session-layout elements, then VM tests in CI
+- 2026-12-18T00:59Z Local measurement rig works (aarch64 TEST image of main run 50163240781, sealed with throwaway keys, 4 GiB VM under HVF). First findings: with no swap the kernel's OOM killer ends the biggest app (unit result oom-kill); with zram at 100% of memory, zstd, a mix of library code, text, zero pages, sparse data and 15% random bytes compresses 2.5:1, and oomd's swap rule (90% memory and swap) ended the hog's scope after 35 s with a 64 MiB session stand-in unaffected (worst 17 ms). user@.service delegates pids memory cpu (no io); OOMScoreAdjust=100; active LSMs on aarch64 include bpf; gamemode sets clients' I/O priority to best-effort 0 by default and does not renice
+- 2026-12-18T01:27Z Measured (4 GiB aarch64 VM, HVF; three apps of 1.7 GiB each with a stable 20% working set, 1.3 times memory): zram at 50% of memory cannot hold it (oomd's swap rule ends an app after 18 s); at 100% and 150% all three run for 150 s with 16 s and 11 s of full memory stall, apps' working-set reads 38-55 ms, the session stand-in's worst delay 90-96 ms. Compression 2.4:1 for the chosen content mix; zstd level 1 instead of 3 changed nothing measurable. A runaway app is ended by oomd's swap rule (90% memory and swap) in 27-42 s; oomd's pressure rule (50% for 20 s) never fired in these runs. Next: swappiness and page-cluster separately, oomd's pressure limit under thrashing, then the test script

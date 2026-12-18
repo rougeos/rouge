@@ -5,7 +5,7 @@ status: in-progress
 owner: reliability agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:21Z
+updated: 2026-12-17T22:42Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ Found in T073: the first visit to a screen with many elements takes 40 to 80 ms 
 - 2026-12-17T22:00Z coordinator: step 4's proposal read. 70% of the accessibility update on a first visit (67 of 96.5 ms over 8 visits) is AccessKit's consumer walking to the root for each node's inherited hidden flag, repeated per level (filters and node, version 0.39.3); the renderer's own tree building is 10%. Put to the owner as T088 before any code; recommended: fix the walk in a patched copy carried in our fork.
 - 2026-12-17T22:01Z Tree depth on the heavy screens (build machine, dev canvas, the inspect interface's tree, which is the renderer's accessibility tree; whole window): Bar 660 nodes, 322 of them groups with no label, value or states; median depth 14, deepest 15, of which a median 12 ancestors are such empty groups; the sum of depths 8342 falls to 1258 without them (BarInsets 705/343, 13/14, 11; Compare 596/289, 13/14, 11; BounceLists 367/170, 13/16, 11; BigListScreen 331/95, 16/17, 12). Cause: our backend keys every element (view.rs, e.key(n.key)), and the renderer keeps any keyed plain box in the accessibility tree as a group so drivers can find it by key (a11y/roles.rs, group()).
 - 2026-12-17T22:21Z Step 2 pushed to kit/t075-load (rebased on today's main), run 50170900716: ccb20ab busy-core rule with the wait-for-a-core guard; 446292e the sidebar fix (re imported, handler narrowed to OSError/ValueError; the check was not blind: it judged the last tree after the 60 s; conformance job 565 -> 471 s arm64, 596 -> 524 s x86_64, runs 50162369134 -> 50167572757, where canvas.switch was judged on the runners: 3.99 free cores, 1.6 and 2.2 ms wait per switch); 0031b9a kit/docs/accessibility-cost.md, linked from ci.md, notes option 1 chosen.
+- 2026-12-17T22:42Z Run 50170900716 (kit/t075-load) passed, all ten jobs; conformance 188 PASS on both, canvas.switch judged and passed (3.99 free cores, 2.4 ms wait per switch); conformance stage 491 s arm64, 486 s x86_64. Reported to the coordinator.

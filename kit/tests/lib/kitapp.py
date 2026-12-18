@@ -5,13 +5,36 @@ read per-thread CPU and memory from /proc, and drive the headless session's poin
 Linux only, like the session they run in (tests/lib/session.sh). Nothing here talks to the
 renderer's own sockets.
 """
-import json, os, re, shutil, socket, statistics, subprocess, time
+import json, os, re, shutil, socket, statistics, subprocess, sys, time
 
 LIB = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(LIB))  # kit/
-RUN = os.path.join(ROOT, "tests", "run")
 RESULTS = os.path.join(ROOT, "tests", "results")
+# A Unix socket's path is limited to 107 bytes (sun_path), and the checks put their apps' sockets
+# in RUN (an inspect socket, the renderer's beside it with ".renderer" added, a canvas's control
+# socket), up to about 40 bytes below it. A workspace on a long path (a git worktree's) leaves too
+# little: binding then failed far from the cause. So RUN is tests/run when that leaves the room, and
+# otherwise a short folder of this workspace's own under the temporary directory (printed once).
+SOCKET_PATH_MAX = 107
+_RUN_ROOM = 48
+RUN = os.path.join(ROOT, "tests", "run")
+if len(RUN) + _RUN_ROOM > SOCKET_PATH_MAX:
+    import zlib
+    RUN = os.path.join("/tmp", f"kit-run-{zlib.crc32(ROOT.encode()):08x}")
+    if len(RUN) + _RUN_ROOM > SOCKET_PATH_MAX:
+        raise SystemExit(f"kitapp: no short folder for the apps' sockets ({RUN})")
+    if not os.environ.get("KIT_RUN_NOTED"):
+        os.environ["KIT_RUN_NOTED"] = "1"
+        print(f"kitapp: run folder {RUN} (the workspace's path is too long for sockets under tests/run)",
+              file=sys.stderr, flush=True)
 os.makedirs(RUN, exist_ok=True)
+
+
+def socket_path(path):
+    """`path`, if a Unix socket can be bound there; otherwise a clear error, not one from bind()."""
+    if len(path) > SOCKET_PATH_MAX:
+        raise SystemExit(f"socket path is {len(path)} bytes, over the {SOCKET_PATH_MAX} a Unix socket allows: {path}")
+    return path
 os.makedirs(RESULTS, exist_ok=True)
 NODE = os.environ.get("KIT_NODE") or shutil.which("node") or "node"
 CLI = os.path.join(ROOT, "packages", "react", "node", "cli.mjs")
@@ -111,11 +134,15 @@ class App:
                  single=False, env=None, db=None):
         check_seat()
         self.insp_path = os.path.join(RUN, f"inspect-{n}.sock")
-        self.prob = os.path.join(RUN, f"probe-{n}.sock")
+        self.prob = socket_path(os.path.join(RUN, f"probe-{n}.sock"))
+        socket_path(self.insp_path + ".renderer")
         for p in (self.insp_path, self.prob, self.insp_path + ".renderer"):
             if os.path.exists(p):
                 os.remove(p)
         self.inspect = Inspect(self.insp_path)
+        # Only the demo opens the probe socket (apps/demo/src/probe.ts); waiting for it from any
+        # other app sat out wait_sockets' whole timeout at every start.
+        self.has_probe = dev or os.path.realpath(bundle).startswith(os.path.realpath(DEMO) + os.sep)
         e = dict(os.environ, DEMO_TAB=tab, DEMO_DB=db or os.path.join(RUN, "bench.db"), DEMO_PROBE=self.prob,
                  KIT_INSPECT=self.insp_path, DO_NOT_TRACK="1")
         for vs in PAINTER_ENV.values():
@@ -148,8 +175,9 @@ class App:
         raise RuntimeError("no first frame: " + open(self.err_path).read()[-2000:])
 
     def wait_sockets(self, timeout=10):
+        """Waits for the inspect socket, and for the probe socket when the app is the demo."""
         end = time.time() + timeout
-        while time.time() < end and not (os.path.exists(self.insp_path) and os.path.exists(self.prob)):
+        while time.time() < end and not (os.path.exists(self.insp_path) and (os.path.exists(self.prob) or not self.has_probe)):
             time.sleep(0.01)
 
     def tree(self):
@@ -242,6 +270,64 @@ def loadavg():
     if not os.path.exists("/proc/loadavg"):  # macOS
         return [f"{x:.2f}" for x in os.getloadavg()]
     return open("/proc/loadavg").read().split()[:3]
+
+
+class Others:
+    """How many cores everything else on the machine used while a measurement ran: the machine's
+    busy CPU time (/proc/stat: user, nice, system, irq, softirq and steal; steal is the host
+    taking the core away) over the window, less our own (the process groups named, from
+    /proc/<pid>/stat, and this process with its waited-for children), divided by the window's
+    wall time. Unlike the load average, it counts what ran, not what waited: in the OrbStack
+    machines the load average read 4.19 while the CPUs were idle (T075). The OrbStack machines
+    share one kernel, so another machine's build is counted, as it should be: it takes the same
+    cores.
+
+        o = Others(app_pgid); ...timed work...; o.stop()   # o.cores, o.cpus, o.own_cores, o.waited_ms
+
+    `waited_ms` is beside it, for comparison: how long the threads of the groups named waited
+    for a core while ready to run (/proc/<pid>/task/<tid>/schedstat), in all over the window.
+    Busy cores count work of a lower priority than ours, which takes little from us, and miss
+    the Mac taking cores from an OrbStack machine (no steal time is reported there); the wait is
+    what contention cost us, whatever its source (T075).
+    """
+
+    def __init__(self, *pgids):
+        self.pgids = pgids
+        self.cpus = os.cpu_count() or 1
+        self.a = self._sample()
+        self.cores = self.own_cores = self.waited_ms = None
+
+    def _sample(self):
+        f = [int(x) for x in open("/proc/stat").readline().split()[1:9]]
+        busy, total = sum(f) - f[3] - f[4], sum(f)
+        own = waited = 0
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                st = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+                if int(st[2]) in self.pgids:
+                    own += int(st[11]) + int(st[12])  # utime, stime: every thread of the process
+                    for tid in os.listdir(f"/proc/{pid}/task"):
+                        try:
+                            waited += int(open(f"/proc/{pid}/task/{tid}/schedstat").read().split()[1])
+                        except (OSError, ValueError, IndexError):
+                            pass
+            except (OSError, ValueError, IndexError):
+                continue
+        me = os.times()  # this process and its children waited for (a bench script it ran)
+        own += round((me.user + me.system + me.children_user + me.children_system) * CLK)
+        return busy, total, own, waited
+
+    def stop(self):
+        b = self._sample()
+        wall = (b[1] - self.a[1]) / self.cpus  # jiffies of one CPU over the window
+        if wall <= 0:
+            return self
+        self.own_cores = round((b[2] - self.a[2]) / wall, 2)
+        self.cores = round(max(0, (b[0] - self.a[0]) - (b[2] - self.a[2])) / wall, 2)
+        self.waited_ms = round((b[3] - self.a[3]) / 1e6, 1)
+        return self
 
 
 # ---------------------------------------------------------------------------------------------

@@ -28,7 +28,8 @@ units before the system's scroll acceleration.
 | Glide events in points: launch | 1.44 x filtered finger speed | | medium | recording, IQR 1.35 to 1.51 |
 | Glide events in points: decay from frame 10 | r(v), 0.9175 to 0.963 per frame | | medium-high | recording, rms 0.86 pt/frame, 108 glides |
 | Glide events in points: stop | about 0.7 | pt/frame | medium | recording, natural ends 0.65 to 1.7 |
-| **What an `NSScrollView` draws after a flick** | its own glide: velocity v0 (1 - t/T)^3, T = 0.063 v0^(1/3) | s, pt/s | high (shape), medium (launch) | 10 scripted flicks, rms 0.35 to 0.65 pt over the whole glide |
+| **What an `NSScrollView` draws after a flick** | its own glide: velocity v0 (1 - t/T)^3, T = 0.063 v0^(1/3) | s, pt/s | high (shape), medium-high (launch) | 10 scripted flicks, rms 0.35 to 0.65 pt over the whole glide; 22 real flicks, rms 0.13 to 0.68 pt |
+| Its launch | exponential average of the finger's speed, newest weighted 0.2 | pt/s | medium-high | 22 real flicks on a native list: 1.00 of the average (p10 0.99, p90 1.04); our default stays 0.8, as the owner chose it, until they choose (T080) |
 | AppKit glide duration at 1000 / 3000 pt/s | 0.63 / 0.91 | s | high | its own calculator run in-process, and live |
 | Stretch under the fingers (trackpad) | H (1 - 1 / (1 + 0.075 x / H)), floored | pt | high | 59 held pulls at 3 view heights, 0 mismatches |
 | Return after release | (s0 + 0.31 u t) e^(-t / 0.08 s) | pt | high | AppKit's own function, and live returns within a frame |
@@ -166,13 +167,22 @@ points per 1/60 s frame.
   - When the glide events end early, the view stops at once: an end event 0.12 s in (`flick-c`)
     froze the content on that frame.
 - **Launch speed:** AppKit's own estimate of the finger velocity, taken from the finger events
-  it saw. Read from the code: an exponential average of delta / dt per axis, giving the newest
-  sample weight 0.8 (0.2 to the old value). Samples less than 2 ms apart are skipped. It
-  resets after a gap of more than 0.2 s, and it is clamped to ±20000 pt/s. Recomputing that
-  average from our posting times gives 0.6 to 1.0 times the fitted launch (median about 0.87).
-  The timestamps AppKit uses could not be observed (see "Not found"), so take it as: launch =
-  that average over the finger events, weight 0.8, confidence medium-low on the exact factor.
-- **For the implementer:** on lift, take the 0.8-weighted average of the finger velocity. Run
+  it saw. Read from the code: an exponential average of delta / dt per axis, first read as
+  giving the newest sample weight 0.8 (0.2 to the old value). Samples less than 2 ms apart are
+  skipped. It resets after a gap of more than 0.2 s, and it is clamped to ±20000 pt/s. In the
+  VM, recomputing that average from our posting times gave 0.6 to 1.0 times the fitted launch
+  (median about 0.87), but the timestamps AppKit uses could not be observed there.
+- **Launch, measured under a real trackpad (2026-12-17):** the AppKit reference's recordings of
+  the owner scrolling a native list hold every finger event with its own timestamp and the drawn
+  offset every frame. On the 22 flicks whose glide the list drew, the fitted launch is 0.51 of
+  the 0.8-weighted average (p10 0.42, p90 0.55) and 1.00 of the average with the newest weighted
+  0.2 (p10 0.99, p90 1.04, min 0.96, max 1.16). So the weights were read the wrong way round,
+  or the system's events feed the average otherwise; either way, the 0.2 weighting predicts
+  the native launch within a few percent (kit/docs/scrolling.md, "As a native Mac list").
+  The scripted VM flicks do not agree (they launched faster than even the 0.8 average); they
+  are not a trackpad's events.
+- **For the implementer:** on lift, take the average of the finger velocity, the newest sample
+  weighted 0.2. Run
   v0 (1 - t/T)^3 with T = 0.063 v0^(1/3). Stop at T, or at once if the system's glide ends
   first. A new touch stops it.
 
@@ -257,13 +267,10 @@ frame.
 
 ## Not found
 
-- **The exact launch factor of AppKit's own glide.** The averaging (weight 0.8, skip under
-  2 ms, reset after 0.2 s, ±20000 pt/s) was read from the code. But in the VM, scroll events are
-  handled off the main thread, and the view never sees most finger events, so the timestamps
-  AppKit averages could not be observed. Synthetic posting also has 2 to 14 ms of timing
-  jitter. Needed: a real trackpad flick on a Mac, recording both the finger events (with their
-  timestamps) and the drawn offsets of an `NSScrollView`, then fitting v0 per glide against the
-  0.8 average.
+- **The exact launch factor of AppKit's own glide** could not be observed in the VM (scroll
+  events are handled off the main thread, the view never sees most finger events, and synthetic
+  posting has 2 to 14 ms of timing jitter). It was fitted afterwards on a real trackpad (1.2,
+  "Launch, measured under a real trackpad").
 - **Stop speed of the glide events in points.** It lives in raw units (0.5 per frame), and the
   raw-to-point gain changes during a glide. The recording's natural ends fall between 0.65 and
   1.7 pt/frame.

@@ -5,7 +5,7 @@ status: in-progress
 owner: graphics agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T21:58Z
+updated: 2026-12-18T00:05Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ Nothing graphical has run on our OS on real hardware yet: the image boots to a t
 
 ## Done when
 
-- [ ] The graphics libraries are in the image: Mesa, and Nvidia's on the Nvidia image
-- [ ] An accelerated test program draws on the lab desktop's screen with Nvidia's driver, checked through the KVM
+- [x] The graphics libraries are in the image: Mesa, and Nvidia's on the Nvidia image
+- [x] An accelerated test program draws on the lab desktop's screen with Nvidia's driver, checked through the KVM
 - [ ] The same in a VM without a graphics card (software rendering), as a test in every build
 - [ ] What the desktop session's compositor needs from the image is written down and agreed with the kit coordinator
 
@@ -40,3 +40,7 @@ Nothing graphical has run on our OS on real hardware yet: the image boots to a t
 - 2026-12-17T21:31Z First accelerated picture from our OS on the lab desktop, with the open-source driver (coordinator's run, lab image of commit 9994823). The driver switch worked on hardware: one file written over SSH and one restart, and nouveau had the card. Smithay's anvil started on the 2560x1440 screen, drawing through OpenGL ES on zink over NVK (Mesa 26.2.8, 'NVIDIA GeForce RTX 5080 (NVK GB203)'). Every client drew at the screen's 60 frames a second and exited cleanly: shared memory, OpenGL ES, Vulkan on NVK, wgpu on Vulkan, wgpu on OpenGL ES; alone, the four together (720 frames each in 12 s), and at scale 1.5 (buffers 720x450). The GPU clients' buffers all reached the compositor as dmabuf, the shared-memory client's as shared memory. kmscube drew straight to the screen at 60. No error in anvil's log, no kernel graphics error. Screenshots read by the coordinator: the four windows in their colours with the white square, the scaled window, the cube. The Vulkan clients that stall alone in the VM on the software driver did not stall here. The whole run took 115 s. Not yet done: the same with Nvidia's driver, which needs Nvidia's graphics libraries from the Nvidia image branch in the same image
 - 2026-12-17T21:39Z Stall investigation started (graphics-stall agent): reproducing with the image's own Mesa 26.2.8 user space (checked out from the BuildStream cache) in the existing aarch64 scratch VM; with Fedora's Mesa 26.3.2 in that VM, the Vulkan client alone ran its full 6 s at 58 fps and exited (fifo-v1 and commit-timing-v1 in use)
 - 2026-12-17T21:58Z Cause of the 'Vulkan clients stall alone' failure in G1 (run 49998106468): not a stall. When a Vulkan client starts in the VM, Mesa prints 'MESA: error: vdrm_device_connect failed' (radv probing the virtio GPU), and G1's end-of-run pattern 'result mode=|: error:' matched it: the serial log shows the wait for the vulkan and wgpu logs answering '0 fps lines, 8 matches' and the test reading their logs about one second in (one fps line, no result), while the clients kept running (the next screenshots still show their windows). With the image's own Mesa 26.2.8 and anvil (aarch64 TEST image user space in a scratch VM), the Vulkan client alone ran its full 8 s at 75 fps and exited. Fix committed locally on base/graphics (93c9106, [skip ci], not pushed: run 50162590528 in progress): G1 and lab/graphics-test.sh now wait for '^result mode=|^[a-z]+: error:'
+- 2026-12-17T23:07Z Nvidia's driver on the lab desktop: the same test passed, with two exceptions (coordinator's run, lab image of commit 8a44900, which has the graphics tools and Nvidia's graphics libraries; update 243 MiB in 8 s, back 48 s after the restart, no failed unit). anvil started on the 2560x1440 screen through GBM and drew with Nvidia's OpenGL ES 3.2 (620.85.02): the GBM backend, the EGL vendor file and the EGL platform files were found where the Nvidia elements put them. Alone, 8 s each at 60 frames a second: shared memory 480 frames, OpenGL ES 482, Vulkan 483 (Nvidia's Vulkan 1.4 driver, the card chosen over llvmpipe), wgpu on Vulkan 483. All four together 12 s: 719 to 721 frames each. Scale 1.5: wgpu 482 and OpenGL ES 482, buffers 720x450. Buffers of the OpenGL ES, Vulkan and wgpu clients reach the compositor as dmabuf, so a Vulkan program on an OpenGL ES compositor works on Nvidia's driver, which was the case in doubt. anvil's log has no error; no Xid or NVRM error in the kernel log. Screenshots read: four windows in their colours, the scaled window. The two exceptions, neither in the compositor's path: (1) wgpu forced to its OpenGL backend finds no adapter ('gl not compatible with provided surface'); on the open-source driver the same client works; wgpu's default, Vulkan, works. (2) kmscube with the old mode-setting call is refused ('failed to set mode: Invalid argument'); with atomic mode setting it starts without error, picture not confirmed. Nvidia's driver wants atomic mode setting, which anvil uses. The test took 108 s
+- 2026-12-17T23:07Z checked: The graphics libraries are in the image: Mesa, and Nvidia's on the Nvidia image
+- 2026-12-17T23:07Z checked: An accelerated test program draws on the lab desktop's screen with Nvidia's driver, checked through the KVM
+- 2026-12-18T00:05Z Graphics branch pushed with main merged (the cumulative cache) and both G1 test fixes (a36f6f3, run 50189100761)

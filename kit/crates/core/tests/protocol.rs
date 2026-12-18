@@ -1,6 +1,7 @@
 //! The protocol's encoding: batches, events and requests, as docs/protocol.md gives them.
 
-use kit_core::protocol::{Batch, Event, Kind, Op, Request, ScrollingMode, decode_batch, encode_batch};
+use kit_core::backend::GlideLaunch;
+use kit_core::protocol::{Batch, Event, Kind, Op, Request, decode_batch, encode_batch};
 use serde_json::{Value, json};
 
 #[test]
@@ -107,14 +108,9 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":true}"#).unwrap(), Request::Appearance { dark: Some(true) });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":null}"#).unwrap(), Request::Appearance { dark: None });
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
-    let mode = |s: &str| match Request::decode(s).unwrap() {
-        Request::Scrolling { mode } => mode,
-        r => panic!("{r:?}"),
-    };
-    assert_eq!(mode(r#"{"op":"scrolling","mode":"system-glide"}"#), ScrollingMode::SystemGlide);
-    assert_eq!(mode(r#"{"op":"scrolling","mode":"own"}"#), ScrollingMode::Own);
-    assert_eq!(mode(r#"{"op":"scrolling","mode":"mac-list"}"#), ScrollingMode::MacList);
-    assert_eq!(mode(r#"{"op":"scrolling","platform":true}"#), ScrollingMode::Platform);
-    assert_eq!(mode(r#"{"op":"scrolling"}"#), ScrollingMode::Own);
-    assert!(Request::decode(r#"{"op":"scrolling","mode":"fast"}"#).is_err());
+    assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
+    assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });
+    assert_eq!(Request::decode(r#"{"op":"launch","launch":"chosen"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Chosen });
+    assert!(Request::decode(r#"{"op":"launch","launch":"0.2"}"#).is_err());
+    assert_eq!(GlideLaunch::default(), GlideLaunch::Chosen);
 }

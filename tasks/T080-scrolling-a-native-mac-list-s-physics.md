@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:35Z
+updated: 2026-12-18T01:27Z
 parent: T020
 ---
 
@@ -13,9 +13,20 @@ parent: T020
 
 The owner chose list D in the canvas (T020, 2026-12-17): our own scrolling with the glide, the stretch under the fingers and the return to the edge of a native Mac list. Today it is a candidate mode. It becomes the scrolling of every scrolling element on every platform; the modes that lean on the system's momentum are removed; the launch (the weakest number) is checked again against the recordings of the native list the owner scrolled beside ours.
 
+## Choice
+
+Scrolling as a native Mac list is the default everywhere and in your canvas. One choice is left, on the entry Scrolling / "Glide and stretch": how hard a flick launches the glide. As you chose it, a flick carries about 2.5 times as far as in a native list (median of your 22 recorded native flicks; a single flick can be nearer 1.6). Fitted, it matches the native list's distance within about 1%. Which is the default?
+
+1. As I chose it: the livelier launch stays
+2. Fitted to a native list: the same distance as a Mac list
+
+## Answer
+
+- 2026-12-18T01:26Z option 2: Fitted to a native list: the same distance as a Mac list
+
 ## Done when
 
-- [ ] Every scrolling element uses it by default on macOS and Linux, wheel behavior on macOS unchanged; the checks that held the old default now hold this one.
+- [x] Every scrolling element uses it by default on macOS and Linux, wheel behavior on macOS unchanged; the checks that held the old default now hold this one.
 - [x] The launch fitted or confirmed against the native-list recordings, with the numbers.
 - [x] The compare entry retired or reduced, the notes updated.
 - [ ] Checked by the coordinator and on main; the owner confirms the feel in the canvas.
@@ -33,3 +44,12 @@ The owner chose list D in the canvas (T020, 2026-12-17): our own scrolling with 
 - 2026-12-17T22:22Z CI run 50167903728 (kit/t080 at 4dd4d41): build, unit, behaviour, pictures pass on arm64 and x86_64; conformance 185 PASS and 1 FAIL on each: scroll.replay.regrab-bounce (ours -6.12 where AppKit drew -7 after the second release; 0.38 pt beyond the half point). All other scrolling checks pass, including canvas.scroll-record, scroll.mac-list.drawn (short list's stretch 52.7 vs formula 52.6 for its 196 pt height), native-flicks, glide-into-top, scroll-bar.*, bounce.always*. Item 1 of Done when stays open on regrab-bounce: it needs a renderer change (the speed a return starts with after a pause) or the coordinator's call. Delegated work finished; reporting.
 - 2026-12-17T22:26Z coordinator: the agent's report read (run 50167903728: all green but scroll.replay.regrab-bounce on both architectures). Two things sent back. The launch: fitted on the owner's 22 native flicks, the newest-movement weight 0.2 gives native/ours 1.00 (0.99 to 1.04), where 0.8, the value in the list D the owner chose, launched about twice as fast and glided about 2.5 times as far; because that changes what the owner felt, the default stays as chosen and the fitted launch becomes a switch in the canvas for the owner to try, then a choice in the inbox. regrab-bounce: marked as a known difference with its numbers, the measurement as T098, not loosened. The macOS branch of the change was never compiled: the coordinator type-checks it on the Mac before landing, and a macOS compile job for CI is T099.
 - 2026-12-17T22:35Z Coordinator's three changes committed on kit/t080 (merged with origin/main rather than rebased, since the branch was already pushed): d91a88d the launch switch (default back to the chosen launch, 0.8; GlideLaunch chosen|native, request op launch, a knob on Glide and stretch; native-flicks sets the fitted launch; scroll.launch.default added), 2421d41 regrab-bounce marked KNOWN (T098), 21fc4bb docs. Local: scroll-replay 9 PASS + 1 KNOWN, scroll.launch.default PASS (one flick travels 495 pt by default and when chosen, 313 when native), mac-list headless 24/24, kit-core tests, typecheck, entry pictured at 2x light and 1x dark with the switch working.
+- 2026-12-17T22:57Z CI run 50174352142 (kit/t080 at 21fc4bb) passed on arm64 and x86_64: conformance 188 PASS, 1 KNOWN (scroll.replay.regrab-bounce, T098), 0 FAIL on each; scroll.launch.default, native-flicks (fitted launch), mac-list.drawn and scroll-record pass. The macOS branch was not compiled here; the coordinator type-checks it on the Mac.
+- 2026-12-17T22:59Z Coordinator: the branch's eight commits stacked on the combined tree (kit/land24, run 50178380236 in progress) and type-checked for macOS on the Mac: cargo check of the native module passes (36 s, no new warning). The launch stays as the owner chose it; the fitted launch is a switch on the Glide and stretch entry.
+- 2026-12-17T23:47Z checked: Every scrolling element uses it by default on macOS and Linux, wheel behavior on macOS unchanged; the checks that held the old default now hold this one.
+- 2026-12-17T23:47Z asked: Scrolling as a native Mac list is the default everywhere and in your canvas. One choice is left, on the entry Scrolling / "Glide and stretch": how hard a flick launches the glide. As you chose it, a flick carries about 2.5 times as far as in a native list (median of your 22 recorded native flicks; a single flick can be nearer 1.6). Fitted, it matches the native list's distance within about 1%. Which is the default? (1: As I chose it: the livelier launch stays; 2: Fitted to a native list: the same distance as a Mac list)
+- 2026-12-18T01:26Z answered: option 2 (Fitted to a native list: the same distance as a Mac list)
+- 2026-12-18T01:26Z started
+- 2026-12-18T01:26Z The owner answered in the app: option 2, the launch fitted to a native list (the same distance as a Mac list). The scrolling agent makes it the default and keeps the owner's earlier launch as the switch on the Glide and stretch entry.
+- 2026-12-18T01:27Z started
+- 2026-12-18T01:27Z Owner chose the fitted launch: making it the default on kit/t080b (from origin/main 638a858); the earlier launch stays as the switch's other side.

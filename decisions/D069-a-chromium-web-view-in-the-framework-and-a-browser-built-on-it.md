@@ -75,6 +75,10 @@ Shown the desk study's finding, the owner: "I'm fine with option 4." The browser
 
 Q83 asked whether a Chromium loaded once by the OS could also be a runtime for apps written in HTML and React. The owner's answer: "No Chromium apps for now. We just want a web view so that we can implement a browser or for some apps that may need a web view." The evaluation stays in spec 02 section 10.31 in case the question returns.
 
+## Refinement, 2026-12-17: a choice of two layouts
+
+The owner, listing the starting apps ([D92](D092-the-starting-set-of-first-party-apps.md)): "Web browser. Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." So the browser is not only "in the manner of Arc": the user chooses between a layout in Arc's style and one in Chrome's.
+
 ## Supersedes and superseded by
 
 Nothing. Does not change D58: apps are still drawn by the native renderer.

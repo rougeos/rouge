@@ -409,6 +409,36 @@ def messages_checks(a):
           and (last.get("bounds") or [0, 0, 0, 0])[3] >= 3 * 18,
           [last.get("label"), ok, h3, last.get("bounds")])
 
+    # Past its fifth line the field stops growing and scrolls inside its box: the box stays five
+    # lines tall and clips the text, and the caret's line is inside the box in every frame drawn
+    # while typing, the frame of each key included (the renderer follows the caret in the frame
+    # of the edit). `visible` is the part of the field its box leaves visible.
+    typed("One")
+    for word in ["Two", "Three", "Four", "Five"]:
+        key("shift+Return")
+        typed(word)
+    h5 = bounds(a, "messages-field")[3]
+
+    def past_end():
+        key("shift+Return")
+        typed("Six")
+        key("shift+Return")
+        typed("Seven")
+
+    past = [n["messages-field"] for n in drawn_during(past_end) if (n.get("messages-field") or {}).get("rect")]
+    outside, overflowing = [], 0
+    for f in past:
+        v, c, r = f.get("visible"), f.get("caret"), f["rect"]
+        if not v or not c:
+            continue
+        overflowing += r[3] > v[3] + 0.5
+        # The box: five lines tall, wherever the text inside it has scrolled.
+        if abs(v[3] - h5) > 0.5 or c[1] < v[1] - 0.5 or c[1] + c[3] > v[1] + v[3] + 0.5:
+            outside.append({"caret": [round(x, 1) for x in c], "visible": [round(x, 1) for x in v], "field": [round(x, 1) for x in r]})
+    check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * 18) < 0.5 and overflowing > 0 and past and not outside,
+          {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
+    key("Return")
+
 
 def messages():
     a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "messages,messages-field,messages-m-*"})
@@ -582,10 +612,116 @@ def desktop():
         a.stop()
 
 
+def materials_checks(a):
+    """The Materials desktop example (materials/desktop.tsx): windows move by their title bars,
+    with real pointer input; the window pressed comes to the front; a drag ends where the pointer
+    took it, never past it, also when the app answers each move late (T115)."""
+    from kitapp import window_rect, SESSION
+
+    def place(id):
+        return bounds(a, f"mat-desk-{id}")
+
+    def front():
+        ids = [n.get("id") for n in walk(a.tree()) if n.get("id") in ("mat-desk-files-place", "mat-desk-messages-place")]
+        return ids[-1][len("mat-desk-"):-len("-place")] if ids else None
+
+    def settle():
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    def bar_point(id):
+        # On the title bar's empty stretch, in screen pixels (scale 1): Files' middle; Messages'
+        # end part, which Files (in front, where it starts) does not cover.
+        b, o = place(id), window_rect(a.p.pid)
+        return int(o["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(o["y"] + b[1] + 12)
+
+    def raw(*cmd):
+        with open(os.path.join(SESSION, "vinput"), "w") as f:
+            f.write(" ".join(str(c) for c in cmd) + "\n")
+
+    def drag(id, by, steps=12, pause=0.016):
+        """Presses `id`'s title bar, moves by `by` in `steps`, releases; the frames drawn meanwhile."""
+        x, y = bar_point(id)
+        pointer("move", x, y)
+        a.inspect.call("lists", record=True)
+        raw("down")
+        time.sleep(0.05)
+        for i in range(1, steps + 1):
+            raw("move", x + round(by[0] * i / steps), y + round(by[1] * i / steps))
+            time.sleep(pause)
+        time.sleep(0.05)
+        raw("up")
+        settle()
+        return a.inspect.call("lists", record=False).get("drawn", [])
+
+    def within(drawn, id, start, by):
+        # Every frame's window between where it started and where the pointer took it, per axis.
+        lo = [min(start[k], start[k] + by[k]) - 0.01 for k in (0, 1)]
+        hi = [max(start[k], start[k] + by[k]) + 0.01 for k in (0, 1)]
+        xs = [f["nodes"][f"mat-desk-{id}"]["rect"][:2] for f in drawn if f"mat-desk-{id}" in f.get("nodes", {})]
+        bad = [r for r in xs if not (lo[0] <= r[0] <= hi[0] and lo[1] <= r[1] <= hi[1])]
+        return bad, len(xs)
+
+    check("materials.front-at-start", front() == "messages", front())
+    # A press on the back window's title bar brings it to the front, and a press alone moves nothing.
+    f0 = place("files")
+    x, y = bar_point("files")
+    pointer("move", x, y)
+    pointer("click")
+    settle()
+    check("materials.press-to-front", front() == "files" and place("files")[:2] == f0[:2], [front(), f0, place("files")])
+    # A drag: the window ends where the pointer took it, every frame on the way between.
+    for name, by in (("drag", (150, 120)), ("drag-back", (-150, -120))):
+        start = place("files")
+        drawn = drag("files", by)
+        end = place("files")
+        bad, n = within(drawn, "files", start, by)
+        check(f"materials.{name}-lands", end[0] == start[0] + by[0] and end[1] == start[1] + by[1], [start, by, end])
+        check(f"materials.{name}-no-overshoot", n > 0 and not bad, [n, bad[:5]])
+    # Dragged by its own title bar, the front window goes over the other: Messages back to front.
+    start = place("messages")
+    drag("messages", (-200, -60))
+    check("materials.drag-other-to-front", front() == "messages" and place("messages")[0] == start[0] - 200, [front(), start, place("messages")])
+    # The app answering each move 40 ms late: the window still lands where the pointer is, and
+    # never past it (a drag placed from where it was last drawn would overshoot here).
+    a.action("test-slow")
+    settle()
+    start = place("messages")
+    by = (180, 90)
+    drawn = drag("messages", by, steps=20, pause=0.008)
+    # The app is still answering the moves after the release (20 moves, 40 ms each): wait for
+    # the window to stop.
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until:
+        time.sleep(0.25)
+        now = place("messages")
+        if now == end:
+            break
+        end = now
+    bad, n = within(drawn, "messages", start, by)
+    check("materials.slow-lands", end[0] == start[0] + by[0] and end[1] == start[1] + by[1], [start, by, end])
+    check("materials.slow-no-overshoot", n > 0 and not bad, [n, bad[:5]])
+    a.action("test-slow")
+
+
+def materials():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "materials.mjs"), size="1200x760",
+            env={"KIT_WATCH_DRAWN": "mat-desk-files,mat-desk-messages"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        materials_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     messages()
     desktop()
+    materials()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
