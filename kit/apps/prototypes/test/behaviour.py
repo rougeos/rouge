@@ -701,6 +701,47 @@ def materials_checks(a):
     bad, n = within(drawn, "messages", start, by)
     check("materials.slow-lands", end[0] == start[0] + by[0] and end[1] == start[1] + by[1], [start, by, end])
     check("materials.slow-no-overshoot", n > 0 and not bad, [n, bad[:5]])
+    # Still answering 40 ms late, 60 moves in a second: the moves the app has not reached are
+    # merged (T119), so after the release the window is where the pointer left it within a few
+    # answers, not after the whole queue (60 answers, 2.4 s).
+    start = place("messages")
+    x, y = bar_point("messages")
+    pointer("move", x, y)
+    raw("down")
+    time.sleep(0.05)
+    for i in range(1, 61):
+        raw("move", x - i * 3, y + (i % 2))
+        time.sleep(1 / 60)
+    raw("move", x - 180, y + 40)
+    time.sleep(0.02)
+    raw("up")
+    t_up, target, end = time.time(), (start[0] - 180, start[1] + 40), None
+    while time.time() < t_up + 5:
+        end = place("messages")
+        if end[0] == target[0] and end[1] == target[1]:
+            break
+        time.sleep(0.02)
+    late = time.time() - t_up
+    check("materials.slow-keeps-up", end[0] == target[0] and end[1] == target[1] and late <= 0.4,
+          f"landed {end[:2]} (want {list(target)}) {late * 1000:.0f} ms after the release")
+    # A cancel (Escape while pressed) is never merged away: the window goes back to its place.
+    settle()
+    start = place("messages")
+    x, y = bar_point("messages")
+    pointer("move", x, y)
+    raw("down")
+    time.sleep(0.05)
+    for i in range(1, 21):
+        raw("move", x + i * 4, y + i * 2)
+        time.sleep(1 / 60)
+    key("Escape")
+    raw("up")
+    time.sleep(0.2)
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until and end[:2] != start[:2]:
+        time.sleep(0.1)
+        end = place("messages")
+    check("materials.slow-cancel-restores", end[:2] == start[:2], [start, end])
     a.action("test-slow")
 
 

@@ -231,6 +231,27 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
 
+### Merged events
+
+While the app is behind, the React client merges the events where only the latest value counts
+before its handlers see them (T119): a drag's moves (`track` with phase `move`), `pointer` and
+`scroll`, each per node. An event of these is held until the JavaScript event loop's next turn;
+one of the same kind and node that arrives meanwhile replaces it, in its place. Any other event
+delivers what is held first, so a press, a release and a cancel (`track` `down` and `up`) are
+never merged or reordered, and the last move before a release is delivered before it. An app
+that keeps up sees every event, one turn later. Not merged:
+
+- `key`, `keydown`, `input`, `submit`, `press`, `dpress`, `row`, `context`, `dismiss`, `focus`:
+  each one matters.
+- `adjust`: steps, which would have to be added up, mixed with limits and set values.
+- `zoom`: each `change` multiplies the zoom about its own point; merging two would have to
+  compose them about different points.
+- `hover`: an enter and a leave each call the app's handlers (`onHoverIn`, `onHoverOut`).
+- `range` and `rows`: the lists' own exchange, answered by request number (docs/lists.md); a
+  frame may be waiting on them.
+
+The host does not merge: a client in another language receives every event.
+
 ## Requests
 
 `request` takes `{"op": …}` and returns JSON.
