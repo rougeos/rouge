@@ -15,7 +15,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, find, centre, pointer, window_rect  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW  # noqa: E402
+from behaviour import check, key, typed, click, node, walk, focused, out, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW  # noqa: E402
 import rings  # noqa: E402
 
 
@@ -1714,6 +1714,102 @@ def overlay():
         a.stop()
 
 
+def app_grid_checks(a):
+    """The app grid launcher (app-grid/appLauncher.tsx, T204), candidate A with the everyday set:
+    34 cells, 7 a row. Opening gives the keyboard a place (the first app selected, the launcher
+    focused); the arrows move over rows and columns as drawn; Return opens the selected app; typing
+    filters; Escape clears the text, then leaves; a group opens and Escape closes it first; the grid
+    is a grid of rows of buttons named by their apps."""
+    states = lambda id: node(a, id).get("states") or []
+    sel = lambda: [n.get("id") for n in walk(node(a, "ag-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])]
+
+    def reopen():
+        a.action("test-reopen")
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    grid = node(a, "ag-grid")
+    rows = [n for n in walk(grid) if n.get("role") == "row"]
+    cells = [n for n in walk(grid) if n.get("role") == "button"]
+    names = [n.get("label") for n in cells]
+    check("app-grid.a11y", grid.get("role") == "grid" and grid.get("label") == "Apps" and len(rows) == 5
+          and [len([c for c in walk(r) if c.get("role") == "button"]) for r in rows] == [7, 7, 7, 7, 6]
+          and names[:3] == ["Files", "Settings", "Browser"] and names[-1] == "Utilities, folder, 9 apps"
+          and node(a, "ag").get("role") == "dialog" and node(a, "ag").get("label") == "Apps",
+          {"grid": [grid.get("role"), grid.get("label")], "rows": len(rows), "names": names[:3] + names[-1:], "dialog": [node(a, "ag").get("role"), node(a, "ag").get("label")]})
+    check("app-grid.opens-with-a-place", sel() == ["ag-files"] and "ag-keys" in focused(a), [sel(), focused(a)])
+
+    # Right, Down, Left, Up: across a row and down a column, as the picture lays them out.
+    seen = []
+    for k, want in (("Right", "ag-settings"), ("Down", "ag-notes"), ("Left", "ag-photos"), ("Up", "ag-files")):
+        key(k)
+        seen.append((k, sel()))
+    check("app-grid.arrows", [s for _, s in seen] == [["ag-settings"], ["ag-notes"], ["ag-photos"], ["ag-files"]], seen)
+    b0, b1, b2 = (node(a, i).get("bounds") or [0, 0, 0, 0] for i in ("ag-settings", "ag-notes", "ag-photos"))
+    check("app-grid.arrows-match-the-picture", abs(b0[0] - b1[0]) < 0.5 and b1[1] > b0[1] + b0[3] - 0.5 and abs(b2[1] - b1[1]) < 0.5 and b2[0] + b2[2] <= b1[0] + 0.5,
+          {"settings": b0, "notes": b1, "photos": b2})
+    for _ in range(5):
+        key("Down")
+    check("app-grid.down-stops-at-the-last-row", sel() == ["ag-solitaire"], sel())
+
+    # Return opens the selected app, and the launcher goes.
+    key("Return")
+    a.inspect.idle(5)
+    check("app-grid.return-opens", out(a, "ag-opened") == "Solitaire Deluxe" and out(a, "ag-open") == "false" and not node(a, "ag"),
+          [out(a, "ag-opened"), out(a, "ag-open")])
+
+    # Typing filters in place, the first match selected; Return opens it.
+    reopen()
+    typed("ma")
+    a.inspect.idle(5)
+    names = [n.get("label") for n in walk(node(a, "ag-grid")) if n.get("role") == "button"]
+    check("app-grid.typing-filters", names == ["Mail", "Maps"] and sel() == ["ag-mail"] and node(a, "ag-search").get("value") == "ma",
+          [names, sel(), node(a, "ag-search").get("value")])
+    key("Right")
+    key("Return")
+    a.inspect.idle(5)
+    check("app-grid.return-opens-filtered", out(a, "ag-opened") == "Maps", out(a, "ag-opened"))
+
+    # Escape: the text first, then the launcher.
+    reopen()
+    typed("ca")
+    key("Escape")
+    a.inspect.idle(5)
+    first = [node(a, "ag-search").get("value"), out(a, "ag-open"), sel()]
+    key("Escape")
+    a.inspect.idle(5)
+    check("app-grid.escape-clears-then-leaves", first[0] in ("", None) and first[1] == "true" and first[2] == ["ag-files"] and out(a, "ag-open") == "false",
+          [first, out(a, "ag-open")])
+
+    # A group: End reaches it, Return opens it with its first app selected, Escape closes it.
+    reopen()
+    key("End")
+    key("Return")
+    a.inspect.idle(5)
+    f = node(a, "ag-folder")
+    inner = [n.get("label") for n in walk(node(a, "ag-folder-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])]
+    check("app-grid.group-opens", f.get("role") == "group" and f.get("label") == "Utilities" and inner == ["Clock"], [f.get("role"), f.get("label"), inner])
+    key("Escape")
+    a.inspect.idle(5)
+    check("app-grid.escape-closes-the-group-first", not node(a, "ag-folder") and out(a, "ag-open") == "true" and sel() == ["ag-folder-utilities"],
+          [bool(node(a, "ag-folder")), out(a, "ag-open"), sel()])
+    key("Escape")
+    a.inspect.idle(5)
+    check("app-grid.escape-leaves", out(a, "ag-open") == "false", out(a, "ag-open"))
+
+
+def app_grid():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "appGrid.mjs"), size="1200x860")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        app_grid_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     files_ink()
@@ -1723,6 +1819,7 @@ def main():
     blur_keep()
     corners()
     overlay()
+    app_grid()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
