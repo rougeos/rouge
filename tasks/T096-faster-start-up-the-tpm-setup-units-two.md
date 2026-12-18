@@ -1,11 +1,11 @@
 ---
 id: T096
 title: Faster start-up: the TPM setup units, two units with a fixed second, the initramfs
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:19Z
+updated: 2026-12-18T09:14Z
 ---
 
 ## Goal
@@ -18,3 +18,8 @@ From the first weekly performance review (T092). Start-up after the kernel takes
 - [ ] The TPM setup units checked against the boot integrity design (spec 21, Q131) and turned off if nothing needs them
 - [ ] A decision on the initramfs's contents, with the risk stated
 - [ ] Start-up measured before and after on the lab desktop and in the VM test
+
+## Log
+
+- 2026-12-18T09:10Z started
+- 2026-12-18T09:14Z Branch base/startup (worktree build/worktrees/startup). Read systemd 261.5 source: /boot is the ESP as a gpt-auto automount; systemd-boot-update, systemd-boot-random-seed and systemd-tpm2-setup (its NvPCR anchor secret is copied to the ESP) all finish right after the ESP is mounted, in S1's serial log of base run 50254138052. S1 now records the units' timestamps, the ESP mount's journal, and a re-run of each step on the running system; dispatched integrity run 50264150468 (B0,S1) against main's images of base 50254138052.
