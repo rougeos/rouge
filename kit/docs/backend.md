@@ -8,25 +8,40 @@ where the code still leans on things only Rune does, and what is left on Rune's 
 
 - `crates/core` (`kit-core`): ours, and names no renderer. The retained tree and its
   operations (`tree.rs`), the protocol's types and encoding (`protocol.rs`, docs/protocol.md),
-  props by meaning (`props.rs`), our style properties with their resolution for appearance,
-  window width and disabled state, and the inherited text properties (`style.rs`), roles
-  (`role.rs`), the default colours and springs (`theme.rs`), the binding interpolation and
-  virtual-list row maths (`bindings.rs`), the `Backend` trait (`backend.rs`) and the inspect
-  interface (`inspect.rs`). Its dependencies are serde and serde_json. Its tests run with no
-  window and no display.
+  shared styles and glyphs on the wire (`styles.rs`), props by meaning (`props.rs`), our style
+  properties with their resolution for appearance, window width and disabled state, and the
+  inherited text properties (`style.rs`), roles (`role.rs`), the default colors and springs
+  (`theme.rs`), what moves and on which curve (`motion.rs`), the binding interpolation and
+  virtual-list row math (`bindings.rs`), overlays (`overlay.rs`, docs/overlays.md), template
+  lists (`template.rs`, docs/lists.md), surfaces (`surface.rs`, docs/web-view.md), the
+  `Backend` trait with the window's settings (`backend.rs`), and the inspect interface
+  (`inspect.rs`) with its review requests (`review.rs`), the tree described for them
+  (`describe.rs`) and style overrides (`overrides.rs`). Its dependencies are serde and
+  serde_json. Its tests run with no window and no display.
 - `crates/backend-rune` (`kit-backend-rune`): the only crate that names Rune. It turns the
-  core's tree into Rune elements each time Rune runs its view, turns Rune's callbacks into the
-  core's events, and implements the inspect interface on Rune's own facilities.
+  core's tree into Rune elements each time Rune runs its view (`view.rs`, `paint.rs`,
+  `motion.rs`, `live.rs`, `icons.rs`), turns Rune's callbacks into the core's events
+  (`pointer.rs`, `range.rs`), draws overlays, template rows, virtual-list rows, surfaces and the
+  scroll bar (`overlay.rs`, `template.rs`, `rows.rs`, `surface.rs`, `scroll_bar.rs`), keeps the
+  window's busy state (`busy.rs`), says where the platform's behavior replaces ours
+  (`platform.rs`), and implements the inspect interface on Rune's own facilities (`inspect.rs`).
 - `crates/node-host` (`kit-node-host`): the Node-API module. It decodes calls from JavaScript
-  with the core's types and hands them to a `Backend`. It names the Rune backend in one place
-  (`fn backend()`), the line that chooses the renderer.
+  with the core's types and hands them to a `Backend`. It chooses the Rune backend in one place
+  (`fn backend()`). It also reaches past the trait in the interface-thread model: `here.rs` calls
+  `kit_backend_rune::js_enter`, `js_leave` and `set_js_on_interface_thread`, which the
+  backend's busy watchdog and its rows need. A second backend means changing that line and
+  those calls, or moving the three into the trait.
+- `crates/web` (`kit-web`) and `crates/web-cef` (`kit-web-cef`): the web view, behind the
+  native module's `web` feature (docs/web-view.md).
 
 ## Trait or functions: what marks the line
 
 - **`kit_core::backend::Backend`, a trait**, for what a host asks of a renderer: run a window
   (on this thread, or on a thread of its own where the platform allows), say when it is ready
-  or why it failed, take a batch, answer a request, set the event sink, quit. The Node host
-  uses only this trait, so a second backend plugs in with one changed line. A trait with one
+  or why it failed, take a batch, answer a request, set the event sink, quit; and, with
+  defaults, a surface by name, the busy state's `pong`, and a way to post work to the interface
+  thread. The Node host uses this trait, except for the three calls of the interface-thread
+  model named above. A trait with one
   implementation is the right size here: it is the line a second renderer would have to meet.
 - **`kit_core::inspect::Inspector`, a trait**, for the inspect interface (below). Tests and agent
   tools use only our socket and our format; the trait is what a backend implements to serve it.
@@ -63,6 +78,7 @@ What the proof's host asked of Rune, and so what a second backend would have to 
 | Appearance | Light or dark from the platform, with an override for tests. | Rune's portal reading; `dark_override` in the backend. |
 | Accessibility | Roles, names, values, states and bounds exposed to the platform (AT-SPI on Linux), keyboard focus order. | AccessKit inside Rune; we pass role, label, checked, disabled and focusable. |
 | Inspect | The interface below. | Proxied to Rune's inspect socket. |
+| Overlays, template lists, surfaces | Draw the core's overlays above the content, build template rows while drawing, show frames made outside the tree. | `overlay.rs` (a portal into one overlay layer), `template.rs`, `surface.rs` (Rune's native surfaces). |
 
 ## The inspect interface
 
@@ -78,6 +94,10 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending, or the timeout. |
 | `{"op":"frames"}` | The number of frames presented so far. |
 | `{"op":"drawn","id":S}` or `{"op":"drawn","ids":[S…]}` | What is drawn now for a node (by `id`, else key), mid-animation included: `bounds` as drawn, `target` (where it is going), `opacity` (its own times its layer's), `scale`, `fill` (`#rrggbbaa`, absent when none), `moving`, `exiting` (removed and still drawn). `null` for a node not drawn. With `ids`, an object keyed by id, all read from the same frame. The motion checks sample it in wall time. |
+| `{"op":"appearance","dark":true\|false\|null}` | Draw the window light or dark, or follow the system again (`null`). |
+| `{"op":"lists"[,"record":B]}` | Each list's rows in the last presented frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns the recording (docs/lists.md, "Checking it"). |
+| `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"). Answered without the interface thread. |
+| `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
 | `{"op":"unsettled"}` | Every element drawn in the last frame that is not at rest: entering, leaving, or with any change playing (one drawn invisible or of no size is left out: it shows nothing). Each with `id` (else the backend's key), `path`, `opacity` as drawn, `bounds`, and `target` when it differs. The first-frame checks sample it (`tests/lib/frames.py`). |
 
 **Review requests** (`crates/core/src/review.rs`), for tools that look at, measure and adjust an
@@ -128,8 +148,8 @@ socket. They still use, from outside the interface:
 
 What the interface would need to replace the rest: text input into a node by id (the typing
 benchmark uses wtype, which is right for a platform test but slow and needs a compositor), a
-scroll by id, an appearance switch (today a test-only `request`), a way to choose the painter,
-and the counters `stats` gives. The next steps can add these as they are needed.
+way to choose the painter, and the counters `stats` gives. A scroll by id and an appearance
+switch have since been added (`scroll`, `appearance`, above). The rest can be added as needed.
 
 ## Motion
 
@@ -300,13 +320,14 @@ both still jump.
 
 ## Platforms
 
-The app's JavaScript runs on the interface thread by default, on every platform: the drawing
-loop on the main thread, Node's event loop run from inside it (docs/threads.md). The worker
-model (drawing loop on the main thread, app in a worker) is an explicit option per app, and
-still the one dev mode uses. The single-context variant is Linux only, behind `cfg(target_os = "linux")` in
-`kit-backend-rune` and `kit-node-host` and a platform check in the launcher. The inspect
-socket server is behind `cfg(unix)`. Nothing else in the crates is Linux-specific; see
-kit/README.md for what a macOS build needs.
+The app's JavaScript runs in a worker thread by default, on every platform, dev mode included:
+the drawing loop on the main thread, the app in a worker with its own event loop (D76,
+docs/threads.md). Running it on the interface thread, with Node's event loop run from inside
+the drawing loop, is an option per app; it works on Linux and does not yet draw a real macOS
+window's first frame. The single-context variant is Linux only: `run_detached` is behind
+`cfg(target_os = "linux")` in `kit-backend-rune`, and the launcher checks the platform. The
+inspect socket server is behind `cfg(unix)`; the interface-thread model watches Node's loop with
+epoll on Linux and kqueue on macOS (`here.rs`). See kit/README.md for what runs on macOS.
 
 ## Scrolling physics
 
@@ -323,8 +344,8 @@ carry (`patches/rune/README.md`).
 - **Launch:** an exponential average of the finger's speed over its movements, at most
   20,000 pt/s, the newest movement weighted 0.2: as a native list launches, fitted on its glides
   under a real trackpad (the owner's choice, T080). The launch the owner first felt (0.8, about
-  2.5 times the distance) stays a switch away: the inspect request
-  `{"op":"launch","launch":"native"|"chosen"}` (core `GlideLaunch`, default `Native`) sets it for
+  2.5 times the distance) stays a switch away: the protocol's request (not an inspect one;
+  docs/protocol.md) `{"op":"launch","launch":"native"|"chosen"}` (core `GlideLaunch`, default `Native`) sets it for
   the process, and the canvas's "Glide and stretch" entry has the switch.
 - **Stretch while dragging:** `c x / (1 + c x / H)`, c 0.075, H the list's own visible length.
 - **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`: it starts at once, slows smoothly and never
