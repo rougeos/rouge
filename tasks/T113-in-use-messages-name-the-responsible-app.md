@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T12:34Z
+updated: 2026-12-18T12:35Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ From the kit coordinator, for the OS coordinator. D88 (owner, 2026-12-17): "We s
 - 2026-12-18T12:05Z Run 50283952890: W1-W9 all pass. accounts O failed on F5 alone (the Flatpak test's clear-env sub-sandbox wrote nothing in 15 s; nothing of rouge-who is in that path, and main's run 50275257860 passed it): re-running the failed jobs to see if it recurs
 - 2026-12-18T12:24Z Run 50283952890 attempt 2 passes whole (accounts O's F5 passed on the re-run: a flake of the Flatpak sub-sandbox test, not of this branch). W1-W9 pass. Spec 32's cost line updated ([skip-free] docs commit 3162fc6e pushed, no build). Work done on base/who for the coordinator's review
 - 2026-12-18T12:34Z First round read by the coordinator (branch base/who, run 50283952890 green, W1 to W9 pass; a Holders call costs 3 to 16 ms): not merged yet. An outside review (Astra 6.3, read-only) found faults of correctness: a holder's PID can be reused before it is named; a program mapping a file in a btrfs snapshot is reported as mapping the live file; a search that failed can come back as 'nothing holds it'; a disk's node does not bring the holders of the file systems mounted from it. It declined to judge the caller check as a security matter; a second reviewer (Gemini) is reading for that, and the coordinator's own reading of the caller check and the path handling found them careful. One fix round asked, then the merge. For later, batched with another kernel change: socket diagnostics are not in our kernel (ports are read from /proc/net meanwhile)
+- 2026-12-18T12:35Z Review round from the coordinator (outside review by Astra 6.3): process identity across the walk, btrfs snapshots in maps, failures never reported as nothing holds it, block-device targets with their mounted file systems, and smaller points; merged origin/main into base/who

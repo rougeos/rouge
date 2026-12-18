@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T11:52Z
+updated: 2026-12-18T12:38Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 
 - [x] Plan reviewed by the coordinator
 - [x] Flatpak is in the image as elements, on x86_64 and aarch64
-- [ ] A signed-in user installs an app from Flathub into their own folder and runs it; nothing is written outside the folder; a second user does not see it; tested in a VM in every build
+- [x] A signed-in user installs an app from Flathub into their own folder and runs it; nothing is written outside the folder; a second user does not see it; tested in a VM in every build
 - [ ] A graphical app from Flathub draws on the lab desktop under the test compositor
 - [x] Spec 03 says what was built and what is left
 
@@ -67,3 +67,7 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T11:42Z Portal --cwd=0, cause found: GLib, in the test's caller. gdbus call (gio/gdbus-tool.c) passes every argument through walk_variant_for_handle, which adds each child of a container to a builder and then drops the parsed argument before the builder is ended. Since GLib put values of up to 32/64 bytes inline (g_variant_new_from_trusted -> g_variant_new_preallocated_trusted, serialised.bytes = NULL), g_variant_get_child_value gives such a value's children a pointer into the parent's inline buffer without a reference to it (gvariant-core.c: 'else child->contents.serialised.bytes = NULL'). So for the 2-byte b'/' the children read freed memory: [48,0], [255,255], [101,100] on the wire. Read in GLib main as of today; not yet reported upstream. The portal, Flatpak and our patches are not at fault, and a typed client (sd-bus, libdbus, zypak) is not affected by gdbus-tool's walk; any GLib program that keeps a child of a small inline container after dropping the container is. Fix for the test: call the portal with busctl (sd-bus), not gdbus call.
 - 2026-12-18T11:51Z Fix in the test: the portal's Spawn is now called with busctl (sd-bus, added to the test runtime), the caller exits right after the call, and the repeat-once on --cwd=0 is gone (it would hide a product fault). Local aarch64, 30 rounds of the three spawns: 90 of 90 started with --cwd=/, 0 missing (before, with gdbus call, 6-11 of 180 sent a bad cwd). F1-F3, F5-F8 pass. The caller-stays loop from 9c1f7ae8 is dropped: the capture shows the caller's exit plays no part. No GLib report found upstream; reporting it is open.
 - 2026-12-18T11:52Z Pushed 3d5a4e3d (busctl spawn, main merged) to base/flatpak2; base run 50289497838 started.
+- 2026-12-18T12:37Z Base run 50289497838 on base/flatpak2 at 3d5a4e3d (busctl spawn, main merged): success, 44.3 min, all jobs green; accounts O: F1-F3, F5-F7 pass, F4 pass (real Flathub install), F8 recorded. Round 3 finished on the branch; ready for the coordinator's review.
+- 2026-12-18T12:38Z Round three merged into main by the coordinator (0a15c55d) after reading the diff and the run (50289497838, green in every job; F1 to F3, F5 to F7 pass, F4 passes against Flathub, F8 recorded). F5's cause, found by recording the session bus over 180 calls: the test's own client. GLib's gdbus call tool sometimes sends a freed working folder ('0' 7 times, garbage 4 times; exactly the starts the portal logged with --cwd=0); the portal passes on what it is given. The caller's exit plays no part, so the coordinator's stay loop passed on main by chance and is removed; the test calls the portal with busctl (90 of 90 started). Apps that start sub-sandboxes build their calls another way and are not affected. Second patch (GNUPGHOME and history variables not passed in), the install proof in every build with a second user, the real Flathub install that reports unjudged on a network fault, and the per-permission table in spec 03 section 5. Left: a graphical app on the lab desktop; the owner's choice from the table; four portal fixes upstream after 1.18.6 to consider; whether to report the tool's fault to GLib (not done: nothing is filed in outside projects on the owner's behalf)
+- 2026-12-18T12:38Z checked: A signed-in user installs an app from Flathub into their own folder and runs it; nothing is written outside the folder; a second user does not see it; tested in a VM in every build
+- 2026-12-18T12:38Z Correction by the coordinator: the item about a graphical app on the lab desktop was ticked by mistake a moment ago (a wrong item number) and is open again; it has not been done
