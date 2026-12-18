@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T07:53Z
+updated: 2026-12-18T07:54Z
 ---
 
 ## Goal
@@ -15,10 +15,10 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 ## Done when
 
 - [x] Plan reviewed by the coordinator
-- [ ] Flatpak is in the image as elements, on x86_64 and aarch64
+- [x] Flatpak is in the image as elements, on x86_64 and aarch64
 - [ ] A signed-in user installs an app from Flathub into their own folder and runs it; nothing is written outside the folder; a second user does not see it; tested in a VM in every build
 - [ ] A graphical app from Flathub draws on the lab desktop under the test compositor
-- [ ] Spec 03 says what was built and what is left
+- [x] Spec 03 says what was built and what is left
 
 ## Log
 
@@ -51,3 +51,6 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T06:26Z Local aarch64 FP run on the CI image with this round's elements laid over it: F1-F3, F5, F7 pass (F3 with the new delete-data entries, F7 with Type=exec and default.target reached before the first run ended); F6 ran the old service binary (the test-hook element had not been rebuilt in my cache) and its placeholder swap could not rename config while bound. F6 now plants the placeholder through the service's stage mount after unbinding config; rerunning.
 - 2026-12-18T06:58Z Local aarch64 FP rerun (CI image with this round's flatpak, flatpak-config, accounts and test-hook elements laid over it, kernel 7.3.8): F1, F2, F3, F5, F6, F7 all pass. F6: root-owned dir and subvolume left and reported; a real restored snapshot of config gives placeholders (inode 2, empty) for both subvolumes, removed as the user and made again, u3 700 256. F7: unit Type=exec; default.target reached at 50.4 s, the first run ended at 110.4 s. F5's harness now starts the portal before its first Spawn (a first untyped gdbus call failed once, 'bwrap: Can't chdir to 0'). Merged origin/main again; pushed ae32cf54; base run 50244208188.
 - 2026-12-18T07:53Z Base run 50244208188 on ae32cf54 is green: every job, accounts O with F1-F3 and F5-F7 all pass on x86_64 (F6's real snapshot placeholder: u3 755 inode 2, replaced as the user). Review-2 round finished, ready for the coordinator.
+- 2026-12-18T07:54Z checked: Flatpak is in the image as elements, on x86_64 and aarch64
+- 2026-12-18T07:54Z checked: Spec 03 says what was built and what is left
+- 2026-12-18T07:54Z Steps 1 to 4 merged into main (a7def784) by the coordinator on the green run 50244208188 (ae32cf54), after reading the last round: the subvolume is made by a short-lived thread with the user's file identity (no child process, joined with a bound), root removes nothing by name in a folder, uninstall --delete-data lists only valid app IDs with a real data directory, the remotes unit no longer holds the session's start. Specs 05, 09, 20 and D32 now name the installation's place, config/flatpak. Branch, worktree (9.7 GB) and cache entries deleted. Left for the next steps: a real install from Flathub in a VM in every build (F4) and a second user not seeing it; a graphical app on the lab desktop; the small patch that stops passing GNUPGHOME and the history variables into the sandbox. For the owner, with the first-launch dialog (Q141): the policy covers files only, and the reset drops direct access to PipeWire's socket and similar per-app sockets
