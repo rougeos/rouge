@@ -25,6 +25,8 @@ tiwi! {
 tiwi! {
     Order = view "p-1" { first: "p-2", second: "p-3", defaults: { second: true } }
     Field = input "h-9 px-3 rounded-lg w-[50vw] invalid:border-red-500 disabled:opacity-40"
+    // An icon, as `tiwi.icon` in TypeScript: its box is its width, its color the text color.
+    Glyph = icon "size-4 text-neutral-500" { strong: "text-neutral-900" }
 }
 
 fn resolved(classes: &str) -> Style {
@@ -50,6 +52,13 @@ fn defaults_and_methods() {
     assert_eq!(c, d);
     assert_eq!(Card::ELEMENT, "view");
     assert_eq!(Field::ELEMENT, "input");
+}
+
+#[test]
+fn an_icon_is_declared_as_in_typescript() {
+    assert_eq!(Glyph::ELEMENT, "icon");
+    assert_eq!(Glyph::new().style(), resolved("size-4 text-neutral-500"));
+    assert_eq!(Glyph::new().strong(true).style(), resolved("size-4 text-neutral-500 text-neutral-900"));
 }
 
 #[test]

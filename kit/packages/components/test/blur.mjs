@@ -233,8 +233,8 @@ else {
 
 // The desktop example's window chrome (T115, apps/prototypes/materials/desktop.tsx): a material
 // over what is behind the window, so the wallpaper's blocks show through Files' sidebar, blurred
-// (its empty end varies in colour), and the part of Messages' title bar over Files shows Files,
-// not the wallpaper (the same stretch of bar over the wallpaper differs).
+// (its empty end varies in colour), and Messages' title bar over Files shows Files, not the
+// wallpaper: it differs from the same material on Files' own bar over the wallpaper.
 const desk = load(/materials-the-desktop-s-menu-bar-and-dock\.tree\.json$/);
 if (desk) {
   const { pic, box } = desk;
@@ -248,11 +248,14 @@ if (desk) {
   const f = box("mat-desk-files"), m = box("mat-desk-messages"), S = scale;
   const side = region(f[0] + 12 * S, f[3] - 70 * S, f[0] + 190 * S, f[3] - 12 * S);
   check("blur.desktop.sidebar-shows-behind", side.sd >= 3, `Files' sidebar end over the wallpaper: colour spread ${f2(side.sd)} (0 for an opaque chrome)`);
-  // Messages' bar: its stretch over Files (left of Files' end edge) against the stretch over the wallpaper.
-  const overFiles = region(f[2] - 90 * S, m[1] + 8 * S, f[2] - 10 * S, m[1] + 44 * S);
-  const overWall = region(m[2] - 90 * S, m[1] + 8 * S, m[2] - 10 * S, m[1] + 44 * S);
+  // Messages' bar is the stretch over its side pane only (its content runs to the window's top
+  // under a header of its own, T128), and all of that stretch is over Files: so it is set against
+  // the same material where it is over the wallpaper, Files' bar between its title and its
+  // controls. Both windows have the one material (desktop.tsx): only what is behind them differs.
+  const overFiles = region(m[0] + 80 * S, m[1] + 8 * S, m[0] + 270 * S, m[1] + 20 * S);
+  const overWall = region(f[0] + 240 * S, f[1] + 8 * S, f[0] + 330 * S, f[1] + 36 * S);
   const gap = Math.max(...[0, 1, 2].map((k) => Math.abs(overFiles.mean[k] - overWall.mean[k])));
-  check("blur.desktop.bar-shows-other-window", gap >= 4, `Messages' title bar over Files ${overFiles.mean.map(Math.round)} and over the wallpaper ${overWall.mean.map(Math.round)}: largest difference ${f2(gap)}/255`);
+  check("blur.desktop.bar-shows-other-window", gap >= 4, `Messages' title bar over Files ${overFiles.mean.map(Math.round)}, Files' bar over the wallpaper ${overWall.mean.map(Math.round)}: largest difference ${f2(gap)}/255`);
 }
 
 process.exitCode = failed;
