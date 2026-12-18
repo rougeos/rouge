@@ -91,7 +91,8 @@ const NOT_CONVERTED = new Set([
   "packages/components/src/Toolbar.canvas.tsx",
   "packages/components/src/Window.canvas.tsx",
   "packages/components/src/fields.canvas.tsx",
-  "packages/components/src/menus.tsx",
+  // Its MenuTriggerProps keeps Button's PressableProps names (`open`) until stage 12 renames them.
+  "packages/components/src/menu.tsx",
   "packages/components/src/overlays.canvas.tsx",
   "packages/components/src/preview.tsx",
   "packages/components/src/toggles.canvas.tsx",

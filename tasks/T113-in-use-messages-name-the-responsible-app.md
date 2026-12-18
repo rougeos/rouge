@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T15:30Z
+updated: 2026-12-18T16:21Z
 ---
 
 ## Goal
@@ -43,3 +43,7 @@ From the kit coordinator, for the OS coordinator. D88 (owner, 2026-12-17): "We s
 - 2026-12-18T14:45Z Pushed 16223463 [skip ci]: spec 32 lists the system units that run as a user other than root (from W16's record) and the cost after the round. Waiting on run 50318491358 for W10, W11, W16.
 - 2026-12-18T15:28Z Run 50318491358: every job green but accounts W; W1 to W9 and W12 to W16 pass (W16: service in its own mount namespace, test mount with different IDs there, user rouge-who). W10, W11 did not run: the test read the device name from traced shell output. Fixed and pushed.
 - 2026-12-18T15:30Z Coordinator's faster loop noted: a fix to test scripts only goes out with [skip ci] and one accounts dispatch against the last base run's image (parts O, where W runs); the final proof stays a green base run on the head commit.
+- 2026-12-18T16:12Z Run 50326825356 on f8a7856f (head is 16223463 [skip ci] spec text over it? no: f8a7856f is the head) all green: W1 to W16 pass, every other job green. Review round done; left for later: transitive mount slaves, the 32-bit inode in socket diagnostics (moot while ports come from /proc/net), the PID gap between logind's inhibitor list and its pidfd, multi-device btrfs, the hand-run --socket path. Ready for the coordinator's review and the reviewers' second read.
+- 2026-12-18T16:12Z Correction to the last line: f8a7856f is the head of base/who, and base run 50326825356 on it is green.
+- 2026-12-18T16:20Z Second outside readings of the fixed code (f8a7856f, run 50326825356 green, W1 to W16 pass), read by the coordinator: both confirm most of the twelve earlier findings fixed (the peer check fails closed, nothing read under a caller's root before it is authorized, machine.slice refused, refused callers closed, the pidfd held through naming, the snapshot case, the unit as its own user) and both still hold it. They agree on two: a look that could not be completed can still come back as nothing or gone (ports when one protocol's read fails, block devices whose metadata cannot be read, records that cannot be parsed, a process called gone when the look failed), and the 10 s deadline does not cover the whole call. Gemini adds three: a bind mount of a folder passed as a descriptor still matches the whole file system by device; one user's process with an overlong maps or mountinfo line fails everyone's calls; lookups can block on FUSE or network file systems. Round three asked, with direction for each and unit tests for the failure paths; then a last reading limited to these items. Settled by the coordinator: a unit of system.slice that does not run as root gets what the desktop gets, not what root gets (least privilege; none of the eight such units in the image needs more)
+- 2026-12-18T16:21Z Round three started: read both round-two reviews (build/who-review/round2). Working the coordinator's six must-fix items and the small should-fix items on base/who.

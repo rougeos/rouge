@@ -8,11 +8,11 @@ import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, Tex
 
 const MENU: MenuEntry[] = [
   { value: "new", label: "New Folder" },
-  { value: "off", label: "Offline", disabled: true },
+  { value: "off", label: "Offline", isDisabled: true },
   { value: "rename", label: "Rename" },
   { separator: true },
   { value: "duplicate", label: "Duplicate" },
-  { value: "delete", label: "Delete", destructive: true },
+  { value: "delete", label: "Delete", isDestructive: true },
 ];
 const ARRANGE: MenuEntry[] = [
   { value: "front", label: "Bring to Front" },

@@ -176,8 +176,8 @@ So that the layout does not drift, a new piece goes here:
   launcher, dev mode, bundling) goes in `packages/cli`; `packages/react` stays the renderer alone.
   What a tool or a check uses to read a running app (the inspect socket, pictures) goes in
   `packages/inspect`.
-- **A component** in `packages/components/src/<Name>.tsx` (or in the file of its family, such as
-  `menus.tsx`), exported from `src/index.ts` and listed in the package's README, with its canvas
+- **A component** in `packages/components/src/<name>.tsx` (lower camel case, one component a file:
+  `docs/component-style.md`), exported from `src/index.ts` and listed in the package's README, with its canvas
   entries in `<Name>.canvas.tsx` beside it. Code that only an entry or a check uses does not go in
   `src/`.
 - **An app** in `apps/<name>`; scripts that only it uses in `apps/<name>/dev`.

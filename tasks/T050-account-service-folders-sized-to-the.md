@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T15:21Z
+updated: 2026-12-18T16:00Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -89,3 +89,4 @@ Lean: 1
 - 2026-12-18T13:43Z Checked on the lab machine with the two fixes of T188 in: sign-in 1.3 s, sign-out under half a second, a closed folder at what it uses plus about 1.3 GiB. Still open here: the owner's answer on the trim's cost, and the full (not short) stress run
 - 2026-12-18T13:44Z Full stress run started by the coordinator on main's image with both T188 fixes in (accounts run 50307769052, mode full, on the artifacts of base run 50299335904)
 - 2026-12-18T15:21Z Full stress run 50307769052 (main's image with both T188 fixes): every part passed at full counts (A, the three B parts, D 200/200, E 100/100, F, O, the two P-kill and three P-power jobs) except Part C, whose round 12 of 25 was counted as failed by a fault of the test: the folder was already full, creating the fill file returned ENOSPC (allowed), and the test then failed on removing a file that was never made. Nothing was wrong in the folder: not read-only, no kernel message, the sync passed. Test corrected on main (7a0336f7); parts CDE started again at full counts (run 50325519871)
+- 2026-12-18T16:00Z Parts C, D and E passed at full counts in the rerun (run 50325519871, job accounts CDE: C 25 of 25 rounds with the partition's metadata full and no failed round, D 200/200, E 100/100; the corrected test met a folder that refused to create the fill file 14 times and went on). With run 50307769052, every part of the full stress test has now passed on main's image with both T188 fixes. The rerun's verdict job is red for a fault of the workflow (it did not find a single job's results file), corrected on main. Left open here: the owner's answer on the trim's cost, and the check on the lab desktop with a signed-in session (the account service's own lab checks are done: T188's log)

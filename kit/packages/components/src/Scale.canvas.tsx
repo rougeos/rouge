@@ -14,7 +14,7 @@ import { RadioGroup } from "./radioGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { Switch } from "./switch.tsx";
 import { TextInput } from "./textInput.tsx";
-import { Select } from "./menus.tsx";
+import { Select } from "./select.tsx";
 import { CONTROL_SIZES, SCALE } from "./scale.ts";
 
 const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];

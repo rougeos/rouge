@@ -40,9 +40,9 @@ Every component of the library: whether it is in the first set or later, whether
 | Text input | first | 9, plus 1 with a validation tooltip | text, focus | yes | `textInput.tsx` |
 | Text area | first | 3 | text, scroll | yes | `textArea.tsx` |
 | Switch | first | 4 | states, focus, motion (a timed overshoot curve) | yes | `switch.tsx` |
-| Popup surface | first | under every menu and select | popup, overlay, scroll, focus | yes | `menus.tsx`, `popover.tsx` |
+| Popup surface | first | under every menu and select | popup, overlay, scroll, focus | yes | `menuList.tsx`, `popover.tsx` |
 | Menu (trigger, items, group, item, command item) | first | 10 menus, 28 items | popup, overlay, focus, states, commands | yes | `menus.tsx` (no command items) |
-| Select (trigger, group, item) | first | 6 selects, 7 item lists | popup, overlay, focus, states | yes | `menus.tsx` |
+| Select (trigger, group, item) | first | 6 selects, 7 item lists | popup, overlay, focus, states | yes | `select.tsx` |
 | Dialog (and wide, bare; title, description, body, error, actions) | first | 16; 12 with OK and Cancel | overlay, focus, presence, commands | yes | `dialog.tsx` |
 | Collapsible | first | 2 | states, presence | yes | no |
 | Text link | first | 6 | rich | yes | no |
@@ -73,10 +73,10 @@ Not in the reference, needed by a desktop platform's library:
 
 | Component | Set | Core primitives | In reference | Built |
 | --- | --- | --- | --- | --- |
-| Menu separator | later; small, do with the menu | none | no | `menus.tsx` |
-| Submenu | later; with the menu | popup, overlay, focus (hover intent with a safe triangle) | no | `menus.tsx` |
-| Checkbox and radio menu items | later; with the menu | states | no | partly: checked items (`menus.tsx`) |
-| Context menu | later; high | popup, overlay, focus | no (uses the native one) | `menus.tsx` |
+| Menu separator | later; small, do with the menu | none | no | `menuList.tsx` |
+| Submenu | later; with the menu | popup, overlay, focus (hover intent with a safe triangle) | no | `menuList.tsx` |
+| Checkbox and radio menu items | later; with the menu | states | no | partly: checked items (`menuList.tsx`) |
+| Context menu | later; high | popup, overlay, focus | no (uses the native one) | `contextMenu.tsx` |
 | Menu bar and app menu | later | window, commands | no (native) | no |
 | Checkbox | later; high | states, focus | no | `checkbox.tsx` |
 | Radio group | later; high | states, focus | no | `radioGroup.tsx` |
