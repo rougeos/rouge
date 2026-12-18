@@ -14,27 +14,39 @@
 //!
 //! Made when the folder is made, and at each sign-in if missing (a folder
 //! made before they existed, or the user removed one). `config` is the
-//! user's, so the subvolume is made by a child process with the user's
-//! credentials and umask 077: it is the user's, 0700, from the moment it
-//! exists, and the service never changes the owner or mode of anything in
-//! the folder. The folder is reached through descriptors only, with no
-//! link followed.
+//! user's, so whatever changes it is done with the user's file identity: a
+//! short-lived thread of the service unshares its file-system attributes
+//! (so that its umask is its own), takes the user's fsgid and fsuid (its
+//! real and effective IDs stay root's, so the user cannot signal it, and
+//! the kernel drops its file capabilities, so every permission check is the
+//! user's), sets umask 077 and makes the subvolume, which is then the
+//! user's, 0700, from the moment it exists. The service never changes the
+//! owner or mode of anything in the folder, and never removes anything in
+//! it by name as root. The folder is reached through descriptors only,
+//! with no link followed.
 //!
-//! What is already at the name is left alone, with two exceptions, which
-//! are removed and made again: an empty directory that is not the user's
-//! (left by an earlier build, which made it as root and changed its owner
-//! afterwards, by a stop between the two), and the empty placeholder that
-//! a restored snapshot of `config` shows in place of a nested subvolume
-//! (inode 2, owned as the subvolume was). Anything else is left and
-//! reported in the sign-in's reply.
+//! What is already at the name is left alone, with one exception: the
+//! empty placeholder that a restored snapshot of `config` shows in place
+//! of a nested subvolume (inode 2 on btrfs), which is removed, by the same
+//! kind of thread with the user's identity, and the subvolume made again.
+//! Anything else is left and reported in the sign-in's reply.
 
 use crate::steps::Res;
-use crate::sys::{self, Beneath};
-use std::os::fd::{AsRawFd, RawFd};
+use crate::sys;
+use std::os::fd::{AsRawFd, OwnedFd};
+use std::sync::mpsc;
+use std::time::Duration;
 
 /// BTRFS_IOC_SUBVOL_CREATE: _IOW(0x94, 14, struct btrfs_ioctl_vol_args),
 /// the same number on every architecture.
 const BTRFS_IOC_SUBVOL_CREATE: libc::c_ulong = 0x5000_940e;
+const BTRFS_SUPER_MAGIC: i64 = 0x9123_683e;
+/// The inode number of a subvolume's root directory, and of the empty
+/// placeholder a snapshot shows in place of a nested subvolume, on btrfs.
+const SUBVOL_ROOT_INO: u64 = 256;
+const PLACEHOLDER_INO: u64 = 2;
+/// How long the service waits for the thread that acts as the user.
+const AS_USER_BOUND: Duration = Duration::from_secs(10);
 
 /// The subvolumes, in the order they are made.
 pub const SUBVOLUMES: [&str; 2] = ["flatpak", "cache"];
@@ -49,7 +61,7 @@ struct VolArgs {
 pub enum Outcome {
     /// It was missing and is made.
     Made,
-    /// An empty directory that was not the user's was there: removed and made.
+    /// A snapshot's placeholder was there: removed and made.
     Repaired,
     /// The user's subvolume is there.
     Present,
@@ -57,58 +69,84 @@ pub enum Outcome {
     Left(String),
 }
 
-/// Make the subvolume `name` in the directory `dir` as the user: a forked
-/// child drops its groups, gid and uid, sets umask 077 and calls the ioctl.
-/// The kernel lets the owner of a directory make a subvolume in it; the new
-/// subvolume's root is then the user's, mode 0700.
-fn create_as_user(dir: RawFd, name: &str, uid: u32, gid: u32) -> std::io::Result<()> {
-    let mut args = VolArgs { fd: 0, name: [0; 4088] };
-    if name.is_empty() || name.len() >= args.name.len() || name.contains('/') {
+#[derive(Clone, Copy)]
+enum Act {
+    Create,
+    RemoveDir,
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty() && name.len() < 4088 && name != "." && name != ".." && !name.contains('/') && !name.contains('\0')
+}
+
+/// Run one act on `name` in the directory `dir` with the user's file
+/// identity, in a thread of its own; waits at most AS_USER_BOUND.
+fn as_user(dir: &OwnedFd, name: &str, uid: u32, gid: u32, act: Act) -> std::io::Result<()> {
+    if uid == 0 || gid == 0 || !valid_name(name) {
         return Err(std::io::Error::from_raw_os_error(libc::EINVAL));
     }
-    args.name[..name.len()].copy_from_slice(name.as_bytes());
-    // SAFETY: between fork and _exit the child makes only async-signal-safe
-    // system calls on memory prepared before the fork, and never returns.
-    let pid = unsafe { libc::fork() };
-    if pid < 0 {
+    let dir = dir.try_clone()?;
+    let name = std::ffi::CString::new(name).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+    let (tx, rx) = mpsc::channel();
+    std::thread::Builder::new().name("as-user".into()).spawn(move || {
+        let _ = tx.send(as_user_here(&dir, &name, uid, gid, act));
+    })?;
+    match rx.recv_timeout(AS_USER_BOUND) {
+        Ok(r) => r,
+        Err(_) => Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "the thread acting as the user did not come back")),
+    }
+}
+
+/// The thread's body. Its file identity and umask are its own after
+/// unshare(CLONE_FS) and the raw setfsgid and setfsuid calls (the libc
+/// wrappers of the set*id family change every thread of the process); the
+/// thread ends after one act, so nothing else ever runs with them.
+fn as_user_here(dir: &OwnedFd, name: &std::ffi::CStr, uid: u32, gid: u32, act: Act) -> std::io::Result<()> {
+    let err = std::io::Error::last_os_error;
+    // SAFETY: plain system calls on this thread's own attributes.
+    unsafe {
+        if libc::unshare(libc::CLONE_FS) != 0 {
+            return Err(err());
+        }
+        libc::syscall(libc::SYS_setfsgid, gid as libc::c_long);
+        libc::syscall(libc::SYS_setfsuid, uid as libc::c_long);
+        // Each call returns the previous value whatever happens: ask again
+        // with an invalid ID (which changes nothing) to see the current one.
+        if libc::syscall(libc::SYS_setfsgid, -1 as libc::c_long) != gid as libc::c_long
+            || libc::syscall(libc::SYS_setfsuid, -1 as libc::c_long) != uid as libc::c_long
+        {
+            return Err(std::io::Error::from_raw_os_error(libc::EPERM));
+        }
+        libc::umask(0o077);
+        match act {
+            Act::Create => {
+                let mut args = VolArgs { fd: 0, name: [0; 4088] };
+                let b = name.to_bytes();
+                args.name[..b.len()].copy_from_slice(b);
+                // The ioctl makes a subvolume named `name` in the open
+                // directory, as the fsuid; it fails if anything has that
+                // name (a link is never followed).
+                if libc::ioctl(dir.as_raw_fd(), BTRFS_IOC_SUBVOL_CREATE as _, &args as *const VolArgs) != 0 {
+                    return Err(err());
+                }
+            }
+            Act::RemoveDir => {
+                if libc::unlinkat(dir.as_raw_fd(), name.as_ptr(), libc::AT_REMOVEDIR) != 0 {
+                    return Err(err());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn is_btrfs(fd: &OwnedFd) -> std::io::Result<bool> {
+    // SAFETY: fstatfs fills the struct.
+    let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstatfs(fd.as_raw_fd(), &mut st) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
-    if pid == 0 {
-        unsafe {
-            let errno = || *libc::__errno_location();
-            if libc::setgroups(0, std::ptr::null()) != 0
-                || libc::setresgid(gid, gid, gid) != 0
-                || libc::setresuid(uid, uid, uid) != 0
-            {
-                libc::_exit(errno().clamp(1, 255));
-            }
-            libc::umask(0o077);
-            if libc::ioctl(dir, BTRFS_IOC_SUBVOL_CREATE as _, &args as *const VolArgs) != 0 {
-                libc::_exit(errno().clamp(1, 255));
-            }
-            libc::_exit(0);
-        }
-    }
-    let mut status = 0;
-    loop {
-        // SAFETY: waits for the child made above.
-        let r = unsafe { libc::waitpid(pid, &mut status, 0) };
-        if r == pid {
-            break;
-        }
-        let e = std::io::Error::last_os_error();
-        if e.raw_os_error() != Some(libc::EINTR) {
-            return Err(e);
-        }
-    }
-    if libc::WIFEXITED(status) {
-        match libc::WEXITSTATUS(status) {
-            0 => Ok(()),
-            code => Err(std::io::Error::from_raw_os_error(code)),
-        }
-    } else {
-        Err(std::io::Error::other("the child making the subvolume did not exit"))
-    }
+    Ok(st.f_type as i64 == BTRFS_SUPER_MAGIC)
 }
 
 fn kind(st: &libc::stat) -> &'static str {
@@ -120,61 +158,47 @@ fn kind(st: &libc::stat) -> &'static str {
     }
 }
 
-/// Whether the directory `name` in `dir` is empty; opened with no link
-/// followed, and checked to be the object that was looked at (`seen`).
-fn is_empty_dir(dir: RawFd, name: &str, seen: &libc::stat) -> std::io::Result<bool> {
-    let d = sys::open_beneath(dir, name, libc::O_RDONLY | libc::O_DIRECTORY, Beneath::AnyMount)?;
-    let st = sys::fstat(d.as_raw_fd())?;
-    if st.st_dev != seen.st_dev || st.st_ino != seen.st_ino {
-        return Ok(false);
-    }
-    let mut it = std::fs::read_dir(format!("/proc/self/fd/{}", d.as_raw_fd()))?;
-    Ok(it.next().is_none())
-}
-
 /// Make `config/<name>` beneath the folder's root `home` (a path the
 /// service made or mounted) as the user's own subvolume.
 pub fn make_subvolume(home: &str, name: &str, uid: u32, gid: u32) -> Res<Outcome> {
     let root = sys::open_dir(home)?;
-    let config = sys::open_beneath(root.as_raw_fd(), "config", libc::O_RDONLY | libc::O_DIRECTORY, Beneath::AnyMount)
+    let config = sys::open_beneath(root.as_raw_fd(), "config", libc::O_RDONLY | libc::O_DIRECTORY, sys::Beneath::AnyMount)
         .map_err(|e| format!("{home}/config: {e}"))?;
     let at = format!("{home}/config/{name}");
     let err = |e: std::io::Error| format!("{at}: {e}");
-    match create_as_user(config.as_raw_fd(), name, uid, gid) {
+    if !is_btrfs(&config).map_err(err)? {
+        return Err(format!("{home}/config is not on btrfs"));
+    }
+    match as_user(&config, name, uid, gid, Act::Create) {
         Ok(()) => return Ok(Outcome::Made),
         Err(e) if e.raw_os_error() == Some(libc::EEXIST) => {}
-        Err(e) => return Err(format!("{at}: making the subvolume: {e}")),
+        Err(e) => return Err(format!("{at}: making the subvolume as the user: {e}")),
     }
     let st = sys::stat_at(config.as_raw_fd(), name).map_err(err)?;
-    let is_dir = st.st_mode & libc::S_IFMT == libc::S_IFDIR;
-    if !is_dir {
+    if st.st_mode & libc::S_IFMT != libc::S_IFDIR {
         return Ok(Outcome::Left(format!("{at} is {}, left as it is", kind(&st))));
     }
-    // The placeholder a snapshot shows in place of a nested subvolume:
-    // inode 2 (BTRFS_EMPTY_SUBVOL_DIR_OBJECTID), always empty, owned as the
-    // subvolume was. It can only be removed.
-    let placeholder = st.st_ino == 2;
-    if st.st_uid == uid && !placeholder {
-        // A subvolume's root directory has inode 256.
-        if st.st_ino == 256 {
-            return Ok(Outcome::Present);
-        }
+    if st.st_ino == PLACEHOLDER_INO {
+        // The kernel decides whether the user may remove it; never root.
+        return match as_user(&config, name, uid, gid, Act::RemoveDir) {
+            Ok(()) => match as_user(&config, name, uid, gid, Act::Create) {
+                Ok(()) => Ok(Outcome::Repaired),
+                Err(e) => Err(format!("{at}: making the subvolume again as the user: {e}")),
+            },
+            Err(e) => Ok(Outcome::Left(format!(
+                "{at} is a snapshot's placeholder that the user may not remove ({e}); left as it is"
+            ))),
+        };
+    }
+    if st.st_uid == uid && st.st_ino == SUBVOL_ROOT_INO {
+        return Ok(Outcome::Present);
+    }
+    if st.st_uid == uid {
         return Ok(Outcome::Left(format!(
             "{at} is a plain directory of the user's, not a subvolume; left as it is (a snapshot of config includes it)"
         )));
     }
-    if !is_empty_dir(config.as_raw_fd(), name, &st).map_err(err)? {
-        return Ok(Outcome::Left(format!("{at} is a directory owned by uid {} and not empty; left as it is", st.st_uid)));
-    }
-    let n = std::ffi::CString::new(name).map_err(|_| format!("{at}: bad name"))?;
-    // SAFETY: removes the entry `name` in the open directory if it is an
-    // empty directory (or an empty subvolume, or a snapshot's placeholder);
-    // never follows a link.
-    if unsafe { libc::unlinkat(config.as_raw_fd(), n.as_ptr(), libc::AT_REMOVEDIR) } != 0 {
-        return Err(format!("{at}: removing the empty directory: {}", std::io::Error::last_os_error()));
-    }
-    create_as_user(config.as_raw_fd(), name, uid, gid).map_err(|e| format!("{at}: making the subvolume again: {e}"))?;
-    Ok(Outcome::Repaired)
+    Ok(Outcome::Left(format!("{at} is a directory owned by uid {}; left as it is", st.st_uid)))
 }
 
 /// Both subvolumes, when the folder is made: any outcome but made or
@@ -197,7 +221,7 @@ pub fn at_signin(home: &str, uid: u32, gid: u32) -> Option<String> {
         match make_subvolume(home, name, uid, gid) {
             Ok(Outcome::Present) => {}
             Ok(Outcome::Made) => notes.push(format!("config/{name} made")),
-            Ok(Outcome::Repaired) => notes.push(format!("config/{name} repaired (an empty directory not the user's was there)")),
+            Ok(Outcome::Repaired) => notes.push(format!("config/{name} repaired (a snapshot's placeholder was there)")),
             Ok(Outcome::Left(s)) | Err(s) => {
                 eprintln!("{s}");
                 notes.push(s);
@@ -263,18 +287,48 @@ mod tests {
 
     #[test]
     #[ignore = "needs root and a btrfs mount: see NEEDS"]
-    fn a_root_owned_empty_entry_is_repaired() {
-        let home = folder("repair");
+    fn root_owned_entries_are_left() {
+        let home = folder("rootown");
         let p = format!("{home}/config/flatpak");
-        // A plain directory, root's (an earlier build stopped before chown).
+        // A plain directory, root's, empty: left, not removed.
         std::fs::create_dir(&p).unwrap();
-        assert_eq!(make_subvolume(&home, "flatpak", UID, GID), Ok(Outcome::Repaired));
-        is_users_subvolume(&p);
-        // An empty subvolume, root's (the earlier build's other leftover).
-        drop_subvolume(&p);
+        let r = make_subvolume(&home, "flatpak", UID, GID).unwrap();
+        assert!(matches!(&r, Outcome::Left(s) if s.contains("owned by uid 0")), "{r:?}");
+        assert_eq!(std::fs::symlink_metadata(&p).unwrap().uid(), 0);
+        std::fs::remove_dir(&p).unwrap();
+        // An empty subvolume, root's: left as well.
         sh(&["btrfs", "-q", "subvolume", "create", &p]);
-        assert_eq!(make_subvolume(&home, "flatpak", UID, GID), Ok(Outcome::Repaired));
-        is_users_subvolume(&p);
+        let r = make_subvolume(&home, "flatpak", UID, GID).unwrap();
+        assert!(matches!(&r, Outcome::Left(s) if s.contains("owned by uid 0")), "{r:?}");
+        let m = std::fs::symlink_metadata(&p).unwrap();
+        assert_eq!((m.ino(), m.uid()), (256, 0));
+    }
+
+    #[test]
+    #[ignore = "needs root and a btrfs mount: see NEEDS"]
+    fn refused_where_the_user_may_not_write() {
+        // config is root's, 0755: the permission check is the user's, so
+        // the ioctl is refused and nothing is made.
+        let home = folder("refused");
+        std::os::unix::fs::chown(format!("{home}/config"), Some(0), Some(0)).unwrap();
+        std::fs::set_permissions(format!("{home}/config"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let r = make_subvolume(&home, "flatpak", UID, GID);
+        eprintln!("refused: {r:?}");
+        assert!(matches!(&r, Err(s) if s.contains("Permission denied")), "{r:?}");
+        assert!(!Path::new(&format!("{home}/config/flatpak")).exists());
+        // The service's own threads are untouched: still root's file identity.
+        let probe = format!("{home}/probe");
+        std::fs::create_dir(&probe).unwrap();
+        assert_eq!(std::fs::symlink_metadata(&probe).unwrap().uid(), 0);
+    }
+
+    #[test]
+    fn bad_arguments_are_refused() {
+        let d: OwnedFd = std::fs::File::open("/").unwrap().into();
+        for (name, uid) in [("x", 0), ("", 5), (".", 5), ("..", 5), ("a/b", 5), ("a\0b", 5)] {
+            let e = as_user(&d, name, uid, 5, Act::Create).unwrap_err();
+            assert_eq!(e.raw_os_error(), Some(libc::EINVAL), "{name:?} {uid}");
+        }
     }
 
     #[test]
@@ -311,7 +365,7 @@ mod tests {
         std::fs::create_dir(&p).unwrap();
         std::fs::write(format!("{p}/keep"), b"x").unwrap();
         let r = make_subvolume(&home, "flatpak", UID, GID).unwrap();
-        assert!(matches!(&r, Outcome::Left(s) if s.contains("not empty")), "{r:?}");
+        assert!(matches!(&r, Outcome::Left(s) if s.contains("owned by uid 0")), "{r:?}");
         assert!(Path::new(&format!("{p}/keep")).exists());
         std::fs::remove_dir_all(&p).unwrap();
         // A link to a directory outside: not followed, the target untouched.

@@ -128,19 +128,30 @@ def remotes(user):
     home = f"/home/{user}"
     res = {}
     cols = "flatpak remotes --user --show-disabled --columns=name,options,filter"
+    unit = "rouge-flatpak-remotes.service"
+    def settle():
+        for _ in range(400):
+            rc, st = as_user(user, f"systemctl --user show -P ActiveState {unit}")
+            if st.strip() not in ("activating", "active", "deactivating", "reloading"):
+                return
+            time.sleep(1)
     # The run at session start first (it may wait a minute on the network).
-    for _ in range(200):
-        rc, st = as_user(user, "systemctl --user show -P ActiveState rouge-flatpak-remotes.service")
-        if st.strip() != "activating":
-            break
-        time.sleep(1)
-    rc, res["first"] = as_user(user, "systemctl --user show -P Result -P ActiveState rouge-flatpak-remotes.service")
+    settle()
+    rc, res["first"] = as_user(user, f"systemctl --user show -P Result -P ActiveState {unit}")
+    # The session's target did not wait for it (review 2, item 4): the
+    # target was reached before the script ended (each value is
+    # microseconds since boot, from the same manager).
+    rc, res["unit"] = as_user(user, f"systemctl --user show -P Type -P RuntimeMaxUSec -P TimeoutStopUSec {unit}")
+    rc, t = as_user(user, f"systemctl --user show -P ActiveEnterTimestampMonotonic default.target; "
+                          f"systemctl --user show -P ExecMainExitTimestampMonotonic {unit}")
+    res["times"] = t.split()
     res["modify"] = as_user(user, f"printf 'deny *\\n' > {home}/user/fg-filter && "
                                   f"flatpak remote-modify --user --filter={home}/user/fg-filter flathub && "
                                   f"flatpak remote-modify --user --disable flathub")
     res["before"] = as_user(user, cols)
-    res["rerun"] = as_user(user, "systemctl --user start rouge-flatpak-remotes.service; "
-                                 "systemctl --user show -P Result rouge-flatpak-remotes.service")
+    as_user(user, f"systemctl --user start {unit}")
+    settle()
+    res["rerun"] = as_user(user, f"systemctl --user show -P Result {unit}")
     res["after"] = as_user(user, cols)
     key = sh(f"base64 -w0 {WORK}/repo-dir/key.gpg")[1]
     d = f"{home}/user/fg-remotes"
@@ -423,10 +434,18 @@ def delete_data(user):
     as_user(user, f"mkdir -p {home}/apps/org.rouge.Gone/data/data {home}/apps/fg-no-data && "
                   f"echo x > {home}/apps/org.rouge.Gone/data/data/x && echo id=org.rouge.Gone > {home}/apps/org.rouge.Gone/app.toml && "
                   f"echo keep > {home}/apps/fg-no-data/keep")
+    # Entries that are not apps' data (review 2, item 3): a name that is not
+    # an app ID, with a data directory or a data file, and an app ID whose
+    # data path is a link to a directory elsewhere. None is listed.
+    as_user(user, f"mkdir -p {home}/apps/notes/data '{home}/apps/my notes' {home}/apps/org.rouge.Linked {home}/user/fg-linked && "
+                  f"echo n > {home}/apps/notes/data/n && echo n > '{home}/apps/my notes/data' && "
+                  f"echo l > {home}/user/fg-linked/l && ln -s ../../user/fg-linked {home}/apps/org.rouge.Linked/data")
     res["all"] = as_user(user, "flatpak uninstall --user -y --noninteractive --delete-data")
     res["again"] = as_user(user, "flatpak uninstall --user -y --noninteractive --delete-data")
     rc, res["after"] = sh(f"cd {home}/apps && find . -mindepth 1 | sort")
-    as_user(user, f"rm -rf {home}/apps/org.rouge.Gone {home}/apps/fg-no-data")
+    rc, res["linked_target"] = sh(f"cat {home}/user/fg-linked/l")
+    as_user(user, f"rm -rf {home}/apps/org.rouge.Gone {home}/apps/fg-no-data {home}/apps/notes '{home}/apps/my notes' "
+                  f"{home}/apps/org.rouge.Linked {home}/user/fg-linked")
     return res
 
 
@@ -497,13 +516,14 @@ def repair(user, pw):
     home = f"/home/{user}"
     p = f"{home}/config/flatpak"
     res = {"start": look(p)}
-    # 1. A plain directory of root's, empty: an earlier build's leftover.
+    # 1. A plain directory of root's, empty: left and reported; root never
+    #    removes anything by name in the user's folder.
     sh(f"btrfs subvolume delete {p} && mkdir {p}")
     res["root_dir_planted"] = look(p)
     res["root_dir"] = cycle(user, pw)
     res["root_dir_after"] = look(p)
-    # 2. An empty subvolume of root's: the earlier build's other leftover.
-    sh(f"btrfs subvolume delete {p} && btrfs subvolume create {p}")
+    # 2. An empty subvolume of root's: left and reported as well.
+    sh(f"rmdir {p} && btrfs subvolume create {p}")
     res["root_subvolume_planted"] = look(p)
     res["root_subvolume"] = cycle(user, pw)
     res["root_subvolume_after"] = look(p)
@@ -520,15 +540,18 @@ def repair(user, pw):
     sh(f"rm {p}; rmdir /run/fg-target")
     res["restore"] = cycle(user, pw)
     res["restore_after"] = look(p)
-    # What a snapshot shows in place of a nested subvolume, on this kernel,
-    # and whether it can be removed (the service's repair of case 1 removes
-    # it the same way).
-    t = f"{home}/user/.fg-snap"
-    rc, res["placeholder"] = sh(f"btrfs -q subvolume create {t} && btrfs -q subvolume create {t}/inner && "
-                                f"chown {user}: {t}/inner && btrfs -q subvolume snapshot {t} {t}2 && "
-                                f"stat -c '%U %a %i %F' {t}2/inner && ls -A {t}2/inner | wc -l && "
-                                f"rmdir {t}2/inner && echo removed; uname -r")
-    sh(f"btrfs -q subvolume delete {t}/inner {t} {t}2")
+    # 5. A restored snapshot of config: its nested subvolumes show as empty
+    #    placeholders, which the service removes as the user and makes again.
+    c = f"{home}/config"
+    sh(f"echo x > {p}/fg-mark; btrfs -q subvolume snapshot {c} {home}/.fg-restored && "
+       f"mv {c} {home}/.fg-old && mv {home}/.fg-restored {c}")
+    res["placeholder_planted"] = look(p)
+    rc, res["placeholder_entries"] = sh(f"ls -A {p} | wc -l")
+    res["placeholder"] = cycle(user, pw)
+    res["placeholder_after"] = look(p)
+    res["cache_after"] = look(f"{home}/config/cache")
+    rc, res["placeholder_kernel"] = sh("uname -r")
+    sh(f"btrfs -q subvolume delete {home}/.fg-old/flatpak {home}/.fg-old/cache {home}/.fg-old")
     return res
 
 

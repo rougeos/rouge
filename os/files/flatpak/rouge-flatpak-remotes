@@ -19,15 +19,15 @@ have=$(flatpak remotes --user --show-disabled --columns=name) || {
 rc=0
 for f in "$dir"/*.flatpakrepo; do
   [ -e "$f" ] || continue
-  name=$(basename "$f" .flatpakrepo)
+  name=$(basename -- "$f" .flatpakrepo)
   if printf '%s\n' "$have" | grep -qxF -- "$name"; then
     continue
   fi
   # remote-add writes the remote, then fetches its extra metadata, which
   # can take minutes without a network; the remote is usable without it.
-  # So the fetch gets a minute, and what counts is whether the remote is
-  # there afterwards.
-  timeout 60 flatpak remote-add --user "$name" "$f"
+  # So the fetch gets a minute (then a kill, if it ignores the stop), and
+  # what counts is whether the remote is there afterwards.
+  timeout --kill-after=5s 60s flatpak remote-add --user -- "$name" "$f"
   if flatpak remotes --user --show-disabled --columns=name | grep -qxF -- "$name"; then
     continue
   fi

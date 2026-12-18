@@ -6,11 +6,14 @@ Documentation=file:/usr/libexec/rouge/flatpak-remotes
 ConditionEnvironment=FLATPAK_USER_DIR
 
 [Service]
-Type=oneshot
+# exec, not oneshot: the start job ends once the script is running, so the
+# session's target (default.target) does not wait for the network.
+Type=exec
 ExecStart=/usr/libexec/rouge/flatpak-remotes
 # Each remote's network fetch is cut at a minute (see the script); the
-# unit never holds anything up, it runs beside the session.
-TimeoutStartSec=5min
+# whole run is bounded as well, and killed if it does not stop.
+RuntimeMaxSec=5min
+TimeoutStopSec=10s
 
 [Install]
 WantedBy=default.target

@@ -1285,10 +1285,13 @@ def part_fp():
                and g.get("root_after") == ["apps", "config", "user"])
     # --delete-data with our layout.
     dd = r.get("delete_data", {})
-    after = set(dd.get("after", "").split())
+    after = set(dd.get("after", "").splitlines())
+    dd_all = (dd.get("all") or [1, ""])[1]
     dd_ok = (dd.get("one", [1])[0] == 0 and dd.get("greedy_folder_left") is False
              and dd.get("all", [1])[0] == 0 and "No app data to delete" in dd.get("again", [1, ""])[1]
-             and {"./org.rouge.Gone", "./org.rouge.Gone/app.toml", "./fg-no-data/keep", "./fg-other-app/secret"} <= after
+             and {"./org.rouge.Gone", "./org.rouge.Gone/app.toml", "./fg-no-data/keep", "./fg-other-app/secret",
+                  "./notes/data/n", "./my notes/data", "./org.rouge.Linked/data"} <= after
+             and "notes" not in dd_all and "Linked" not in dd_all and dd.get("linked_target", "").strip() == "l"
              and "./org.rouge.Gone/data" not in after and not any("Greedy" in a for a in after))
     record("F3", "The app runs under the folder's read-only root, keeps its data in apps/<id>/data, reaches only ~/user",
            "with our patched Flatpak (D108): the app runs; its XDG_DATA_HOME is apps/org.rouge.Test/data/data and "
@@ -1301,8 +1304,9 @@ def part_fp():
            "FLATPAK_APP_DATA_DIR (an empty, . or .. component, a trailing slash, {id} twice, inside a component, "
            "first or missing, a relative path) is refused with a warning and the run fails without making anything; "
            "flatpak uninstall --delete-data removes an app's data folder and the app's folder it leaves empty, keeps "
-           "a folder that holds the app's record, skips entries of apps/ with no data folder, and finds nothing the "
-           "second time",
+           "a folder that holds the app's record, skips entries of apps/ with no data folder, lists none of a name "
+           "that is not an app ID (apps/notes/data a directory, apps/my notes/data a file) or an app ID whose data "
+           "path is a link (the link's target untouched), and finds nothing the second time",
            run_ok and data_ok and reach_ok and root_ok and rm_ok and tmpl_ok and dd_ok,
            f"run {run_ok}, data {data_ok}, reach {reach_ok}, root {root_ok}, removal {rm_ok}, templates {tmpl_ok}, "
            f"delete-data {dd_ok}\n"
@@ -1345,41 +1349,52 @@ def part_fp():
         return (rp.get(k) or {}).get("session") or ""
     def ok_in(k):
         return (rp.get(k) or {}).get("ok") is True
+    left_root = "owned by uid 0; left as it is"
     repair_ok = (rp.get("start", "").startswith(usv)
                  and rp.get("root_dir_planted", "").startswith("root 755") and ok_in("root_dir")
-                 and "config/flatpak repaired" in note("root_dir") and rp.get("root_dir_after", "").startswith(usv)
+                 and left_root in note("root_dir") and rp.get("root_dir_after", "").startswith("root 755")
                  and rp.get("root_subvolume_planted", "").startswith("root 755 256") and ok_in("root_subvolume")
-                 and "config/flatpak repaired" in note("root_subvolume") and rp.get("root_subvolume_after", "").startswith(usv)
+                 and left_root in note("root_subvolume") and rp.get("root_subvolume_after", "").startswith("root 755 256")
                  and ok_in("user_dir") and "plain directory" in note("user_dir")
                  and rp.get("user_dir_after", "").startswith("u3 ") and " 256 " not in rp.get("user_dir_after", "")
                  and ok_in("link") and "symbolic link" in note("link")
                  and "symbolic link" in rp.get("link_after", "") and "/run/fg-target" in rp.get("link_after", "")
                  and rp.get("target_after", "").split() == ["root", "755", "0"]
-                 and ok_in("restore") and "config/flatpak made" in note("restore") and rp.get("restore_after", "").startswith(usv))
-    record("F6", "The account service makes config/flatpak as the user, repairs a leftover, and leaves anything else",
+                 and ok_in("restore") and "config/flatpak made" in note("restore") and rp.get("restore_after", "").startswith(usv)
+                 and " 2 directory" in rp.get("placeholder_planted", "") and rp.get("placeholder_entries", "").strip() == "0"
+                 and ok_in("placeholder") and "config/flatpak repaired" in note("placeholder")
+                 and "config/cache repaired" in note("placeholder")
+                 and rp.get("placeholder_after", "").startswith(usv)
+                 and rp.get("cache_after", "").startswith(usv))
+    record("F6", "The account service makes config/flatpak as the user, replaces a snapshot's placeholder, and leaves anything else",
            "config/flatpak is the user's subvolume, 0700, from the start; an empty directory of root's put in its "
-           "place, and an empty subvolume of root's, are each removed and made again as the user's subvolume at "
-           "the next sign-in, which says so; a plain directory of the user's is left and reported; a symbolic link "
-           "to a directory outside is left and reported, and its target is untouched (root's, 755, empty); with the "
-           "link removed, the next sign-in makes it again; every sign-in succeeds. What a snapshot shows in place "
-           "of a nested subvolume on this kernel is recorded",
-           repair_ok, f"repair {repair_ok}\nplaceholder: {rp.get('placeholder')}\n" + json.dumps(rp, indent=1)[:5000])
+           "place, and an empty subvolume of root's, are left as they are and reported at the next sign-in (root "
+           "never removes anything by name in the folder); a plain directory of the user's is left and reported; "
+           "a symbolic link to a directory outside is left and reported, and its target is untouched (root's, 755, "
+           "empty); with the link removed, the next sign-in makes it again; after a snapshot of config is put in "
+           "its place, the empty placeholders (inode 2) of both subvolumes are removed as the user and made again "
+           "as the user's subvolumes, 0700, which the sign-in reports; every sign-in succeeds",
+           repair_ok, f"repair {repair_ok}\n" + json.dumps(rp, indent=1)[:5000])
 
     # F7: the remotes the image adds.
     rs = r.get("remotes", {})
     def has(text, name):
         return re.search(rf"^{re.escape(name)}\b", text or "", re.M) is not None
     before = (rs.get("before") or [1, ""])[1]
+    tm = rs.get("times") or []
+    not_held = len(tm) == 2 and all(x.isdigit() for x in tm) and 0 < int(tm[0]) < int(tm[1])
     remotes_ok = ((rs.get("modify") or [1])[0] == 0 and "disabled" in before and "fg-filter" in before
                   and (rs.get("after") or [1, ""])[1] == before and "success" in (rs.get("rerun") or [1, ""])[1]
                   and "rc=1" in (rs.get("script") or [1, ""])[1] and has((rs.get("added") or [1, ""])[1], "b-good")
                   and not has((rs.get("added") or [1, ""])[1], "a-bad")
                   and has((rs.get("restored") or [1, ""])[1], "flathub") and not has((rs.get("restored") or [1, ""])[1], "b-good")
-                  and "disabled" not in (rs.get("restored") or [1, ""])[1])
+                  and "disabled" not in (rs.get("restored") or [1, ""])[1]
+                  and (rs.get("unit") or "").split()[:1] == ["exec"] and not_held)
     record("F7", "The image's remotes are added once; a remote the user has is left alone; one bad file stops nothing",
            "with flathub disabled and given a filter by the user, starting rouge-flatpak-remotes again succeeds and "
            "changes neither (remote-add --if-not-exists would reset the filter); from a directory with an unreadable "
-           "file and a good one, the good remote is added and the script exits non-zero",
+           "file and a good one, the good remote is added and the script exits non-zero; the unit is Type=exec and "
+           "the session's default.target is reached before its first run ends (it waits on the network offline)",
            remotes_ok, f"remotes {remotes_ok}\n" + json.dumps(rs, indent=1)[:4000])
     b.crashscan("0")
     b.poweroff()
