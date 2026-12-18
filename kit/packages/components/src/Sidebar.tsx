@@ -36,6 +36,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { strings as defaultStrings } from "./strings.ts";
 import { useKeepInView } from "./selectable.ts";
+import { ROW_INKS, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 
 export interface SidebarItem {
   id: string;
@@ -83,8 +84,10 @@ export interface SidebarProps {
   /** The row height: the theme's --sidebar-row-height (28) until the owner picks. */
   rowHeight?: SidebarRowHeight;
   /** `fill`: a neutral selection, focused or not (the reference's). `accent`: the accent while the
-   *  list has the focus, as macOS draws a source list. */
-  look?: "fill" | "accent";
+   *  list has the focus, as macOS draws a source list, under the accent's ink (`accent-ink`, chosen
+   *  by contrast); `tint` (selection-look.ts).
+   *  A SelectionLookContext above sets it for every sidebar inside. */
+  look?: SelectionLook;
   /** The list's accessible name. */
   label: string;
   /** When its rows fit, a drag still stretches the sidebar and springs it back (`bounce-always-y` on
@@ -110,7 +113,8 @@ const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
 type Depth = (typeof DEPTHS)[number];
-type Tone = "rest" | "selected" | "focused" | "disabled";
+type Tone = "rest" | "selected" | "focused" | "tint" | "disabled";
+const TONES = ["rest", "selected", "focused", "tint", "disabled"] as const;
 
 interface Rec {
   key: string;
@@ -131,7 +135,8 @@ interface Rec {
   disclose: string;
   selected: boolean;
   tone: Tone;
-  onAccent: boolean;
+  /** The ink of the count and the actions on a selection drawn in the accent. */
+  ink: RowInk;
   a0: boolean;
   a1: boolean;
   a2: boolean;
@@ -149,7 +154,8 @@ const Pill = tiwi.view`
       rest: "text-secondary",
       // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING).
       selected: "text-primary bg-fill-3 inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
-      focused: "text-on-accent bg-accent inactive:text-primary inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
+      focused: "text-accent-ink bg-accent inactive:text-primary inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
+      tint: "text-primary bg-accent-tint inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
       disabled: "text-tertiary",
     },
   }}
@@ -161,11 +167,11 @@ const OverIcon = tiwi.view`absolute inset-0 items-center justify-center`;
 const IconCell = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center`;
 const Label = tiwi.text`grow min-w-0 truncate ms-0.75`;
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
-const Badge = tiwi.text`shrink-0 ms-1.5 me-1 text-tertiary tabular-nums ${{ on: "text-on-accent inactive:text-tertiary" }}`;
+const Badge = tiwi.text`shrink-0 ms-1.5 me-1 text-tertiary tabular-nums ${{ ink: { none: "", contrast: "text-accent-ink inactive:text-tertiary", primary: "text-primary inactive:text-tertiary" } }}`;
 const Action = tiwi.view`
   w-[22px] h-[22px] shrink-0 items-center justify-center rounded-md corner-continuous
   text-secondary active:bg-fill-3 dark:active:bg-fill-4
-  ${{ on: "text-on-accent inactive:text-secondary" }}
+  ${{ ink: { none: "", contrast: "text-accent-ink inactive:text-secondary", primary: "text-primary inactive:text-secondary" } }}
 `;
 const Header = tiwi.view`flex flex-row items-end w-full h-full px-2.5 pb-1`;
 const HeaderText = tiwi.text`grow min-w-0 truncate px-[6px] text-xs font-semibold text-tertiary`;
@@ -197,14 +203,16 @@ function flatten(sections: SidebarSection[], open: ReadonlySet<string>): Flat[] 
 
 export function Sidebar({
   sections, selected: selectedProp, defaultSelected = null, onSelect, expanded: expandedProp, defaultExpanded = [],
-  onExpandedChange, actions = [], actionsShown = "selected", onAction, rowHeight = SIDEBAR_ROW_HEIGHT, look = "fill",
+  onExpandedChange, actions = [], actionsShown = "selected", onAction, rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill",
   label, bounce = false, className, testID = "sidebar", forceState, strings: strs = defaultStrings, chevron: chevronAt = "end", revealChevrons = false,
 }: SidebarProps) {
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
   const [openOwn, setOpenOwn] = useState<readonly string[]>(defaultExpanded);
   const [focusedOwn, setFocused] = useState(false);
-  const focused = focusedOwn || !!forced.forceState?.includes("focus");
+  const preview = useFocusPreview();
+  const focused = focusedOwn || !!forced.forceState?.includes("focus") || preview;
+  const look = useSelectionLook(ownLook, "sidebar");
   const sel = selectedProp !== undefined ? selectedProp : selOwn;
   const openIds = expandedProp ?? openOwn;
   const open = useMemo(() => new Set(openIds), [openIds]);
@@ -221,8 +229,8 @@ export function Sidebar({
       expanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
       disclose: (it && open.has(it.id) ? strs.collapse : strs.expand).replace("{name}", it?.label ?? ""), selected: isSel,
-      tone: it?.disabled ? "disabled" : isSel ? (look === "accent" && focused ? "focused" : "selected") : "rest",
-      onAccent: !!it && isSel && look === "accent" && focused,
+      tone: it?.disabled ? "disabled" : isSel ? (look === "tint" ? "tint" : look === "accent" && focused ? "focused" : "selected") : "rest",
+      ink: !it || !isSel ? "none" : look === "tint" ? "primary" : focused && look === "accent" ? "contrast" : "none",
       a0: !!acts[0], a1: !!acts[1], a2: !!acts[2], a3: !!acts[3],
     };
   }), [flat, sel, open, actions, actionsShown, look, focused, strs]);
@@ -325,7 +333,7 @@ export function Sidebar({
           // The chevron button: toggles the row without selecting it; shown with the row
           // hovered or the keyboard's (`reveal`), or always in a preview.
           const disclosure = () => (
-            <Action $on={r.onAccent} role="button" aria-label={r.disclose} focusable={false} reveal={revealChevrons ? undefined : "hover"}
+            <Action $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={r.disclose} focusable={false} reveal={revealChevrons ? undefined : "hover"}
               testID={`${testID}-${r.key}-disclosure`} onPress={() => live.current.toggle(String(r.key))}>
               <icon glyph={r.chevron} stroke={2} style={SMALL} />
             </Action>
@@ -340,7 +348,7 @@ export function Sidebar({
             {when(r.item, (
               <Outer role="none">
                 <Pill
-                  $tone={r.tone.is("rest", "selected", "focused", "disabled")}
+                  $tone={r.tone.is(...TONES)}
                   role="treeitem"
                   testID={`${testID}-${r.key}`}
                   aria-label={r.label}
@@ -363,9 +371,9 @@ export function Sidebar({
                   {/* After the label, before the count and the actions, so their columns line up on
                       every row; at the row's end when it has neither. */}
                   {chevronAt === "end" ? when(r.expandable, disclosure()) : null}
-                  {when(r.hasBadge, <Badge $on={r.onAccent}>{r.badge}</Badge>)}
+                  {when(r.hasBadge, <Badge $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`a${i}`], (
-                    <Action key={a.id} $on={r.onAccent} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
+                    <Action key={a.id} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
                       onPress={() => live.current.action(String(r.key), a.id)}>
                       <icon glyph={a.icon} stroke={1.75} style={ACTION_ICON} />
                     </Action>

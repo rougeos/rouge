@@ -72,6 +72,8 @@ Roles: primary for labels and content; secondary for supporting text, resting ic
 | `on-accent` | white | white | Icon on the primary icon button; the check and the radio dot (the ink on the accent is a choice put to the owner: canvas "Marks on the accent: choose") |
 | `knob` | white | white | The switch thumb |
 | `focus-ring` | accent at 50% | accent at 50% | 2 px ring, no offset. The owner's choice (2026-12-16): an opaque, darker ring tried for contrast (`#b47a00`, 3.7:1 on white) was "way too strong". At 50% it is 1.4:1 on white and 2.5:1 on the dark window, below the 3:1 usually asked of a focus indicator; accepted for now, to be looked at again in the accessibility pass (D56) |
+| `accent-ink` | `#1a1a1a` | `#1a1a1a` | Text and icons on the accent where the accent is a fill under text (a focused selected row in the `accent` selection look of lists, tables and sidebars, T127). Chosen per accent by contrast (`accentInk` in `packages/components/src/accent-ink.ts`): white when it reaches 4.5:1, else this near-black (9.1:1 on the light accent, 5.9:1 on the dark) |
+| `accent-tint` | accent at 25% | `#d08700` at 30% | A selected row in the Tint selection look (T127), under primary text (4.5:1 or more over the chrome and the content, measured in `test/selection-look.test.mjs`) |
 | `selection` | accent at 35% | accent at 35% | Selected text background, replacing the system highlight |
 | `inverse` | `#1a1a1a` | `#f0f0f0` | Primary button, indicator dots; 80% on hover, 70% pressed |
 | `on-inverse` | white | `#1a1a1a` | Text on the inverse |
@@ -185,9 +187,11 @@ Exactly, as `corner-continuous` draws it: at a nominal radius r, each corner is 
 | 1 | `shadow-sm` (Tailwind) | 0 1 3 black 10%, 0 1 2 −1 black 10% | Switch thumb; small floating buttons |
 | 2 | `shadow-lg` (Tailwind) | 0 10 15 −3 black 10%, 0 4 6 −4 black 10% | Menus, selects |
 | 3 | `shadow-floating` | inset 0.5 px `line-2` hairline, 0 24 72 black 28%, 0 8 24 black 16% | Floating panels over content |
-| 4 | `shadow-dialog` | 0 24 80 black 32%, 0 8 24 black 18% | Dialogs |
+| 4 | `shadow-dialog` | 0 24 80 black 32%, 0 8 24 black 18% | Dialogs; the active window in light |
+| 4 | `shadow-window-dark` | 1 px black 60% outline, 0 2 6 black 40%, 0 24 72 black 60% | The active window in dark (T127) |
+| 3 | `shadow-window-dark-inactive` | 1 px black 50% outline, 0 1 3 black 30%, 0 12 36 black 42% | An inactive window in dark (T127) |
 
-Shadows are the same in dark; on dark surfaces they mostly vanish and the hairline does the separating. Elevation is carried by three things together: the hairline, the shadow, and (for popups) the frosted material.
+Shadows are the same in dark except the window's; on dark surfaces they mostly vanish and the hairline does the separating. A window in dark takes the stronger set, as a dark macOS window does: a dark outline just outside its edge (inside it, the window's own light hairline), a tight contact shadow, and a large soft one, the active window's twice as deep as an inactive one's (measured in `packages/components/test/shadows-window.mjs`). Elevation is carried by three things together: the hairline, the shadow, and (for popups) the frosted material.
 
 ## Blur and materials
 

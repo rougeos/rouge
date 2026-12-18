@@ -4,7 +4,7 @@
 // it the desktop is drawn exactly as before.
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl } from "@rouge-kit/components";
-import { DESKTOP_H, DESKTOP_W, MENU_H, MaterialsDesktop, type WindowPlaces } from "./desktop.tsx";
+import { DESKTOP_H, DESKTOP_W, MENU_H, MaterialsDesktop, useDesktopSwitches, type WindowPlaces } from "./desktop.tsx";
 import { BAR_FITS, CORNER_CHOICES, ScreenMask, barFrame, type BarFit, type BarFrame, type BarMetrics, type CornerChoice } from "../desktop/screen-corners.tsx";
 
 export { BAR_FITS, CORNER_CHOICES, ScreenMask, barFrame, cornerRadius, type BarFit, type BarFrame, type CornerChoice } from "../desktop/screen-corners.tsx";
@@ -62,11 +62,14 @@ export interface CornersProps {
 export function CornersDesktop({ bar, corner, fit, scene, onCorner, onFit, onScene }: CornersProps) {
   const frame = barFrame(corner, fit, MATERIALS_BAR);
   const places = scenePlaces(scene, frame);
+  // Held here, not in the desktop: a new case draws the desktop again from scratch, and a new
+  // corner can too (the mask around it comes and goes), and the other switches must stay.
+  const switches = useDesktopSwitches();
   return (
     <view className="flex flex-col gap-3">
       <ScreenMask corner={corner} w={DESKTOP_W} h={DESKTOP_H}>
         {/* A new case starts the windows over from its places. */}
-        <MaterialsDesktop key={scene} bar={bar} barFrame={frame} windows={places} />
+        <MaterialsDesktop key={scene} bar={bar} barFrame={frame} windows={places} switches={switches} />
       </ScreenMask>
       <Controls>
         <Control>

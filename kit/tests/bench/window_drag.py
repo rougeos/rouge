@@ -8,7 +8,9 @@ frame's end in the backend, before the compositor shows it). Reported in ms and 
 60 Hz, median, 95th percentile and worst, one JSON line. Runs inside a headless session
 (tests/lib/session.sh), with the test apps built (apps/prototypes/test/behaviour.sh --build-only).
 
-    tests/bench/window_drag.py [--seconds 3] [--step 2] [--answer-ms 0]
+    tests/bench/window_drag.py [--seconds 3] [--step 2] [--answer-ms 0] [--plain] [--dark]
+
+`--dark` draws the desktop in the dark appearance (the windows' dark shadows, T127).
 """
 import argparse, json, os, statistics, sys, time
 
@@ -31,6 +33,7 @@ def main():
     ap.add_argument("--step", type=int, default=2)
     ap.add_argument("--answer-ms", type=int, default=0, help="the app holds each move this long (test-slow gives 40)")
     ap.add_argument("--plain", action="store_true", help="the windows' opaque chrome, no material (a baseline)")
+    ap.add_argument("--dark", action="store_true", help="the dark appearance")
     args = ap.parse_args()
     a = App(bundle=os.path.join(KIT, "apps", "prototypes", "test", "app", "dist", "materials.mjs"), size="1200x760",
             env={"KIT_WATCH_DRAWN": "mat-desk-files", "MAT_PLAIN_CHROME": "1" if args.plain else "0"})
@@ -39,6 +42,10 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
+        if args.dark:
+            a.inspect.call("appearance", dark=True)
+            a.inspect.idle(5)
+            time.sleep(0.3)
         if args.answer_ms:
             a.action("test-slow")
             a.inspect.idle(5)
@@ -81,7 +88,7 @@ def main():
         q = lambda p: delays[min(len(delays) - 1, int(round(p * (len(delays) - 1))))] if delays else None
         work = lambda k: sorted(f[k] for f in rec.get("frames", []) if f.get(k) is not None)
         med = lambda xs: round(statistics.median(xs), 2) if xs else None
-        out = {"moves": len(sent), "frames": len(delays), "answer_ms": args.answer_ms, "plain": args.plain, "load": loadavg(),
+        out = {"moves": len(sent), "frames": len(delays), "answer_ms": args.answer_ms, "plain": args.plain, "dark": args.dark, "load": loadavg(),
                "update_ms": med(work("update")), "encode_ms": med(work("encode")),
                "delay_ms": {"median": round(statistics.median(delays), 1) if delays else None, "p95": round(q(0.95), 1) if delays else None, "worst": round(delays[-1], 1) if delays else None},
                "frames_behind": {"median": round(statistics.median(delays) / FRAME, 2) if delays else None, "p95": round(q(0.95) / FRAME, 2) if delays else None, "worst": round(delays[-1] / FRAME, 2) if delays else None}}

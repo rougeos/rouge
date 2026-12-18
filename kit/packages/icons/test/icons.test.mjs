@@ -109,15 +109,30 @@ test("the ink box measure", () => {
   near(inkBox("M3 3h18v18h-18Z", 2), [2, 2, 22, 22]);
 });
 
-// Our share (T132) stands on the folder's lines: its top and bottom equal the folder's within half
-// a unit, outline and filled, and its filled twin covers exactly the outline's footprint.
-test("share is level with the folder, and its twin matches its outline", () => {
+// Our share (T132, T139) follows the owner's rule for a box with something rising out of it
+// (2026-12-18: "The box can be a little taller, it's okay if the arrow ends a little higher than
+// the folder. It's the when the main box shape is off that it looks bad."): the box is held to the
+// folder's lines, the arrow is not. Measured on the outline, in ink (the path grown by 1, half of
+// Lucide's 2 unit stroke): the box (the outline's last subpath, the one with the rounded corners)
+// has its bottom on the folder's bottom within half a unit, and its top no higher than the folder
+// body's top (ink 5: the body's top line is at y 6, under the tab) and at most 3 units below it.
+// The arrow is only held inside the grid (ink at 0 or below it). The filled twin's bottom is on
+// the filled folder's bottom within half a unit, and the twin covers the outline's footprint (its
+// ink box equals the outline's within 0.05 on every side).
+test("share's box is on the folder's lines, and its twin matches its outline", () => {
   const icon = (n) => exported.get(n);
-  const folder = inkBox(icon("folder").o, 2), folderF = inkBox(icon("folder").f);
-  const share = inkBox(icon("share").o, 2), shareF = inkBox(icon("share").f);
-  for (const [what, box, ref] of [["outline", share, folder], ["filled", shareF, folderF]]) {
-    assert.ok(Math.abs(box[1] - ref[1]) <= 0.5, `share ${what} top ${box[1]}, folder ${ref[1]}`);
-    assert.ok(Math.abs(box[3] - ref[3]) <= 0.5, `share ${what} bottom ${box[3]}, folder ${ref[3]}`);
-  }
+  const folderO = icon("folder").o;
+  // The folder's body top is the horizontal line at y 6 after the corner at (22, 8).
+  assert.ok(folderO.startsWith("M20 20a2 2 0 0 0 2 -2V8a2 2 0 0 0 -2 -2h-7.9"), "the folder's drawing changed: check FOLDER_BODY_TOP");
+  const FOLDER_BODY_TOP = 5;
+  const folder = inkBox(folderO, 2), folderF = inkBox(icon("folder").f);
+  const o = icon("share").o, subs = o.split(/(?=M)/).map((d) => d.trim());
+  const boxD = subs[subs.length - 1];
+  assert.match(boxD, /a2 2/, "the share's last subpath is its box");
+  const box = inkBox(boxD, 2), share = inkBox(o, 2), shareF = inkBox(icon("share").f);
+  assert.ok(Math.abs(box[3] - folder[3]) <= 0.5, `share box bottom ${box[3]}, folder ${folder[3]}`);
+  assert.ok(box[1] >= FOLDER_BODY_TOP - 0.01 && box[1] <= FOLDER_BODY_TOP + 3, `share box top ${box[1]}, folder body top ${FOLDER_BODY_TOP}`);
+  assert.ok(share[1] >= 0, `share's arrow leaves the grid: ${share[1]}`);
+  assert.ok(Math.abs(shareF[3] - folderF[3]) <= 0.5, `share filled bottom ${shareF[3]}, folder ${folderF[3]}`);
   share.forEach((v, k) => assert.ok(Math.abs(v - shareF[k]) <= 0.05, `share filled ${shareF} against outline ${share}`));
 });

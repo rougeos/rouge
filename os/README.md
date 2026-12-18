@@ -14,7 +14,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `elements/freedesktop-sdk.bst` | The junction to freedesktop-sdk, at a pinned tag. |
 | `elements/plugins/` | Junctions to the BuildStream plugin packages. |
 | `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools. |
-| `elements/test/` | What only the TEST image carries: automatic login, sleep evidence, the account service's test hook, the graphics test tools. |
+| `elements/test/` | What only the TEST image carries: automatic login, sleep evidence, the account service's test hook, the graphics test tools, the memory test's tools. |
 | `elements/kernel/` | Our kernel (`linux.bst`, built unsigned) and its relink kit. |
 | `elements/nvidia/` | Nvidia's driver as one stack: kernel modules, user space, settings. |
 | `elements/oci/` | The images. `oci/` is the product image `rouge`; `oci/test/` the TEST image `rouge-test`; `oci/nvidia/` the image `rouge-nvidia`. Each has the same five elements: `stack`, `filesystem`, `init-scripts`, `owners`, `image`. |
@@ -113,10 +113,12 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 
 | Suite file | Workflow | CI job or group | Spec | Test IDs |
 | --- | --- | --- | --- | --- |
-| `integrity.py` | `integrity.yml` | `boot` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 7.2, 7.3, 10; [24](../specs/24-performance.md) 12; [28](../specs/28-hardware-profiles.md) 8.10; [22](../specs/22-sleep-and-power.md) 11.3 | `B0`, `S1`, `E1`, `T10`, `P0` (also records `P1`, `P2`), `PN`, `U1` (also records `U2`) |
+| `integrity.py` | `integrity.yml` | `boot` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 7.2, 7.3, 10; [24](../specs/24-performance.md) 12; [28](../specs/28-hardware-profiles.md) 8.10; [22](../specs/22-sleep-and-power.md) 11.3 | `B0`, `S1`, `E1`, `T10`, `U1`, `SL1`, `SL2` (also records `U2`) |
+| `integrity.py` | `integrity.yml` | `product`, on the product images only, with no TEST disk | [08](../specs/08-base-build.md) 10; [28](../specs/28-hardware-profiles.md) 8.10 | `P0` (also records `P1`, `P2`), `PN` |
 | `integrity.py` | `integrity.yml` | `tamper-1` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 9, 9.1 | `T1`, `T4`, `T2`, `T8`, `V1` |
-| `integrity.py` | `integrity.yml` | `tamper-2`, which also seals twice to check that sealing is deterministic, lints the sealed image and records the disk layout | [21](../specs/21-boot-integrity.md) 9.1, [22](../specs/22-sleep-and-power.md) 11.6 | `T3`, `T7`, `T5`, `T6`, `SL1`, `SL2`, `SL3` |
+| `integrity.py` | `integrity.yml` | `tamper-2`, which also seals twice to check that sealing is deterministic, lints the sealed image and records the disk layout | [21](../specs/21-boot-integrity.md) 9.1, [22](../specs/22-sleep-and-power.md) 11.6 | `T3`, `T7`, `T5`, `T6`, `SL3` |
 | `integrity.py` | `integrity.yml` | `graphics` | [28](../specs/28-hardware-profiles.md) 10.7 | `G1` (also records `G2`) |
+| `integrity.py` | `integrity.yml` | `memory` | [32](../specs/32-guarantees-base-system.md) 2.2.1, 2.2.2 | `M1` |
 | `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | short mode: `O`, `short-1` to `short-3`; full mode: one job per part | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1 | `O1` to `O23`; `S-<part>` for `A`, `B-power`, `B-restart`, `B-frontend`, `C`, `D`, `E`, `F`, `P-power`, `P-kill` |
 | `test_harness.py` | `accounts.yml`, step "Harness rules" | every accounts job | [26](../specs/26-account-service.md) 12 | 27 unit tests of the harness's rules |
 | `updates.py` | `updates.yml` | `F` | [29](../specs/29-image-layers.md) 14 | `F-hang`, `F-noroot` |

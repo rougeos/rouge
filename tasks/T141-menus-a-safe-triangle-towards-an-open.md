@@ -1,0 +1,27 @@
+---
+id: T141
+title: Menus: a safe triangle towards an open submenu
+status: in-progress
+owner: menus agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T05:21Z
+parent: T125
+---
+
+## Goal
+
+The owner, 2026-12-18: "For submenus in dropdowns and context menus, let's make sure we use the triangle technique to keep the hit zone when move the pointer from the item to an item in the submenu." Today a pointer that leaves the parent row diagonally towards the submenu crosses the rows below it, which take the highlight and close the submenu. The technique: while a submenu is open, the triangle between the pointer and the submenu's two near corners is a safe zone; a pointer moving inside it keeps the submenu open and does not move the highlight.
+
+## Done when
+
+- [ ] With a submenu open, the pointer can travel diagonally from its parent row to any row of the submenu, across the sibling rows, without the submenu closing or the highlight moving; in menus, menu buttons, menu-bar menus and context menus; for a submenu opening on either side
+- [ ] A pointer that stops or leaves the triangle behaves as before (the row under it takes the highlight and its own submenu opens) with no added delay outside the case; stated how long a pause inside the triangle is tolerated, and where that value comes from
+- [ ] Behaviour checks drive the diagonal path, the path that leaves the zone, and the pause; keyboard behaviour unchanged
+- [ ] Nothing specific to the renderer in the component; the workflow run read by the coordinator; landed on main; tried in the canvas
+
+## Log
+
+- 2026-12-18T05:09Z started
+- 2026-12-18T05:12Z Built: the triangle's apex follows the pointer until it is over another row, then moves only on judged moves (4 pt or more) inside the triangle; any crossed row (disabled ones too) waits; a move out hands over at once, a stop hands over after 450 ms (the AppKit measurement from the VM, 420 to 500 ms). Checks in the menus part: diagonal on both sides, straight down, pause, nested, no delay without a submenu, keys. Pushed ebfe8b6e.
+- 2026-12-18T05:21Z First remote run: a single jump straight down waited 450 ms (the apex had followed the pointer onto the new row before its hover arrived), and the checks read a 'highlighted' state the tree does not carry. Fixed: the move that brought the pointer onto a row is judged from the point before it; the checks read the submenus instead. Re-running.

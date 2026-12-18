@@ -5,18 +5,25 @@ import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Messages } from "./Messages.tsx";
 import { FIXTURE, NOW } from "./fixture.ts";
+import { Looks, LOOKS_NOTE, LookSwitches, useLooks } from "../materials/looks.tsx";
 
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
 const GROUP = "Prototypes/Messages";
 
 const FAKE = "What is fake: the people and messages are a fixture database (sixteen conversations, one of 600 messages over two months), read through live queries; the time is fixed when the entry opens and runs on from there; the other side is a timer that answers each message after a moment with the next of a few canned replies; nothing is sent anywhere; New Message and the details are not built.";
 
-export const Main = entry("Messages", () => (
+// The selection switches of T127 (materials/looks.tsx) over the window: Today by default.
+export const Main = entry("Messages", () => {
+  const looks = useLooks();
+  return (
   <view className="flex flex-col gap-3">
-    <Messages />
+    <LookSwitches looks={looks} testID="messages-looks" />
+    <Looks looks={looks}><Messages /></Looks>
     <Note className="w-[980px]">{`Try: write in the field and press Return: the message joins the thread and its conversation moves to the top of the list in the same frame, and a reply follows; a conversation opens at its end and is read; scrolled up in the long one, a reply leaves the view where it is; the search filters by name and by what was said. Our bubbles are on a variant of the accent, as the reference app draws them: the accent at 30% in light and 60% in dark, with the primary text color (measured on the drawn pixels: 14.6:1 in light, 5.4:1 in dark). ${FAKE}`}</Note>
+    <Note className="w-[980px]">{LOOKS_NOTE}</Note>
   </view>
-), { group: GROUP, size: [1028, 800], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+  );
+}, { group: GROUP, size: [1028, 960], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
 export const Short = entry("Messages: a short conversation, a draft", () => (
   <Messages start={2} initialDraft="See you at seven, I'll bring the" />

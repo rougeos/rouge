@@ -9,6 +9,7 @@ The look of our framework's component library, written for someone who will neve
 | [components.md](components.md) | Each component: anatomy, variants, states, behaviour, accessibility; the build order |
 | [inventory.md](inventory.md) | Everything the library needs, first set and later, with the core primitives each needs |
 | [gaps.md](gaps.md) | What our styling vocabulary can draw today, measured class by class, and what to add |
+| [gray.md](gray.md) | Where the interface's gray comes from, measured surface by surface, and the switches that try other looks (T127) |
 | [cursors.md](cursors.md) | Open pointer cursor sets reviewed beside macOS's, with a shortlist; the comparison page is built by `cursors/fetch.mjs` |
 | [icons/](icons/README.md) | The icon research (a record; D68 decided the set) and the drawings our icon package is generated from: the filled twins in `icons/lucide-filled/`, our overrides in `icons/overrides/` |
 

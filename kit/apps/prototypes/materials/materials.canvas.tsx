@@ -12,8 +12,12 @@ import { tiwi } from "@rouge-kit/style";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 import { BAR, CANDIDATES, POPUP, Poster, material } from "./material.tsx";
-import { DESKTOP_H, DESKTOP_W } from "./desktop.tsx";
+import { CHROME_MATERIALS, DESKTOP_H, DESKTOP_W } from "./desktop.tsx";
 import { BAR_FITS, CORNER_CHOICES, CORNER_SCENES, CornersDesktop, type BarFit, type CornerChoice, type CornerScene } from "./corners.tsx";
+import { legibilityLine } from "./legibility.ts";
+import { Looks, LOOKS_NOTE, type LookChoice } from "./looks.tsx";
+import { Files } from "../files/Files.tsx";
+import { Messages } from "../messages/Messages.tsx";
 
 const GROUP = "Materials";
 const RADII = [0, 8, 20, 30, 60] as const;
@@ -116,10 +120,15 @@ export const SidebarOverContent = entry("Materials: a sidebar over content", () 
 
 // ---------------------------------------------------------------- the desktop's bar and dock
 
+const Note = tiwi.text`text-xs text-secondary whitespace-normal`;
+const NoteTitle = tiwi.text`text-xs font-semibold text-primary`;
+
 // Two windows that move by their title bars, their chrome in a material chosen in the menu bar
 // (desktop.tsx); the knobs paint the menu bar and the dock. Under it, the screen's corners to try
 // (T133, corners.tsx): square by default; rounded, the top bar adapts, and the cases show what
-// else meets the corners. Its knobs: corners, topBar, scene.
+// else meets the corners. Its knobs: corners, topBar, scene. Under those, what the selection
+// switches do (T127, looks.tsx); in the next entry, what each window material is and how its text
+// reads (legibility.ts).
 export const DesktopBarAndDock = entry("Materials: the desktop's menu bar and dock", () => {
   const k = useKnobs({
     radius: knob<number>(30, RADII),
@@ -130,10 +139,63 @@ export const DesktopBarAndDock = entry("Materials: the desktop's menu bar and do
     scene: knob<CornerScene>("free", CORNER_SCENES.map((c) => c.value)),
   });
   return (
-    <CornersDesktop bar={material(POPUP, k.opacity, k.radius, k.saturation)} corner={k.corners} fit={k.topBar} scene={k.scene}
-      onCorner={(v) => setKnobs({ corners: v })} onFit={(v) => setKnobs({ topBar: v })} onScene={(v) => setKnobs({ scene: v })} />
+    <view className="flex flex-col gap-3">
+      <CornersDesktop bar={material(POPUP, k.opacity, k.radius, k.saturation)} corner={k.corners} fit={k.topBar} scene={k.scene}
+        onCorner={(v) => setKnobs({ corners: v })} onFit={(v) => setKnobs({ topBar: v })} onScene={(v) => setKnobs({ scene: v })} />
+      <Note style={{ w: DESKTOP_W }}>{LOOKS_NOTE}</Note>
+    </view>
   );
-}, { group: GROUP, size: [DESKTOP_W + 48, DESKTOP_H + 48 + 40], db: `${FILES}\n${MESSAGES}`, now: NOW });
+}, { group: GROUP, size: [DESKTOP_W + 48, DESKTOP_H + 48 + 40 + 60], db: `${FILES}\n${MESSAGES}`, now: NOW });
+
+export const WindowMaterials = entry("Materials: the window materials and their legibility", () => (
+  <view className="flex flex-col gap-1.5" style={{ w: 900 }}>
+    <NoteTitle style={{ w: 900 }}>The window materials of the desktop's menu bar (above). The contrast of primary / secondary text, at worst, over a white, a mid gray, a black and a saturated backdrop (4.5:1 is the least for text).</NoteTitle>
+    {CHROME_MATERIALS.map((c) => (
+      <Note key={c.name} style={{ w: 900 }}>{`${c.name}: ${c.note}. Light: ${legibilityLine(c, false)}. Dark: ${legibilityLine(c, true)}.`}</Note>
+    ))}
+  </view>
+), { group: GROUP, size: [948, 560], padding: 24 });
+
+// ---------------------------------------------------------------- the selection, compared
+
+// Every selection look at once (looks.tsx), in Files (the sidebar and the table, three rows
+// selected) and Messages (the conversation list), drawn as if each list had the focus; then both
+// windows inactive, where every look is the gray fill.
+// Book Club and Budget 2026 (a run of two), and Gym Schedule, in the fixture's Documents.
+const [SELECTED_A, SELECTED_B, SELECTED_C] = [289, 277, 291];
+const LOOK_ROWS: { name: string; list: LookChoice; sidebar: LookChoice; active?: false }[] = [
+  { name: "Today", list: "today", sidebar: "today" },
+  { name: "Gray", list: "fill", sidebar: "today" },
+  { name: "Accent (sidebar: Today)", list: "accent", sidebar: "today" },
+  { name: "Accent, sidebar Accent", list: "accent", sidebar: "accent" },
+  { name: "Tint, sidebar Tint", list: "tint", sidebar: "tint" },
+  { name: "Accent and Tint in an inactive window", list: "accent", sidebar: "tint", active: false },
+];
+// Two entries, three looks each: a snapshot is at most about 1100 points tall.
+function LookRows({ rows }: { rows: typeof LOOK_ROWS }) {
+  return (
+    <view className="flex flex-col gap-6">
+      <Note style={{ w: 1460 }}>{`${LOOKS_NOTE} Here every list is drawn as if it had the focus.`}</Note>
+      {rows.map((r) => (
+        <view key={r.name} className="flex flex-col gap-2">
+          <NoteTitle>{r.name}</NoteTitle>
+          <view className="flex flex-row gap-10">
+            <Looks looks={r} focus>
+              <Files width={860} height={280} active={r.active} initialSelection={[SELECTED_A, SELECTED_B, SELECTED_C]} testID={`sel-files-${r.list}-${r.sidebar}${r.active === false ? "-inactive" : ""}`} />
+              <Looks looks={r.active === false ? { list: "tint", sidebar: "tint" } : r} focus>
+                <Messages start={4} width={560} height={280} active={r.active} testID={`sel-messages-${r.list}-${r.sidebar}${r.active === false ? "-inactive" : ""}`} />
+              </Looks>
+            </Looks>
+          </view>
+        </view>
+      ))}
+    </view>
+  );
+}
+export const SelectionCompare = entry("Materials: selection (compare)", () => <LookRows rows={LOOK_ROWS.slice(0, 3)} />,
+  { group: GROUP, size: [1508, 1100], padding: 24, background: "sunken", db: `${FILES}\n${MESSAGES}`, now: NOW });
+export const SelectionCompareMore = entry("Materials: selection, continued (compare)", () => <LookRows rows={LOOK_ROWS.slice(3)} />,
+  { group: GROUP, size: [1508, 1100], padding: 24, background: "sunken", db: `${FILES}\n${MESSAGES}`, now: NOW });
 
 // ---------------------------------------------------------------- today and candidates
 

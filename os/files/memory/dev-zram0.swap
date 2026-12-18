@@ -1,0 +1,16 @@
+# Compressed swap on /dev/zram0, set up by rouge-zram-setup.service (task
+# T085). Priority 100: above any swap on disk added later (D165, task
+# T086), so pages go to compressed memory first.
+[Unit]
+Description=Compressed memory (zram) as swap
+Requires=rouge-zram-setup.service
+After=rouge-zram-setup.service
+
+[Swap]
+What=/dev/zram0
+Priority=100
+# Freed pages are dropped from the device at once (zram.rst: discard).
+Options=discard
+
+[Install]
+WantedBy=swap.target
