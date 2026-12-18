@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T01:23Z
+updated: 2026-12-18T01:25Z
 parent: T093
 ---
 
@@ -43,3 +43,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T01:15Z The owner on the third round, 2026-12-17: "we're trending in the right direction. The arrow cursors are still too big and old school, let's have a pass at that. For the spinners: Let's go with Gnome's design (adwaita), only for the spinner itself not the cursor next to it, and with the accent color in it instead of just the gray." The coordinator reads "the arrow cursors" as the resize arrows (solid double arrows with a shaft, 22 px wide), not the main arrow, and says so to the owner. Started: Codex draws the four resize cursors smaller and plainer (targets 17x9 and 13x13 at 1x); the page agent draws our own spinner in Adwaita's design from measurements (not their files: LGPL-3.0 or CC-BY-SA-3.0), with the accent in the moving part, as one vector the renderer turns (D83).
 - 2026-12-18T01:18Z Round 4 spinner: measured Adwaita 51.0's wait/progress (18 pt disc with 1 pt white edge and faint shadow, grey #828282 track r 4.7 w 1.9, white 115-degree arc with round ends, 60 frames x 16 ms = 0.96 s linear clockwise). Drew our own: same design, accent arc, no shadow; one SVG per busy cursor with a turning group and its period in metadata; page frames made by rotation. progress = full-size arrow + spinner at 61% over its lower right. build/t093-page rebuilt (69 sprites, 4.1 MB, headless clean); sheets build/t101/spinner-r4-*.png. Pushed 1e10cd8 to kit/t101; CI not read yet.
 - 2026-12-18T01:23Z Resize cursors (ew, ns, nwse, nesw) wired in from the hand-drawn set; generated resizes dropped. build/t093-page rebuilt (69 sprites, 4.1 MB, headless clean); sheets build/t101/resize-r4-*.png. Smaller than the Mac's (16x8 vs 22x14 at 1x); diagonals read as a cut square at 1x, as two heads at 2x. Pushed to kit/t101; CI not read yet.
+- 2026-12-18T01:25Z Diagonal resizes replaced by the ew pair turned 45 degrees; build/t093-page rebuilt (headless clean); sheets build/t101/resize-r5-*.png. They read as two heads at 1x and 2x; 1x softer than the straight pair, white edge grey on dark. Pushed to kit/t101; CI not read yet.

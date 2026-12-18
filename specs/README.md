@@ -36,6 +36,7 @@ One file per area. Each spec separates decisions from open questions.
 | [14-task-board.md](14-task-board.md) | The task board: one Markdown file per task in `tasks/` that agents keep current, `tools/task`, and the app that watches them (D77) | Decided 2026-12-16; tool and app in progress |
 | [15-desktop-guarantees.md](15-desktop-guarantees.md) | The desktop's guarantees to the user: the way back to the desktop always works, no app runs in the background unseen, the desktop always takes priority, the camera and the microphone never run unseen, a message that something is in use names the app that holds it | Decided 2026-12-17 (D84 to D88) as principles of the OS, held by the OS coordinator; open: Q99, Q200 to Q203 |
 | [16-files-app.md](16-files-app.md) | The Files app: what the owner has required of it (nothing hidden, a folder opens instantly) | Requirements decided 2026-12-17 (D90, D91); not started; open: Q205, Q206 |
+| [17-first-party-apps.md](17-first-party-apps.md) | The first-party apps the OS starts with, and what they share (adapters, libraries, accounts in Settings) | List decided 2026-12-17 (D92); none started; open: Q207 to Q210 |
 
 Planned, not yet written:
 
