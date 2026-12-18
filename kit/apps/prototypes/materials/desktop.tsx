@@ -9,13 +9,14 @@
 // A drag places the window at its place at the press plus the pointer's travel since the press
 // (`TrackEvent.dx`, `dy`, window points), never from where the window was last drawn, so a frame
 // that is late to show the last move does not throw the next one off.
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl, WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/Files.tsx";
 import { Messages } from "../messages/Messages.tsx";
 import { CANDIDATES, POPUP, Poster, material } from "./material.tsx";
+import type { BarFrame } from "../desktop/screen-corners.tsx";
 
 export const DESKTOP_W = 1200, DESKTOP_H = 760;
 export const MENU_H = 28;
@@ -24,10 +25,10 @@ type WindowId = "files" | "messages";
 type Place = [number, number];
 const START: Record<WindowId, Place> = { files: [60, 70], messages: [440, 250] };
 
-/** Where the menu bar sits and how far its items stand from its ends (T133, corners.tsx: a
- *  screen with rounded corners); without it, across the top, 28 pt, items 16 pt from the ends.
- *  A radius above 0 makes it a floating strip with a hairline all round. */
-export interface BarFrame { x: number; y: number; w: number; h: number; radius: number; ps: number; pe: number }
+/** Where the menu bar sits, how far its items stand from its ends and how it looks (T133,
+ *  desktop/screen-corners.tsx: a screen with rounded corners); without it, across the top, 28 pt,
+ *  items 16 pt from the ends. */
+export type { BarFrame };
 /** The windows' first places and sizes, for the screen corners' cases (corners.tsx). */
 export type WindowPlaces = Partial<Record<WindowId, { at: Place; w?: number; h?: number }>>;
 
@@ -41,9 +42,13 @@ export function chromeMaterial(choice: ChromeChoice) {
   return material(c.base, c.opacity, c.radius, c.saturation);
 }
 
-// The menu bar with a frame (BarFrame): its padding from the frame; floating, a hairline all round.
-const FRAMED_BAR = "flex flex-row items-center gap-4 border-b-hairline border-line-1";
-const FLOAT_BAR = "flex flex-row items-center gap-4 border-hairline border-line-1 corner-continuous";
+// The menu bar with a frame (BarFrame): its padding from the frame; floating, a hairline all round
+// (line-2, as a window's edge: line-1 hardly shows over the material); black, a band with the
+// dark appearance's inks (white at 90% and 58%) and no hairline.
+// (Written out where used: a class lookup cannot be read at build time.)
+// With the black bar, the wallpaper and the windows in an area of their own under it, its corners
+// rounded (the radius in style).
+const AREA = "overflow-hidden corner-continuous";
 
 const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl corner-continuous ${{ hue: { blue: "bg-[#3b82c4]", green: "bg-[#3faa5a]", orange: "bg-orange-400", violet: "bg-violet-500" } }}`;
 
@@ -57,6 +62,14 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
   // The places as last set, which a press reads before any render shows them.
   const latest = useRef(start);
   const barBottom = barFrame ? barFrame.y + barFrame.h : MENU_H;
+  const black = barFrame?.look === "black";
+  // The black bar's area: what is under the bar, clipped to the area's rounded corners, in the
+  // desktop's own coordinates.
+  const inArea = (node: ReactNode) => !black ? node : (
+    <view testID="mat-area" className={AREA} style={{ abs: [0, barBottom], w: DESKTOP_W, h: DESKTOP_H - barBottom, radius: barFrame!.area }}>
+      <view style={{ abs: [0, -barBottom], w: DESKTOP_W, h: DESKTOP_H }}>{node}</view>
+    </view>
+  );
   // Back to front: the last is in front, and has the focus.
   const [order, setOrder] = useState<WindowId[]>(["files", "messages"]);
   // The press being followed: read by the next event at once, before any render.
@@ -94,14 +107,18 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
 
   return (
     <view className="relative overflow-hidden" style={{ w: DESKTOP_W, h: DESKTOP_H }}>
-      <Poster w={DESKTOP_W} h={DESKTOP_H} seed={8} label="" />
-      {order.map(win)}
-      <view testID="mat-menubar" className={barFrame ? (barFrame.radius > 0 ? FLOAT_BAR : FRAMED_BAR) : "flex flex-row items-center gap-4 px-4 border-b-hairline border-line-1"}
-        style={barFrame ? { abs: [barFrame.x, barFrame.y], w: barFrame.w, h: barFrame.h, pl: barFrame.ps, pr: barFrame.pe, radius: barFrame.radius, ...bar } : { abs: [0, 0], w: DESKTOP_W, h: MENU_H, ...bar }}>
-        <text className="text-[13px] font-semibold text-primary">{front === "files" ? "Files" : "Messages"}</text>
-        {["File", "Edit", "View", "Window", "Help"].map((m) => <text key={m} className="text-[13px] text-primary">{m}</text>)}
+      {inArea(<>
+        <Poster w={DESKTOP_W} h={DESKTOP_H} seed={8} label="" />
+        {order.map(win)}
+      </>)}
+      <view testID="mat-menubar" className={!barFrame ? "flex flex-row items-center gap-4 px-4 border-b-hairline border-line-1"
+        : barFrame.look === "strip" ? "flex flex-row items-center gap-4 border-hairline border-line-2 corner-continuous"
+        : barFrame.look === "black" ? "flex flex-row items-center gap-4 bg-black" : "flex flex-row items-center gap-4 border-b-hairline border-line-1"}
+        style={barFrame ? { abs: [barFrame.x, barFrame.y], w: barFrame.w, h: barFrame.h, pl: barFrame.ps, pr: barFrame.pe, radius: barFrame.radius, ...(black ? {} : bar) } : { abs: [0, 0], w: DESKTOP_W, h: MENU_H, ...bar }}>
+        <text className={black ? "text-[13px] font-semibold text-white/90" : "text-[13px] font-semibold text-primary"}>{front === "files" ? "Files" : "Messages"}</text>
+        {["File", "Edit", "View", "Window", "Help"].map((m) => <text key={m} className={black ? "text-[13px] text-white/90" : "text-[13px] text-primary"}>{m}</text>)}
         <view className="grow" />
-        <text className="text-xs text-secondary">Window material</text>
+        <text className={black ? "text-xs text-white/58" : "text-xs text-secondary"}>Window material</text>
         <SegmentedControl options={CHOICES} value={chrome} onChange={setChrome} label="Window material" size="small" testID="mat-desk-chrome" />
       </view>
       <view testID="mat-dock" className="flex flex-row items-end gap-1.5 p-1.5 rounded-[18px] corner-continuous border-hairline border-line-1" style={{ abs: [470, 680], ...bar }}>
