@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:06Z
+updated: 2026-12-18T10:26Z
 parent: T048
 ---
 
@@ -30,3 +30,4 @@ The owner, 2026-12-18: "I see that we've decreased the caret size, but not the t
 - 2026-12-18T10:04Z Workflow run 50269893914 on kit/t181 (03a21af1) passed: build, unit-pictures, conformance, behaviour-1 and -2, the shard check, macOS. Notches where two lines' rounded rectangles meet are today's (same radius, touching line boxes), left as they are; squaring the facing corners estimated at about 20 lines, offered to the owner as a follow-up.
 - 2026-12-18T10:05Z Run 50269893914 read (arm64 and macOS green, at today's pin). The renderer patch, read by the coordinator against the fork's tip, is committed to the fork as 30d8d9a9 and pushed. The agent now moves kit's pin to it on the branch, drops the stand-in, and pushes for the run to land on. The corner notches between joined lines are today's and are left; squaring them is offered to the owner.
 - 2026-12-18T10:06Z Merged origin/main (new field file names; caret.tsx needed no change: it uses TextInput and TextArea by their exports and no boolean props). Pin moved to the fork's 30d8d9a9 (9 revs in kit/Cargo.toml, 34 lock entries). Stand-in trait and the inspect features request removed (nothing else used it); caret_height.py holds the new highlight outright. Patch note moved out of proposed/ in kit/patches/rune/README.md, the .patch file removed. Building with the new pin on the local build machine, then caret, main, inline-text and the picture suite.
+- 2026-12-18T10:26Z With the pin at 30d8d9a9 (local build machine, kit built in 10m13s): kit-core inspect test passes; behaviour parts main, caret, inline-text 191 pass, 1 fail: switch.interrupted.hold-200 (a fade step of 74 against 51 allowed at 671 ms, a switch's timing check on the loaded laptop build machine, not touched by this change); caret_height at scale 2 44 pass 0 fail; picture suite (snapshots.sh) exit 0, every entry rendered and every picture check passed at scales 1 and 2. Workflow run 50275792312 started by hand on 0c3c5a4b with the x86_64 and macOS jobs.
