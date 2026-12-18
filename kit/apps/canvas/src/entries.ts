@@ -26,6 +26,8 @@ export interface FileError {
 }
 
 export interface Loaded {
+  /** The entry files read: the list as it was when this load started. */
+  files: EntryFile[];
   items: Item[];
   errors: FileError[];
 }
@@ -60,7 +62,7 @@ export async function loadEntries(files: EntryFile[]): Promise<Loaded> {
   const top = (g: string) => { const i = TOP_GROUPS.indexOf(g.split("/")[0]!); return i < 0 ? TOP_GROUPS.length : i; };
   const sub = (g: string) => { const i = SUBGROUPS.indexOf(g); return i < 0 ? SUBGROUPS.length : i; };
   items.sort((a, b) => top(a.group) - top(b.group) || sub(a.group) - sub(b.group) || order.get(a.group)! - order.get(b.group)!);
-  return { items, errors };
+  return { files, items, errors };
 }
 
 /**

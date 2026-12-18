@@ -113,6 +113,65 @@ try {
     await wait((h) => h.ok);
   });
 
+  // An entry file added under the running canvas stays listed across later updates: of another
+  // entry file, twice, and of the canvas's own components, which remounts the canvas (once, the
+  // remount read the list given at launch, and the file dropped out with health still ok: T192).
+  // And health says when an entry file on disk is not listed.
+  await attempt("added-file", async () => {
+    const wait = async (ok) => { let h; for (let i = 0; i < 80; i++) { h = await c.health(); if (ok(h)) return h; await new Promise((r) => setTimeout(r, 100)); } return h; };
+    const ADDED = join(SCRATCH, "added.canvas.tsx"), OTHER = join(SCRATCH, "other.canvas.tsx");
+    const AGENT = join(KIT, "apps", "canvas", "src", "Agent.tsx");
+    const agent = readFileSync(AGENT, "utf8");
+    const file = (title) => `import { entry } from "@rouge-kit/canvas";\nexport const A = entry("${title}", () => <view />, { group: "Control" });\n`;
+    const has = async (title) => (await c.entries()).entries.some((e) => e.title === title);
+    writeFileSync(OTHER, file("Other"));
+    for (let i = 0; i < 80 && !(await has("Other")); i++) await new Promise((r) => setTimeout(r, 100));
+    const before = await wait((h) => h.ok && (h.unlisted ?? []).length === 0);
+    writeFileSync(ADDED, file("Added"));
+    const added = await wait((h) => h.entries === before.entries + 1);
+    const steps = [];
+    try {
+      for (const [name, f, text] of [["entry", OTHER, file("Other") + "// one\n"], ["entry again", OTHER, file("Other") + "// two\n"], ["canvas", AGENT, agent + "// T192\n"]]) {
+        writeFileSync(f, text);
+        await new Promise((r) => setTimeout(r, 1000)); // the update lands, and any remount after it
+        const h = await c.health();
+        const listed = await has("Added");
+        steps.push({ name, listed, ok: h.ok, files: h.files, unlisted: h.unlisted });
+      }
+    } finally { writeFileSync(AGENT, agent); }
+    check("added-file.stays-listed", added.entries === before.entries + 1 && steps.every((s) => s.listed && s.ok && s.files === before.files + 1),
+      { before: before.entries, added: added.entries, steps });
+    // Health compares the list with the entry files on disk (`unlisted`): with the fault above,
+    // the canvas step reports added.canvas.tsx there and health is not ok.
+    rmSync(ADDED);
+    rmSync(OTHER);
+    const back = await wait((h) => h.ok && h.files === before.files - 1);
+    check("added-file.removed", back.ok && back.entries === before.entries - 1, { entries: back.entries, files: back.files });
+  });
+
+  // A Rust code example, read by the examples' pages as text (`?raw`), saved under the running
+  // canvas: its page shows the new text, by the watcher's own update, and health stays ok (once,
+  // the save was compiled as a script and reported as a build error until a restart: T196). The
+  // Rust listing is as tall as its lines, so three lines more in the part shown make it taller.
+  await attempt("raw-example", async () => {
+    const RS = join(KIT, "crates", "kit-macros", "examples", "cards.rs");
+    const rs = readFileSync(RS, "utf8");
+    let h, missed, before, grown;
+    try {
+      await c.open("Code examples/Styling");
+      const height = async () => (await c.measure("#example-styling-rust", { ink: false })).bounds.points[3];
+      before = await height();
+      writeFileSync(RS, rs.replace("// example:start\n", "// example:start\n// one\n// two\n// three\n"));
+      await new Promise((r) => setTimeout(r, 1500)); // the watcher's update, with no request to help it
+      h = await c.health();
+      missed = c.last?.sync?.missed ?? [];
+      grown = await height();
+    } finally { writeFileSync(RS, rs); }
+    const after = await c.health().catch((e) => ({ ok: false, error: e.message }));
+    check("raw-example", h.ok && !h.build && grown > before && missed.length === 0 && after.ok,
+      { ok: h.ok, build: h.build?.slice(0, 200), before, grown, missed, after: after.ok });
+  });
+
   await attempt("open", async () => {
     const r = await c.open("Lab/Fixtures/Demo button");
     check("open", r.entry.title === "Demo button" && r.frameSize[0] === 480 && r.frameSize[1] === 240, { entry: r.entry.title, frame: r.frameSize });

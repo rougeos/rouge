@@ -32,6 +32,8 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 const slug = (s) => String(s).replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60).toLowerCase() || "stage";
 
 /** Device-pixel facts about one edge or length in points. */
+/** Files Vite compiles as modules when imported bare (a file of another kind is read with a query). */
+const MODULE_FILE = /\.(m?[jt]sx?|c[jt]s|json|css)$/;
 const onGrid = (v, s) => Math.abs(v * s - Math.round(v * s)) < 0.01;
 
 export function startControl({ vite, folders, css }) {
@@ -83,12 +85,17 @@ export function startControl({ vite, folders, css }) {
   const mtime = (f) => { try { return statSync(f).mtimeMs; } catch { return -1; } };
 
   async function buildError(file) {
-    const mods = env?.moduleGraph?.getModulesByFile(file);
+    // A file read as text (`?raw`) also has a bare node in the graph, there only so that a save
+    // updates its reader; it is never compiled, and compiling it as a script fails (T196). So a
+    // node is compiled again only by the url it was loaded with: one with a query, or a file
+    // Vite compiles as a module.
+    const compiled = (url) => url.includes("?") || MODULE_FILE.test(url);
+    const mods = [...(env?.moduleGraph?.getModulesByFile(file) ?? [])].filter((m) => compiled(m.url));
     // A module whose last update failed may have left the graph: compile it by its path.
-    const urls = mods?.size ? [...mods].map((m) => m.url) : existsSync(file) ? [`/@fs${file}`] : [];
+    const urls = mods.length ? mods.map((m) => m.url) : existsSync(file) && MODULE_FILE.test(file) ? [`/@fs${file}`] : [];
     // Compile it again from disk: a transform cached before the watcher's invalidation landed
     // would say the save compiles.
-    for (const m of mods ?? []) env.moduleGraph.invalidateModule(m);
+    for (const m of mods) env.moduleGraph.invalidateModule(m);
     for (const url of urls) {
       try { await env.transformRequest(url); } catch (e) {
         const loc = e.loc ? `${relative(KIT, e.loc.file ?? file)}:${e.loc.line}:${(e.loc.column ?? 0) + 1}: ` : `${relative(KIT, file)}: `;
@@ -762,10 +769,14 @@ export function startControl({ vite, folders, css }) {
   // `loading` until the first entry list has arrived: until then 0 entries is not a result.
   function health() {
     const info = app()?.info();
-    if (!info?.loaded) return { ok: false, loading: true, entries: 0, files: info?.files?.length ?? 0, failed: [] };
+    if (!info?.loaded) return { ok: false, loading: true, entries: 0, files: info?.files?.length ?? 0, failed: [], unlisted: [] };
     logEntryErrors();
     const failed = info.errors ?? [];
-    return { ok: failed.length === 0, loading: false, entries: info.items.length, files: info.files.length, failed, assistive: info.assistive ?? false };
+    // Entry files on disk that the list does not hold (once, files added while the canvas ran
+    // dropped out of it at a later update, and health went on saying ok: T192).
+    const listed = new Set(info.files.map((f) => f.file));
+    const unlisted = findEntryFiles(folders).filter((f) => !listed.has(f)).map((f) => relative(KIT, f));
+    return { ok: failed.length === 0 && unlisted.length === 0, loading: false, entries: info.items.length, files: info.files.length, failed, unlisted, assistive: info.assistive ?? false };
   }
 
   function status() {
