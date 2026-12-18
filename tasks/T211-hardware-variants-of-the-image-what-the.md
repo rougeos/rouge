@@ -5,8 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:43Z
-blocked: waiting for the owner's answer
+updated: 2026-12-18T22:49Z
 waiting: the owner
 ---
 
@@ -32,3 +31,5 @@ The plan (specs/os-plan.md) has a brick for the Mac hardware work: a written, wo
 ## Log
 
 - 2026-12-18T22:43Z asked: The plan (specs/os-plan.md) has a brick for the Mac hardware work: a written, working way to add a machine family's kernel, drivers and firmware on top of our image. To build the right thing I need to know which Macs come first. Apple Silicon Macs start through their own boot chain and, as far as I know, need a kernel with 16 KiB memory pages, so the first job there is to prove our aarch64 image survives that. Intel Macs with a T2 chip are ordinary x86_64 UEFI machines with patched drivers, much closer to what the Nvidia image already does. Which comes first? (1: Apple Silicon Macs first; 2: Intel Macs (T2) first; 3: Both, Apple Silicon first; 4: Not yet: write the general guide from the Nvidia example and wait)
+- 2026-12-18T22:49Z The owner, 2026-12-18: the Mac hardware work is a separate project with its own coordinator (another harness), in the organization's rouge-mac repository; the OS coordinator may leave it notes as files there. Read from that project's README (read only): it targets Apple Silicon, the 13-inch M5 MacBook Air first, with a kernel from the Apple maintainers' tree at 7.5 or newer, tested today in VMs on another distribution's userland, not yet started natively. So the answer to 'which Macs first' is Apple Silicon. A note was left for its coordinator with what our image offers and five things that will not fit as they are, to be confirmed: no TPM on a Mac (our measured start-up and the sealed machine area assume one), 16 KiB pages, the start-up chain and device trees, the kernel tree, Mesa; and asking in what form it wants to consume our OS. First step on our side, not waiting for the reply: our aarch64 image under a 16 KiB page kernel in QEMU
+- 2026-12-18T22:49Z unblocked

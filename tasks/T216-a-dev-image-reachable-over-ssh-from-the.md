@@ -1,7 +1,7 @@
 ---
 id: T216
 title: A dev image: reachable over SSH from the first start, with a user already signed in
-status: queued
+status: in-progress
 owner: dev image agent
 area: os
 created: 2026-12-18
@@ -19,3 +19,8 @@ A brick of the plan (specs/os-plan.md), part of the delivery mechanism. The owne
 - [ ] It cannot be mistaken for or offered to a product machine: its name, its signing (TEST keys only), its update tag, and a check in CI that the product image has none of it
 - [ ] The lab desktop and the Mac VM tool use it: the KVM typing step is gone
 - [ ] Checked by the coordinator on the lab desktop and merged
+
+## Log
+
+- 2026-12-18T22:48Z started
+- 2026-12-18T22:48Z started
