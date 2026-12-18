@@ -5,7 +5,7 @@ status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:05Z
+updated: 2026-12-18T07:19Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18, on the code example pages (T148): "I can't pan in the cod
 - 2026-12-18T07:05Z checked: The cause named, from the recorded gestures and a reproduction with real scroll input in the test app: where the scroll went and why the page did not move
 - 2026-12-18T07:05Z checked: Every code example page can be moved in both directions with a trackpad in the canvas at the owner's window size, with the pointer anywhere on the page (over a code view included); a long line still scrolls sideways inside its code view
 - 2026-12-18T07:05Z checked: A behaviour check with real scroll input holds it: over the code, over the live result and over the margins
+- 2026-12-18T07:19Z Workflow run 50245192442 on 7de06ba6 (started by dispatch: the branch's commits carry [skip ci] so that CI ran once): every job passed on arm64 and x86_64, including behaviour-3 with the new part canvas-pan, conformance (canvas.switch) and pictures. Ready for the coordinator's review; branch kit/t159.

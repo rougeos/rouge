@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:01Z
+updated: 2026-12-18T07:16Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight ki
 - 2026-12-18T06:46Z Run 50240650453 (the first push; its diff touches kit.yml): the plan job chose x86_64 by the path rule; arm64 and macOS green, x86_64 was still going when I pushed the next commit (which cancels it). Pushed the two-shards commit alone (cf8a2db1) to measure it.
 - 2026-12-18T06:46Z Correction: in run 50240650453 the plan chose x86_64 because that commit's own message quotes the word [x86_64] (the commit-word rule, proven by accident), not by the path rule; the next run, whose head commit does not hold the word, proves the path rule.
 - 2026-12-18T07:01Z Run 50242687364 (two shards, cf8a2db1): the plan chose x86_64 by the path rule ('the branch changes .github/workflows/kit.yml'). arm64 green; the merged shard 1 took 9m30s against conformance's 8m21s, so the run's last arm64 result came 1.1 minutes after conformance's (14.2 against 13.1 minutes from the build's creation). Too long as it stands: trying one rebalance (desktop, caret and blur, about 85 s, moved to the lists shard) before dropping it.
+- 2026-12-18T07:16Z Run 50244709457 (two shards evened, e2d04d3e): arm64 green, shard guard passed. Shard 1 8.2 min, shard 2 6.0 min, conformance 7.8 min; the last arm64 result was conformance's (14.0 min from the build's creation, shard 1 ended at 13.5). Kept, at the margin: shard 1 is within a few seconds of conformance's usual 7.8 to 8.4 minutes. Pushed the unit-pictures commit (bda98822) next.

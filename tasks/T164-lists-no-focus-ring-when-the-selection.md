@@ -5,7 +5,7 @@ status: queued
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:05Z
+updated: 2026-12-18T07:17Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ The owner, 2026-12-18: "For item lists that have a very clear keyboard focus sta
 ## Log
 
 - 2026-12-18T07:05Z Built: selectionShowsFocus(look) in selection-look.ts (the accent look); List and Table draw no ring on a selected cursor row in it (and none around the list with focusRing=list while a row is selected); the sidebar's accent tone has no ring. Gray and tint keep the ring; a cursor row off the selection keeps it. Found: with the default ring on the keyboard's row, a focused list with nothing selected has no cursor and so already draws no ring (unchanged; to be put to the owner). Rule in design/README.md with the owner's words; the compare entry 'where the focus ring goes' turned into 'Lists: the focus ring and the selection' (same file and export). Check: test/focusring.py in the tables part (click against keyboard pictures, light and dark). Remote unreachable: running in the local build machine through the lock.
+- 2026-12-18T07:17Z Local run 1: the gray look draws its ring (650 px between click and keyboard pictures, light and dark); the accent look still differed by 100 px: the renderer's own default focus ring (AppKit's, 3 pt, blue) around the list, drawn when no row draws one for it. So the outline the owner saw is likely that default ring, and a focused list with nothing selected has it today. Added outline-none (core style ring_off, both style resolvers, the backend's no_focus_ring), used by List, Table and Sidebar only while a row is selected in the accent look; a rules test keeps it to those three. Run 2 under way.

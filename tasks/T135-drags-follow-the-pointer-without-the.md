@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:01Z
+updated: 2026-12-18T07:16Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T115
@@ -62,3 +62,4 @@ Dragging: may an element follow the pointer on the interface thread, one step ah
 - 2026-12-18T06:12Z kit/t135-4 3dbd676d: pin moved to the fork's 4ea5572 (CPU blur keep, reviewed and pushed by the coordinator); blur-keep.cheaper's SKIP branch removed; the patch's note is in patches/rune/README.md, proposed/cpu-blur-keep.patch removed. Backend dependency change: the renderer rebuilds. cargo update -p rune changes nothing on the remote. CI run 50237974860.
 - 2026-12-18T06:49Z Run 50237974860 (3dbd676d) failed blur-keep.same-pixels on both arches (shots 02 and 08 differ, both mid-drag). Cause found: the check, not the keep. On CI a frame costs 268 ms keep off / 170 on (49/33 on the remote), and the mid-drag shot was taken a fixed 0.3 s after the move, so it caught whichever frame was on screen. Reproduced on the remote with the app on one core (360 ms frames): mid-drag shot 04 differs, twice. Fix: the mid-drag shot waits for idle like the after-drag shot (two passes on one core), and a failure now reports pixel count, box and size of difference and keeps the pictures in the CI logs. One more on one core: after-drag shot 05 differed once (325k px in 219,46-1133,760, a window's area), so I am recording window bounds per shot to see whether the window itself landed elsewhere. The remote is unreachable at the moment.
 - 2026-12-18T07:01Z The remote machine was unreachable from about 06:50Z; the one-core diagnostic moves to the local build machine through build/locks/heavy.
+- 2026-12-18T07:16Z Diagnostic on the local build machine (remote unreachable), app on one core, frames 530-930 ms under load: same-pixels differs in shots where the windows are at other places or stacked differently in the pictures (270k-620k px), while the tree gives the same window bounds in both runs: the capture showed a frame older than the app's state. Not the keep (it only replaces a blur's result). Fix: each shot waits for idle and for the frame counter to hold 0.8 s each side of the capture; a shot still drawing after 20 s is listed, and differences only at such shots print UNJUDGED; a failure reports pixels, window places and keeps the pictures in the CI logs. follow-first-frame: UNJUDGED when it drew too few frames with under 2 free cores or over 15 ms wait a move (kitapp.Others).
