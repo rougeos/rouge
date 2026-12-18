@@ -5,7 +5,7 @@ status: in-progress
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:03Z
+updated: 2026-12-18T02:07Z
 ---
 
 ## Goal
@@ -20,3 +20,4 @@ The owner, 2026-12-18: "On desktop with the top bar, we still have drop downs th
 ## Log
 
 - 2026-12-18T02:03Z started
+- 2026-12-18T02:07Z Read the menus, overlays, select, tooltip and desktop menu bar code. Plan: menu rows from the regular control size (24 pt) everywhere, rowSize removed; a select's rows follow its trigger's size and open over it by default; MenuBar component (switch on pointer and Left/Right) for the desktop prototype, with live hit areas over the titles inside the open menu's overlay (no Rust change); shortcuts tertiary; submenu 1 pt gap; tooltip on the regular metrics.
