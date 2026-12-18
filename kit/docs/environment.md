@@ -90,7 +90,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_LISTS_TMP` | `tests/bench/lists_mac.py` | Its scratch folder. |
 | `KIT_PROBE_OUT`, `KIT_PROBE_SECONDS`, `KIT_PROBE_SKIP_MEMORY` | `tests/tools/web-probe` | The web view measurements' output folder, how long `show` stays open, and skipping the memory pass. |
 | `KIT_CI_LOGS` | `tests/ci/stage.sh`, `suite.sh` | The CI job's log folder. |
-| `KIT_BOX_IMAGE` | `tests/ci/box.sh` | The container image. Default Fedora 44. |
+| `KIT_BOX_IMAGE` | `tests/ci/box.sh` | A base image to install everything in, instead of the prepared image or the pinned Fedora 44 of `tests/ci/box-base` (`docs/ci.md`). |
 | `KIT_IN_BOX` | `tests/ci/box.sh` | `1`: already inside the container (the remote machine), run here. |
 | `KIT_REMOTE_HOST`, `KIT_REMOTE_ROOT`, `KIT_REMOTE_SESSION` | `tests/tools/remote` | The remote machine, its checkout and its session. Kept in the gitignored `build/remote.env` of the main checkout, never in tracked files (`docs/remote.md`). |
 

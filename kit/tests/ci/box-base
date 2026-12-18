@@ -1,0 +1,6 @@
+# The Fedora 44 image the CI container starts from, pinned by the digest of its multi-arch index
+# (kit/docs/ci.md, "The prepared image"). This file is an input of the prepared image's tag: moving
+# the pin makes a new image, built by the first run that needs it. To move it, put the digest that
+# `skopeo inspect --raw docker://registry.fedoraproject.org/fedora:44 | sha256sum` prints (or
+# `docker buildx imagetools inspect registry.fedoraproject.org/fedora:44`) below.
+registry.fedoraproject.org/fedora:44@sha256:e0424fff30d20f5f27be631a340380aec495eee8779858b6c636f588ba642329
