@@ -3,30 +3,84 @@
 # like the build machine the suites pass on locally (an OrbStack Fedora 44 machine with sway
 # 1.11). One container per job, kept running between steps.
 #
-#   kit/tests/ci/box.sh start [--rust]   # pull, start, install (tests/ci/setup-fedora.sh)
+#   kit/tests/ci/box.sh start [--rust]   # start from the prepared image, or install (below)
 #   kit/tests/ci/box.sh run COMMAND...   # a bash command in kit/, as the user `ci`
 #                                        # (KIT_IN_BOX=1: already inside, run it here)
 #   kit/tests/ci/box.sh stop
+#   kit/tests/ci/box.sh tag              # the prepared image's tag for this commit and machine
+#   kit/tests/ci/box.sh image [--push]   # builds the prepared images (and pushes them, signed in)
+#
+# The prepared image (kit/docs/ci.md): ghcr.io/rougeos/rouge-kit-box:<hash>-<arch>[-rust], the
+# pinned base (tests/ci/box-base) with what `setup-fedora.sh --install` puts there. <hash> is
+# taken from its inputs (box-base, setup-fedora.sh, rust-toolchain.toml), so the image a commit
+# needs is known from the commit alone. `start` uses it when it exists, and otherwise installs
+# everything as before: a missing image (a branch that changed the set-up, a registry that does
+# not answer) costs a minute, never a failed job. It prints `box=prepared` or `box=installed` to
+# the step's outputs.
 #
 # The repository is mounted at /src and cargo's home at /cargo (CARGO_HOME_HOST on the runner,
 # so the renderer's build can be carried from run to run). The user inside has the runner's
 # uid, so files written in the checkout belong to the runner's user.
 set -euo pipefail
 name=kit-box
-image=${KIT_BOX_IMAGE:-registry.fedoraproject.org/fedora:44}
-repo=$(cd "$(dirname "$0")/../../.." && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../../.." && pwd)
+registry=ghcr.io/rougeos/rouge-kit-box
+base=$(grep -v '^#' "$here/box-base" | grep -m1 .)
+case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=$(uname -m) ;; esac
+
+tag() { # the inputs' hash and the architecture
+  local h
+  h=$(cat "$here/box-base" "$here/setup-fedora.sh" "$repo/kit/rust-toolchain.toml" | sha256sum | cut -c1-16)
+  echo "$h-$arch"
+}
+
+pull() { # pull REF TRIES: each try stopped after 4 minutes
+  local i
+  for i in $(seq 1 "$2"); do
+    timeout 240 docker pull -q "$1" >/dev/null && return 0
+    echo "box: pulling $1 failed or ran past 4 minutes (try $i of $2)" >&2
+    [ "$i" = "$2" ] || sleep 5
+  done
+  return 1
+}
+
+exists() { # exists REF: the registry has it (no login needed for a public package)
+  timeout 30 docker manifest inspect "$1" >/dev/null 2>&1
+}
+
+output() { [ -n "${GITHUB_OUTPUT:-}" ] && echo "$1" >>"$GITHUB_OUTPUT"; return 0; }
+
 case "${1:-}" in
 start)
   shift
+  rust=; [ "${1:-}" = --rust ] && rust=-rust
   cargo_home=${CARGO_HOME_HOST:-${RUNNER_TEMP:-/tmp}/cargo}
   mkdir -p "$cargo_home"
-  docker pull -q "$image"
+  t=$(date +%s)
+  prepared=$registry:$(tag)$rust
+  if [ -z "${KIT_BOX_IMAGE:-}" ] && exists "$prepared" && pull "$prepared" 2; then
+    image=$prepared setup=(--user)
+    echo "box: the prepared image $prepared, pulled in $(( $(date +%s) - t )) s ($(docker image inspect -f '{{.Size}}' "$image" | awk '{printf "%.0f MB", $1/1e6}'))"
+  else
+    [ -z "${KIT_BOX_IMAGE:-}" ] && echo "box: no prepared image $prepared (or it could not be pulled): installing, as without one"
+    image=${KIT_BOX_IMAGE:-$base} setup=("$@")
+    if ! pull "$image" 3; then
+      # A pinned digest the registry no longer serves: the tag it was taken from, said loudly.
+      [ "$image" = "$base" ] || exit 1
+      image=${base%@*}
+      echo "::warning::box: the pinned base $base could not be pulled; using $image (move the pin: tests/ci/box-base)"
+      pull "$image" 3
+    fi
+  fi
   # --shm-size: the compositor and the apps share buffers through /dev/shm; Docker's 64 MB is
   # too small for a 1920x1080 output at scale 2. SYS_NICE: Fedora's sway binary carries that
   # file capability, and exec fails when the container's bounding set lacks it.
   docker run -d --name "$name" --shm-size=2g --cap-add SYS_NICE \
     -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" sleep infinity >/dev/null
-  docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "$@"
+  docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "${setup[@]}"
+  echo "box: ready in $(( $(date +%s) - t )) s"
+  if [ "$image" = "$prepared" ]; then output box=prepared; else output box=installed; fi
   ;;
 run)
   shift
@@ -44,5 +98,43 @@ run)
 stop)
   docker rm -f "$name" >/dev/null 2>&1 || true
   ;;
-*) echo "usage: $0 start [--rust] | run COMMAND... | stop" >&2; exit 2 ;;
+tag)
+  tag
+  ;;
+image)
+  # The two prepared images for this machine's architecture: without Rust (the test jobs), and
+  # with it on top (the build and unit jobs), so the second adds one layer to the first. A tag
+  # that exists is never pushed again. The repository is mounted read-only: the image holds
+  # nothing of the checkout.
+  push=; [ "${2:-}" = --push ] && push=1
+  ref=$registry:$(tag)
+  if [ -n "$push" ] && exists "$ref" && exists "$ref-rust"; then
+    echo "box: $ref and $ref-rust exist already"; exit 0
+  fi
+  c=kit-box-image
+  build() { # build FROM TO SETUP-ARGS...
+    local from=$1 to=$2 t; shift 2; t=$(date +%s)
+    docker rm -f "$c" >/dev/null 2>&1 || true
+    docker run -d --name "$c" -v "$repo:/src:ro" -w /src/kit "$from" sleep infinity >/dev/null
+    docker exec "$c" bash /src/kit/tests/ci/setup-fedora.sh "$@"
+    docker commit --change 'CMD ["/bin/bash"]' \
+      --change "LABEL org.opencontainers.image.source=https://github.com/rougeos/rouge" \
+      --change 'LABEL org.opencontainers.image.description="The test container of the kit workflow, kit/docs/ci.md"' \
+      --change "LABEL org.opencontainers.image.base.name=$base" \
+      "$c" "$to" >/dev/null
+    docker rm -f "$c" >/dev/null
+    echo "box: built $to in $(( $(date +%s) - t )) s, $(docker image inspect -f '{{.Size}}' "$to" | awk '{printf "%.0f MB", $1/1e6}')"
+  }
+  pull "$base" 3
+  build "$base" "$ref" --install
+  build "$ref" "$ref-rust" --install --rust
+  if [ -n "$push" ]; then
+    for r in "$ref" "$ref-rust"; do
+      if exists "$r"; then echo "box: $r exists already: not pushed"; continue; fi
+      t=$(date +%s); docker push -q "$r" >/dev/null
+      echo "box: pushed $r in $(( $(date +%s) - t )) s"
+    done
+  fi
+  ;;
+*) echo "usage: $0 start [--rust] | run COMMAND... | stop | tag | image [--push]" >&2; exit 2 ;;
 esac

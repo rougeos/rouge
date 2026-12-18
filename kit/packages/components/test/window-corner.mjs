@@ -9,8 +9,8 @@
 //   scale 1, where the measurement was made; at other scales the corner is checked against the
 //   same outline averaged over a point's rows.
 // - The window's controls sit on the corner's diagonal: the close control's centre 19 pt from the
-//   frame's left and top edges in a title bar, 26 with a toolbar (macOS 27: 16 and 26 in its 32 and
-//   52 pt bars).
+//   frame's left and top edges in a title bar, 22 with a toolbar of large controls, centred on them
+//   in its 44 pt bar (T126; macOS 27: 16 and 26 in its 32 and 52 pt bars).
 // The exit status is the number of failed checks.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -58,7 +58,7 @@ else {
     `largest gap ${worst.toFixed(2)} pt at row ${gaps.indexOf(worst) + 1}; ours ${rows.slice(1, 12).map((v) => v.toFixed(2)).join(" ")}; macOS ${MACOS.slice(0, 11).join(" ")}`);
 }
 
-for (const [id, want] of [["corner-after-title", 19], ["corner-after-toolbar", 26]]) {
+for (const [id, want] of [["corner-after-title", 19], ["corner-after-toolbar", 22]]) {
   const frame = byId[id], close = byId[`${id}-close`];
   if (!frame || !close) { check(`window-corner.controls.${id}`, false, "frame or close control not in the tree"); continue; }
   const cx = close.bounds[0] + close.bounds[2] / 2 - frame.bounds[0], cy = close.bounds[1] + close.bounds[3] / 2 - frame.bounds[1];

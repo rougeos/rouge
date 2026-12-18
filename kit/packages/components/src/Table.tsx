@@ -16,6 +16,14 @@
 // ladder); the selection's look as the sidebar's (`fill` by default, `accent` the macOS look),
 // both put to the owner in compare entries, as are alternating rows and the row height.
 //
+// Its edges (owner, 2026-12-18, T126: "the table should go all the way to the top and not have
+// margin"): a table fills its area with no outer margin. Its header runs edge to edge, the 10 pt
+// that line the titles up with the cells' text being the first and last header cells' own
+// padding, so a press on a corner header fills the corner; the rows keep the selection's 10 pt
+// inset (measured, above). In a rounded area (the unified window's card) the area's clip rounds
+// the header's corners; `framed` gives a table set in a page its own edge: a hairline, the
+// surface, and the 10 pt corner clipping what it holds.
+//
 // Built on the template list: the row is written once and the core builds it for every record,
 // so 10,000 rows scroll with no JavaScript work. A record changes only when its row's selection
 // does; the columns are fixed for the table's life (the row is captured at the first render).
@@ -28,6 +36,7 @@ import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
+import { ROW_INKS, rowInk, selectionFamily, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
 import { useInWindowCard } from "./Window.tsx";
@@ -75,12 +84,18 @@ export interface TableProps<T> {
   /** A faint band on every other row. */
   alternating?: boolean;
   /** `fill`: a neutral selection, focused or not (the sidebar's default). `accent`: the accent
-   *  while the table has the focus, as macOS draws it. */
-  look?: "fill" | "accent";
+   *  while the table has the focus, as macOS draws it, under the accent's ink (`accent-ink`, chosen
+   *  by contrast); `tint` (selection-look.ts).
+   *  A SelectionLookContext above sets it for every table inside. */
+  look?: SelectionLook;
   /** The table's accessible name. */
   label: string;
   /** Shown when there are no rows. */
   emptyText?: string;
+  /** Its own edge, for a table set in a page rather than filling its area: the surface inside a
+   *  0.5 pt line-1 hairline with 10 pt corners, which clip the header's press. Off by default: the
+   *  table fills its area edge to edge (a window's content card), the area's edge its own. */
+  framed?: boolean;
   /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a table with nothing to scroll does not move. */
   bounce?: boolean;
@@ -112,7 +127,7 @@ const MAX_COLUMNS = 8;
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 const HEADER_HEIGHT = 28;
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
-const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab"] as const;
+const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 
 interface Rec {
@@ -122,9 +137,9 @@ interface Rec {
   /** The cursor's row: it draws the table's focus ring. */
   cur: boolean;
   band: "even" | "odd";
-  /** The first column's icon, and whether the row is on the accent (the icon takes its ink). */
+  /** The first column's icon, and the ink it takes on a selection drawn in the accent. */
   g0: IconData | null;
-  on: boolean;
+  ink: RowInk;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -133,9 +148,20 @@ interface Rec {
 // The focus ring (keyboard only) runs inside the table's edge.
 // The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
 // list marked `group` for it; or inside the list's edge (`focusRing="list"`).
-const Rows = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset" } }}`;
-const Header = tiwi.view`flex flex-row shrink-0 w-full px-2.5 border-b border-line-1`;
-const HeaderCell = tiwi.view`flex flex-row items-center h-full min-w-0 ps-2 text-secondary active:bg-fill-2 inactive:text-tertiary`;
+const Rows = tiwi.view`
+  flex flex-col min-h-0 grow rounded-lg corner-continuous
+  ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset" }, framed: "bg-surface-1 border-hairline border-line-1 overflow-hidden" }}
+`;
+// Edge to edge: no padding of its own. The titles keep in line with the cells' text (the rows'
+// 10 pt inset and the cell's 8): the first cell starts its title 18 in, the last ends 10 further
+// in, so a press on either fills its corner of the table.
+const Header = tiwi.view`flex flex-row shrink-0 w-full border-b border-line-1`;
+const HeaderCell = tiwi.view`
+  flex flex-row items-center h-full min-w-0 text-secondary active:bg-fill-2 inactive:text-tertiary
+  ${{ start: { first: "ps-[18px]", other: "ps-2" }, end: "pe-2.5" }}
+`;
+// The table's edge inset beside the first and last header cells (the rows' Outer padding).
+const EDGE = 10;
 const HeaderTitle = tiwi.text`grow min-w-0 truncate`;
 const HeaderTitleEnd = tiwi.text`grow min-w-0 truncate text-end`;
 // The sort indicator's place: a chevron, up for ascending (measured), kept when unsorted so the
@@ -166,10 +192,14 @@ const Line = tiwi.view`
       ft: "rounded-t-md bg-fill-3 inactive:bg-fill-2",
       fm: "bg-fill-3 inactive:bg-fill-2",
       fb: "rounded-b-md bg-fill-3 inactive:bg-fill-2",
-      a1: "rounded-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
-      at: "rounded-t-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
-      am: "bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
-      ab: "rounded-b-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
+      a1: "rounded-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      at: "rounded-t-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      am: "bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      ab: "rounded-b-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      t1: "rounded-md bg-accent-tint inactive:bg-fill-2",
+      tt: "rounded-t-md bg-accent-tint inactive:bg-fill-2",
+      tm: "bg-accent-tint inactive:bg-fill-2",
+      tb: "rounded-b-md bg-accent-tint inactive:bg-fill-2",
     },
   }}
 `;
@@ -178,19 +208,19 @@ const Line = tiwi.view`
 const Cursor = tiwi.view`absolute inset-0 rounded-md corner-continuous ${{ cur: "group-focus-visible:ring-2 ring-focus-ring ring-inset" }}`;
 const Cell = tiwi.view`flex flex-row items-center h-full min-w-0 px-2`;
 // A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
-const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center me-1 text-secondary ${{ on: "text-on-accent inactive:text-secondary" }}`;
+const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center me-1 text-secondary ${{ ink: { none: "", contrast: "text-accent-ink inactive:text-secondary", primary: "text-primary inactive:text-secondary" } }}`;
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const CellText = tiwi.text`grow min-w-0 truncate`;
 const CellNumber = tiwi.text`grow min-w-0 truncate text-end tabular-nums`;
 
-function widthStyle(c: TableColumn<unknown>) {
-  return c.width != null ? { w: c.width, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
+function widthStyle(c: TableColumn<unknown>, extra = 0) {
+  return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
 }
 
 export function Table<T>({
   rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
-  size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look = "fill", label, emptyText = defaultStrings.noItems,
-  bounce = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
+  size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look: ownLook = "fill", label, emptyText = defaultStrings.noItems,
+  bounce = false, framed = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
 }: TableProps<T>) {
   const forced = useForced(forceState);
   // In the unified window's card, the list may reach the card's rounded corners, which are not
@@ -207,8 +237,10 @@ export function Table<T>({
     order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
-  const focused = s.focused || !!forced.forceState?.includes("focus");
-  const accent = look === "accent" && focused;
+  const preview = useFocusPreview();
+  const focused = s.focused || !!forced.forceState?.includes("focus") || preview;
+  const look = useSelectionLook(ownLook, "list");
+  const family = selectionFamily(look, focused);
   const iconOf = cols[0]?.icon;
 
   // The template's handlers are captured once: they reach the current props through this.
@@ -243,7 +275,7 @@ export function Table<T>({
     const out = rows.map((row, i) => {
       const key = order[i]!;
       const on = s.state.selected.has(key);
-      const sel: Sel = disabled.has(key) ? "off" : !on ? "rest" : (`${accent ? "a" : "f"}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
+      const sel: Sel = disabled.has(key) ? "off" : !on ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = alternating && i % 2 === 1 ? "odd" : "even";
       const cur = s.state.cursor === key;
       const sig = `${sel}${band}${cur ? "c" : ""}`;
@@ -251,7 +283,7 @@ export function Table<T>({
       if (old && old.row === row && old.sig === sig) { next.set(key, old); return old.rec; }
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
-        key, selected: on, sel, cur, band, g0: iconOf ? iconOf(row as never) : null, on: on && accent,
+        key, selected: on, sel, cur, band, g0: iconOf ? iconOf(row as never) : null, ink: on ? rowInk(family) : "none",
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -259,7 +291,7 @@ export function Table<T>({
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, accent, alternating, cols]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, alternating, cols]);
 
   const pressHeader = (c: TableColumn<unknown>) => {
     if (!c.sortable || !onSort) return;
@@ -276,6 +308,7 @@ export function Table<T>({
     <Rows
       ref={s.wrapRef}
       $ring={focusRing}
+      $framed={framed}
       className={className}
       role="grid"
       aria-label={label}
@@ -293,6 +326,7 @@ export function Table<T>({
           const sorted = sort?.column === c.id ? sort.direction : undefined;
           const ind = indicator(c);
           const Title = c.numeric ? HeaderTitleEnd : HeaderTitle;
+          const first = i === 0, last = i === cols.length - 1;
           return (
             <HeaderCell
               key={c.id}
@@ -302,7 +336,9 @@ export function Table<T>({
               testID={`${testID}-h-${c.id}`}
               focusable={false}
               onPress={c.sortable && onSort ? () => pressHeader(c) : undefined}
-              style={widthStyle(c)}
+              $start={first ? "first" : "other"}
+              $end={last}
+              style={widthStyle(c, (first ? EDGE : 0) + (last ? EDGE : 0))}
             >
               {c.numeric ? <Indicator role="none" className="me-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator> : null}
               <Title style={HEADER_TEXT}>{c.title}</Title>
@@ -310,7 +346,7 @@ export function Table<T>({
               {/* A number's title ends where the numbers do, 8 pt before the column's end; a text
                   column's indicator ink about 6 pt before it (measured). */}
               <view role="none" className={c.numeric ? "w-[7px] shrink-0" : "w-[3px] shrink-0"} />
-              {i < cols.length - 1 ? <Separator role="none" /> : <view role="none" className="w-px shrink-0" />}
+              {!last ? <Separator role="none" /> : <view role="none" className="w-px shrink-0" />}
             </HeaderCell>
           );
         })}
@@ -353,7 +389,7 @@ export function Table<T>({
                         const T = c.numeric ? CellNumber : CellText;
                         return (
                           <Cell key={c.id} role="gridcell" style={widthStyle(c)}>
-                            {i === 0 && iconOf ? <CellIcon role="none" $on={r.on}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
+                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
                             <T style={lower}>{(r as any)[CELLS[i]!]}</T>
                           </Cell>
                         );

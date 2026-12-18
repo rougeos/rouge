@@ -7,5 +7,8 @@
   "description": "Live queries on SQLite in the app's own JavaScript thread, as a React hook",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@rouge-kit/react": "*"
   }
 }

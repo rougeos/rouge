@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:53Z
+updated: 2026-12-18T05:05Z
 ---
 
 ## Goal
@@ -45,3 +45,6 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T03:33Z Waiting on run 50214541910 (kit/t123-4c): 14 of 16 jobs green by 03:20; conformance (arm64) and behaviour-3 (arm64) have been in 'Start the Fedora 44 container' (box.sh start) since 03:11, 22 minutes at 03:33. Same step as the 10-minute arm64 build earlier: the arm64 container start, not a test, is what is slow.
 - 2026-12-18T03:39Z Main's run 50211631209 (on 5376c41, the tree with stages 1 to 3, T119 and the share icon together) passed: the combination holds.
 - 2026-12-18T03:53Z Stage 4c run 50214541910 on kit/t123-4c (0bb64f9): 16 of 16 green. Against main's run 50213876403 on c8b9028 (the same code base): arm64 PASS/FAIL counts equal for every stage (behaviour-1: 225, as every earlier run; main's behaviour-1 not finished yet); 440 pictures byte-identical; clean-install PASS (npm ci from the edited lock, 136 entries, none failed). Mac scripts changed: apps/tasks/dev/open-mac (two lines, the path of cli.mjs); the canvas's Mac scripts are unchanged but the canvas now loads the launcher by package name, so the Mac tree needs npm ci (build-mac runs it because the lock changed). Slow jobs again: conformance (arm64) waited 23m25s and behaviour-3 (arm64) about 30 min in 'Start the Fedora 44 container'; the tests themselves took their usual time. Ready for the coordinator's Mac run and landing; nothing marked done.
+- 2026-12-18T03:57Z Stage 4c (the launcher's package, @rouge-kit/cli; run 50214541910, 16 of 16, pictures byte-identical per the agent) is stacked on kit/land38 with T126 and T125. Mac check by the coordinator from the landing worktree, with a module and packages of its own: build-mac installed the packages (the new package linked), the off-screen snapshot of every component and prototype entry rendered 103 entries with 0 failed, and the launcher built the Tasks app from its new path. The Tasks app's own Mac launcher is checked after landing, when it is reopened from main.
+- 2026-12-18T05:04Z Stage 4c (the launcher as the package @rouge-kit/cli) landed on main in the same stack (fc16d9ab, 2dba3758); the Mac's canvas and the Tasks app start through it from main. Stage 4d still waits for T135's step 2.
+- 2026-12-18T05:05Z Started, while 4d waits: I14's first part on kit/t123-i14 (from origin/main): tiwi! accepts icon as tiwi.icon does (kit-macros' lib.rs, a test in tests/tiwi.rs, a README line). Touches only crates/kit-macros, which no branch in flight edits. The wire renames of I14 (no_scroll_bar, autofocus, key) touch the core and the backend and wait for T135. Waiting on the run.

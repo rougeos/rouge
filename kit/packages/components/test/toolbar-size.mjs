@@ -38,10 +38,11 @@ for (const mode of ["light", "dark"]) {
       const want = i === 0 ? 28 : 24;
       const [x, y, w, h] = n.bounds;
       // The column down the control's middle (clear of its rounded corners; an icon or text there
-      // lies inside the fill, so the fill's first and last rows still bound the run), from 8 pt
-      // above it to 8 pt below; the background is its top pixel.
-      const [cx, top] = devBox(pic, [x + w / 2 - ox, y - 8 - oy, 0, 0]);
-      const [, bottom] = devBox(pic, [0, y + h + 8 - oy, 0, 0]);
+      // lies inside the fill, so the fill's first and last rows still bound the run), from 4 pt
+      // above it to 4 pt below (inside the bar: the controls are 8 from its top, T126); the
+      // background is its top pixel.
+      const [cx, top] = devBox(pic, [x + w / 2 - ox, y - 4 - oy, 0, 0]);
+      const [, bottom] = devBox(pic, [0, y + h + 4 - oy, 0, 0]);
       const bg = at(pic, cx, top);
       let first = -1, last = -1;
       for (let yy = top; yy < bottom; yy++) if (dist(at(pic, cx, yy), bg) > 3) { if (first < 0) first = yy; last = yy; }

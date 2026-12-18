@@ -2,8 +2,8 @@
 // it did, driven with real pointer and keyboard input and read through the inspect interface.
 import { useState } from "react";
 import { render } from "@rouge-kit/react";
-import { ellipsis, fileText, folder, house, inbox, panelLeft, star, trash } from "@rouge-kit/icons";
-import { IconButton, SearchField, Sidebar, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "../../src/index.ts";
+import { chevronLeft, chevronRight, ellipsis, fileText, folder, house, inbox, panelLeft, share, star, trash } from "@rouge-kit/icons";
+import { Button, IconButton, JoinedButtons, SearchField, Sidebar, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "../../src/index.ts";
 
 const SECTIONS: SidebarSection[] = [
   { id: "fav", title: "Favorites", items: [
@@ -34,11 +34,18 @@ function App() {
   const [toggles, setToggles] = useState(0);
   const [q, setQ] = useState("");
   const [found, setFound] = useState("");
+  const [joined, setJoined] = useState("");
   return (
     <view className="flex flex-col gap-4 p-6 bg-surface-1 w-full h-full">
     <WindowFrame testID="win" title="Files" width={760} height={60} toolbar={
       <Toolbar label="Files" testID="tb">
         <ToolbarGroup label="Navigation"><IconButton testID="tb-sidebar" icon={panelLeft} label="Sidebar" onPress={() => setToggles((n) => n + 1)} /></ToolbarGroup>
+        {/* Joined buttons (T126): three members, the last disabled. */}
+        <JoinedButtons label="History" testID="jb">
+          <IconButton testID="jb-0" icon={chevronLeft} label="Back" onPress={() => setJoined((j) => j + "b")} />
+          <IconButton testID="jb-1" icon={chevronRight} label="Forward" onPress={() => setJoined((j) => j + "f")} />
+          <IconButton testID="jb-2" icon={share} label="Share" disabled />
+        </JoinedButtons>
         <ToolbarTitle title="Files" subtitle="3 Items" testID="tb-title" />
         <ToolbarSpace />
         <view className="w-[180px]"><SearchField testID="find" variant="light" value={q} onChange={setQ} onSubmit={setFound} /></view>
@@ -60,6 +67,12 @@ function App() {
         <Out id="out-toggles" v={toggles} />
         <Out id="out-q" v={q} />
         <Out id="out-found" v={found} />
+        <Out id="out-joined" v={joined} />
+        <JoinedButtons label="Zoom" size="small" testID="jc">
+          <Button testID="jc-0" onPress={() => setJoined((j) => j + "0")}>Smaller</Button>
+          <Button testID="jc-1" onPress={() => setJoined((j) => j + "1")}>Actual Size</Button>
+          <Button testID="jc-2" onPress={() => setJoined((j) => j + "2")}>Larger</Button>
+        </JoinedButtons>
       </view>
     </view>
     </view>

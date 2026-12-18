@@ -85,6 +85,25 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   a diagonal drag over a vertical list moved ours 320 pt and AppKit's 200 pt (kit/docs/scrolling.md).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 
+### Scrolling: a two-way viewport can pan on both axes at once
+
+- **What**: `El::free_pan` on an `El::scroll_xy` viewport (off by default). A phased trackpad
+  gesture that starts over it moves both axes from its first movement instead of locking to its
+  dominant one: a small module, `runtime/scroll/free_pan.rs`, entered from `wheel_scroll_for`
+  before the axis is picked. Each axis follows the fingers and stretches past its own edges;
+  at the lift each is released from its own speed (the same `VelocityTrack` and release as a
+  one-axis pan) through the per-axis elastic coast `Tx::fling` uses, which now enters the
+  shaped return (`shaped_entry`) when a glide crosses an edge, as a touch coast does.
+- **Why**: the owner asked for a canvas that pans with the trackpad in both directions;
+  AppKit's scroll view does this with `usesPredominantAxisScrolling` off, with one glide per axis
+  (measured in the macOS test VM, kit/docs/scrolling.md, "Both ways").
+- **Tests**: the framework's `pan-both` conformance check (fixtures recorded from AppKit) and
+  `pan.live.*`. The renderer's own tests were not written or run (its test binary is not built
+  on our machines).
+- **Who uses it**: `kit-backend-rune` (`src/view.rs`), for `<scroll horizontal vertical panning="free">`.
+- **Commit**: `5132c7ee3231642a92023101765a1bd8bf4a71d7` on `patched` (2026-12-17, T134).
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
 ### Scrolling: the platform's glide with the renderer's own edges
 
 - **What**: `ScrollPhysics::system_momentum` (off in both presets). With the renderer's own

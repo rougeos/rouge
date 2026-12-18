@@ -1,15 +1,15 @@
-// Overlays: menus, the select in its two placements, the context menu, the tooltip, the popover
+// Overlays: menus, the menu bar, the select, the context menu, the tooltip, the popover
 // and the dialog, each shown open (components.md, sections 4 and 10 to 13; docs/overlays.md).
 import { useState, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Column, Row, Text } from "./layout.tsx";
-import { Button, IconButton } from "./Button.tsx";
-import { Menu, ContextMenu, Select, type MenuEntry } from "./menus.tsx";
+import { Button, IconButton, pressable } from "./Button.tsx";
+import { Menu, MenuBar, ContextMenu, Select, type MenuEntry } from "./menus.tsx";
 import { Tooltip, Popover, Dialog } from "./overlays.tsx";
 import { TextInput } from "./fields.tsx";
-import { Preview } from "./preview.tsx";
+import { Preview, useForced } from "./preview.tsx";
 
 const StageView = tiwi.view`relative flex flex-col items-start gap-4 p-8`;
 // Shown open in a preview: not modal, so the canvas keeps its own controls.
@@ -30,14 +30,14 @@ const FILE: MenuEntry[] = [
 
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>
-    <Note>Rows of 28 pt with an icon, label, shortcut and check column; a separator, a group label, a disabled row and a destructive one. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
+    <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and check column; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
     <Row $gap="4">
       <Menu label="File" entries={FILE} onAction={() => {}} defaultOpen testID="file"
         trigger={(t) => <Button {...t}>File</Button>} />
     </Row>
     <view className="h-[260px]" />
   </Stage>
-), { group: "Components/Menu", size: [640, 480] });
+), { group: "Components/Menu", size: [640, 540] });
 
 const ARRANGE: MenuEntry[] = [
   { value: "front", label: "Bring to Front", shortcut: "Mod+Shift+]" },
@@ -60,7 +60,7 @@ const ARRANGE: MenuEntry[] = [
   { value: "group", label: "Group", shortcut: "Mod+G" },
 ];
 
-const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it lies 5 pt over the menu's edge (AppKit: 5 pt); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items: each move inside the triangle toward the submenu keeps it open for 450 ms (AppKit: 420 to 500 ms); a move away closes it at once. Left gives the keys back; Escape closes every level.";
+const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it opens 1 pt past the menu's edge, so the two surfaces have a point of space between them (AppKit lays it 5 pt over the edge, measured; the owner asked for the space); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items: each move inside the triangle toward the submenu keeps it open for 450 ms (AppKit: 420 to 500 ms); a move away closes it at once. Left gives the keys back; Escape closes every level.";
 
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
@@ -71,7 +71,33 @@ export const MenuSubmenu = entry("Menu: submenu", () => (
     </Row>
     <view className="h-[250px]" />
   </Stage>
-), { group: "Components/Menu", size: [640, 560] });
+), { group: "Components/Menu", size: [640, 600] });
+
+const BAR: { title: string; entries: MenuEntry[] }[] = [
+  { title: "File", entries: FILE },
+  { title: "Edit", entries: [
+    { value: "undo", label: "Undo", shortcut: "Mod+Z" }, { value: "redo", label: "Redo", shortcut: "Mod+Shift+Z" },
+    { separator: true as const },
+    { value: "cut", label: "Cut", shortcut: "Mod+X" }, { value: "copy", label: "Copy", shortcut: "Mod+C" }, { value: "paste", label: "Paste", shortcut: "Mod+V" },
+  ] },
+  { title: "Arrange", entries: ARRANGE },
+];
+const BarTitle = tiwi.view`flex flex-row items-center h-6 px-2 rounded-md corner-continuous active:bg-fill-2 open:bg-fill-2`;
+function BarTitleButton({ label, t }: { label: string; t: { onPress: () => void; open: boolean; popup: "menu"; testID: string } }) {
+  return <BarTitle {...pressable({ ...t, label }, useForced(undefined))}><Text>{label}</Text></BarTitle>;
+}
+const BarRow = tiwi.view`flex flex-row items-center h-7 px-2 gap-0.5 self-stretch bg-frosted-2 border-b-hairline border-line-1`;
+
+export const MenuBarOpen = entry("Menu bar", () => (
+  <Stage>
+    <Note>A press on a title opens its menu; a press on the open menu's title closes it. While a menu is open, the pointer on another title opens that menu in its place at once, with no press, and Left and Right (where the highlighted item has no submenu) move to the menu before or after, wrapping at the ends, with its first item highlighted, as on a Mac. With no menu open, the pointer over the titles opens nothing. Pressing a title and dragging into its menu to choose with the release is not built yet.</Note>
+    <BarRow role="group" aria-label="Menu Bar">
+      <MenuBar menus={BAR} onAction={() => {}} defaultOpen="Edit" testID="bar"
+        title={(m, t) => <BarTitleButton label={m.title} t={t} />} />
+    </BarRow>
+    <view className="h-[200px]" />
+  </Stage>
+), { group: "Components/Menu", size: [640, 500] });
 
 const SIZES = [
   { value: "small", label: "Small" },
@@ -81,29 +107,33 @@ const SIZES = [
   { value: "custom", label: "Custom…" },
 ];
 
-// The owner asked for both, side by side: the list below the trigger, and over it with the chosen
-// item where the trigger's label is (the macOS pop-up button).
-export const SelectPlacements = entry("Select: below and over", () => (
+const LONG = [
+  { value: "a", label: "Arial" }, { value: "b", label: "Baskerville" }, { value: "c", label: "Courier" },
+  { value: "d", label: "Didot" }, { value: "f", label: "Futura" }, { value: "g", label: "Georgia" },
+  { value: "h", label: "Helvetica" }, { value: "i", label: "Inter" },
+];
+
+// The list opens over its trigger, as AppKit's pop-up button: the chosen row over the trigger,
+// its label where the trigger's is.
+export const SelectOpen = entry("Select: open", () => (
   <Stage>
-    <Note>Both open with the chosen item highlighted and checked. Near the window's edges the list below flips above the trigger; the list over the trigger shifts up or down to stay inside the window, as on macOS. Its width is the trigger's plus the room to line the labels up.</Note>
+    <Note>The list opens over its trigger, as a pop-up button on a Mac: the chosen row lies over the trigger with its label exactly where the trigger's label is, and the list goes on above and below it. Its rows are the trigger's height and text (24 pt and 13 / 18 at the regular size; 20 pt and 12 / 16 at small), so the label does not move or change size. Where the window has no room above or below, the list shifts to stay inside it and the chosen row is no longer over the trigger, as AppKit moves a pop-up menu onto the screen. The list is as wide as the trigger plus the room to line the labels up.</Note>
     <Row $gap="6" $align="start">
       <Column $gap="2">
-        <Text $weight="medium">Below the trigger</Text>
-        <Text $tone="secondary">2 pt below, as wide or wider</Text>
-        <view className="h-2" />
-        <Select label="Size, below" options={SIZES} defaultValue="medium" width={140} defaultOpen testID="below" />
+        <Text $weight="medium">Regular</Text>
+        <view className="h-[64px]" />
+        <Select label="Size" options={SIZES} defaultValue="medium" width={140} defaultOpen testID="over" />
       </Column>
       <view className="w-16" />
       <Column $gap="2">
-        <Text $weight="medium">Over the trigger (macOS)</Text>
-        <Text $tone="secondary">the chosen row over the label</Text>
-        <view className="h-2" />
-        <Select label="Size, over" options={SIZES} defaultValue="medium" width={140} placement="over" defaultOpen testID="over" />
+        <Text $weight="medium">Small</Text>
+        <view className="h-[64px]" />
+        <Select label="Size, small" options={SIZES} defaultValue="medium" width={120} size="small" defaultOpen testID="over-small" />
       </Column>
     </Row>
-    <view className="h-[200px]" />
+    <view className="h-[140px]" />
   </Stage>
-), { group: "Components/Select", size: [720, 500] });
+), { group: "Components/Select", size: [720, 540] });
 
 const VIEW: MenuEntry[] = [
   { value: "icons", label: "As Icons", icon: icons.layoutGrid, shortcut: "Mod+1" },
@@ -119,36 +149,11 @@ const VIEW: MenuEntry[] = [
   { value: "preview", label: "Show Preview", icon: icons.eye, shortcut: "Mod+Shift+P" },
 ];
 
-// The owner asked for both row heights side by side: one matching the 28 pt (large) button, one
-// matching the 24 pt (regular) one.
-export const MenuRowHeights = entry("Menu: row height (compare)", () => (
-  <Stage>
-    <Note>Rows as tall as a button of the same size. At 28 pt: the 18 pt line with 5 pt above and below. At 24 pt: 3 pt above and below. At both (ours): the 14 pt icon and check mark, the 8 pt row radius and 4 pt inset from the surface, the surface's 4 pt padding, the separator's 4 pt above and below, a group label as tall as a row with its line 1 pt below the middle, and a submenu's first row on its item with 5 pt of overlap. The default stays 28 until the owner picks.</Note>
-    <Row $gap="6" $align="start">
-      {(["large", "regular"] as const).map((sz) => (
-        <view key={sz} className="flex flex-col items-start gap-2 w-[540px]">
-          <Text $weight="medium">{sz === "large" ? "28 pt Rows, Beside a 28 pt Button" : "24 pt Rows, Beside a 24 pt Button"}</Text>
-          <Row $gap="2">
-            <Menu label="View" entries={VIEW} onAction={() => {}} defaultSubmenu="sort" rowSize={sz} testID={`rows-${sz}`}
-              trigger={(t) => <Button {...t} size={sz}>View</Button>} />
-            <Button size={sz}>Share</Button>
-          </Row>
-          <view className="h-[230px]" />
-          <Row $gap="2">
-            <Select label={`Size, ${sz}`} options={SIZES} defaultValue="medium" width={140} size={sz} rowSize={sz} defaultOpen testID={`rows-select-${sz}`} />
-          </Row>
-          <view className="h-[130px]" />
-        </view>
-      ))}
-    </Row>
-  </Stage>
-), { group: "Components/Menu", size: [1200, 700] });
-
 export const SelectClosed = entry("Select", () => (
   <Stage>
     <Row $gap="4">
       <Select label="Size" options={SIZES} defaultValue="medium" />
-      <Select label="Size, over" options={SIZES} defaultValue="custom" placement="over" />
+      <Select label="Font" options={LONG} defaultValue="i" />
       <Select label="Size, small" options={SIZES} defaultValue="small" size="small" />
       <Select label="Size, disabled" options={SIZES} defaultValue="medium" disabled />
       <Select label="Size, focused" options={SIZES} defaultValue="medium" forceState={["focus"]} />
@@ -162,22 +167,27 @@ const EDIT: MenuEntry[] = [
   { value: "paste", label: "Paste", shortcut: "Mod+V" },
   { separator: true },
   { value: "all", label: "Select All", shortcut: "Mod+A" },
+  { value: "transform", label: "Transformations", submenu: [
+    { value: "upper", label: "Make Upper Case", shortcut: "Mod+Shift+U" },
+    { value: "lower", label: "Make Lower Case" },
+    { value: "title", label: "Capitalize" },
+  ] },
 ];
 
 export const ContextMenuOpen = entry("Context menu", () => (
   <Stage>
-    <ContextMenu label="Edit" entries={EDIT} onAction={() => {}} defaultAt={[180, 110]} testID="context">
+    <ContextMenu label="Edit" entries={EDIT} onAction={() => {}} defaultAt={[180, 110]} defaultSubmenu="transform" testID="context">
       <view className="w-72 h-32 rounded-xl corner-continuous bg-fill-1 items-center justify-center">
         <Text $tone="secondary">Right-click here</Text>
       </view>
     </ContextMenu>
     <view className="h-[120px]" />
   </Stage>
-), { group: "Components/Menu", size: [560, 360] });
+), { group: "Components/Menu", size: [720, 380] });
 
 export const TooltipOpen = entry("Tooltip", () => (
   <Stage>
-    <Note>Opens after 700 ms of rest on the trigger, at once on another trigger within 400 ms of one closing, and closes when the pointer leaves. 2 pt from the trigger, centered.</Note>
+    <Note>A regular control's height, corner, text and side padding: 24 pt, radius 9, 13 / 18, 8 pt (it was 27 pt, radius 10, 8 by 4 pt); a shortcut's key caps keep their size (16 pt). Opens after 700 ms of rest on the trigger, at once on another trigger within 400 ms of one closing, and closes when the pointer leaves. 2 pt from the trigger, centered.</Note>
     <view className="h-10" />
     <Row $gap="6">
       <Tooltip label="Share" defaultOpen><IconButton icon={icons.share} label="Share" /></Tooltip>

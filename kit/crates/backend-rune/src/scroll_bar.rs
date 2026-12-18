@@ -71,6 +71,23 @@ pub fn attach(viewport: El, dark: bool, horizontal: bool, st: &kit_core::style::
     viewport.scroll_bar_styled(s)
 }
 
+/// [`attach`] for an element that scrolls both ways: a bar down its right side and one along
+/// its bottom, each inset as [`insets`] gives, the corner between them left clear.
+pub fn attach_xy(viewport: El, dark: bool, st: &kit_core::style::Style) -> El {
+    let bar = |horizontal: bool| {
+        let (ends, edge) = insets(st, horizontal);
+        let mut s = style(dark, horizontal);
+        if ends != [0.0; 2] {
+            s = s.track_ends(ends[0], ends[1]);
+        }
+        if edge > 0.0 {
+            s = s.track_offset(0.0, edge);
+        }
+        s
+    };
+    viewport.scroll_bars_xy_styled(bar(false), bar(true))
+}
+
 /// How far in from a corner of radius `r` the thumb's tip stays, at least: AppKit keeps its knob
 /// (6 points wide, 3 from the side) 10.5 points from the end of a list that meets a window's
 /// 16 point corner, the gap from the curve that a rest-width thumb keeps there being about

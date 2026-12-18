@@ -4,15 +4,13 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "The React renderer: a reconciler over the core's protocol, the intrinsic elements, the virtual list, the runtime seam, and the Node launcher, dev mode and production bundler",
+  "description": "The React renderer: a reconciler over the core's protocol, the intrinsic elements, the lists, the web view, and the runtime seam (the native module's path included); the command that starts apps is @rouge-kit/cli",
   "exports": {
     ".": "./src/index.ts",
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.ts",
-    "./platform": "./src/platform.ts"
-  },
-  "bin": {
-    "kit-react": "./node/cli.mjs"
+    "./platform": "./src/platform.ts",
+    "./addon": "./node/addon.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

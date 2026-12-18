@@ -1,11 +1,11 @@
 ---
 id: T095
 title: Smaller image: firmware without a driver, and locale files stored once
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T02:39Z
+updated: 2026-12-18T04:38Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ From the first weekly performance review (T092; its evidence and scripts are und
 - 2026-12-18T02:39Z checked: The cuts made on a branch; image and update sizes before and after from a run, on x86_64 and aarch64
 - 2026-12-18T02:39Z checked: A check in every build that no built driver names a firmware file the image lacks
 - 2026-12-18T02:39Z checked: The lab desktop starts, shows a picture and uses its network on the cut image
+- 2026-12-18T04:38Z done

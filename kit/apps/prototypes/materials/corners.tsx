@@ -10,7 +10,7 @@
 import type { ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl } from "@rouge-kit/components";
-import { DESKTOP_H, DESKTOP_W, MENU_H, MaterialsDesktop, type BarFrame, type WindowPlaces } from "./desktop.tsx";
+import { DESKTOP_H, DESKTOP_W, MENU_H, MaterialsDesktop, useDesktopSwitches, type BarFrame, type WindowPlaces } from "./desktop.tsx";
 
 /** The screen's corner radius ("square": none, as today; "r16": 16 pt). */
 export type CornerChoice = "square" | "r10" | "r16" | "r22";
@@ -153,11 +153,14 @@ export interface CornersProps {
 export function CornersDesktop({ bar, corner, fit, scene, onCorner, onFit, onScene }: CornersProps) {
   const frame = barFrame(corner, fit);
   const places = scenePlaces(scene, frame);
+  // Held here, not in the desktop: a new case draws the desktop again from scratch, and a new
+  // corner can too (the mask around it comes and goes), and the other switches must stay.
+  const switches = useDesktopSwitches();
   return (
     <view className="flex flex-col gap-3">
       <ScreenMask corner={corner} w={DESKTOP_W} h={DESKTOP_H}>
         {/* A new case starts the windows over from its places. */}
-        <MaterialsDesktop key={scene} bar={bar} barFrame={frame} windows={places} />
+        <MaterialsDesktop key={scene} bar={bar} barFrame={frame} windows={places} switches={switches} />
       </ScreenMask>
       <Controls>
         <Control>

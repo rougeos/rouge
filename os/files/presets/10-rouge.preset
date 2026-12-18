@@ -73,7 +73,11 @@ enable cups.socket
 enable cups.path
 # Unsure: smart cards, on demand.
 enable pcscd.socket
-# Unsure: memory-pressure killer; nothing configures it for our slices yet.
+# Compressed swap in memory (zram, rouge/memory.bst, task T085); its setup
+# service is pulled in by the swap unit.
+enable dev-zram0.swap
+# The memory-pressure killer: ends an app's scope in a user's app.slice,
+# never the session (rouge/memory.bst, spec 32 section 2).
 enable systemd-oomd.service
 enable systemd-oomd.socket
 

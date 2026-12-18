@@ -106,11 +106,20 @@ jobs:
       if: matrix.s.fdsdk == ''
       with:
         path: src/fdsdk-cache
-        key: ${{ env.FDSDK_KEY }}
+        # base.yml's entries are cumulative, named after the run that saved
+        # them, and found by prefix.
+        key: ${{ env.FDSDK_KEY }}-none
+        restore-keys: ${{ env.FDSDK_KEY }}-run-
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: matrix.s.fdsdk == ''
+      with:
+        path: src/fdsdk-all-cache
+        key: fdsdk-all-x86_64-none
+        restore-keys: fdsdk-all-x86_64-
     - name: Build
       working-directory: src
       run: |
-        for c in own-cache-kernel own-cache fdsdk-cache; do sudo -E os/tools/own-cache import $c || true; done
+        for c in own-cache-kernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $c || true; done
         t0=$(date +%s)
         sudo -E $BST build oci/test/image.bst oci/test/owners.bst
         echo "build_seconds=$(( $(date +%s) - t0 ))"

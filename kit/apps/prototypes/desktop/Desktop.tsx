@@ -16,11 +16,11 @@
 // radius 6, the open one on fill-2; the dock's tiles 48 pt, radius 12, 6 pt apart in a 6 pt inset
 // on the same material, radius 18, 8 pt above the screen's edge, a 4 pt dot under a running app;
 // the taskbar 44 pt with a hairline over it, its buttons 32 pt, radius 8, the focused one on
-// fill-2; the in-window menu row 28 pt.
+// fill-2; the in-window menu row 28 pt. The menus' rows are the library's one menu size (24 pt).
 import { useRef, useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryFull, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
-import { Icon, Menu, Text, pressable, useForced, type IconProps } from "@rouge-kit/components";
+import { Icon, MenuBar, Text, pressable, useForced, type IconProps } from "@rouge-kit/components";
 import { Files } from "../files/Files.tsx";
 import { Messages } from "../messages/Messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
@@ -44,6 +44,11 @@ const Place = tiwi.view`absolute ${{
     "messages-bar-and-dock": "left-[600px] top-[212px]",
     "files-taskbar": "left-[48px] top-[32px]",
     "messages-taskbar": "left-[600px] top-[184px]",
+    // A window shown alone under an open menu-bar menu (a preview): clear of the menu, which
+    // would otherwise lie over the window's controls and be measured in their place by the
+    // picture checks (a snapshot's tree does not say what an overlay covers).
+    "files-alone": "left-[264px] top-[56px]",
+    "messages-alone": "left-[600px] top-[212px]",
   },
 }}`;
 // An unfocused window's cover: it takes the first press, which focuses the window.
@@ -62,16 +67,10 @@ function MenuTitle({ label, bold, t }: { label: string; bold?: boolean; t: { onP
   );
 }
 
-/** An app's menus as a row of titles, each opening its menu. */
-function MenuTitles({ app, menus, onAction, testID }: { app: AppId; menus: AppMenu[]; onAction: (action: string) => void; testID: string }) {
-  return (
-    <>
-      {menus.map((m) => (
-        <Menu key={m.title} label={m.title} entries={m.entries} onAction={onAction} testID={`${testID}-${app}-${m.title.toLowerCase()}`}
-          trigger={(t) => <MenuTitle label={m.title} t={t} />} />
-      ))}
-    </>
-  );
+/** An app's menus as a row of titles, each opening its menu; while one is open, the pointer or
+ *  Left and Right move to another (MenuBar). */
+function MenuTitles({ app, menus, onAction, testID, defaultOpen }: { app: AppId; menus: AppMenu[]; onAction: (action: string) => void; testID: string; defaultOpen?: string }) {
+  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m, t) => <MenuTitle label={m.title} t={t} />} />;
 }
 
 // The global menu bar: the focused app's name and menus at the start, the status at the end.
@@ -132,10 +131,14 @@ export interface DesktopProps {
   layout?: DesktopLayout;
   /** The app focused when the desktop opens (null: none). Default: Messages, in front. */
   initialFocus?: AppId | null;
+  /** Previews only: this menu of the focused app (by title) open in the global menu bar. */
+  openMenu?: string;
+  /** Previews only: the focused app's window alone. */
+  focusedOnly?: boolean;
   testID?: string;
 }
 
-export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", testID = "desktop" }: DesktopProps) {
+export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", openMenu, focusedOnly, testID = "desktop" }: DesktopProps) {
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -159,7 +162,7 @@ export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", te
       ? <Files width={880} height={540} active={active} controls={controls} menuBar={menuBar} menuRef={handlers.current.files} testID={`${testID}-files`} />
       : <Messages start={4} width={780} height={520} active={active} controls={controls} menuBar={menuBar} replyAfterMs={1500} testID={`${testID}-messages`} />;
     return (
-      <Place key={app} $at={`${app}-${layout}`} role="none">
+      <Place key={app} $at={focusedOnly && layout === "bar-and-dock" ? `${app}-alone` : `${app}-${layout}`} role="none">
         {win}
         {active ? null : <Cover role="button" aria-label={strings.activate(MENUS[app].name)} focusable={false} onPress={() => focus(app)} testID={`${testID}-${app}-cover`} />}
       </Place>
@@ -173,7 +176,7 @@ export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", te
           {focused ? (
             <>
               <AppName role="none"><Text $weight="semibold" testID={`${testID}-app-name`}>{MENUS[focused].name}</Text></AppName>
-              <MenuTitles app={focused} menus={MENUS[focused].menus} onAction={act(focused)} testID={`${testID}-bar`} />
+              <MenuTitles app={focused} menus={MENUS[focused].menus} onAction={act(focused)} testID={`${testID}-bar`} defaultOpen={openMenu} />
             </>
           ) : null}
           <Spacer role="none" />
@@ -182,7 +185,7 @@ export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", te
       ) : null}
       <Area role="none">
         <Background role="none" onPress={() => focus(null)} testID={`${testID}-background`} />
-        {order.map(windowOf)}
+        {(focusedOnly ? order.filter((app) => app === focused) : order).map(windowOf)}
       </Area>
       {bar ? (
         <DockRow role="none">

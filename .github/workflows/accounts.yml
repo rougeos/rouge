@@ -74,7 +74,11 @@ jobs:
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        MIN_FREE_GB=40 os/tools/ci-prepare
+        # No cleanup: measured in base run 50170158209 (task T084), a test
+        # job uses at most about 41 GB more than at its start, so it peaks
+        # near 105 of the disk's 155 GB without one.
+        CLEANUP=skip MIN_FREE_GB=40 os/tools/ci-prepare
+        sudo os/tools/disk-sampler start /tmp/disk
         sudo apt-get update -q
         sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
           dosfstools sbsigntool skopeo zstd python3-venv python3-cryptography python3-pefile
@@ -103,10 +107,8 @@ jobs:
       run: |
         sudo mkdir -p /var/tmp/seal-tools
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
-        zstd -d --rm in/rouge-test-x86_64.oci.tar.zst
-        id=$(sudo podman load -i in/rouge-test-x86_64.oci.tar | awk '/Loaded image/ {print $NF}')
-        sudo podman tag "$id" localhost/rouge-test:unsigned
-        rm -f in/*.tar in/*.zst
+        sudo os/tools/load-image in/rouge-test-x86_64.oci.tar.zst localhost/rouge-test:unsigned
+        rm -f in/*.zst
     - name: Seal and install
       run: |
         sudo SEAL_OUT=out/seal-test os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" > out/seal-test.log 2>&1 \
@@ -139,6 +141,7 @@ jobs:
       if: always()
       run: |
         echo "job_seconds=$(( $(date +%s) - JOB_START ))" | tee out/timing.txt
+        { sudo os/tools/disk-sampler stop /tmp/disk; cat /tmp/ci-prepare-cleanup.log 2>/dev/null; df -B1 / | tail -1; } | tee -a out/timing.txt || true
         sudo chown -R "$(id -u)" out || true
         rm -f out/*.raw
         # Serial logs of many boots: keep them, compressed.
