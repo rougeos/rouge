@@ -288,11 +288,11 @@ try {
 
   await attempt("source", async () => {
     const s = await c.source("cell=Primary/Rest >> role=button");
-    const ui = readFileSync(join(KIT, "apps", "demo", "src", "ui.tsx"), "utf8").split("\n");
+    const ui = readFileSync(join(KIT, "apps", "demo", "src", "button.tsx"), "utf8").split("\n");
     const used = ui.findIndex((l) => l.trim() === "<ButtonBox") + 1, decl = ui.findIndex((l) => l.startsWith("const ButtonBox")) + 1;
-    check("source", s.component?.usedAt.file === "apps/demo/src/ui.tsx" && s.component.usedAt.line === used && s.component.declaredAt?.line === decl,
+    check("source", s.component?.usedAt.file === "apps/demo/src/button.tsx" && s.component.usedAt.line === used && s.component.declaredAt?.line === decl,
       { usedAt: s.component?.usedAt, declaredAt: s.component?.declaredAt, expected: [used, decl] });
-    const f = await c.find(`src=ui.tsx:${used}`);
+    const f = await c.find(`src=button.tsx:${used}`);
     check("source.find-by-line", f.matches === 6, { matches: f.matches });
   });
 

@@ -2,6 +2,7 @@
 // T035; D62), every row-height control at the three sizes, one row per size, so heights and text
 // line up.
 // test/checks.mjs measures each control against its scale's table.
+import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
@@ -18,30 +19,77 @@ import { TextInput } from "./textInput.tsx";
 import { Select } from "./select.tsx";
 import { CONTROL_SIZES, SCALE } from "./scale.ts";
 
+
+//
+// Constants.
+//
+
 const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];
-const Stage = tiwi.view`flex flex-col gap-8 p-6`;
-const Field = tiwi.view`w-36`;
-const Name = tiwi.view`w-[300px] shrink-0`;
+const NOTE = "Every control here is the real component reading the scale table (scale.ts). The switch keeps one size (38 by 20) at every size; its row follows the size. Checkbox and radio boxes follow the text (12 pt beside 12 pt text, 14 beside 13, 16 beside 14, 10 beside 11), smaller than macOS 27 draws them (14, 16 and 18 pt); the check mark and the radio's dot scale with the box.";
+
+//
+// Style.
+//
+
+const Stage = tiwi.view`
+  flex
+  flex-col
+  gap-8
+  p-6
+`;
+
+const Field = tiwi.view`
+  w-36
+`;
+
+const Name = tiwi.view`
+  w-[300px]
+  shrink-0
+`;
+
+const Rows = tiwi(Column)`
+  gap-2
+`;
+
+const Heading = tiwi(Column)`
+  gap-0
+`;
+
+const SizeRow = tiwi(Row)`
+  items-center
+  gap-2
+`;
+
+const Note = tiwi.text`
+  text-xs
+  text-tertiary
+  whitespace-normal
+  w-[900px]
+`;
+
+//
+// Component.
+//
 
 /** The scale's three rows: every row-height control at each size. */
-function ScaleRows() {
+const ScaleRows: FC = () => {
   const scale = SCALE;
   return (
-      <Column className="gap-2">
-        <Column className="gap-0">
+      <Rows>
+        <Heading>
           <Text $weight="semibold">{scale.name}</Text>
           <Text $tone="secondary">{scale.source}</Text>
-        </Column>
+        </Heading>
         {CONTROL_SIZES.map((size) => {
           const m = scale.sizes[size];
           const id = (what: string) => `size-${size}-${what}`;
           return (
-            <Row key={size} className="items-center gap-2">
+            <SizeRow key={size}>
               <Name>
-                <Column className="gap-0">
+                <Heading>
                   <Text $weight="medium">{size}</Text>
                   <Text $tone="tertiary">{`${m.height} high, r ${m.radius}, ${m.text}/${m.line}, pad ${m.pad}, icon ${m.icon}, box ${m.box}`}</Text>
-                </Column>
+                </Heading>
               </Name>
               <Button size={size} testID={id("button")}>Button</Button>
               <Button size={size} isDefault testID={id("default")}>Default</Button>
@@ -53,18 +101,21 @@ function ScaleRows() {
               <Select size={size} label={`Size, ${size}`} options={SIZES} defaultValue="medium" width={112} testID={id("select")} />
               <RadioGroup size={size} label={`Option, ${size}`} defaultValue="a" options={[{ value: "a", label: "Radio" }]} testID={id("radio")} />
               <Switch size={size} isInitiallyChecked testID={id("switch")}>Switch</Switch>
-            </Row>
+            </SizeRow>
           );
         })}
-      </Column>
+      </Rows>
   );
-}
+};
 
-const NOTE = "Every control here is the real component reading the scale table (scale.ts). The switch keeps one size (38 by 20) at every size; its row follows the size. Checkbox and radio boxes follow the text (12 pt beside 12 pt text, 14 beside 13, 16 beside 14, 10 beside 11), smaller than macOS 27 draws them (14, 16 and 18 pt); the check mark and the radio's dot scale with the box.";
+
+//
+// Entries.
+//
 
 export const ControlSizes = entry("Control sizes", () => (
   <Stage>
     <ScaleRows />
-    <text className="text-xs text-tertiary whitespace-normal w-[900px]">{NOTE}</text>
+    <Note>{NOTE}</Note>
   </Stage>
 ), { group: "Foundations/Layout", size: "content" });

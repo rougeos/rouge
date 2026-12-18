@@ -1,24 +1,172 @@
-import { memo, useEffect, useState } from "react";
+// The tasks screen: a SQLite task list with live queries, a filter, and the selected task's editor.
+import { memo, useEffect, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { addTask, deleteTask, saveTask, toggleTask, type Task } from "./db";
-import { Button, Card, Field, Row } from "./ui";
+import { Button } from "./button";
+import { Card } from "./card";
+import { Field } from "./field";
+import { Row } from "./row";
+
+
+//
+// Constants.
+//
 
 const FILTERS = { all: "", open: "WHERE done = 0", done: "WHERE done = 1" } as const;
 
+//
+// Props.
+//
+
+interface TaskRowProps {
+  readonly task: Task;
+  readonly isSelected: boolean;
+  readonly onSelect: (id: number) => void;
+}
+
+interface DetailProps {
+  readonly task: Task;
+}
+
+//
+// Style.
+//
+
 const RowBox = tiwi(Row)`
-  items-center gap-2.5 h-9 px-2 rounded-lg
-  ${{ state: { selected: "bg-accent-soft", idle: "" } }}
+  items-center
+  gap-2.5
+  h-9
+  px-2
+  rounded-lg
+
+  ${{
+    state: {
+      selected: "bg-accent-soft",
+      idle: "",
+    },
+  }}
 `;
+
 const Check = tiwi(Row)`
-  items-center justify-center size-4.5 rounded-md border transition duration-200
-  ${{ state: { done: "bg-accent border-accent", open: "border-line bg-surface" } }}
+  items-center
+  justify-center
+  size-4.5
+  rounded-md
+  border
+  transition
+  duration-200
+
+  ${{
+    state: {
+      done: `
+        bg-accent
+        border-accent
+      `,
+      open: `
+        border-line
+        bg-surface
+      `,
+    },
+  }}
 `;
-const CheckMark = tiwi.text`text-[11px] font-bold text-white`;
-const Title = tiwi.text`text-sm grow truncate ${{ state: { done: "text-muted", open: "text-ink" } }}`;
+
+const CheckMark = tiwi.text`
+  text-[11px]
+  font-bold
+  text-white
+`;
+
+const Title = tiwi.text`
+  text-sm
+  grow
+  truncate
+
+  ${{
+    state: {
+      done: "text-muted",
+      open: "text-ink",
+    },
+  }}
+`;
+
+const Notes = tiwi.input`
+  min-h-28
+  px-3
+  py-2
+  rounded-lg
+  bg-canvas
+  border
+  border-line
+  text-sm
+  text-ink
+`;
+
+const Actions = tiwi(Row)`
+  gap-2
+`;
+
+const Screen = tiwi(Row)`
+  gap-4
+  grow
+  min-h-0
+`;
+
+const NewTask = tiwi(Row)`
+  gap-2
+`;
+
+const Filters = tiwi(Row)`
+  gap-1
+  items-center
+`;
+
+const FilterTab = tiwi.view`
+  px-2.5
+  py-1
+  rounded-md
+
+  ${{
+    state: {
+      on: "bg-raised",
+      off: "",
+    },
+  }}
+`;
+
+const FilterLabel = tiwi.text`
+  text-xs
+  text-ink
+`;
+
+const OpenCount = tiwi.text`
+  text-xs
+  text-muted
+  ml-2
+`;
+
+const List = tiwi.scroll`
+  grow
+  min-h-0
+`;
+
+const Hint = tiwi.text`
+  text-sm
+  text-muted
+`;
+
+const ListCard = tiwi(Card)`
+  w-96
+  min-h-0
+`;
+
+//
+// Component.
+//
 
 // Rows keep their identity while unchanged (live-query), so memo skips all but the changed row.
-const TaskRow = memo(function TaskRow({ task, selected, onSelect }: { task: Task; selected: boolean; onSelect: (id: number) => void }) {
+const TaskRowBody: FC<TaskRowProps> = props => {
+  const { task, isSelected, onSelect } = props;
   (globalThis as any).__taskRowRenders = ((globalThis as any).__taskRowRenders ?? 0) + 1;
   const state = task.done ? "done" : "open";
   return (
@@ -27,7 +175,7 @@ const TaskRow = memo(function TaskRow({ task, selected, onSelect }: { task: Task
       role="listitem"
       aria-label={task.title}
       onPress={() => onSelect(task.id)}
-      $state={selected ? "selected" : "idle"}
+      $state={isSelected ? "selected" : "idle"}
     >
       <Check
         testID={`check-${task.id}`}
@@ -42,12 +190,13 @@ const TaskRow = memo(function TaskRow({ task, selected, onSelect }: { task: Task
       <Title $state={state}>{task.title}</Title>
     </RowBox>
   );
-});
+};
 
-const Notes = tiwi.input`min-h-28 px-3 py-2 rounded-lg bg-canvas border border-line text-sm text-ink`;
-const Actions = tiwi(Row)`gap-2`;
+const TaskRow = memo(TaskRowBody) as typeof TaskRowBody;
 
-function Detail({ task }: { task: Task }) {
+
+const Detail: FC<DetailProps> = props => {
+  const { task } = props;
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes);
   useEffect(() => { setTitle(task.title); setNotes(task.notes); }, [task.id]);
@@ -62,18 +211,9 @@ function Detail({ task }: { task: Task }) {
       </Actions>
     </Card>
   );
-}
+};
 
-const Screen = tiwi(Row)`gap-4 grow min-h-0`;
-const NewTask = tiwi(Row)`gap-2`;
-const Filters = tiwi(Row)`gap-1 items-center`;
-const FilterTab = tiwi.view`px-2.5 py-1 rounded-md ${{ state: { on: "bg-raised", off: "" } }}`;
-const FilterLabel = tiwi.text`text-xs text-ink`;
-const OpenCount = tiwi.text`text-xs text-muted ml-2`;
-const List = tiwi.scroll`grow min-h-0`;
-const Hint = tiwi.text`text-sm text-muted`;
-
-export function Tasks() {
+export const Tasks: FC = () => {
   const [filter, setFilter] = useState<keyof typeof FILTERS>("all");
   const [draft, setDraft] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
@@ -86,7 +226,7 @@ export function Tasks() {
   const sel = tasks.find((t) => t.id === selected);
   return (
     <Screen>
-      <Card className="w-96 min-h-0">
+      <ListCard>
         <NewTask>
           <Field testID="task-new" label="New task" placeholder="New task, Enter to add" value={draft} onChangeText={setDraft} onSubmit={add} className="grow" />
           <Button testID="task-add" label="Add" variant="primary" onPress={add} />
@@ -100,10 +240,10 @@ export function Tasks() {
           <OpenCount testID="open-count" role="status">{`${open} open`}</OpenCount>
         </Filters>
         <List role="list" testID="task-list">
-          {tasks.map((t) => <TaskRow key={t.id} task={t} selected={t.id === selected} onSelect={setSelected} />)}
+          {tasks.map((t) => <TaskRow key={t.id} task={t} isSelected={t.id === selected} onSelect={setSelected} />)}
         </List>
-      </Card>
+      </ListCard>
       {sel ? <Detail key={sel.id} task={sel} /> : <Hint>Select a task to edit it.</Hint>}
     </Screen>
   );
-}
+};
