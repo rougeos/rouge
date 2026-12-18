@@ -40,7 +40,9 @@ on the check's list. By part of `kit/`, Tiwi's tests left out:
 No file has the section separators yet, and none uses a static property for a part. The counts of
 class strings are higher than the measure written in D94 (54 and 520) because this one counts every
 `className` on a host element and every computed or multi-class `className` on a component, in every
-file, canvas entries and test apps included.
+file, canvas entries and test apps included. A component's own `className` prop passed on whole to
+the styled component it adjusts (`className={className}`, the way a caller's single adjustment
+reaches it) is not counted, since stage 4.
 
 ## Every file
 

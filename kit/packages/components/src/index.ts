@@ -2,7 +2,7 @@ export { Preview, useForced, type ForcedState } from "./preview.tsx";
 export type { FocusRingPlacement } from "./focus.ts";
 export { Row, Column, Text } from "./layout.tsx";
 export { Link } from "./link.tsx";
-export { Icon, IconContext, type IconProps, type IconMetrics } from "./Icon.tsx";
+export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export {
   Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons, pressable,
   type ButtonProps, type ButtonVariant, type JoinedButtonsProps, type IconButtonProps, type IconButtonVariant, type PressableProps,
@@ -14,12 +14,13 @@ export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from
 export { TextInput, type TextInputProps } from "./textInput.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
 export { WindowFrame, WindowContent, TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowFrameProps, type WindowLayout, type WindowChromePreview } from "./Window.tsx";
-export { Shortcut, formatShortcut, shortcutKeys, currentPlatform, type ShortcutProps, type Platform } from "./Shortcut.tsx";
+export { Shortcut, type ShortcutProps } from "./shortcut.tsx";
+export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "./shortcut-notation.ts";
 export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
 export { strings, type Strings } from "./strings.ts";
 export { Menu, MenuBar, ContextMenu, Select, MENU_SIZE, SUBMENU_GAP, type MenuBarProps, type MenuBarMenu, type MenuProps, type MenuTriggerProps, type MenuEntry, type ContextMenuProps, type SelectProps, type SelectOption } from "./menus.tsx";
 export { Tooltip, Popover, Dialog, TOOLTIP_DELAY_MS, type TooltipProps, type PopoverProps, type DialogProps } from "./overlays.tsx";
-export { Slider, type SliderProps } from "./Slider.tsx";
+export { Slider, type SliderProps } from "./slider.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarSubtitleSize } from "./Toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./SearchField.tsx";
 export { Sidebar, SIDEBAR_ROW_HEIGHT, scrollFadeStyle, type ScrollFadeSizes, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./Sidebar.tsx";

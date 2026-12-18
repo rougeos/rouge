@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Button } from "./Button.tsx";
-import { Shortcut } from "./Shortcut.tsx";
+import { Shortcut } from "./shortcut.tsx";
 import { strings } from "./strings.ts";
 import { useInPreview } from "./preview.tsx";
 import { useMetrics } from "./scale.ts";

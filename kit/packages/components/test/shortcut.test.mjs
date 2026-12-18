@@ -1,4 +1,4 @@
-// Shortcut notation (Shortcut.tsx), run with Node's type stripping.
+// Shortcut notation (shortcut.tsx), run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { formatShortcut, shortcutKeys } from "../src/shortcut-notation.ts";
