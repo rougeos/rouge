@@ -6,6 +6,8 @@ depends:
 - oci/stack.bst
 - test/autologin.bst
 - test/sleep-evidence.bst
+# Graphics test tools: anvil, the test clients, kmscube (task T069).
+- test/graphics.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the

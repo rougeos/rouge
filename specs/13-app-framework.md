@@ -63,7 +63,7 @@ What the rule means in practice, from the sizing of a second renderer (spec 02, 
 
 From the proof in section 10.22 of spec 02, made into a product:
 
-- Real React with a custom reconciler; intrinsic elements `view`, `text`, `input`, `scroll`, `image` and a virtual list; `testID`, `role` and `aria-*` props that become our ids, roles and labels.
+- Real React with a custom reconciler; intrinsic elements `view`, `text`, `input`, `scroll`, `icon`, `surface` (a rectangle another process or engine draws into: the web view) and the two lists (D81; `vlist` and `tlist`, which developers reach as `VirtualList` and `TemplateList`); there is no `image` element yet (it is in the gaps below); `testID`, `role` and `aria-*` props that become our ids, roles and labels.
 - The app runs in one Node process (D59): the renderer's event loop on the main thread and the app's JavaScript on a worker, so drawing and animation continue while JavaScript is busy. On Linux a small patch to Rune removes the second JavaScript context (section 10); it is the first patch we carry.
 - **Changed again by D76 (2026-12-16):** the worker layout above is the default once more, on every platform, under two conditions from the owner: what the app's code changes reaches the interface in one pass (one React commit is one change to the tree, between two frames), and a list is not filled asynchronously (the React list waits for its rows, the template list's rows are built by the core, data is read synchronously as in spec 10). The trial of D71 was built and measured (below); it stays as an option per app on Linux. With a real window on macOS it did not draw its first frame without a later wake (30.9 s once, none within 12 s twice; the worker model about 100 ms every time), and its hot-update report had a race; neither is being worked on. To do under D76: make the worker the default in the code again, a check that a frame never shows part of a commit, and the measurement of whether a drawn frame can show a typed key before the app's state has it.
 - **The trial, D71 (2026-12-15, superseded):** the default becomes the app's JavaScript on the interface thread, the renderer's own thread. On Linux this is the single-context variant, which exists; on macOS Node's event loop has to be driven from the renderer's run loop, which is being built. The worker layout described above stays as an option per app, and is what runs on macOS until then. Under D71 a wait for rows is an ordinary synchronous call.
@@ -85,6 +85,7 @@ From the proof in section 10.22 of spec 02, made into a product:
 - **React's build (D82, owner, 2026-12-17):** dev mode runs React's development build, a release runs its production build, and there is no mode in between. Measured: the development build is almost all of dev mode's cost on a first visit (8 to 10 ms of about 30 on heavy screens on hosted runners), so the canvas is slower than a released app there; first-visit times are judged on the production bundle.
 - **Cursors (D83, owner, 2026-12-17):** on our desktop the cursors are vector drawings that the compositor draws at each display's scale, and a moving one is an animation of our renderer at the display's rate. A view names a cursor kind (CSS's list, which is also the cursor-shape protocol's); the framework offers no way to set a picture for a standard cursor. On other platforms the system's cursors are used. How programs that send pixels are recognised is open (Q98).
 - **The way back to the desktop always works (D84, owner, 2026-12-17):** one consistent action, handled by the compositor before any app, that no app can inhibit and a frozen app cannot block; it releases full screen, a hidden or locked pointer and a keyboard grab. The framework gives an app no way to bind or suppress it. What the action is: Q99.
+- **Window frames (D93, owner, 2026-12-18):** the compositor supports server-side decorations and draws the frame of every app that accepts it, in our look. Apps that draw their own frame (our own, with a unified toolbar, among them) get a way to be moved, resized, minimized and closed that does not depend on the app, "so that they can't get stuck". How, and how the framework's windows hand the compositor their draggable region: Q211.
 
 ## 5. The Rust interface (decided for now, D64)
 
@@ -197,25 +198,16 @@ A simple host app, built with the framework itself, that displays arbitrary comp
 
 ## 11. Repository layout
 
-```
-kit/
-  crates/core           the retained tree, protocol, styles, events
-  crates/backend-rune   the Rune backend
-  crates/node-host      the native module Node loads
-  crates/kit            the Rust interface
-  crates/kit-macros     the tiwi! macro
-  packages/react        the React renderer; its node/ folder holds the launcher (kit-react start, dev, build), dev mode and the bundler
-  packages/style        Tiwi (patched), our entry for it, and the build-time compiler
-  packages/components   the component library
-  packages/icons        the icon set shipped to developers: Lucide's outlines, our filled twins, our overrides (D68)
-  packages/live-query   SQLite live queries
-  apps/canvas           the canvas (section 8.1)
-  apps/demo             the demo app the conformance tests drive
-  docs/                 the protocol and the core and backend boundary
-  design/               tokens and the design language
-  tests/                conformance, benchmarks, the test session and its tools
-  patches/rune/         a note for each patch we carry on our Rune fork
-```
+The framework lives in `kit/`. Its layout is kept in one place, [`kit/README.md`](../kit/README.md):
+the layers, a table of every folder with what it is and who writes against it, the commands, and
+the rule for where a new thing goes. [`kit/docs/README.md`](../kit/docs/README.md) lists every
+document by kind (reference, how-to, records, proposals). This section used to carry a copy of the
+tree, which fell behind the code; the copy was removed on 2026-12-18 (T123).
+
+What is decided here and not in the README: Rust crates under `kit/crates/`, npm packages under
+`kit/packages/` in the scope `@rouge-kit`, apps under `kit/apps/`, and only `crates/backend-rune`
+names the renderer (section 2). The organization of `kit/` is reviewed at least once a week by its
+coordinator (`AGENTS.md`, coordinator responsibilities).
 
 In the OS image the framework is a BuildStream element like everything else of ours.
 

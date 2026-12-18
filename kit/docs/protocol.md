@@ -1,8 +1,13 @@
 # The protocol between an interface and the core
 
-This is the whole boundary between the code that describes an interface (React today, through
-`packages/react/src/reconciler.ts`) and the native side. A different JavaScript renderer, or a
-Rust one, can drive the same calls with the same operations. The Rust types and their encoding
+This is the boundary between the code that describes an interface (React today, through
+`packages/react/src/reconciler.ts`) and the native side: the calls, the batches and their
+operations, the props, the events and the requests. A different JavaScript renderer, or a Rust
+one, can drive the same calls with the same operations. Three things sit beside it and have
+pages of their own: the inspect interface that tests and tools use ([backend.md](backend.md)),
+the web view's calls (`webOpen` and the rest, built with the native module's `web` feature;
+[web-view.md](web-view.md)), and the list additions explained at length in
+[lists.md](lists.md), which are also listed here. The Rust types and their encoding
 are in `crates/core/src/protocol.rs`; this page is the reference for both sides. Nothing in it
 names a renderer: the backend that draws the tree (docs/backend.md) is behind the core.
 
@@ -16,8 +21,8 @@ The native module (`crates/node-host`) exposes these to JavaScript (`packages/re
 
 | Call | Thread | What it does |
 | --- | --- | --- |
-| `runHere(title, width, height, backendArgs, start, drain)` | main | The default model: opens the window and runs the drawing loop here, with the app's JavaScript on this same thread; Node's event loop is run from inside the drawing loop (docs/threads.md). Called from a tick before Node's loop has started. `start` loads the app once the window exists; `drain` is `process._tickCallback`. Blocks until the window closes. Events then go to the `connect` callback directly, on this thread. |
-| `run(title, width, height, backendArgs)` | main | The worker model: opens the window and runs the drawing loop; blocks until the window closes. |
+| `run(title, width, height, backendArgs)` | main | The worker model, the default (D76; docs/threads.md): opens the window and runs the drawing loop; blocks until the window closes. The app's JavaScript runs in a worker thread, which calls `connect` and `apply`. |
+| `runHere(title, width, height, backendArgs, start, drain)` | main | The interface-thread model, an option per app: opens the window and runs the drawing loop here, with the app's JavaScript on this same thread; Node's event loop is run from inside the drawing loop (docs/threads.md). Called from a tick before Node's loop has started. `start` loads the app once the window exists; `drain` is `process._tickCallback`. Blocks until the window closes. Events then go to the `connect` callback directly, on this thread. |
 | `runOnThread(title, width, height, backendArgs)` | main | Linux only: starts the drawing loop on a thread of the module's own and returns, so the app's JavaScript can run on the main thread (the single-context variant; needs the patched renderer, `patches/rune/README.md`). |
 | `connect(onEvent)` | JS | Registers the event callback; waits up to 10 s for the window. Fails with the reason if the window could not start. |
 | `apply(batchJson) -> opCount` | JS | One commit. Decoded on the JavaScript thread, applied on the drawing thread before its next frame. |
@@ -39,6 +44,12 @@ a Unix socket at that path (docs/backend.md).
 this batch is on screen. `animate: true` lets the batch's changes move as each element's motion
 asks (below, "Motion"); without it (the default) the batch lands at once. The ops of a batch
 apply in order, all before the same frame.
+
+Two more fields serve the lists ([lists.md](lists.md)): `answers: req` says that this batch, or
+an earlier one, holds the rows the `rows` event numbered `req` asked for (sent even with no
+ops, so a frame waiting for rows learns that nothing more is coming), and `trace` carries
+timings the interface measured for the commit, for diagnostics only; a backend may record or
+ignore it.
 
 ## Motion
 
@@ -89,7 +100,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 
 | Op | Meaning |
 | --- | --- |
-| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtualised list), `raw` (a bare text run inside a `text`), `icon` (a vector glyph, below). |
+| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtual list whose rows the interface renders), `tlist` (a template list whose rows the core builds from a template and records, [lists.md](lists.md)), `raw` (a bare text run inside a `text`), `icon` (a vector glyph, below), `surface` (pictures made outside the tree, such as a web page, [web-view.md](web-view.md)). |
 | `["u", id, {prop: value or null}]` | Patch props; `null` removes a prop. |
 | `["t", id, text]` | Set a raw node's text. |
 | `["v", id, value, ack]` | Set an input's text. Dropped if the user has edited the field since the input event numbered `ack`, or if the value equals the field's (see "Inputs"). |
@@ -98,6 +109,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["f", id]`, `["b"]` | Focus a node; clear focus. |
 | `["s", id, x, y]` | Scroll a scroll view to an offset, in points. |
 | `["sh", id, place]` | Show a place in a list or scroll view at once, in the frame that draws this batch: `"start"`, `"end"`, `{"row": key}` (a template list's record, centred unless already in view), or `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection). Sent with the ops that change the rows, the new rows are first drawn at that place. |
+| `["rd", id, start, delete, records]` | Splice a `tlist`'s records: remove `delete` records from `start` and insert `records` (JSON objects) there. |
 | `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
 | `["gl", id, glyph]` | Define shared glyph `id` (an icon's path data, as `glyph`), below. |
 
@@ -157,12 +169,16 @@ Props are defined by what they mean, not by any renderer's types.
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
 | `layout` | In an animated batch, move this node's position and size on the default layout spring when they change. |
 | `matched` | Shared-element id: a node leaving and one arriving with the same id morph into each other. |
-| `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points). |
+| `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points); a `tlist` takes `estimate` for the rows it has not built. |
+| `template`, `key` | A `tlist`'s row template (its element tree, with fields bound to the records), and the record field that names a record ([lists.md](lists.md)). |
 | `index` | A `vlist` child's row index. |
 | `horizontal` | A `scroll` scrolls sideways. |
+| `no_scroll_bar` | Draw no scroll bar on this `scroll`, `vlist` or `tlist`; every scrolling element draws one by default. |
+| `reveal` | `"hover"`: shown only while the row around it (the nearest `group`) is hovered, or is the selected row of a list with keyboard focus; `"rest"`: the other way round. Changes opacity only: the element keeps its place and still takes presses (a sidebar row's chevron). |
 | `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |
 | `scroll_start` | Where a `scroll`, `vlist` or `tlist` shows from when it is created: `"start"`, `"end"`, or `{"row": key}` for a `tlist`. Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
+| `source` | A `surface`'s source: the name its producer presents frames under. |
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
 | `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f": filled twin}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
@@ -219,17 +235,42 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `focus`, `hover` | `id`, `on` |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
-| `range` | `id`, `first`, `last`: the rows a `vlist` shows; the client renders children with `index` props for them |
+| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them |
+| `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
+| `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template fired for the record `key` |
+| `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown` |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
 | `dismiss` | `id`: a modal overlay should close (Escape, or with `outside` a press outside it); with the dismiss bit only |
 | `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
 | `adjust` | `id` and one of `step` (a number of steps: the arrow keys 1, the Page keys 10, up toward the end of the reading direction; assistive technology's increment and decrement 1), `limit` (`min` or `max`: Home and End) or `value` (set by assistive technology). The node is focusable and a slider unless it has another role; the client moves, snaps and clamps its value. With the adjust bit only |
 | `pointer` | `id`, `x`, `y` (window points): the pointer moved over the node; with the pointer bit only |
-| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `canceled` (on `up`: the gesture was taken away, put back what it moved): a primary press on the node followed until release; with the track bit only |
+| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `canceled` (on `up`: the gesture was taken away, put back what it moved): a primary press on the node followed until release; with the track bit only |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
+
+### Merged events
+
+While the app is behind, the React client merges the events where only the latest value counts
+before its handlers see them (T119): a drag's moves (`track` with phase `move`), `pointer` and
+`scroll`, each per node. An event of these is held until the JavaScript event loop's next turn;
+one of the same kind and node that arrives meanwhile replaces it, in its place. Any other event
+for a handler delivers what is held first (a `ping` is answered at once: what is held is
+delivered in the same turn), so a press, a release and a cancel (`track` `down` and `up`) are
+never merged or reordered, and the last move before a release is delivered before it. An app
+that keeps up sees every event, one turn later. Not merged:
+
+- `key`, `keydown`, `input`, `submit`, `press`, `dpress`, `row`, `context`, `dismiss`, `focus`:
+  each one matters.
+- `adjust`: steps, which would have to be added up, mixed with limits and set values.
+- `zoom`: each `change` multiplies the zoom about its own point; merging two would have to
+  compose them about different points.
+- `hover`: an enter and a leave each call the app's handlers (`onHoverIn`, `onHoverOut`).
+- `range` and `rows`: the lists' own exchange, answered by request number (docs/lists.md); a
+  frame may be waiting on them.
+
+The host does not merge: a client in another language receives every event.
 
 ## Requests
 
@@ -243,3 +284,4 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |
 | `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
+| `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |

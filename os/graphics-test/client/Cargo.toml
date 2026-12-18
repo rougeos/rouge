@@ -1,0 +1,20 @@
+[package]
+name = "rouge-gfx-client"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "A Wayland test client for the TEST image (T069): shared memory, OpenGL ES, Vulkan or wgpu, a known colour, its frame rate"
+publish = false
+
+[dependencies]
+ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
+khronos-egl = { version = "6", features = ["dynamic"] }
+libc = "0.2"
+pollster = "0.4"
+raw-window-handle = "0.6"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-client = "0.31"
+wayland-egl = "0.32"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+# The app framework's renderer uses wgpu 30.0 (kit side); Linux backends only.
+wgpu = { version = "~30.0", default-features = false, features = ["vulkan", "gles", "wgsl", "std"] }

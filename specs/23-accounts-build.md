@@ -2,7 +2,7 @@
 
 **Status: Implemented in part, 2026-12-12 (week four). The homed stress test of spec 04 section 14.1 fails.** On x86_64 in CI (run 49028093396), one power cut during a password change left a user whom neither the old nor the new password let in (fail condition 1, section 6.12). The cause is in homed, not in our front end, so by spec 04 section 14.1 the D114 condition is not met and the choice goes back to the owner. The same run also fails Part F, where folders taken back in after their records were lost slowly used up the partition (section 6.13). Every other part passes at full counts: A, B with homed killed, B with the service killed, C, D and E. So do the ordinary path (O1 to O10) and the integrity tests. Accounts survive reboots, through a machine area that the TPM opens, and every request goes through our account service.
 
-This is the as-built record for user accounts on our image: the machine area that keeps homed's records across reboots, the first version of our own account service (the front end over systemd-homed that decision D114 requires), the tests of the ordinary path, and the homed stress test of [04](04-state-model.md) section 14.1. It was written by a delegated agent on the `base/week4` branch. Nothing here changes a decision: choices made on the owner's behalf are in section 9, questions in section 11, and proposed edits to other specs in section 12.
+This is the as-built record for user accounts on our image: the machine area that keeps homed's records across reboots, the first version of our own account service (the front end over systemd-homed that decision D114 requires), the tests of the ordinary path, and the homed stress test of [04](04-state-model.md) section 14.1. It was written by a delegated agent on the `base/week4` branch, merged into `main` on 2026-12-12. Since D134 (2026-12-14) the image's default account service is the one of spec [26](26-account-service.md), which does without homed; the front end described here is still built with the build option `accounts=homed` (`rouge/accounts-homed.bst`). Paths and sizes below are as of week four: the homed variant's unit and drop-ins are now in `os/accounts/` (the crate root and `os/accounts/homed/`), and the crate has grown to four direct dependencies and about 9,900 lines. Nothing here changes a decision: choices made on the owner's behalf are in section 9, questions in section 11, and proposed edits to other specs in section 12.
 
 ## 1. Terms
 
@@ -74,7 +74,7 @@ Every request goes through the service's client. The checks read the kernel's vi
 
 ## 3. How to run
 
-In CI: every push to `base/week4` (and `main`) that changes `os/` runs `base.yml`, whose `accounts` job calls `accounts.yml` in short mode. The full stress test: run `accounts.yml` by hand with the base run's ID and `mode=full`.
+In CI: every push to `main` that changes `os/` (in week four also `base/week4`) runs `base.yml`, whose `accounts` job calls `accounts.yml` in short mode. Since D134 the tests are written for the default account service of spec 26, not for this front end. The full stress test: run `accounts.yml` by hand with the base run's ID and `mode=full`.
 
 By hand on an x86_64 Linux machine with KVM, QEMU, OVMF, swtpm and `virt-fw-vars`, from a base run's `image-x86_64` artifact: load the test image, seal it with `os/tools/test-keys` and `os/tools/seal-image`, install it with `os/tools/make-disk-subvol IMAGE test.raw 12G 1G`, then:
 

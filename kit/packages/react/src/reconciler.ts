@@ -36,7 +36,7 @@ let notifyNext = false;
 let commitStart = 0;
 const nodes = new Map<number, HostNode>();
 
-export const stats = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0 };
+export const stats = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0 };
 const presentedWaiters = new Map<number, (ms: number) => void>();
 const commitListeners = new Set<(seq: number) => void>();
 
@@ -349,8 +349,54 @@ export function addKeyListener(fn: (e: KeyPress) => void): () => void {
   return () => keyListeners.delete(fn);
 }
 
+// Events where only the latest value counts, merged while the app is behind (T119; docs/
+// protocol.md, "Merged events"): a drag's moves (`track` with phase `move`; the press, the
+// release and a cancel are never merged), the pointer over a node (`pointer`) and a scroll
+// position (`scroll`), each per node. One that arrives is held until the event loop's next turn
+// (`setImmediate`): the events the host queued meanwhile arrive in the same turn, so a later one
+// of the same kind and node replaces it in its place, and the handler sees the latest only. Any
+// other event that reaches a handler delivers what is held first, so the order between a merged stream and everything
+// else is kept, and nothing is lost but the values in between. Both ways an event reaches this
+// thread (a worker's queued calls, or the interface thread's queue in the single-thread variant)
+// deliver what is queued in one turn, so this covers both.
+const held = new Map<string, any>();
+let heldTurn = false;
+
+function mergeKey(m: any): string | null {
+  if (m.t === "track") return m.phase === "move" ? `track:${m.id}` : null;
+  if (m.t === "pointer" || m.t === "scroll") return `${m.t}:${m.id}`;
+  return null;
+}
+
+function deliverHeld() {
+  if (!held.size) return;
+  const ms = [...held.values()];
+  held.clear();
+  for (const m of ms) handle(m);
+}
+
 function dispatch(json: string) {
   const m = JSON.parse(json);
+  const k = mergeKey(m);
+  if (k) {
+    if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
+    if (held.has(k)) stats.merged++;
+    held.set(k, m);
+    if (!heldTurn) {
+      heldTurn = true;
+      (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { heldTurn = false; deliverHeld(); });
+    }
+    return;
+  }
+  // A ping is answered at once: what is held is delivered in this same turn, so the app has
+  // reached it (docs/threads.md, "Busy state"); delivering it first would hold the answer, and
+  // the pings that come while the app is behind would undo the merging. A frame's presentation
+  // and an error concern no handler.
+  if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
+  handle(m, true);
+}
+
+function handle(m: any, traced = false) {
   if (m.t === "presented") {
     presentedWaiters.get(m.seq)?.(m.ms);
     presentedWaiters.delete(m.seq);
@@ -362,7 +408,7 @@ function dispatch(json: string) {
   if (m.t === "error") return log("[react] host error:", m.message);
   // Every event that reaches the JavaScript thread is in the trace, so a check can hold work
   // that must not reach it (scrolling) to none.
-  if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
+  if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
   if (m.t === "key") {
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;
@@ -421,7 +467,7 @@ function dispatch(json: string) {
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
-      case "track": p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, canceled: !!m.canceled }); break;
+      case "track": p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled }); break;
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);

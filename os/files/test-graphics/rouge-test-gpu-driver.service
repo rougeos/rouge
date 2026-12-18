@@ -1,0 +1,17 @@
+# TEST IMAGE ONLY (task T069): which driver takes an Nvidia card at this
+# boot (/usr/libexec/rouge-test/graphics/gpu-driver). Ordered before udev
+# handles the devices found at boot and before modules are loaded from the
+# modprobe lists. It reads the choice file itself, from the machine's
+# subvolume mounted for that read alone: it must not wait for the
+# subvolume's mount unit, which waits for udev (see the program). Wanted by
+# sysinit.target through a link shipped with the unit; does nothing unless
+# the choice file says nouveau or none.
+[Unit]
+Description=TEST image: the driver for an Nvidia card at this boot
+DefaultDependencies=no
+Before=systemd-udev-trigger.service systemd-modules-load.service sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rouge-test/graphics/gpu-driver

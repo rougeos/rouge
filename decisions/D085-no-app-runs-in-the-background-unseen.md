@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D173]
 specs:
   - specs/15-desktop-guarantees.md
 ---
@@ -41,6 +41,12 @@ The owner, 2026-12-17: "Apps cannot run fully in the background without some ind
 The coordinator of the desktop recorded this among the desktop's guarantees, with a task in the app framework's area. The owner, the same day, first of [D88](D088-in-use-messages-name-the-responsible-app.md) ("I meant this more as an OS principle than a kit principle") and then of the guiding principles together: "Actually yeah, all of these are meant more for the OS coordinator."
 
 So the principle, its open question and its design belong to the OS coordinator (task T114), who decides where it sits in the OS specs. The desktop's coordinator keeps what is built in the compositor, the shell and the app framework (task T108), following that design.
+
+## Refinement, 2026-12-17: our own system apps are exempt
+
+The desktop's coordinator had noted that the Files app's folder cache ([D91](D091-opening-a-folder-is-instant.md)) needs something running with no window open, and that this rule would bear on it. The owner: "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE."
+
+So the rule is about apps the user installed or that came from others, which could surprise them; the system's own apps are part of the desktop and may run without a window and without an indicator. Which programs count as "our own system apps" (the first-party apps shipped in the image, or a narrower list) is for the OS coordinator's design to state.
 
 ## Open
 

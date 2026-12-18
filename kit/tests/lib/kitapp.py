@@ -140,6 +140,9 @@ class App:
             if os.path.exists(p):
                 os.remove(p)
         self.inspect = Inspect(self.insp_path)
+        # Only the demo opens the probe socket (apps/demo/src/probe.ts); waiting for it from any
+        # other app sat out wait_sockets' whole timeout at every start.
+        self.has_probe = dev or os.path.realpath(bundle).startswith(os.path.realpath(DEMO) + os.sep)
         e = dict(os.environ, DEMO_TAB=tab, DEMO_DB=db or os.path.join(RUN, "bench.db"), DEMO_PROBE=self.prob,
                  KIT_INSPECT=self.insp_path, DO_NOT_TRACK="1")
         for vs in PAINTER_ENV.values():
@@ -172,8 +175,9 @@ class App:
         raise RuntimeError("no first frame: " + open(self.err_path).read()[-2000:])
 
     def wait_sockets(self, timeout=10):
+        """Waits for the inspect socket, and for the probe socket when the app is the demo."""
         end = time.time() + timeout
-        while time.time() < end and not (os.path.exists(self.insp_path) and os.path.exists(self.prob)):
+        while time.time() < end and not (os.path.exists(self.insp_path) and (os.path.exists(self.prob) or not self.has_probe)):
             time.sleep(0.01)
 
     def tree(self):

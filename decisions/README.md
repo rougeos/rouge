@@ -228,6 +228,11 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D86](D086-the-desktop-always-takes-priority.md) | The desktop always takes priority; no single app can crash it or take it over | decided | 2026-12-17 |
 | [D87](D087-camera-and-microphone-use-is-always-shown.md) | The camera and the microphone never run unseen: the desktop shows when an app uses them | decided | 2026-12-17 |
 | [D88](D088-in-use-messages-name-the-responsible-app.md) | A message that something is in use names the app that holds it | decided | 2026-12-17 |
+| [D89](D089-a-built-in-agent-mode.md) | The desktop will have a built-in agent mode: the desktop steps back and the agent works a window on a canvas of its own | decided | 2026-12-17 |
+| [D90](D090-the-files-app-has-no-hidden-files.md) | The Files app has no hidden files | decided | 2026-12-17 |
+| [D91](D091-opening-a-folder-is-instant.md) | Opening a folder in the Files app is instant, from a cache kept current even when no window is open | decided | 2026-12-17 |
+| [D92](D092-the-starting-set-of-first-party-apps.md) | The starting set of first-party apps, built on adapters and accounts shared through Settings | decided | 2026-12-17 |
+| [D93](D093-server-side-window-frames-and-no-stuck-windows.md) | The compositor draws window frames for apps that accept it, and a window whose app draws its own can never leave the user stuck | decided | 2026-12-18 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
@@ -240,3 +245,6 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D168](D168-quick-look-and-preview.md) | Equivalents of Quick Look and Preview | decided | 2026-12-17 |
 | [D169](D169-great-built-in-smb.md) | Great, bulletproof SMB support built into the OS | decided | 2026-12-17 |
 | [D170](D170-seamless-app-updates.md) | Apps that restore their exact state can be updated in the background, behind a picture of their window | decided | 2026-12-18 |
+| [D171](D171-monitors-do-not-flash-on-hotplug.md) | Connected monitors do not flash when another one is plugged in | decided | 2026-12-18 |
+| [D172](D172-window-layout-principles.md) | Window layouts remembered per monitor, never off screen, snapping, a tiling mode; principles first | decided | 2026-12-18 |
+| [D173](D173-how-the-guarantees-are-kept-eight-choices.md) | How the guarantees D84 to D88 are kept: eight choices (devices by permission, automatic restart of a stalled desktop, a dialog when memory runs out, and five more) | decided | 2026-12-18 |

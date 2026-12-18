@@ -14,7 +14,8 @@
     "packages/canvas",
     "apps/canvas",
     "apps/prototypes",
-    "apps/tasks"
+    "apps/tasks",
+    "apps/web-demo"
   ],
   "scripts": {
     "typecheck": "tsc -p .",
@@ -23,7 +24,6 @@
     "test:canvas": "npm test -w @rouge-kit/canvas"
   },
   "dependencies": {
-    "clsx": "2.1.1",
     "react": "19.3.1",
     "react-reconciler": "0.34.0"
   },

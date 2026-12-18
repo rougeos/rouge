@@ -29,7 +29,7 @@ units before the system's scroll acceleration.
 | Glide events in points: decay from frame 10 | r(v), 0.9175 to 0.963 per frame | | medium-high | recording, rms 0.86 pt/frame, 108 glides |
 | Glide events in points: stop | about 0.7 | pt/frame | medium | recording, natural ends 0.65 to 1.7 |
 | **What an `NSScrollView` draws after a flick** | its own glide: velocity v0 (1 - t/T)^3, T = 0.063 v0^(1/3) | s, pt/s | high (shape), medium-high (launch) | 10 scripted flicks, rms 0.35 to 0.65 pt over the whole glide; 22 real flicks, rms 0.13 to 0.68 pt |
-| Its launch | exponential average of the finger's speed, newest weighted 0.2 | pt/s | medium-high | 22 real flicks on a native list: 1.00 of the average (p10 0.99, p90 1.04); our default stays 0.8, as the owner chose it, until they choose (T080) |
+| Its launch | exponential average of the finger's speed, newest weighted 0.2 | pt/s | medium-high | 22 real flicks on a native list: 1.00 of the average (p10 0.99, p90 1.04); our default since the owner's choice (T080) |
 | AppKit glide duration at 1000 / 3000 pt/s | 0.63 / 0.91 | s | high | its own calculator run in-process, and live |
 | Stretch under the fingers (trackpad) | H (1 - 1 / (1 + 0.075 x / H)), floored | pt | high | 59 held pulls at 3 view heights, 0 mismatches |
 | Return after release | (s0 + 0.31 u t) e^(-t / 0.08 s) | pt | high | AppKit's own function, and live returns within a frame |
@@ -289,9 +289,14 @@ frame.
 
 ## Differences from what we had measured
 
-Against `kit/docs/scrolling.md`.
+Against `kit/docs/scrolling.md` as it stood when this was written. The column "Ours so far" is
+the first fit to classic macOS, which was removed on 2026-12-17 when the owner chose the native
+list's physics (D62 as refined; scrolling.md, "History"): its rows (glide model, glide length,
+stretch, return, carry) compare against physics that no longer exists, and are kept as the
+record of what changed. What we draw now is this document's column, as `docs/backend.md`
+("Scrolling physics") states it. The scroll bar's rows still hold.
 
-| Item | Ours so far | This document |
+| Item | Ours so far (the removed first fit, for the physics rows) | This document |
 |---|---|---|
 | Glide model | one exponential, deceleration 4.0/s (tau 0.25 to 0.30 s), launch 1.55 x the last delta | the native list draws its own cubic ease-out, T = 0.063 v0^(1/3); the system's glide events decay by speed (r(v), 2.25/s fast to 5.16/s slow), launch 1.44 x the filtered finger speed |
 | Glide length | follows the momentum events (up to 2 s) | a native list stops at T (0.6 to 1.1 s typically), however long the events run: matches the measured "AppKit's glide stops a second sooner" |

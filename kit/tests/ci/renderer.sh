@@ -4,7 +4,8 @@
 # downloaded sources; its name carries the pinned renderer commit, the toolchain and the
 # architecture, so a run whose pin or toolchain differs never uses it. Cargo rebuilds whatever
 # is stale in it (always our own crates, whose sources are newer in a fresh checkout).
-# Run on the runner, not in the container.
+# Run on the runner, not in the container. The macOS job (kit.yml) uses it too, on the macOS
+# runner itself: its artifact's name starts kit-renderer-macos-.
 #
 #   kit/tests/ci/renderer.sh key            # prints the artifact's name
 #   kit/tests/ci/renderer.sh find KEY       # prints the newest run id that has it (main or this branch)
@@ -20,6 +21,7 @@ key)
   rev=$(grep -m1 -oE 'rougeos/rune", rev = "[0-9a-f]+' "$kit/Cargo.toml" | grep -oE '[0-9a-f]{40}')
   toolchain=$(grep -m1 -oE '^channel = "[^"]+' "$kit/rust-toolchain.toml" | cut -d'"' -f2)
   case "$(uname -m)" in aarch64) arch=arm64 ;; *) arch=$(uname -m) ;; esac
+  case "$(uname -s)" in Darwin) arch=macos-$arch ;; esac
   echo "kit-renderer-$arch-${rev:0:12}-rust$toolchain"
   ;;
 find)
@@ -42,9 +44,16 @@ unpack)
 pack)
   t=$(date +%s)
   mkdir -p "$2"
-  # Our own final outputs are left out: they are rebuilt in every run anyway.
-  tar -c --transform 's,^registry,cargo/registry,' --transform 's,^git,cargo/git,' \
+  # Our own final outputs are left out: they are rebuilt in every run anyway. GNU tar on Linux,
+  # bsdtar (whose -s renames) on macOS.
+  if tar --version 2>/dev/null | grep -q GNU; then
+    rename=(--transform 's,^registry,cargo/registry,' --transform 's,^git,cargo/git,')
+  else
+    rename=(-s ',^registry,cargo/registry,' -s ',^git,cargo/git,')
+  fi
+  tar -c "${rename[@]}" \
       --exclude 'release/examples' --exclude 'release/vinput' --exclude 'release/libkit_node_host.so' \
+      --exclude 'release/libkit_node_host.dylib' \
       -C "$kit/target" release -C "$cargo_home" registry git \
     | zstd -q -T0 -3 -o "$2/renderer.tar.zst"
   echo "renderer: packed $(du -h "$2/renderer.tar.zst" | cut -f1) in $(( $(date +%s) - t )) s"

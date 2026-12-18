@@ -31,7 +31,6 @@ depends:
 - freedesktop-sdk.bst:components/iio-sensor-proxy.bst
 - freedesktop-sdk.bst:components/iproute2.bst
 - freedesktop-sdk.bst:components/iptables.bst
-- freedesktop-sdk.bst:components/linux-firmware.bst
 - freedesktop-sdk.bst:components/linux-pam.bst
 - freedesktop-sdk.bst:components/openssh-systemd.bst
 - freedesktop-sdk.bst:components/os-release.bst
@@ -76,6 +75,9 @@ depends:
 - rouge/flatpak.bst
 - rouge/flatpak-config.bst
 - rouge/xdg-desktop-portal.bst
+# freedesktop-sdk's linux-firmware less the files that no driver of the
+# kernel in the image can ask for (rouge/firmware.bst).
+- rouge/firmware.bst
 - rouge/machine-area.bst
 - rouge/presets.bst
 

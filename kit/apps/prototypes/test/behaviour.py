@@ -7,7 +7,7 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import os, sys, time
+import math, os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -612,10 +612,253 @@ def desktop():
         a.stop()
 
 
+def materials_checks(a):
+    """The Materials desktop example (materials/desktop.tsx): windows move by their title bars,
+    with real pointer input; the window pressed comes to the front; a drag ends where the pointer
+    took it, never past it, also when the app answers each move late (T115)."""
+    from kitapp import window_rect, SESSION
+
+    def place(id):
+        return bounds(a, f"mat-desk-{id}")
+
+    def front():
+        ids = [n.get("id") for n in walk(a.tree()) if n.get("id") in ("mat-desk-files-place", "mat-desk-messages-place")]
+        return ids[-1][len("mat-desk-"):-len("-place")] if ids else None
+
+    def settle():
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    def bar_point(id):
+        # On the title bar's empty stretch, in screen pixels (scale 1): Files' middle; Messages'
+        # end part, which Files (in front, where it starts) does not cover.
+        b, o = place(id), window_rect(a.p.pid)
+        return int(o["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(o["y"] + b[1] + 12)
+
+    def raw(*cmd):
+        with open(os.path.join(SESSION, "vinput"), "w") as f:
+            f.write(" ".join(str(c) for c in cmd) + "\n")
+
+    def drag(id, by, steps=12, pause=0.016):
+        """Presses `id`'s title bar, moves by `by` in `steps`, releases; the frames drawn meanwhile."""
+        x, y = bar_point(id)
+        pointer("move", x, y)
+        a.inspect.call("lists", record=True)
+        raw("down")
+        time.sleep(0.05)
+        for i in range(1, steps + 1):
+            raw("move", x + round(by[0] * i / steps), y + round(by[1] * i / steps))
+            time.sleep(pause)
+        time.sleep(0.05)
+        raw("up")
+        settle()
+        return a.inspect.call("lists", record=False).get("drawn", [])
+
+    def within(drawn, id, start, by):
+        # Every frame's window between where it started and where the pointer took it, per axis.
+        lo = [min(start[k], start[k] + by[k]) - 0.01 for k in (0, 1)]
+        hi = [max(start[k], start[k] + by[k]) + 0.01 for k in (0, 1)]
+        xs = [f["nodes"][f"mat-desk-{id}"]["rect"][:2] for f in drawn if f"mat-desk-{id}" in f.get("nodes", {})]
+        bad = [r for r in xs if not (lo[0] <= r[0] <= hi[0] and lo[1] <= r[1] <= hi[1])]
+        return bad, len(xs)
+
+    check("materials.front-at-start", front() == "messages", front())
+    # A press on the back window's title bar brings it to the front, and a press alone moves nothing.
+    f0 = place("files")
+    x, y = bar_point("files")
+    pointer("move", x, y)
+    pointer("click")
+    settle()
+    check("materials.press-to-front", front() == "files" and place("files")[:2] == f0[:2], [front(), f0, place("files")])
+    # A drag: the window ends where the pointer took it, every frame on the way between.
+    for name, by in (("drag", (150, 120)), ("drag-back", (-150, -120))):
+        start = place("files")
+        drawn = drag("files", by)
+        end = place("files")
+        bad, n = within(drawn, "files", start, by)
+        check(f"materials.{name}-lands", end[0] == start[0] + by[0] and end[1] == start[1] + by[1], [start, by, end])
+        check(f"materials.{name}-no-overshoot", n > 0 and not bad, [n, bad[:5]])
+    # Dragged by its own title bar, the front window goes over the other: Messages back to front.
+    start = place("messages")
+    drag("messages", (-200, -60))
+    check("materials.drag-other-to-front", front() == "messages" and place("messages")[0] == start[0] - 200, [front(), start, place("messages")])
+    # The app answering each move 40 ms late: the window still lands where the pointer is, and
+    # never past it (a drag placed from where it was last drawn would overshoot here).
+    a.action("test-slow")
+    settle()
+    start = place("messages")
+    by = (180, 90)
+    drawn = drag("messages", by, steps=20, pause=0.008)
+    # The app is still answering the moves after the release (20 moves, 40 ms each): wait for
+    # the window to stop.
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until:
+        time.sleep(0.25)
+        now = place("messages")
+        if now == end:
+            break
+        end = now
+    bad, n = within(drawn, "messages", start, by)
+    check("materials.slow-lands", end[0] == start[0] + by[0] and end[1] == start[1] + by[1], [start, by, end])
+    check("materials.slow-no-overshoot", n > 0 and not bad, [n, bad[:5]])
+    # Still answering 40 ms late, 120 moves in two seconds: the moves the app has not reached are
+    # merged (T119), so after the release the window is where the pointer left it within a few
+    # answers. Unmerged, the app would have answered at most 50 of them by the release and would
+    # still owe 70 (2.8 s): the bound, 1.2 s, leaves a loaded runner (whose frames and answers
+    # are slower; 0.5 to 0.7 s seen on CI, 0.12 s on an idle machine) room on both sides.
+    start = place("messages")
+    x, y = bar_point("messages")
+    pointer("move", x, y)
+    raw("down")
+    time.sleep(0.05)
+    for i in range(1, 121):
+        raw("move", x - (i * 3) // 2, y + (i % 2))
+        time.sleep(1 / 60)
+    raw("move", x - 180, y + 40)
+    time.sleep(0.02)
+    raw("up")
+    t_up, target, end = time.time(), (start[0] - 180, start[1] + 40), None
+    while time.time() < t_up + 5:
+        end = place("messages")
+        if end[0] == target[0] and end[1] == target[1]:
+            break
+        time.sleep(0.02)
+    late = time.time() - t_up
+    check("materials.slow-keeps-up", end[0] == target[0] and end[1] == target[1] and late <= 1.2,
+          f"landed {end[:2]} (want {list(target)}) {late * 1000:.0f} ms after the release")
+    # A cancel (Escape while pressed) is never merged away: the window goes back to its place.
+    settle()
+    start = place("messages")
+    x, y = bar_point("messages")
+    pointer("move", x, y)
+    raw("down")
+    time.sleep(0.05)
+    for i in range(1, 21):
+        raw("move", x + i * 4, y + i * 2)
+        time.sleep(1 / 60)
+    key("Escape")
+    raw("up")
+    time.sleep(0.2)
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until and end[:2] != start[:2]:
+        time.sleep(0.1)
+        end = place("messages")
+    check("materials.slow-cancel-restores", end[:2] == start[:2], [start, end])
+    a.action("test-slow")
+
+
+def corners_checks(a):
+    """The screen corners to try (T133, materials/corners.tsx): the switch is there and square by
+    default (the desktop drawn as before: its corner pixels are the menu bar's and the
+    wallpaper's); with a radius chosen, the four corner pixels are black and the top bar's first
+    and last items lie inside the corner's curve, clear of it by at least their own distance from
+    the screen's top edge (the floating strip's: by at least its gap to the edge). The curve is
+    the renderer's continuous corner: a quarter superellipse of 1.25 r, exponent 2^1.5."""
+    import tempfile
+    from PIL import Image
+    W, H = 1200, 760
+    n = 2 ** 1.5
+
+    def curve(r, steps=96):
+        e = 1.25 * r
+        pts = []
+        for k in range(steps + 1):
+            t = k / steps * math.pi / 2
+            pts.append((e - e * math.cos(t) ** (2 / n), e - e * math.sin(t) ** (2 / n)))
+        return pts
+
+    def inside(r, x, y):
+        e = 1.25 * r
+        if x < 0 or y < 0:
+            return False
+        if x >= e or y >= e:
+            return True
+        return ((e - x) / e) ** n + ((e - y) / e) ** n <= 1
+
+    def clear(r, x0, y0, x1, y1):
+        # The rect (corner frame) against the curve: -1 when its corner is outside the screen.
+        if not inside(r, x0, y0):
+            return -1
+        return min(math.hypot(max(x0 - px, 0, px - x1), max(y0 - py, 0, py - y1)) for px, py in curve(r))
+
+    def ends():
+        # The bar's first and last items, by their place in the bar (the inspect tree's children).
+        items = [c for c in node(a, "mat-menubar").get("children", []) if (c.get("bounds") or [0, 0, 0, 0])[3] > 0]
+        return items[0]["bounds"], items[-1]["bounds"]
+
+    def corner_pixels():
+        p = os.path.join(tempfile.mkdtemp(prefix="kit-corners-"), "screen.png")
+        a.inspect.call("snapshot", path=p, rect=[0, 0, W, H])
+        im = Image.open(p).convert("RGB")
+        sx = im.width / W
+        return [im.getpixel((x, y)) for x, y in ((0, 0), (im.width - 1, 0), (0, round(H * sx) - 1), (im.width - 1, round(H * sx) - 1))]
+
+    def settle():
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    black = lambda px: max(px) <= 8
+    states = lambda id: node(a, id).get("states") or []
+    check("corners.switch", node(a, "corners-radius").get("role") == "radiogroup" and node(a, "corners-radius").get("label") == "Screen corners"
+          and [c.get("label") for c in node(a, "corners-radius").get("children", [])] == ["Square", "10", "16", "22"],
+          [node(a, "corners-radius").get("label"), [c.get("label") for c in node(a, "corners-radius").get("children", [])]])
+    px = corner_pixels()
+    first, last = ends()
+    check("corners.default-square", "checked" in states("corners-radius-square") and not any(black(p) for p in px)
+          and bounds(a, "mat-menubar") == [0.0, 0.0, 1200.0, 28.0] and first[0] == 16.0 and abs(W - (last[0] + last[2]) - 16) < 0.01,
+          {"square": states("corners-radius-square"), "corners": px, "bar": bounds(a, "mat-menubar"), "first": first, "last": last})
+    for radius in (10, 16, 22):
+        a.action(f"corners-radius-r{radius}")
+        for fit in ("clear", "centre", "float"):
+            a.action(f"corners-bar-{fit}")
+            settle()
+            px = corner_pixels()
+            first, last = ends()
+            bar = bounds(a, "mat-menubar")
+            # Each end item in its own corner's frame (the end one mirrored).
+            f = (first[0], first[1], first[0] + first[2], first[1] + first[3])
+            l = (W - last[0] - last[2], last[1], W - last[0], last[1] + last[3])
+            need = (lambda rect: (bar[1] if fit == "float" else rect[1]) - 0.25)
+            cf, cl = clear(radius, *f), clear(radius, *l)
+            check(f"corners.r{radius}-{fit}", "checked" in states(f"corners-radius-r{radius}") and all(black(p) for p in px)
+                  and cf >= need(f) and cl >= need(l),
+                  {"corners": px, "bar": bar, "first": [round(v, 1) for v in f], "clear": round(cf, 2), "last": [round(v, 1) for v in l], "clear_last": round(cl, 2)})
+    a.action("corners-bar-clear")
+    a.action("corners-radius-square")
+    settle()
+
+
+def corners():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "corners.mjs"), size="1200x820")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        corners_checks(a)
+    finally:
+        a.stop()
+
+
+def materials():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "materials.mjs"), size="1200x760",
+            env={"KIT_WATCH_DRAWN": "mat-desk-files,mat-desk-messages"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        materials_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     messages()
     desktop()
+    materials()
+    corners()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 

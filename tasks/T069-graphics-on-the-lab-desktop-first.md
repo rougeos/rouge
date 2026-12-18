@@ -5,7 +5,7 @@ status: in-progress
 owner: graphics agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T00:05Z
+updated: 2026-12-18T02:04Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Nothing graphical has run on our OS on real hardware yet: the image boots to a t
 
 - [x] The graphics libraries are in the image: Mesa, and Nvidia's on the Nvidia image
 - [x] An accelerated test program draws on the lab desktop's screen with Nvidia's driver, checked through the KVM
-- [ ] The same in a VM without a graphics card (software rendering), as a test in every build
+- [x] The same in a VM without a graphics card (software rendering), as a test in every build
 - [ ] What the desktop session's compositor needs from the image is written down and agreed with the kit coordinator
 
 ## Log
@@ -44,3 +44,5 @@ Nothing graphical has run on our OS on real hardware yet: the image boots to a t
 - 2026-12-17T23:07Z checked: The graphics libraries are in the image: Mesa, and Nvidia's on the Nvidia image
 - 2026-12-17T23:07Z checked: An accelerated test program draws on the lab desktop's screen with Nvidia's driver, checked through the KVM
 - 2026-12-18T00:05Z Graphics branch pushed with main merged (the cumulative cache) and both G1 test fixes (a36f6f3, run 50189100761)
+- 2026-12-18T02:04Z Run 50189100761 on the branch (a36f6f3, main merged, both test fixes) is green in every job: G1 PASS with all twelve checks ok (kmscube now read while it runs: 20,175 colours, grey background), G2 PASS; the graphics group took 18 minutes beside the others. Merged into main by the coordinator (branch name removed from base.yml); the lab image built from main now carries the graphics tools
+- 2026-12-18T02:04Z checked: The same in a VM without a graphics card (software rendering), as a test in every build
