@@ -69,7 +69,7 @@ interface CombinedLauncherProps {
   readonly set: AppSet;
   readonly place: CombinedPlace;
   /** The canvas's switch: the first app is selected when it opens (Return opens it). */
-  readonly opensWithFirst?: boolean;
+  readonly shouldSelectFirst?: boolean;
   /** The files' answer comes this long after the apps' (0: in the same picture). */
   readonly fileDelayMs: number;
   /** The live launcher's field takes the focus; the pictures' do not. */
@@ -159,8 +159,8 @@ const EmptyText = tiwi.text`
 //
 
 export const CombinedLauncher: FC<CombinedLauncherProps> = props => {
-  const { set, place, opensWithFirst, fileDelayMs, isLive, initialQuery, initialSelected, initialFolder, testID, onOpen, onClose } = props;
-  const rest = opensWithFirst ? 0 : -1;
+  const { set, place, shouldSelectFirst, fileDelayMs, isLive, initialQuery, initialSelected, initialFolder, testID, onOpen, onClose } = props;
+  const rest = shouldSelectFirst ? 0 : -1;
   const [selected, setSelected] = useState(initialSelected ?? rest);
   const [page, setPage] = useState(initialSelected === undefined ? 0 : Math.floor(initialSelected / PER_PAGE));
   const [folderId, setFolderId] = useState(initialFolder);

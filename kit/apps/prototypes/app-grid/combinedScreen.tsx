@@ -20,7 +20,7 @@ interface CombinedScreenProps {
   readonly hasDock: boolean;
   readonly isOpen: boolean;
   readonly hasWindows?: boolean;
-  readonly opensWithFirst?: boolean;
+  readonly shouldSelectFirst?: boolean;
   readonly fileDelayMs: number;
   readonly isLive?: boolean;
   readonly initialQuery?: string;
@@ -50,7 +50,7 @@ const Screen = tiwi.view`
 
 export const CombinedScreen: FC<CombinedScreenProps> = props => {
   const {
-    set, place, hasDock, isOpen, hasWindows, opensWithFirst, fileDelayMs, isLive, initialQuery, initialSelected, initialFolder, testID,
+    set, place, hasDock, isOpen, hasWindows, shouldSelectFirst, fileDelayMs, isLive, initialQuery, initialSelected, initialFolder, testID,
     onDockButton, onClose, onOpen,
   } = props;
 
@@ -68,7 +68,7 @@ export const CombinedScreen: FC<CombinedScreenProps> = props => {
         <CombinedLauncher
           set={set}
           place={place}
-          opensWithFirst={opensWithFirst}
+          shouldSelectFirst={shouldSelectFirst}
           fileDelayMs={fileDelayMs}
           isLive={isLive}
           initialQuery={initialQuery}

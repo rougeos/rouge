@@ -174,7 +174,7 @@ const Compare: FC = () => {
           hasDock={k.from !== "hidden"}
           isOpen={k.shown === "open"}
           hasWindows
-          opensWithFirst={k.selection === "first"}
+          shouldSelectFirst={k.selection === "first"}
           fileDelayMs={k.files === "late" ? 150 : 0}
           isLive
           testID="combined"
