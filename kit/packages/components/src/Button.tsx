@@ -67,7 +67,7 @@ export function pressable(p: PressableProps & { label?: string; pressed?: boolea
  *  solid and raised (try)"): `today`, the translucent fills; `solid`, an opaque fill, white in
  *  light (the segmented control's selected segment, surface-1) and in dark the selected
  *  segment's fill made opaque (#6a6a6a: fill-4 over the track's fill-2 over the window tone), pressed, open and on one rung darker (light) or lighter (dark), opaque
- *  too; `raised`, the same with the selected segment's shadow and edge (shadow-xs). It applies to
+ *  too, and the icon or label in the primary ink (as IconButtonInkContext's `primary`); `raised`, the same with the selected segment's shadow and edge (shadow-xs). It applies to
  *  the base and light buttons, icon buttons filled or bare, and joined buttons; the accent,
  *  primary and danger variants keep their look. Only that entry sets it. */
 export type ButtonSurface = "today" | "solid" | "raised";
@@ -88,9 +88,10 @@ const ButtonFrame = tiwi.view`
     // The light (borderless) button at rest (owner, 2026-12-15): the standard button's fill, as
     // pre-Liquid Glass macOS gave toolbar buttons a shape; \`bare\` keeps the fill-less style.
     fill: { yes: "bg-fill-2 active:bg-fill-4 open:bg-fill-4", bare: "active:bg-fill-3 open:bg-fill-3", none: "" },
-    // On a material (ButtonSurfaceContext): opaque fills, declared last so that they win.
+    // On a material (ButtonSurfaceContext): opaque fills, declared last so that they win, and the
+    // label in the primary ink (the secondary is under 3 to 1 on the dark fill).
     solid: {
-      rest: "bg-white active:bg-[#e6e6e6] open:bg-[#e6e6e6] dark:bg-[#6a6a6a] dark:active:bg-[#7b7b7b] dark:open:bg-[#7b7b7b]",
+      rest: "text-primary bg-white active:bg-[#e6e6e6] open:bg-[#e6e6e6] dark:bg-[#6a6a6a] dark:active:bg-[#7b7b7b] dark:open:bg-[#7b7b7b]",
       on: "bg-[#e6e6e6] active:bg-[#d9d9d9] open:bg-[#d9d9d9] dark:bg-[#7b7b7b] dark:active:bg-[#8c8c8c] dark:open:bg-[#8c8c8c]",
       none: "",
     },
@@ -215,7 +216,7 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
   const m = useMetrics(useControlSize(size ?? joined?.size));
   if (joined) {
     return (
-      <Member $ink={ink === "primary" ? "text" : "icon"} $dim={joined.dim} $selected={checked} style={{ w: m.height, h: m.height, ...corners(joined.at, m.radius) }} {...pressable({ ...p, label, pressed: checked }, forced)}>
+      <Member $ink={ink === "primary" || surface !== "today" ? "text" : "icon"} $dim={joined.dim} $selected={checked} style={{ w: m.height, h: m.height, ...corners(joined.at, m.radius) }} {...pressable({ ...p, label, pressed: checked }, forced)}>
         <PressEdges at={joined.at} selected={checked} />
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
@@ -227,7 +228,7 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
   const dim = useInToolbar() && fill !== "none";
   return (
     <IconButtonFrame
-      $variant={ink === "primary" && (variant ?? "base") === "base" ? "strong" : variant}
+      $variant={(ink === "primary" || surface !== "today") && (variant ?? "base") === "base" ? "strong" : variant}
       $dim={dim}
       style={{ w: m.height, h: m.height, radius: round ? m.height / 2 : m.radius }}
       $fill={fill}
