@@ -1,10 +1,10 @@
 // Icons: folder and share (compare), for the owner to choose (T179). The folder after the
 // reference app's taller folder (its body one unit taller, the bottom line at 21) beside Lucide's,
-// and what the same unit would do to folder-plus and folder-open (shown, not shipped). Then the
-// share candidates, each in a toolbar beside the other icons it sits with (sidebar, back, forward,
-// the new folder, search) at 14, 16 and 20 pt, in icon buttons and bare, outline and filled. Thin
-// lines mark the taller folder's ink top and bottom (y 2 and 22 on the 24 grid) and its body's top
-// (ink 5). Light and dark come from the canvas's appearance.
+// folder-plus on the same taller body (shipped), and what the same unit would do to folder-open
+// (shown, not shipped). Then the share candidates, each in a toolbar beside the other icons it
+// sits with (sidebar, back, forward, the new folder, search) at 14, 16 and 20 pt, in icon buttons
+// and bare, outline and filled. Thin lines mark the taller folder's ink top and bottom (y 2 and 22
+// on the 24 grid) and its body's top (ink 5). Light and dark come from the canvas's appearance.
 import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -20,15 +20,15 @@ type Drawn = IconData & { f?: string };
 
 /** Lucide 1.92.0's folder and its twin, the folder until T179. */
 const LUCIDE_FOLDER: Drawn = { name: "folder (Lucide)", o: "M20 20a2 2 0 0 0 2 -2V8a2 2 0 0 0 -2 -2h-7.9a2 2 0 0 1 -1.69 -0.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0 -2 2v13a2 2 0 0 0 2 2Z", f: "M4 21L20 21Q23 21 23 18L23 8Q23 5 20 5L12.1 5Q11.545 5.005 11.245 4.55L10.429 3.341Q9.546 2 7.93 2L4 2Q1 2 1 5L1 18Q1 21 4 21Z" };
-/** What the taller folder's extra unit would do to folder-plus: the body to 21, the plus half a unit lower. Not shipped. */
-const TALL_FOLDER_PLUS: Drawn = { name: "folder-plus (taller)", o: "M12 10.5v6 M9 13.5h6 M20 21a2 2 0 0 0 2 -2V8a2 2 0 0 0 -2 -2h-7.9a2 2 0 0 1 -1.69 -0.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0 -2 2v14a2 2 0 0 0 2 2Z" };
-/** The same for folder-open: the front flap a unit lower. Not shipped. */
+/** Lucide 1.92.0's folder-plus and its twin, the new folder until T179. */
+const LUCIDE_FOLDER_PLUS: Drawn = { name: "folder-plus (Lucide)", o: "M12 10v6 M9 13h6 M20 20a2 2 0 0 0 2 -2V8a2 2 0 0 0 -2 -2h-7.9a2 2 0 0 1 -1.69 -0.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0 -2 2v13a2 2 0 0 0 2 2Z", f: "M20 21Q23 21 23 18L23 8Q23 5 20 5L12.1 5Q11.545 5.005 11.245 4.55L10.429 3.341Q9.546 2 7.93 2L4 2Q1 2 1 5L1 18Q1 21 4 21L20 21ZM13 10L13 12L15 12Q15.098 12 15.195 12.019Q15.292 12.038 15.383 12.076Q15.474 12.114 15.556 12.169Q15.637 12.223 15.707 12.293Q15.777 12.363 15.831 12.444Q15.886 12.526 15.924 12.617Q15.962 12.708 15.981 12.805Q16 12.902 16 13Q16 13.098 15.981 13.195Q15.962 13.292 15.924 13.383Q15.886 13.474 15.831 13.556Q15.777 13.637 15.707 13.707Q15.637 13.777 15.556 13.831Q15.474 13.886 15.383 13.924Q15.292 13.962 15.195 13.981Q15.098 14 15 14L13 14L13 16Q13 16.098 12.981 16.195Q12.962 16.292 12.924 16.383Q12.886 16.474 12.831 16.556Q12.777 16.637 12.707 16.707Q12.637 16.777 12.556 16.831Q12.474 16.886 12.383 16.924Q12.292 16.962 12.195 16.981Q12.098 17 12 17Q11.902 17 11.805 16.981Q11.708 16.962 11.617 16.924Q11.526 16.886 11.444 16.831Q11.363 16.777 11.293 16.707Q11.223 16.637 11.169 16.556Q11.114 16.474 11.076 16.383Q11.038 16.292 11.019 16.195Q11 16.098 11 16L11 14L9 14Q8.902 14 8.805 13.981Q8.708 13.962 8.617 13.924Q8.526 13.886 8.444 13.831Q8.363 13.777 8.293 13.707Q8.223 13.637 8.169 13.556Q8.114 13.474 8.076 13.383Q8.038 13.292 8.019 13.195Q8 13.098 8 13Q8 12.902 8.019 12.805Q8.038 12.708 8.076 12.617Q8.114 12.526 8.169 12.444Q8.223 12.363 8.293 12.293Q8.363 12.223 8.444 12.169Q8.526 12.114 8.617 12.076Q8.708 12.038 8.805 12.019Q8.902 12 9 12L11 12L11 10Q11 9.902 11.019 9.805Q11.038 9.708 11.076 9.617Q11.114 9.526 11.169 9.444Q11.223 9.363 11.293 9.293Q11.363 9.223 11.444 9.169Q11.526 9.114 11.617 9.076Q11.708 9.038 11.805 9.019Q11.902 9 12 9Q12.098 9 12.195 9.019Q12.292 9.038 12.383 9.076Q12.474 9.114 12.556 9.169Q12.637 9.223 12.707 9.293Q12.777 9.363 12.831 9.444Q12.886 9.526 12.924 9.617Q12.962 9.708 12.981 9.805Q13 9.902 13 10Z" };
+/** What the taller folder's extra unit would do to folder-open: the front flap a unit lower. Not shipped. */
 const TALL_FOLDER_OPEN: Drawn = { name: "folder-open (taller)", o: "M6 15l1.5 -2.9A2 2 0 0 1 9.24 11H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1 -1.95 1.5H4a2 2 0 0 1 -2 -2V5a2 2 0 0 1 2 -2h3.9a2 2 0 0 1 1.69 0.9l0.81 1.2a2 2 0 0 0 1.67 0.9H18a2 2 0 0 1 2 2v3" };
 
 const FOLDERS: { title: string; stock: Drawn; tall: Drawn; note: string }[] = [
   { title: "Folder (shipped)", stock: LUCIDE_FOLDER, tall: folder, note: "Lucide's folder (y 3 to 20) beside ours after the reference app's taller folder (3 to 21): 20 by 18 on its center lines instead of 20 by 17, the tab unchanged." },
-  { title: "Folder-plus (not changed)", stock: folderPlus, tall: TALL_FOLDER_PLUS, note: "The toolbar's new folder. Left as it is, it stands a unit shorter than the folder: the same change would put its bottom on 21. The taller previews have no filled twin: their filled strips show the outline." },
-  { title: "Folder-open (not changed)", stock: folderOpen, tall: TALL_FOLDER_OPEN, note: "Used in the icon twins entry. The same change moves its front flap down a unit." },
+  { title: "Folder-plus (shipped)", stock: LUCIDE_FOLDER_PLUS, tall: folderPlus, note: "The toolbar's new folder, on the taller folder: its bottom on 21, beside the folder and share, and the plus half a unit lower (13.5), centered in the taller body. In the Files toolbar, New Folder and Share end on the same pixel row." },
+  { title: "Folder-open (not changed)", stock: folderOpen, tall: TALL_FOLDER_OPEN, note: "Used in the icon twins entry. The same change would move its front flap down a unit. The taller preview has no filled twin: its filled strip shows the outline." },
 ];
 
 /** The share candidates. Ours (C) ships; the others stay here for the owner. */
@@ -159,7 +159,7 @@ export const FolderAndShareIconsStrip: FC<FolderAndShareIconsStripProps> = props
 
 export const FolderAndShareIcons: FC = () => (
   <Layout>
-    <Note>For the owner to choose (T179). The folder after the reference app's taller folder, beside Lucide's; the share candidates, each in a toolbar with the icons it sits beside. The thin lines are the taller folder's ink top and bottom and its body's top. Switch between light and dark with the canvas's appearance.</Note>
+    <Note>For the owner to choose (T179). The folder and the new folder after the reference app's taller folder, beside Lucide's; the share candidates, each in a toolbar with the icons it sits beside. The thin lines are the taller folder's ink top and bottom and its body's top. Switch between light and dark with the canvas's appearance.</Note>
     <Heading>Folders</Heading>
     {FOLDERS.map(row => (
       <Section key={row.title}>

@@ -1,11 +1,11 @@
 ---
 id: T188
 title: Sign-in takes 12 s on a 1 TB disk: space is set aside in 1 MiB pieces
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T10:02Z
+updated: 2026-12-18T10:22Z
 ---
 
 ## Goal
@@ -18,3 +18,10 @@ Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small dis
 - [ ] A VM test on a large sparse disk bounds the time of sign-in and sign-out, so this cannot come back unseen
 - [ ] The reserve reading after sign-in, the 2 GiB back-and-forth and the 3.4 s deactivate are explained, and fixed if they are faults
 - [ ] Measured again on the lab machine by the coordinator
+
+## Log
+
+- 2026-12-18T10:03Z started
+- 2026-12-18T10:07Z Started in worktree build/worktrees/signin (branch base/signin). Read the code: the sign-in's 11.25 s is space::before_mount's allocate_upto in 1 MiB pieces; the sign-out's 'deactivate_seconds' (3.44 s) is not the deactivation but the rebalance after the close (own.rs signout_locked: t1 is taken after space::sign_out), whose partition commit runs the frees of the ~965,000 punched extents. E6's leak was the trim punching holes inside large preallocated extents (a disk extent stays whole while any part is referenced). Without the trim, the same leak comes back only where a punch cuts through an extent: first measurement (new experiment E7, 64 GiB partition, 30 cycles) with 64 MiB pieces: 29.6 MiB a cycle when the punch starts at the exact end, 0 when it starts at the next 64 MiB boundary.
+- 2026-12-18T10:13Z Waiting for a heavy-lock slot since 02:07 machine time (about 10 minutes): all three held by kit jobs in rouge-de-ts. Queued: the experiment E7 (piece size against time and leak) and the crate's test build.
+- 2026-12-18T10:22Z E7 (build machine, kernel 7.2, outer btrfs on a sparse 1 TB file): setting aside 1017 GiB takes 12.7 s in 1 MiB pieces (1,041,375 calls; the lab's 11.3 s reproduced), 0.83 s in 16 MiB, 0.22 s in 64 MiB, 0.19 s in 128 MiB, 0.065 s in 256 MiB, 0.04 s in one call. Metadata for it: 157 MiB in 1 MiB pieces, 2 MiB in 64 MiB. The commit after punching it back: 5.8 s in 1 MiB pieces (the lab's 3.4 s after sign-out), 0.08 s in 64 MiB. Leak over 30 cycles on 64 GiB, punch at the exact end: 0 (1 MiB), 8.0 MiB a cycle (16), 29.6 (64), 60.4 (128), 131 (256), 248 (one call); with the punch started at the next multiple of the piece: 0 for every size. Chosen: calls that never cross a multiple of 64 MiB, punch from the next multiple of 64 MiB (a closed folder keeps at most 63 MiB beyond its file system). Code written; root measurement on 1 TB running.
