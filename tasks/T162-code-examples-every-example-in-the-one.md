@@ -1,11 +1,11 @@
 ---
 id: T162
 title: Code examples: every example in the one structure, with Tiwi in TSX and in Rust
-status: queued
+status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:56Z
+updated: 2026-12-18T07:21Z
 parent: T161
 ---
 
@@ -20,3 +20,7 @@ The code examples (T148) show the structure of D94: each TSX example is a compon
 - [ ] A page 'How a component is written' shows one small library component whole, TSX and Rust, with the three sections
 - [ ] The developer-experience notes updated: what the structure removed from the list of awkward things, and what it added
 - [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+
+## Log
+
+- 2026-12-18T07:21Z started

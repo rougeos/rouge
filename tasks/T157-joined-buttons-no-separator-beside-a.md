@@ -5,7 +5,7 @@ status: in-progress
 owner: buttons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:10Z
+updated: 2026-12-18T07:21Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
 - 2026-12-18T07:03Z Remote unit run 20261218-070131-01dd passed (conformance 685/685 equal, cargo tests, npm tests, typecheck); backend unit test group_press::neighbours passed. First desktop run failed to build (Tailwind did not know the variant): declared it with @custom-variant in utilities.css. Canvas: the column between two members that are on was only half height (a strip of resting fill above and below); now as tall as the shape. Pictures in build/t157/ (main checkout). Found: a member that is on beside a pressed one shows a 1 pt strip of resting fill between them (light and dark); left as is, for the coordinator.
 - 2026-12-18T07:10Z Remote desktop behaviour run 20261218-070527-bf80: 0 failures, all 16 joined.sep.* checks pass in light and dark (rest 2, middle pressed 0, first pressed 1 far, last pressed 1 far, Space held 0, middle open 0, two on with one continuous fill, off again 2; members' boxes unchanged). Remote pictures suite 20261218-070329-991f passed. Pushed a8c9143c without [skip ci]: workflow run 50245809284. Right-to-left not exercised: the framework has no right-to-left layout yet (Q86); the mechanism follows tree order on both sides.
 - 2026-12-18T07:10Z checked: In joined buttons, the separators on both sides of a segment that is pressed, or active (on, or with its popup open), are not drawn; the neighbours do not move and no gap appears where the separator was; a segment at either end has only its one separator hidden
+- 2026-12-18T07:21Z Coordinator's rule applied: a column draws the separator when both neighbours are at rest, nothing when exactly one is active (pressed, on or open), the active fill (full height) when both are; beside a member that is on it takes the active fill under adjacent-active:. New checks joined.sep.{light,dark}.on-beside-pressed-one-fill and on-pressed-1-far. Remote: desktop 20261218-071507-2dd2 0 failures; pictures 20261218-071509-85e1 passed (the run before, 20261218-071138-35c9, failed once on control-sizes-compare 'Search, C small' text 0.01 pt off centre, a field this change does not touch; did not recur). Toggle pressed while on: its columns are one rung lighter than its pressed fill (1 pt, measured 12 levels light, 10 dark); pictures in build/t157/magnified/*-five-italic-on-and-pressed.png. Right-to-left: not testable until the framework has it (Q86); item 2 left unchecked for that reason. Pushed dceb34c4: workflow run 50247305262.

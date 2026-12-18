@@ -5,7 +5,7 @@ status: in-progress
 owner: toolbar title agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:12Z
+updated: 2026-12-18T07:22Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ The owner, 2026-12-18: "The title/subtitle pair for windows doesn't really work 
 ## Log
 
 - 2026-12-18T07:12Z started
+- 2026-12-18T07:22Z Measured before (our renderer, remote, scale 1 and 2): title 13/18 semibold and subtitle 13/18 in two stacked 18 pt line boxes (block 36 pt); title baseline to subtitle cap height 8 pt (7 at scale 1); the pair's ink 28 pt, as tall as the 28 pt controls, so it reaches the controls' top and bottom with 8 pt left above and below in the 44 pt bar; centred on the controls within 0.25 pt. macOS 27 (test VM, unified toolbar, an AppKit window with a title and subtitle): title 13 pt bold in a 16 pt field, subtitle 11 pt regular in a 14 pt field directly under it, baseline to cap height 4 pt, pair ink 26 pt in a 52 pt bar (13 above and below), centred on the toolbar items; a title alone is 15 pt semibold.
