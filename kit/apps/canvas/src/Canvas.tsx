@@ -260,6 +260,7 @@ export function Canvas({ files }: { files: EntryFile[] }) {
   const [freeSize, setFreeSize] = useState<[number, number] | null>(null);
   const freeZoom = !!current && !sized && settings.scale !== 1 && !!freeSize;
   const size = sized ?? (freeZoom ? freeSize : null);
+  const fit = !!current && (settings.size === "preferred" ? current.entry.size : settings.size) === "content";
   const pad = sized ? STAGE_PAD : 0;
   const zoom = useStageZoom(settings.scale, set, pad);
   const stageBox = useRef<HostNode>(null);
@@ -298,12 +299,14 @@ export function Canvas({ files }: { files: EntryFile[] }) {
           // The stage clips: whatever an entry draws (a transform, a box wider than the window)
           // stays inside it, off the sidebar and the toolbar.
           <view ref={stageBox} measure className="flex flex-col grow min-h-0" style={{ clip: true }} onZoom={onZoom}>
-            {size ? (
+            {size || fit ? (
               // One scroll both ways, panned freely: a trackpad moves the frame in any direction,
               // as a design tool's canvas does. Its vertical bar ends clear of the window's rounded
-              // bottom corner (16 points: kit/docs/scrolling.md).
+              // bottom corner (16 points: kit/docs/scrolling.md). An entry sized to its content
+              // is in it too, kept centred across the stage while it is narrower: one larger
+              // than the stage (a code example page) would otherwise be cut by it (T159).
               <scroll ref={zoom.stage} testID="canvas-stage" horizontal vertical panning="free" className="grow min-h-0 bg-surface-3 scroll-bar-inset-b-[7.5px]" onScroll={zoom.onScroll}>
-                <view className={sized ? "flex flex-row p-8" : "flex flex-row"}>
+                <view className={sized ? "flex flex-row p-8" : fit && !freeZoom ? "flex flex-col items-center min-w-full" : "flex flex-row"}>
                   <Frame item={current} settings={settings} version={version} size={freeZoom ? freeSize : null} />
                 </view>
               </scroll>

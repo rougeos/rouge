@@ -8,4 +8,4 @@
 # Evened by the times measured on 2026-12-17 (kit/docs/ci.md, "The behaviour shards").
 1 main,menus,desktop,caret,switch,fade,blur
 2 lists
-3 tables,prototypes,settled,prototypes-settled,tasks,worker
+3 tables,prototypes,settled,prototypes-settled,tasks,worker,canvas-pan
