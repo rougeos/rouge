@@ -71,7 +71,8 @@ conformance)
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
   # T190's proof, temporary: the switch check twenty times in a row.
   stage switch-twenty 'eval "$(tests/lib/session.sh start 1)"; trap "tests/lib/session.sh stop" EXIT
-    for i in $(seq 20); do echo "== switch run $i"; timeout 300 python3 tests/conformance/run.py --only switch --out /tmp/switch-$i.json 2>&1 | grep -E "canvas.switch|^ +[0-9.]+ +[0-9.]+ ms" | head -5; done' || failed=1
+    bad=0; for i in $(seq 20); do echo "== switch run $i"; timeout 300 python3 tests/conformance/run.py --only switch --out /tmp/switch-$i.json > /tmp/switch-$i.log 2>&1 || bad=$((bad+1))
+      grep -E "canvas.switch|^ +[0-9.]+ +[0-9.]+ ms" /tmp/switch-$i.log | sed -n 1,6p || true; done; echo "switch runs failed: $bad of 20"; [ "$bad" = 0 ]' || failed=1
   ;;
 *) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures" >&2; exit 2 ;;
 esac
