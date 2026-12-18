@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T06:58Z
+updated: 2026-12-18T07:53Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T05:47Z Item 3: delete-data enumeration now NOFOLLOW, and an entry is a candidate only if flatpak_is_valid_name and its data path is a real directory; patch regenerated (+218/-25, 7 files); F3 adds apps/notes/data (dir), 'apps/my notes/data' (file) and a valid ID whose data is a link. Item 4: remotes unit Type=exec, RuntimeMaxSec=5min, TimeoutStopSec=10s; script uses timeout --kill-after=5s 60s and -- before names; F7 now checks Type=exec and that default.target is reached before the first run ends. Spec text for the recorded items written (03 sections 4.1 and 5; 04 9.3; 26 caps). The GNUPGHOME/history patch is left for step 5 (needs a second patch file and F3 changes).
 - 2026-12-18T06:26Z Local aarch64 FP run on the CI image with this round's elements laid over it: F1-F3, F5, F7 pass (F3 with the new delete-data entries, F7 with Type=exec and default.target reached before the first run ended); F6 ran the old service binary (the test-hook element had not been rebuilt in my cache) and its placeholder swap could not rename config while bound. F6 now plants the placeholder through the service's stage mount after unbinding config; rerunning.
 - 2026-12-18T06:58Z Local aarch64 FP rerun (CI image with this round's flatpak, flatpak-config, accounts and test-hook elements laid over it, kernel 7.3.8): F1, F2, F3, F5, F6, F7 all pass. F6: root-owned dir and subvolume left and reported; a real restored snapshot of config gives placeholders (inode 2, empty) for both subvolumes, removed as the user and made again, u3 700 256. F7: unit Type=exec; default.target reached at 50.4 s, the first run ended at 110.4 s. F5's harness now starts the portal before its first Spawn (a first untyped gdbus call failed once, 'bwrap: Can't chdir to 0'). Merged origin/main again; pushed ae32cf54; base run 50244208188.
+- 2026-12-18T07:53Z Base run 50244208188 on ae32cf54 is green: every job, accounts O with F1-F3 and F5-F7 all pass on x86_64 (F6's real snapshot placeholder: u3 755 inode 2, replaced as the user). Review-2 round finished, ready for the coordinator.

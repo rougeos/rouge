@@ -5,7 +5,7 @@ status: in-progress
 owner: toolbar title agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:35Z
+updated: 2026-12-18T07:53Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ The owner, 2026-12-18: "The title/subtitle pair for windows doesn't really work 
 - 2026-12-18T07:35Z checked: Measured first: the title and subtitle of a toolbar today (sizes, line boxes, the gap between the two inks, the space above and below the pair in the bar) beside macOS's own window title with a subtitle, as numbers
 - 2026-12-18T07:35Z checked: The gap between the title and the subtitle is smaller, so that the pair sits in the bar with room above and below; the default changes for the gap only
 - 2026-12-18T07:35Z checked: A smaller subtitle is shown as a choice in a compare entry (today's size and one or two smaller ones, each with the new gap), not made the default, since the owner said maybe; the pair stays centered on the line of the bar's controls
+- 2026-12-18T07:53Z Workflow run 50249141395 on cd1b1a71 (the old 16-job workflow) passed every job, arm64, x86_64 and macOS. Then merged origin/main into kit/t166 (ac5ba7de, pushed [skip ci], no conflicts); on the remote, on the merged tree, the component structure check passes with the new compare entry and no line added to its list, and the typecheck passes. No run of the merged tree has been started yet; the coordinator decides whether to start one. Done-when items 1 to 3 met; item 4 waits on the coordinator.
