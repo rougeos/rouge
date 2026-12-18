@@ -1,6 +1,6 @@
 # Fedora bootc image: comparison baseline
 
-This is the first image slice, built on Fedora image mode (bootc) with a Containerfile. It was written before the base moved to a from-source BuildStream build (decision D18 in [specs/open-questions.md](../../specs/open-questions.md)) and is kept as the baseline that the from-source build is measured against, and as the fallback until that build meets its exit criteria (D19).
+This is the first image slice, built on Fedora image mode (bootc) with a Containerfile. It was written before the base moved to a from-source BuildStream build (decision D18 in [specs/open-questions.md](../../specs/open-questions.md)) and is kept as the baseline that the from-source build is measured against. It was also the fallback until that build met its exit criteria (D19); at the checkpoint some criteria were unmet and the from-source base stayed (D109), so it is no longer a fallback.
 
 It is not the product and is not built by CI. What it does, what was measured and what was never run are in [specs/06-build-pipeline.md](../../specs/06-build-pipeline.md).
 

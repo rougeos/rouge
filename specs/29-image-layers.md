@@ -1,6 +1,6 @@
 # 29 — Image layers: updates that download only what changed
 
-**Status: decided by the owner (D141): our own tool, layerkeep, stateless in its first version. Built on `base/layers`; measured in CI and QEMU, not yet on hardware.** Written by a delegated agent. Sections 1 to 10 are the comparison written before the choice, kept as the record of what was considered; section 10's recommendation (element groups, approach B) was not taken. The owner chose a tool of our own inspired by chunkah (D141), first with memory of the previous image, then, the same day, without it. Section 11 is the tool's design; section 12 sealing as built; sections 13 and 14 the measurements and the failure-path test; section 15 what is verified, inferred and not done; section 16 the edits proposed to other specs and the tracker. Choices made by the agent on the owner's behalf are marked **[agent's choice]**.
+**Status: decided by the owner (D141): our own tool, layerkeep, stateless in its first version. Built on `base/layers`, on `main` since 2026-12-15; measured in CI and QEMU, not yet on hardware.** Written by a delegated agent. Sections 1 to 10 are the comparison written before the choice, kept as the record of what was considered; section 10's recommendation (element groups, approach B) was not taken. The owner chose a tool of our own inspired by chunkah (D141), first with memory of the previous image, then, the same day, without it. Section 11 is the tool's design; section 12 sealing as built; sections 13 and 14 the measurements and the failure-path test; section 15 what is verified, inferred and not done; section 16 the edits proposed to other specs and the tracker. Choices made by the agent on the owner's behalf are marked **[agent's choice]**.
 
 Tracker: Q107 (image size and update size), D141.
 
@@ -288,7 +288,7 @@ The signed modules are deterministic for one kernel and one key (spec 08 section
 
 - `os/tests/oci-registry.py`: a read-only registry serving one OCI layout. It logs the bytes of every blob it sends.
 - `os/tests/make-variant.py`: makes a test image by rewriting only the layer that holds a changed file. A rebuild with that change gives the same result when the build is deterministic.
-- `os/tests/updates.py` and `.github/workflows/updates.yml` (called by `base.yml` after every build on this branch, or run by hand against an earlier base run):
+- `os/tests/updates.py` and `.github/workflows/updates.yml` (called by `base.yml` after every build on `main`, and on `base/layers` while it was built, or run by hand against an earlier base run):
   - They boot the installed TEST image under QEMU with Secure Boot (test keys) and swtpm.
   - **M tests:** one `bootc switch` through the registry. They record bytes received by the VM's network card, bytes per blob from the registry, the time, and then a restart into the new image.
   - **F tests:** run `lab/update.sh` against the VM with its rehearsal hooks: SSH through a forwarded port, the console through `LAB_TYPE`, and a power cut through `LAB_POWER_CYCLE`, which kills QEMU and starts it again on the same disk, firmware variables and TPM.

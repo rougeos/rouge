@@ -578,7 +578,7 @@ Success: steps 2 to 6 work without patching homed or NetworkManager (or with sma
 | Step | Verdict | What remains |
 | --- | --- | --- |
 | 1. Our image | Not run in the proof: the test bed was Fedora. **Since then, in part on our image** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) sections 6.3, 7.2 and 10): `/etc` and `/var` in memory, with a test that nothing written survives a reboot; the D101 layout, with the OS subvolume beside one users' subvolume | homed, NetworkManager, BlueZ and Flatpak in the image; the users' subvolume mounted (Q110); the `@machine` subvolume; the machine area |
-| 2. Derived values | Only the machine area's secret was derived (pass). On our image the machine ID changes at every boot, as expected until the derivation is built ([08](08-base-build.md) section 7.2) | Machine ID, NetworkManager key and homed key pair; homed accepting the key; the machine ID ready before PID 1 needs it |
+| 2. Derived values | Only the machine area's secret was derived (pass). On our image the machine ID changed at every boot until the derivation was built; since week three the initramfs derives it from the TPM and it stays the same ([08](08-base-build.md) section 7.2) | Machine ID, NetworkManager key and homed key pair; homed accepting the key; the machine ID ready before PID 1 needs it |
 | 3. homed, read-only root, `cards/` emptied | **Partly.** Folders, locking and subvolumes work. A root-owned root and an immutable root fail; a read-only mount works, wrapped around every homed call (section 1.1). Sign-in after `homectl adopt` with the host copies gone: pass, on the same machine | Adopting with a different machine key |
 | 4. Wi-Fi, Bluetooth, before sign-in, VPN | Wi-Fi: pass. Bluetooth: not testable (no virtual controller) | Bluetooth; the check that only time sync and update units ran; the VPN check |
 | 5. Accessibility | Not run (no compositor) | All of it |
@@ -589,7 +589,7 @@ Success: steps 2 to 6 work without patching homed or NetworkManager (or with sma
 
 **Steps added by the first run.** New work is proven on x86_64 first (D104).
 
-10. The account service's wrapper around homed on our image: the stress test that D114 is conditional on. Defined in section 14.1; not run.
+10. The account service's wrapper around homed on our image: the stress test that D114 is conditional on. Defined in section 14.1; run on 2026-12-12, it failed ([23](23-accounts-build.md)), and D134 replaced homed with our own service ([26](26-account-service.md)).
 11. The session variables of section 9.3 on our image, and a CI drift run that catches silent failed writes to the root.
 12. The hostname: set at boot from the area before hostnamed and NetworkManager (or in the initrd), changed through Settings, kept across a reboot (section 3.3).
 13. The machine area at 128 MiB with btrfs.

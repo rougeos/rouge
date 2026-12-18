@@ -30,7 +30,7 @@ Scripts in `lab/`, run from the owner's Mac:
 
 ### 2.1 Where they come from
 
-`lab.yml` is called by `base.yml` after every build pushed to `base/week5`, or by hand with `lab-disk=true`. It takes the run's TEST image and does the following:
+`lab.yml` is called by `base.yml` after every build pushed to `main` with our kernel (during week five, to `base/week5`), or when `base.yml` is run by hand with `lab-disk=true`. It takes the run's TEST image and does the following:
 
 1. Seals the image with the lab's long-lived test keys (D133).
 2. Seals it a second time, to check that sealing with a fixed key is deterministic.
@@ -204,7 +204,7 @@ After each update:
 - the one-shot pin was cleared.
 
 Facts for Q107 (update size):
-- Every update downloads the whole image, about 2.5 GB, whatever changed. The build produces a single layer, which changes with any change, plus the sealing layer.
+- Every update downloads the whole image, about 2.5 GB, whatever changed. The build produces a single layer, which changes with any change, plus the sealing layer. (So it was in week five; since 2026-12-15 the image is cut into layers, [29](29-image-layers.md).)
 - On the machine's 2.5 Gb/s wired link the pull, import and staging took about a minute. The restart into the new image took under a minute.
 
 **Wake on LAN, after update 3.** One test, with nothing done by hand:
@@ -332,7 +332,7 @@ The KVM's keyboard has stayed up across every restart that our OS started. Acros
 ## 10. Choices made on the owner's behalf
 
 - **Secure Boot was turned off** for the first boots (milestones 2 to 4). Without the lab certificate in db the firmware refuses our boot loader, and enrolling it needs the firmware's own key manager (section 5).
-- **The lab image is published from the job that signs it**, as a second package (`rouge-lab`), tagged by commit and `lab`. Its two layers are the build's single layer plus the sealing layer.
+- **The lab image is published from the job that signs it**, as a second package (`rouge-lab`), tagged by commit and `lab`. Its two layers were the build's single layer plus the sealing layer; since 2026-12-15 the image is cut into layers by layerkeep, 93 when first built ([29](29-image-layers.md)).
 - **`lab/update.sh` tries a new image once and falls back to the previous one, without `bootc rollback`.**
   - Before restarting, it pins the running entry as systemd-boot's default (`LoaderEntryDefault`) and sets the new one as a one-shot (`LoaderEntryOneShot`).
   - A new image that does not come up is left behind by a power cycle. Once our OS runs again, the pin is cleared, so bootc's own order applies.
