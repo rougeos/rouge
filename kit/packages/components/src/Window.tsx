@@ -5,10 +5,14 @@
 // that joins the title bar; active and inactive states; continuous corners and the window shadow.
 // It draws a frame only: moving, resizing and stacking windows are the window manager's.
 //
-// Values that are ours, to judge in the canvas: controls 12 px, 8 px apart, in a 38 px title bar
-// (52 px with a toolbar), the first one's centre on the corner's diagonal, as far from the left
-// edge as from the top (19 px, or 26 with a toolbar, as macOS 27 places them); the toolbar's
-// last item 8 px from the right edge; the accent itself, then the accent
+// Values that are ours, to judge in the canvas: controls 12 px, 8 px apart, in a 38 px title bar,
+// the first one's centre on the corner's diagonal, as far from the left edge as from the top (19
+// px). With a toolbar, the bar is as tall as its controls plus the toolbar inset (8) above and
+// below, the inset its last control keeps from the window's end edge and the unified card from the
+// window's edges (owner, 2026-12-18, T126: "the same space above and below the controls that we
+// have on the sides"): 44 with the toolbar's large controls (28), 40 with regular ones
+// (`toolbarSize`); the lights stay centred on the controls and on the diagonal (22, or 20). The
+// accent itself, then the accent
 // under black at 18% and 34% (derived from the accent token, so a configured accent reaches
 // them); inactive controls fill-4; the window radius (`rounded-window`, 18: macOS 27's corner,
 // measured; tokens.md, "Corners") continuous; a 0.5 px line-2 hairline; the dialog
@@ -30,6 +34,7 @@ import { tiwi } from "@rouge-kit/style";
 import { x, minus, plus } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
 import { strings } from "./strings.ts";
+import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
 
 // The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
 // The frame's hairline edge is a ring: drawn on the edge, taking no room (a border would inset
@@ -43,19 +48,34 @@ const Frame = tiwi.view`
   flex flex-col w-full h-full overflow-hidden rounded-window corner-continuous ring-[0.5px] ring-line-2
   ${{ layout: { divided: "bg-surface-1", unified: "bg-chrome", "unified-surface-3": "bg-surface-3", "unified-material": "" }, $defaultVariants: { layout: "divided" } }}
 `;
-// The first light's centre is the controls' left padding + 6 (the group's -4 margin, then half
-// its 20 px hit area): 13 puts it 19 from the left in the 38 px bar, 20 puts it 26 in the 52.
-// Unified, the bar has no line and no background of its own: the frame's shows through it.
-// With the controls at the end (`controls`), the padding mirrors with them.
+// The first light's centre is the controls' start padding + 6 (the group's -4 margin, then half
+// its 20 px hit area): 13 puts it 19 from the start in the 38 px bar; with a toolbar the padding
+// is set from the bar's height (barMetrics), so the light sits as far from the start as from the
+// top. Unified, the bar has no line and no background of its own: the frame's shows through it.
+// Divided, its line is under the bar's height; without a toolbar the bar adds a point above to
+// keep the title centred on the whole bar, line included. With the controls at the end
+// (`controls`), the padding mirrors with them.
 const Bar = tiwi.view`
   flex flex-row items-center shrink-0 gap-3
   ${{
-    toolbar: { no: "h-[38px]", yes: "h-[52px]" },
-    pad: { "no-start": "ps-[13px] pe-3", "yes-start": "ps-5 pe-2", "no-end": "ps-3 pe-[13px]", "yes-end": "ps-2 pe-5" },
-    layout: { divided: "border-b border-line-0 bg-surface-2 pt-px", unified: "" },
-    $defaultVariants: { toolbar: "no", pad: "no-start", layout: "divided" },
+    title: "h-[38px]",
+    pad: { "no-start": "ps-[13px] pe-3", "no-end": "ps-3 pe-[13px]", yes: "" },
+    layout: { divided: "border-b border-line-0 bg-surface-2", unified: "" },
+    nudge: "pt-px",
+    $defaultVariants: { pad: "no-start", layout: "divided" },
   }}
 `;
+
+/** The toolbar inset: the space above and below a toolbar's controls, between its last control
+ *  and the window's end edge, and round the unified layout's card (`me-2 mb-2`, Content below). */
+export const TOOLBAR_INSET = 8;
+
+/** The bar of a window whose toolbar controls are `controlHeight` tall: its height (above the
+ *  divided layout's line), and the window lights' centre from the top and from the start edge. */
+export function barMetrics(controlHeight: number) {
+  const height = controlHeight + 2 * TOOLBAR_INSET;
+  return { height, lightCentre: height / 2 };
+}
 // The content: divided, the rest of the window; unified, a card inset from the window's edges,
 // its edge a 0.5 px line-1 hairline (a ring, taking no room) unless a preview leaves it out.
 const Content = tiwi.view`
@@ -151,6 +171,9 @@ export interface WindowFrameProps {
   layout?: WindowLayout;
   /** Previews only: an alternative tone for the unified layout (WindowChromePreview). */
   chromePreview?: WindowChromePreview;
+  /** The size of the toolbar's controls that are given none, and so the bar's height (the
+   *  controls plus the toolbar inset above and below). Default: TOOLBAR_SIZE (large). */
+  toolbarSize?: ControlSize;
   width?: number;
   height?: number;
   testID?: string;
@@ -161,11 +184,18 @@ export interface WindowFrameProps {
   controlsLabel?: string;
 }
 
-export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, controls = "start", menuBar, layout = "divided", chromePreview, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
+export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, controls = "start", menuBar, layout = "divided", chromePreview, toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
   const [over, setOver] = useState(false);
   const chrome = useContext(WindowChromeContext);
   const material = layout === "unified" && !chromePreview ? chrome.material : undefined;
   const glyphs = over || !!showGlyphs;
+  const bar = barMetrics(useMetrics(toolbarSize).height);
+  // With a toolbar: as tall as the controls and the inset above and below them (the divided
+  // layout's line under that), the lights' padding putting the first one's centre on the
+  // diagonal, the inset at the other end. pl and pr are the core's padding names (D75).
+  const barStyle = toolbar
+    ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: bar.lightCentre - 6, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: bar.lightCentre - 6 }) }
+    : undefined;
   const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
     const off = !active && !glyphs;
     return (
@@ -187,12 +217,14 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
   return (
     <Shadow $active={active} $inactive={!active} style={{ w: width, h: height }}>
     <Frame role="window" aria-label={title} testID={testID} inactive={!active} $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout} style={material}>
-      <Bar $toolbar={toolbar ? "yes" : "no"} $pad={`${toolbar ? "yes" : "no"}-${controls}`} $layout={layout} onTrack={chrome.onBarTrack}>
+      <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${controls}`} $layout={layout} $nudge={!toolbar && layout === "divided"} style={barStyle} onTrack={chrome.onBarTrack}>
         {/* The controls' corner is physical, a design choice (D62), not a reading direction:
             when right to left is mapped (Q86), this row must keep them where `controls` says. */}
         {controls === "start" ? lights : null}
         {toolbar ? (
-          <view className="flex flex-row items-center flex-1 min-w-0 h-full">{toolbar}</view>
+          <ToolbarSizeContext.Provider value={toolbarSize}>
+            <view className="flex flex-row items-center flex-1 min-w-0 h-full">{toolbar}</view>
+          </ToolbarSizeContext.Provider>
         ) : (
           <>
             {/* Centred on the window while it fits: the spacer on the side away from the

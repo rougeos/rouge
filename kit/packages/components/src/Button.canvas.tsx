@@ -1,7 +1,11 @@
 // Buttons, icon buttons and groups in every variant, size and state.
 import { entry, variants } from "@rouge-kit/canvas";
-import { folder, plus, search, settings, trash2, star, ellipsis, panelLeft, share, calendar, copy, chevronDown, x } from "@rouge-kit/icons";
-import { Button, IconButton, ButtonGroup, ToolbarGroup } from "./Button.tsx";
+import { folder, plus, search, settings, trash2, star, ellipsis, panelLeft, share, calendar, copy, chevronDown, chevronLeft, chevronRight, x, italic, underline, strikethrough, link, list, textAlignStart, textAlignCenter, textAlignEnd } from "@rouge-kit/icons";
+import { tiwi } from "@rouge-kit/style";
+import { Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons } from "./Button.tsx";
+import { WindowFrame } from "./Window.tsx";
+import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
+import type { ControlSize } from "./scale.ts";
 import { Preview, type ForcedState } from "./preview.tsx";
 
 const states: Record<string, { forceState?: ForcedState[]; disabled?: boolean; open?: boolean }> = {
@@ -143,6 +147,90 @@ export const Groups = entry("Button group and toolbar group", () => (
         <IconButton icon={x} label="Close" />
         <Button variant="light" icon={chevronDown}>View</Button>
       </ToolbarGroup>
+    </view>
+  </Preview>
+), { group: "Components/Button", size: "content" });
+
+// Buttons joined in one shape with short separators (T126): a group of two, three and five, at
+// the small and regular control sizes, at rest, with a member pressed, focused from the keyboard
+// and disabled, and a toggle checked; then in a window's toolbar at its size (large) and regular.
+const JNote = tiwi.text`text-xs text-tertiary whitespace-normal`;
+type JState = { press?: number; focus?: number; disabled?: number; checked?: number };
+const jstates: Record<string, JState> = {
+  Rest: {},
+  "First pressed": { press: 0 },
+  "Last pressed": { press: -1 },
+  "Middle focused": { focus: 1 },
+  "One disabled": { disabled: 1 },
+};
+const at = (i: number, n: number, k?: number) => k != null && (k < 0 ? n + k : k) === i;
+const force = (i: number, n: number, s: JState) => [...(at(i, n, s.press) ? ["press" as const] : []), ...(at(i, n, s.focus) ? ["focus" as const] : [])];
+
+function JoinedSet({ kind, size, s, id }: { kind: "two" | "three" | "five"; size: ControlSize; s: JState; id?: string }) {
+  if (kind === "two") {
+    return (
+      <JoinedButtons label="Navigation" size={size} testID={id}>
+        {[chevronLeft, chevronRight].map((icon, i) => (
+          <IconButton key={i} icon={icon} label={i === 0 ? "Back" : "Forward"} forceState={force(i, 2, s)} disabled={at(i, 2, s.disabled)} testID={id && `${id}-${i}`} />
+        ))}
+      </JoinedButtons>
+    );
+  }
+  if (kind === "three") {
+    return (
+      <JoinedButtons label="Zoom" size={size} testID={id}>
+        {["Zoom Out", "Actual Size", "Zoom In"].map((t, i) => (
+          <Button key={t} forceState={force(i, 3, s)} disabled={at(i, 3, s.disabled)} testID={id && `${id}-${i}`}>{t}</Button>
+        ))}
+      </JoinedButtons>
+    );
+  }
+  const icons = [list, italic, underline, strikethrough, link];
+  const labels = ["List", "Italic", "Underline", "Strikethrough", "Link"];
+  return (
+    <JoinedButtons label="Format" size={size} testID={id}>
+      {icons.map((icon, i) => (
+        <IconButton key={i} icon={icon} label={labels[i]!} checked={i === 1} forceState={force(i, 5, s)} disabled={at(i, 5, s.disabled)} testID={id && `${id}-${i}`} />
+      ))}
+    </JoinedButtons>
+  );
+}
+
+export const Joined = entry("Joined buttons", () => (
+  <Preview>
+    <view className="flex flex-col gap-6">
+      {(["small", "regular"] as const).map((size) => (
+        <view key={size} className="flex flex-col gap-2">
+          <text className="text-xs text-secondary">{size === "small" ? "Small (20)" : "Regular (24)"}</text>
+          {variants(
+            { "Two (icons)": "two" as const, "Three (text)": "three" as const, "Five (icons, Italic on)": "five" as const },
+            jstates,
+            (kind, s) => <JoinedSet kind={kind} size={size} s={s} id={`j-${size}-${kind}-${Object.keys(jstates).find((k) => jstates[k] === s)!.toLowerCase().replace(/ /g, "-")}`} />,
+            { columnWidth: 300, labelWidth: 150 },
+          )}
+        </view>
+      ))}
+      {([undefined, "regular"] as const).map((size) => (
+        <WindowFrame key={size ?? "large"} title="Documents" width={760} height={70} layout="unified" toolbarSize={size} testID={`j-window-${size ?? "large"}`}
+          toolbar={
+            <Toolbar label="Documents">
+              <JoinedButtons label="Navigation" testID={`j-tb-${size ?? "large"}`}>
+                <IconButton icon={chevronLeft} label="Back" />
+                <IconButton icon={chevronRight} label="Forward" disabled />
+              </JoinedButtons>
+              <ToolbarTitle title="Documents" subtitle={size ? "Regular toolbar" : "Large toolbar (default)"} />
+              <ToolbarSpace />
+              <JoinedButtons label="Align">
+                <IconButton icon={textAlignStart} label="Align Left" checked />
+                <IconButton icon={textAlignCenter} label="Center" />
+                <IconButton icon={textAlignEnd} label="Align Right" />
+              </JoinedButtons>
+              <ToolbarGroup label="Actions"><IconButton icon={share} label="Share" /></ToolbarGroup>
+            </Toolbar>
+          }
+        />
+      ))}
+      <JNote className="w-[1100px]">For the owner to look at; an option, used where it fits (nothing existing changed). One shape, the standard button's (fill-2, the control's height and corner); each member its own button and Tab stop, its press filling its own part (the first and last take the shape's corners), the keyboard's ring inside its part. A 1 pt line-2 separator, half the control's height, between members only; it stays while a neighbour is pressed. A disabled member fades its ink, the shape stays whole. A member may be a toggle (Italic, Align Left): one rung up while on. Not a segmented control: nothing is selected.</JNote>
     </view>
   </Preview>
 ), { group: "Components/Button", size: "content" });

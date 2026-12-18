@@ -586,6 +586,75 @@ def toolbar_checks(a):
     check("search.clear-button", out(a, "q") == "", out(a, "q"))
 
 
+def joined_checks(a):
+    """Joined buttons (src/Button.tsx, JoinedButtons; T126): one shape, a separator between
+    members only, each member its own button and Tab stop, its press filling its own part only,
+    the first and last clipped to the shape's corners."""
+    states = lambda id: node(a, id).get("states") or []
+    jb = node(a, "jb")
+    kids = [n.get("id") for n in walk(jb) if n.get("role") == "button"]
+    check("joined.a11y", jb.get("role") == "group" and jb.get("label") == "History" and kids == ["jb-0", "jb-1", "jb-2"]
+          and "disabled" in states("jb-2"), [jb.get("role"), jb.get("label"), kids, states("jb-2")])
+    # Keyboard: each enabled member is a stop, in order; the disabled one is skipped.
+    a.action("tb-sidebar", "focus")
+    seen = []
+    for _ in range(3):
+        key("Tab")
+        seen.append(focused(a))
+    check("joined.tab-stops", seen[0] == ["jb-0"] and seen[1] == ["jb-1"] and "jb-2" not in seen[2] and seen[2], seen)
+    # Each member presses on its own.
+    out_before = out(a, "joined") or ""
+    click(a, "jc-1")
+    click(a, "jb-1")
+    check("joined.press-each", (out(a, "joined") or "")[len(out_before):] == "1f", out(a, "joined"))
+    # Geometry: members abut a 1 pt separator column, as tall as the shape.
+    for g, n in (("jb", 3), ("jc", 3)):
+        sh, ms = bounds(a, g), [bounds(a, f"{g}-{i}") for i in range(n)]
+        gaps = [round(ms[i + 1][0] - (ms[i][0] + ms[i][2]), 3) for i in range(n - 1)]
+        # Within a device pixel's snapping (text members are a fractional width).
+        check(f"joined.{g}.layout", all(abs(x - 1) <= 0.15 for x in gaps) and abs(ms[0][0] - sh[0]) < 0.01 and abs(ms[-1][0] + ms[-1][2] - sh[0] - sh[2]) <= 0.15
+              and all(abs(m[3] - sh[3]) < 0.01 and abs(m[1] - sh[1]) < 0.01 for m in ms), {"shape": sh, "members": ms, "gaps": gaps})
+    # Pictures (the window's own rendering): the separators, and a held press on the first member.
+    from PIL import Image
+    d = tempfile.mkdtemp(prefix="kit-joined-")
+    sh = bounds(a, "jb")
+    r = [int(sh[0]) - 3, int(sh[1]) - 3, int(sh[2]) + 7, int(sh[3]) + 6]
+    o = window_rect(a.p.pid)
+    pointer("move", o["x"] + 5, o["y"] + o["height"] - 5)
+    time.sleep(0.2)
+    rest_p, down_p = os.path.join(d, "rest.png"), os.path.join(d, "down.png")
+    a.inspect.call("snapshot", path=rest_p, rect=r)
+    m0 = bounds(a, "jb-0")
+    x, y = o["x"] + m0[0] + m0[2] / 2, o["y"] + m0[1] + m0[3] / 2
+    pointer("move", int(x), int(y))
+    pointer("down")
+    time.sleep(0.25)
+    a.inspect.idle(5)
+    a.inspect.call("snapshot", path=down_p, rect=r)
+    pointer("move", int(x), int(y) + 200)
+    time.sleep(0.1)
+    pointer("up")
+    time.sleep(0.3)
+    rest, down = Image.open(rest_p).convert("RGB"), Image.open(down_p).convert("RGB")
+    sx = rest.width / r[2]
+    px = lambda im, X, Y: im.getpixel((min(im.width - 1, int((X - r[0]) * sx)), min(im.height - 1, int((Y - r[1]) * sx))))
+    diff = lambda c, e: max(abs(c[i] - e[i]) for i in range(3))
+    mid = sh[1] + sh[3] / 2
+    ms = [bounds(a, f"jb-{i}") for i in range(3)]
+    fill = px(rest, ms[1][0] + 2, sh[1] + 2)
+    seps = [px(rest, ms[i][0] + ms[i][2] + 0.5, mid) for i in range(2)]
+    ends = [px(rest, sh[0] + 3, mid), px(rest, sh[0] + sh[2] - 3, mid)]
+    tips = [px(rest, ms[i][0] + ms[i][2] + 0.5, sh[1] + 2) for i in range(2)]
+    check("joined.separators-between-members-only", all(diff(c, fill) >= 12 for c in seps) and all(diff(c, fill) <= 2 for c in ends + tips),
+          {"fill": fill, "separators": seps, "ends of the shape": ends, "separator column near the top": tips})
+    inside = [px(down, m0[0] + 1.5, mid), px(down, m0[0] + m0[2] - 1.5, mid), px(down, m0[0] + m0[2] / 2, sh[1] + 0.5), px(down, m0[0] + m0[2] / 2, sh[1] + sh[3] - 0.5)]
+    pressed_in = [diff(c, px(rest, X, Y)) for c, (X, Y) in zip(inside, [(m0[0] + 1.5, mid), (m0[0] + m0[2] - 1.5, mid), (m0[0] + m0[2] / 2, sh[1] + 0.5), (m0[0] + m0[2] / 2, sh[1] + sh[3] - 0.5)])]
+    others = [diff(px(down, X, Y), px(rest, X, Y)) for X, Y in ((ms[1][0] + 1.5, mid), (ms[1][0] + ms[1][2] / 2, sh[1] + 0.5), (ms[0][0] + ms[0][2] + 0.5, sh[1] + 2))]
+    corner, bg = px(down, sh[0] + 0.5, sh[1] + 0.5), px(rest, sh[0] - 2, sh[1] + 0.5)
+    check("joined.press-clipped-to-its-part", all(v >= 4 for v in pressed_in) and all(v <= 1 for v in others) and diff(corner, bg) <= 3,
+          {"pressed, by each edge": pressed_in, "neighbour and separator column": others, "outer corner pixel": corner, "background": bg})
+
+
 def modclick(a, id, mod):
     """A click with a modifier held (`shift`, `ctrl`: Control is the shortcut modifier on Linux)."""
     x, y = centre(a, id)
@@ -837,7 +906,8 @@ def desktop():
         time.sleep(0.5)
         sidebar_checks(a)
         toolbar_checks(a)
-        rings.no_ring_on_press(a, check, ["sb-inbox", "sb-docs-disclosure", "tb-sidebar"])
+        joined_checks(a)
+        rings.no_ring_on_press(a, check, ["sb-inbox", "sb-docs-disclosure", "tb-sidebar", "jb-0", "jc-1"])
         rings.keyboard_after_click(a, check, "sb-home", "Down", "sb")
         rings.ring_on_row(a, check, "sb", "sidebar")
         chevron.chevron_checks(a, check, out)
