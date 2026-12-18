@@ -63,7 +63,7 @@ const Body = tiwi(Row)`
 `;
 
 const Side = tiwi(Column)`
-  w-[200px]
+  w-[232px]
   shrink-0
 `;
 

@@ -279,7 +279,7 @@ All four are under Prototypes / Desktop, over the desktop prototype at 1440 by 9
 ### C: an overview where the field and the grid are one surface, after GNOME
 
 **Look:**
-- The screen under the menu bar, which stays: the desktop's bar is not covered. The overview lies under the scrim and a 40 pt blur, over the dock too; a real shell would keep the dock above it, as GNOME keeps its dash.
+- The screen under the menu bar, which stays: the desktop's bar is not covered. The overview lies under A's material (`frosted-1` and a 40 pt blur; GNOME's is always dark, ours follows the appearance, since dark names on the scrim could not be read in the light appearance), over the dock too; a real shell would keep the dock above it, as GNOME keeps its dash.
 - A 320 pt field, large size, with the placeholder "Type to Search", over the grid as one column.
 - 6 by 4 cells a page, GNOME's choice for a 16:10 screen, at A's cell size and 40 pt apart across.
 

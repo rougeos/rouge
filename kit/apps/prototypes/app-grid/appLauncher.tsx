@@ -6,8 +6,8 @@
 // - `panel` (B, after Windows 11's Start and ChromeOS's launcher): a plate of the popup material
 //   over the dock, 544 by 476, the rest of the screen untouched; a field across its top; 5 by 4
 //   tiles of 48 pt icons a page; typing filters in place.
-// - `overview` (C, after GNOME's overview): the screen under the menu bar, which stays, under a
-//   darker material; a large search field at the top that is the same surface as the grid; 6 by 4
+// - `overview` (C, after GNOME's overview): the screen under the menu bar, which stays, under A's
+//   material (GNOME's is always dark; ours follows the appearance); a large search field at the top that is the same surface as the grid; 6 by 4
 //   tiles a page (GNOME's choice for a 16:10 screen); typing replaces the grid by the results,
 //   headed Apps, where the quick launcher's other results (T143) would follow.
 // In all three: the keyboard has a place at once (the first app selected); the arrows move it
@@ -106,7 +106,7 @@ const Backdrop = tiwi.view`
       overview: `
         top-7
         pt-8
-        bg-scrim
+        bg-frosted-1
         backdrop-blur-[40px]
       `,
     },
