@@ -1,11 +1,11 @@
 ---
 id: T085
 title: Swap: compressed memory (zram) and out-of-memory handling, as the specs intend
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T21:58Z
+updated: 2026-12-18T00:38Z
 ---
 
 ## Goal
@@ -22,3 +22,6 @@ The image has no swap of any kind today (checked on the lab desktop, 2026-12-17:
 ## Log
 
 - 2026-12-17T21:58Z The owner decided on 2026-12-17 that swap on disk and hibernation are also needed (D165, task T086). This task is unchanged and goes first: compressed memory, with swap on disk to sit behind it later
+- 2026-12-18T00:37Z started
+- 2026-12-18T00:37Z Started, together with the first step of the guarantees' design (spec 32 section 2: the session's layout that keeps the desktop ahead of apps), because both set what systemd-oomd watches. Branch base/memory
+- 2026-12-18T00:38Z Agent (base/memory) started: plan is measure zram settings first on an existing aarch64 TEST image under HVF (run 50163240781's artifact), then build the zram and session-layout elements, then VM tests in CI

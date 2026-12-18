@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T00:26Z
+updated: 2026-12-18T00:35Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ From the kit coordinator, for the OS coordinator. D88 (owner, 2026-12-17): "We s
 - 2026-12-18T00:26Z Taken by the OS coordinator. The principle is now in the vision (specs/00-vision.md, among the owner's refinements), which is where the rules for the whole OS sit; D88 keeps its number and its record points there too. Q203 stays where it is and becomes the OS coordinator's. The design (how any part of the system finds the holder of a file, a port, a device or a lock and names it as an app) is queued behind the pieces in flight; it leans on the app model, where each app's processes are in the app's own scope (task T091)
 - 2026-12-18T00:26Z checked: The principle is in the OS specs where it belongs, and D88 and Q203 point there.
 - 2026-12-18T00:26Z assigned: os coordinator
+- 2026-12-18T00:35Z Design for who holds a file, a port, a device or a lock, and what is said when no app holds it: in build/guarantees-design/design.md section 1 (with T114's design), ready for the coordinator's review

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:31Z
+updated: 2026-12-18T00:39Z
 parent: T093
 ---
 
@@ -37,3 +37,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T00:20Z Wired in the hand-drawn arrow, pointer, grab, grabbing (kit/design/cursors/ours/drawn/). Generated kinds restyled to match: no shadow, 1 pt white edge, copy/progress use the drawn arrow at 85%, not-allowed and wait made smaller; generated hands removed. Note: drawing rules as ours and a D83 paragraph. build/t093-page rebuilt with macOS and Windows rows (69 sprites, 4.0 MB; headless light/dark: no console errors, all files 200). Pushed to kit/t101; CI run not read yet.
 - 2026-12-18T00:22Z The review page now shows one draft of ours: the drawn arrow and three hands, and the generated text, crosshair, resizes, not-allowed, copy and busy cursors restyled to the same edge (no shadow). The coordinator viewed the sheet beside the macOS and Windows rows at 2x: arrow and hands hold up; the resizes, not-allowed and the spinner are heavier and plainer than the hands and are the next to redraw. Branch kit/t101 at 9f29ed2, its run 50191395849 in progress, not read yet.
 - 2026-12-18T00:31Z The owner on the drawn cursors, 2026-12-17: bigger than the Mac's ("We should have roughly the same scale") and the hands "still too messy"; take inspiration from the plain hands macOS shipped in 2025 before returning to the glove. Measured at 1x (solid pixels): arrow 13x19 against the Mac's 10x16, pointing hand 18x20 against 16x19, open hand 21x20 against 16x18, closed hand 18x15 against 13x13. The cause was the coordinator's brief, which let the drawing fill the 24 box. Third round started with exact sizes and a plainer hand described in words (egg palm with no wrist, even round-tipped fingers, one line between fingers, nothing inside the palm, a bolder outline); reference pictures of that set are kept untracked under build/cursors/macos26/.
+- 2026-12-18T00:39Z Third round drawn by Codex at the Mac's sizes (arrow 11x17, pointing hand 16x19, open hand 16x18, closed hand 14x14 at 1x, measured by the preview script): an egg palm with no wrist, even round-tipped fingers with one line between neighbours, nothing inside the palm, a 1.32 px outline. The coordinator looked at the sheet on light and dark: clean and of one family; at 1x the open hand's fingers leave little white inside them and the fist's thumb is nearly lost. Copied to build/t101/astra3/; the page agent wires them in and brings the generated kinds to the same scale.
