@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T15:51Z
+updated: 2026-12-18T15:52Z
 ---
 
 ## Goal
@@ -73,3 +73,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T15:32Z Stage 10 checks on the build machine: behaviour parts apart, all passing: main 135 (144 s), menus alone 43 (114 s; 43 on main's tree too, 116 s), desktop+tables 116 (122 s), prototypes+lists+fade 305 (451 s). Pictures 643/648 identical: the 4 others are the menus code example (its shown source reads isDestructive) and 1 of the loops entry; trees 322/324, the 2 others the loops. Style conformance 700/700 and 67 components; conformance scroll-bar, lists, first-frame 112, 0 failed. Pushed kit/t161-10 (dbfa1982, merged with main as 816a03ef).
 - 2026-12-18T15:42Z Main's run 50322059254 on stage 9 (c43eb7b0) failed in one check only, arm64 conformance's first-frame.entries, on the overlay compare entry of T194 (a late change of the whole picture in 1 sample of 3), which stage 9 does not touch; filed as its own task. Everything else passed, x86_64 and the macOS compile included. Stage 9 is judged again on the next run on main.
 - 2026-12-18T15:51Z Stage 10 run 50327464493 passed (build, unit-pictures, conformance, behaviour shards 1 and 2, all arm64). Ready for the coordinator.
+- 2026-12-18T15:52Z Stage 10 (the menus) landed on main as 47b8a7af (run 50327464493 read: arm64 green; merged tree type-checked, structure test 4 of 4). The canvas and the Tasks app stayed up. On the Mac's renderer, the six Menu and Select entries in light and dark (12 pictures) are byte-identical to those rendered before the stage.
