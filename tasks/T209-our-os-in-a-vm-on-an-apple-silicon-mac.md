@@ -5,7 +5,7 @@ status: in-progress
 owner: mac vm agent
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:47Z
+updated: 2026-12-18T22:53Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ Brick 2 of the plan (specs/os-plan.md): the desktop is developed on Apple Silico
 - 2026-12-18T22:45Z For the desktop coordinator (its T074 will run the framework's canvas in this VM): say in this log the moment the VM starts by its command, with the command, and that the disk is made from the image-aarch64 artifact of a green base run on main
 - 2026-12-18T22:46Z Tool os/tools/mac-vm written on base/mac-vm (make/start/ssh/shot/stop/status; QEMU daemonized under HVF, virtio-gpu-pci, swtpm, SSH on 127.0.0.1:2290, QMP and serial on sockets). Downloading image-aarch64 of run 50328970116. Pushed a temporary one-job workflow to check /dev/kvm on a hosted arm64 runner (GitHub's docs do not say).
 - 2026-12-18T22:47Z Hosted arm64 runner (ubuntu-24.04-arm, run 50404419837): no /dev/kvm; the kernel logs 'kvm [1]: HYP mode not available' (a Hyper-V guest without nested virtualization). So an aarch64 graphics VM test in CI would be TCG only. Probe workflow removed.
+- 2026-12-18T22:53Z Disk made from run 50328970116 in 142 s (seal 62 s, install 46 s; qcow2 4.9 GiB, 32 GiB virtual). Start under HVF: console login 13.7 s, SSH 15.9 s. virtio-gpu-pci (no GL) works: driver virtio_gpu (module, card0 Virtual-1 1280x800); anvil --software on llvmpipe (LLVM 22.1.8), OpenGL ES 3.2 Mesa 26.2.8. shm and egl clients drew together, about 75 fps steady each (20 s: 1307 and 1312 frames). Picture kept under build/mac-vm/clients.png. The image's only Vulkan ICD on aarch64 is asahi: no lavapipe.

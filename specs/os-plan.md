@@ -52,7 +52,7 @@ Bricks 1, 2 and 2b do not depend on each other and run side by side; 2's tool an
 
 ## Beside the plan, asked by the owner as not on the critical path
 
-- **A full-resolution picture early in start-up (T217).** The owner, 2026-12-18: "it would be nice to have full resolution video earlier on than most PCs do. macOS on macs is able to display a full resolution Apple Logo very early in the boot process. Let's investigate what we can do." A desk study and one small experiment; it takes no build slot from the bricks.
+- **A full-resolution picture early in start-up (T217).** The owner, 2026-12-18: "it would be nice to have full resolution video earlier on than most PCs do. macOS on macs is able to display a full resolution Apple Logo very early in the boot process. Let's investigate what we can do." The study is done: [35-early-picture.md](35-early-picture.md). In short, the firmware already gives the screen's own resolution on a normal PC; a picture inside our signed kernel image can be on screen before the kernel starts; our kernel's text console erases it at 0.75 s (one kernel option and three arguments fix that); and Nvidia's driver blanks the screen when it loads, which no option avoids, so there the aim is a short gap, closed by the compositor's first frame. What to build waits for the owner.
 
 ## Kept running, small
 
