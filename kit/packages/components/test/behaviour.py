@@ -1059,9 +1059,98 @@ def header_press_checks(a):
     park()
 
 
+def resize_checks(a):
+    """T191 (src/Table.tsx): resizable columns in table `r` (10,000 rows; Name, Date Modified and
+    Size resizable, the app holding their widths in `out-widths`; Kind flexible). A drag on a
+    column's separator changes its width by the drag's distance and reports it; the columns
+    before it keep their widths and the ones after it move; the minimum (its title and sort mark)
+    and the maximum (its own, or what leaves Kind its minimum) hold; the header and the rows move
+    in the same frames; remounting with the same widths draws the same columns; no sort. The frame
+    times of a drag over the 10,000 rows are printed."""
+    o = window_rect(a.p.pid)
+    widths = lambda: [int(x) for x in (out(a, "widths") or "0,0,0").split(",")]
+    boxes = lambda: {c: bounds(a, f"r-h-{c}") for c in ("name", "modified", "size", "kind")}
+    sort_before = out(a, "docsort")
+    sep = node(a, "r-resize-modified")
+    check("table.resize.a11y", sep.get("role") == "separator" and sep.get("label") == "Date Modified Width" and not node(a, "r-resize-kind")
+          and "r-resize-modified" not in (focused(a) or ""), [sep.get("role"), sep.get("label"), sorted(sep.keys())])
+
+    def drag(id, dx, step=4, record=False):
+        """Presses the middle of `id`, moves `dx` points in steps, releases."""
+        x, y = centre(a, id)
+        pointer("move", int(x), int(y))
+        time.sleep(0.15)
+        if record:
+            a.inspect.call("lists", record=True)
+            time.sleep(0.1)
+        pointer("down")
+        n = max(1, abs(dx) // step)
+        for i in range(1, n + 1):
+            pointer("move", int(x) + round(dx * i / n), int(y))
+            time.sleep(0.016)
+        time.sleep(0.2)
+        pointer("up")
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        return a.inspect.call("lists", record=False) if record else None
+
+    w0, b0 = widths(), boxes()
+    rec = drag("r-resize-modified", 40, record=True)
+    w1, b1 = widths(), boxes()
+    check("table.resize.drag-changes-width-by-distance", w1 == [w0[0], w0[1] + 40, w0[2]] and b1["modified"][2] == b0["modified"][2] + 40
+          and b1["name"] == b0["name"] and b1["size"][0] == b0["size"][0] + 40 and b1["size"][2] == b0["size"][2]
+          and b1["kind"][0] == b0["kind"][0] + 40, {"widths": [w0, w1], "boxes": [b0, b1]})
+    # The cells of the resizable columns carry test ids (`r-d0-size`); Kind's do not.
+    cell = bounds(a, "r-d0-modified")
+    check("table.resize.rows-follow", cell and abs(cell[2] - w1[1]) < 0.5 and abs(bounds(a, "r-d0-size")[0] - b1["size"][0]) < 0.5,
+          {"cell": cell, "header size": b1["size"], "row size": bounds(a, "r-d0-size")})
+    # Every frame drawn during the drag places the size column's header cell and its first row's
+    # cell at the same x: no frame shows the header ahead of the rows, or behind.
+    drawn = (rec or {}).get("drawn") or []
+    apart = [(f["nodes"]["r-h-size"]["rect"][0], f["nodes"]["r-d0-size"]["rect"][0]) for f in drawn
+             if "r-h-size" in f["nodes"] and "r-d0-size" in f["nodes"]]
+    moved = sorted({round(h) for h, _ in apart})
+    check("table.resize.header-and-rows-in-the-same-frames", len(moved) >= 5 and all(abs(h - r) < 0.5 for h, r in apart),
+          {"frames": len(apart), "places": moved[:3] + moved[-3:], "apart": [x for x in apart if abs(x[0] - x[1]) >= 0.5][:5]})
+    times = sorted((f.get("update") or 0) + (f.get("encode") or 0) for f in (rec or {}).get("frames") or [])
+    if times:
+        pct = lambda q: round(times[min(len(times) - 1, int(q * len(times)))], 2)
+        print(f"INFO table.resize.frame-times over 10,000 rows: {len(times)} frames, update+encode p50 {pct(0.5)} ms, p95 {pct(0.95)} ms, max {round(times[-1], 2)} ms", flush=True)
+    check("table.resize.frames-recorded", len(times) > 0, len(times))
+    # The minimum: Date Modified's title and its sort mark, whatever the drag asks.
+    title = text_in(node(a, "r-h-modified"), "Date Modified")
+    drag("r-resize-modified", -300)
+    w2 = widths()
+    check("table.resize.minimum-holds", title and w2[1] < w1[1] and w2[1] >= title[2] + 32 - 1 and w2[1] <= title[2] + 32 + 1
+          and w2[0] == w1[0] and w2[2] == w1[2], {"widths": w2, "title": title})
+    # Size's own maximum (120).
+    drag("r-resize-size", 200)
+    w3 = widths()
+    check("table.resize.own-maximum-holds", w3[2] == 120 and w3[:2] == w2[:2], w3)
+    # The table's room: Name as wide as it goes leaves Kind its minimum (its title and sort mark).
+    drag("r-resize-name", 600)
+    w4, b4, t = widths(), boxes(), bounds(a, "r")
+    kind = text_in(node(a, "r-h-kind"), "Kind")
+    room = t[2] - 20 - w4[1] - w4[2]
+    check("table.resize.stops-at-the-tables-edge", kind and abs(w4[0] - (room - (kind[2] + 32))) <= 1 and b4["kind"][0] + b4["kind"][2] <= t[0] + t[2] + 0.5,
+          {"widths": w4, "table": t, "kind": b4["kind"], "kind title": kind})
+    check("table.resize.no-sort", out(a, "docsort") == sort_before, [sort_before, out(a, "docsort")])
+    # Nothing is kept by the table: built again with the same widths, the same columns.
+    before = boxes()
+    click(a, "remount")
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    after = boxes()
+    check("table.resize.remount-same-widths", widths() == w4 and after == before and abs(bounds(a, "r-d0-modified")[2] - w4[1]) < 0.5,
+          {"before": before, "after": after, "widths": widths()})
+    # Back to the starting widths, by drags, for what follows.
+    drag("r-resize-name", w0[0] - w4[0])
+    pointer("move", o["x"] + 5, o["y"] + o["height"] - 5)
+
+
 def tables():
     """The list and the table (test/app/tables.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x620", env={"KIT_WATCH_NODES": "out-long", "KIT_WATCH_DRAWN": "t"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x620", env={"KIT_WATCH_NODES": "out-long", "KIT_WATCH_DRAWN": "t,r-h-size,r-d0-size"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -1069,6 +1158,7 @@ def tables():
         time.sleep(0.5)
         table_checks(a)
         header_press_checks(a)
+        resize_checks(a)
         shown = rings.shown_rows(a, "t")
         rings.no_ring_on_press(a, check, shown[1:2] + ["l-b", "t-h-name"])
         # The header's press sorted the rows again: the rows in view now.

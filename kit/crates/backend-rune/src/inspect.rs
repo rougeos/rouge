@@ -68,6 +68,8 @@ fn our_role(rune: &str) -> String {
         "radiobutton" => "radio".into(),
         "menuitemcheckbox" | "menuitemradio" => "menuitem".into(),
         "listboxoption" | "menulistoption" => "option".into(),
+        // A separator that can be moved (a table column's resize handle) is AccessKit's splitter.
+        "splitter" => "separator".into(),
         other => {
             let r = Role::parse(other);
             r.name().into()

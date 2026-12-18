@@ -323,6 +323,9 @@ pub struct Props {
     pub overlay: Option<crate::overlay::Overlay>,
     /// A range control's value, for assistive technology (a slider's, a progress bar's).
     pub range: Option<RangeValue>,
+    /// The pointer's shape while it is over this element (or a descendant that names none) and
+    /// while a press on it is held: a column's resize handle. Absent: what the role gives.
+    pub cursor: Option<crate::surface::Cursor>,
 }
 
 /// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time.

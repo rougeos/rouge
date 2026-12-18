@@ -13,14 +13,16 @@ const COLUMNS: TableColumn<Row>[] = [
   { id: "name", title: "Name", value: (r) => r.name, sortable: true },
   { id: "size", title: "Size", value: (r) => `${r.size} KB`, width: 90, numeric: true, sortable: true },
 ];
-// Four columns, for the header's separators (T191): a press on a middle header hides the two
-// beside it and leaves the third.
+// Four columns over 10,000 rows (T191): a press on a middle header hides the two separators
+// beside it and leaves the third; the first three are resizable, their widths held here and shown
+// in `out-widths`; Kind takes what is left.
 interface Doc { id: string; name: string; modified: string; size: number; kind: string }
-const DOCS: Doc[] = Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, name: `${NAMES[i % 10]} ${i}`, modified: `Dec ${i + 1}, 2026`, size: (i * 53) % 900, kind: i % 3 ? "Document" : "Folder" }));
-const DOC_COLUMNS: TableColumn<Doc>[] = [
-  { id: "name", title: "Name", value: (d) => d.name, width: 150, sortable: true },
-  { id: "modified", title: "Date Modified", value: (d) => d.modified, width: 130, sortable: true },
-  { id: "size", title: "Size", value: (d) => `${d.size} KB`, width: 80, numeric: true },
+const DOCS: Doc[] = Array.from({ length: 10000 }, (_, i) => ({ id: `d${i}`, name: `${NAMES[i % 10]} ${i}`, modified: `Dec ${(i % 28) + 1}, 2026`, size: (i * 53) % 900, kind: i % 3 ? "Document" : "Folder" }));
+const WIDTHS = { name: 150, modified: 130, size: 80 };
+const docColumns = (w: typeof WIDTHS): TableColumn<Doc>[] => [
+  { id: "name", title: "Name", value: (d) => d.name, width: w.name, sortable: true, isResizable: true },
+  { id: "modified", title: "Date Modified", value: (d) => d.modified, width: w.modified, sortable: true, isResizable: true },
+  { id: "size", title: "Size", value: (d) => `${d.size} KB`, width: w.size, numeric: true, isResizable: true, maxWidth: 120 },
   { id: "kind", title: "Kind", value: (d) => d.kind, sortable: true },
 ];
 
@@ -49,6 +51,8 @@ function App() {
     return sort.direction === "ascending" ? out : out.reverse();
   }, [base, sort]);
   const [docSort, setDocSort] = useState<TableSort | null>({ column: "name", direction: "ascending" });
+  const [widths, setWidths] = useState(WIDTHS);
+  const [mount, setMount] = useState(0);
   return (
     <view className="flex flex-col gap-6 p-6 bg-surface-1 w-full h-full">
       <view className="flex flex-row gap-6">
@@ -71,10 +75,15 @@ function App() {
       </view>
       <view className="flex flex-row gap-6">
         <view className="flex flex-col w-[560px] h-[240px] bg-surface-2 rounded-lg">
-          <Table testID="r" label="Documents" rows={DOCS} rowKey={(d) => d.id} columns={DOC_COLUMNS} sort={docSort} onSort={setDocSort} />
+          <Table key={mount} testID="r" label="Documents" rows={DOCS} rowKey={(d) => d.id} columns={docColumns(widths)} sort={docSort} onSort={setDocSort}
+            onColumnResize={(column, width) => setWidths((w) => ({ ...w, [column]: width }))} />
         </view>
         <view className="flex flex-col gap-4">
           <Out id="out-docsort" v={docSort ? `${docSort.column}:${docSort.direction}` : ""} />
+          <Out id="out-widths" v={`${widths.name},${widths.modified},${widths.size}`} />
+          <view testID="remount" role="button" aria-label="Remount" className="px-2 py-1 bg-fill-2 rounded-md" onPress={() => setMount((m) => m + 1)}>
+            <text className="text-xs">Remount</text>
+          </view>
         </view>
       </view>
     </view>

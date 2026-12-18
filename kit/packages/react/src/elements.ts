@@ -16,6 +16,12 @@ export type Role =
   | "radio" | "option" | "listbox" | "group" | "none" | "radiogroup" | "slider" | "menu" | "menuitem" | "tooltip"
   | "tree" | "treeitem" | "grid" | "row" | "columnheader" | "gridcell";
 
+/** A pointer shape, by CSS's name (crates/core/src/surface.rs, `Cursor`). */
+export type Cursor =
+  | "default" | "pointer" | "text" | "vertical-text" | "wait" | "progress" | "help" | "crosshair" | "move" | "grab"
+  | "grabbing" | "not-allowed" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize"
+  | "zoom-in" | "zoom-out" | "copy" | "alias" | "context-menu" | "cell" | "none";
+
 /** A property evaluated on the drawing thread every frame from a named shared value (Q74). */
 export interface Binding {
   /** The bound property; `rotate` is in degrees, `x`, `y` and `blur` in points; `w` and `h`
@@ -122,6 +128,9 @@ export interface BaseProps {
   follow?: Follow;
   /** Publish the drawn rect so `native.rect(ref)` can read it synchronously. */
   measure?: boolean;
+  /** The pointer's shape over the element and while a press on it is held (CSS's names): a
+   *  column's resize handle. Absent: what the role gives. */
+  cursor?: Cursor;
   /** Row index inside a <vlist> (set by <VirtualList>). */
   index?: number;
   /** `shift`, `cmd` (Command on macOS, Control elsewhere) and `alt`: the modifiers held for a

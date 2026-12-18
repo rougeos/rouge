@@ -26,10 +26,24 @@
 //
 // Built on the template list: the row is written once and the core builds it for every record,
 // so 10,000 rows scroll with no JavaScript work. A record changes only when its row's selection
-// does; the columns are fixed for the table's life (the row is captured at the first render).
+// does; the columns are fixed for the table's life (the row is captured at the first render),
+// except a resizable column's width.
+//
+// Resizable columns (owner, T191: "Columns should have an option to be resizable (parent app is
+// responsible for storing values)"): a column with `isResizable` is dragged by the separator at
+// its end, as AppKit's: a grab zone 7 pt wide centred on the separator, the column-resize cursor
+// over it and through the drag, the columns after it moving with it and the others keeping their
+// widths. The width is the app's: every change goes to `onColumnResize` and the table draws
+// what `width` says, so it keeps nothing between runs. A flexible column takes what is left, as
+// before, and a drag stops where every flexible column keeps its minimum: our table does not
+// scroll sideways, so the columns never run past its edge. The rows follow without being
+// rendered again: every cell of a resizable column binds its width to a shared value of the
+// table's (`bind`), which the table sets in the commit that carries the new width
+// (`native.setValue`); the core lays the built rows out again in that frame, header and rows
+// together.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
-import { native, TemplateList, type KeyDownEvent } from "@rouge-kit/react";
+import { native, TemplateList, type AdjustEvent, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
@@ -56,6 +70,14 @@ export interface TableColumn<T> {
   sortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
   icon?: (row: T) => IconData;
+  /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
+   *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
+   *  which has no separator at its end. */
+  readonly isResizable?: boolean;
+  /** The narrowest a drag makes the column. Default: its title and its sort mark fit. */
+  readonly minWidth?: number;
+  /** The widest a drag makes it. Default: as wide as the table leaves room for. */
+  readonly maxWidth?: number;
 }
 
 export type SortDirection = "ascending" | "descending";
@@ -78,6 +100,10 @@ export interface TableProps<T> {
   sort?: TableSort | null;
   /** A header was clicked: sort by `column` in `direction` (ascending first, then toggling). */
   onSort?: (sort: TableSort) => void;
+  /** A resizable column's width changed, by a drag on its separator or by assistive technology:
+   *  on every move, in whole points. The app stores it and gives it back as the column's
+   *  `width`; a width it does not give back is not drawn. */
+  onColumnResize?: (column: string, width: number) => void;
   size?: ControlSize;
   /** Overrides the size's row height (the canvas's comparison). */
   rowHeight?: number;
@@ -164,8 +190,16 @@ const HeaderCell = tiwi.view`
 `;
 // The table's edge inset beside the first and last header cells (the rows' Outer padding).
 const EDGE = 10;
-const HeaderTitle = tiwi.text`grow min-w-0 truncate`;
-const HeaderTitleEnd = tiwi.text`grow min-w-0 truncate text-end`;
+// The title takes its own width (measured for a column's minimum), the gap the rest.
+const HeaderTitle = tiwi.text`shrink min-w-0 truncate`;
+const HeaderGap = tiwi.view`grow`;
+// Around a title, what a column cannot do without: its start padding, the sort mark with its
+// margin, the space at its end and the separator (8 + 4 + 16 + 3 + 1; a number's 8 + 16 + 4 + 7 + 1).
+const TITLE_CHROME = { text: 32, numeric: 36 } as const;
+// The grab zone of a resizable column's separator: 7 pt centred on its 1 pt line (it sits just
+// before the next header cell; drawn above it, as that cell's child, so the cell does not take
+// its half).
+const ResizeHandle = tiwi.view`absolute top-0 bottom-0 -start-1 w-[7px]`;
 // The sort indicator's place: a chevron, up for ascending (measured), kept when unsorted so the
 // title does not move.
 const Indicator = tiwi.view`w-4 h-4 shrink-0 items-center justify-center`;
@@ -218,13 +252,14 @@ const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const CellText = tiwi.text`grow min-w-0 truncate`;
 const CellNumber = tiwi.text`grow min-w-0 truncate text-end tabular-nums`;
-
 function widthStyle(c: TableColumn<unknown>, extra = 0) {
   return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
 }
 
+let tableCount = 0;
+
 export function Table<T>({
-  rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
+  rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort, onColumnResize,
   size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look: ownLook = "fill", label, emptyText = defaultStrings.noItems,
   bounce = false, framed = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
 }: TableProps<T>) {
@@ -300,6 +335,71 @@ export function Table<T>({
     return out;
   }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, alternating, cols]);
 
+  // Resizable columns: the widths the template and the header cells were built with, and the
+  // shared values (one per column, named for this table) that move them from there.
+  const resizeName = useRef(`table-${++tableCount}`).current;
+  const built = useRef<Map<string, number> | null>(null);
+  built.current ??= new Map(cols.filter((c) => c.isResizable && c.width != null).map((c) => [c.id, c.width!]));
+  const sentWidths = useRef(new Map<string, number>());
+  const widthBind = (c: TableColumn<unknown>, extra: number) => {
+    const b = built.current!.get(c.id);
+    return b == null ? undefined : [{ p: "w" as const, src: `${resizeName}:${c.id}`, i: [0, 1] as [number, number], o: [b + extra, b + extra + 1] as [number, number], extend: true }];
+  };
+  useLayoutEffect(() => {
+    for (const c of cols) {
+      const b = built.current!.get(c.id);
+      if (b == null || c.width == null) continue;
+      if (sentWidths.current.get(c.id) !== c.width) {
+        sentWidths.current.set(c.id, c.width);
+        native.setValue(`${resizeName}:${c.id}`, c.width - b);
+      }
+    }
+  });
+  const titles = useRef(new Map<string, HostNode>());
+  // A column's narrowest: its own, or its title (as drawn, untruncated) with its chrome.
+  const minWidthOf = (c: TableColumn<unknown>) => {
+    if (c.minWidth != null) return c.minWidth;
+    const t = titles.current.get(c.id);
+    const r = t ? native.rect(t) : null;
+    return Math.ceil((r?.[2] ?? 0) + (c.numeric ? TITLE_CHROME.numeric : TITLE_CHROME.text));
+  };
+  // A column's widest: its own, and what the table leaves once every other column has its width
+  // and every flexible one its minimum.
+  const maxWidthOf = (c: TableColumn<unknown>) => {
+    const body = s.bodyRef.current ? native.rect(s.bodyRef.current) : null;
+    const others = cols.filter((o) => o !== c).reduce((sum, o) => sum + (o.width ?? minWidthOf(o)), 0);
+    const room = body ? body[2] - 2 * EDGE - others : Infinity;
+    return Math.min(c.maxWidth ?? Infinity, room);
+  };
+  // The separator's value for assistive technology: the width between its limits, as known from
+  // the last frame drawn (the table's own width, the titles').
+  const rangeOf = (c: TableColumn<unknown>) => {
+    const w = c.width ?? 0, max = maxWidthOf(c);
+    return { v: w, min: Math.min(minWidthOf(c), w), max: Number.isFinite(max) ? Math.max(max, w) : w };
+  };
+  const resizing = useRef<{ start: number; min: number; max: number } | null>(null);
+  const resize = (c: TableColumn<unknown>, width: number) => {
+    if (width !== c.width) onColumnResize?.(c.id, width);
+  };
+  const trackResize = (c: TableColumn<unknown>, e: TrackEvent) => {
+    if (e.phase === "down") {
+      const start = c.width ?? 0;
+      // A width already past a limit (the app gave it) does not jump at the first move.
+      resizing.current = { start, min: Math.min(minWidthOf(c), start), max: Math.max(maxWidthOf(c), start) };
+    }
+    const r = resizing.current;
+    if (!r) return;
+    if (e.phase === "up") resizing.current = null;
+    resize(c, e.phase === "up" && e.canceled ? r.start : Math.min(r.max, Math.max(r.min, Math.round(r.start + e.dx))));
+  };
+  // Assistive technology's increment and decrement (1 pt), page steps (10) and limits.
+  const adjustResize = (c: TableColumn<unknown>, e: AdjustEvent) => {
+    const w = c.width ?? 0;
+    const min = Math.min(minWidthOf(c), w), max = Math.max(maxWidthOf(c), w);
+    const next = e.limit === "min" ? min : e.limit === "max" ? max : e.value != null ? e.value : w + (e.step ?? 0);
+    resize(c, Math.min(max, Math.max(min, Math.round(next))));
+  };
+
   const pressHeader = (c: TableColumn<unknown>) => {
     if (!c.sortable || !onSort) return;
     const direction: SortDirection = sort?.column === c.id && sort.direction === "ascending" ? "descending" : "ascending";
@@ -334,8 +434,10 @@ export function Table<T>({
         {cols.map((c, i) => {
           const sorted = sort?.column === c.id ? sort.direction : undefined;
           const ind = indicator(c);
-          const Title = c.numeric ? HeaderTitleEnd : HeaderTitle;
           const first = i === 0, last = i === cols.length - 1;
+          // The column this cell's leading separator ends, when it can be resized from there.
+          const before = first ? undefined : cols[i - 1];
+          const resizes = !!before?.isResizable && before.width != null && built.current!.has(before.id) && !!onColumnResize;
           // The separator before this cell ends the column before it: the 1 pt that column's
           // header cell gives up, so the cells and their separators cover the columns exactly.
           return [
@@ -351,9 +453,30 @@ export function Table<T>({
               $start={first ? "first" : "other"}
               $end={last}
               style={widthStyle(c, (first ? EDGE : 0) + (last ? EDGE : -1))}
+              bind={widthBind(c, (first ? EDGE : 0) + (last ? EDGE : -1))}
             >
+              {resizes && before ? (
+                <ResizeHandle
+                  role="separator"
+                  aria-label={defaultStrings.columnWidth.replace("{name}", before.title)}
+                  testID={`${testID}-resize-${before.id}`}
+                  cursor="col-resize"
+                  focusable={false}
+                  range={rangeOf(before)}
+                  onTrack={(e: TrackEvent) => trackResize(before, e)}
+                  onAdjust={(e: AdjustEvent) => adjustResize(before, e)}
+                />
+              ) : null}
               {c.numeric ? <Indicator role="none" className="me-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator> : null}
-              <Title style={HEADER_TEXT}>{c.title}</Title>
+              {c.numeric ? <HeaderGap role="none" /> : null}
+              <HeaderTitle
+                ref={(n: HostNode | null) => { if (n) titles.current.set(c.id, n); else titles.current.delete(c.id); }}
+                measure={!!onColumnResize}
+                style={HEADER_TEXT}
+              >
+                {c.title}
+              </HeaderTitle>
+              {c.numeric ? null : <HeaderGap role="none" />}
               {c.numeric ? null : <Indicator role="none" className="ms-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator>}
               {/* A number's title ends where the numbers do, 8 pt before the column's end; a text
                   column's indicator ink about 6 pt before it (measured). */}
@@ -400,7 +523,7 @@ export function Table<T>({
                       {cols.map((c, i) => {
                         const T = c.numeric ? CellNumber : CellText;
                         return (
-                          <Cell key={c.id} role="gridcell" style={widthStyle(c)}>
+                          <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
                             {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
                             <T style={lower}>{(r as any)[CELLS[i]!]}</T>
                           </Cell>
