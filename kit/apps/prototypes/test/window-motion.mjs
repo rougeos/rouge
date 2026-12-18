@@ -1,5 +1,6 @@
 // The window animations' page (T146, apps/prototypes/windows/), in a headless agent canvas
 // (Linux, the build machine's session):
+// - no label in the panel runs under its control, light and dark;
 // - it opens and closes: the window is drawn after Open and gone after Close;
 // - held at 0, 0.5 and 1 of "Top first (tilt)"'s opening, the window's top and bottom edges are
 //   where motion.ts says, measured in the renderer's picture against a plain wallpaper: at 0
@@ -96,6 +97,31 @@ try {
   } else {
     await c.stage({ appearance: "light", scale: 1 });
     await c.knobs({ kind: "top", open: null, close: null, wallpaper: "plain", chrome: "opaque", hold: null, shown: true, slow: 1, reduce: false });
+
+    // No label in the panel runs under its control. A row's label has a fixed width (the panel's
+    // first column), so its own box never overlaps; its text's natural width is read by letting the
+    // label size to its text for a moment (an override), against where the control was drawn.
+    for (const appearance of ["light", "dark"]) {
+      await c.stage({ appearance, scale: 1 });
+      const rows = [];
+      (function walk(n) {
+        const [label, cell] = n.children ?? [];
+        const control = (function first(x) { if (x?.id?.startsWith("wa-")) return x; for (const k of x?.children ?? []) { const f = first(k); if (f) return f; } return null; })(cell);
+        if (n.kind === "view" && label?.kind === "text" && cell?.kind === "view" && control) rows.push({ label: label.id, name: label.text ?? label.id, control: control.id });
+        else for (const k of n.children ?? []) walk(k);
+      })({ children: await c.tree() });
+      const box = async (id) => (await c.measure(`#${id}`, { ink: false })).bounds.points;
+      for (const r of rows) { r.box = await box(r.label); r.at = (await box(r.control))[0]; }
+      // Rows only: a label above its control (a radio group's) is not in a column beside it.
+      rows.splice(0, rows.length, ...rows.filter((r) => r.at >= r.box[0] + r.box[2] - 0.5));
+      for (const r of rows) await c.try(`#${r.label}`, "w-auto");
+      for (const r of rows) r.natural = (await box(r.label))[2];
+      await c.reset();
+      const over = rows.filter((r) => r.box[0] + r.natural > r.at - 2);
+      check(`labels-${appearance}`, rows.length >= 10 && over.length === 0,
+        `${rows.length} rows; ${over.length ? over.map((r) => `"${r.name}" is ${r.natural.toFixed(1)} pt wide in a ${r.box[2]} pt column, its control at +${(r.at - r.box[0]).toFixed(1)}`).join("; ") : "every label ends before its control"}`);
+    }
+    await c.stage({ appearance: "light", scale: 1 });
 
     // Opens and closes.
     const drawnNow = () => c.find("#wa-files").then((r) => (r.matches ?? 1) > 0).catch(() => false);
