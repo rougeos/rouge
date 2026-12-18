@@ -179,8 +179,12 @@ jobs:
     # pulled elements the entry lacked (task T138); a stale entry is
     # harmless (BuildStream's keys). Named after the run that saved it, as
     # the entry above and for the same reason: the newest is restored by
-    # the "-run-" prefix; then the first entry, named with the plain key
-    # (saved before T138); then any other freedesktop-sdk version's.
+    # the "-run-" prefix, else the newest of the architecture (the first
+    # entry, named with the plain key before T138, or another
+    # freedesktop-sdk version's). The plain key is never listed: GitHub
+    # prefers an exact match to any prefix, so with it the first entry was
+    # restored over a newer one saved by its run (seen in base run
+    # 50247625306, task T138).
     - name: Restore freedesktop-sdk's artifacts from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: fdsdk-all-cache
@@ -190,7 +194,6 @@ jobs:
         key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
           ${{ env.FDSDK_ALL_KEY }}-run-
-          ${{ env.FDSDK_ALL_KEY }}
           fdsdk-all-${{ matrix.arch }}-
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
