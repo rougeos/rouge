@@ -1,11 +1,11 @@
 ---
 id: T148
 title: Canvas: a page of code examples for the components, in TSX and Rust, with syntax coloring
-status: queued
+status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:35Z
+updated: 2026-12-18T05:36Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ The owner, 2026-12-18: "As part of the canvas: let's also add a page with code e
 - [ ] Syntax coloring for TSX and Rust in light and dark from our own tokens, in the monospace font, selectable and copyable, with no entrance animation; how it is done (a tokenizer of ours or a dependency, its licence and size) stated; a reusable code view component if the library lacks one
 - [ ] A written note for the owner beside the page: the places where the developer experience is awkward today in each language, found while writing the examples, as a list
 - [ ] The workflow run read by the coordinator; landed on main; looked at in pictures from the Mac's renderer
+
+## Log
+
+- 2026-12-18T05:36Z started
