@@ -82,7 +82,13 @@ export interface DesktopProps {
   readonly barFrame?: BarFrame;
   /** Drawn at the dock's start, before the apps (the app grid's Apps button, T204). */
   readonly dockStart?: ReactNode;
+  /** Previews only: an item drawn after the clock, at the bar's end (the launcher's search item, T143). */
+  readonly statusEnd?: ReactNode;
   readonly testID?: string;
+}
+
+interface StatusProps {
+  readonly end?: ReactNode;
 }
 
 //
@@ -414,7 +420,8 @@ const MenuTitles: FC<MenuTitlesProps> = props => {
   return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m, t) => <MenuTitle label={m.title} t={t} />} />;
 };
 
-const Status: FC = () => {
+const Status: FC<StatusProps> = props => {
+  const { end } = props;
   const isBlack = useContext(OnBlack);
   return (
     <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"}>
@@ -422,6 +429,7 @@ const Status: FC = () => {
       <view role="image" aria-label={strings.volume}><Icon icon={volume2} size={16} stroke={1.75} /></view>
       <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
       <Text aria-label={strings.clock} testID="desktop-clock" $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
+      {end}
     </StatusRow>
   );
 };
@@ -448,7 +456,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, statusEnd, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -498,7 +506,7 @@ export const Desktop: FC<DesktopProps> = props => {
             </>
           ) : null}
           <Spacer role="none" />
-          <Status />
+          <Status end={statusEnd} />
         </TopBar>
         </OnBlack.Provider>
       ) : null}
