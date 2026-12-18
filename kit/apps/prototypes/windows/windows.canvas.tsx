@@ -20,7 +20,7 @@
 // after a delay, the page steps it itself like the stretch (the renderer moves a change only on a
 // spring, and at once), from the value it last set. The line under the opacity panels holds every
 // setting (`#wa-settings`, its text readable from the inspect interface).
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { addKeyListener, instantly, notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -36,6 +36,16 @@ import {
 import { OpacityControls } from "./opacityControls.tsx";
 import { DESK_H, DESK_W, DOCK, GEOMETRY, MENU_H, PLAIN, WIN } from "./layout.ts";
 
+//
+// Types.
+//
+
+type Phase = "hidden" | "opening" | "open" | "closing";
+
+//
+// Constants.
+//
+
 const GROUP = "Prototypes/Windows";
 const PANEL_W = 380;
 /** The opacity panels' plots (T183): two panels side by side under the desktop, less their padding. */
@@ -46,62 +56,274 @@ const SIDES: { value: Direction; label: string }[] = [{ value: "open", label: "O
 const CHROMES = [{ value: "material", label: "Translucent" }, { value: "opaque", label: "Opaque" }] as const;
 const WALLPAPERS = [{ value: "picture", label: "Picture" }, { value: "plain", label: "Plain" }] as const;
 
-const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl corner-continuous ${{ hue: { blue: "bg-[#3b82c4]", green: "bg-[#3faa5a]", orange: "bg-orange-400", violet: "bg-violet-500" } }}`;
-const Panel = tiwi.view`flex flex-col gap-2.5 p-4 rounded-xl corner-continuous border-hairline border-line-1`;
-const Heading = tiwi.text`text-xs font-semibold text-primary`;
-const Note = tiwi.text`text-xs text-secondary whitespace-normal`;
-const SettingsLine = tiwi.text`text-xs text-primary whitespace-normal select-text`;
-const OpacityPanels = tiwi.view`flex flex-row gap-4`;
-const RowBox = tiwi.view`flex flex-row items-center gap-2 h-6`;
-const RowLabel = tiwi.text`text-xs text-secondary w-24 shrink-0`;
-const RowValue = tiwi.text`text-xs text-primary tabular-nums text-end w-14 shrink-0`;
+const clampSpring = (s: Spring | null) => (s ? ([s[0], s[1]] as [number, number]) : undefined);
 
-function Row({ label, children, value }: { label: string; children: ReactNode; value?: string }) {
+const KIND_NOTES: Record<Kind, string> = {
+  none: "None: the window appears whole and is gone at once, as today.",
+  fade: "Fade and scale: opacity and a small scale about the center, the plain baseline (KDE's Scale and GNOME's close are of this kind).",
+  top: "Top first (tilt): out of the dock icon, the bottom edge tipped away about the top edge; the tilt settles slower than the zoom, so the top edge is home first. Closing, the top edge leaves first. Inspired by the phone's app launch (the research, section 2.2).",
+  stretch: "Top first (stretch): the same timings, with the top edge on the quicker spring and the bottom edge on the slower one, by a vertical stretch about the top edge with no perspective. The recording studied shows the top edge leading but not which of the two this is.",
+  glide: "Glide: KDE's effect with its numbers: a 3° tilt about the top edge, pushed back a little, from 40% opacity, 160 ms; closing about the bottom edge.",
+  dock: "From the dock: a plain zoom out of the icon and back into it, no tilt.",
+};
+
+// The comparison the research gives (docs/proposals/window-animations.md, section 4): what is
+// left of each edge's way at 0.3 of the opening, with the defaults. The shares are the springs'
+// and the same from every origin; the points are not.
+const ORIGIN_NOTE = "At 0.3 of the opening, the top edge has 23% of its way left; the bottom edge 18% with the tilt, 40% with the stretch, from every origin. In points: from the dock icon (top 445 pt up, bottom 80 pt up) 103 pt left for the top, 14 or 33 for the bottom; in place (top 8 pt up, bottom 51 pt down, 63 with the tilt) 2 pt, 17 or 20; from the center of the screen (top 203 pt up, bottom 162 pt down) 47 pt, 42 or 65.";
+
+//
+// Props.
+//
+
+interface RowProps {
+  readonly label: string;
+  readonly value?: string;
+  readonly children: ReactNode;
+}
+
+interface NumberRowProps {
+  readonly label: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly unit: string;
+  readonly testID: string;
+  readonly onChange: (v: number) => void;
+}
+
+interface SideControlsProps {
+  readonly dir: Direction;
+  readonly side: Side;
+  readonly kind: Kind;
+  readonly onChange: (s: Side) => void;
+}
+
+interface AnimatedWindowProps {
+  readonly pose: Pose;
+  readonly sy: number;
+  readonly opacity: number;
+  readonly springs: Springs;
+  readonly perspective: number;
+  readonly paint: Record<string, unknown> | undefined;
+}
+
+//
+// Style.
+//
+
+const DockTile = tiwi.view`
+  flex
+  items-center
+  justify-center
+  size-12
+  rounded-xl
+  corner-continuous
+
+  ${{
+    hue: {
+      blue: "bg-[#3b82c4]",
+      green: "bg-[#3faa5a]",
+      orange: "bg-orange-400",
+      violet: "bg-violet-500",
+    },
+  }}
+`;
+
+const Panel = tiwi.view`
+  flex
+  flex-col
+  gap-2.5
+  p-4
+  rounded-xl
+  corner-continuous
+  border-hairline
+  border-line-1
+`;
+
+const Heading = tiwi.text`
+  text-xs
+  font-semibold
+  text-primary
+`;
+
+const Note = tiwi.text`
+  text-xs
+  text-secondary
+  whitespace-normal
+`;
+
+const SettingsLine = tiwi.text`
+  text-xs
+  text-primary
+  whitespace-normal
+  select-text
+`;
+
+const OpacityPanels = tiwi.view`
+  flex
+  flex-row
+  gap-4
+`;
+
+const RowBox = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-2
+  h-6
+`;
+
+const RowLabel = tiwi.text`
+  text-xs
+  text-secondary
+  w-24
+  shrink-0
+`;
+
+const RowValue = tiwi.text`
+  text-xs
+  text-primary
+  tabular-nums
+  text-end
+  w-14
+  shrink-0
+`;
+
+const RowControl = tiwi.view`
+  grow
+  min-w-0
+`;
+
+const SideBox = tiwi.view`
+  flex
+  flex-col
+  gap-1
+`;
+
+const Layout = tiwi.view`
+  flex
+  flex-row
+  gap-4
+`;
+
+const DeskColumn = tiwi.view`
+  flex
+  flex-col
+  gap-2
+`;
+
+const Desk = tiwi.view`
+  relative
+  overflow-hidden
+  rounded-lg
+`;
+
+// What is behind the window, dimmed while it is open.
+const Dim = tiwi.view`
+  bg-black
+`;
+
+const MenuBar = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-4
+  px-4
+  border-b-hairline
+  border-line-1
+`;
+
+const AppName = tiwi.text`
+  text-[13px]
+  font-semibold
+  text-primary
+`;
+
+const MenuTitle = tiwi.text`
+  text-[13px]
+  text-primary
+`;
+
+const Dock = tiwi.view`
+  flex
+  flex-row
+  items-end
+  gap-1.5
+  p-1.5
+  rounded-[18px]
+  corner-continuous
+  border-hairline
+  border-line-1
+`;
+
+const ControlLine = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-2
+`;
+
+const Spacer = tiwi.view`
+  grow
+`;
+
+//
+// Component.
+//
+
+const Row: FC<RowProps> = props => {
+  const { label, value, children } = props;
   return (
     <RowBox>
       <RowLabel>{label}</RowLabel>
-      <view className="grow min-w-0">{children}</view>
-      {value === undefined ? null : <RowValue>{value}</RowValue>}
+      <RowControl>{children}</RowControl>
+      {value === undefined ? undefined : <RowValue>{value}</RowValue>}
     </RowBox>
   );
-}
+};
 
-function NumberRow({ label, value, min, max, step, unit, onChange, testID }: { label: string; value: number; min: number; max: number; step: number; unit: string; onChange: (v: number) => void; testID: string }) {
+
+const NumberRow: FC<NumberRowProps> = props => {
+  const { label, value, min, max, step, unit, testID, onChange } = props;
   const shown = unit === "×" ? `${value.toFixed(2)}×` : unit === "s" ? `${Math.round(value * 1000)} ms` : `${+value.toFixed(2)}${unit}`;
   return (
     <Row label={label} value={shown}>
       <Slider value={value} min={min} max={max} step={step} label={label} size="small" onChange={onChange} testID={testID} />
     </Row>
   );
-}
+};
+
 
 /** One direction's controls. */
-function SideControls({ dir, side, kind, onChange }: { dir: Direction; side: Side; kind: Kind; onChange: (s: Side) => void }) {
+const SideControls: FC<SideControlsProps> = props => {
+  const { dir, side, kind, onChange } = props;
   const set = (k: keyof Side) => (v: number | Curve) => onChange({ ...side, [k]: v });
   // The stretch reading has no tilt: its bottom edge lags by the stretch alone.
-  const tilted = kind === "top" || kind === "glide";
+  const isTilted = kind === "top" || kind === "glide";
   const id = (k: string) => `wa-${dir}-${k}`;
   return (
-    <view className="flex flex-col gap-1">
+    <SideBox>
       <Heading>{dir === "open" ? "Opening" : "Closing"}</Heading>
       <NumberRow label="Duration" value={side.duration} min={0.05} max={1} step={0.01} unit="s" onChange={set("duration")} testID={id("duration")} />
-      {tilted ? <NumberRow label="Tilt" value={side.tilt} min={0} max={12} step={0.5} unit="°" onChange={set("tilt")} testID={id("tilt")} /> : null}
-      {kind === "top" || kind === "stretch" ? <NumberRow label={dir === "open" ? "Bottom lags" : "Top leads"} value={side.lag} min={1} max={2.5} step={0.05} unit="×" onChange={set("lag")} testID={id("lag")} /> : null}
-      {kind !== "none" ? <NumberRow label={kind === "top" || kind === "stretch" || kind === "dock" ? "Start scale" : "Scale"} value={side.scale} min={0} max={1} step={0.01} unit="" onChange={set("scale")} testID={id("scale")} /> : null}
-      {kind !== "none" ? <NumberRow label={dir === "open" ? "Rise" : "Drop"} value={side.rise} min={0} max={40} step={1} unit=" pt" onChange={set("rise")} testID={id("rise")} /> : null}
+      {isTilted ? <NumberRow label="Tilt" value={side.tilt} min={0} max={12} step={0.5} unit="°" onChange={set("tilt")} testID={id("tilt")} /> : undefined}
+      {kind === "top" || kind === "stretch" ? <NumberRow label={dir === "open" ? "Bottom lags" : "Top leads"} value={side.lag} min={1} max={2.5} step={0.05} unit="×" onChange={set("lag")} testID={id("lag")} /> : undefined}
+      {kind !== "none" ? <NumberRow label={kind === "top" || kind === "stretch" || kind === "dock" ? "Start scale" : "Scale"} value={side.scale} min={0} max={1} step={0.01} unit="" onChange={set("scale")} testID={id("scale")} /> : undefined}
+      {kind !== "none" ? <NumberRow label={dir === "open" ? "Rise" : "Drop"} value={side.rise} min={0} max={40} step={1} unit=" pt" onChange={set("rise")} testID={id("rise")} /> : undefined}
       {kind !== "none" ? (
         <Row label="Curve">
           <SegmentedControl options={CURVES.map((c) => ({ value: c.value, label: c.label }))} value={side.curve} onChange={(v) => set("curve")(v)} label={`${dir === "open" ? "Opening" : "Closing"} curve`} size="small" hasEqualSegments testID={id("curve")} />
         </Row>
-      ) : null}
-    </view>
+      ) : undefined}
+    </SideBox>
   );
-}
+};
 
-const clampSpring = (s: Spring | null) => (s ? ([s[0], s[1]] as [number, number]) : undefined);
 
 /** The window, through its four elements (motion.ts). */
-function AnimatedWindow({ pose, sy, opacity, springs, perspective, paint }: { pose: Pose; sy: number; opacity: number; springs: Springs; perspective: number; paint: Record<string, unknown> | undefined }) {
+const AnimatedWindow: FC<AnimatedWindowProps> = props => {
+  const { pose, sy, opacity, springs, perspective, paint } = props;
   const pivot = pose.pivot;
   return (
     <view testID="wa-window" style={{ abs: [WIN.x, WIN.y], w: WIN.w, h: WIN.h }}>
@@ -118,9 +340,12 @@ function AnimatedWindow({ pose, sy, opacity, springs, perspective, paint }: { po
       </view>
     </view>
   );
-}
+};
 
-type Phase = "hidden" | "opening" | "open" | "closing";
+
+//
+// Entries.
+//
 
 export const WindowAnimations = entry("Windows: opening and closing (try)", () => {
   const k = useKnobs({
@@ -317,20 +542,20 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
   const kindNote = settings.reduce ? "Reduced motion: a 150 ms fade, nothing else." : KIND_NOTES[settings.kind];
 
   return (
-    <view className="flex flex-row gap-4">
-      <view className="flex flex-col gap-2" style={{ w: DESK_W }}>
-        <view testID="wa-desktop" className="relative overflow-hidden rounded-lg" style={{ w: DESK_W, h: DESK_H }}>
+    <Layout>
+      <DeskColumn style={{ w: DESK_W }}>
+        <Desk testID="wa-desktop" style={{ w: DESK_W, h: DESK_H }}>
           {k.wallpaper === "picture" ? <Poster w={DESK_W} h={DESK_H} seed={8} label="" /> : <view style={{ abs: [0, 0], w: DESK_W, h: DESK_H, fill: PLAIN }} />}
-          {k.dim ? <view className="bg-black" style={{ abs: [0, 0], w: DESK_W, h: DESK_H, opacity: showing && mounted ? 0.18 : 0 }} spring={clampSpring(springs.fade ?? springs.travel ?? springs.zoom)} /> : null}
+          {k.dim ? <Dim style={{ abs: [0, 0], w: DESK_W, h: DESK_H, opacity: showing && mounted ? 0.18 : 0 }} spring={clampSpring(springs.fade ?? springs.travel ?? springs.zoom)} /> : null}
           {mounted ? <AnimatedWindow pose={pose} sy={sy} opacity={stepped ?? pose.opacity} springs={springs} perspective={settings.perspective} paint={paint} /> : null}
-          <view className="flex flex-row items-center gap-4 px-4 border-b-hairline border-line-1" style={{ abs: [0, 0], w: DESK_W, h: MENU_H, ...bar }}>
-            <text className="text-[13px] font-semibold text-primary">Files</text>
-            {["File", "Edit", "View", "Window", "Help"].map((m) => <text key={m} className="text-[13px] text-primary">{m}</text>)}
-          </view>
-          <view testID="wa-dock" className="flex flex-row items-end gap-1.5 p-1.5 rounded-[18px] corner-continuous border-hairline border-line-1" style={{ abs: [DOCK.x, DOCK.y], ...bar }}>
+          <MenuBar style={{ abs: [0, 0], w: DESK_W, h: MENU_H, ...bar }}>
+            <AppName>Files</AppName>
+            {["File", "Edit", "View", "Window", "Help"].map((m) => <MenuTitle key={m}>{m}</MenuTitle>)}
+          </MenuBar>
+          <Dock testID="wa-dock" style={{ abs: [DOCK.x, DOCK.y], ...bar }}>
             <DockTile $hue="blue" testID="wa-dock-files" /><DockTile $hue="green" /><DockTile $hue="orange" /><DockTile $hue="violet" />
-          </view>
-        </view>
+          </Dock>
+        </Desk>
         <Note testID="wa-geometry" style={{ w: DESK_W }}>{geometryLine}</Note>
         <Note style={{ w: DESK_W }}>{kindNote}</Note>
         {k.kind === "top" || k.kind === "stretch" ? <Note style={{ w: DESK_W }}>{ORIGIN_NOTE}</Note> : null}
@@ -349,14 +574,14 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
           </OpacityPanels>
         )}
         <SettingsLine testID="wa-settings" style={{ w: DESK_W }}>{describe(settings, GEOMETRY)}</SettingsLine>
-      </view>
+      </DeskColumn>
       <Panel style={{ w: PANEL_W }}>
-        <view className="flex flex-row items-center gap-2">
+        <ControlLine>
           <Button onPress={() => setKnobs({ hold: null, shown: true })} testID="wa-open">Open</Button>
           <Button onPress={() => setKnobs({ hold: null, shown: false })} testID="wa-close">Close</Button>
-          <view className="grow" />
+          <Spacer />
           <Switch isChecked={k.loop} onChange={(v) => setKnobs({ loop: v, hold: null })} size="small" testID="wa-loop">Loop</Switch>
-        </view>
+        </ControlLine>
         <Row label="Opens from">
           <SegmentedControl options={ORIGINS} value={k.from} onChange={(v) => setKnobs({ from: v })} label="Opens from" size="small" hasEqualSegments testID="wa-from" isDisabled={!(k.kind === "top" || k.kind === "stretch" || k.kind === "dock")} />
         </Row>
@@ -371,10 +596,10 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
           <Switch isChecked={k.reduce} onChange={(v) => setKnobs({ reduce: v })} label="Reduce motion" testID="wa-reduce" />
         </Row>
         <Row label="Hold a point">
-          <view className="flex flex-row items-center gap-2">
+          <ControlLine>
             <Switch isChecked={k.hold !== null} onChange={(v) => setKnobs({ hold: v ? 0.5 : null })} label="Hold a point" testID="wa-hold-on" />
             <SegmentedControl options={SIDES} value={k.holdSide} onChange={(v) => setKnobs({ holdSide: v })} label="Hold which" size="small" testID="wa-hold-side" />
-          </view>
+          </ControlLine>
         </Row>
         <Row label="Point" value={k.hold === null ? "–" : k.hold.toFixed(2)}>
           <Slider value={k.hold ?? 0} min={0} max={1} step={0.01} label="Point of the animation" size="small" onChange={(v) => setKnobs({ hold: v })} testID="wa-hold" />
@@ -394,20 +619,6 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
           <Switch isChecked={k.dim} onChange={(v) => setKnobs({ dim: v })} label="Dim what is behind while open" testID="wa-dim" />
         </Row>
       </Panel>
-    </view>
+    </Layout>
   );
 }, { group: GROUP, size: [24 + DESK_W + 16 + PANEL_W + 24, 1180], padding: 24, db: FILES, now: NOW });
-
-const KIND_NOTES: Record<Kind, string> = {
-  none: "None: the window appears whole and is gone at once, as today.",
-  fade: "Fade and scale: opacity and a small scale about the center, the plain baseline (KDE's Scale and GNOME's close are of this kind).",
-  top: "Top first (tilt): out of the dock icon, the bottom edge tipped away about the top edge; the tilt settles slower than the zoom, so the top edge is home first. Closing, the top edge leaves first. Inspired by the phone's app launch (the research, section 2.2).",
-  stretch: "Top first (stretch): the same timings, with the top edge on the quicker spring and the bottom edge on the slower one, by a vertical stretch about the top edge with no perspective. The recording studied shows the top edge leading but not which of the two this is.",
-  glide: "Glide: KDE's effect with its numbers: a 3° tilt about the top edge, pushed back a little, from 40% opacity, 160 ms; closing about the bottom edge.",
-  dock: "From the dock: a plain zoom out of the icon and back into it, no tilt.",
-};
-
-// The comparison the research gives (docs/proposals/window-animations.md, section 4): what is
-// left of each edge's way at 0.3 of the opening, with the defaults. The shares are the springs'
-// and the same from every origin; the points are not.
-const ORIGIN_NOTE = "At 0.3 of the opening, the top edge has 23% of its way left; the bottom edge 18% with the tilt, 40% with the stretch, from every origin. In points: from the dock icon (top 445 pt up, bottom 80 pt up) 103 pt left for the top, 14 or 33 for the bottom; in place (top 8 pt up, bottom 51 pt down, 63 with the tilt) 2 pt, 17 or 20; from the center of the screen (top 203 pt up, bottom 162 pt down) 47 pt, 42 or 65.";
