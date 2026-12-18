@@ -479,7 +479,12 @@ function handle(m: any, traced = false) {
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track":
         p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
-        if (m.input !== undefined) answeredInput = { n: m.input, received: m.received ?? wall(), handled: wall() };
+        if (m.input !== undefined) {
+          // Named by the batch this handler's commit goes out in, in this turn; a handler that
+          // changed nothing sends none, and its input must not be named by a later, unrelated one.
+          const a = (answeredInput = { n: m.input, received: m.received ?? wall(), handled: wall() });
+          (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) answeredInput = undefined; });
+        }
         break;
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
       case "range":
