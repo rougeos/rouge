@@ -361,34 +361,26 @@ fi
 
 # One request to the Flatpak portal to start a sub-sandbox, of the kind
 # given as $1 (plain, clear-env, or --sandbox with a folder exposed); the
-# sub-sandbox writes what it sees into the app's data folder. One at a
-# time: three at once once gave "bwrap: Can't chdir to 0" for one of them.
+# sub-sandbox writes what it sees into the app's data folder. Made with
+# busctl (sd-bus), not `gdbus call`: GLib's gdbus tool rebuilds each
+# argument from its children after dropping it, and since GLib keeps values
+# of up to 32 or 64 bytes inline, without a reference from their children,
+# the 2-byte b'/' was sometimes sent as "0" or as garbage (T091: seen on the
+# bus, 7 + 4 of 180 calls; the portal then started the sub-sandbox in "0"
+# and bwrap stopped). busctl takes typed arguments: an `ay` is its length,
+# then its bytes, and a string is sent with its terminating NUL by ay().
 SPAWN = r"""
 set -u
 app_dir=${XDG_DATA_HOME%/*}
-P='--dest org.freedesktop.portal.Flatpak --object-path /org/freedesktop/portal/Flatpak --method org.freedesktop.portal.Flatpak.Spawn'
+ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
 W='echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset}" > '
-# Start the portal first: gdbus call reads the method's signature by
-# introspection to type its arguments, and with the portal not yet running
-# it parses them untyped (seen: the first Spawn failed, "bwrap: Can't chdir
-# to 0").
-gdbus introspect --session --dest org.freedesktop.portal.Flatpak --object-path /org/freedesktop/portal/Flatpak > /dev/null
 case "$1" in
-  plain) gdbus call --session $P "b'/'" "[b'bash', b'-c', b'$W\"\$XDG_DATA_HOME/fg-spawn-plain\"']" '{}' '{}' 0 '{}' ;;
-  clear) gdbus call --session $P "b'/'" "[b'bash', b'-c', b'$W\"$app_dir/data/fg-spawn-clear\"']" '{}' '{}' 1 '{}' ;;
-  sandbox) gdbus call --session $P "b'/'" "[b'bash', b'-c', b'$W\"$app_dir/sandbox/sub/fg-spawn-sandbox\"']" '{}' '{}' 2 "{'sandbox-expose': <['sub']>}" ;;
+  plain) f='$XDG_DATA_HOME/fg-spawn-plain'; flags=0; opts=(0) ;;
+  clear) f="$app_dir/data/fg-spawn-clear"; flags=1; opts=(0) ;;
+  sandbox) f="$app_dir/sandbox/sub/fg-spawn-sandbox"; flags=2; opts=(1 sandbox-expose as 1 sub) ;;
 esac
-# The calling app stays until its sub-sandbox has written (15 s at most):
-# on main's run 50263194855 the caller left right after the call, and one
-# or two of the three files were never written. The runtime has no sleep.
-case "$1" in
-  plain) f="$XDG_DATA_HOME/fg-spawn-plain" ;;
-  clear) f="$app_dir/data/fg-spawn-clear" ;;
-  sandbox) f="$app_dir/sandbox/sub/fg-spawn-sandbox" ;;
-esac
-SECONDS=0
-while [ ! -e "$f" ] && [ "$SECONDS" -lt 15 ]; do :; done
-[ -e "$f" ] && echo "written after about ${SECONDS}s" || echo "not written after ${SECONDS}s"
+busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
+  'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W\"$f\"") 0 0 "$flags" "${opts[@]}"
 """
 
 # Values of FLATPAK_APP_DATA_DIR that must be refused (review 1, item D):
@@ -435,31 +427,17 @@ def greedy(user):
        "ExecStart=/usr/libexec/flatpak-portal --verbose\\n' > /run/systemd/user/flatpak-portal.service.d/fg-verbose.conf")
     as_user(user, "systemctl --user daemon-reload; systemctl --user stop flatpak-portal.service")
     res["spawn_missing"] = {}
-    res["spawn_cwd_bug"] = []
     for kind, w in want.items():
-        # Once more only when the portal itself is seen to have started the
-        # sub-sandbox in the wrong directory: Flatpak 1.18.6's portal
-        # sometimes passes --cwd=0 for the caller's "/" (T091: 3 of 78 spawns
-        # in a local run, 1 in main run 50263194855), and bwrap then stops
-        # with "Can't chdir to 0". That defect is the portal's, recorded
-        # here; any other missing file fails F5 at once.
-        for attempt in (1, 2):
-            since = sh("date +%s.%N")[1]
-            res["spawn_calls"][kind] = as_user(user, f"flatpak run --command=bash {GREEDY} -c \"$(cat {WORK}/spawn.sh)\" spawn {kind}",
-                                               timeout=120)
-            for _ in range(40):
-                if os.path.exists(w):
-                    break
-                time.sleep(0.5)
+        since = sh("date +%s.%N")[1]
+        res["spawn_calls"][kind] = as_user(user, f"flatpak run --command=bash {GREEDY} -c \"$(cat {WORK}/spawn.sh)\" spawn {kind}",
+                                           timeout=120)
+        for _ in range(40):
             if os.path.exists(w):
                 break
-            j = sh(f"journalctl -q --no-pager -o short-monotonic _UID={uid} --since=@{since} "
-                   f"| grep -E 'portal|bwrap|flatpak' | tail -40")[1]
-            res["spawn_missing"][f"{kind}-{attempt}"] = j
-            if "--cwd=0 " in j and "Can't chdir to 0" in j:
-                res["spawn_cwd_bug"].append(kind)
-                continue
-            break
+            time.sleep(0.5)
+        if not os.path.exists(w):
+            res["spawn_missing"][kind] = sh(f"journalctl -q --no-pager -o short-monotonic _UID={uid} --since=@{since} "
+                                            f"| grep -E 'portal|bwrap|flatpak' | tail -40")[1]
     rc, res["spawned"] = sh(" ; ".join(f"echo {w}: $(cat {w} 2>&1)" for w in want.values()))
     # What each call returned, and the portal's own log, when a file is
     # missing: without them a failure says nothing about its cause.

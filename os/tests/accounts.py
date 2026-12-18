@@ -1415,8 +1415,7 @@ def part_fp():
            f"policy {policy_ok}, sub-sandboxes {spawn_ok}\nnot covered by the policy (recorded): {json.dumps(gap)}\n"
            f"spawned: {spawned}\nspawn calls: {json.dumps(g.get('spawn_calls'))[:3000]}\n"
            + (f"portal log: {g.get('spawn_log')}\n" if g.get("spawn_log") else "")
-           + f"spawns the portal started with --cwd=0 (Flatpak 1.18.6's portal; repeated once): {g.get('spawn_cwd_bug')}\n"
-           f"journal where a spawn left no file: {json.dumps(g.get('spawn_missing'), indent=1)}\n"
+           + f"journal where a spawn left no file: {json.dumps(g.get('spawn_missing'), indent=1)}\n"
            + json.dumps(g.get("run"), indent=1)[:4000] + "\npermissions: " + gperms[:1500])
 
     # F8: what an app gets of each kind of access the file policy does not
