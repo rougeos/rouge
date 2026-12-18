@@ -1350,7 +1350,7 @@ function Follow() {
     <view className="flex-col gap-2">
       <view testID="pl-add" role="button" aria-label="add" className="h-8 w-24 bg-gray-300" onPress={() => setN((x) => x + 3)} />
       <view testID="pl-fcount" aria-label={`n${n}`} className="h-1 w-1" />
-      <TemplateList testID="pl-follow" followEnd items={items} keyField="k" rowHeight={28} className="w-[200px] h-[300px]"
+      <TemplateList testID="pl-follow" shouldFollowEnd items={items} keyField="k" rowHeight={28} className="w-[200px] h-[300px]"
         row={(r) => <text className="h-7 text-sm">{r.t}</text>} />
     </view>
   );
