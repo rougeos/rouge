@@ -245,3 +245,5 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D168](D168-quick-look-and-preview.md) | Equivalents of Quick Look and Preview | decided | 2026-12-17 |
 | [D169](D169-great-built-in-smb.md) | Great, bulletproof SMB support built into the OS | decided | 2026-12-17 |
 | [D170](D170-seamless-app-updates.md) | Apps that restore their exact state can be updated in the background, behind a picture of their window | decided | 2026-12-18 |
+| [D171](D171-monitors-do-not-flash-on-hotplug.md) | Connected monitors do not flash when another one is plugged in | decided | 2026-12-18 |
+| [D172](D172-window-layout-principles.md) | Window layouts remembered per monitor, never off screen, snapping, a tiling mode; principles first | decided | 2026-12-18 |
