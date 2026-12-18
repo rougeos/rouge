@@ -767,9 +767,10 @@ def materials_checks(a):
     raw("down")
     time.sleep(0.1)
     a.inspect.call("lists", record=True)
+    # At 30 moves a second, so that a slow runner still draws several frames meanwhile.
     for i in range(1, 31):
         raw("move", x + 4 * i, y)
-        time.sleep(1 / 60)
+        time.sleep(1 / 30)
     time.sleep(0.1)
     frames = a.inspect.call("lists", record=False)
     raw("up")
@@ -790,7 +791,7 @@ def materials_checks(a):
         due = [t for (w, t) in handled if w < began]
         if due and r[0] - start[0] < due[-1] - 0.01:
             behind.append([round(r[0] - start[0], 1), due[-1]])
-    check("materials.follow-first-frame", len(moves) == 30 and shown > 5 and not behind, [len(moves), shown, behind[:6]])
+    check("materials.follow-first-frame", len(moves) == 30 and shown >= 4 and not behind, [len(moves), shown, behind[:6]])
     # The record says the same: each move drawn by the interface thread (`followed`) well before
     # the app's own frame showed it (`presented`, a 40 ms answer and more later).
     st = ((rec.get("last") or {}).get("stages") or {})

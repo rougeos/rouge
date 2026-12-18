@@ -387,7 +387,7 @@ def slider_checks(a):
 def follow_slider_checks(a):
     """A slider that follows the pointer (`follow`, T135, docs/drags.md), its app answering each
     change 40 ms late: in every frame the knob is where the pointer was when the frame began, and
-    the fill ends at the knob's centre in the same frame; the release ends where the app put it,
+    the fill ends at the knob's center in the same frame; the release ends where the app put it,
     with no frame going back; Escape gives the value and the place back."""
     o = window_rect(a.p.pid)
     root, kb = bounds(a, "fs"), bounds(a, "fs-knob")
@@ -419,7 +419,7 @@ def follow_slider_checks(a):
         due = [t for (w, t) in handled if w < at - 5]
         if due and k[0] - kb[0] < due[-1] - 0.01:
             behind.append([round(k[0] - kb[0], 1), due[-1]])
-        # The fill runs from the knob's centre at value 0 (root + 9) to the knob's centre.
+        # The fill runs from the knob's center at value 0 (root + 9) to the knob's center.
         if f and abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51:
             apart.append([round(f[0] + f[2], 1), round(k[0] + k[2] / 2, 1)])
     check("follow-slider.first-frame", len(moves) == 20 and len(fr) > 5 and not behind, [len(moves), len(fr), behind[:6]])

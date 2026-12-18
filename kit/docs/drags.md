@@ -45,7 +45,7 @@ machine.
     within: { y: [28, null] }, // "parent", or limits in the parent's points per axis (null: none)
     step: undefined,           // points between the places it may stop at
     stops: undefined,          // or a list of places along its one axis
-    grab: "where-pressed",     // or "center": a press outside the element brings its centre there
+    grab: "where-pressed",     // or "center": a press outside the element brings its center there
     value: undefined,          // publishes the travel drawn ahead of the app under this name
   }}
   onTrack={move}               // unchanged: the app is told every input and places the element
@@ -74,7 +74,7 @@ from travel to place is in `kit_core::follow::place`, with its tests in
 - **At the press.** It keeps the element's place in its parent, its size, the parent's size, and
   where the pointer pressed. That is the gesture's geometry.
 - **At each input.** Inputs are numbered (`track`'s `input`, protocol.md, "Drag delay"). The
-  place is `place(travel)`: the travel along the declared axes, the centre grab, the steps, then
+  place is `place(travel)`: the travel along the declared axes, the center grab, the steps, then
   the limits, then the stops. The element is drawn at the app's layout plus
   `place(travel now) - place(travel of the input the app last answered)`.
 - **When a batch is applied.** Each batch names the input it answers (`Batch.input`). The answered
@@ -150,7 +150,7 @@ An element whose dependents cannot follow does not declare `follow`.
 - **The slider** (`packages/components/src/Slider.tsx`), with `follow`. The knob follows the
   catcher's drag:
   - along x within the control;
-  - grabbed at its centre when pressed on the track;
+  - grabbed at its center when pressed on the track;
   - in steps, with `step` or `ticksOnly`, once the control's width is known from its first drag.
 
   The fill's width follows the knob's value. Not the component's default (D70 above).

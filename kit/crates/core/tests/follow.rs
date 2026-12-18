@@ -1,5 +1,5 @@
 //! The place a followed element is drawn at for a pointer's travel (kit_core::follow,
-//! docs/drags.md): axes, limits, steps, stops, the centre grab, and right to left.
+//! docs/drags.md): axes, limits, steps, stops, the center grab, and right to left.
 
 use kit_core::follow::{Geometry, place};
 use kit_core::props::{Axis, Follow, Grab, Props, Within};
@@ -49,11 +49,11 @@ fn snaps_to_steps_and_stops() {
 }
 
 #[test]
-fn a_centre_grab_jumps_only_from_outside() {
+fn a_center_grab_jumps_only_from_outside() {
     // Pressed on the element: held where it was taken.
     let on = geo(false);
     assert_eq!(place(&spec(json!({"axes": "x", "grab": "center"})), &on, [0.0, 0.0]), [100.0, 50.0]);
-    // Pressed 200 pt along the track: its centre goes there at once, then follows.
+    // Pressed 200 pt along the track: its center goes there at once, then follows.
     let off = Geometry { press: [300.0, 60.0], ..geo(false) };
     assert_eq!(place(&spec(json!({"axes": "x", "grab": "center"})), &off, [0.0, 0.0]), [280.0, 50.0]);
     assert_eq!(place(&spec(json!({"axes": "x", "grab": "center"})), &off, [-10.0, 0.0]), [270.0, 50.0]);

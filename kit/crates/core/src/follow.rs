@@ -20,9 +20,9 @@ pub struct Geometry {
 }
 
 impl Geometry {
-    /// Whether the press brings the element's centre to the pointer: a centre grab, pressed
+    /// Whether the press brings the element's center to the pointer: a center grab, pressed
     /// outside the element.
-    pub fn centre(&self, f: &Follow) -> bool {
+    pub fn center(&self, f: &Follow) -> bool {
         let inside = (0..2).all(|a| self.press[a] >= self.start[a] && self.press[a] <= self.start[a] + self.size[a]);
         f.grab == Grab::Center && !inside
     }
@@ -31,10 +31,10 @@ impl Geometry {
 /// The place (left, top in the parent) the declaration gives for travel `t` (window points,
 /// physical: x toward the right).
 pub fn place(f: &Follow, g: &Geometry, t: [f32; 2]) -> [f32; 2] {
-    let centre = g.centre(f);
+    let center = g.center(f);
     let mut p = [0.0f32; 2];
     for a in 0..2 {
-        p[a] = if centre { g.press[a] + t[a] - g.size[a] / 2.0 } else { g.start[a] + t[a] };
+        p[a] = if center { g.press[a] + t[a] - g.size[a] / 2.0 } else { g.start[a] + t[a] };
     }
     if f.axes == Axis::Y {
         p[0] = g.start[0];
