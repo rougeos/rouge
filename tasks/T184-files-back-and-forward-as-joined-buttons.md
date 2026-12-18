@@ -5,7 +5,7 @@ status: in-progress
 owner: files toolbar agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:54Z
+updated: 2026-12-18T09:56Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18: "Let's used joined buttons in the file app for the back f
 - 2026-12-18T09:38Z Remote run 20261218-093220-51ba passed: typecheck, structure test, prototypes and prototypes-settled parts (new: files.a11y-navigation-group, files.navigation-press-on-member-only, files.navigation-focus-order, files.layout.toolbar-gaps-equal at 10/10/10/10). Pushed without the skip mark for the workflow run.
 - 2026-12-18T09:54Z Workflow run 50268171837 on 3daa13f8 passed (arm64, 7 jobs; x86_64 and macOS not needed).
 - 2026-12-18T09:54Z Pictures (run 50268171837 against main's 50263134930): the compare entry's two are gone; changed only where the Files window is drawn (Files' six entries, the desktop's three, materials' three, windows' one), light and dark at scales 1 and 2; no library, Tasks or example picture changed. Geometry: Back stays at 104 (8 from the zoom light); the joined shape is 57 wide against 60 (forward 136 to 133), so the title starts 3 pt earlier (174 to 171), its gap from the navigation still 10; the view switch and New Folder move 6 pt toward the start (582 to 576, 746 to 740), Share and search stay. ToolbarGroup keeps users: library canvas entries, the code example and the components' test app; Messages and Tasks do not use it. Done on my side; for the coordinator to review.
+- 2026-12-18T09:56Z Landed on main as 8fcb77bf (run 50268171837 read: 7 arm64 jobs green; merged cleanly, four files). Looked at on the Mac's GPU renderer at scale 3, dark: Back and Forward are one joined shape after the window controls; the view switch, New Folder, Share and the search field are evenly spaced. Hot-reloaded into the owner's canvas (health clean). To be marked done on main's run.
