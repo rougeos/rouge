@@ -1,11 +1,11 @@
 ---
 id: T137
 title: Menus: press, drag and release in one gesture
-status: queued
+status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T04:26Z
+updated: 2026-12-18T06:00Z
 parent: T125
 ---
 
@@ -23,3 +23,4 @@ On a Mac a menu can be used in one gesture: press a title in the menu bar, drag 
 ## Log
 
 - 2026-12-18T04:26Z assigned: kit coordinator
+- 2026-12-18T06:00Z started
