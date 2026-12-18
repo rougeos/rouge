@@ -183,7 +183,7 @@ function Toolbar({ current, version, sized, settings, set, onScale }: {
       </view>
       <Tooltip label="Light or Dark (D)">
         <SegmentedControl testID="appearance" label="Appearance" value={settings.dark ? "dark" : "light"}
-          options={[{ value: "light", label: "Light", icon: sun, iconOnly: true }, { value: "dark", label: "Dark", icon: moon, iconOnly: true }]}
+          options={[{ value: "light", label: "Light", icon: sun, isIconOnly: true }, { value: "dark", label: "Dark", icon: moon, isIconOnly: true }]}
           onChange={(v) => set({ dark: v === "dark" })} />
       </Tooltip>
       <Select testID="size" label="Stage size" options={SIZES} value={settings.size} onChange={(v) => set({ size: v as SizeChoice })} />

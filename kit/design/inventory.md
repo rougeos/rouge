@@ -39,7 +39,7 @@ Every component of the library: whether it is in the first set or later, whether
 | Command button, command icon button | first | 17 | commands, popup | yes | no |
 | Text input | first | 9, plus 1 with a validation tooltip | text, focus | yes | `fields.tsx` |
 | Text area | first | 3 | text, scroll | yes | `fields.tsx` |
-| Switch | first | 4 | states, focus, motion (a timed overshoot curve) | yes | `toggles.tsx` |
+| Switch | first | 4 | states, focus, motion (a timed overshoot curve) | yes | `switch.tsx` |
 | Popup surface | first | under every menu and select | popup, overlay, scroll, focus | yes | `menus.tsx`, `overlays.tsx` |
 | Menu (trigger, items, group, item, command item) | first | 10 menus, 28 items | popup, overlay, focus, states, commands | yes | `menus.tsx` (no command items) |
 | Select (trigger, group, item) | first | 6 selects, 7 item lists | popup, overlay, focus, states | yes | `menus.tsx` |
@@ -78,10 +78,10 @@ Not in the reference, needed by a desktop platform's library:
 | Checkbox and radio menu items | later; with the menu | states | no | partly: checked items (`menus.tsx`) |
 | Context menu | later; high | popup, overlay, focus | no (uses the native one) | `menus.tsx` |
 | Menu bar and app menu | later | window, commands | no (native) | no |
-| Checkbox | later; high | states, focus | no | `toggles.tsx` |
-| Radio group | later; high | states, focus | no | `toggles.tsx` |
+| Checkbox | later; high | states, focus | no | `checkbox.tsx` |
+| Radio group | later; high | states, focus | no | `radioGroup.tsx` |
 | Slider | later | states, focus, dnd (dragging) | no | `Slider.tsx` |
-| Segmented control | later | states, focus | no | `toggles.tsx` |
+| Segmented control | later | states, focus | no | `segmentedControl.tsx` |
 | Tabs | later | focus, states | no (only a tab bar) | no |
 | List (selectable rows) | later; high | vlist, focus, states, dnd | no (built ad hoc) | `List.tsx` |
 | Table (columns, sorting, resizing) | later | vlist, focus, dnd | no | `Table.tsx` (no resizing or reordering) |

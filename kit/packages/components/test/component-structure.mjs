@@ -143,7 +143,7 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
   const components = []; // { name, kind, exported, at, node }
   const propsTypes = []; // { name, optional: [field names] }
   const exportedNames = new Set();
-  let pressableHolders = new Set();
+  const pressableHolders = new Set();
   for (const raw of program.body) {
     const exported = raw.type === "ExportNamedDeclaration" || raw.type === "ExportDefaultDeclaration";
     const st = exported ? raw.declaration : raw;
@@ -167,13 +167,15 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
     if (st.type === "FunctionDeclaration" && st.id && PASCAL.test(st.id.name)) components.push({ name: st.id.name, kind: "function", exported, at: raw.start, node: st });
     if (st.type === "VariableDeclaration") for (const d of st.declarations) {
       if (d.id.type !== "Identifier") continue;
-      const init = unwrap(d.init);
-      if (init?.type === "CallExpression" && calleeName(init.callee) === "pressable") pressableHolders.add(d.id.name);
       const kind = PASCAL.test(d.id.name) ? kindOf(d.init) : undefined;
       if (kind) components.push({ name: d.id.name, kind, exported, at: raw.start, node: d });
     }
   }
   for (const c of components) if (exportedNames.has(c.name)) c.exported = true;
+  walk(program, (n) => {
+    const init = n.type === "VariableDeclarator" && n.id.type === "Identifier" ? unwrap(n.init) : undefined;
+    if (init?.type === "CallExpression" && calleeName(init.callee) === "pressable") pressableHolders.add(n.id.name);
+  });
 
   // Placement, shape and templates.
   for (const c of components) {

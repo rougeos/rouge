@@ -7,7 +7,10 @@ import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Column, Row, Text } from "./layout.tsx";
 import { Button, IconButton } from "./Button.tsx";
-import { Switch, Checkbox, RadioGroup, SegmentedControl } from "./toggles.tsx";
+import { Switch } from "./switch.tsx";
+import { Checkbox } from "./checkbox.tsx";
+import { RadioGroup } from "./radioGroup.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
 import { TextInput, TextArea } from "./fields.tsx";
 
 const Stage = tiwi.view`flex flex-col gap-6 p-6`;
@@ -20,8 +23,8 @@ export const FocusRing = entry("Focus ring", () => (
       <Cell><Text $tone="secondary">Button</Text><Button forceState={["focus"]}>Save</Button></Cell>
       <Cell><Text $tone="secondary">Primary</Text><Button variant="primary" forceState={["focus"]}>Save</Button></Cell>
       <Cell><Text $tone="secondary">Icon button</Text><IconButton icon={icons.settings} label="Settings" forceState={["focus"]} /></Cell>
-      <Cell><Text $tone="secondary">Switch</Text><Switch label="Wi-Fi" defaultChecked forceState={["focus"]} /></Cell>
-      <Cell><Text $tone="secondary">Checkbox</Text><Checkbox label="Remember" defaultChecked forceState={["focus"]}>Remember</Checkbox></Cell>
+      <Cell><Text $tone="secondary">Switch</Text><Switch label="Wi-Fi" isInitiallyChecked forceState={["focus"]} /></Cell>
+      <Cell><Text $tone="secondary">Checkbox</Text><Checkbox label="Remember" isInitiallyChecked forceState={["focus"]}>Remember</Checkbox></Cell>
     </Row>
     <Row $gap="6" $align="start">
       <Cell><Text $tone="secondary">Radio</Text><RadioGroup label="Size" defaultValue="a" forceOptionState={{ a: ["focus"] }} options={[{ value: "a", label: "Small" }]} /></Cell>

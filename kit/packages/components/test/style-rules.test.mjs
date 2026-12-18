@@ -83,7 +83,8 @@ test("one focus ring for every component", () => {
       // not a focus style.
       const ringClasses = (t.text.match(/(?<![\w:-])ring-[^\s"'`]+/g) ?? []).filter((c) => !(HAIRLINE_RINGS.has(t.name) && /^ring-(\[0\.5px\]|line-\d)$/.test(c)));
       if (!focusClasses.length && !ringClasses.length) continue;
-      const one = [FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING].filter((r) => has(t.text, r));
+      // One utility a line (component-style.md): a ring string counts across lines.
+      const one = [FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING].filter((r) => has(t.text.replace(/\s+/g, " "), r));
       const expected = one.length === 1 ? one[0].split(" ") : [];
       const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !(t.name === "Field" && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "Member" || t.name === "List" || t.name === "Rows") && c === "ring-inset"));
       if (one.length !== 1 || extra.length) bad.push(`${relative(kit, f)}: ${t.name} (${one.length ? "" : "no shared ring; "}${extra.join(" ")})`);
@@ -94,7 +95,7 @@ test("one focus ring for every component", () => {
 
 // One control scale (src/scale.ts): the controls take their height, radius, text and padding
 // from the scale, so no control template has size variants or a height class of its own.
-const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle"]);
+const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle", "OptionRow", "LabelledRow"]);
 test("controls take their metrics from the one control scale", () => {
   const bad = [];
   for (const f of files(components)) {

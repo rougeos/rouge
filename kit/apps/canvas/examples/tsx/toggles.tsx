@@ -6,8 +6,8 @@ export function Notifications() {
   const [badges, setBadges] = useState(false);
   return (
     <Column $gap="2" $align="start">
-      <Switch checked={sounds} onChange={setSounds}>Play sounds</Switch>
-      <Checkbox checked={badges} onChange={setBadges}>Show badges</Checkbox>
+      <Switch isChecked={sounds} onChange={setSounds}>Play sounds</Switch>
+      <Checkbox isChecked={badges} onChange={setBadges}>Show badges</Checkbox>
     </Column>
   );
 }

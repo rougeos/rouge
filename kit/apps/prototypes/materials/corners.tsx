@@ -82,7 +82,7 @@ export function CornersDesktop({ bar, corner, fit, scene, onCorner, onFit, onSce
         </Control>
         <Control>
           <Label>Top bar</Label>
-          <SegmentedControl options={BAR_FITS} value={fit} onChange={onFit} label="Top bar" size="small" disabled={corner === "square"} testID="corners-bar" />
+          <SegmentedControl options={BAR_FITS} value={fit} onChange={onFit} label="Top bar" size="small" isDisabled={corner === "square"} testID="corners-bar" />
         </Control>
         <Control>
           <Label>Case</Label>

@@ -7,7 +7,10 @@ import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Column, Row, Text } from "./layout.tsx";
 import { Button, IconButton } from "./Button.tsx";
-import { Checkbox, RadioGroup, SegmentedControl, Switch } from "./toggles.tsx";
+import { Checkbox } from "./checkbox.tsx";
+import { RadioGroup } from "./radioGroup.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
+import { Switch } from "./switch.tsx";
 import { TextInput } from "./fields.tsx";
 import { Select } from "./menus.tsx";
 import { CANDIDATES, CONTROL_SIZES, SCALE, ScaleContext, type Scale } from "./scale.ts";
@@ -46,10 +49,10 @@ function ScaleRows({ k, scale }: { k: Key; scale: Scale }) {
               <IconButton size={size} icon={icons.settings} label="Settings" testID={id("icon")} />
               <Field><TextInput size={size} label={`Search, ${k} ${size}`} placeholder="Search" leading={icons.search} testID={id("field")} /></Field>
               <SegmentedControl size={size} label={`View, ${k} ${size}`} defaultValue="list" options={[{ value: "list", label: "List" }, { value: "grid", label: "Grid" }]} testID={id("segments")} />
-              <Checkbox size={size} defaultChecked testID={id("checkbox")}>Check</Checkbox>
+              <Checkbox size={size} isInitiallyChecked testID={id("checkbox")}>Check</Checkbox>
               <Select size={size} label={`Size, ${k} ${size}`} options={SIZES} defaultValue="medium" width={112} testID={id("select")} />
               <RadioGroup size={size} label={`Option, ${k} ${size}`} defaultValue="a" options={[{ value: "a", label: "Radio" }]} testID={id("radio")} />
-              <Switch size={size} defaultChecked testID={id("switch")}>Switch</Switch>
+              <Switch size={size} isInitiallyChecked testID={id("switch")}>Switch</Switch>
             </Row>
           );
         })}
