@@ -1671,13 +1671,15 @@ def materials():
 
 
 def overlay_checks(a):
-    """The system change overlay (desktop/systemOverlay.tsx, T194): each box is a status named
-    with its value, nothing in it can take the focus, and Tab goes past it."""
+    """The system change overlay (desktop/systemOverlay.tsx, T194): each box is a status (a polite
+    live region) named with its value, nothing in it can take the focus or is exposed apart from
+    it, Tab goes past it, and a press on it takes nothing."""
     want = {"overlay-pill": "Volume, 56%", "overlay-square": "Volume, 56%", "overlay-bar": "Output: Headphones, volume 44%"}
     for id, label in want.items():
         n = node(a, id)
         inner = walk(n)[1:] if n else []
-        check(f"overlay.{id[8:]}.status", n.get("role") == "status" and n.get("label") == label, [n.get("role"), n.get("label")])
+        check(f"overlay.{id[8:]}.status", n.get("role") == "status" and n.get("label") == label and "live-polite" in (n.get("states") or []),
+              [n.get("role"), n.get("label"), n.get("states")])
         check(f"overlay.{id[8:]}.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n))
               and not any(x.get("role") not in ("none", "group", "text", "image") or x.get("label") for x in inner),
               [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
