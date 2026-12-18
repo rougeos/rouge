@@ -39,6 +39,7 @@ on the renderer, and how the fork is rebased).
 | [ci.md](ci.md) | Pushing a branch and reading the workflow's checks (D79); what each job runs; the behaviour shards |
 | [remote.md](remote.md) | Builds and targeted checks on the remote build machine |
 | [../apps/canvas/README.md](../apps/canvas/README.md) | Running the canvas: in the Linux VM, natively on the Mac, headless; writing entries |
+| [linux-vm.md](linux-vm.md) | Opening the canvas in the Linux guest in UTM, and what it can and cannot tell about how Linux feels |
 | [../apps/canvas/AGENTS.md](../apps/canvas/AGENTS.md) | Agents: looking at, measuring and adjusting any part of a canvas entry |
 | [../README.md](../README.md) | Setting up, building, running the demo, running the checks; where things go |
 

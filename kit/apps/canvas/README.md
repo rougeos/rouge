@@ -29,7 +29,7 @@ The first run builds the native module, which takes about 6 minutes. After that 
 
 Options:
 
-- `--painter cpu|gpu|gl|auto` (default `cpu`): see "Rendering in the VM".
+- `--painter cpu|gpu|gl|auto` (default `gl` since 2026-12-18): see "Rendering in the VM" and [docs/linux-vm.md](../../docs/linux-vm.md).
 - `--scale N`: the display scale; by default 2 when the VM is in UTM's Retina mode (as `create` makes it), otherwise 2 on an output 2400 pixels wide or more, otherwise 1.
 - `--no-natural-scroll`: scroll the traditional way (natural scrolling is on by default).
 
@@ -65,7 +65,7 @@ Logs:
 
 ### Rendering in the VM
 
-The canvas uses the renderer's CPU painter by default, and sway composites and presents on the GPU (virgl, GLES). The GPU paths, as of 2026-12-15:
+Since 2026-12-18 the canvas uses the renderer's OpenGL painter by default, the only one fast enough there on every page; it draws blurred materials without their blur. The numbers for each painter are in [docs/linux-vm.md](../../docs/linux-vm.md). sway composites and presents on the GPU (virgl, GLES). The GPU paths, as of 2026-12-15:
 
 - **OpenGL through virgl (`--painter gl`) works.** It drew correctly and held 60 fps on the spinner and 59 to 60 fps scrolling at 5120×2740, across output mode changes and with its window hidden, in every run. The panic seen earlier ("Could not lock adapter context", wgpu-hal giving up after 6 s waiting for the EGL context) did not happen again; its cause is not known. A likely one is the VM stalling while the Mac's display sleeps (gpu-vm README), which holds the context past the timeout.
 - **Vulkan through Venus (`--painter gpu`) works with a renderer patch** not yet on our fork (`kit/patches/rune/proposed/`). Without it, the device is lost at the first frame: MoltenVK's bounds checks, which wgpu turns on through robustBufferAccess, produce Metal that does not compile for a struct read, the pipeline is missing on the host, and binding it kills the host context. With the patch and `WGPU_VK_NO_ROBUST_BUFFER_ACCESS` (which `--painter gpu` sets), it draws correctly with exact colours: spinner 60 fps, scrolling 59.5 fps on an 800×600 stage and 46 fps on the free stage at 5120×2740, at about 5 % of a core (the CPU painter needs about 31 % for 58 fps). The Vulkan validation layers still report invalid SPIR-V from naga (`VUID-StandaloneSpirv-None-10684`, layout decorations on function variables), harmless here.

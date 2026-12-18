@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs inside the GPU VM as the dev user (piped in by `open` and `stop`).
-#   guest-canvas.sh start <kit dir> <painter> <scale> <natural scrolling: on|off> [folder...]
+#   [CANVAS_MODE=WxH] guest-canvas.sh start <kit dir> <painter> <scale> <natural scrolling: on|off> [folder...]
 #   guest-canvas.sh stop
 #   guest-canvas.sh status
 # start: a compositor on the VM's display (sway, rendering with OpenGL ES on virgl; the text
@@ -11,7 +11,7 @@
 # the output's mode), and scrolling is natural (content follows the fingers) unless turned off.
 # painter: `cpu` (the renderer's software painter; the compositor still presents on the GPU),
 # `gpu` (its GPU path, Vulkan), `gl` (its GPU path through OpenGL) or `auto` (the renderer's
-# default: software first, then the GPU). See the README for what works in the UTM VM.
+# default: software first, then the GPU). What works in the UTM VM, and how fast: kit/docs/linux-vm.md.
 set -euo pipefail
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 state=$HOME/.kit-canvas
@@ -72,14 +72,21 @@ EOF
       sudo systemctl start spice-vdagentd.socket spice-vdagentd.service 2>/dev/null || true
       pkill -u "$(id -u)" -x spice-vdagent 2>/dev/null || true
     fi
+    # CANVAS_MODE=WxH (open --no-window): a fixed display size, and the display does not follow
+    # UTM's window (which is minimized).
+    if [[ -n ${CANVAS_MODE:-} && -n $SWAYSOCK ]]; then
+      # At 60 Hz: a custom mode without a rate leaves sway's output at "0 Hz", and frames then
+      # come about 10 % slower (measured 2026-12-18: 53 against 56 to 58 frames a second).
+      swaymsg "output * mode --custom $CANVAS_MODE@60Hz" >/dev/null
+    fi
     # The output's scale: 2 on a large (Retina-sized) display, 1 otherwise, unless given.
     if [[ $scale == auto && -n $SWAYSOCK ]]; then
       w=$(swaymsg -t get_outputs -r | python3 -c 'import json,sys; o=json.load(sys.stdin); print(o[0]["current_mode"]["width"] if o else 0)')
       scale=$(( w >= 2400 ? 2 : 1 ))
     fi
     [[ $scale != auto && -n $SWAYSOCK ]] && swaymsg "output * scale $scale" >/dev/null
-    if [[ -n $SWAYSOCK ]]; then
-      pkill -u "$(id -u)" -f 'guest-display.py' 2>/dev/null || true
+    pkill -u "$(id -u)" -f 'guest-display.py' 2>/dev/null || true
+    if [[ -n $SWAYSOCK && -z ${CANVAS_MODE:-} ]]; then
       sargs=(); [[ $scale != auto ]] && sargs=(--scale "$scale")
       nohup python3 -u "$kit/apps/canvas/dev/guest-display.py" "${sargs[@]}" > "$state/display.log" 2>&1 < /dev/null &
       echo $! > "$state/display.pid"
