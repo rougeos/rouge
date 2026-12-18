@@ -57,6 +57,7 @@ reference; the parts dated in their text are records.
 
 | Document | Open question |
 | --- | --- |
+| [proposals/interface-thread-drags.md](proposals/interface-thread-drags.md) | Drags that follow the pointer on the interface thread, answered by the app (T135, step 2). Not decided, not built. |
 | [proposals/localization.md](proposals/localization.md) | How the framework meets D75 (Q86). Its sections 2 and 15 describe the code as it was when it was written (2026-12-15). |
 
 ## The design language
