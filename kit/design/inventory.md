@@ -37,8 +37,8 @@ Every component of the library: whether it is in the first set or later, whether
 | Overflow label with tooltip | first | 3 | popup, overlay, text measurement | yes | no |
 | Keyboard shortcut (text and key caps) | first | inside every command control and menu item | commands | yes | `Shortcut.tsx` |
 | Command button, command icon button | first | 17 | commands, popup | yes | no |
-| Text input | first | 9, plus 1 with a validation tooltip | text, focus | yes | `fields.tsx` |
-| Text area | first | 3 | text, scroll | yes | `fields.tsx` |
+| Text input | first | 9, plus 1 with a validation tooltip | text, focus | yes | `textInput.tsx` |
+| Text area | first | 3 | text, scroll | yes | `textArea.tsx` |
 | Switch | first | 4 | states, focus, motion (a timed overshoot curve) | yes | `switch.tsx` |
 | Popup surface | first | under every menu and select | popup, overlay, scroll, focus | yes | `menus.tsx`, `overlays.tsx` |
 | Menu (trigger, items, group, item, command item) | first | 10 menus, 28 items | popup, overlay, focus, states, commands | yes | `menus.tsx` (no command items) |

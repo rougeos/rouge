@@ -1647,6 +1647,11 @@ def main_window():
         check("a11y.disabled-state", "disabled" in node(a, "btn-disabled").get("states", []), node(a, "btn-disabled").get("states"))
         check("a11y.mixed", "mixed" in json.dumps(node(a, "mixed").get("states", [])), node(a, "mixed").get("states"))
         check("a11y.default-button", "default" in json.dumps(node(a, "btn-default").get("states", [])), node(a, "btn-default").get("states"))
+        # A labelled switch whose width comes from its content across a column (items-start) shows
+        # its label: the label takes its text's width (it had none when it was flex-1, the "Play
+        # sounds" example).
+        cb_ = bounds(a, "switch-c")
+        check("switch.label-shown-in-content-sized-row", bool(cb_) and cb_[2] >= 38 + 40, cb_)
         check("a11y.radio-checked", "checked" in node(a, "radios-a").get("states", []) and "checked" not in node(a, "radios-b").get("states", []),
               [node(a, "radios-a").get("states"), node(a, "radios-b").get("states")])
 

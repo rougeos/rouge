@@ -146,7 +146,7 @@ function Sidebar({ items, shown, loaded, loading, settings, set }: {
   return (
     <view className="flex flex-col w-64 h-full bg-surface-2">
       <view className="flex flex-col p-2">
-        <TextInput testID="canvas-filter" label="Filter entries" placeholder="Filter" leading={search} clearable value={settings.filter}
+        <TextInput testID="canvas-filter" label="Filter entries" placeholder="Filter" leading={search} isClearable value={settings.filter}
           onChange={(t) => set({ filter: t })} />
       </view>
       <scroll testID="canvas-list" role="listbox" aria-label="Entries" className="grow min-h-0 ps-2 pe-2">

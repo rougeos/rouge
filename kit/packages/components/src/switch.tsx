@@ -90,13 +90,19 @@ const LabelledRow = tiwi.view`
   flex-row
   items-center
   min-w-0
+  justify-between
   disabled:opacity-disabled
   text-primary
 `;
 
+// The label takes its text's width and shrinks, ending in an ellipsis, in a row too narrow for
+// it; the row's free space goes between the label and the track, which ends the row (a settings
+// list). A growing label is not used: a growing element starts from no width, so in a row sized
+// to its content the label had none. Nor is a clipping one (`truncate`): its box is its text's
+// width, and clipping to it cuts the ink a glyph draws past its advance.
 const Label = tiwi.text`
-  truncate
-  flex-1
+  min-w-0
+  text-ellipsis
 `;
 
 //

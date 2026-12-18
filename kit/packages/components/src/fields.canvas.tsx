@@ -2,17 +2,18 @@
 import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
-import { TextInput, TextArea } from "./fields.tsx";
+import { TextInput } from "./textInput.tsx";
+import { TextArea } from "./textArea.tsx";
 import { Button } from "./Button.tsx";
 import { Shortcut } from "./Shortcut.tsx";
 import { Column, Text } from "./layout.tsx";
 import { Preview } from "./preview.tsx";
 
-const states: Record<string, { forceState?: "focus"[]; disabled?: boolean; value?: string }> = {
+const states: Record<string, { forceState?: "focus"[]; isDisabled?: boolean; value?: string }> = {
   Empty: {},
   Filled: { value: "Quarterly report" },
   Focus: { forceState: ["focus"], value: "Quarterly report" },
-  Disabled: { disabled: true, value: "Quarterly report" },
+  Disabled: { isDisabled: true, value: "Quarterly report" },
 };
 
 export const TextInputs = entry("Text input", () => (
@@ -21,9 +22,9 @@ export const TextInputs = entry("Text input", () => (
       {
         Base: { variant: "base" as const },
         Light: { variant: "light" as const },
-        Invalid: { invalid: true },
+        Invalid: { isInvalid: true },
         "Leading icon": { leading: search },
-        "Clear button": { clearable: true },
+        "Clear button": { isClearable: true },
       },
       states,
       // A visible label above, as a form gives one; the placeholder is a hint, not the label.
@@ -55,7 +56,7 @@ export const InputSizes = entry("Text input sizes, beside buttons", () => (
 ), { group: "Components/Text input", size: "content" });
 
 // The text caret (kit/docs/caret.md). A caret needs the field's own focus: a forced focus paints
-// the ring only, and `autoFocus` applies in a dialog only, so the entry asks for a click; then the
+// the ring only, and `shouldAutoFocus` applies in a dialog only, so the entry asks for a click; then the
 // caret blinks as it does in an app. The first entry has a field of each size and a text area, so
 // the caret's height against each text size can be compared; the second draws a field magnified
 // eight times, where the round ends and the caret's reach above and below the text can be seen;
@@ -93,8 +94,8 @@ export const TextAreas = entry("Text area", () => (
     <view className="flex flex-row gap-4">
       <view className="w-[260px]"><TextArea label="Message" placeholder="Write a message" /></view>
       <view className="w-[260px]"><TextArea label="Message" value={"Lines of text that wrap inside the field, to show its line height and its padding against the frame."} forceState={["focus"]} /></view>
-      <view className="w-[200px]"><TextArea label="Notes" placeholder="Notes" disabled /></view>
-      <view className="w-[200px]"><TextArea label="Notes" value="Not saved: too long." invalid /></view>
+      <view className="w-[200px]"><TextArea label="Notes" placeholder="Notes" isDisabled /></view>
+      <view className="w-[200px]"><TextArea label="Notes" value="Not saved: too long." isInvalid /></view>
     </view>
   </Preview>
 ), { group: "Components/Text area", size: "content" });
@@ -109,10 +110,10 @@ export const TextAreaGrowing = entry("Text area: growing", () => (
     <GrowNote>The growing form, for a compose field. Ours: AppKit has no such control, and the Messages field was not measured. One line at rest, exactly as tall as a text input of the same size; a line taller for each line of text, up to five, then it scrolls inside. Return sends; Shift+Return or Option+Return starts a new line.</GrowNote>
     <view className="flex flex-row gap-4 items-end">
       <Column className="w-[220px] gap-2"><Text $tone="secondary">Text Input, for Its Height</Text><TextInput label="Message" placeholder="Message" /></Column>
-      <Column className="w-[220px] gap-2"><Text $tone="secondary">One Line, at Rest</Text><TextArea grow returnSubmits label="Message" placeholder="Message" /></Column>
-      <Column className="w-[220px] gap-2"><Text $tone="secondary">Two Lines, Focused</Text><TextArea grow returnSubmits label="Message" value={GROWN} forceState={["focus"]} /></Column>
-      <Column className="w-[220px] gap-2"><Text $tone="secondary">At Five Lines, Scrolling</Text><TextArea grow returnSubmits label="Message" value={FULL} /></Column>
-      <Column className="w-[220px] gap-2"><Text $tone="secondary">Small</Text><TextArea grow returnSubmits size="small" label="Message" value={GROWN} /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">One Line, at Rest</Text><TextArea isGrowing shouldReturnSubmit label="Message" placeholder="Message" /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">Two Lines, Focused</Text><TextArea isGrowing shouldReturnSubmit label="Message" value={GROWN} forceState={["focus"]} /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">At Five Lines, Scrolling</Text><TextArea isGrowing shouldReturnSubmit label="Message" value={FULL} /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">Small</Text><TextArea isGrowing shouldReturnSubmit size="small" label="Message" value={GROWN} /></Column>
     </view>
     <view className="flex flex-row gap-4 items-end">
       {(["small", "regular", "large"] as const).map((s) => (
@@ -120,7 +121,7 @@ export const TextAreaGrowing = entry("Text area: growing", () => (
           <Text $tone="secondary">{`Beside a Text Input, ${s[0].toUpperCase()}${s.slice(1)}`}</Text>
           <view className="flex flex-row gap-2">
             <TextInput size={s} label="Pair" placeholder="Message" />
-            <TextArea grow size={s} label="Pair" placeholder="Message" />
+            <TextArea isGrowing size={s} label="Pair" placeholder="Message" />
           </view>
         </Column>
       ))}

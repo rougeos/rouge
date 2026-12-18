@@ -11,7 +11,7 @@ import { Checkbox } from "./checkbox.tsx";
 import { RadioGroup } from "./radioGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { Switch } from "./switch.tsx";
-import { TextInput } from "./fields.tsx";
+import { TextInput } from "./textInput.tsx";
 import { Select } from "./menus.tsx";
 import { CONTROL_SIZES, SCALE } from "./scale.ts";
 
