@@ -171,13 +171,14 @@ const Quiet = tiwi.text`
   text-secondary
 `;
 
+// The quick controls on the panel's own material, a hairline under them.
 const Controls = tiwi(Column)`
   shrink-0
   gap-2
-  p-3
-  rounded-xl
-  corner-continuous
-  bg-fill-1
+  px-1
+  pb-3
+  border-b-hairline
+  border-line-1
 `;
 
 const ControlRow = tiwi(Row)`
@@ -387,24 +388,24 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
       {design === "controls" ? (
         <Stack role="none">
           <Controls role="group" aria-label={strings.status}>
-            <ControlRow role="none">
+            <ControlRow role="group" aria-label={S.wifi}>
               <ControlName>{S.wifi}</ControlName>
               <RowValue>{S.wifiNetwork}</RowValue>
               <Switch label={S.wifi} isInitiallyChecked size="small" testID={`${testID}-wifi`} />
             </ControlRow>
-            <ControlRow role="none">
+            <ControlRow role="group" aria-label={S.bluetooth}>
               <ControlName>{S.bluetooth}</ControlName>
               <Switch label={S.bluetooth} isInitiallyChecked size="small" testID={`${testID}-bluetooth`} />
             </ControlRow>
-            <ControlRow role="none">
+            <ControlRow role="group" aria-label={S.doNotDisturb}>
               <ControlName>{S.doNotDisturb}</ControlName>
               <Switch label={S.doNotDisturb} isChecked={isDoNotDisturb} size="small" testID={`${testID}-dnd`} onChange={onDoNotDisturb} />
             </ControlRow>
-            <SliderRow role="none">
+            <SliderRow role="group" aria-label={S.sound}>
               <ControlName>{S.sound}</ControlName>
               <Slider label={S.sound} defaultValue={56} min={0} max={100} size="small" testID={`${testID}-sound`} />
             </SliderRow>
-            <SliderRow role="none">
+            <SliderRow role="group" aria-label={S.display}>
               <ControlName>{S.display}</ControlName>
               <Slider label={S.display} defaultValue={75} min={0} max={100} size="small" testID={`${testID}-display`} />
             </SliderRow>
