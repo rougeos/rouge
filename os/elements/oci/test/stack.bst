@@ -6,6 +6,7 @@ depends:
 - oci/stack.bst
 - test/autologin.bst
 - test/sleep-evidence.bst
+- test/memory-tests.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).
 - test/graphics.bst
 
