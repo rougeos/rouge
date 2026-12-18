@@ -153,6 +153,14 @@ backdrop-saturate-[180%]
 bg-linear-to-r from-violet-500 to-pink-500
 bg-linear-to-br from-sky-400 via-white to-teal-400
 bg-linear-45 from-red-500 to-blue-500
+-bg-linear-45 from-red-500 to-blue-500
+bg-linear-to-tl from-black to-white
+bg-linear-to-bl from-black to-white
+bg-linear-to-tr from-black to-white
+bg-linear-[25deg] from-black to-white
+bg-linear-[1rad] from-black to-white
+bg-linear-[0.3turn] from-black to-white
+bg-linear-[to_bottom_right] from-black to-white
 from-red-500
 bg-linear-to-r
 # --- shadows and rings (defect 4: a two-part shadow keeps both parts)

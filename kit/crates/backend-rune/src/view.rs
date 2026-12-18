@@ -654,6 +654,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if st.bounce_y == Some(true) {
             e = e.always_bounce_y(true)
         }
+        // Its content fades toward each end as it asks (scroll-fade-*), before the bar wraps it.
+        if let Some(f) = kit_core::scroll_fade::ScrollFade::of(&st) {
+            e = crate::scroll_fade::apply(e, &f)
+        }
     }
     // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper
     // takes the element's outer size and place, so it comes last.

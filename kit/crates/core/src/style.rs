@@ -270,12 +270,18 @@ pub enum TextAlign {
     Start,
 }
 
-/// A linear gradient: an angle in degrees, CSS convention (90 = to the right), and stops at
-/// positions from 0 to 1.
+/// A linear gradient: an angle in degrees, CSS convention (0 = to the top, 90 = to the right),
+/// and stops at positions from 0 to 1. A gradient toward a corner (`to bottom right`) also names
+/// the corner: CSS takes its angle from the box's proportions, perpendicular to the line through
+/// the two neighbouring corners, and `angle` is then the one for a square.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Gradient {
     #[serde(rename = "a")]
     pub angle: f32,
+    /// The corner of a `to <corner>` gradient: x 1 toward the right or -1 the left, y 1 toward
+    /// the bottom or -1 the top.
+    #[serde(rename = "c", default)]
+    pub corner: Option<[f32; 2]>,
     #[serde(rename = "s")]
     pub stops: Vec<(f32, ColorValue)>,
 }
@@ -486,6 +492,24 @@ pub struct Style {
     /// A drag stretches the content and springs it back on that axis even when it fits.
     pub bounce_x: Option<bool>,
     pub bounce_y: Option<bool>,
+    // The edge fade of a scrolling element (`scroll-fade-*`; crate::scroll_fade)
+    /// `true`: the content fades toward each end along the scroll axis; `false`: it does not.
+    pub fade: Option<bool>,
+    /// The full fade's cap at the start (the top, or the start of a horizontal scroller) and at
+    /// the end, in points.
+    pub fade_s: Option<f32>,
+    pub fade_e: Option<f32>,
+    /// The full fade as a share of the scroller's length (0..=1), capped by `fade_s`/`fade_e`.
+    pub fade_share: Option<f32>,
+    /// The fade at rest at each end, in points.
+    pub fade_min_s: Option<f32>,
+    pub fade_min_e: Option<f32>,
+    /// How far the content scrolls from each end before that end's fade is full, in points.
+    pub fade_reveal_s: Option<f32>,
+    pub fade_reveal_e: Option<f32>,
+    /// How far before each edge the fade ends, clear from there to the edge, in points.
+    pub fade_inset_s: Option<f32>,
+    pub fade_inset_e: Option<f32>,
     // Text (inherited by descendants, as CSS does)
     pub size: Option<f32>,
     pub weight: Option<f32>,
@@ -585,7 +609,7 @@ impl Style {
     pub fn merge(&mut self, o: &Style) {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
-            blur bblur bsat rot scale off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y size weight lh lhr tracking color italic mono liga tabular align truncate
+            blur bblur bsat rot scale off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e size weight lh lhr tracking color italic mono liga tabular align truncate
             wrap_text lines select caret ph sel motion presence enter exit loop_ group);
         merge_boxes!(self, o; hover press group_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);

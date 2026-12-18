@@ -326,6 +326,52 @@ pub fn scroll_bar_from(css: &str) -> ScrollBar {
     }
 }
 
+/// The edge fade a scrolling element draws when it asks for one: the `--scroll-fade-*` tokens of
+/// `kit/design/theme.css`, the defaults behind the `scroll-fade` class ([`crate::scroll_fade`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollFadeTokens {
+    /// The full fade's cap, in points.
+    pub length: f32,
+    /// The full fade as a share of the scroller's length (0.12 for 12%).
+    pub share: f32,
+    /// The fade at rest at an end, in points.
+    pub min: f32,
+    /// The distance scrolled from an end over which the fade grows to full, in points.
+    pub reveal: f32,
+}
+
+/// The scroll fade's defaults from the design tokens. Read once.
+pub fn scroll_fade() -> ScrollFadeTokens {
+    static FADE: std::sync::OnceLock<ScrollFadeTokens> = std::sync::OnceLock::new();
+    *FADE.get_or_init(|| scroll_fade_from(DESIGN_THEME))
+}
+
+/// [`scroll_fade`] from a theme file's text; a token that does not read falls back to the
+/// reference's value and says so on standard error.
+pub fn scroll_fade_from(css: &str) -> ScrollFadeTokens {
+    let num = |name: &str, unit: &str, fallback: f32| -> f32 {
+        let key = format!("--{name}:");
+        let parsed = css.find(&key).and_then(|at| {
+            let rest = &css[at + key.len()..];
+            let v = rest[..rest.find(';')?].trim();
+            v.strip_suffix(unit).unwrap_or(v).trim().parse::<f32>().ok()
+        });
+        match parsed {
+            Some(v) if v.is_finite() && v >= 0.0 => v,
+            _ => {
+                eprintln!("kit: the theme's --{name} does not read; using {fallback}{unit}");
+                fallback
+            }
+        }
+    };
+    ScrollFadeTokens {
+        length: num("scroll-fade-length", "px", 40.0),
+        share: num("scroll-fade-share", "%", 12.0) / 100.0,
+        min: num("scroll-fade-min", "px", 4.0),
+        reveal: num("scroll-fade-reveal", "px", 96.0),
+    }
+}
+
 /// A theme colour written `#hex` or `light-dark(#hex, #hex)`; other forms are not read here.
 fn theme_color(v: &str) -> Option<ColorValue> {
     if let Some(inner) = v.strip_prefix("light-dark(").and_then(|v| v.strip_suffix(')')) {

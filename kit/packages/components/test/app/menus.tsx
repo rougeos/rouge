@@ -4,7 +4,7 @@
 // did, driven with real pointer and keyboard input and read through the inspect interface.
 import { useState } from "react";
 import { render } from "@rouge-kit/react";
-import { Button, ContextMenu, Menu, MenuBar, Select, Tooltip, pressable, useForced, type MenuEntry } from "../../src/index.ts";
+import { Button, ContextMenu, Menu, MenuBar, Select, Tooltip, pressable, useForced, type MenuEntry, type MenuTriggerProps } from "../../src/index.ts";
 
 const FILE: MenuEntry[] = [
   { value: "new", label: "New Window", shortcut: "Mod+N" },
@@ -17,7 +17,8 @@ const EDIT: MenuEntry[] = [
   { value: "redo", label: "Redo", disabled: true },
   { separator: true },
   { value: "copy", label: "Copy", shortcut: "Mod+C" },
-  { value: "find", label: "Find", submenu: [{ value: "find-next", label: "Find Next" }, { value: "find-prev", label: "Find Previous" }] },
+  { value: "find", label: "Find", submenu: [{ value: "find-next", label: "Find Next" }, { value: "find-prev", label: "Find Previous" }, { value: "find-sel", label: "Use Selection for Find" }] },
+  { value: "spelling", label: "Spelling" },
 ];
 const VIEW: MenuEntry[] = [
   { group: "Show" },
@@ -29,7 +30,8 @@ const CTX: MenuEntry[] = [
   { value: "cut", label: "Cut", shortcut: "Mod+X" },
   { value: "copy", label: "Copy", shortcut: "Mod+C" },
   { separator: true },
-  { value: "case", label: "Transformations", submenu: [{ value: "upper", label: "Make Upper Case" }, { value: "lower", label: "Make Lower Case" }] },
+  { value: "case", label: "Transformations", submenu: [{ value: "upper", label: "Make Upper Case" }, { value: "lower", label: "Make Lower Case" }, { value: "title", label: "Capitalize" }] },
+  { value: "paste", label: "Paste" },
 ];
 const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];
 // The safe triangle (T141): a submenu on the first row, longer than the menu below it, with a
@@ -54,7 +56,7 @@ function Out({ id, v }: { id: string; v: unknown }) {
   return <text testID={id} role="status" aria-label={`${id}=${String(v)}`} className="text-xs">{`${id}=${String(v)}`}</text>;
 }
 
-function Title({ label, t }: { label: string; t: { onPress: () => void; open: boolean; popup: "menu"; testID: string } }) {
+function Title({ label, t }: { label: string; t: MenuTriggerProps }) {
   return (
     <view className="flex flex-row items-center h-6 px-2 rounded-md active:bg-fill-2 open:bg-fill-2" {...pressable({ ...t, label }, useForced(undefined))}>
       <text>{label}</text>

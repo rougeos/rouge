@@ -16,7 +16,7 @@ import { native, TemplateList, when, type HostNode } from "@rouge-kit/react";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { arrowUp } from "@rouge-kit/icons";
+import { arrowUp, squarePen } from "@rouge-kit/icons";
 import { barMetrics, IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { containsPattern } from "../files/format.ts";
@@ -75,6 +75,13 @@ const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
 // Unified, the sidebar is on the window's own background, with no edge (Window.tsx).
 const SidePane = tiwi.view`flex flex-col w-[280px] shrink-0 h-full ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
 const SearchBox = tiwi.view`shrink-0 px-2.5 pt-2.5 pb-2`;
+// New Message (owner, T153: "Top right of the sidebar, aligned with the traffic light buttons"):
+// a row drawn up over the bar's stretch above the side pane (a negative top margin of the bar's
+// height, set in the component, so it takes no room), its button centred on the bar's centre
+// line, the lights' line, and its end edge at the side pane's content inset (px-2.5, as the
+// search field's below). The toolbar's icon button at the toolbar's size (large, 28 pt), as the
+// icon buttons in Files' bar.
+const ComposeRow = tiwi.view`flex flex-row items-center justify-end shrink-0 px-2.5`;
 const Compose = tiwi.view`flex flex-row items-end gap-2 shrink-0 px-3 py-2.5 border-t border-line-0`;
 const Field = tiwi.view`grow min-w-0`;
 const Empty = tiwi.view`flex flex-col grow w-full items-center justify-center`;
@@ -216,6 +223,12 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
     <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
+          {unified && !menuBar ? (
+            <ComposeRow role="none" style={{ mt: -bar.height, h: bar.height }}>
+              {/* New Message is not built yet: the button is there, and does nothing (the entry's note). */}
+              <IconButton icon={squarePen} label={strings.newMessage} size="large" testID={`${testID}-compose`} />
+            </ComposeRow>
+          ) : null}
           <SearchBox role="none"><SearchField value={search} onChange={setSearch} testID={`${testID}-search`} /></SearchBox>
           <List
             label={strings.conversations}

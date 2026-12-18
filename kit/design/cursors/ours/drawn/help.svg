@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="28" height="40" viewBox="0 0 28 40" data-hot="6 3">
+  <defs>
+    <path id="head" d="M6 3.36C6 3.03 6.33 2.89 6.57 3.13L15.54 12.1C15.89 12.45 15.65 13 15.18 13H12.35C11.2 13 9.9 13.35 8.84 14.23L6.91 15.86C6.54 16.17 6 15.93 6 15.46 Z"/>
+  </defs>
+  <g fill="#fff" stroke-linejoin="round" stroke-linecap="round">
+    <use xlink:href="#head" stroke="#fff" stroke-width="2"/>
+    <use xlink:href="#head" fill="#000"/>
+  </g>
+  <circle cx="15" cy="25" r="10" fill="#fff"/>
+  <circle cx="15" cy="25" r="9" fill="#000"/>
+  <path d="M11.6 21.6C12 18.4 18.3 18.5 18.3 21.6C18.3 23.9 15 23.7 15 25.9" fill="none" stroke="#fff" stroke-width="2.2"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="15" cy="29.9" r="1.4" fill="#fff"/>
+</svg>

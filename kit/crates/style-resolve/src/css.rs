@@ -192,6 +192,8 @@ pub fn eval_num(v: &str) -> Option<Num> {
             "ms" => { n /= 1000.0; *unit = "s" }
             "s" => *unit = "s",
             "turn" => { n *= 360.0; *unit = "deg" }
+            "rad" => { n = n.to_degrees(); *unit = "deg" }
+            "grad" => { n *= 0.9; *unit = "deg" }
             "deg" => *unit = "deg",
             "em" => *unit = "em",
             "%" => *unit = "%",

@@ -131,6 +131,18 @@
   --scroll-bar-thumb: light-dark(#00000080, #ffffff8c);
   --scroll-bar-track-hover: light-dark(#0000000d, #ffffff0d);
 
+  /* ------------------------------------------------------------------ scroll fade
+     The edge fade a scrolling element draws when it asks for one (`scroll-fade`, off by
+     default): its content fades to transparent toward each end along the scroll axis, as the
+     reference app's sidebar does. At each end the full fade is the share of the scroller's length,
+     capped by the length; at rest at that end it is the minimum, and it grows to full over the
+     reveal distance scrolled away from it (ease-in-out). Plain properties the core reads
+     (theme::scroll_fade); the scroll-fade-* classes override them per element. */
+  --scroll-fade-length: 40px;         /* the full fade's cap */
+  --scroll-fade-share: 12%;           /* the full fade as a share of the scroller's length */
+  --scroll-fade-min: 4px;             /* at rest at that end */
+  --scroll-fade-reveal: 96px;         /* scrolled this far from that end, the fade is full */
+
   /* ------------------------------------------------------------------ inverse
      A monochrome solid: the primary button, indicator dots. */
   --color-inverse: light-dark(#1a1a1a, #f0f0f0);

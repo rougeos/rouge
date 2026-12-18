@@ -12,7 +12,7 @@
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
-parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch blur)
+parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -36,6 +36,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --cs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
@@ -53,6 +54,8 @@ if want lists; then timeout 600 python3 packages/components/test/lists.py || fai
 if want caret; then timeout 300 python3 packages/components/test/caret_height.py || failed=$((failed + $?)); fi
 # The switch's thumb on its curve, both ways, frame by frame (T147).
 if want switch; then timeout 300 python3 packages/components/test/switch_curve.py || failed=$((failed + $?)); fi
+# The scroll fade's length against the scroll position, its ends, and the keyboard's reveal (T149).
+if want fade; then timeout 300 python3 packages/components/test/fade.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

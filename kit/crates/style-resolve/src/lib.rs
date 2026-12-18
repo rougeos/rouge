@@ -395,6 +395,7 @@ impl Resolver {
                         if v != "x" { out.push(Set("bounce_y", json!(true))) }
                     }
                     "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
+                    "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
                     _ => return no(&format!("{p} in @utility {u}")),
                 }
             }
@@ -517,6 +518,23 @@ impl Resolver {
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
             }
         }
+        // The edge fade of a scrolling element (utilities.css): any of these turns it on.
+        // `scroll-fade-[12%]` is the full fade's share of the scroller's length.
+        if let Some(v) = after("scroll-fade-") && v.starts_with('[') && v.ends_with("%]") {
+            let x = arbitrary(v).and_then(|a| eval_num(&a)).filter(|x| x.unit == "%" && (0.0..=100.0).contains(&x.n)).ok_or_else(bad)?;
+            return Ok(vec![Set("fade", json!(true)), Set("fade_share", n(round3(x.n / 100.0)))]);
+        }
+        for (p, keys) in [
+            ("scroll-fade-min-s-", &["fade_min_s"][..]), ("scroll-fade-min-e-", &["fade_min_e"]), ("scroll-fade-min-", &["fade_min_s", "fade_min_e"]),
+            ("scroll-fade-reveal-s-", &["fade_reveal_s"]), ("scroll-fade-reveal-e-", &["fade_reveal_e"]), ("scroll-fade-reveal-", &["fade_reveal_s", "fade_reveal_e"]),
+            ("scroll-fade-inset-s-", &["fade_inset_s"]), ("scroll-fade-inset-e-", &["fade_inset_e"]),
+            ("scroll-fade-s-", &["fade_s"]), ("scroll-fade-e-", &["fade_e"]), ("scroll-fade-", &["fade_s", "fade_e"]),
+        ] {
+            if let Some(v) = after(p) {
+                let px = self.spacing(v).ok_or_else(bad)?;
+                return Ok(std::iter::once(Set("fade", json!(true))).chain(keys.iter().map(|k| Set(k, n(px)))).collect());
+            }
+        }
         for (p, keys) in [
             ("px-", &["pl", "pr"][..]), ("py-", &["pt", "pb"]), ("pt-", &["pt"]), ("pr-", &["pr"]), ("pb-", &["pb"]), ("pl-", &["pl"]),
             ("ps-", &["pl"]), ("pe-", &["pr"]), ("pbs-", &["pt"]), ("pbe-", &["pb"]), ("p-", &["pt", "pr", "pb", "pl"]),
@@ -562,11 +580,31 @@ impl Resolver {
             return o.map(|o| vec![Set("opacity", n(o))]).ok_or_else(bad);
         }
         if let Some(v) = after("bg-linear-") {
-            let a = match v {
-                "to-t" => 0.0, "to-tr" => 45.0, "to-r" => 90.0, "to-br" => 135.0, "to-b" => 180.0, "to-bl" => 225.0, "to-l" => 270.0, "to-tl" => 315.0,
-                _ => sign * v.parse::<f64>().map_err(|_| bad())?,
+            // A direction: an angle in degrees (CSS: 0 points up, 90 right) and, for a corner, the
+            // corner (x 1 right or -1 left, y 1 bottom or -1 top), whose angle CSS takes from the
+            // box's proportions (the given angle is the one for a square).
+            let named = |d: &str| -> Option<(f64, Option<[i8; 2]>)> {
+                Some(match d {
+                    "to-t" | "to top" => (0.0, None), "to-tr" | "to top right" | "to right top" => (45.0, Some([1, -1])),
+                    "to-r" | "to right" => (90.0, None), "to-br" | "to bottom right" | "to right bottom" => (135.0, Some([1, 1])),
+                    "to-b" | "to bottom" => (180.0, None), "to-bl" | "to bottom left" | "to left bottom" => (225.0, Some([-1, 1])),
+                    "to-l" | "to left" => (270.0, None), "to-tl" | "to top left" | "to left top" => (315.0, Some([-1, -1])),
+                    _ => return None,
+                })
             };
-            return ok(vec![Var("grad_a", n(a)), Trigger("grad")]);
+            let (a, corner) = if let Some(d) = named(v) {
+                d
+            } else if let Some(x) = arbitrary(v) {
+                match named(x.trim()) {
+                    Some(d) => d,
+                    None => (sign * eval_num(&x).filter(|t| t.unit == "deg" || (t.unit.is_empty() && t.n == 0.0)).ok_or_else(bad)?.n, None),
+                }
+            } else {
+                (sign * v.parse::<f64>().map_err(|_| bad())?, None)
+            };
+            let mut out = vec![Var("grad_a", n(a)), Trigger("grad")];
+            if let Some(c) = corner { out.push(Var("grad_c", json!(c))) }
+            return ok(out);
         }
         if u == "bg-none" { return ok(vec![Set("grad", json!({"a": 180, "s": []}))]) }
         if after("bg-radial").is_some() || after("bg-conic").is_some() { return no("radial and conic gradients are not mapped yet") }
@@ -1002,7 +1040,9 @@ impl Resolver {
                 let mut stops = vec![json!([pos("from_pos", 0.0), vars.get("from").cloned().unwrap_or(t.clone())])];
                 if let Some(v) = vars.get("via").filter(|v| !v.is_null()) { stops.push(json!([pos("via_pos", 0.5), v])) }
                 stops.push(json!([pos("to_pos", 1.0), vars.get("to").cloned().unwrap_or(t)]));
-                part.insert("grad".into(), json!({"a": vars.get("grad_a").cloned().unwrap_or(json!(180.0)), "s": stops}));
+                let mut g = json!({"a": vars.get("grad_a").cloned().unwrap_or(json!(180.0)), "s": stops});
+                if let Some(c) = vars.get("grad_c") { g["c"] = c.clone() }
+                part.insert("grad".into(), g);
             }
             if triggers.contains(&"transition_none") {
                 part.insert("motion".into(), json!({"d": 0, "b": 0}));

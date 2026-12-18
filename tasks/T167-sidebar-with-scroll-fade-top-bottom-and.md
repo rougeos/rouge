@@ -1,0 +1,24 @@
+---
+id: T167
+title: Sidebar with scroll fade: top, bottom and scroll bar on the content panel's edges
+status: in-progress
+owner: scroll fade agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T07:14Z
+---
+
+## Goal
+
+The owner, 2026-12-18, after trying the scroll fade in the canvas: "Two small changes to the sidebar with scrollfade: - Align the top with the black panel to the right. - Align the bottom with the black panel to the right. - That also means aligning the scrollbar start/end." (The black panel is the window's content panel, as it looks in dark.)
+
+## Done when
+
+- [ ] Measured first, from the renderer's boxes: where the faded sidebar's scroll area and its scroll bar start and end today, against the top and bottom edges of the content panel beside it
+- [ ] In a sidebar with the scroll fade, the scroll area's top edge is on the line of the content panel's top edge and its bottom edge on the line of the panel's bottom edge, so the fades end exactly there; the scroll bar's track starts and ends on the same two lines
+- [ ] A sidebar without the scroll fade is unchanged, and nothing else about the fade changes; a check holds the four edges, in light and dark; the three entries updated
+- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer
+
+## Log
+
+- 2026-12-18T07:14Z started
