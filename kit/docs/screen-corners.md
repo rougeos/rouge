@@ -5,7 +5,7 @@ continuous curve, black outside them as a laptop panel's bezel, and the top bar 
 tried in the canvas, in the entries "Desktop: global menu bar and dock (compare)" and "Materials:
 the desktop's menu bar and dock", where it is a mask over the example (the corners, the mask and
 the bar's fits are shared: `apps/prototypes/desktop/screen-corners.tsx`; the Materials entry's
-cases: `apps/prototypes/materials/corners.tsx`). Square is the default, there and everywhere.
+cases: `apps/prototypes/materials/cornersDesktop.tsx`). Square is the default, there and everywhere.
 
 ## Direction
 

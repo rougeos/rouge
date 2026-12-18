@@ -5,7 +5,9 @@ import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Messages } from "./messages.tsx";
 import { FIXTURE, NOW } from "./fixture.ts";
-import { Looks, LOOKS_NOTE, LookSwitches, useLooks } from "../materials/looks.tsx";
+import { LOOKS_NOTE, useLooks } from "../materials/look-choices.ts";
+import { Looks } from "../materials/looks.tsx";
+import { LookSwitches } from "../materials/lookSwitches.tsx";
 
 //
 // Constants.
@@ -67,7 +69,7 @@ const Labelled = tiwi.view`
 // Entries.
 //
 
-// The selection switches of T127 (materials/looks.tsx) over the window: Today by default.
+// The selection switches of T127 (materials/look-choices.ts) over the window: Today by default.
 export const Main = entry("Messages", () => {
   const looks = useLooks();
   return (

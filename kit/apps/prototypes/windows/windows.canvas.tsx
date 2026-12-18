@@ -27,8 +27,9 @@ import { tiwi } from "@rouge-kit/style";
 import { Button, RadioGroup, SegmentedControl, Slider, Switch, WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
-import { Poster, POPUP, material } from "../materials/material.tsx";
-import { chromeMaterial } from "../materials/desktop.tsx";
+import { POPUP, material } from "../materials/material.ts";
+import { Poster } from "../materials/poster.tsx";
+import { chromeMaterial } from "../materials/desktop.ts";
 import {
   CURVES, DEFAULTS, KINDS, ORIGINS, PERSPECTIVE, REST, defaultFade, describe, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
   type Curve, type Direction, type Fade, type Kind, type Origin, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,

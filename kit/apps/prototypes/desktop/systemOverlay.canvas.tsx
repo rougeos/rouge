@@ -13,7 +13,7 @@ import { Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { Desktop } from "./Desktop.tsx";
 import { SystemOverlay, type SystemOverlayDesign } from "./systemOverlay.tsx";
 import { strings } from "./strings.ts";
-import { Poster } from "../materials/material.tsx";
+import { Poster } from "../materials/poster.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 

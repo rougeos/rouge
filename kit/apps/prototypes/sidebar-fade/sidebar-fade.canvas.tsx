@@ -19,8 +19,8 @@ import {
   SegmentedControl, Sidebar, WindowChromeContext, WindowContent, WindowFrame,
   type ScrollFadeSizes, type SidebarSection,
 } from "@rouge-kit/components";
-import { Poster } from "../materials/material.tsx";
-import { chromeMaterial } from "../materials/desktop.tsx";
+import { Poster } from "../materials/poster.tsx";
+import { chromeMaterial } from "../materials/desktop.ts";
 
 //
 // Types.

@@ -1,5 +1,5 @@
 // Screen corners (T133): a look to try, not a decision, shared by the two desktop entries (the
-// Desktop prototype's, Desktop.tsx, and the Materials desktop's, materials/corners.tsx). The whole
+// Desktop prototype's, Desktop.tsx, and the Materials desktop's, materials/cornersDesktop.tsx). The whole
 // screen is clipped to a rounded rectangle with continuous-curvature corners, the windows' curve,
 // black outside them as a laptop panel's bezel, and the top bar adapts to the curve in one of five
 // ways. On a real system the compositor would draw the corners above every surface
