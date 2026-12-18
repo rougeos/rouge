@@ -1,5 +1,5 @@
-//! The app's JavaScript on the interface thread (specs/13-app-framework.md, section 4; the
-//! default since the owner's trial decision, docs/threads.md).
+//! The app's JavaScript on the interface thread (specs/13-app-framework.md, section 4;
+//! docs/threads.md): an option per app since D76 made the worker thread the default.
 //!
 //! The launcher calls `runHere` from Node's main thread from a tick, before Node's own event
 //! loop has started and outside any promise reaction (V8 does not run promise reactions inside

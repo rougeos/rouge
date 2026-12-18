@@ -264,13 +264,18 @@ class TaskToolTest(unittest.TestCase):
                     bad.append(len(t))
         th = threading.Thread(target=reader)
         th.start()
-        inode = os.stat(path).st_ino
-        for i in range(15):
+        # The file as it was stays open across the first rewrite: while it is open its inode
+        # number cannot be given to the new file, so "a different inode" means "replaced by a
+        # rename" and nothing else. (Comparing numbers after all 15 rewrites, with the old file
+        # closed, failed once on a hosted runner: a freed number had been given out again.)
+        with open(path, encoding="utf-8") as held:
+            self.ok("log", tid, "step 0")
+            self.assertNotEqual(os.stat(path).st_ino, os.fstat(held.fileno()).st_ino)
+        for i in range(1, 15):
             self.ok("log", tid, f"step {i}")
         stop.set()
         th.join()
         self.assertEqual(bad, [])
-        self.assertNotEqual(os.stat(path).st_ino, inode)  # replaced by a rename, not rewritten
         self.assertEqual(self.read(path).count("step "), 15)
         self.assertEqual([n for n in os.listdir(self.tasks) if n.startswith(".")], [])
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: layout agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:33Z
+updated: 2026-12-18T03:45Z
 ---
 
 ## Goal
@@ -22,3 +22,7 @@ The owner, 2026-12-18: "For the button groups, I'd like to see a design where mu
 - 2026-12-18T02:03Z started
 - 2026-12-18T02:21Z Branch kit/t126. Toolbar: bar = control height + 2 x 8 (44 pt with large controls, 40 regular; was 52), lights centred on the controls and on the diagonal (22 pt, was 26); measured in the Files prototype: controls 8 above, 8 below, 8 from the end edge (were 12, 12, 8). Table: header edge to edge (was 10 pt in from each side), Files' table at the card's top (was 4 pt below), new framed option for a table set in a page. JoinedButtons: new component (one shape, short separators, each member its own button and Tab stop). Checks added in the desktop and prototypes parts; TS only, no Rust change.
 - 2026-12-18T02:33Z Pushed kit/t126 (commit 124e154 and a merge of origin/main). Local targeted runs on the build machine: behaviour parts desktop and prototypes pass (joined.* 7 checks, files.layout.* 9 checks), typecheck clean. Workflow run pending.
+- 2026-12-18T02:53Z Run 50210304217 (arm64): unit failed on the focus rule (Member's ring-inset, now allowed as Segment's, focus.ts says why), pictures failed on the label check ("Larger": descender-only word tips the ink band, renamed Zoom Out / Actual Size / Zoom In) and a note off its row's centre (moved). Fixed locally (style-rules 6/6, checks.mjs clean on both entries); pushed.
+- 2026-12-18T03:31Z Run 50212855760 on ddcf59a: arm64 behaviour 1-3, conformance, build, macOS pass; all x86_64 pass (pictures x86_64 included). unit (arm64) failed on tools.task.test_replace_is_one_step (task tool test, not touched by this branch; passed on x86_64). pictures (arm64) has been stuck since 02:57Z in the step that starts the Fedora container (33 min at 03:31Z, other pictures jobs take about 4 min): waiting on the runner, not on the change.
+- 2026-12-18T03:43Z Run 50212855760 read (arm64): build, macOS, behaviour 1-3 (+check), conformance, pictures pass; unit: every stage passes except tools.task.test_replace_is_one_step (an inode reused after a rename in the container: a test of the task tool, which this branch does not touch). x86_64 all pass. The pictures (arm64) job sat 41 min, most of it starting its container. Work done on kit/t126 at ddcf59a; ready for the coordinator's review.
+- 2026-12-18T03:45Z Coordinator: read run 50212855760 on kit/t126: everything passed on arm64 and x86_64 except one unit test of the task tool, which this branch does not touch (it compared inode numbers after 15 rewrites and a freed number had been reused: fixed on main by holding the old file open across the first rewrite). Looked at the pictures (the Files top at scale 2: 8 pt above, below and at the end of the controls, the lights centred on them, the header at the card's top; the joined buttons entry). The branch merges cleanly with main; one commit of it on current main is pushed as kit/land36 for a run on the combined tree (T133 landed in the same behaviour file since), landed when that run is read. A pictures job in the branch's run took 41 minutes starting its container: passed to T136.

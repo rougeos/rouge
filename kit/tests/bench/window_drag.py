@@ -85,6 +85,18 @@ def main():
                "update_ms": med(work("update")), "encode_ms": med(work("encode")),
                "delay_ms": {"median": round(statistics.median(delays), 1) if delays else None, "p95": round(q(0.95), 1) if delays else None, "worst": round(delays[-1], 1) if delays else None},
                "frames_behind": {"median": round(statistics.median(delays) / FRAME, 2) if delays else None, "p95": round(q(0.95) / FRAME, 2) if delays else None, "worst": round(delays[-1] / FRAME, 2) if delays else None}}
+        # What the window recorded itself of the same gesture (the `drags` request,
+        # docs/protocol.md, "Drag delay"), to compare with the measure above, made from outside.
+        time.sleep(0.3)
+        try:
+            d = a.inspect.call("drags")
+        except Exception:  # a window from before the record (T135)
+            d = {}
+        g = d.get("last") or {}
+        out["recorded"] = {"clock": d.get("clock"), "inputs": g.get("inputs"), "shown": g.get("shown"), "merged": g.get("merged"),
+                           "delay_ms": g.get("delay"), "display_time": g.get("displayTime"),
+                           "stages_median_ms": {k: v and v["median"] for k, v in (g.get("stages") or {}).items()},
+                           "frame_interval_ms": (d.get("frames") or {}).get("interval"), "hz": (d.get("frames") or {}).get("hz")}
         print(json.dumps(out), flush=True)
     finally:
         a.stop()

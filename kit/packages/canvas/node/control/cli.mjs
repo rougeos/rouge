@@ -7,7 +7,7 @@ import { Canvas, canvas } from "./client.mjs";
 import { findSession, startHeadless, stopHeadless, listSessions, runDir, KIT } from "./session.mjs";
 
 export const COMMANDS = ["start", "stop", "status", "sessions", "entries", "open", "stage", "knobs", "state", "try", "override", "overrides", "reset",
-  "find", "node", "tree", "shot", "measure", "relate", "sample", "drawn", "contrast", "diff", "baseline", "sheet", "source", "sync", "health"];
+  "find", "node", "tree", "shot", "measure", "relate", "sample", "drawn", "contrast", "diff", "baseline", "sheet", "source", "sync", "health", "drags"];
 
 /** The states the core can force (kit/docs/protocol.md, "Review requests"). */
 export const STATES = ["hover", "press", "focus", "open", "checked", "selected", "highlighted", "invalid", "disabled"];
@@ -43,6 +43,16 @@ function summary(cmd, r, extra) {
       if (r.build) L.push(`! ${r.build}`);
       if (r.assistive) L.push("an assistive client is reading the window's accessibility tree");
       break;
+    case "drags": {
+      // The last gesture: the delay from each input to the frame that showed it, then the
+      // median of each stage (docs/protocol.md, "Drag delay").
+      const g = r.last, d = g?.delay, f = r.frames?.interval;
+      if (!d) { L.push("no drag recorded yet"); break; }
+      L.push(`last drag: ${g.inputs} inputs, ${g.shown} shown, ${g.merged} merged; delay median ${d.median} ms, p95 ${d.p95}, worst ${d.worst} (input time: ${r.clock})`);
+      L.push("  stages (median ms): " + Object.entries(g.stages).filter(([, v]) => v).map(([k, v]) => `${k} ${v.median}`).join(", "));
+      if (f) L.push(`  frames: interval median ${f.median} ms, p95 ${f.p95}, worst ${f.worst}${r.frames.hz ? `; display ${r.frames.hz} Hz` : ""}`);
+      break;
+    }
     case "entries":
       for (const e of r.entries) L.push(`${e.current ? "*" : " "} ${e.group} / ${e.title}  (${e.id}, ${Array.isArray(e.size) ? e.size.join("x") : e.size})`);
       for (const e of r.fileErrors) L.push(`! ${e.file}: ${e.message}`);
@@ -134,6 +144,7 @@ export async function main(argv) {
     const shotOpts = () => ({ pad: num(o.pad), scale: num(o.scale), appearance: o.appearance, magnify: num(o.magnify), grid: o["no-grid"] ? false : undefined, overlays: o.overlay ? o.overlay.split(",") : undefined, out: o.out && resolve(o.out), label: o.label });
     switch (cmd) {
       case "status": r = await c.status(); break;
+      case "drags": r = await c.drags(); break;
       case "sync": r = await c.sync(); break;
       case "entries": r = await c.entries(); break;
       case "health": {
