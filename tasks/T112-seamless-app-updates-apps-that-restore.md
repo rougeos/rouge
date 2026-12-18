@@ -2,10 +2,10 @@
 id: T112
 title: Seamless app updates: apps that restore their exact state are updated in the background behind a picture of their window (D170)
 status: queued
-owner: unassigned
+owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T00:22Z
+updated: 2026-12-18T00:23Z
 ---
 
 ## Goal
@@ -16,3 +16,8 @@ For the long-term vision, not for now. The owner, 2026-12-18: "apps should be ab
 
 - [ ] A design put to the owner: the declaration, the busy signal, what 'not touched for a while' means, what the user sees if they come back mid-update, and what happens when a restored app is not in the state it promised
 - [ ] A first-party app is updated this way with a window open, and comes back in the same place and state; shown in a test
+
+## Log
+
+- 2026-12-18T00:23Z assigned: kit coordinator
+- 2026-12-18T00:23Z Taken by the kit coordinator, queued: for the long-term vision, not for now (D170). It leans on D85 (an app updated in the background is still shown) and on the framework's state restoration, which does not exist yet.

@@ -5,7 +5,7 @@ status: in-progress
 owner: CI agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:22Z
+updated: 2026-12-18T00:23Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Measured 2026-12-17: a green run of the framework's checks takes a median of 20 
 - 2026-12-18T00:02Z checked: A green run's time before and after, measured on at least five runs.
 - 2026-12-18T00:19Z Final run on kit/t097 (50188605506, 541df9b) green: 14m09s push to last arm64 result. Reported to the coordinator; the AGENTS.md pointer sentence is proposed in the report (only the coordinator edits that file). Not marked done.
 - 2026-12-18T00:22Z Agent reports the split finished on kit/t097 (541df9b): three behaviour shards per architecture with a guard that every part ran once; push to last arm64 result 14m47s median over five runs against 20m48s; 539 PASS as before; a 10 s socket wait that every app start sat out is gone. Not yet read or landed by the coordinator; the workflow change is told to the OS coordinator first.
+- 2026-12-18T00:23Z Coordinator: kit/t099 (which holds T097) is 49 commits behind main and does not replay cleanly: main's behaviour.sh gained a caret part (T048) that no shard would run, and ci.md moved. Sent back to the agent to merge main, put caret in a shard and get a green run on the combined tree before landing.
