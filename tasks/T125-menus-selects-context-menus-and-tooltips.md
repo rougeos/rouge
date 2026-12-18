@@ -1,11 +1,11 @@
 ---
 id: T125
 title: Menus, selects, context menus and tooltips: the small item size everywhere, and menu-bar switching
-status: in-progress
+status: done
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:04Z
+updated: 2026-12-18T05:24Z
 ---
 
 ## Goal
@@ -15,7 +15,7 @@ The owner, 2026-12-18: "On desktop with the top bar, we still have drop downs th
 ## Done when
 
 - [x] Each point made, with a check or a picture that holds it
-- [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+- [x] Shown in the canvas; the workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -30,3 +30,9 @@ The owner, 2026-12-18: "On desktop with the top bar, we still have drop downs th
 - 2026-12-18T03:57Z Coordinator: read run 50215182481 on kit/t125 (16 of 16) and the report; looked at the menu bar and the open select in its pictures. Stacked with T126 and the reorganization's launcher package on kit/land38 on current main (one import line in the prototypes' checks kept from both sides; the menus build line moved to the launcher's new path); the stack rendered off-screen on the Mac's renderer from the landing worktree: 103 entries, 0 failed; the desktop with Files' File menu open and the Files window looked at. Lands when the stack's run is read. Shortcuts in the tertiary tone measure 2.1:1 in light and 2.7:1 in dark (they were about 5:1): told to the owner, with the option of a tone between the two. Press, drag and release in one gesture is its own task. D62's record gets a refinement for the 24 pt rows when this lands.
 - 2026-12-18T05:04Z Landed on main (the stack ending at 47735a7b), on run 50226140545 of the same code, all 16 jobs passed, read by the coordinator. The owner's canvas rebuilt from main (the renderer's pin moved to 5132c7e for T134) and reopened: 141 entries, every file loaded. Rendered from main on the Mac's renderer, 133 entries, 0 failed, and the coordinator looked at this work's entries. Done is marked when main's own run has passed.
 - 2026-12-18T05:04Z The design-language record carries the change: D62, refinement of 2026-12-18 (every menu row 24 pt, reversing the 28 pt row; the select over its trigger; menu-bar switching; lighter shortcuts; the submenu's 1 pt; tooltips 24 pt).
+- 2026-12-18T05:24Z checked: Shown in the canvas; the workflow run read by the coordinator; landed on main
+- 2026-12-18T05:24Z done
+
+## Result
+
+On main in the stack ending at 47735a7b; main's own run 50228891487 on it read by the coordinator: 16 jobs passed (the two image jobs skipped). The owner's canvas rebuilt and reopened from main; the entries rendered from main on the Mac's renderer and looked at. The design-language record carries the menu rules (D62, refinement of 2026-12-18). Follow-ups: the safe triangle towards a submenu (T141), menus in one gesture (T137).
