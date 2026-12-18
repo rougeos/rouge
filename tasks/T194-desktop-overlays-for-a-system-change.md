@@ -2,10 +2,10 @@
 id: T194
 title: Desktop: overlays for a system change (volume, brightness and the like)
 status: queued
-owner: kit coordinator
+owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T11:11Z
+updated: 2026-12-18T12:14Z
 ---
 
 ## Goal
@@ -20,3 +20,5 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 ## Log
 
 - 2026-12-18T11:11Z assigned: kit coordinator
+- 2026-12-18T12:13Z assigned: overlays agent
+- 2026-12-18T12:14Z Given to an agent, first item: a canvas entry with candidate overlay designs and made-up values, for the owner to choose. Branch kit/t194.

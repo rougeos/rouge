@@ -1,11 +1,11 @@
 ---
 id: T193
 title: Desktop: the status bar's controls and the panels they open
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: status items agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T11:11Z
+updated: 2026-12-18T12:14Z
 ---
 
 ## Goal
@@ -21,3 +21,6 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 ## Log
 
 - 2026-12-18T11:11Z assigned: kit coordinator
+- 2026-12-18T12:13Z assigned: status items agent
+- 2026-12-18T12:13Z started
+- 2026-12-18T12:14Z Given to an agent, first item only: the inventory of status items in kit/design/status-items.md, a recommendation, and a proposed question for the owner's inbox. Branch kit/t193.
