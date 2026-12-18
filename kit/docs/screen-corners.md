@@ -23,7 +23,7 @@ decision: "might".
     own distance from the top edge, and never nearer than today's 16 pt. At 10 pt nothing moves,
     at 16 the items move 2 pt, at 22 about 9 pt. This is the classic Mac menu bar on a display
     with rounded corners.
-  - *On the corner's centre*: the bar as tall as the corner (twice the radius, at least 28 pt),
+  - *On the corner's center*: the bar as tall as the corner (twice the radius, at least 28 pt),
     its items on the horizontal line through the corner's centre, and no nearer the side than
     the radius.
   - *Floating strip*: the bar inset 6 pt from the top and the sides, rounded concentric with
@@ -67,7 +67,7 @@ decision: "might".
    8 pt of height and the wallpaper above it.
 4. *Floating strip*: concentric, but its radius changes with the screen's, so it looks different
    on every panel.
-5. *On the corner's centre*: a 44 pt bar at 22 is heavy, and the geometry is not read by the eye.
+5. *On the corner's center*: a 44 pt bar at 22 is heavy, and the geometry is not read by the eye.
 
 ## Questions for the real thing
 

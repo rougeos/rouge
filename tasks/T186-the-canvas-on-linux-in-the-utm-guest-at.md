@@ -5,7 +5,7 @@ status: in-progress
 owner: linux vm agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:43Z
+updated: 2026-12-18T10:45Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ The owner, 2026-12-18: "Also, can we do a deploy in UTM soon? I want to make sur
 - 2026-12-18T10:43Z checked: kit/apps/canvas/dev/open brings up today's main in the Linux guest from a clean state and its health request is clean; what had to be fixed is fixed in the scripts; the guest's build goes through the shared build lock
 - 2026-12-18T10:43Z checked: Measured in the guest: frame times and input delay with each painter that works there (software, OpenGL, Vulkan if the proposed patch still applies), and the one to use by default for judging feel, with the numbers
 - 2026-12-18T10:43Z checked: A short page for the owner: how to open and stop it, what is the same as on real Linux hardware and what is not (the trackpad arrives as a mouse wheel in whole steps, no pinch, the graphics path), and what would be needed to judge the rest
+- 2026-12-18T10:45Z Landed on main as a86a804a (run 50275998899 read: arm64 green; scripts and a doc only). The guest's pictures read by the coordinator (the OpenGL painter, taken inside the guest): the materials desktop in light, with Files and Messages on the material and no blur behind them, as the doc says; the Tasks page in dark: text, icons, corners and panels as on the Mac. For the owner: kit/apps/canvas/dev/open, about 5 minutes the first time. Reported to the owner as they are: the agent quit and reopened UTM once (no guest was running) and pointed the guest's shared folder at the moved checkout; its runs overwrote the saved window size, which it put back; the older display-wake helper calls caffeinate for one second at each start, written before the rule against it.
