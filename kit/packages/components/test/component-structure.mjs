@@ -28,8 +28,11 @@
 // - spreads: no `{...x}` in JSX and no `...rest` in an object pattern of a function's parameter or
 //   of a declaration from `props`. Two exceptions, one question open for the owner: the result
 //   of the `pressable()` helper may be spread (`{...pressable(…)}`, or a const holding it), and so
-//   may a menu's trigger props, a parameter of the function given as `trigger` or `title`
-//   (`trigger={(t) => <Button {...t}>…}`).
+//   may a menu's trigger props: the parameter of the function given as `trigger` or `title`,
+//   spread once onto one element inside it (`trigger={(t) => <Button {...t}>…}`), while the
+//   menu's trigger interface hands them over as one object. The question is with the owner, with
+//   a proposal (a `useMenuTrigger()` hook, docs/component-style.md); the exception goes when the
+//   interface changes.
 // - static parts: no `Name.Part = …` and no `Object.assign(Name, …)`.
 // - exports: the exported components of a file are one component named after the file (in lower
 //   camel case: `iconButton.tsx` exports `IconButton`; `.canvas` in the name is left out of the
@@ -281,13 +284,16 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
     // visits the attribute before what it holds).
     if (n.type === "JSXAttribute" && n.name.type === "JSXIdentifier" && ["trigger", "title"].includes(n.name.name)) {
       const f = n.value?.type === "JSXExpressionContainer" ? n.value.expression : undefined;
-      if (f?.type === "ArrowFunctionExpression") for (const p of f.params) if (p.type === "Identifier") triggerScopes.push({ name: p.name, start: f.start, end: f.end });
+      if (f?.type === "ArrowFunctionExpression") for (const p of f.params) if (p.type === "Identifier") triggerScopes.push({ name: p.name, start: f.start, end: f.end, used: false });
     }
     if (n.type === "JSXSpreadAttribute" || n.type === "JSXSpreadChild") {
       const a = unwrap(n.expression ?? n.argument);
       const fromPressable = (a.type === "CallExpression" && calleeName(a.callee) === "pressable") || (a.type === "Identifier" && pressableHolders.has(a.name));
-      const fromTrigger = a.type === "Identifier" && triggerScopes.some((sc) => sc.name === a.name && n.start >= sc.start && n.end <= sc.end);
-      if (!fromPressable && !fromTrigger) { counts.spreads++; flag("spreads", n.start, "a spread in JSX"); }
+      // A menu's trigger props, spread the first time in their function (accepted while the menu's
+      // trigger interface hands them over as one object; open for the owner).
+      const scope = a.type === "Identifier" ? triggerScopes.find((sc) => sc.name === a.name && n.start >= sc.start && n.end <= sc.end && !sc.used) : undefined;
+      if (scope) scope.used = true;
+      if (!fromPressable && !scope) { counts.spreads++; flag("spreads", n.start, "a spread in JSX"); }
     }
     if (n.type === "ObjectPattern" && n.properties.some((p) => p.type === "RestElement")) {
       const isParam = parent && /Function/.test(parent.type) && parent.params?.includes(n);
