@@ -13,6 +13,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { LockScreen, type LockDesign } from "./lockScreen.tsx";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
+import { DustBackground } from "./dustBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
@@ -48,6 +49,7 @@ const DESIGNS: { value: LockDesign; label: string }[] = [
 ];
 
 const BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [
+  { value: "dust", label: "Dust" },
   { value: "bands", label: "Light bands" },
   { value: "dunes", label: "Dunes" },
   { value: "wallpaper", label: "Wallpaper" },
@@ -65,8 +67,17 @@ const COLORS: Record<string, string | undefined> = { person: undefined, accent: 
 
 const SPEEDS: Record<string, number> = { still: 0, slow: 0.5, normal: 1, fast: 2 };
 
+/** The dust's depth of field (dustBackground.tsx): 0 is all in focus. */
+const FOCUS: Record<string, number> = { none: 0, half: 0.5, designed: 1, deep: 2 };
+
+const BRIGHTNESS: Record<string, number> = { dim: 0.6, designed: 1, bright: 1.5 };
+
+/** Moments of the dust's own time shown side by side, in seconds. */
+const MOMENTS = [0, 20, 40, 75];
+
 const NOTES = [
   "For the owner to choose (T205): the screen shown when the machine is locked or nobody is signed in. Three layouts, over the person's own wallpaper or an animated background. Try it: type anything and Return (refused; five refusals close the field for a minute), or \"letmein\" (accepted). Left and Right choose the person while the field is empty, Escape clears and then goes back, and every person is also a button. The knobs (in the canvas's knob panel) set the background's color, speed and density, the screen's corners and caps lock.",
+  "The dust (T223), drawn by our own GPU code on the renderer's device, not by shapes of the interface: tens of thousands of grains in depth drifting on a slow wind and swirling in a smooth flow, placed between pixels and moved by time, never by frame; a camera with depth of field (a grain off the focal plane is a larger, fainter disc of the same light; the focal plane drifts); a soft shaft of light the dust is lit by; a tone curve and a dither of one step against banding. Knobs: depth of field, brightness, density, speed, color. Where there is no GPU it is a still picture of itself.",
   "A, the row (macOS's login window, the consoles): the clock 96 pt at the top tenth, the people in a row at 40% of the height, the field 248 pt wide under the chosen one. Up to five at 96 pt, ten at 72 or 56, beyond that the row follows the chosen person with a \"+n\" tile at each end. B, clock first (Windows, GNOME, iPadOS): the clock 128 pt alone; any key or a press brings the chosen person at 128 pt with the field, the key typed already in it, and the others at 32 pt at the bottom. C, one person first: the clock and the last person's field at once, the others small under it; nothing to press before typing.",
   "The light bands: soft crests of the color's light curving across the lower half (the tops of circles three to four screens wide, light at the edge and clear 320 pt below), three fine bright threads along them, three large out-of-focus glows that drift (off by default: the glows knob; section 5 of the doc says why), and 24 to 140 particles rising 60 to 220 pt over 10 to 28 s and twinkling; everything drifts over 29 to 59 s. Dunes (ours): four ridges of hills drifting sideways over 44 to 96 s, the nearer faster, a low moon rising and sinking over a minute, stars twinkling in the upper half. Both are renderer loops only: the interface does no work per frame. Speed \"still\" is the static picture of the same design, for reduced motion, a dark screen and battery.",
   "Nothing of a session behind the screen is shown: only that one is open (\"Signed in\"). Power (sleep, restart, shut down), accessibility and the keyboard layout sit at the bottom end in every state; the network and the battery at the top end. The controls are on the popup material, so they follow light and dark; the clock and the names are white in both, over a veil of black at 30% at the top and the bottom.",
@@ -214,13 +225,15 @@ const Crop: FC<CropProps> = props => {
 
 const Live: FC = () => {
   const [design, setDesign] = useState<LockDesign>("a");
-  const [background, setBackground] = useState<LockBackgroundKind>("bands");
+  const [background, setBackground] = useState<LockBackgroundKind>("dust");
   const [people, setPeople] = useState<People>("3");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
     density: knob<BackgroundDensity>("medium", ["low", "medium", "high"]),
     glows: knob<boolean>(false),
+    focus: knob<string>("designed", Object.keys(FOCUS)),
+    brightness: knob<string>("designed", Object.keys(BRIGHTNESS)),
     corners: knob<number>(0, [0, 16, 22]),
     capsLock: knob<boolean>(false),
   });
@@ -238,6 +251,8 @@ const Live: FC = () => {
       density={k.density}
       isFrozen={speed === 0 || isSnapshot()}
       hasGlows={k.glows}
+      focus={FOCUS[k.focus]}
+      brightness={BRIGHTNESS[k.brightness]}
       cornerRadius={k.corners}
       isCapsLockOn={k.capsLock}
       initialChosen={0}
@@ -267,8 +282,8 @@ const Live: FC = () => {
   );
 };
 
-const screenOf = (design: LockDesign, background: LockBackgroundKind, users: readonly LockUser[], isAtRest: boolean) => (
-  <LockScreen design={design} users={users} w={W} h={H} background={background} color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={isAtRest} />
+const screenOf = (design: LockDesign, background: LockBackgroundKind, users: readonly LockUser[], isAtRest: boolean, density: BackgroundDensity = "medium") => (
+  <LockScreen design={design} users={users} w={W} h={H} background={background} color={undefined} speed={1} density={density} isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={isAtRest} />
 );
 
 export const LockScreenCompare = entry("Lock screen (compare)", () => <Live />,
@@ -279,14 +294,51 @@ export const LockScreenBackgrounds = entry("Lock screen: A, B and C over each ba
     {DESIGNS.map(d => (
       <GridRow key={d.value}>
         {BACKGROUNDS.map(b => (
-          <Shrunk key={b.value} scale={0.3} caption={`${d.label}, ${b.label}${d.value === "b" ? ", after a key" : ""}`}>
+          <Shrunk key={b.value} scale={0.24} caption={`${d.label}, ${b.label}${d.value === "b" ? ", after a key" : ""}`}>
             {screenOf(d.value, b.value, usersOf(3), false)}
           </Shrunk>
         ))}
       </GridRow>
     ))}
   </Grid>
-), { group: GROUP, size: [1824, 960], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1888, 860], padding: 24, background: "sunken" });
+
+export const LockScreenDust = entry("Lock screen: the dust at four moments (compare)", () => (
+  <Grid>
+    {[MOMENTS.slice(0, 2), MOMENTS.slice(2)].map(row => (
+      <GridRow key={row[0]}>
+        {row.map(t => (
+          <Shrunk key={t} scale={0.5} caption={`The dust at ${t} s`}>
+            <Box style={{ w: W, h: H }}>
+              <DustBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={t} />
+            </Box>
+          </Shrunk>
+        ))}
+      </GridRow>
+    ))}
+  </Grid>
+), { group: GROUP, size: [1520, 1040], padding: 24, background: "sunken" });
+
+export const LockScreenDustLook = entry("Lock screen: the dust's depth of field and density (compare)", () => (
+  <Grid>
+    <GridRow>
+      {Object.entries(FOCUS).filter(([key]) => key !== "half").map(([key, focus]) => (
+        <Shrunk key={key} scale={0.34} caption={`Depth of field: ${key}`}>
+          <Box style={{ w: W, h: H }}>
+            <DustBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen focus={focus} />
+          </Box>
+        </Shrunk>
+      ))}
+    </GridRow>
+    <GridRow>
+      {(["low", "medium", "high"] as const).map(density => (
+        <Shrunk key={density} scale={0.34} caption={`Density: ${density}, over design C`}>
+          {screenOf("c", "dust", usersOf(3), false, density)}
+        </Shrunk>
+      ))}
+    </GridRow>
+  </Grid>
+), { group: GROUP, size: [1560, 760], padding: 24, background: "sunken" });
 
 export const LockScreenPeople = entry("Lock screen: one, three and twelve people (compare)", () => (
   <Grid>
@@ -360,7 +412,7 @@ export const LockScreenCorners = entry("Lock screen: square and rounded screen (
  *  (tests/bench/lock_frames.mjs). Still unless `moving` is on, so the entry rests like the others. */
 export const LockBackgroundCost = entry("Lock screen backgrounds: frame cost", () => {
   const k = useKnobs({
-    background: knob<LockBackgroundKind>("bands", ["bands", "dunes", "wallpaper"]),
+    background: knob<LockBackgroundKind>("bands", ["bands", "dunes", "dust", "wallpaper"]),
     density: knob<BackgroundDensity>("medium", ["low", "medium", "high"]),
     size: knob<string>("1920x1080", ["1920x1080", "2560x1440", "3840x2160"]),
     glows: knob<boolean>(true),
