@@ -95,6 +95,32 @@ def who(args, user=None, desktop=True):
     return {"rc": rc, "reply": js(out)}
 
 
+RAW = r'''
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect("/run/rouge/who.socket")
+s.sendall(json.dumps({"method": sys.argv[1], "parameters": json.loads(sys.argv[2])}).encode() + b"\0")
+b = b""
+while not b.endswith(b"\0"):
+    c = s.recv(65536)
+    if not c:
+        break
+    b += c
+print(b.rstrip(b"\0").decode())
+'''
+
+
+def raw(method, params, user=None):
+    """A Varlink call written by hand (no client library): what a caller
+    that names a raw path gets."""
+    with open(f"{WORK}/raw.py", "w") as f:
+        f.write(RAW)
+    os.chmod(f"{WORK}/raw.py", 0o644)
+    cmd = f"python3 {WORK}/raw.py {method} '{json.dumps(params)}'"
+    rc, out = sh(cmd) if user is None else as_desktop(user, cmd)
+    return {"rc": rc, "reply": js(out)}
+
+
 # --- the app ----------------------------------------------------------------------
 
 APP_PY = r'''
@@ -283,13 +309,12 @@ def holders(user, other):
         "link_refused": None,
     }
     # A system service may name a path, but no link is followed.
-    sh(f"ln -sfn {d}/held.txt /run/wg/link")
-    res["link_refused"] = who("/run/wg/link")
+    sh(f"ln -sfn {d}/held.txt {WORK}/link")
+    res["raw_path_root"] = raw("io.rouge.Who.Holders", {"target": {"path": f"{d}/held.txt"}})
+    res["link_refused"] = raw("io.rouge.Who.Holders", {"target": {"path": f"{WORK}/link"}})
     # The desktop names a path through the client, which opens it itself; a
     # raw path from it is refused (only a system service may name one).
-    rc, out = as_desktop(user, "varlinkctl call /run/rouge/who.socket io.rouge.Who.Holders "
-                               f"'{{\"target\": {{\"path\": \"{d}/held.txt\"}}}}' 2>&1; echo rc=$?")
-    res["desktop_raw_path"] = out[-600:]
+    res["desktop_raw_path"] = raw("io.rouge.Who.Holders", {"target": {"path": f"{d}/held.txt"}}, user)
     return res
 
 

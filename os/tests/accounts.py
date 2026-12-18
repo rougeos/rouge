@@ -1548,16 +1548,18 @@ def part_w():
     h = r.get("holders", {})
     file_ok = (has(h.get("file_root"), "app", "open", APPID, True) and has(h.get("file_desktop"), "app", "open", APPID, True)
                and has(h.get("folder_root"), "app", "open", APPID) and has(h.get("folder_root"), "app", "working folder", APPID))
-    link_ok = (h.get("link_refused") or {}).get("rc") == 1 and "BadTarget" in json.dumps(h.get("link_refused"))
-    raw_ok = "NotAllowed" in (h.get("desktop_raw_path") or "")
+    def rerr(x):
+        return ((x or {}).get("reply") or {}).get("error", "")
+    link_ok = rerr(h.get("link_refused")) == "io.rouge.Who.BadTarget" and has(h.get("raw_path_root"), "app", "open", APPID, True)
+    raw_ok = rerr(h.get("desktop_raw_path")) == "io.rouge.Who.NotAllowed"
     record("W2", "Holders names the app holding a file open, and holding things in a folder",
            "the app (from inside its sandbox) holds ~/user/who/held.txt open: Holders of the file names the app, "
            "'open', with its PID, asked by root with a path and by the user's desktop through the client (which "
            "passes a descriptor it opened); Holders of the folder names the app's open file and its working folder "
-           "beneath it; a path through a symbolic link named by root is refused (no link is followed); a raw path "
+           "beneath it; root naming the path itself (a raw Varlink call) gets the same answer, and a path through a symbolic link is refused (no link is followed); a raw path "
            "named by the desktop is refused (only a system service may name one)",
            file_ok and link_ok and raw_ok, f"file/folder {file_ok}, link refused {link_ok}, desktop raw path refused {raw_ok}\n"
-           + json.dumps({k: h.get(k) for k in ("file_root", "file_desktop", "folder_root", "link_refused", "desktop_raw_path")}, indent=1)[:6000])
+           + json.dumps({k: h.get(k) for k in ("file_root", "file_desktop", "folder_root", "raw_path_root", "link_refused", "desktop_raw_path")}, indent=1)[:6000])
 
     port_ok = (has(h.get("port_root"), "app", "listening", APPID, True) and has(h.get("port_desktop"), "app", "listening", APPID, True)
                and has(h.get("port_other_desktop"), "other-user", "listening", None, False)

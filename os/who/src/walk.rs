@@ -94,8 +94,14 @@ fn mount_of(mnt_id: u64) -> Option<sys::MountLine> {
     sys::parse_mountinfo(&t).into_iter().find(|m| m.id == mnt_id)
 }
 
-fn same_mount(a: &sys::MountLine, b: &sys::MountLine) -> bool {
-    a.fstype == b.fstype && if a.source.starts_with('/') { a.source == b.source } else { a.dev == b.dev }
+/// Whether `copy`, a mount in another namespace, is the file system of
+/// `target` and would stay when `target` is unmounted: a copy that is a
+/// peer or a slave of the target's peer group is unmounted with it (mount
+/// propagation), so it holds nothing (most system services' namespaces).
+pub fn holds_copy(copy: &sys::MountLine, target: &sys::MountLine) -> bool {
+    let same_fs = copy.fstype == target.fstype && if target.source.starts_with('/') { copy.source == target.source } else { copy.dev == target.dev };
+    let follows = target.shared.is_some() && (copy.shared == target.shared || copy.master == target.shared);
+    same_fs && !follows
 }
 
 /// Every process holding the target, with how.
@@ -227,7 +233,7 @@ pub fn hits(target: &Target) -> std::io::Result<Vec<Hit>> {
                         Some(h) => *h,
                         None => {
                             let h = std::fs::read_to_string(format!("/proc/{pid}/mountinfo"))
-                                .map(|t| sys::parse_mountinfo(&t).iter().any(|m| same_mount(m, tm)))
+                                .map(|t| sys::parse_mountinfo(&t).iter().any(|m| holds_copy(m, tm)))
                                 .unwrap_or(false);
                             ns_seen.insert(ns, h);
                             h
@@ -327,6 +333,13 @@ mod tests {
         assert_eq!(fdinfo_locks(fi), vec!["lock (exclusive)", "lock (shared)"]);
         let v = serde_json::json!({"type": "a(ssssuu)", "data": [[["sleep:shutdown", "x", "y", "block", 1000, 42], ["idle", "x", "y", "block", 0, 7], ["shutdown", "z", "w", "delay", 0, 8]]]});
         assert_eq!(parse_inhibitors(&v, "shutdown"), vec![Hit { pid: 42, how: "inhibits shutdown".into() }, Hit { pid: 8, how: "delays shutdown".into() }]);
+        let mi = sys::parse_mountinfo("50 1 0:60 / /home/u1/user/mnt rw shared:30 - tmpfs who-test rw\n\
+            70 69 0:60 / /home/u1/user/mnt rw master:30 - tmpfs who-test rw\n\
+            80 79 0:60 / /home/u1/user/mnt rw - tmpfs who-test rw\n\
+            81 79 0:61 / /x rw - tmpfs who-test rw\n");
+        assert!(!holds_copy(&mi[1], &mi[0]), "a slave follows the unmount");
+        assert!(holds_copy(&mi[2], &mi[0]), "a private copy holds it");
+        assert!(!holds_copy(&mi[3], &mi[0]), "another file system");
         assert!(under("/home/u1/user/x", "/home/u1"));
         assert!(!under("/home/u10", "/home/u1"));
         assert!(under("/a", "/"));

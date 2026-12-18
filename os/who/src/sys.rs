@@ -226,6 +226,10 @@ pub struct MountLine {
     pub point: String,
     pub fstype: String,
     pub source: String,
+    /// Its peer group, if shared (`shared:N`).
+    pub shared: Option<u64>,
+    /// The peer group it receives mounts and unmounts from (`master:N`).
+    pub master: Option<u64>,
 }
 
 pub fn parse_mountinfo(text: &str) -> Vec<MountLine> {
@@ -238,6 +242,7 @@ pub fn parse_mountinfo(text: &str) -> Vec<MountLine> {
                 return None;
             }
             let (ma, mi) = f[2].split_once(':')?;
+            let tag = |t: &str| f[6..].iter().find_map(|o| o.strip_prefix(t)?.parse().ok());
             Some(MountLine {
                 id: f[0].parse().ok()?,
                 dev: makedev(ma.parse().ok()?, mi.parse().ok()?),
@@ -245,6 +250,8 @@ pub fn parse_mountinfo(text: &str) -> Vec<MountLine> {
                 point: unescape_octal(f[4]),
                 fstype: r[0].to_string(),
                 source: unescape_octal(r[1]),
+                shared: tag("shared:"),
+                master: tag("master:"),
             })
         })
         .collect()
@@ -267,5 +274,7 @@ mod tests {
         assert_eq!(m[1].source, "/dev/mapper/home-u1");
         assert_eq!(m[1].fstype, "btrfs");
         assert_eq!(m[2].id, 41);
+        assert_eq!((m[0].shared, m[0].master), (None, Some(1)));
+        assert_eq!((m[1].shared, m[1].master), (Some(9), None));
     }
 }

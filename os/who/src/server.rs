@@ -86,8 +86,15 @@ fn open_host_path(p: &str) -> Result<OwnedFd, Value> {
     let root = sys::host_root().map_err(|e| err("Failed", &format!("the host's root: {e}")))?;
     let rel = p.trim_start_matches('/');
     let rel = if rel.is_empty() { "." } else { rel };
-    sys::openat2(root.as_raw_fd(), rel, libc::O_PATH | libc::O_NOFOLLOW, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_SYMLINKS | sys::RESOLVE_NO_MAGICLINKS)
-        .map_err(|e| err("BadTarget", &format!("{p}: {e} (a path is resolved with no symbolic link; pass the real path, or open it yourself and pass the descriptor)")))
+    let why = "(a path is resolved with no symbolic link; pass the real path, or open it yourself and pass the descriptor)";
+    let fd = sys::openat2(root.as_raw_fd(), rel, libc::O_PATH | libc::O_NOFOLLOW, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_SYMLINKS | sys::RESOLVE_NO_MAGICLINKS)
+        .map_err(|e| err("BadTarget", &format!("{p}: {e} {why}")))?;
+    // O_PATH with O_NOFOLLOW gives the link itself when the last part is one.
+    match sys::fstat(fd.as_raw_fd()) {
+        Ok(st) if st.mode & libc::S_IFMT == libc::S_IFLNK => Err(err("BadTarget", &format!("{p} is a symbolic link {why}"))),
+        Ok(_) => Ok(fd),
+        Err(e) => Err(err("BadTarget", &format!("{p}: {e}"))),
+    }
 }
 
 fn path_of(fd: &OwnedFd) -> String {
