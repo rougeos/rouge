@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T15:55Z
+updated: 2026-12-18T16:11Z
 ---
 
 ## Goal
@@ -75,3 +75,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T15:51Z Stage 10 run 50327464493 passed (build, unit-pictures, conformance, behaviour shards 1 and 2, all arm64). Ready for the coordinator.
 - 2026-12-18T15:52Z Stage 10 (the menus) landed on main as 47b8a7af (run 50327464493 read: arm64 green; merged tree type-checked, structure test 4 of 4). The canvas and the Tasks app stayed up. On the Mac's renderer, the six Menu and Select entries in light and dark (12 pictures) are byte-identical to those rendered before the stage.
 - 2026-12-18T15:55Z Stage 11 on kit/t161-11: preview.tsx (Preview as FC, sections); packages/react TemplateList, VirtualList, WebView renamed templateList.tsx, virtualList.tsx, webView.tsx. Props renamed: TemplateList and VirtualList scrollBar -> hasScrollBar, TemplateList followEnd -> shouldFollowEnd (forced line in apps/prototypes/messages), WebView transparent -> isTransparent, WebViewState.loading -> isLoading (forced lines in apps/web-demo). WebView names its own props (src, isTransparent, label, className, style, testID, ref as a prop, three handlers) instead of taking every host prop through a spread; listed in docs/web-view.md. The structure check now accepts, as agreed, a forwarded className={className} on a host element under packages/react only, and a memoised generic component written exactly memo(NameBody) as typeof NameBody; each has self-tests. Variants.tsx left for the last stage. tsc clean, unit 31 + react 2.
+- 2026-12-18T16:11Z Stages 9 and 10 are proven on main's run 50331324573 (on 47b8a7af, which holds both): passed, both architectures and the macOS compile; the first-frame check that failed once on stage 9's own run passed here (its cause is T199's to find).
