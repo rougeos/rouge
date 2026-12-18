@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:25Z
+updated: 2026-12-18T03:30Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ The owner, 2026-12-18: "The general visuals, even with the transparency, is too 
 - 2026-12-18T02:58Z Run 50211000255 (d69922c): 15 of 17 jobs passed (build, unit, behaviour 1-3, conformance, macOS, both arches); pictures failed on both: the table selection compare overflowed its stage, and (seen locally after) a sidebar row action on the Tint fill read as an uneven ring by checks.mjs, the tint being within its colour tolerance of the ring. Fixed in 8351567 (stage size; checks.mjs skips the ring measure on a control whose inside is the ring's colour) and pushed.
 - 2026-12-18T03:24Z Run 50213546554 on 8351567 passed: all 17 jobs green (build, unit, pictures, conformance, behaviour 1-3 on arm64 and x86_64, the shard check, macOS). arm64 build took 13m02s against 5m02s in the run before (x86_64 6m13s): worth a look by the coordinator. Work finished from my side; nothing marked done. Ranking and open points in the report.
 - 2026-12-18T03:25Z Coordinator: read run 50213546554 on kit/t127 (passed) and the change to the picture check (accepted: a borderless control lying on a fill of the ring's own blend is not measured as a ring). Looked at the selection compare (light) and the dark shadows before and after: the new dark shadow is clearly stronger, active and inactive, on dark and mid-gray grounds. Not landed yet: it conflicts with T133's switches in the desktop example (three files); the agent merges main, makes the rows of switches keep each other's choices, fixes Messages' white-on-yellow selected row (1.9:1, a contrast bug) with the chosen ink, and makes the lighter-chrome proposal something the owner can open. Then a run on the merged tree.
+- 2026-12-18T03:30Z Merged origin/main (T133's corners) into kit/t127 as 919dc16 and pushed. Both rows of switches work together; material and selection state now held by the caller, so a new corner or case no longer resets them (new check corners.switches-kept). Material H added: the opaque chrome made lighter (#f6f6f5 / #1f1f1f), the lighter-chrome proposal as a switch. Messages' selected row now look=accent-ink (Messages.tsx lines 191-192): white on yellow was 1.9:1. On the build machine: prototypes behaviour 0 failures (looks.* and corners.* pass), checks.mjs and shadows-window.mjs pass at scale 1 and 2. Workflow run next.

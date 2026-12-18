@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:10Z
+updated: 2026-12-18T03:26Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ Found by reading step times on 2026-12-18: every one of a run's 16 jobs pulls a 
 - 2026-12-18T03:05Z Coordinator: the OS coordinator has no objection to the workflow change and added three points, all taken and passed to the agent: the image is published as a package of its own (rouge-kit-box), not under the product image's name; the permission to push sits on the one job that pushes, and a run for an outside pull request works through the fall-back; superseded tags are deleted by the kit coordinator at the weekly performance review, with the commands in kit/docs/ci.md.
 - 2026-12-18T03:07Z Measured the container set-up step over 18 completed kit.yml runs (2026-12-18, 01:23 to 02:41 UTC; 248 jobs). Median and worst per job kind, arm64: build 68 s / 600 s, unit 64 s / 141 s, conformance 50 s / 405 s, pictures 44 s / 189 s, behaviour shards 40 s / 450 s. x86_64: build 52 s / 271 s, unit 60 s / 101 s, conformance 38 s / 255 s, pictures 36 s / 156 s, behaviour 35 s / 131 s. 25 of the 248 set-ups took over two minutes. Cause of the outliers, from the job logs: dnf's package download, every time. In run 50210445770 the arm64 build's dnf took 582 s, all of it silent between the transaction list (02:35:52) and the install (02:45:04), so the packages' download from a Fedora mirror; the image pull took 6 s, dnf's metadata 12 s, Node a second or two, Rust 6 s. The same in run 50208169236 (dnf 505 s in the build, 443 s in a behaviour shard) and in 50211000255 (dnf 397 s in conformance). The 18-minute x86_64 build is not in the completed runs I read.
 - 2026-12-18T03:10Z Pushed the first version to kit/t136: setup-fedora.sh split in --install (what goes in the image) and --user (per job), box.sh start uses ghcr.io/rougeos/rouge-kit-box:<inputs hash>-<arch>[-rust] when it exists and installs as before when not, a box image job per architecture (the only one with packages: write) runs only when the build job had to install, the base pinned by digest in kit/tests/ci/box-base, dnf and the Node download bounded. Run 1 should fall back everywhere and push the image.
+- 2026-12-18T03:26Z Run 50215055466 (first push): every Linux job found no image and installed as before, all green (fall-back proven on both architectures; the rust toolchain now under /opt/rustup works for the build and unit jobs). The box image jobs failed at docker commit (a flag it does not have); fixed and pushed with the docs.
