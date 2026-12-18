@@ -1,15 +1,88 @@
-import { useEffect, useMemo, useState } from "react";
+// The basics screen: a counter, a text field with derived state, and a list loaded later.
+import { useEffect, useMemo, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Card, Column, Field, Row } from "./ui";
+import { Button } from "./button";
+import { Card } from "./card";
+import { Column } from "./column";
+import { Field } from "./field";
+import { Row } from "./row";
+
+
+//
+// Constants.
+//
 
 const FRUITS = ["apple", "apricot", "banana", "cherry", "grape", "kiwi", "lemon", "mango", "orange", "peach", "pear", "plum"];
 
-const CounterRow = tiwi(Row)`items-center gap-3`;
-const CountText = tiwi.text`text-xl font-semibold text-ink min-w-24`;
-/** The bar's width follows the count on a spring, animated by Rust. */
-const Bar = tiwi.view`h-2.5 rounded-full bg-linear-to-r from-violet-500 to-pink-500 spring`;
+//
+// Style.
+//
 
-function Counter() {
+const CounterRow = tiwi(Row)`
+  items-center
+  gap-3
+`;
+
+const CountText = tiwi.text`
+  text-xl
+  font-semibold
+  text-ink
+  min-w-24
+`;
+
+/** The bar's width follows the count on a spring, animated by Rust. */
+const Bar = tiwi.view`
+  h-2.5
+  rounded-full
+  bg-linear-to-r
+  from-violet-500
+  to-pink-500
+  spring
+`;
+
+const Body = tiwi.text`
+  text-sm
+  text-ink
+`;
+
+const Toolbar = tiwi(Row)`
+  items-center
+  gap-2
+`;
+
+const FruitList = tiwi.scroll`
+  h-44
+  w-80
+  rounded-lg
+  bg-canvas
+  p-2
+`;
+
+const Loading = tiwi.text`
+  text-sm
+  text-muted
+  loop-pulse
+`;
+
+const Fruit = tiwi.text`
+  text-sm
+  text-ink
+  py-0.5
+`;
+
+const Screen = tiwi(Column)`
+  gap-4
+`;
+
+const Pair = tiwi(Row)`
+  gap-4
+`;
+
+//
+// Component.
+//
+
+const Counter: FC = () => {
   const [count, setCount] = useState(0);
   return (
     <Card title="COUNTER">
@@ -21,11 +94,9 @@ function Counter() {
       </CounterRow>
     </Card>
   );
-}
+};
 
-const Body = tiwi.text`text-sm text-ink`;
-
-function Greeting() {
+const Greeting: FC = () => {
   const [name, setName] = useState("");
   const trimmed = name.trim();
   // Derived state: computed during render, never stored.
@@ -36,14 +107,9 @@ function Greeting() {
       <Body testID="greeting">{greeting}</Body>
     </Card>
   );
-}
+};
 
-const Toolbar = tiwi(Row)`items-center gap-2`;
-const FruitList = tiwi.scroll`h-44 w-80 rounded-lg bg-canvas p-2`;
-const Loading = tiwi.text`text-sm text-muted loop-pulse`;
-const Fruit = tiwi.text`text-sm text-ink py-0.5`;
-
-function AsyncList() {
+const AsyncList: FC = () => {
   const [items, setItems] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState("");
@@ -57,7 +123,7 @@ function AsyncList() {
   return (
     <Card title="ASYNC LOAD">
       <Toolbar>
-        <Button testID="load" label={loading ? "Loading…" : "Reload"} onPress={load} disabled={loading} />
+        <Button testID="load" label={loading ? "Loading…" : "Reload"} onPress={load} isDisabled={loading} />
         <Field testID="filter" placeholder="Filter" value={filter} onChangeText={setFilter} className="w-40" />
       </Toolbar>
       <FruitList testID="fruits" role="list">
@@ -68,12 +134,9 @@ function AsyncList() {
       </FruitList>
     </Card>
   );
-}
+};
 
-const Screen = tiwi(Column)`gap-4`;
-const Pair = tiwi(Row)`gap-4`;
-
-export function Basics() {
+export const Basics: FC = () => {
   return (
     <Screen>
       <Counter />
@@ -83,4 +146,4 @@ export function Basics() {
       </Pair>
     </Screen>
   );
-}
+};

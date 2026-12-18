@@ -16,15 +16,6 @@ const OUT_OF_SCOPE = [/^packages\/style\/test\//, /^tests\/style-conformance\//,
 // change that converts it, and nothing is added to it. A listed file that passes fails the test,
 // so that the list cannot go stale.
 const NOT_CONVERTED = new Set([
-  "apps/demo/src/App.tsx",
-  "apps/demo/src/Basics.tsx",
-  "apps/demo/src/Bench.tsx",
-  "apps/demo/src/BigList.tsx",
-  "apps/demo/src/BigListTemplate.tsx",
-  "apps/demo/src/Motion.tsx",
-  "apps/demo/src/Tasks.tsx",
-  "apps/demo/src/TextScreen.tsx",
-  "apps/demo/src/ui.tsx",
   "packages/canvas/src/Variants.tsx",
   "packages/components/src/Button.canvas.tsx",
   // Also the pressable() helper and its spread, open for the owner (component-style.md).
