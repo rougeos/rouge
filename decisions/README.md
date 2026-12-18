@@ -222,6 +222,8 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D80](D080-a-global-menu-bar-and-a-dock.md) | The desktop starts with a Mac layout: a global menu bar at the top of the screen and a dock at the bottom, with window controls at the top start | decided | 2026-12-17 |
 | [D81](D081-two-lists-chosen-case-by-case.md) | Both lists stay, the React list and the template list, chosen case by case from documented trade-offs | decided | 2026-12-17 |
 | [D82](D082-react-development-build-in-development-production-build-in-releases.md) | React's development build while developing, its production build in released apps; no mode in between | decided | 2026-12-17 |
+| [D83](D083-cursors-are-vector-drawings-the-compositor-draws.md) | Cursors are vector drawings that the compositor draws; apps choose a kind, and supply a picture only when it is not a standard cursor | decided | 2026-12-17 |
+| [D84](D084-the-way-back-to-the-desktop-always-works.md) | The way back to the desktop always works; no app can keep the user stuck | decided | 2026-12-17 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |

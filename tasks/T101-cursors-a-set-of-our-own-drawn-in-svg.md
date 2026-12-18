@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:13Z
+updated: 2026-12-18T00:17Z
 parent: T093
 ---
 
@@ -32,3 +32,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T00:10Z Owner, 2026-12-17, after the second round: "ours looks very messy right now. I wanted something a little more rounded for the sharp edges of cursors, but the hands look very amateurish. Can you get Astra to take a shot at it? Maybe take inspiration from the Windows hands: more modern than the old school gloves." The coordinator started Codex on the arrow and the three hands (free-form paths on the 24 pt box, judged at 24 px from its own renders), in a scratch folder that names nothing of the project; the first agent stops iterating on its hands and prepares the page for one clean direction.
 - 2026-12-18T00:11Z Build and page now take one direction for ours (drafts A/B/C removed) plus hand-drawn kinds: ours/drawn/<kind>.svg or --ours-drawn DIR, viewBox 0 0 24 24, hot spot in data-hot="x y" (data-delay for frames); generated kinds fill the rest, spinner and accent unchanged. Tested on a sample folder into build/t101/page-test (hot spots scale correctly, no console errors). build/t093-page not rebuilt, as asked. Pushed to kit/t101.
 - 2026-12-18T00:13Z Owner, 2026-12-17: "for our own DE, we can just use SVG cursors everywhere, and even beyond that: not use limited framerate animations. We could use real SVG animations for the spinners for example so that they render at 120hz on supported screens. We also don't need to allow apps to override cursors." Recorded as Q98 with the coordinator's reading and three points to settle (bitmap files still built for programs outside the cursor-shape protocol; hiding the pointer and pictures for drawing apps; the animation declared in the drawing and evaluated by our renderer). For the drawing work it means: the SVG is the shipped form, drawn for any scale, still fitted to whole pixels at 1x.
+- 2026-12-18T00:17Z D83 (owner, 2026-12-17) settles the form: vector cursors drawn by the compositor, moving ones animated by our renderer at the display's rate, apps choosing a kind and supplying a picture only for a non-standard cursor; the compositor's part is T106, the recognisable bitmap set is Q98.
