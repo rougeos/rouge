@@ -1,11 +1,11 @@
 ---
 id: T133
 title: Desktop: rounded screen corners with a top bar that follows them, as a switch to try
-status: in-progress
+status: done
 owner: desktop look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:43Z
+updated: 2026-12-18T06:15Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 
 - [x] A switch on the desktop entries: square (default) and rounded at two or three radii, light and dark, with the top bar adapted; pictures looked at
 - [x] Notes for the compositor: where the corners are drawn, screenshots, per-display and laptop-only, full-screen apps
-- [ ] The workflow run read by the coordinator; landed on main
+- [x] The workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -37,3 +37,9 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 - 2026-12-18T05:39Z Run 50232124558 on kit/t133b (0b7382d0, main merged) passed: 16 of 16 jobs green, box-image jobs skipped. The Desktop entry's picture at Square compared with main's (run 50228891487, 47735a7b): the screen (above the note and the new switches) is identical pixel for pixel, light and dark, scale 1 and 2. Ready for the coordinator.
 - 2026-12-18T05:42Z The two further top-bar options (a capsule; a black bar with the wallpaper and windows clipped to a rounded area) and the switch on the Desktop prototype's entry landed on main as 070136a6; run 50232124558 on the branch with main merged read by the coordinator, all 16 jobs passed; the landed files equal the tested ones. The owner's canvas reloaded them without a restart (145 entries, none failed).
 - 2026-12-18T05:43Z checked: A switch on the desktop entries: square (default) and rounded at two or three radii, light and dark, with the top bar adapted; pictures looked at
+- 2026-12-18T06:15Z checked: The workflow run read by the coordinator; landed on main
+- 2026-12-18T06:15Z done
+
+## Result
+
+Five top-bar fits for rounded screen corners are in the canvas, on the materials desktop and on the Desktop prototype (070136a6); main's run 50234058768, which covers it, passed in full. Left with the owner: which fit, whether it is the default on some laptops, and which corners to round on a panel that is itself rounded only at the top.

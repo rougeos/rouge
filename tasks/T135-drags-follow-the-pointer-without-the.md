@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:11Z
+updated: 2026-12-18T06:12Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T115
@@ -59,3 +59,4 @@ Dragging: may an element follow the pointer on the interface thread, one step ah
 - 2026-12-18T06:02Z kit/t135-3 merged with main again (T133b squash, T128); follow-recorded now judged in proportions (3/4 of numbered moves drawn by following; followed delay at most 3/4 of the trip through the app). CI run 50234846778 on 0854bf0: arm64 and macOS green, x86 green but conformance still running at the verdict.
 - 2026-12-18T06:09Z kit/t135-4: merged main; window_drag.py pressed the Files view control since the unified toolbar (0 frames on main, checked on the remote), now presses the bar's widest free stretch found from the tree (kitapp.bar_grab; 33 frames, following 57 ms vs through the app 122 ms median, material, scale 1) and exits with an error when no frame showed the window moved; blur_keep() uses the same grab; blur-keep.cheaper prints SKIP 'waiting for the pin' while keep on and off encode the same (50.0 vs 50.5 ms); the pin's move removes that branch. Remote: materials, blur-keep and corners parts 0 failures.
 - 2026-12-18T06:11Z Step 2 landed on main as 906ab854 (signed); run 50234846778 read by the coordinator. The Mac's native module rebuilt from main and the owner's canvas, Tasks app and reference window reopened; health ok, 132 entries; the new drag record answers on the open canvas (no inputs yet). Step 3's software blur patch reviewed by the coordinator against the fork's source (the key covers every field the blur reads; the first pass reads the region plus one pixel; the comparison is exact) and pushed to the fork as 4ea55727318b85b263cfedba8dbfc12b935b81f9; the agent moves the pin on kit/t135-4. Asked of the owner: two drags in the desktop example, with translucent and with opaque chrome, for the Mac reading.
+- 2026-12-18T06:12Z kit/t135-4 3dbd676d: pin moved to the fork's 4ea5572 (CPU blur keep, reviewed and pushed by the coordinator); blur-keep.cheaper's SKIP branch removed; the patch's note is in patches/rune/README.md, proposed/cpu-blur-keep.patch removed. Backend dependency change: the renderer rebuilds. cargo update -p rune changes nothing on the remote. CI run 50237974860.

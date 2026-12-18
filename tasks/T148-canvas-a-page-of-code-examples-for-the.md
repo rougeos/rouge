@@ -5,7 +5,7 @@ status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:53Z
+updated: 2026-12-18T06:12Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18: "As part of the canvas: let's also add a page with code e
 - 2026-12-18T05:38Z What the Rust interface is today: styles through tiwi! only (styled components with variants, and icon styles), resolved at compile time into the core's style values; no elements, components, state, events, windows, menus, queries or a way to run a Rust app (crates/kit is a README). The page's Rust column therefore has three labeled states: 'Rust, compiled' (styling), 'Rust, proposed (not built)' (spec 13's design written out, not compiled), and 'Not designed'.
 - 2026-12-18T05:38Z The agent's plan, accepted by the coordinator: a code view component with our own small tokenizer for TSX and Rust; the examples in their own folder, one file each, their text read from the file at build time; one page per topic. Found while planning: the Rust interface today is styles only (the tiwi! macro); there are no Rust elements, components, state, events, windows or a way to run a Rust app. So the Rust side of each example is labeled as one of three things: compiled (styling), proposed and not built (the design in spec 13 written out for that example, with every choice the spec does not make listed in the notes), or not designed. Told to the owner.
 - 2026-12-18T05:53Z Pushed kit/t148 b4e23482: CodeView and tokenizer, syntax tokens, 15 example pages, compiled Rust styling example with a parity test, proposed Rust files, picture check. Running the unit checks on the remote machine; the workflow runs meanwhile.
+- 2026-12-18T06:12Z Workflow run 50236262439 (e597c792): all arm64 jobs green but conformance: canvas.switch failed, the Table and lists page took 131 ms (7.9 frames, budget 6) on first visit, 3429 ops, 62 ms of React render. Fixed: code view runs are plain text elements with whole class strings instead of a styled component per run, and the table and the long list are on pages of their own. Pushed 'code view runs as plain text elements'.
