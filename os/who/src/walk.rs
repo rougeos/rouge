@@ -643,9 +643,11 @@ pub fn block_family(rdev: u64, sys: &std::path::Path, limit: usize, deadline: &D
         let base = sys.join(format!("dev/block/{}:{}", libc::major(d), libc::minor(d)));
         for e in std::fs::read_dir(&base).map_err(|e| bad(&base, e))? {
             let e = e.map_err(|e| bad(&base, e))?;
+            // Only a folder with a `partition` file is a partition; the
+            // device's other entries are files and links (ENOTDIR).
             match std::fs::symlink_metadata(e.path().join("partition")) {
                 Ok(_) => todo.push(dev_of(&e.path())?),
-                Err(x) if x.kind() == std::io::ErrorKind::NotFound => {}
+                Err(x) if x.kind() == std::io::ErrorKind::NotFound || x.raw_os_error() == Some(libc::ENOTDIR) => {}
                 Err(x) => return Err(bad(&e.path(), x)),
             }
         }
@@ -1051,6 +1053,10 @@ mod tests {
         std::fs::write(disk.join("sda1/partition"), "1").unwrap();
         std::fs::write(disk.join("sda1/dev"), "8:1\n").unwrap();
         std::fs::create_dir_all(disk.join("holders/dm-0")).unwrap();
+        // The device's own files sit beside its partitions (run 50341572941:
+        // a file there was taken for an error).
+        std::fs::write(disk.join("uevent"), "MAJOR=8\n").unwrap();
+        std::fs::write(disk.join("dev"), "8:0\n").unwrap();
         std::fs::create_dir_all(d.join("class/block/dm-0")).unwrap();
         std::fs::write(d.join("class/block/dm-0/dev"), "253:0\n").unwrap();
         for x in ["8:1", "253:0"] {
@@ -1066,6 +1072,13 @@ mod tests {
         // A device sysfs does not know.
         assert!(block_family(sys::makedev(9, 9), &d, 4096, &dl()).is_err());
         let _ = std::fs::remove_dir_all(&d);
+        // This machine's own block devices, as its sysfs has them.
+        for e in std::fs::read_dir("/sys/dev/block").into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            let (a, b) = n.split_once(':').unwrap();
+            let r = block_family(sys::makedev(a.parse().unwrap(), b.parse().unwrap()), std::path::Path::new("/sys"), 4096, &dl());
+            assert!(r.is_ok(), "{n}: {r:?}");
+        }
     }
 
     fn child_holding(f: &std::path::Path) -> std::process::Child {
