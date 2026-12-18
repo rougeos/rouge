@@ -310,6 +310,17 @@ function batch2() {
   };
 }
 
+// Twins of our own outlines (kit/design/icons/overrides/<name>.svg), built by the same rules into
+// overrides/<name>.filled.svg. They are constructed from our drawing, not from Lucide's, so the
+// icon set's manifest names them as overrides. The share twin above stays as the twin of Lucide's
+// share, for the comparison page; the icon set ships this one.
+export const own = {
+  share: {
+    note: 'Our share (T132): a box open at the top, its bottom line and top level with the folder\'s (3 to 20), with an arrow rising out of it. The box is filled and the shaft stands in a slot 6 units wide, as in the twin of Lucide\'s share, so the gap each side of the shaft is 2 units; the slot\'s round bottom keeps the same 2 units below the shaft\'s end, and leaves 4 units of fill under it.',
+    steps: [fill(rect(4, 10, 16, 10, 2)), hole('M9 8V14A3 3 0 0 0 15 14V8Z'), stroke('M12 3v11'), stroke('M9 6l3-3l3 3')],
+  },
+};
+
 // "Lucide, adjusted": a few optical corrections to the outlines, applied to the twins as well.
 // Each entry replaces the outline's body (Lucide's stroke attributes are added by build.mjs);
 // `twinShift` moves the filled twin by the same amount.
