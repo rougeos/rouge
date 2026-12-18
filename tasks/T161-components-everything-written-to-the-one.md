@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:44Z
+updated: 2026-12-18T10:02Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T09:01Z Stage 2 landed (5714a9cd). Scratch copy in the build machine deleted (2.3 GB). Stage 3 (fields) started on kit/t161-3 from main e31546ee.
 - 2026-12-18T09:24Z Stage 3: Switch label fix. A first try (label truncate alone, row justify-between) showed the label in content-sized rows but changed the settings list at scale 1 (truncate clips to the text's box and cut the last ink column of one glyph). Now the label is min-w-0 text-ellipsis (ellipsis without clip): settings list identical, 'Play sounds' shown, long labels still end in an ellipsis in a narrow row (checked with a scratch entry). Full pictures and behaviour running on the local build machine (remote unreachable).
 - 2026-12-18T09:44Z Stage 3 pushed: kit/t161-3 at daf1a411 (fields.tsx split into textInput.tsx and textArea.tsx with predicate props; Switch label fix as its own commit f21a9964, label min-w-0 text-ellipsis, row justify-between). Local build machine (remote unreachable): pictures 640/640, 635 identical; differs only code-examples--switch-and-checkbox (Play sounds now shown, scale 1 and 2) and design-motion--loops (not deterministic). New check switch.label-shown-in-content-sized-row fails on main (44 px), passes on the branch (118 px). tsc clean, components unit 31/31, behaviour main,switch,prototypes pass. Run 50268956335.
+- 2026-12-18T10:02Z Stage 3: run 50268956335 on kit/t161-3 (daf1a411) passed, arm64, all 7 jobs. Ready for the coordinator to land.
