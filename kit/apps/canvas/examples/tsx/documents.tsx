@@ -27,8 +27,8 @@ const DOCS: Doc[] = [
 ];
 
 const COLUMNS: TableColumn<Doc>[] = [
-  { id: "name", title: "Name", value: (d) => d.name, icon: (d) => (d.kind === "folder" ? folder : fileText), sortable: true },
-  { id: "size", title: "Size", value: (d) => (d.kind === "folder" ? "--" : `${d.size} KB`), width: 90, numeric: true, sortable: true },
+  { id: "name", title: "Name", value: (d) => d.name, icon: (d) => (d.kind === "folder" ? folder : fileText), isSortable: true },
+  { id: "size", title: "Size", value: (d) => (d.kind === "folder" ? "--" : `${d.size} KB`), width: 90, isNumeric: true, isSortable: true },
 ];
 
 //
@@ -64,7 +64,7 @@ export const Documents: FC = () => {
         selectionMode="multiple"
         selected={selected}
         onSelectionChange={setSelected}
-        framed
+        isFramed
       />
     </Frame>
   );
