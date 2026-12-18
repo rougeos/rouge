@@ -254,8 +254,10 @@ STATE_CHECKS = [
     # One path per findmnt: given two, findmnt reads them as a source and a
     # target and prints nothing (integrity run 48935850271).
     ("data mounts", "findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /home; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/machine"),
-    ("seatd", "systemctl is-failed seatd.service; journalctl -b -o cat -u seatd.service --no-pager 2>&1 | grep -v '^seatd.service:' | sort | uniq -c | head -8; "
-              "systemctl cat seatd.service 2>/dev/null | grep -E '^Exec'; getent group video seat"),
+    # logind is the only seat manager (T140): seatd is not in the product
+    # image, and in the TEST image (anvil links libseat) it is not enabled.
+    ("seats", "loginctl list-seats --no-legend; loginctl list-sessions --no-legend; "
+              "systemctl is-enabled seatd.service 2>&1; systemctl is-active seatd.service 2>&1; getent group video seat"),
 ]
 
 
@@ -1153,7 +1155,8 @@ def t_graphics():
     """G1 and G2 (task T069): graphics in the TEST image, in a VM with no
     graphics card (a virtio display, software rendering). G1: Smithay's
     example compositor (anvil, udev backend, OpenGL ES through EGL on
-    llvmpipe) starts on the virtual screen through seatd; each test client
+    llvmpipe) starts on the virtual screen in a logind session of its own
+    (seat0, its own virtual terminal; no seatd, T140); each test client
     (shared memory, OpenGL ES, Vulkan on lavapipe, wgpu on Vulkan and on
     OpenGL ES) fills its window with a known colour, alone and all together,
     at scale 1 and at scale 1.5; kmscube draws without a compositor. The
@@ -1167,7 +1170,9 @@ def t_graphics():
 
     title1 = ("Graphics without a GPU: anvil draws each test client's window in its exact colour (scale 1 and 1.5, "
               "alone and together); kmscube draws")
-    crit1 = ("anvil starts on the virtual screen (OpenGL ES through EGL, llvmpipe) and keeps running; the screen read "
+    crit1 = ("anvil starts on the virtual screen (OpenGL ES through EGL, llvmpipe) in a logind session of its own "
+             "(active, type wayland, on seat0 and its own virtual terminal; seatd not running) and keeps running; "
+             "the screen read "
              "through QEMU shows, for each client alone (shm, egl, vulkan, wgpu on Vulkan, wgpu on OpenGL ES), between "
              "90 % and 101 % of its window's area in its exact colour (280x176 at scale 1; 420x264 at scale 1.5 for "
              "wgpu and egl), and each client reports at least 10 frames; with the four clients together each colour "
@@ -1300,6 +1305,19 @@ def t_graphics():
         rc, out = v.run("rouge-test-graphics start --software 2>&1 | cut -c1-300", timeout=90)
         checks["anvil starts"] = rc == 0
         ev.append(f"--- anvil, scale 1 (rc {rc})\n{out}")
+        # The seat comes from logind (T140): anvil's own session, active, on
+        # seat0 and the terminal it was started on; seatd not running.
+        src, sess = v.run("rouge-test-graphics session 2>&1; echo vt=$(cat /sys/class/tty/tty0/active); "
+                          "loginctl list-sessions --no-legend", timeout=60)
+        props = dict(re.findall(r"^(\w+)=(.*)$", sess, re.M))
+        vt = props.get("vt", "").removeprefix("tty")  # sysfs gives "tty7"
+        checks["logind session"] = (src == 0 and props.get("Active") == "yes" and props.get("Type") == "wayland"
+                                    and props.get("Seat") == "seat0" and props.get("TTY") == f"tty{vt}"
+                                    and props.get("VTNr") == vt and props.get("Class") in ("user", "user-early")
+                                    and props.get("Remote") == "no")
+        sd = re.search(r"^seatd: (\S+), socket: (.*)$", sess, re.M)
+        checks["no seatd"] = bool(sd) and sd.group(1) != "active" and "No such file" in sd.group(2)
+        ev.append(f"--- anvil's logind session (rc {src})\n{sess}")
         if rc == 0:
             _, _, px = shot("anvil")
             ev.append(f"--- anvil alone: screen's main colours {top(px)}")

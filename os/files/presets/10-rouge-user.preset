@@ -18,12 +18,13 @@ enable wireplumber.service
 enable mpris-proxy.service
 # Unsure: Bluetooth file transfer, on demand over D-Bus.
 enable obex.service
+# Adds the image's Flatpak remotes (Flathub) to the user's installation
+# when missing (rouge/flatpak-config.bst).
+enable rouge-flatpak-remotes.service
 # Fixes Flatpak launchers when a session starts.
 enable xdg-desktop-portal-rewrite-launchers.service
 # Unsure: PipeWire's filter-chain daemon; no filter is configured.
 enable filter-chain.service
-# Unsure: GameMode; overlaps with our own tuning (Q119).
-enable gamemoded.service
 # Unsure: rootless podman's API on demand (dev environments).
 enable podman.socket
 # Unsure: systemd's storage provider, on demand.

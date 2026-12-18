@@ -17,7 +17,7 @@ import argparse, json, os, statistics, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, SESSION, find, pointer, window_rect, loadavg  # noqa: E402
+from kitapp import App, SESSION, bar_grab, find, pointer, window_rect, loadavg  # noqa: E402
 
 FRAME = 1000 / 60
 
@@ -51,9 +51,15 @@ def main():
         if args.answer_ms:
             a.action("test-slow")
             a.inspect.idle(5)
-        b = find(a.tree(), "mat-desk-files")["bounds"]
+        tree = a.tree()
+        b = find(tree, "mat-desk-files")["bounds"]
+        # Pressed on the title bar where nothing of the bar's own is (kitapp.bar_grab), and Messages,
+        # in front where it starts, is not.
+        grab = bar_grab(tree, "mat-desk-files", avoid=[find(tree, "mat-desk-messages")["bounds"]])
+        if grab is None:
+            sys.exit("window_drag: no free stretch on the Files window's title bar to press")
         o = window_rect(a.p.pid)
-        x, y = int(o["x"] + b[0] + b[2] * 0.5), int(o["y"] + b[1] + 12)
+        x, y = int(o["x"] + grab[0]), int(o["y"] + grab[1])
         x0 = b[0]
         pointer("move", x, y)
         raw("down")
@@ -86,6 +92,11 @@ def main():
                     last_i = i
             if sent[last_i][1] == travel and sent[last_i][0] <= f["at"]:
                 delays.append(f["at"] - sent[last_i][0])
+        if not delays:
+            # No drawn frame showed the window at a place a move put it: the press missed the
+            # title bar's drag region, or the window did not move. Zeros would read as a result.
+            sys.exit(f"window_drag: no frame showed the Files window moved ({len(rec.get('drawn', []))} frames recorded, "
+                     f"pressed at {round(grab[0])},{round(grab[1])} in the window); the bench measured nothing")
         delays.sort()
         q = lambda p: delays[min(len(delays) - 1, int(round(p * (len(delays) - 1))))] if delays else None
         work = lambda k: sorted(f[k] for f in rec.get("frames", []) if f.get(k) is not None)

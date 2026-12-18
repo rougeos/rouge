@@ -1,11 +1,11 @@
 ---
 id: T150
 title: Messages header in the content's own frosted material, name at the start; Tasks: sidebar level with the first row, two panels
-status: in-progress
+status: done
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:31Z
+updated: 2026-12-18T07:32Z
 ---
 
 ## Goal
@@ -14,11 +14,11 @@ The owner, 2026-12-18, after seeing T128 in the canvas: "The Messages app header
 
 ## Done when
 
-- [ ] Messages: the header over the thread is the thread's own surface color at 80% (frosted-1) over a backdrop blur, not the window chrome's material: with nothing under it, it is indistinguishable from the card (white in light, the dark surface in dark); with messages under it, their shapes show through blurred; a check holds both
-- [ ] Messages: the contact's name is at the start side of the header, vertically centered in it
-- [ ] Tasks: the first row of the sidebar is level with the first row inside the panels, not with the panels' top edge; a check measures it
-- [ ] Tasks: the task list and the details are two separate panels with a gap between them, each with its own rounded corners, instead of one panel with a line; in the canvas window and in the real app
-- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- [x] Messages: the header over the thread is the thread's own surface color at 80% (frosted-1) over a backdrop blur, not the window chrome's material: with nothing under it, it is indistinguishable from the card (white in light, the dark surface in dark); with messages under it, their shapes show through blurred; a check holds both
+- [x] Messages: the contact's name is at the start side of the header, vertically centered in it
+- [x] Tasks: the first row of the sidebar is level with the first row inside the panels, not with the panels' top edge; a check measures it
+- [x] Tasks: the task list and the details are two separate panels with a gap between them, each with its own rounded corners, instead of one panel with a line; in the canvas window and in the real app
+- [x] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 
 ## Log
 
@@ -29,3 +29,13 @@ The owner, 2026-12-18, after seeing T128 in the canvas: "The Messages app header
 - 2026-12-18T06:25Z On the merged tree (main 906ab85 and later + T150, native module rebuilt), Linux build machine: prototypes behaviour 151 PASS 0 FAIL, Tasks behaviour 92 PASS 0 FAIL; snapshots of apps/tasks (9 entries) and apps/prototypes (27) at scales 1 and 2 with no failures; checks.mjs pass; layout.mjs 10 PASS; window-layout 30 PASS; blur 32 PASS light and dark, at both scales. Pictures in build/t150/after (before: build/t150/before). Waiting on run 50238564587.
 - 2026-12-18T06:30Z Run 50238564587 on c29912d (kit/t150 merged with main) passed: all jobs on both architectures, pictures included (with apps/tasks/test/layout.mjs now in snapshots.sh). Ready for the coordinator; not marked done.
 - 2026-12-18T06:31Z Landed on main as 6ab16b9c (signed); run 50238564587 on the branch read by the coordinator, 16 of 16 jobs; the landed files equal the tested ones; the agent's pictures looked at (the dark header over a bubble passing under it; the real Tasks app in light with two panels and the sidebar level with the first row). The owner's canvas reloaded it without a restart (133 entries, none failed); the Tasks app restarted from main. Known and left: at scale 2 the top of the header is tinted by up to 3/255, because the backdrop blur reads past the element's box; a renderer change would remove it.
+- 2026-12-18T07:32Z checked: Messages: the header over the thread is the thread's own surface color at 80% (frosted-1) over a backdrop blur, not the window chrome's material: with nothing under it, it is indistinguishable from the card (white in light, the dark surface in dark); with messages under it, their shapes show through blurred; a check holds both
+- 2026-12-18T07:32Z checked: Messages: the contact's name is at the start side of the header, vertically centered in it
+- 2026-12-18T07:32Z checked: Tasks: the first row of the sidebar is level with the first row inside the panels, not with the panels' top edge; a check measures it
+- 2026-12-18T07:32Z checked: Tasks: the task list and the details are two separate panels with a gap between them, each with its own rounded corners, instead of one panel with a line; in the canvas window and in the real app
+- 2026-12-18T07:32Z checked: The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- 2026-12-18T07:32Z done
+
+## Result
+
+Landed; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Messages and the Tasks app rendered from main with the Mac's GPU renderer and looked at in dark: the header over the thread with the name at its start, the Tasks list and details as two panels, the sidebar's first row level with the panels' first rows.

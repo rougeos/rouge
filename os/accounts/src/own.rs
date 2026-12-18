@@ -358,8 +358,9 @@ fn op_signin(req: &Value) -> R {
         };
         drop(held);
         let space_v = space::report()["open"][name].clone();
+        let session = crate::session::at_signin(&home, rec.uid, rec.gid);
         Ok(json!({"already": false, "slot": slot, "activate_seconds": activated, "cleared": cleared,
-                  "folder_copy": note, "seconds": t0.elapsed().as_secs_f64(),
+                  "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64(),
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
                   "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v}))
     })

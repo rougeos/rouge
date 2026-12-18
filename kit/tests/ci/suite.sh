@@ -2,7 +2,8 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures
+# unit-pictures is unit then pictures in one job (the workflow's; T152), with one setup.
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that tests/ci/behaviour-shards
 # gives that shard, in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -10,8 +11,14 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 stage() { "$here/stage.sh" "$@"; }
 failed=0
-setup() { stage setup "npm ci --no-audit --no-fund && fonts/fetch.sh >/dev/null && echo fonts fetched" || exit 1; }
-case "${1:-}" in
+set_up=
+setup() {
+  [ -n "$set_up" ] && return 0
+  stage setup "npm ci --no-audit --no-fund && fonts/fetch.sh >/dev/null && echo fonts fetched" || exit 1
+  set_up=1
+}
+suite() {
+case "$1" in
 build)
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
@@ -63,6 +70,11 @@ conformance)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures" >&2; exit 2 ;;
+esac
+}
+case "${1:-}" in
+unit-pictures) suite unit; suite pictures ;;
+*) suite "${1:-}" ;;
 esac
 exit "$failed"

@@ -16,7 +16,7 @@
 import { memo, useCallback, useMemo, useRef, type ReactNode, type Ref } from "react";
 import { capture, withRecord, type Captured, type Fields } from "./template.ts";
 import { toWire, type HostNode } from "./reconciler.ts";
-import type { ScrollPlace } from "./elements.ts";
+import type { CompiledStyle, ScrollPlace } from "./elements.ts";
 
 export interface TemplateListProps<T extends object> {
   items: readonly T[];
@@ -26,6 +26,8 @@ export interface TemplateListProps<T extends object> {
   /** The row, written once; `r` stands for any record. */
   row: (r: Fields<T>) => ReactNode;
   className?: string;
+  /** Inline style, merged after `className` (the same properties). */
+  style?: CompiledStyle;
   testID?: string;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
@@ -39,7 +41,7 @@ export interface TemplateListProps<T extends object> {
   followEnd?: boolean;
 }
 
-function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID, scrollBar, listRef, initialScroll, followEnd }: TemplateListProps<T>) {
+function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, style, testID, scrollBar, listRef, initialScroll, followEnd }: TemplateListProps<T>) {
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -60,7 +62,7 @@ function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, c
   }, [byKey]);
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
-      onRowAction={onRowAction} testID={testID} className={className} scrollBar={scrollBar} initialScroll={initialScroll} followEnd={followEnd} />
+      onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={scrollBar} initialScroll={initialScroll} followEnd={followEnd} />
   );
 }
 

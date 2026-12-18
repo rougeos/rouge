@@ -30,10 +30,11 @@
 // child; the start direction collapses an expanded row or goes to its parent.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
-import { native, TemplateList, when, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
+import { TOOLBAR_INSET, useWindowLayout } from "./Window.tsx";
 import { strings as defaultStrings } from "./strings.ts";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
@@ -104,6 +105,44 @@ export interface SidebarProps {
   chevron?: "end" | "icon";
   /** Previews only: draw the chevrons as shown (as with the pointer over every row). */
   revealChevrons?: boolean;
+  /** The rows fade toward the list's top and bottom instead of meeting a hard edge: small at rest
+   *  at an end, growing as the list scrolls away from it (`scroll-fade`, the tokens'
+   *  --scroll-fade-* sizes; packages/style/README.md, "Scroll fade"). `true` for the tokens' sizes,
+   *  or the sizes to use. Off by default: put to the owner to try (T149). With it, the list's
+   *  edges are the content panel's (T167, design/components.md, "Sidebar"): its rows start 4
+   *  points in from its top (a content inset; the pane gives it no padding of its own), and in the
+   *  unified layout it ends the toolbar inset above the pane's bottom, as the card does. */
+  scrollFade?: boolean | ScrollFadeSizes;
+  /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
+   *  read once. */
+  initialScroll?: ScrollPlace;
+}
+
+/** A scroll fade's sizes, in points; what is left out is the tokens'. */
+export interface ScrollFadeSizes {
+  /** The full fade's cap. */
+  length?: number;
+  /** The full fade as a share of the list's height, 0 to 1. */
+  share?: number;
+  /** The fade at rest at an end. */
+  min?: number;
+  /** How far the list scrolls from an end before that end's fade is full. */
+  reveal?: number;
+  /** How far above the bottom edge the bottom fade ends (something pinned there). */
+  insetEnd?: number;
+}
+
+/** The inline style that asks a scrolling element for a fade of `sizes` (the same properties
+ *  the scroll-fade-* classes set). */
+export function scrollFadeStyle(sizes: ScrollFadeSizes | true): Record<string, unknown> {
+  const s = sizes === true ? {} : sizes;
+  const st: Record<string, unknown> = { fade: true };
+  if (s.length != null) { st.fade_s = s.length; st.fade_e = s.length; }
+  if (s.share != null) st.fade_share = s.share;
+  if (s.min != null) { st.fade_min_s = s.min; st.fade_min_e = s.min; }
+  if (s.reveal != null) { st.fade_reveal_s = s.reveal; st.fade_reveal_e = s.reveal; }
+  if (s.insetEnd != null) st.fade_inset_e = s.insetEnd;
+  return st;
 }
 
 /** The theme's --sidebar-row-height. */
@@ -205,6 +244,7 @@ export function Sidebar({
   sections, selected: selectedProp, defaultSelected = null, onSelect, expanded: expandedProp, defaultExpanded = [],
   onExpandedChange, actions = [], actionsShown = "selected", onAction, rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill",
   label, bounce = false, className, testID = "sidebar", forceState, strings: strs = defaultStrings, chevron: chevronAt = "end", revealChevrons = false,
+  scrollFade, initialScroll,
 }: SidebarProps) {
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
@@ -304,6 +344,16 @@ export function Sidebar({
     go(order.find((f) => f.item!.label.toLowerCase().startsWith(ty.text))?.key);
   };
 
+  const fadeKey = JSON.stringify(scrollFade ?? false);
+  // A faded list's edges on the content panel's lines (T167): the rows' 4 points at the top
+  // become a content inset (the fades and the bar's track then start on the line), and in the
+  // unified layout the list stops where the card does (its mb-2, the toolbar inset).
+  const unified = useWindowLayout() === "unified";
+  const fadeStyle = useMemo(
+    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: 4, ...(unified ? { mb: TOOLBAR_INSET } : {}) } : undefined),
+    [fadeKey, unified],
+  );
+
   const n = Math.min(actions.length, 4);
   const acts = actions.slice(0, n);
   return (
@@ -328,6 +378,8 @@ export function Sidebar({
         listRef={listRef}
         // Its bar clears the list's rounded corners (rounded-lg, 10 points; kit/docs/scrolling.md).
         className={bounce ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]"}
+        style={fadeStyle}
+        initialScroll={initialScroll}
         testID={`${testID}-list`}
         row={(r) => {
           // The chevron button: toggles the row without selecting it; shown with the row

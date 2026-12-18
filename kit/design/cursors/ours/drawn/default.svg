@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="24" height="24" viewBox="0 0 24 24" data-hot="6 4">
+  <defs>
+    <path id="arrow" d="
+      M6 4.36
+      C6 4.03 6.33 3.89 6.57 4.13
+      L15.54 13.1
+      C15.89 13.45 15.65 14 15.18 14
+      H12.35
+      C11.95 14 11.74 14.32 11.9 14.69
+      L13.32 17.93
+      C13.54 18.43 13.36 18.89 12.86 19.11
+      L12.31 19.35
+      C11.8 19.57 11.34 19.4 11.12 18.89
+      L9.6 15.42
+      C9.45 15.07 9.13 14.99 8.84 15.23
+      L6.91 16.86
+      C6.54 17.17 6 16.93 6 16.46
+      Z"/>
+  </defs>
+  <g fill="#fff" stroke-linejoin="round" stroke-linecap="round">
+    <use xlink:href="#arrow" stroke="#fff" stroke-width="2"/>
+    <use xlink:href="#arrow" fill="#000"/>
+  </g>
+</svg>

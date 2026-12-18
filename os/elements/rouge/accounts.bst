@@ -31,6 +31,10 @@ config:
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-accounts.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-accounts.service"
   - install -Dm644 own/rouge-signin "%{install-root}%{sysconfdir}/pam.d/rouge-signin"
+  # The session's variables (spec 04 section 9.3): for a sign-in through
+  # PAM, and for the user's systemd manager (before Flatpak's 60-flatpak).
+  - install -Dm644 own/rouge-session-env.conf "%{install-root}%{indep-libdir}/rouge/session-env.conf"
+  - install -Dm755 own/50-rouge-session "%{install-root}%{indep-libdir}/systemd/user-environment-generators/50-rouge-session"
   # Tells the mount generator (os/files/bootc/rouge-data-mounts) to keep the
   # images off /home and mount /home in memory (spec 26 section 2).
   - install -Dm644 /dev/null "%{install-root}%{indep-libdir}/rouge/accounts-own"

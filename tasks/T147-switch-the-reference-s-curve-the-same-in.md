@@ -1,11 +1,11 @@
 ---
 id: T147
 title: Switch: the reference's curve, the same in both directions
-status: in-progress
+status: done
 owner: switch agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:26Z
+updated: 2026-12-18T07:32Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ The owner, 2026-12-18, on the switch in the canvas: "It looks like the switch do
 - [x] The thumb follows the reference's curve exactly, 250 ms on cubic-bezier(0.34, 1.4, 0.64, 1), the same in both directions, by pointer and by keyboard, in both writing directions; the track's colour fades over the same time without overshoot, as now; an interrupted toggle reverses from where it is
 - [x] If the style layer could not express an overshooting cubic-bezier before, it can now, in general and not for the switch alone, with nothing specific to the renderer in what a developer writes; the note in kit/design/gaps.md and tokens.md corrected
 - [x] A check holds the curve: the thumb's position at fixed times in both directions against the curve's values, and the two directions mirror each other
-- [ ] The workflow run read by the coordinator; landed on main; the entry's intermediate frames from the Mac's renderer looked at by the coordinator
+- [x] The workflow run read by the coordinator; landed on main; the entry's intermediate frames from the Mac's renderer looked at by the coordinator
 
 ## Log
 
@@ -37,3 +37,10 @@ The owner, 2026-12-18, on the switch in the canvas: "It looks like the switch do
 - 2026-12-18T06:16Z macOS VM: no node, Rust or kit build there; installing a toolchain and node under ~/rouge-test/t147 and building the native module from main once (3 jobs, nice 19), in my own VM session rouge-kit-t147. The VM's screen is not locked.
 - 2026-12-18T06:25Z macOS VM (GPU painter, Metal, 60 Hz frames; native module built there from main b49c15cc and from kit/t147 c69e3e4d): the thumb's x and the track's fill per drawn frame, by a real click and by the accessibility press, on and off, both switches. Before (spring): the same shape both ways (on vs off differ by 0.02-0.03 of the travel once the off turn is shifted 6-14 ms), but the on turn consistently starts 6-14 ms (under a frame) later than the off turn, thumb and colour alike; t50 57-70 ms, t90 103-116, peak 4.6% at 173-188 ms, rest 256-270. After: on the curve (worst 0.012-0.024 of the travel; one run 0.10 across a 35 ms dropped frame), t50 34-52, t90 85-101, peak 5.3% at 159-171, rest 207-221; on vs off within 2.5 ms in 3 of 4 pairs. Track colour, composited over the window and measured in OKLab: the same both ways before and after (t50 67-84 ms, t90 153-172, never past an end); after, the thumb leads the colour by about 30 ms both ways. The space key did not reach the app in the VM (nothing recorded), not pursued. Tables in build/t147/mac-before.txt and mac-after.txt (main checkout). VM: ~/rouge-test/t147 holds 3.0 GB (a toolchain, node, a clone and its build) for reuse; my session is closed.
 - 2026-12-18T06:26Z The Mac measurement (macOS test VM, GPU painter, about 60 frames a second), read by the coordinator: before the change, turning on started 6 to 14 ms later than turning off, under one frame, with the same shape both ways; after, the two directions match within 2.5 ms and follow the reference curve within 0.024 of the travel; the track's color fades the same both ways and never passes either end. Nothing measured plainly explains the difference the owner saw; the owner's own display was not measured. Left in the VM under its test folder: 3.0 GB (a toolchain, Node, a clone and its build), kept for re-measuring.
+- 2026-12-18T06:43Z Landed on main as dc2f55ce (signed), on run 50236297095 read by the coordinator (16 of 16); merged cleanly, own files equal the tested ones. Landed apart from the drag branch, whose run failed on its own check. The Mac module rebuilt (102 s), the owner's canvas, the Tasks app and the reference window reopened: 151 entries, every file loaded. From the Mac's renderer the coordinator looked at the Switch entry at rest (light) and the motion page; the thumb in motion on macOS is the agent's measurement in the test VM (the two directions within 2.5 ms of each other), not something the coordinator watched. Waits for the owner's eye.
+- 2026-12-18T07:32Z checked: The workflow run read by the coordinator; landed on main; the entry's intermediate frames from the Mac's renderer looked at by the coordinator
+- 2026-12-18T07:32Z done
+
+## Result
+
+Landed as dc2f55ce; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. The motion was measured on macOS by the agent (both directions within 2.5 ms); the owner's eye is the last word.

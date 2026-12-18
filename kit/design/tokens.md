@@ -211,8 +211,8 @@ Every shadow token has a light value and a dark value (T142). The light values a
 | 2 | `shadow-xl` | 0 20 25 −5 black 10%, 0 8 10 −6 black 10% | 1 outline black 70%, 0 12 20 −4 black 50%, 0 4 8 −3 black 35% | (none yet) |
 | 3 | `shadow-floating` | inset 0.5 hairline black 20%, 0 24 72 black 28%, 0 8 24 black 16% | inset 0.5 hairline white 20%, 1 outline black 85%, 0 16 48 black 50%, 0 4 12 black 35% | Floating panels over content |
 | 4 | `shadow-dialog` | 0 24 80 black 32%, 0 8 24 black 18% | 1 outline black 90%, 0 16 56 black 55%, 0 4 14 black 40% | Dialogs |
-| 4 | `shadow-window` | as `shadow-dialog` | 1 outline black 60%, 0 2 6 black 40%, 0 24 72 black 60% | The active window |
-| 3 | `shadow-window-inactive` | as `shadow-lg` | 1 outline black 50%, 0 1 3 black 30%, 0 12 36 black 42% | An inactive window |
+| 4 | `shadow-window` | as `shadow-dialog` | 1 outline black 90%, 0 18 41 black 73% | The active window (sized against macOS's, T155) |
+| 3 | `shadow-window-inactive` | as `shadow-lg` | 1 outline black 85%, 0 7 17 black 49% | An inactive window (sized against macOS's, T155) |
 
 An "outline" is a `0 0 0 N` layer: a ring N points wide just outside the surface's edge.
 
@@ -230,7 +230,7 @@ Our dark values follow that measurement:
 - **Outline.** Each token gets a dark outline outside the edge: 0.5 pt for the small ones, 1 pt from `md` up.
 - **Lift.** The lift is darker and tighter than in light.
 - **Rim.** The light rim is the surface's own hairline, which every raised surface already has in dark (`border-line-2` or `ring-line-2`).
-- **Window.** The window's dark values are T127's, which the owner had seen; they are now the tokens' dark values, with no special case in `Window.tsx`.
+- **Window.** The window's dark values were T127's until T155, which sized them against macOS's own (below, "The window's shadow against macOS's"). They are the tokens' dark values, with no special case in `Window.tsx`.
 
 **How a token switches.** Only a layer's colour can switch with the appearance (`light-dark()`); offsets and blurs cannot. So a token lists its light layers and its dark layers, each transparent in the other appearance. The backend skips a layer that is transparent in the appearance being drawn, so each appearance draws only its own layers, at the cost they had before. One consequence: a shadow colour utility (`shadow-red-200`) recolors every layer, the other appearance's included. Do not pair one with these tokens; write the shadow out instead.
 
@@ -245,7 +245,34 @@ Our dark values follow that measurement:
 | `shadow-floating` | 6 → 13.4 | 24.1 → 54.8 | 7.9 → 16.6 |
 | `shadow-dialog` | 6 → 13.8 | 25.6 → 55 | 7.9 → 16.8 |
 
-In light, every token draws the same pixels as before on all three grounds. The window's dark values are unchanged from T127. The dark ground has only about 30 levels to give, so the outline separates there mostly through the light rim inside it.
+In light, every token draws the same pixels as before on all three grounds. (The window's dark values were changed afterwards, in T155: see below.) The dark ground has only about 30 levels to give, so the outline separates there mostly through the light rim inside it.
+
+**The window's shadow against macOS's** (T155). The owner found the dark window shadows too small beside macOS's. Measured in the macOS test VM (macOS 27.0.1 at 1x): a titled AppKit window captured with its shadow, which a window capture keeps as alpha, selected (key) and with a second window taking the selection. Ours measured the same way, on the snapshot of the canvas entry "Window shadows: macOS's size, before and after" (each window alone on white), by `packages/components/test/shadows-window-macos.mjs`. Opacity of the shadow below the window's bottom edge, at 2, 4, 8, 16, 24, 32, 48 and 64 pt, and where it falls under 2%:
+
+| | macOS | ours before T155 | ours now |
+| --- | --- | --- | --- |
+| Dark, selected | .56 .54 .49 .39 .27 .18 .05 .01; 55 pt | .56 .49 .42 .35 .30 .25 .15 .08; 88 pt | .58 .56 .51 .40 .28 .18 .05 .01; 56 pt |
+| Dark, not selected | .34 .31 .22 .06 .01 0 0 0; 20 pt | .36 .29 .25 .17 .11 .05 .01 0; 41 pt | .36 .32 .23 .07 .01 0 0 0; 21 pt |
+| Light, selected | .32 .31 .28 .22 .16 .10 .03 .01; 52 pt | .33 .31 .28 .23 .17 .14 .09 .05; 83 pt | unchanged |
+| Light, not selected | .16 .15 .11 .03 .01 0 0 0; 17 pt | .10 .08 .05 .01 0 0 0 0; 13 pt | unchanged |
+
+On macOS the sides carry about 60% of the bottom's opacity and the top about 20% (a downward offset), and the first pixel outside the edge is a rim: 95 to 98% in dark (86 to 90% for a window not selected), 20 to 42% in light. One blurred layer, no spread, fits each macOS profile within 0.002 (root mean square, every pixel to 100 pt): dark selected 0 18 41 at 73%, not selected 0 7 17 at 49%; light selected 0 18 41 at 42%, not selected 0 7 17 at 24%. So our dark window shadows are now the 1 pt outline (macOS's rim, which still earns its place: it is the edge on a dark ground) and that one layer. Our dark shadow before was not smaller than macOS's: it reached further (88 pt against 55) but was fainter near the window, and the window not selected had twice macOS's reach, so the step from the selected window to the others was weak. Now both are as large and as dark as macOS's, and the step is macOS's: 56 pt against 21.
+
+What else macOS changes with the selection (measured, ours not changed): the window controls turn gray; the title's ink goes from about 158 to 93 (dark, on a 39 bar); the content a level darker (32 to 30); the light rim inside the edge from about 61 to 55 at the top and 54 to 48 at the bottom (dark); the outside rim from 98% to 90%.
+
+The light window shadow is as far from macOS's as the dark one was (it reaches 83 pt against 52, and the window not selected is fainter than macOS's), but it is not changed: the light values the same fit gives (0 18 41 at 42%, and 0 7 17 at 24%) are behind the entry's switch for the owner to decide.
+
+Its cost: none measured. Dragging a window of the Materials desktop (`tests/bench/window_drag.py`, pressed on the title bar's empty part), median per frame, before and after T155, interleaved runs:
+
+| Painter | Case | before (ms) | after (ms) |
+| --- | --- | --- | --- |
+| CPU (remote machine), scale 1 | dark, encode | 48.4, 50.6, 50.0 | 48.5, 48.9, 50.3 |
+| CPU, scale 2 | dark, encode | 109.7, 110.4, 109.9 | 107.5, 108.9, 108.9 |
+| CPU, scale 1 | light, encode | 48.1, 48.0, 48.1 | 48.3, 47.9, 47.5 |
+| GPU (macOS test VM, Metal, 1x) | dark, the interface thread's time per frame | 3.3, 4.1, 4.1 | 3.0, 4.1, 4.2 |
+| GPU, 1x | light, the same | 3.3, 3.3, 3.3 | 3.3, 3.3, 3.5 |
+
+On the GPU every frame of the drag came at 16.7 ms (60 a second) before and after; the VM reports no GPU time of its own and has no scale 2. At rest a window draws no frames.
 
 **Cost.** A shadow costs about the same in both appearances. The geometries are no larger in dark, and the other appearance's layers are not drawn. On the Materials desktop, dragging a window on the CPU painter, the median encode per frame was the same before and after, interleaved runs in dark (T142):
 
@@ -279,7 +306,7 @@ All overlays render into one overlay root per window, above the app root, which 
 
 ## Motion
 
-The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch.
+The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch's thumb, played as the exact curve rather than as a spring.
 
 | What | Duration | Curve |
 | --- | --- | --- |
@@ -289,7 +316,8 @@ The motion is quick and quiet: fades and a 2% scale for things that appear, colo
 | Dialog in | 150 ms, opacity 0 → 1 and scale 0.98 → 1 | ease-out `cubic-bezier(0, 0, 0.2, 1)` |
 | Dialog out | 120 ms, the reverse | ease-in `cubic-bezier(0.4, 0, 1, 1)` |
 | Scrim in / out | 140 ms ease-out / 120 ms ease-in | |
-| Switch track colour and thumb | 250 ms | overshoot `cubic-bezier(0.34, 1.4, 0.64, 1)` (as a spring: response 0.25 s, bounce about 0.3) |
+| Switch thumb | 250 ms, the same turning on and off | overshoot `cubic-bezier(0.34, 1.4, 0.64, 1)` (`ease-overshoot`), played exactly: 50% of the travel at 37 ms, 90% at 87 ms, 5.3% past its rest at 157 ms (0.63 px of its 12 px), at rest at 250 ms |
+| Switch track colour | 250 ms, the same turning on and off | no overshoot: a colour must not pass the accent |
 | A surface changing size or shape (floating panels) | 300 ms | `cubic-bezier(0.22, 0.61, 0.36, 1)`, or the springs below |
 | Spinner | 1 s per turn, linear | |
 | Text shimmer (loading text) | 1.4 s loop, linear | a highlight band at 40% sweeping across |

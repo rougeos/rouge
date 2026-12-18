@@ -5,7 +5,5 @@
 # Every part belongs to exactly one shard: tests/ci/shards.py check fails the run otherwise.
 # A new shard here needs its job in kit.yml's behaviour matrix too (the check fails without it).
 #
-# Evened by the times measured on 2026-12-17 (kit/docs/ci.md, "The behaviour shards").
-1 main,menus,desktop,caret,blur
-2 lists
-3 tables,prototypes,settled,prototypes-settled,tasks,worker
+1 main,menus,tables,prototypes,settled,prototypes-settled,tasks,worker
+2 lists,desktop,caret,blur,switch,fade,canvas-pan

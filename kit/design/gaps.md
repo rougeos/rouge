@@ -27,7 +27,7 @@ How far the reference app's look is from what our build-time class compiler and 
 
 What maps today is the bulk of the box model and paint: flex layout, spacing, fixed sizes, every colour token in light and dark (as `light-dark()` pairs), radii, borders, opacity, the text scale with whole-pixel line heights, weights, alignment, truncation, translation by pixels, backdrop blur, hover and pressed fills, the focus ring (when its width and colour are in the same set), and transitions as springs.
 
-**Silent mistakes found** (the compiler gives a style and no warning, and the style is wrong): `max-w-[calc(100vw-2rem)]` becomes 68 px (`100vw` is read as 100 px); `inset-x-0` drops the right inset, so the element does not stretch; the overshoot curve of the switch becomes a spring with no bounce (an info note only); Tailwind's two-part shadows keep only the larger part; `focus-visible:` and `focus-within:` both become plain focus of the element; transition property lists are ignored, so everything that changes animates. The first two should become errors until the features exist.
+**Silent mistakes found** (the compiler gives a style and no warning, and the style is wrong): `max-w-[calc(100vw-2rem)]` becomes 68 px (`100vw` is read as 100 px); `inset-x-0` drops the right inset, so the element does not stretch; the overshoot curve of the switch became a spring (at first with no bounce, later with the matching bounce, which still has another shape: half-way at 59 ms instead of 37, its peak at 170 ms instead of 157, still moving at 300 ms; fixed under T147, a curve that leaves 0..1 now plays exactly); Tailwind's two-part shadows keep only the larger part; `focus-visible:` and `focus-within:` both become plain focus of the element; transition property lists are ignored, so everything that changes animates. The first two should become errors until the features exist.
 
 Our own tokens checked the same way: `shadow-dialog`, `backdrop-blur-popup`, `bg-scrim`, `text-code-xs`, the accent ramp and every colour pair map; `shadow-floating` does not (its inset hairline: "inset shadows"); named durations cannot be classes (Tailwind has no theme namespace for them); `ease-spring` maps to a spring with no bounce, losing its point.
 
@@ -37,7 +37,7 @@ Ordered by how many classes each covers; together the first eleven cover 77 of t
 
 | # | Addition | Classes | Where | What it buys |
 | --- | --- | --- | --- | --- |
-| 1 | Map what the renderer already has: grid tracks and placement, parameterised enter and exit transitions (scale 0.98, separate in and out timing and curves), fractional insets, per-side borders, dashed borders, the image element, the popup blur token, overshoot curves as springs with bounce | 21 | compiler table, image element in the host | Dialog motion, menus' columns, banner rules, drop frame, images, the switch's feel |
+| 1 | Map what the renderer already has: grid tracks and placement, parameterised enter and exit transitions (scale 0.98, separate in and out timing and curves), fractional insets, per-side borders, dashed borders, the image element, the popup blur token, overshoot curves played exactly (done under T147, not as springs) | 21 | compiler table, image element in the host | Dialog motion, menus' columns, banner rules, drop frame, images, the switch's feel |
 | 2 | Component states as paint states: open (expanded), checked, highlighted, selected, invalid, set by core primitives and usable as variants (`open:`, `checked:`, `highlighted:`) | 11 | core and compiler | Every trigger's open look, menu highlight, switch on, without a view run per change |
 | 3 | Units and insets: window-relative units, right and bottom insets, percentage minimum and maximum sizes, translation by a share of the element's own size | 8 | style properties | Dialog and preview sizing, overlays anchored to bottom and right edges; removes the silent mistakes |
 | 4 | Icon slot: a component sets its icons' size and stroke, inherited by the icon element | 7 | core (inherited icon style) | Every button, menu, banner and card icon |
@@ -273,7 +273,7 @@ Class as written with our names; group; the components that use it (our names); 
 | `data-ending-style:opacity-0` | B | dialog | enter and exit transitions exist in the renderer; the table has only fixed presets, not a scale of 0.98 or separate in and out timing |
 | `data-ending-style:scale-[0.98]` | B | dialog | enter and exit transitions exist in the renderer; the table has only fixed presets, not a scale of 0.98 or separate in and out timing |
 | `popup-blur` | B | popup-surface | the reference's SVG backdrop filter: our `backdrop-blur-popup` token maps to the renderer's backdrop blur |
-| `ease-[cubic-bezier(0.34,1.4,0.64,1)]` | B | switch | the overshoot curve becomes a spring with no bounce; the table should give it bounce (`--spring-toggle`) |
+| `ease-[cubic-bezier(0.34,1.4,0.64,1)]` | A | switch | played exactly over its duration (T147); colours take the duration without the overshoot |
 | `grid` | B | image, popup-surface | grid (the renderer's layout has it; not mapped) |
 | `grid-cols-[max-content_minmax(max-content,1fr)_max-content_max-content]` | B | popup-surface | grid (the renderer's layout has it; not mapped) |
 | `grid-rows-[minmax(0,1fr)]` | B | popup-surface | grid (the renderer's layout has it; not mapped) |

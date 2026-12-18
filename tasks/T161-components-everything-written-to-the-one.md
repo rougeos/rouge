@@ -1,0 +1,30 @@
+---
+id: T161
+title: Components: everything written to the one structure, styled through Tiwi (D94)
+status: in-progress
+owner: component structure agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T07:39Z
+---
+
+## Goal
+
+The owner, 2026-12-18, on reading the code examples: "Neither of the code examples use Tiwi. Have we not been using Tiwi at all? It was part of the design to have tiwi in both TSX in rust. Look at [the reference app] and [its working rules] to understand how I like to structure components, and update all of our components to match if needed." Decided as D94; the rules are kit/docs/component-style.md. Every component file under kit/ (the library, the apps, the prototypes, the canvas) is converted to them, in stages that change no picture and no behaviour, landed between other work, and a check keeps new code to them.
+
+## Done when
+
+- [ ] An audit: every component file against every rule, as a table of counts, and a plan in small stages ordered so that files other branches have in flight come last
+- [ ] A check in the unit job fails on a file that breaks a rule a machine can judge (the three sections in order, class strings in JSX, bare-adjective booleans in a props interface, spread props, static-property parts, more than one exported component in a file), with a list of files not converted yet that only shrinks
+- [ ] The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props; every caller updated in the same stage
+- [ ] The apps, the prototypes and the canvas's own code converted; the list of files not converted yet is empty and the section 'Not converted yet' is removed from the rules
+- [ ] Each stage proven: the pictures of every entry identical before and after, the behaviour checks unchanged and passing; each workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T06:57Z started
+- 2026-12-18T07:05Z Stage 0: audit of 121 .tsx files with an oxc-parser analyzer (packages/components/test/component-structure.mjs); 3 pass, 2 out of scope (Tiwi's own tests), 116 listed. Record and plan in kit/docs/records/component-structure-audit.md. Stage 1: the check (component-structure.test.mjs) passes locally in a build machine with the components' npm test (30 pass); pushed as kit/t161-1.
+- 2026-12-18T07:06Z Stage 1 per the coordinator's answers: style-conformance fixture and conformance apps out of scope (list now 114); a listed path that no longer exists fails with 'moved or removed: update or drop this line'; isInitiallyChecked recorded as the owner's point. Pushed again to kit/t161-1. Remote build machine unreachable today (coordinator): picture comparisons will run in the local build machine through the lock.
+- 2026-12-18T07:30Z Stage 1 run 50245333682 on 7db1a19a: every arm64 job and macOS passed (unit included); x86_64 conformance was still running. Ready to land.
+- 2026-12-18T07:32Z Stage 1 landed on main as 8b9ebfc7 (signed) on run 50245333682 (arm64 and macOS green, read by the coordinator). The check run on main after the Messages landing: 4 of 4 pass.
+- 2026-12-18T07:39Z Stage 2 (kit/t161-2): toggles.tsx split into switch.tsx (git mv), checkbox.tsx, radioGroup.tsx, segmentedControl.tsx and useControlled.ts; each control names its own props (isChecked, isInitiallyChecked, isMixed, isDisabled, hasEqualSegments; options' isDisabled and isIconOnly) and maps them to pressable(); Button.tsx untouched. Template classes identical to before, token for token (script comparison, 17 elements). tsc clean, components unit tests 30/30. Remote build machine unreachable (coordinator): native module built in the local build machine through the lock; pictures of every entry before and after now rendering there.

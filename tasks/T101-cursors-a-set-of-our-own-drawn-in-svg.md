@@ -1,11 +1,11 @@
 ---
 id: T101
 title: Cursors: a set of our own, drawn in SVG
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T06:37Z
+updated: 2026-12-18T06:54Z
 parent: T093
 ---
 
@@ -15,10 +15,10 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 
 ## Done when
 
-- [ ] A draft of the core kinds in two or three directions is on the review page, with the sources as SVG under kit/design/cursors/ and a script that renders them at 1x, 1.5x and 2x.
-- [ ] The owner has picked a direction (inbox).
+- [x] A draft of the core kinds in two or three directions is on the review page, with the sources as SVG under kit/design/cursors/ and a script that renders them at 1x, 1.5x and 2x.
+- [x] The owner has picked a direction (inbox).
 - [ ] All 36 kinds drawn in the picked direction, hot spots set, busy cursors animated, rendered at 24, 36 and 48 px; the page shows the full set.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -66,3 +66,13 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T05:18Z Round 9 on kit/t101: rule written in kit/design/cursors.md (outer white edge where the outermost ink is a solid fill a ground can match; none for a black line around a white body) with a table of every kind. Only the hands changed (white outside removed, nothing else): now 17 x 20, 17.5 x 19, 15.5 x 14.5 pt against the Mac 16.5 x 19.5, 16 x 19, 14 x 13.5. Coloured discs keep their ring (no-ring contrast: accent 1.9:1 on white, red 1.2:1 on mid-grey); both shown. Our edge is 1.0 pt at 2x, the same as the Mac arrow (Windows none), so no narrower option. Page has a round-9 section.
 - 2026-12-18T05:20Z Round 9 reviewed by the coordinator (the page's round-9 block looked at; the text scanned) and the private review page updated. Only the three hands changed: their white outside the black line is gone, nothing else. The agent's rule: a shape has the 1 pt white outer edge when its outermost ink is a solid fill a ground can match (black, or a colour); a black line around a white body has none. The coloured discs of copy and not-allowed keep their ring by the agent's call, shown both ways for the owner (without the ring the accent disc is 1.9:1 on white, the red 1.2:1 on mid-gray). Hands now: pointing 17 x 20 pt (the reference 16.5 x 19.5, Windows 17 x 23), open 17.5 x 19, closed 15.5 x 14.5. The edge where it stays is 1.0 pt, the same as the reference's arrow. Waiting for the owner's word on rounds 7 to 9.
 - 2026-12-18T06:37Z Round 10 asked of the agent, from the owner's words: "The arrow cursors (left right resize and all) are just a little too small. But only by a little bit." The double-arrow family only, 10% larger as shipped with 5% and 15% shown beside it; stroke, white edge and shadow unchanged; nothing else touched.
+- 2026-12-18T06:38Z Round 10, owner: "The arrow cursors (left right resize and all) are just a little too small. But only by a little bit." Family: ew-, ns-, nwse-, nesw-resize (the only kinds drawn with the shared double-arrow head; the set has no col/row/one-way/move cursor of its own). Shipped +10% (head scaled 1.113 about the centre, 1 pt edge and shadow kept, hot spot (12, 12)): left-right 17.25 x 9.5 -> 19 x 10.25 pt, diagonals 13 -> 14.25 pt square (Mac 23 x 14 and 15 x 15, Windows 23 x 9.5 and 17 x 17). +5% and +15% shown on the page (img/r10). At 1x the scaled heads are a little softer.
+- 2026-12-18T06:39Z Round 10 is on the owner's private review page (updated by the coordinator after reading the section and looking at the before, +10% and reference strips): the four resize kinds at +10% as shipped on the branch (ee51537a), with +5% and +15% beside them. Waits for the owner's pick.
+- 2026-12-18T06:54Z checked: A draft of the core kinds in two or three directions is on the review page, with the sources as SVG under kit/design/cursors/ and a script that renders them at 1x, 1.5x and 2x.
+- 2026-12-18T06:54Z checked: The owner has picked a direction (inbox).
+- 2026-12-18T06:54Z checked: Checked by the coordinator and on main.
+- 2026-12-18T06:54Z done
+
+## Result
+
+On main as b250d68b (signed), on run 50241610273 read by the coordinator (16 of 16). The owner, 2026-12-18: cursors are "good enough for a v1. We'll tweak again after we get some miles on it." The set is as round 10 left it, the four resize cursors 10% larger. 17 of the 36 kinds are drawn; the other 19 are T160, so the third item stays unchecked. Scanned before landing: no binary file, no embedded image, nothing of another system's artwork.
