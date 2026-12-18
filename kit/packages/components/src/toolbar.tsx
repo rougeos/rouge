@@ -3,7 +3,7 @@
 //
 //   <WindowFrame title="Documents" toolbar={
 //     <Toolbar label="Documents">
-//       <ToolbarGroup label="Navigation">…icon buttons…</ToolbarGroup>
+//       <JoinedButtons label="Navigation">…icon buttons…</JoinedButtons>
 //       <ToolbarTitle title="Documents" subtitle="12 Items" />
 //       <ToolbarSpace />
 //       <SegmentedControl … />
@@ -18,7 +18,7 @@
 // window's end edge (owner, 2026-12-18, T126; window-context.ts, TOOLBAR_INSET).
 // Icon buttons in a toolbar carry the standard button's fill, as classic macOS toolbars gave their
 // buttons a shape (owner, 2026-12-15); `bare` keeps the fill-less look for comparison. Ours, to
-// judge in the canvas: 10 pt between items, 4 pt inside a group (ToolbarGroup); the title 13 pt
+// judge in the canvas: 10 pt between items; the title 13 pt
 // semibold in primary ink with the subtitle 13 pt in tertiary under it, 4 pt from the title's
 // baseline to the subtitle's cap height, as macOS 27 draws its own pair (measured, T166; it was
 // 8); the two lines keep their 18 pt line boxes, which overlap by 4 (a tighter leading would cut

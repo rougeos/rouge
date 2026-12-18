@@ -1,0 +1,59 @@
+// A popover, in the window's overlay layer (components.md, sections 4 and 13; docs/overlays.md).
+// It does not move in or out: it is complete in the frame it appears and gone in the frame after
+// it closes (D70).
+import { tiwi } from "@rouge-kit/style";
+import type { FC, ReactNode } from "react";
+import { useInPreview } from "./preview.tsx";
+
+//
+// Props.
+//
+
+export interface PopoverProps {
+  /** The accessible name. */
+  readonly label: string;
+  /** The key (test id) of the element it opens from. */
+  readonly anchor: string;
+  readonly side?: "top" | "bottom" | "start" | "end";
+  readonly align?: "start" | "center" | "end";
+  readonly testID?: string;
+  readonly children: ReactNode;
+  /** Asked to close: a press outside, or Escape. */
+  readonly onClose: () => void;
+}
+
+//
+// Style.
+//
+
+// surface-1 (dark: surface-2), a hairline, radius 12, 12 pt inside, the soft short shadow (shadow-menu).
+const Surface = tiwi.view`
+  flex
+  flex-col
+  p-3
+  rounded-xl
+  corner-continuous
+  bg-surface-1
+  dark:bg-surface-2
+  text-primary
+  border-hairline
+  border-line-1
+  dark:border-line-2
+  shadow-menu
+`;
+
+//
+// Component.
+//
+
+/** Content beside the element it opens from, closed by a press outside or Escape. Render it
+ *  while open. Focus goes inside, and back to the element when it closes. */
+export const Popover: FC<PopoverProps> = props => {
+  const { label, anchor, side = "bottom", align = "center", testID, children, onClose } = props;
+  const isPreview = useInPreview();
+  return (
+    <Surface overlay={{ anchor, side, align, gap: 4, modal: !isPreview }} onDismiss={onClose} role="dialog" aria-label={label} testID={testID}>
+      {children}
+    </Surface>
+  );
+};

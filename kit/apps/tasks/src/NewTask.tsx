@@ -67,10 +67,10 @@ export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, on
       title={strings.newTask}
       description={strings.newTaskHint}
       confirmLabel={strings.create}
-      confirmDisabled={busy || !onCreate || !title.trim() || !area}
+      isConfirmDisabled={busy || !onCreate || !title.trim() || !area}
       onConfirm={create}
       onCancel={() => { if (!busy) onCancel(); }}
-      wide
+      isWide
       testID={testID}
     >
       <Form role="none">

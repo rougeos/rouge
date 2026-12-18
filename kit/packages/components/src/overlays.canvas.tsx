@@ -9,7 +9,9 @@ import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Button, IconButton, pressable } from "./Button.tsx";
 import { Menu, MenuBar, ContextMenu, Select, type MenuEntry, type MenuTriggerProps } from "./menus.tsx";
-import { Tooltip, Popover, Dialog } from "./overlays.tsx";
+import { Dialog } from "./dialog.tsx";
+import { Popover } from "./popover.tsx";
+import { Tooltip } from "./tooltip.tsx";
 import { TextInput } from "./textInput.tsx";
 import { Preview, useForced } from "./preview.tsx";
 
@@ -192,11 +194,11 @@ export const TooltipOpen = entry("Tooltip", () => (
     <Note>A regular control's height, corner, text and side padding: 24 pt, radius 9, 13 / 18, 8 pt (it was 27 pt, radius 10, 8 by 4 pt); a shortcut's key caps keep their size (16 pt). Opens after 700 ms of rest on the trigger, at once on another trigger within 400 ms of one closing, and closes when the pointer leaves. 2 pt from the trigger, centered.</Note>
     <view className="h-10" />
     <Row className="items-center gap-6">
-      <Tooltip label="Share" defaultOpen><IconButton icon={icons.share} label="Share" /></Tooltip>
+      <Tooltip label="Share" isInitiallyOpen><IconButton icon={icons.share} label="Share" /></Tooltip>
       <view className="w-16" />
-      <Tooltip label="New Folder" shortcut="Mod+Shift+N" defaultOpen><IconButton icon={icons.folder} label="New Folder" /></Tooltip>
+      <Tooltip label="New Folder" shortcut="Mod+Shift+N" isInitiallyOpen><IconButton icon={icons.folder} label="New Folder" /></Tooltip>
       <view className="w-24" />
-      <Tooltip label="Below, when there is no room above" side="bottom" defaultOpen><Button>Below</Button></Tooltip>
+      <Tooltip label="Below, when there is no room above" side="bottom" isInitiallyOpen><Button>Below</Button></Tooltip>
     </Row>
   </Stage>
 ), { group: "Components/Tooltip", size: [720, 260] });
@@ -233,7 +235,7 @@ function DialogDemo({ destructive }: { destructive?: boolean }) {
       <Button onPress={() => setOpen(true)}>Open</Button>
       {open ? (
         destructive ? (
-          <Dialog title="Move “Quarterly report” to the Trash?" description="You can restore it from the Trash until it is emptied." confirmLabel="Move to Trash" destructive onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
+          <Dialog title="Move “Quarterly report” to the Trash?" description="You can restore it from the Trash until it is emptied." confirmLabel="Move to Trash" isDestructive onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
         ) : (
           <Dialog title="Rename" description="Names may use any character but a slash." confirmLabel="Rename" onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog">
             <TextInput label="Name" defaultValue="Quarterly report" />

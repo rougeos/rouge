@@ -23,7 +23,9 @@ export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "./
 export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
 export { strings, type Strings } from "./strings.ts";
 export { Menu, MenuBar, ContextMenu, Select, MENU_SIZE, SUBMENU_GAP, type MenuBarProps, type MenuBarMenu, type MenuProps, type MenuTriggerProps, type MenuEntry, type ContextMenuProps, type SelectProps, type SelectOption } from "./menus.tsx";
-export { Tooltip, Popover, Dialog, TOOLTIP_DELAY_MS, type TooltipProps, type PopoverProps, type DialogProps } from "./overlays.tsx";
+export { Tooltip, TOOLTIP_DELAY_MS, type TooltipProps } from "./tooltip.tsx";
+export { Popover, type PopoverProps } from "./popover.tsx";
+export { Dialog, type DialogProps } from "./dialog.tsx";
 export { Slider, type SliderProps } from "./slider.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarTitleProps, type ToolbarSubtitleSize } from "./toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./SearchField.tsx";
