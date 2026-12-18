@@ -215,3 +215,84 @@ ways:
 - the app answers it instead of a spring;
 - the declaration constrains it;
 - it is tied to the numbered inputs.
+
+## The frame's own cost: keeping a blur while what is under it is unchanged
+
+A dragged window with translucent chrome costs a frame its blurs (T115, T135 step 3). On Linux the
+software painter spent 42 ms of a 50 ms frame encoding at scale 1, and 103 ms at scale 2. Most of
+that is the pyramid of each blurred region, which was computed again every frame. That includes the
+regions whose backdrop did not change: the still window's chrome, the menu bar and the dock.
+
+### The software painter (built: `kit/patches/rune/proposed/cpu-blur-keep.patch`)
+
+- **What it keeps.** Up to 8 results, 48 MiB at most, counting the sampled pixels and the results.
+  They are trimmed and released with the painter's other blur buffers.
+- **When it reuses one.** A record is looked up by its plan (levels, share, region, origin, pyramid
+  size) and the viewport. When the window pixels it samples are byte for byte the ones it last
+  blurred, the kept result is used. The pyramid is a pure function of those pixels and that plan,
+  so the result is bit-identical. Nothing is approximated, and no hash can collide.
+- **What it costs.**
+  - A record that moves costs one comparison of its plan; its pixels are kept only once the plan
+    has held for a frame.
+  - A record over pixels that change pays a comparison and two copies (the sampled pixels and the
+    half-resolution result).
+- **Switching it off.** `RUNE_CPU_BLUR_KEEP=0` blurs every record every frame, as before.
+- **Measured** (Linux, the Materials desktop's Files window dragged for 3 s, median per frame, off
+  against on):
+  - encode at scale 1: 41.9 against 28.8 ms;
+  - encode at scale 2: 102.6 against 82.2 ms;
+  - delay from a move to its frame: 50.6 against 39.0 ms at scale 1, 112.5 against 92.5 ms at
+    scale 2.
+- **Checked** by `blur-keep.same-pixels` and `blur-keep.cheaper` in
+  `apps/prototypes/test/behaviour.py`. A fixed drag sequence runs with the keep off and on, and the
+  window's screenshots must be byte-identical. With the keep on, the frames must cost at least
+  10% less; that is a timing check, not judged on a busy machine.
+
+### The GPU painter (not built: a design to start from)
+
+The Mac draws with the GPU painter. There, each blurred region splits the render pass, copies the
+backdrop and builds a packed pyramid, every frame. Whether that is the Mac's frame cost is read
+first, by comparing the owner's drag with the translucent chrome and with the opaque one (the
+`drags` record's `frames`: `update`, `encode` and `gpu` per frame). If it is, the GPU version is
+built as follows.
+
+**The key.** The GPU cannot compare pixels cheaply, so the key for record R comes from the scene:
+what is painted under R, in painter order, inside its region G (its rect plus the blur's reach, in
+device pixels):
+
+- R's plan (levels, share, region, origin) and the target's size, format and scale;
+- the clear color, when part of G is not covered by an opaque instance;
+- for each instance before R whose bounds meet G, its 128 bytes (the renderer's paint instance:
+  rect, radii, fill, border, params, uv, clip, fade);
+- for each texture such an instance samples, an identity that changes when its content does:
+  - the glyph atlas page's epoch, since a page can be reused for other glyphs at the same uv;
+  - an image's content id;
+  - a cached layer's id and its repaint generation;
+  - a video or surface frame's number. Or nothing is kept while such an instance is under R;
+- for a blurred region under R, that region's own key, recursively;
+- for a blur inside a layer, the same list, scoped to that layer's target.
+
+It is a 64-bit hash, taken while the frame's instances are walked for batching. That is a bounds
+test and 128 bytes hashed per instance, well under a millisecond for a few thousand instances.
+
+**What is kept.** R's level-0 result, copied out of the packed pyramid into a texture of its own
+after the frame that computed it: one copy, made as a pass on Metal, where steady frames avoid
+blits. Results are kept by key, bounded in count and bytes, and released on trim and rest like the
+pyramid.
+
+**A hit.** R leaves the batch: no pass split, no backdrop copy, no pyramid. It composites from its
+kept texture. A pass splits only for the records that miss. The split is where the GPU's cost is:
+it ends the render pass, and the copy and the pyramid start new ones.
+
+**Risks.**
+
+- Content that changes while its instance does not: the atlas, images replaced in place, surfaces,
+  video, and cached layers.
+- Partial damage, where the copied backdrop keeps last frame's pixels outside the damage.
+- Shaders animated by a time that lives outside the instance.
+
+Each of these needs its own term in the key, or must turn the keep off.
+
+**The proof.** A mode that blurs every record and also composites the kept one, reads both back and
+compares them. It runs in the macOS test VM on the Materials desktop drag and on the blur checks,
+as `RUNE_CPU_BLUR_KEEP=0` against 1 does for the software painter.

@@ -1045,6 +1045,71 @@ def corners():
         a.stop()
 
 
+def blur_keep():
+    """The software painter keeps a backdrop blur's result while the pixels under it are unchanged
+    (kit/patches/rune: the CPU blur keep, T135): the Materials desktop's windows dragged through
+    a fixed sequence twice, with the keep off (RUNE_CPU_BLUR_KEEP=0) and on, a screenshot of the
+    window mid-drag and after each drag. The shots must be byte-identical, and with the keep on
+    the frames must cost less (the still window's blurs are not computed again while the other
+    moves under nothing of theirs): a timing check, not judged on a busy machine."""
+    from kitapp import SESSION, screenshot, Others
+    import filecmp, tempfile
+
+    def raw(*c):
+        with open(os.path.join(SESSION, "vinput"), "w") as f:
+            f.write(" ".join(str(x) for x in c) + "\n")
+
+    def run(keep, out):
+        os.makedirs(out, exist_ok=True)
+        a = App(bundle=os.path.join(HERE, "app", "dist", "materials.mjs"), size="1200x760", env={"RUNE_CPU_BLUR_KEEP": keep})
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            time.sleep(0.5)
+            o = Others(os.getpgid(a.p.pid))
+            k = 0
+            # The back window (Files) moves under nothing; the front one (Messages) stays still
+            # over the wallpaper and over Files, then moves itself.
+            for id, by in (("files", (60, 40)), ("files", (-30, 90)), ("messages", (-120, -50)), ("files", (200, 10)), ("messages", (90, 120))):
+                b = bounds(a, f"mat-desk-{id}")
+                w = window_rect(a.p.pid)
+                x, y = int(w["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(w["y"] + b[1] + 12)
+                pointer("move", x, y)
+                raw("down")
+                time.sleep(0.1)
+                for i in range(1, 21):
+                    raw("move", x + round(by[0] * i / 20), y + round(by[1] * i / 20))
+                    time.sleep(1 / 60)
+                    if i == 10:
+                        time.sleep(0.3)
+                        screenshot(a, os.path.join(out, f"{k:02d}.png"))
+                        k += 1
+                raw("up")
+                a.inspect.idle(5)
+                time.sleep(0.4)
+                screenshot(a, os.path.join(out, f"{k:02d}.png"))
+                k += 1
+            o.stop()
+            encode = ((a.inspect.call("drags").get("frames") or {}).get("encode") or {}).get("median")
+            return k, encode, o
+        finally:
+            a.stop()
+
+    tmp = tempfile.mkdtemp(prefix="blur-keep-")
+    n0, off, o0 = run("0", os.path.join(tmp, "off"))
+    n1, on, o1 = run("1", os.path.join(tmp, "on"))
+    names = sorted(os.listdir(os.path.join(tmp, "off")))
+    differ = [f for f in names if not filecmp.cmp(os.path.join(tmp, "off", f), os.path.join(tmp, "on", f), shallow=False)]
+    check("blur-keep.same-pixels", n0 == n1 == len(names) == 10 and not differ, {"shots": len(names), "differ": differ})
+    seen = {"encode_ms_off": off, "encode_ms_on": on, "other_cores": [o0.cores, o1.cores], "cpus": o0.cpus}
+    busy = max(o0.cores or 0, o1.cores or 0) > o0.cpus - 2
+    if busy or off is None or on is None:
+        print(f"UNJUDGED blur-keep.cheaper: not judged ({'the machine is busy' if busy else 'no frames recorded'}) {seen}", flush=True)
+    else:
+        check("blur-keep.cheaper", on <= 0.9 * off, seen)
+
+
 def materials():
     a = App(bundle=os.path.join(HERE, "app", "dist", "materials.mjs"), size="1200x760",
             env={"KIT_WATCH_DRAWN": "mat-desk-files,mat-desk-messages"})
@@ -1063,6 +1128,7 @@ def main():
     messages()
     desktop()
     materials()
+    blur_keep()
     corners()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
