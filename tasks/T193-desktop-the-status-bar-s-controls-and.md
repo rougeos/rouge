@@ -5,7 +5,7 @@ status: in-progress
 owner: status items agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:14Z
+updated: 2026-12-18T12:20Z
 ---
 
 ## Goal
@@ -14,7 +14,7 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 
 ## Done when
 
-- [ ] An inventory of the status items with, for each, what macOS shows and what we show, put to the owner to choose from, as the controls inventory was
+- [x] An inventory of the status items with, for each, what macOS shows and what we show, put to the owner to choose from, as the controls inventory was
 - [ ] The panels the owner chose, built from kit's components on the menu material, shown in a canvas prototype of the menu bar with made-up state; keyboard reachable
 - [ ] What each panel needs from the base system (the services it reads and commands) listed for the OS coordinator
 
@@ -24,3 +24,10 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 - 2026-12-18T12:13Z assigned: status items agent
 - 2026-12-18T12:13Z started
 - 2026-12-18T12:14Z Given to an agent, first item only: the inventory of status items in kit/design/status-items.md, a recommendation, and a proposed question for the owner's inbox. Branch kit/t193.
+- 2026-12-18T12:14Z Read the brief's sources: vision, D80, D84 to D88, D173, spec 15 and 32, the desktop prototype's status row, the component inventory. Found: the image today has systemd-networkd and wpa_supplicant, upower, iio-sensor-proxy, fwupd, PipeWire; NetworkManager, BlueZ and geoclue exist in freedesktop-sdk but are not in the image; no power-profiles daemon and no input-method daemon in either.
+- 2026-12-18T12:17Z Read how macOS (the current interface guidelines on menu bar extras: a menu, not a popover, unless too complex; the privacy indicators), Windows 11 and GNOME present these. Checked kit's exports and icon names. Writing kit/design/status-items.md on branch kit/t193.
+- 2026-12-18T12:20Z Inventory written: kit/design/status-items.md (row in kit/design/README.md), commit 029c3dcf on kit/t193, pushed (docs only, no workflow run). 20 candidates, each with macOS (classic and current), Windows 11 and GNOME where they differ, our icon states and menu rows named with kit's components, and the base system's part. Missing kit pieces M1 to M11 (status item, a control in a menu row, a rich menu row, a month grid, notifications, a level bar, a panel on the menu material, tiles). For the OS coordinator: the image runs systemd-networkd, not the NetworkManager spec 04 assumes; BlueZ and geoclue are in freedesktop-sdk but not the image; no power-mode service and no input-method daemon in either.
+- 2026-12-18T12:20Z Recommendation: one menu per item as the classic guidelines say (a menu, not a popover), no gathered panel for now; by default network, sound, battery, Bluetooth, the clock, the input source with two or more; indicators (capture, background apps, agents) only while active and never removable, at the start side so fixed items never move; calendar, notifications and Do Not Disturb under the clock; lock, sleep, restart, shut down in a system menu at the bar's start like the Apple menu.
+- 2026-12-18T12:20Z Proposed question for the coordinator to ask (not asked): The menu bar's status items: how should they work? (kit/design/status-items.md, section 6). Options: 1 Classic Mac, each item its own menu, power commands in a system menu at the bar's start (recommended); 2 Classic plus a Control Center of tiles for Bluetooth, brightness, night light, Do Not Disturb, accessibility; 3 One gathered panel as Windows 11 and GNOME; 4 Build 1 and 2 in the canvas first and choose by looking.
+- 2026-12-18T12:20Z checked: An inventory of the status items with, for each, what macOS shows and what we show, put to the owner to choose from, as the controls inventory was
+- 2026-12-18T12:20Z Correction: the first item was checked too early. The inventory is written, but it has not yet been put to the owner: that happens when the coordinator asks the question. The tool has no uncheck command, so this note stands in for one.

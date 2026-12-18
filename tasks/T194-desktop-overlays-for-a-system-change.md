@@ -1,11 +1,11 @@
 ---
 id: T194
 title: Desktop: overlays for a system change (volume, brightness and the like)
-status: queued
+status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:14Z
+updated: 2026-12-18T12:20Z
 ---
 
 ## Goal
@@ -22,3 +22,5 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 - 2026-12-18T11:11Z assigned: kit coordinator
 - 2026-12-18T12:13Z assigned: overlays agent
 - 2026-12-18T12:14Z Given to an agent, first item: a canvas entry with candidate overlay designs and made-up values, for the owner to choose. Branch kit/t194.
+- 2026-12-18T12:15Z started
+- 2026-12-18T12:20Z Branch kit/t194: SystemOverlay (apps/prototypes/desktop/systemOverlay.tsx) in three boxes, two canvas entries (systemOverlay.canvas.tsx: the screen with four candidates and ten changes, and every change over a bright and a dark wallpaper), and a behaviour check in the prototypes part (overlay_checks). Running tsc and the structure test on the remote machine.
