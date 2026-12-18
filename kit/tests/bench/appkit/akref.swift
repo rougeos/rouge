@@ -1,9 +1,14 @@
 // akref: a plain AppKit NSScrollView (overlay scroller) for comparing scrolling frame by frame.
 //   akref OUT.jsonl [--rows N] [--horizontal] [--nested] [--x X --y Y --w W --h H] [--seconds S] [--light | --dark]
-//         [--font PT] [--title T] [--beside] [--both [--free] [--startx X]]
+//         [--font PT] [--title T] [--beside] [--both [--free] [--startx X] [--cw W --ch H] [--elastic auto]
+//         [--grow-at T --gw W --gh H] [--resize-at T --rw W --rh H]]
 // --both: one view that scrolls both ways over a grid of 100-point cells, N by N (--rows), both scrollers,
 // stretching at every edge; locked to a gesture's dominant axis (AppKit's default, usesPredominantAxisScrolling)
-// unless --free.
+// unless --free. --cw and --ch: the document's size in points instead (a document smaller than the
+// view on an axis); --elastic auto: both elasticities left automatic, AppKit's default, instead of allowed.
+// --grow-at: the document takes the size --gw by --gh T seconds after the window opens; --resize-at: the
+// window's content takes --rw by --rh.
+// The frame lines of --both also carry the horizontal scroller's knob ("hknob", "himp").
 // --beside: for a person to feel it next to another window (kit/apps/canvas/dev/open-appkit-ref): the window
 // floats above the others, can be closed, and does not take the keyboard when it opens.
 // Writes JSON lines on the system-uptime clock (the clock of NSEvent.timestamp):
@@ -68,11 +73,13 @@ func grid(_ frame: NSRect, _ n: Int) -> Recording {
     let sv = Recording(frame: frame)
     sv.scrollerStyle = .overlay
     sv.hasVerticalScroller = true; sv.hasHorizontalScroller = true
-    sv.verticalScrollElasticity = .allowed; sv.horizontalScrollElasticity = .allowed
+    let elastic: NSScrollView.Elasticity = argv.firstIndex(of: "--elastic").map { argv[$0 + 1] } == "auto" ? .automatic : .allowed
+    sv.verticalScrollElasticity = elastic; sv.horizontalScrollElasticity = elastic
     sv.usesPredominantAxisScrolling = !free
     sv.drawsBackground = true; sv.backgroundColor = .white
-    let doc = Flipped(frame: NSRect(x: 0, y: 0, width: CGFloat(n) * 100, height: CGFloat(n) * 100))
-    for c in 0..<n { for r in 0..<n {
+    let cw = opt("--cw", Double(n) * 100), ch = opt("--ch", Double(n) * 100)
+    let doc = Flipped(frame: NSRect(x: 0, y: 0, width: cw, height: ch))
+    for c in 0..<Int((cw / 100).rounded(.up)) { for r in 0..<Int((ch / 100).rounded(.up)) {
         let v = NSView(frame: NSRect(x: CGFloat(c) * 100, y: CGFloat(r) * 100, width: 100, height: 100)); v.wantsLayer = true
         v.layer?.backgroundColor = ((c + r) % 2 == 0 ? NSColor(white: 0.93, alpha: 1) : NSColor.white).cgColor
         let l = NSTextField(labelWithString: "\(c),\(r)"); l.font = .systemFont(ofSize: fontSize); l.frame = NSRect(x: 8, y: 8, width: 80, height: 18)
@@ -132,6 +139,7 @@ final class Tick: NSObject {
         let s = horizontal ? outer.horizontalScroller : outer.verticalScroller
         var v = [Double(o.x), Double(o.y)] + knob(s) + imp(s)
         var d: [String: Any] = ["k": "fr", "t": up(), "ts": l.timestamp, "target": l.targetTimestamp, "x": Double(o.x), "y": Double(o.y), "knob": knob(s), "imp": imp(s)]
+        if both { d["hknob"] = knob(outer.horizontalScroller); d["himp"] = imp(outer.horizontalScroller); v += knob(outer.horizontalScroller) + imp(outer.horizontalScroller) }
         if let i = inner { let io = i.contentView.bounds.origin; d["ix"] = Double(io.x); v.append(Double(io.x)) }
         if v != last { emit(d); last = v }
     }
@@ -142,6 +150,18 @@ if beside { win.delegate = closer }
 let tick = Tick()
 let link = win.contentView!.displayLink(target: tick, selector: #selector(Tick.tick(_:)))
 link.add(to: .main, forMode: .common)
+if both, opt("--grow-at", 0) > 0 {
+    DispatchQueue.main.asyncAfter(deadline: .now() + opt("--grow-at", 0)) {
+        outer.documentView!.setFrameSize(NSSize(width: opt("--gw", 1000), height: opt("--gh", 1000)))
+        emit(["k": "grow", "t": up()])
+    }
+}
+if opt("--resize-at", 0) > 0 {
+    DispatchQueue.main.asyncAfter(deadline: .now() + opt("--resize-at", 0)) {
+        win.setContentSize(NSSize(width: opt("--rw", W), height: opt("--rh", H)))
+        emit(["k": "resize", "t": up()])
+    }
+}
 let f = win.frame
 print("{\"ready\": true, \"x\": \(f.minX), \"y\": \(sh - f.maxY), \"w\": \(f.width), \"h\": \(f.height), \"content_top\": \(sh - f.maxY + (f.height - H))}")
 DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { app.terminate(nil) }
