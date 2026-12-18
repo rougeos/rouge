@@ -31,7 +31,7 @@ interface LauncherFieldProps {
   readonly shouldAutoFocus?: boolean;
   /** The keys given to `onKey` before the field's editing; LAUNCHER_KEYS unless a host takes more
    *  (the combined launcher takes the grid's while the field is empty, T219). */
-  readonly keys?: readonly string[];
+  readonly keys?: string[];
   readonly testID: string;
   readonly onChangeText: (text: string) => void;
   readonly onKey: (e: KeyDownEvent) => void;
