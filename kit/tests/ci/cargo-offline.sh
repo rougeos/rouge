@@ -18,10 +18,9 @@ kit=$(cd "$(dirname "$0")/../.." && pwd)
 home=${CARGO_HOME:?CARGO_HOME is not set}
 # The crates the unit job tests (tests/ci/suite.sh, unit).
 crates=(-p kit-core -p kit-style-resolve -p kit-macros)
-case "${1:-}" in
-pack)
+pack() {
   t=$(date +%s)
-  file=$(realpath -m "$2")
+  file=$(realpath -m "$1")
   rm -f "$file"
   cd "$kit"
   # Every crate of the lock file for this machine: the build needs no more than it already has,
@@ -36,7 +35,7 @@ pack)
   # Registry packages print as `name vX.Y.Z` (with `(*)` when seen before, `(proc-macro)` for a
   # macro crate); path and git ones carry their source in parentheses.
   mapfile -t crates_used < <(cargo tree --offline --locked "${crates[@]}" -e normal,build,dev --prefix none --format '{p}' \
-    | awk '$3 == "" || $3 == "(*)" || $3 == "(proc-macro)" { print $1 "-" substr($2, 2) }' | sort -u)
+    | awk 'NF >= 2 && $2 ~ /^v/ && ($3 == "" || $3 == "(*)" || $3 == "(proc-macro)") { print $1 "-" substr($2, 2) }' | sort -u)
   [ "${#crates_used[@]}" -gt 0 ] || { echo "cargo-offline: cargo tree listed no crate" >&2; exit 1; }
   # Each git dependency's database, cut to the locked commits: the whole renderer history is 232
   # MB, one commit about 107. Cargo offline needs a database that holds the locked commit.
@@ -60,6 +59,20 @@ pack)
   done
   tar -c registry/index "${files[@]}" -C "$tmp" git | zstd -q -T0 -3 -o "$file"
   echo "cargo-offline: ${#files[@]} crates, the index ($(du -sh registry/index | cut -f1)) and the git databases cut to the locked commits ($(du -sh "$tmp/git" | cut -f1)): $(du -h "$file" | cut -f1) in $(( $(date +%s) - t )) s"
+}
+case "${1:-}" in
+pack)
+  # Whatever goes wrong here leaves no file and does not fail the build: the unit job then
+  # fetches what it needs itself, as before.
+  # (A process of its own, so that any failing command stops it: `set -e` does not apply in a
+  # subshell that is an `if`'s condition.)
+  if ! bash "$0" make "$2"; then
+    rm -f "$2"
+    echo "cargo-offline: the file could not be made; none handed over (the unit job fetches what it needs itself)"
+  fi
+  ;;
+make)
+  pack "$2"
   ;;
 unpack)
   t=$(date +%s)
