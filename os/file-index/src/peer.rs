@@ -17,7 +17,10 @@ pub struct Cred {
     pub cgroup: String,
 }
 
-/// The peer's credentials and cgroup. Fails if the process has gone.
+/// The peer's credentials and cgroup. Fails if the process has gone, and
+/// fails closed if the kernel cannot give a pidfd for it (`SO_PEERPIDFD`,
+/// Linux 6.5): a PID alone may name another process by the time its cgroup
+/// is read.
 pub fn cred(fd: RawFd) -> io::Result<Cred> {
     // SAFETY: getsockopt fills one ucred of the size given.
     let mut c: libc::ucred = unsafe { std::mem::zeroed() };
@@ -25,32 +28,37 @@ pub fn cred(fd: RawFd) -> io::Result<Cred> {
     if unsafe { libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut c as *mut libc::ucred).cast(), &mut len) } != 0 {
         return Err(io::Error::last_os_error());
     }
-    // The pidfd pins the process the kernel recorded at connect, so the
-    // PID cannot name another process while the cgroup is read. A kernel
-    // without SO_PEERPIDFD (before 6.5) falls back to the PID alone.
     let mut pidfd: libc::c_int = -1;
     let mut plen = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
     // SAFETY: as above, one int.
-    let have = unsafe { libc::getsockopt(fd, libc::SOL_SOCKET, SO_PEERPIDFD, (&mut pidfd as *mut libc::c_int).cast(), &mut plen) } == 0 && pidfd >= 0;
-    let cg = std::fs::read_to_string(format!("/proc/{}/cgroup", c.pid));
-    let alive = if have {
-        // SAFETY: signal 0 to a pidfd only checks that the process lives.
-        let r = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, pidfd, 0, std::ptr::null::<libc::siginfo_t>(), 0) };
-        let e = io::Error::last_os_error().raw_os_error();
-        unsafe { libc::close(pidfd) };
-        // Only ESRCH means gone. EPERM means alive but not ours to signal:
-        // the root helper has no CAP_KILL, and another user's process is
-        // never its to signal (found in the VM test, run 50281492877).
-        r == 0 || e != Some(libc::ESRCH)
+    let pidfd = if unsafe { libc::getsockopt(fd, libc::SOL_SOCKET, SO_PEERPIDFD, (&mut pidfd as *mut libc::c_int).cast(), &mut plen) } == 0 && pidfd >= 0 {
+        Ok(crate::fsx::Fd(pidfd))
     } else {
-        true
+        Err(io::Error::last_os_error())
     };
-    let cg = cg?;
-    if !alive {
+    held(c.pid, c.uid, pidfd, |pid| std::fs::read_to_string(format!("/proc/{pid}/cgroup")))
+}
+
+/// The peer's cgroup, read while `pidfd` holds the process; refused with
+/// no pidfd, with no PID (a peer in another PID namespace), or if the
+/// process is gone once the cgroup is read.
+fn held(pid: i32, uid: u32, pidfd: io::Result<crate::fsx::Fd>, read: impl Fn(i32) -> io::Result<String>) -> io::Result<Cred> {
+    let pidfd = pidfd.map_err(|e| io::Error::other(format!("no pidfd for the peer ({e}): refused")))?;
+    if pid <= 0 {
+        return Err(io::Error::other("the peer has no PID here"));
+    }
+    let cg = read(pid)?;
+    // SAFETY: signal 0 to a pidfd only checks that the process lives.
+    let r = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, pidfd.raw(), 0, std::ptr::null::<libc::siginfo_t>(), 0) };
+    let e = io::Error::last_os_error().raw_os_error();
+    // Only ESRCH means gone. EPERM means alive but not ours to signal: the
+    // root helper has no CAP_KILL, and another user's process is never its
+    // to signal (found in the VM test, run 50281492877).
+    if r != 0 && e != Some(libc::EPERM) {
         return Err(io::Error::other("the peer has gone"));
     }
     let cgroup = cg.lines().find_map(|l| l.strip_prefix("0::")).ok_or_else(|| io::Error::other("no cgroup v2 line"))?.trim().to_string();
-    Ok(Cred { pid: c.pid, uid: c.uid, cgroup })
+    Ok(Cred { pid, uid, cgroup })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,8 +71,9 @@ pub enum Caller {
 
 /// The query socket's rule: the same user, and either the desktop (the
 /// user's session.slice) or one of `apps` (host apps on the image's list,
-/// in their own scope or service). A Flatpak app's scope, an environment,
-/// another user, root: refused.
+/// in their own scope or service, named by exactly that ID). A Flatpak
+/// app's scope, an app started by a named launcher, an environment, another
+/// user, root: refused.
 pub fn caller(c: &Cred, my_uid: u32, apps: &[String]) -> Result<Caller, String> {
     if c.uid != my_uid {
         return Err(format!("uid {} is not this index's user", c.uid));
@@ -79,8 +88,7 @@ pub fn caller(c: &Cred, my_uid: u32, apps: &[String]) -> Result<Caller, String> 
             return Err(format!("cgroup {} is below an app's unit", c.cgroup));
         }
         if let Some(id) = app_id(unit) {
-            if !id.starts_with("flatpak-") && apps.iter().any(|a| id == *a || id.ends_with(&format!("-{a}"))) {
-                let a = apps.iter().find(|a| id == **a || id.ends_with(&format!("-{a}"))).unwrap();
+            if let Some(a) = apps.iter().find(|a| **a == id) {
                 return Ok(Caller::SystemApp(a.clone()));
             }
         }
@@ -88,17 +96,31 @@ pub fn caller(c: &Cred, my_uid: u32, apps: &[String]) -> Result<Caller, String> 
     Err(format!("cgroup {} is neither the desktop nor a system app", c.cgroup))
 }
 
-/// `app[-<launcher>]-<id>-<random>.scope` or `app[-<launcher>]-<id>@<random>.service`
-/// (systemd's naming for desktop apps) to `[<launcher>-]<id>`, unescaped.
+/// `app-<id>-<random>.scope`, `app-<id>@<random>.service` or
+/// `app-<id>.service` (systemd's naming for desktop apps) to `<id>`,
+/// unescaped. A raw '-' in what would be the ID means a launcher's name
+/// before it (`app-<launcher>-<id>-...`): not an app the list can name, so
+/// None. IDs on the list are reverse-DNS names, which hold no '-'.
 fn app_id(unit: &str) -> Option<String> {
     let s = unit.strip_prefix("app-")?;
     let body = if let Some(b) = s.strip_suffix(".scope") {
-        b.rsplit_once('-')?.0
+        let (id, random) = b.rsplit_once('-')?;
+        if random.is_empty() {
+            return None;
+        }
+        id
     } else if let Some(b) = s.strip_suffix(".service") {
-        b.split_once('@').map(|x| x.0).unwrap_or(b)
+        match b.split_once('@') {
+            Some((id, random)) if !random.is_empty() => id,
+            Some(_) => return None,
+            None => b,
+        }
     } else {
         return None;
     };
+    if body.is_empty() || body.contains('-') {
+        return None;
+    }
     Some(body.replace("\\x2d", "-"))
 }
 
@@ -122,9 +144,18 @@ mod tests {
         let u = "/user.slice/user-1000.slice/user@1000.service";
         assert_eq!(caller(&c(1000, &format!("{u}/session.slice/rouge-shell.service")), 1000, &apps), Ok(Caller::Desktop));
         assert_eq!(caller(&c(1000, &format!("{u}/app.slice/app-org.rouge.Files-1234.scope")), 1000, &apps), Ok(Caller::SystemApp("org.rouge.Files".into())));
-        assert_eq!(caller(&c(1000, &format!("{u}/app.slice/app-gnome-org.rouge.Files@ab12.service")), 1000, &apps), Ok(Caller::SystemApp("org.rouge.Files".into())));
+        assert_eq!(caller(&c(1000, &format!("{u}/app.slice/app-org.rouge.Files@ab12.service")), 1000, &apps), Ok(Caller::SystemApp("org.rouge.Files".into())));
+        assert_eq!(caller(&c(1000, &format!("{u}/app.slice/app-org.rouge.Files.service")), 1000, &apps), Ok(Caller::SystemApp("org.rouge.Files".into())));
         for bad in [
+            // Anything before the ID: a launcher's name, which a user's own
+            // unit can claim (the suffix match took these).
             format!("{u}/app.slice/app-flatpak-org.rouge.Files-1234.scope"),
+            format!("{u}/app.slice/app-podman-org.rouge.Files-1.scope"),
+            format!("{u}/app.slice/app-gnome-org.rouge.Files@ab12.service"),
+            format!("{u}/app.slice/app-evil.org.rouge.Files-1.scope"),
+            format!("{u}/app.slice/app-org.rouge.Files.evil-1.scope"),
+            format!("{u}/app.slice/app-org.rouge.Files-.scope"),
+            format!("{u}/app.slice/app-org.rouge.Files@.service"),
             format!("{u}/app.slice/app-flatpak-org.example.App-99.scope"),
             format!("{u}/app.slice/run-u12.service"),
             format!("{u}/background.slice/x.service"),
@@ -136,6 +167,20 @@ mod tests {
         }
         assert!(caller(&c(1001, &format!("{u}/session.slice/x.service")), 1000, &apps).is_err());
         assert!(caller(&c(0, "/user.slice/user-0.slice/user@0.service/session.slice/x.service"), 1000, &apps).is_err());
+    }
+
+    #[test]
+    fn no_pidfd_or_no_pid_is_refused() {
+        let ok = |_: i32| Ok("0::/user.slice/x\n".to_string());
+        // A kernel without SO_PEERPIDFD: refused, whatever the cgroup says.
+        assert!(held(std::process::id() as i32, 1000, Err(io::Error::from_raw_os_error(libc::ENOPROTOOPT)), ok).is_err());
+        // A peer with no PID in this namespace.
+        // SAFETY: a pidfd of this process, owned by the Fd.
+        let me = || crate::fsx::Fd(unsafe { libc::syscall(libc::SYS_pidfd_open, std::process::id(), 0) } as i32);
+        assert!(held(0, 1000, Ok(me()), ok).is_err());
+        // This process, held by its pidfd: accepted.
+        let got = held(std::process::id() as i32, 1000, Ok(me()), ok).unwrap();
+        assert_eq!(got.cgroup, "/user.slice/x");
     }
 
     #[test]

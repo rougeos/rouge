@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guest side of the file index tests FI1 to FI6 (spec 33 section 8; T144).
+"""Guest side of the file index tests FI1 to FI7 (spec 33 section 8; T144).
 Runs as root inside the booted TEST image, standard library only, with the
 users already created and signed in through the account service
 (os/tests/accounts.py, part FI), and their session managers not yet
@@ -126,13 +126,40 @@ def wait_ready(user, seconds=120):
     return last
 
 
-def q(user, *words, prepare=False, open_row=None):
+def q(user, *words, prepare=False, open_row=None, rename=None):
     args = ["query", "--limit", "20"]
     if prepare:
         args.append("--prepare")
     if open_row is not None:
         args += ["--open", str(open_row)]
+    if rename:
+        args += ["--rename-before-open", *rename]
     return desktop(user, *args, *words)
+
+
+# BTRFS_IOC_SUBVOL_CREATE, as the user (no tool needed): a subvolume of
+# their own inside ~/user.
+SUBVOL = r"""
+import fcntl, os, struct, sys
+parent, name = sys.argv[1], sys.argv[2].encode()
+fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
+args = struct.pack("q4088s", 0, name)
+fcntl.ioctl(fd, (1 << 30) | (4096 << 16) | (0x94 << 8) | 14, args)
+"""
+
+
+def nested(user):
+    """FI7: a subvolume the user makes inside ~/user: its name is found,
+    what is inside it is not (one subvolume, spec 33 section 3.2)."""
+    res = {}
+    rc, out = sh(drop(user) + ["python3", "-c", SUBVOL, f"/home/{user}/user", "Nested Vault"])
+    res["create"] = [rc, out[-500:]]
+    write_as(user, "Nested Vault/inside-vault-ibex.txt")
+    sh("sync")
+    rc, res["stat"] = sh(f"stat -c '%i %d' '/home/{user}/user/Nested Vault' /home/{user}/user")
+    res["vault"] = q(user, "nested", "vault", prepare=True)
+    res["ibex"] = q(user, "ibex")
+    return res
 
 
 # --- Before the hard stop ---------------------------------------------------------
@@ -190,6 +217,13 @@ def after_signin(user):
     # Open names a row of a numbered answer; a row it did not show is gone.
     res["open0"] = q(user, "walrus", open_row=0)
     res["open9"] = q(user, "walrus", open_row=9)
+    # The file renamed between the answer and the Open: Gone, never another
+    # file (and back, for the later steps).
+    d = f"/home/{user}/user/Documents"
+    res["open_renamed"] = q(user, "walrus", open_row=0, rename=(f"{d}/Renamed Walrus.pdf", f"{d}/Moved Away.pdf"))
+    sh(drop(user) + ["mv", f"{d}/Moved Away.pdf", f"{d}/Renamed Walrus.pdf"])
+    sh("sync")
+    desktop(user, "query", "--prepare", "walrus")
     res["status"] = desktop(user, "status")
     return res
 
@@ -213,13 +247,23 @@ def refusals(user, other):
     res["app_slice_status"] = last_json(out) | {"rc": rc}
     rc, out = as_user(user, [BIN, "query", "walrus"], scope="app-flatpak-org.rouge.Fake-4242.scope")
     res["flatpak_named_scope"] = last_json(out) | {"rc": rc}
+    # Another launcher's name before an ID that is on the list.
+    rc, out = as_user(user, [BIN, "query", "walrus"], scope="app-podman-org.rouge.Files-4243.scope")
+    res["launcher_named_scope"] = last_json(out) | {"rc": rc}
     # The root helper: only the user's own index unit may ask it.
     rc, out = as_user(user, [BIN, "changes-probe", "0"])
     res["helper_from_app"] = last_json(out) | {"rc": rc}
     rc, out = as_user(user, [BIN, "changes-probe", "0"], slice_="session.slice")
     res["helper_from_session"] = last_json(out) | {"rc": rc}
-    rc, out = sh([BIN, "changes-probe", "--root", f"/home/{user}/user", "0"])
+    rc, out = sh([BIN, "changes-probe", "0"])
     res["helper_from_root"] = last_json(out) | {"rc": rc}
+    # The helper process: in PID 1's mount namespace, with its filter on.
+    rc, pid = sh("systemctl show -p MainPID --value rouge-file-changes.service")
+    res["helper_pid"] = pid
+    if pid.strip() not in ("", "0"):
+        _, res["helper_mnt"] = sh(f"readlink /proc/{pid.strip()}/ns/mnt")
+        _, res["pid1_mnt"] = sh("readlink /proc/1/ns/mnt")
+        _, res["helper_seccomp"] = sh(f"grep -E '^(Seccomp|CapEff|CapBnd):' /proc/{pid.strip()}/status")
     return res
 
 
@@ -273,6 +317,7 @@ def phase_one(user, other):
     step("before", lambda: made_before(user))
     step("first", lambda: first_answers(user))
     step("after", lambda: after_signin(user))
+    step("nested", lambda: nested(user))
     step("refusals", lambda: refusals(user, other))
     step("sandboxed", lambda: sandboxed(user))
     step("signed_out", lambda: signed_out(user))

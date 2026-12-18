@@ -144,7 +144,7 @@ impl Gen {
         };
         self.ino += 1;
         let out = self.out[parent as usize] || self.rules.leaves_out(name.as_bytes(), true);
-        self.nodes.push(Node { parent, name: name.as_bytes().to_vec(), dir: Some(Dir { ino: self.ino, ctime: (1, 0) }) });
+        self.nodes.push(Node { parent, name: name.as_bytes().to_vec(), dir: Some(Dir { ino: self.ino, ctime: (1, 0) }), hidden: false });
         self.out.push(out);
         let id = self.nodes.len() as u32 - 1;
         self.at.insert(path.to_string(), id);
@@ -153,7 +153,7 @@ impl Gen {
     fn file(&mut self, dir: &str, name: String) {
         let p = self.folder(dir);
         let out = self.out[p as usize] || self.rules.leaves_out(name.as_bytes(), false);
-        self.nodes.push(Node { parent: p, name: name.into_bytes(), dir: None });
+        self.nodes.push(Node { parent: p, name: name.into_bytes(), dir: None, hidden: false });
         self.out.push(out);
     }
     fn pool(&mut self, r: &mut Rng, root: &str, count: usize, namer: &dyn Fn(&mut Rng) -> String) -> Vec<String> {
@@ -174,7 +174,7 @@ impl Gen {
 /// applied, as a walk would), as nodes with the left-out ones removed.
 pub fn generate(target: usize, seed: u64, rules: &Rules) -> Vec<Node> {
     let mut g = Gen {
-        nodes: vec![Node { parent: NONE, name: Vec::new(), dir: Some(Dir { ino: 256, ctime: (1, 0) }) }],
+        nodes: vec![Node { parent: NONE, name: Vec::new(), dir: Some(Dir { ino: 256, ctime: (1, 0) }), hidden: false }],
         at: HashMap::new(),
         rules: rules.clone(),
         out: vec![false],
@@ -266,7 +266,7 @@ pub fn generate(target: usize, seed: u64, rules: &Rules) -> Vec<Node> {
             continue;
         }
         new_of[i] = out.len() as u32;
-        out.push(Node { parent, name: n.name, dir: n.dir });
+        out.push(Node { parent, name: n.name, dir: n.dir, hidden: n.hidden });
     }
     out
 }
@@ -381,10 +381,11 @@ pub fn run(o: &Opts) -> Result<bool, String> {
     // here: the temporary folder; the disk is not the machine's).
     let dir = std::env::temp_dir().join(format!("rouge-file-index-bench-{}", std::process::id()));
     let t = Instant::now();
-    let size = crate::store::save(&dir, &ix, &crate::store::Label { uuid: [0; 16], generation: 1 }).map_err(|e| e.to_string())?;
+    let store = crate::store::Store::at(&dir).map_err(|e| e.to_string())?;
+    let size = store.save(&ix, &crate::store::Label { uuid: [0; 16], generation: 1 }).map_err(|e| e.to_string())?;
     let save_s = t.elapsed().as_secs_f64();
     let t = Instant::now();
-    let loaded = crate::store::load(&dir).map_err(|e| e.to_string())?;
+    let loaded = store.load().map_err(|e| e.to_string())?;
     let load_s = t.elapsed().as_secs_f64();
     let _ = std::fs::remove_dir_all(&dir);
     println!("bench: saved {:.1} MB in {:.3} s, loaded in {:.3} s ({} entries)", size as f64 / 1e6, save_s, load_s, loaded.0.len());
@@ -455,55 +456,102 @@ pub fn run(o: &Opts) -> Result<bool, String> {
     }
     println!("bench: worst p99 {worst:.3} ms against a bound of {} ms: {}", o.bound_ms, if ok { "pass" } else { "FAIL" });
     if o.burst > 0 {
-        burst(ix, o.burst, &mut r);
+        ok &= burst(ix, o.burst, &mut r, o.bound_ms);
     }
     Ok(ok)
 }
 
-/// Applying a burst of changes to the table in memory (adds, removals,
-/// folder moves), then the rebuild a save makes.
-fn burst(mut ix: Index, n: usize, r: &mut Rng) {
+/// Applying a burst of changes to the table, as a catch-up does: in
+/// slices of about 2 ms under the write lock, while another thread queries
+/// all the time (the launcher being typed into during a catch-up). The
+/// queries' latency during the burst counts against the bound. Then the
+/// rebuild a save makes.
+fn burst(ix: Index, n: usize, r: &mut Rng, bound_ms: f64) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::RwLock;
     let folders: Vec<u32> = (1..ix.slots() as u32).filter(|&i| ix.is_dir(i)).collect();
     let files: Vec<u32> = (1..ix.slots() as u32).filter(|&i| !ix.is_dir(i)).collect();
     let (adds, removes, moves) = (n / 2, n * 3 / 10, n / 5);
-    let t = Instant::now();
+    // The changes, drawn first.
+    enum Op {
+        Add(u32, Vec<u8>),
+        Remove(u32),
+        Move(u32, u32, Vec<u8>),
+    }
+    let mut ops = Vec::with_capacity(n);
     for k in 0..adds {
-        let p = *r.pick(&folders);
-        if ix.alive(p) {
-            ix.add(p, format!("burst file {k} {}.txt", word(r)).as_bytes(), None);
-        }
+        ops.push(Op::Add(*r.pick(&folders), format!("burst file {k} {}.txt", word(r)).into_bytes()));
     }
     for _ in 0..removes {
-        ix.remove(*r.pick(&files));
+        ops.push(Op::Remove(*r.pick(&files)));
     }
-    let mut moved = 0;
     for k in 0..moves {
-        let a = *r.pick(&folders);
-        let b = *r.pick(&folders);
-        if ix.alive(a) && ix.alive(b) && a != b && !below(&ix, b, a) {
-            ix.move_to(a, b, format!("moved {k}").as_bytes());
-            moved += 1;
-        }
+        ops.push(Op::Move(*r.pick(&folders), *r.pick(&folders), format!("moved {k}").into_bytes()));
     }
-    let apply = t.elapsed().as_secs_f64();
-    let mut s = Scratch::default();
-    let mut times = Vec::new();
-    for q in ["burst", "moved", "report", "re"] {
+    let lock = RwLock::new(ix);
+    let done = AtomicBool::new(false);
+    let mut moved = 0;
+    let mut apply = 0.0;
+    let mut times: Vec<f64> = Vec::new();
+    std::thread::scope(|sc| {
+        let reader = sc.spawn(|| {
+            let mut s = Scratch::default();
+            let mut times = Vec::new();
+            let qs = ["burst", "moved", "report", "re", "pho", "invoice 2024", "a", "notes"];
+            let mut i = 0;
+            while !done.load(Ordering::Acquire) {
+                let t = Instant::now();
+                lock.read().unwrap().query(qs[i % qs.len()], 50, &mut s);
+                times.push(t.elapsed().as_secs_f64() * 1e3);
+                i += 1;
+                std::thread::sleep(std::time::Duration::from_micros(500));
+            }
+            times
+        });
         let t = Instant::now();
-        ix.query(q, 50, &mut s);
-        times.push(t.elapsed().as_secs_f64() * 1e3);
-    }
+        let mut it = ops.into_iter().peekable();
+        while it.peek().is_some() {
+            let mut ix = lock.write().unwrap();
+            let slice = Instant::now();
+            while slice.elapsed().as_micros() < 2000 {
+                let Some(op) = it.next() else { break };
+                match op {
+                    Op::Add(p, name) => {
+                        if ix.alive(p) {
+                            ix.add(p, &name, None);
+                        }
+                    }
+                    Op::Remove(f) => ix.remove(f),
+                    Op::Move(a, b, name) => {
+                        if ix.alive(a) && ix.alive(b) && a != b && !below(&ix, b, a) {
+                            ix.move_to(a, b, &name);
+                            moved += 1;
+                        }
+                    }
+                }
+            }
+            drop(ix);
+            std::thread::sleep(crate::follow::GAP);
+        }
+        apply = t.elapsed().as_secs_f64();
+        done.store(true, Ordering::Release);
+        times = reader.join().unwrap();
+    });
+    let ix = lock.into_inner().unwrap();
+    let (p50, p99, max) = (pct(&mut times.clone(), 0.5), pct(&mut times.clone(), 0.99), pct(&mut times, 1.0));
+    let ok = p99 <= bound_ms;
     let t = Instant::now();
     let rebuilt = Index::build(ix.root.clone(), &ix.nodes(), HashMap::new(), false);
     println!(
-        "bench: burst of {n} changes ({adds} adds, {removes} removals, {moved} folder moves): applied in memory in {:.3} s; queries after it {:.3} to {:.3} ms with {} entries in plain lists; rebuild for the save {:.2} s ({} entries)",
+        "bench: burst of {n} changes ({adds} adds, {removes} removals, {moved} folder moves): applied in 2 ms slices in {:.3} s; {} queries meanwhile, p50 {p50:.3} ms, p99 {p99:.3} ms, max {max:.3} ms{}; {} entries in plain lists; rebuild for the save {:.2} s ({} entries)",
         apply,
-        times.iter().cloned().fold(f64::MAX, f64::min),
-        times.iter().cloned().fold(0.0, f64::max),
+        times.len(),
+        if ok { String::new() } else { format!("  ABOVE THE BOUND ({bound_ms} ms)") },
         ix.overlay_len(),
         t.elapsed().as_secs_f64(),
         rebuilt.len()
     );
+    ok
 }
 
 fn below(ix: &Index, mut e: u32, x: u32) -> bool {

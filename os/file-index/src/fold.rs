@@ -13,16 +13,18 @@
 use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
 
-/// Appends the folded form of `raw` to `out`. A name that is not UTF-8 is
-/// folded from its lossy form (the raw bytes are what is kept for its path).
+/// Appends the folded form of `raw` to `out`. In a name that is not UTF-8,
+/// the parts that are UTF-8 are folded as usual and every other byte is
+/// kept as it is: two different names never fold to the same text through
+/// a replacement character.
 pub fn fold(raw: &[u8], out: &mut Vec<u8>) {
     if raw.is_ascii() {
         out.extend(raw.iter().map(|b| b.to_ascii_lowercase()));
         return;
     }
-    match std::str::from_utf8(raw) {
-        Ok(s) => fold_str(s, out),
-        Err(_) => fold_str(&String::from_utf8_lossy(raw), out),
+    for chunk in raw.utf8_chunks() {
+        fold_str(chunk.valid(), out);
+        out.extend_from_slice(chunk.invalid());
     }
 }
 
@@ -110,8 +112,12 @@ mod tests {
     }
 
     #[test]
-    fn non_utf8_names_fold_from_their_lossy_form() {
-        assert_eq!(folded(b"A\xffB"), "a\u{fffd}b".as_bytes());
+    fn non_utf8_names_keep_their_other_bytes() {
+        assert_eq!(folded(b"A\xffB"), b"a\xffb");
+        assert_eq!(folded(b"\xc9T\xc9"), b"\xc9t\xc9");
+        assert_eq!(folded(b"R\xc3\xa9sum\xe9"), b"resum\xe9");
+        // Two names that differ only in bytes that are not UTF-8 stay apart.
+        assert_ne!(folded(b"x\xfe"), folded(b"x\xff"));
     }
 
     fn words(raw: &str) -> Vec<String> {

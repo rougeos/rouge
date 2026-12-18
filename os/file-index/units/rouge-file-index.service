@@ -29,6 +29,18 @@ RestrictAddressFamilies=AF_UNIX
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RestrictNamespaces=yes
+RestrictRealtime=yes
+# Not RestrictSUIDSGID: systemd cannot see openat2's mode through seccomp,
+# so it blocks openat2 outright (ENOSYS, measured), and every open here is
+# an openat2 that follows no link. Nothing here makes a set-uid file: files
+# are created 0600 and folders 0700.
+UMask=0077
+# About 100 MB for a million names, twice that while a save builds afresh.
+MemoryMax=1G
+TasksMax=96
 
 [Install]
 WantedBy=default.target

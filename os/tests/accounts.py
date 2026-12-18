@@ -13,7 +13,7 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py),
-FI (the file index: FI1 to FI6, os/tests/file-index-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+FI (the file index: FI1 to FI7, os/tests/file-index-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1539,7 +1539,7 @@ FI = os.path.join(HERE, "file-index-guest.py")
 
 
 def part_fi():
-    """FI1 to FI6 (spec 33 section 8): the file index of a signed-in user.
+    """FI1 to FI7 (spec 33 section 8): the file index of a signed-in user.
     Files made before the session and after it are found; hidden files and
     what the rules leave out are not; Open names a row of a numbered answer;
     another user, an app's unit, a Flatpak app's scope and a real sandboxed
@@ -1620,29 +1620,40 @@ def part_fi():
 
     o0, o9 = a.get("open0") or {}, a.get("open9") or {}
     opened = ((o0.get("open") or {}).get("opened")) or {}
+    orn = a.get("open_renamed") or {}
     open_ok = (bool(paths(o0)) and opened.get("path") == paths(o0)[0] and opened.get("seq") == (o0.get("answer") or {}).get("seq")
-               and opened.get("row") == 0 and "gone" in (o9.get("open") or {}))
-    record("FI3", "Open names a row of one numbered answer",
-           "Open of row 0 of an answer returns exactly that row's path and the answer's number; Open of a row the answer "
-           "did not have returns Gone, never another row",
-           open_ok, json.dumps({"open0": o0, "open9": o9}, ensure_ascii=False)[:2500])
+               and opened.get("row") == 0 and ((o0.get("open") or {}).get("descriptor") == paths(o0)[0])
+               and "gone" in (o9.get("open") or {}))
+    renamed_ok = has(orn, "Renamed Walrus.pdf") and "gone" in (orn.get("open") or {})
+    record("FI3", "Open names a row of one numbered answer, and only the file that was shown",
+           "Open of row 0 of an answer returns exactly that row's path and the answer's number, with a descriptor of "
+           "that file; Open of a row the answer did not have returns Gone, never another row; a file renamed between "
+           "the answer and the Open returns Gone",
+           open_ok and renamed_ok, f"open {open_ok}, renamed {renamed_ok}\n"
+           + json.dumps({"open0": o0, "open9": o9, "open_renamed": orn}, ensure_ascii=False)[:2500])
 
     x = r.get("refusals", {})
     sb = r.get("sandboxed", {})
     other_ok = (not answered(x.get("other_direct")) and answered(x.get("other_own")) and not has(x.get("other_own"), "/home/u1/"))
     same_user_ok = (not answered(x.get("app_slice")) and not (x.get("app_slice_status") or {}).get("parameters")
-                    and not answered(x.get("flatpak_named_scope")))
-    helper_ok = all((x.get(k) or {}).get("answered") is False for k in ("helper_from_app", "helper_from_session", "helper_from_root"))
+                    and not answered(x.get("flatpak_named_scope")) and not answered(x.get("launcher_named_scope")))
+    helper_ok = all((x.get(k) or {}).get("answered") is False and (x.get(k) or {}).get("error") == "refused"
+                    for k in ("helper_from_app", "helper_from_session", "helper_from_root"))
+    mnt = x.get("helper_mnt", "")
+    ns_ok = bool(mnt.strip()) and mnt == x.get("pid1_mnt") and "Seccomp:\t2" in x.get("helper_seccomp", "")
     inst_ok = (sb.get("install") or [1])[0] == 0
     sandbox_ok = inst_ok and not answered(sb.get("inside")) and not answered(sb.get("inside_given_socket"))
     record("FI4", "Another user, an app outside the desktop and a sandboxed app get nothing; only the index may ask the root helper",
            "another user cannot reach the user's socket and their own index has none of the user's files; the same user "
            "from an app's unit (app.slice) and from a scope named as a Flatpak app's gets no answer, from the query socket "
            "or the status socket; a real Flatpak app with the command in its runtime gets no answer, without the socket "
-           "in its sandbox and with it given on the command line; the root helper refuses the user from an app's unit, "
-           "from session.slice outside the index's unit, and root",
-           other_ok and same_user_ok and helper_ok and sandbox_ok,
-           f"other user {other_ok}, same user outside the desktop {same_user_ok}, helper {helper_ok}, sandbox {sandbox_ok} "
+           "in its sandbox and with it given on the command line; a scope with another launcher's name before a listed "
+           "ID gets no answer; the root helper refuses the user from an app's unit, from session.slice outside the "
+           "index's unit, and root, each with the same one message; the helper runs in PID 1's mount namespace with "
+           "its system call filter on",
+           other_ok and same_user_ok and helper_ok and sandbox_ok and ns_ok,
+           f"other user {other_ok}, same user outside the desktop {same_user_ok}, helper {helper_ok}, sandbox {sandbox_ok}, "
+           f"helper's namespace and filter {ns_ok} "
            f"(installed {inst_ok})\n" + json.dumps(x, ensure_ascii=False)[:4000] + "\nsandboxed: " + json.dumps(sb, ensure_ascii=False)[:3000])
 
     so = r.get("signed_out", {})
@@ -1658,15 +1669,24 @@ def part_fi():
     t = (r2 or {}).get("after_cut", {})
     tst = (t.get("status") or {}).get("parameters") or {}
     cut_ok = (str(c.get("saved", "")).startswith("u1 600 ") and has(c.get("narwhal"), "after-reload-narwhal")
-              and tst.get("ready") is True and has(t.get("narwhal"), "Downloads/after-reload-narwhal.txt")
+              and tst.get("ready") is True and tst.get("source") == "loaded"
+              and has(t.get("narwhal"), "Downloads/after-reload-narwhal.txt")
               and not has(t.get("zebra"), "after-signin-zebra") and answered(t.get("zebra"))
               and has(t.get("walrus"), "Renamed Walrus.pdf") and has(t.get("quokka"), "after-deep-quokka"))
     record("FI6", "After a hard stop the index is right at the next sign-in",
            "the index saved at sign-out is in ~/config/cache/rouge/file-index, the user's, mode 600; signed in again, a "
            "file is made and another removed (synced), and the machine's power is cut without the index saving; at the "
-           "next sign-in the index is ready, finds the new file, not the removed one, and the files of before",
+           "next sign-in the index is loaded (not walked), ready, finds the new file, not the removed one, and the "
+           "files of before",
            cut_ok, f"before the cut: {json.dumps(c, ensure_ascii=False)[:1500]}\nafter: status {json.dumps(tst)}\n"
            + json.dumps({k: paths(v) for k, v in t.items() if isinstance(v, dict) and "answer" in v}, ensure_ascii=False)[:2000])
+    n = r.get("nested", {})
+    nested_ok = ((n.get("create") or [1])[0] == 0 and has(n.get("vault"), "Nested Vault")
+                 and answered(n.get("ibex")) and not has(n.get("ibex"), "inside-vault-ibex"))
+    record("FI7", "A subvolume the user makes inside ~/user is found by its name, not its contents",
+           "the user makes a btrfs subvolume inside ~/user and a file in it; the subvolume's name is found, the file "
+           "inside it is not (the index holds one subvolume, spec 33 section 3.2)",
+           nested_ok, json.dumps(n, ensure_ascii=False)[:2000])
     b.crashscan("0")
     b.poweroff()
 

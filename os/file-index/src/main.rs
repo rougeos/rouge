@@ -5,7 +5,7 @@
 //!     rouge-file-index changes-helper        the root helper (rouge-file-changes.service)
 //!     rouge-file-index query [--prepare] [--open ROW] [--limit N] [--socket P] TEXT...
 //!     rouge-file-index status [--socket P]
-//!     rouge-file-index changes-probe [--socket P] [--root DIR] SINCE
+//!     rouge-file-index changes-probe [--socket P] SINCE
 //!     rouge-file-index bench [--entries N] [--seed S] [--bound-ms B] [--per-kind N] [--compare] [--burst N]
 
 mod bench;
@@ -13,6 +13,7 @@ mod btrfs;
 mod client;
 mod fold;
 mod follow;
+mod fsx;
 mod helper;
 mod index;
 mod peer;

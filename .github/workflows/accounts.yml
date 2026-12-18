@@ -129,7 +129,7 @@ jobs:
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
           # spec 03), then F4, the one with the network (a real Flathub
           # install, UNJUDGED when the network or Flathub is the cause), and
-          # the file index's (FI1 to FI6, spec 33).
+          # the file index's (FI1 to FI7, spec 33).
           O) args=(--parts O,FP,F4,FI) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac

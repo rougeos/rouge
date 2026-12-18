@@ -38,6 +38,7 @@ pub fn query(args: &[String]) -> i32 {
     let mut limit = 50u16;
     let mut prepare = false;
     let mut open = None;
+    let mut rename: Option<(String, String)> = None;
     let mut words = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -46,6 +47,8 @@ pub fn query(args: &[String]) -> i32 {
             "--limit" => limit = it.next().and_then(|v| v.parse().ok()).unwrap_or(50),
             "--prepare" => prepare = true,
             "--open" => open = it.next().and_then(|v| v.parse::<u16>().ok()),
+            // For tests: a rename between the answer and the Open.
+            "--rename-before-open" => rename = it.next().cloned().zip(it.next().cloned()),
             _ => words.push(a.clone()),
         }
     }
@@ -113,12 +116,29 @@ pub fn query(args: &[String]) -> i32 {
             }
         }
         if let Some(row) = open {
+            if let Some((a, b)) = &rename {
+                if let Err(e) = std::fs::rename(a, b) {
+                    out["error"] = json!({"message": format!("rename: {e}")});
+                    return 1;
+                }
+            }
             if proto::send(fd, &Request::Open { seq: 2, row }.encode()).is_err() {
                 return 1;
             }
-            match get(fd) {
-                Some(r) => out["open"] = reply_json(&r),
-                None => return 1,
+            let mut b = vec![0u8; proto::MAX_PACKET + 16];
+            match proto::recv_fd(fd, &mut b) {
+                Ok((n, f)) => match Reply::decode(&b[..n]) {
+                    Ok(r) => {
+                        out["open"] = reply_json(&r);
+                        // What the descriptor sent with Opened is.
+                        if let Some(f) = f {
+                            let target = std::fs::read_link(format!("/proc/self/fd/{}", f.raw())).map(|p| p.display().to_string()).unwrap_or_default();
+                            out["open"]["descriptor"] = json!(target);
+                        }
+                    }
+                    Err(_) => return 1,
+                },
+                Err(_) => return 1,
             }
         }
         0
@@ -174,38 +194,26 @@ pub fn status(args: &[String]) -> i32 {
     }
 }
 
-/// `changes-probe [--socket P] [--root DIR] SINCE`: asks the root helper
-/// directly, as the index would (for tests: a caller that is not the index
-/// service must be refused).
+/// `changes-probe [--socket P] SINCE`: asks the root helper directly, as
+/// the index would (for tests: a caller that is not the index service must
+/// be refused).
 pub fn changes_probe(args: &[String]) -> i32 {
     let mut socket = helper::SOCKET.to_string();
-    let mut root = std::env::var("HOME").map(|h| format!("{h}/user")).unwrap_or_default();
     let mut since = 0u64;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--socket" => socket = it.next().cloned().unwrap_or_default(),
-            "--root" => root = it.next().cloned().unwrap_or_default(),
             v => since = v.parse().unwrap_or(0),
         }
     }
-    let fd = match crate::walk::open_root(root.as_bytes()) {
-        Ok(fd) => fd,
-        Err(e) => {
-            println!("{}", json!({"error": format!("{root}: {e}")}));
-            return 1;
-        }
-    };
-    let r = helper::ask_at(socket.as_bytes(), fd, since);
-    // SAFETY: our own descriptor.
-    unsafe { libc::close(fd) };
-    match r {
+    match helper::ask(socket.as_bytes(), since) {
         Ok(v) => {
             println!("{}", json!({"answered": true, "folders": v.len(), "max_transid": v.iter().map(|c| c.transid).max()}));
             0
         }
         Err(e) => {
-            println!("{}", json!({"answered": false, "error": e}));
+            println!("{}", json!({"answered": false, "error": e.to_string()}));
             1
         }
     }

@@ -1,14 +1,20 @@
 # The file index's root helper (spec 33 section 4.2). It needs CAP_SYS_ADMIN
-# for btrfs's tree search and CAP_DAC_READ_SEARCH to reach /home/<user>/user
-# to check the folder it is given; nothing else. It makes no mount
-# namespace: none of ProtectSystem, ProtectHome, PrivateTmp, PrivateDevices
-# or the like, because a namespace made while a user's folder is being
-# mounted would keep a copy of it (spec 26 section 6.6).
+# for btrfs's tree search and CAP_DAC_READ_SEARCH to open /home/<user>/user
+# itself; nothing else. It makes no mount namespace: none of ProtectSystem,
+# ProtectHome, PrivateTmp, PrivateDevices, PrivateNetwork, ProtectKernel*,
+# ProtectHostname, ProtectClock or the like, each of which makes one (or may,
+# depending on the systemd version), because a namespace made while a
+# user's folder is being mounted would keep a copy of it (spec 26 section
+# 6.6). What it has instead: a system call filter (no mount, no swap, no
+# module, no bpf, whatever its capabilities allow), no devices, and limits
+# on memory, tasks and descriptors. The VM test checks that its mount
+# namespace is PID 1's and that the filter is on.
 [Unit]
 Description=File index: changed folders, for each user's index
 Requires=rouge-file-changes.socket
 
 [Service]
+Type=exec
 ExecStart=/usr/bin/rouge-file-index changes-helper
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH
 AmbientCapabilities=
@@ -20,3 +26,17 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 IPAddressDeny=any
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Not RestrictSUIDSGID: systemd cannot see openat2's mode through seccomp,
+# so it blocks openat2 outright (ENOSYS, measured), and every open here is
+# an openat2 that follows no link. Nothing here makes a set-uid file: files
+# are created 0600 and folders 0700.
+DevicePolicy=closed
+UMask=0077
+# One question per user and 64 in all, each answer at most 500,000 folders
+# (16 MB): past these the helper is restarted by its socket, not the host.
+MemoryMax=256M
+TasksMax=80
+LimitNOFILE=256
+OOMScoreAdjust=200

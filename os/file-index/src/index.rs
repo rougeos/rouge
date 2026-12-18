@@ -23,6 +23,10 @@ use std::time::{Duration, Instant};
 pub const NONE: u32 = u32::MAX;
 const F_DIR: u8 = 1;
 const F_DEAD: u8 = 2;
+/// A folder left out by a marker (spec 33 section 3.2): kept, with its
+/// identity, so that the removal of its marker is seen, but never found and
+/// never holding entries.
+const F_HIDDEN: u8 = 4;
 
 /// Results a query returns at most.
 pub const MAX_ROWS: usize = 200;
@@ -45,6 +49,15 @@ pub struct Dir {
     pub ctime: (i64, u32),
 }
 
+impl Dir {
+    /// A folder on another device (a nested subvolume, a snapshot, a mount):
+    /// found by its name, never read, with no identity in the table.
+    pub const BOUNDARY: Dir = Dir { ino: 0, ctime: (0, 0) };
+    pub fn is_boundary(&self) -> bool {
+        self.ino == 0
+    }
+}
+
 /// One node of a walked tree, before it becomes an entry. `parent` is the
 /// index of the parent node; node 0 is the root (`~/user` itself).
 #[derive(Clone, Debug)]
@@ -52,6 +65,8 @@ pub struct Node {
     pub parent: u32,
     pub name: Vec<u8>,
     pub dir: Option<Dir>,
+    /// A folder left out by a marker (kept for its identity only).
+    pub hidden: bool,
 }
 
 #[derive(Default)]
@@ -71,6 +86,10 @@ impl Postings {
     fn len_of(&self, key: u32) -> u32 {
         self.find(key).map(|i| self.n[i]).unwrap_or(0)
     }
+    /// Where list `i` ends in the blob.
+    fn end(&self, i: usize) -> usize {
+        self.at.get(i + 1).map(|&a| a as usize).unwrap_or(self.blob.len())
+    }
     fn decode(&self, key: u32, out: &mut Vec<u32>) {
         let Some(i) = self.find(key) else { return };
         if let Some(p) = &self.plain {
@@ -78,14 +97,20 @@ impl Postings {
             return;
         }
         let mut pos = self.at[i] as usize;
+        let end = self.end(i).min(self.blob.len());
         let mut prev = 0u32;
-        out.reserve(self.n[i] as usize);
-        for _ in 0..self.n[i] {
+        // n is at most the list's bytes (checked at load): never more memory
+        // than the file holds.
+        out.reserve((self.n[i] as usize).min(end.saturating_sub(pos)));
+        for k in 0..self.n[i] {
             let mut v = 0u32;
             let mut shift = 0;
             loop {
-                // A damaged saved list ends where the blob ends.
-                let Some(&b) = self.blob.get(pos) else { return };
+                // A damaged saved list ends where its bytes end.
+                if pos >= end {
+                    return;
+                }
+                let b = self.blob[pos];
                 pos += 1;
                 if shift < 32 {
                     v |= ((b & 0x7F) as u32) << shift;
@@ -95,7 +120,11 @@ impl Postings {
                 }
                 shift += 7;
             }
-            prev = prev.wrapping_add(v);
+            // Strictly increasing, or the rest of a damaged list is dropped.
+            match prev.checked_add(v) {
+                Some(x) if k == 0 || v > 0 => prev = x,
+                _ => return,
+            }
             out.push(prev);
         }
     }
@@ -130,6 +159,9 @@ pub struct Index {
     pub picks: HashMap<Vec<u8>, u32>,
     pick_of: HashMap<u32, u32>,
     live: u32,
+    /// A folder moved to another parent since the build: entry numbers no
+    /// longer follow depth, so the next save builds again.
+    moved: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,7 +225,12 @@ fn word_key(t: &[u8]) -> u32 {
 fn keys_of(raw: &[u8], f: &[u8], out: &mut Vec<u32>) {
     out.clear();
     for w in f.windows(3) {
-        out.push(key3(w[0], w[1], w[2]));
+        // A name that is not UTF-8 keeps its bytes; one starting with 0xFF
+        // would look like a word-start key, and no query (always UTF-8)
+        // asks for it.
+        if w[0] != 0xFF {
+            out.push(key3(w[0], w[1], w[2]));
+        }
     }
     fold::word_starts(raw, f, |i| {
         out.push(key3(0xFF, 0xFF, f[i]));
@@ -218,14 +255,28 @@ pub fn mask_of(f: &[u8]) -> u32 {
     m
 }
 
-/// Whether `q` is a subsequence of `s`.
+/// Whether `q` is a subsequence of `s`, character by character: a
+/// character of more than one byte is found whole, never from bytes of
+/// different characters.
 fn subsequence(q: &[u8], s: &[u8]) -> bool {
     let mut at = 0;
-    for &c in q {
-        match memchr::memchr(c, &s[at..]) {
-            Some(i) => at += i + 1,
-            None => return false,
+    let mut i = 0;
+    while i < q.len() {
+        let c = q[i];
+        let w = if c < 0x80 { 1 } else if c >= 0xF0 { 4 } else if c >= 0xE0 { 3 } else { 2 };
+        let w = w.min(q.len() - i);
+        if w == 1 {
+            match memchr::memchr(c, &s[at..]) {
+                Some(k) => at += k + 1,
+                None => return false,
+            }
+        } else {
+            match memchr::memmem::find(&s[at..], &q[i..i + w]) {
+                Some(k) => at += k + w,
+                None => return false,
+            }
         }
+        i += w;
     }
     true
 }
@@ -300,9 +351,9 @@ impl Index {
             head += 1;
             let nd = &nodes[ni];
             let parent = if ni == 0 { NONE } else { entry_of[nd.parent as usize] };
-            let id = ix.push_entry(parent, &nd.name, nd.dir);
+            let id = ix.push_entry(parent, &nd.name, nd.dir, nd.hidden);
             entry_of[ni] = id;
-            if id != 0 {
+            if id != 0 && !nd.hidden {
                 let f = ix.folded_name(id).to_vec();
                 keys_of(&nd.name, &f, &mut keys);
                 for &k in &keys {
@@ -383,10 +434,11 @@ impl Index {
             picks: HashMap::new(),
             pick_of: HashMap::new(),
             live: 0,
+            moved: false,
         }
     }
 
-    fn push_entry(&mut self, parent: u32, name: &[u8], dir: Option<Dir>) -> u32 {
+    fn push_entry(&mut self, parent: u32, name: &[u8], dir: Option<Dir>, hidden: bool) -> u32 {
         let id = self.parent.len() as u32;
         self.f_at.push(self.folded.len() as u32);
         let before = self.folded.len();
@@ -398,11 +450,13 @@ impl Index {
         self.raw.extend_from_slice(name);
         self.r_len.push(name.len() as u16);
         self.parent.push(parent);
-        self.flags.push(if dir.is_some() { F_DIR } else { 0 });
+        self.flags.push(if dir.is_some() { F_DIR } else { 0 } | if hidden && dir.is_some() { F_HIDDEN } else { 0 });
         self.depth.push(if parent == NONE { 0 } else { self.depth[parent as usize].saturating_add(1) });
         self.mask.push(mask_of(&self.folded[before..]));
         if let Some(d) = dir {
-            self.dirs.insert(d.ino, id);
+            if !d.is_boundary() {
+                self.dirs.insert(d.ino, id);
+            }
             self.dir.insert(id, DirState { dir: d, children: Vec::new() });
         }
         if parent != NONE {
@@ -441,16 +495,24 @@ impl Index {
 
     fn resolve_picks(&mut self) {
         self.pick_of.clear();
-        if self.picks.is_empty() {
-            return;
+        // Each path looked up from the root, a name at a time: the work is
+        // the picks' lengths, never the table's size times its depth.
+        let found: Vec<(u32, u32)> = self.picks.iter().filter_map(|(p, &c)| self.find_path(p).map(|id| (id, c))).collect();
+        for (id, c) in found {
+            self.pick_of.insert(id, c);
         }
-        // Walk the table once and look each path up.
-        let ids: Vec<u32> = (1..self.parent.len() as u32).filter(|&i| self.alive(i)).collect();
-        for id in ids {
-            if let Some(&c) = self.picks.get(&self.rel_path(id)) {
-                self.pick_of.insert(id, c);
-            }
+    }
+
+    /// The live entry at path `rel` below the root.
+    pub fn find_path(&self, rel: &[u8]) -> Option<u32> {
+        if rel.is_empty() {
+            return None;
         }
+        let mut cur = 0u32;
+        for part in rel.split(|&b| b == b'/') {
+            cur = *self.children(cur).iter().find(|&&c| self.alive(c) && self.raw_name(c) == part)?;
+        }
+        Some(cur)
     }
 
     // ---- reading ----
@@ -463,6 +525,13 @@ impl Index {
     }
     pub fn alive(&self, id: u32) -> bool {
         (id as usize) < self.flags.len() && self.flags[id as usize] & F_DEAD == 0
+    }
+    /// Alive and not hidden: what a query may show.
+    fn searchable(&self, id: u32) -> bool {
+        id != 0 && (id as usize) < self.flags.len() && self.flags[id as usize] & (F_DEAD | F_HIDDEN) == 0
+    }
+    pub fn is_hidden(&self, id: u32) -> bool {
+        self.flags[id as usize] & F_HIDDEN != 0
     }
     pub fn is_dir(&self, id: u32) -> bool {
         self.flags[id as usize] & F_DIR != 0
@@ -516,7 +585,7 @@ impl Index {
         while let Some(id) = stack.pop() {
             let parent = if id == 0 { NONE } else { node_of[self.parent[id as usize] as usize] };
             node_of[id as usize] = out.len() as u32;
-            out.push(Node { parent, name: self.raw_name(id).to_vec(), dir: self.dir_info(id) });
+            out.push(Node { parent, name: self.raw_name(id).to_vec(), dir: self.dir_info(id), hidden: self.is_hidden(id) });
             for &c in self.children(id).iter().rev() {
                 if self.alive(c) {
                     stack.push(c);
@@ -604,7 +673,7 @@ impl Index {
     }
 
     fn check(&self, id: u32, terms: &[Term]) -> Option<(Kind, bool)> {
-        if id == 0 || id as usize >= self.flags.len() || self.flags[id as usize] & F_DEAD != 0 {
+        if !self.searchable(id) {
             return None;
         }
         let f = self.folded_name(id);
@@ -682,15 +751,27 @@ impl Index {
             }
             let cands: &[u32] = a;
             if short_only {
-                ans.total = cands.len() as u32;
-                for &id in cands.iter().take(SHORT_CAP) {
+                // The cap counts entries that can be shown: removed and
+                // hidden ones are passed over, never counted.
+                let mut seen = 0;
+                let mut cut = cands.len();
+                for (i, &id) in cands.iter().enumerate() {
+                    if !self.searchable(id) {
+                        continue;
+                    }
+                    if seen == SHORT_CAP {
+                        cut = i;
+                        break;
+                    }
+                    seen += 1;
                     if let Some((k, ex)) = self.check(id, &terms) {
                         hits.push(Hit { id, kind: if ex { Kind::Exact } else { k }, score: self.score(id, k, ex) });
                     }
                 }
+                ans.total = if self.slots() == self.live as usize + 1 { cands.len() as u32 } else { cands.iter().filter(|&&id| self.searchable(id)).count() as u32 };
                 // Entries the user picked before compete whatever their depth.
                 for (&id, _) in self.pick_of.iter() {
-                    if cands.len() > SHORT_CAP && cands[SHORT_CAP..].binary_search(&id).is_ok() {
+                    if cut < cands.len() && cands[cut..].binary_search(&id).is_ok() {
                         if let Some((k, ex)) = self.check(id, &terms) {
                             hits.push(Hit { id, kind: if ex { Kind::Exact } else { k }, score: self.score(id, k, ex) });
                         }
@@ -713,6 +794,7 @@ impl Index {
                         intersect(&pre, b, &mut l);
                         std::mem::swap(&mut pre, &mut l);
                     }
+                    pre.retain(|&id| self.searchable(id));
                     let pre = &pre[..pre.len().min(LARGE)];
                     for &id in pre {
                         if let Some((k, ex)) = self.check(id, &terms) {
@@ -720,7 +802,7 @@ impl Index {
                         }
                     }
                     if hits.len() < limit {
-                        for &id in &cands[..LARGE] {
+                        for &id in cands.iter().filter(|&&id| self.searchable(id)).take(LARGE) {
                             if pre.binary_search(&id).is_err() {
                                 if let Some((k, ex)) = self.check(id, &terms) {
                                     hits.push(Hit { id, kind: if ex { Kind::Exact } else { k }, score: self.score(id, k, ex) });
@@ -769,7 +851,7 @@ impl Index {
                         continue;
                     }
                     let id = i as u32;
-                    if self.flags[i] & F_DEAD == 0 && subsequence(&joined, self.folded_name(id)) && !hits[..before].iter().any(|h| h.id == id) {
+                    if i != 0 && self.flags[i] & (F_DEAD | F_HIDDEN) == 0 && subsequence(&joined, self.folded_name(id)) && !hits[..before].iter().any(|h| h.id == id) {
                         hits.push(Hit { id, kind: Kind::Fuzzy, score: self.score(id, Kind::Fuzzy, false) });
                         ans.total += 1;
                         if hits.len() > 20_000 {
@@ -782,7 +864,8 @@ impl Index {
             }
         }
         // The best `limit`, best first; ties to the shallower (lower) entry.
-        let cmp = |x: &Hit, y: &Hit| y.score.cmp(&x.score).then(x.id.cmp(&y.id));
+        // Fuzzy rows always come after the others, whatever their picks.
+        let cmp = |x: &Hit, y: &Hit| (x.kind == Kind::Fuzzy).cmp(&(y.kind == Kind::Fuzzy)).then(y.score.cmp(&x.score)).then(x.id.cmp(&y.id));
         if hits.len() > limit {
             hits.select_nth_unstable_by(limit - 1, cmp);
             hits.truncate(limit);
@@ -797,9 +880,43 @@ impl Index {
     /// Adds an entry under `parent` (a live folder). Its keys go to the
     /// plain lists until the next build.
     pub fn add(&mut self, parent: u32, name: &[u8], dir: Option<Dir>) -> u32 {
-        let id = self.push_entry(parent, name, dir);
-        self.add_keys(id);
+        self.add_node(parent, name, dir, false)
+    }
+
+    pub fn add_node(&mut self, parent: u32, name: &[u8], dir: Option<Dir>, hidden: bool) -> u32 {
+        let id = self.push_entry(parent, name, dir, hidden);
+        if !self.is_hidden(id) {
+            self.add_keys(id);
+        }
         id
+    }
+
+    /// A folder now left out by a marker: what it held goes, it stays (hidden).
+    pub fn hide(&mut self, id: u32) {
+        if id == 0 || !self.alive(id) || self.is_hidden(id) {
+            return;
+        }
+        for c in self.children(id).to_vec() {
+            self.remove(c);
+        }
+        self.flags[id as usize] |= F_HIDDEN;
+        self.pick_of.remove(&id);
+    }
+
+    /// A folder whose marker went: found again (its children are added by
+    /// the caller).
+    pub fn unhide(&mut self, id: u32) {
+        if !self.alive(id) || !self.is_hidden(id) {
+            return;
+        }
+        self.flags[id as usize] &= !F_HIDDEN;
+        self.add_keys(id);
+    }
+
+    /// Whether a save must build the table again first (removed entries,
+    /// plain lists, a folder moved to another parent).
+    pub fn needs_build(&self) -> bool {
+        self.moved || !self.overlay.is_empty() || self.slots() != self.live as usize + 1
     }
 
     fn add_keys(&mut self, id: u32) {
@@ -854,6 +971,7 @@ impl Index {
                 ps.children.push(id);
             }
             self.parent[id as usize] = new_parent;
+            self.moved = true;
             // Depth is for ranking only; set it again below the moved folder.
             let mut stack = vec![id];
             while let Some(x) = stack.pop() {
@@ -881,7 +999,9 @@ impl Index {
                 if self.dirs.get(&ds.dir.ino) == Some(&id) {
                     self.dirs.remove(&ds.dir.ino);
                 }
-                self.dirs.insert(d.ino, id);
+                if !d.is_boundary() {
+                    self.dirs.insert(d.ino, id);
+                }
             }
             ds.dir = d;
         }
@@ -919,24 +1039,53 @@ impl Index {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// The table from a saved file's parts. Every count, offset, name,
+    /// parent, flag and folder record is checked against what is there; a
+    /// file that fails any check is refused (and the folder walked again).
     pub(crate) fn from_parts(root: Vec<u8>, p: OwnedParts, dirs: Vec<(u32, Dir)>, picks: HashMap<Vec<u8>, u32>) -> Result<Index, String> {
         let n = p.parent.len();
         let same = [p.f_at.len(), p.f_len.len(), p.r_at.len(), p.r_len.len(), p.flags.len(), p.depth.len(), p.mask.len()];
-        if n == 0 || same.iter().any(|&l| l != n) || p.keys.len() != p.at.len() || p.keys.len() != p.n.len() {
+        if n == 0 || n >= NONE as usize || same.iter().any(|&l| l != n) || p.keys.len() != p.at.len() || p.keys.len() != p.n.len() {
             return Err("lengths disagree".into());
         }
         for i in 0..n {
-            if p.f_at[i] as usize + p.f_len[i] as usize > p.folded.len() || p.r_at[i] as usize + p.r_len[i] as usize > p.raw.len() {
+            let (fa, fl) = (p.f_at[i] as usize, p.f_len[i] as usize);
+            let (ra, rl) = (p.r_at[i] as usize, p.r_len[i] as usize);
+            if fa.checked_add(fl).map_or(true, |e| e > p.folded.len()) || ra.checked_add(rl).map_or(true, |e| e > p.raw.len()) {
                 return Err(format!("entry {i}: name out of bounds"));
+            }
+            let name = &p.raw[ra..ra + rl];
+            // A name is one path component: never empty (but the root's),
+            // never "." or "..", never holding '/' or NUL.
+            if (i == 0) != name.is_empty() || name == b"." || name == b".." || name.iter().any(|&b| b == b'/' || b == 0) {
+                return Err(format!("entry {i}: not a name"));
             }
             let par = p.parent[i];
             if (i == 0) != (par == NONE) || (par != NONE && par as usize >= i) {
                 return Err(format!("entry {i}: bad parent"));
             }
+            let f = p.flags[i];
+            // A saved table is freshly built: nothing removed; hidden only a folder.
+            if f & !(F_DIR | F_HIDDEN) != 0 || (f & F_HIDDEN != 0 && f & F_DIR == 0) || (i == 0 && f != F_DIR) {
+                return Err(format!("entry {i}: bad flags"));
+            }
+            let want = if i == 0 { 0 } else { p.depth[par as usize].saturating_add(1) };
+            if p.depth[i] != want {
+                return Err(format!("entry {i}: bad depth"));
+            }
         }
-        if p.keys.windows(2).any(|w| w[0] >= w[1]) || p.at.iter().any(|&a| a as usize > p.blob.len()) {
-            return Err("keys out of order".into());
+        if p.keys.windows(2).any(|w| w[0] >= w[1]) || p.at.windows(2).any(|w| w[0] > w[1]) || p.at.iter().any(|&a| a as usize > p.blob.len()) {
+            return Err("lists out of order".into());
+        }
+        // Each list's count against its bytes (every entry takes at least
+        // one) and against the table: a count can never ask for more memory
+        // than the file holds.
+        for i in 0..p.keys.len() {
+            let end = p.at.get(i + 1).map(|&a| a as usize).unwrap_or(p.blob.len());
+            let bytes = end - p.at[i] as usize;
+            if p.n[i] as usize > bytes || p.n[i] as usize > n {
+                return Err(format!("list {i}: more entries than its bytes"));
+            }
         }
         let mut ix = Index::empty(root);
         ix.folded = p.folded;
@@ -950,31 +1099,32 @@ impl Index {
         ix.depth = p.depth;
         ix.mask = p.mask;
         ix.post = Postings { keys: p.keys, at: p.at, n: p.n, blob: p.blob, plain: None };
-        // The lists are not decoded here (that would cost most of the load):
-        // decoding stops at the end of the blob, and every entry number a
-        // list gives is checked where it is used (`check`).
-        if ix.post.at.windows(2).any(|w| w[0] > w[1]) {
-            return Err("lists out of order".into());
-        }
         for (id, d) in dirs {
             if id as usize >= n || ix.flags[id as usize] & F_DIR == 0 {
                 return Err(format!("folder {id} is not a folder"));
             }
-            ix.dirs.insert(d.ino, id);
+            if ix.dir.contains_key(&id) {
+                return Err(format!("folder {id} recorded twice"));
+            }
+            if !d.is_boundary() && ix.dirs.insert(d.ino, id).is_some() {
+                return Err(format!("inode {} recorded twice", d.ino));
+            }
             ix.dir.insert(id, DirState { dir: d, children: Vec::new() });
         }
-        if !ix.dir.contains_key(&0) {
-            return Err("no root folder".into());
+        let root_ok = ix.dir.get(&0).is_some_and(|d| !d.dir.is_boundary() && ix.dirs.get(&d.dir.ino) == Some(&0));
+        if !root_ok || ix.dir.len() != ix.flags.iter().filter(|&&f| f & F_DIR != 0).count() {
+            return Err("folder records disagree with the table".into());
         }
         for i in 1..n as u32 {
-            if ix.flags[i as usize] & F_DEAD == 0 {
-                let par = ix.parent[i as usize];
-                match ix.dir.get_mut(&par) {
-                    Some(ds) => ds.children.push(i),
-                    None => return Err(format!("entry {i}: its parent is not a folder")),
-                }
-                ix.live += 1;
+            let par = ix.parent[i as usize];
+            if ix.flags[par as usize] & F_HIDDEN != 0 || ix.dir.get(&par).map_or(false, |d| d.dir.is_boundary()) {
+                return Err(format!("entry {i}: below a folder that holds nothing"));
             }
+            match ix.dir.get_mut(&par) {
+                Some(ds) => ds.children.push(i),
+                None => return Err(format!("entry {i}: its parent is not a folder")),
+            }
+            ix.live += 1;
         }
         ix.picks = picks;
         ix.resolve_picks();
@@ -1023,7 +1173,7 @@ pub mod tests {
 
     /// A tree from paths ("a/b/c.txt"); a path ending in '/' is a folder.
     pub fn tree(paths: &[&str]) -> Vec<Node> {
-        let mut nodes = vec![Node { parent: NONE, name: Vec::new(), dir: Some(Dir { ino: 256, ctime: (1, 0) }) }];
+        let mut nodes = vec![Node { parent: NONE, name: Vec::new(), dir: Some(Dir { ino: 256, ctime: (1, 0) }), hidden: false }];
         let mut at: HashMap<String, u32> = HashMap::new();
         let mut ino = 1000;
         for p in paths {
@@ -1041,7 +1191,7 @@ pub mod tests {
                 }
                 ino += 1;
                 let d = if !last || is_dir { Some(Dir { ino, ctime: (1, 0) }) } else { None };
-                nodes.push(Node { parent, name: part.as_bytes().to_vec(), dir: d });
+                nodes.push(Node { parent, name: part.as_bytes().to_vec(), dir: d, hidden: false });
                 parent = nodes.len() as u32 - 1;
                 at.insert(sofar.clone(), parent);
             }
@@ -1165,5 +1315,69 @@ pub mod tests {
         // Picks are kept by path, so they survive a rebuild.
         let rebuilt = Index::build(ix.root.clone(), &ix.nodes(), ix.picks.clone(), false);
         assert_eq!(names(&rebuilt, "report")[0], "deep/a/b/c/d/report.txt");
+    }
+
+    #[test]
+    fn removed_names_do_not_use_up_the_short_query_budget() {
+        // More than SHORT_CAP shallow names with a word starting "q", all
+        // removed, and one live one deeper: it must still be found.
+        let mut paths: Vec<String> = (0..SHORT_CAP + 50).map(|i| format!("q{i}.txt")).collect();
+        paths.push("deep/er/quokka.txt".into());
+        let refs: Vec<&str> = paths.iter().map(|s| s.as_str()).collect();
+        let mut ix = Index::build(b"/r".to_vec(), &tree(&refs), HashMap::new(), false);
+        for i in 1..ix.slots() as u32 {
+            if ix.raw_name(i).starts_with(b"q") && ix.raw_name(i) != b"quokka.txt" {
+                ix.remove(i);
+            }
+        }
+        let mut s = Scratch::default();
+        let a = ix.query("q", 50, &mut s);
+        assert_eq!(a.total, 1);
+        assert_eq!(names(&ix, "q"), ["deep/er/quokka.txt"]);
+    }
+
+    #[test]
+    fn fuzzy_matches_whole_characters_and_comes_after_the_others() {
+        // The bytes of "东" (e4 b8 9c) are a subsequence of "一月" (e4 b8 80
+        // e6 9c 88), but the character is not there.
+        let ix = Index::build(b"/r".to_vec(), &tree(&["一月.txt", "plan 东.txt"]), HashMap::new(), false);
+        let mut s = Scratch::default();
+        let a = ix.query("东tx", 50, &mut s);
+        assert!(a.fuzzy);
+        let got: Vec<String> = a.rows.iter().map(|h| String::from_utf8_lossy(&ix.rel_path(h.id)).into_owned()).collect();
+        assert_eq!(got, ["plan 东.txt"]);
+        // A fuzzy row picked many times still comes after a substring row.
+        let mut ix = Index::build(b"/r".to_vec(), &tree(&["xreportx.txt", "r-e-p-o-r-t.md"]), HashMap::new(), false);
+        let fz = (1..ix.slots() as u32).find(|&i| ix.raw_name(i) == b"r-e-p-o-r-t.md").unwrap();
+        for _ in 0..20 {
+            ix.pick(fz);
+        }
+        let a = ix.query("report", 50, &mut s);
+        assert_eq!(a.rows.len(), 2);
+        assert_eq!(a.rows[0].kind, Kind::Substring);
+        assert_eq!(a.rows[1].kind, Kind::Fuzzy);
+    }
+
+    #[test]
+    fn a_moved_folder_makes_the_next_save_build_again() {
+        let mut ix = sample(false);
+        assert!(!ix.needs_build());
+        // Moved below a later (deeper) folder, keeping its name: no keys change.
+        let music = (1..ix.slots() as u32).find(|&i| ix.raw_name(i) == b"Music").unwrap();
+        let src = (1..ix.slots() as u32).find(|&i| ix.raw_name(i) == b"src").unwrap();
+        ix.move_to(music, src, b"Music");
+        assert!(ix.needs_build());
+    }
+
+    #[test]
+    fn a_boundary_has_no_identity() {
+        let mut nodes = tree(&["plain/"]);
+        nodes.push(Node { parent: 0, name: b"Nested".to_vec(), dir: Some(Dir::BOUNDARY), hidden: false });
+        nodes.push(Node { parent: 0, name: b"Snap".to_vec(), dir: Some(Dir::BOUNDARY), hidden: false });
+        let ix = Index::build(b"/r".to_vec(), &nodes, HashMap::new(), false);
+        // The root keeps inode 256; the boundaries are found by name only.
+        assert_eq!(ix.dir_entry(256), Some(0));
+        assert_eq!(ix.dir_entry(0), None);
+        assert_eq!(names(&ix, "nested"), ["Nested"]);
     }
 }
