@@ -1,8 +1,8 @@
 ---
 id: T212
 title: Text: macOS's line heights at each size, as a switch for the whole canvas
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: type scale agent
 area: kit
 created: 2026-12-18
 updated: 2026-12-18T22:42Z
@@ -17,3 +17,8 @@ The owner, 2026-12-18, after a table showing our text lines taller than macOS's 
 - [ ] macOS's line height measured for Inter at every size we use (the macOS test VM's AppKit, as T181 did for 12, 13 and 14), and the scale written down beside ours
 - [ ] A switch in the canvas that flips all text between the two scales, live; fixed-height controls keep their height and their text does not go soft or move by a half pixel at scale 1; the list of what changes height
 - [ ] The owner's choice; the chosen scale the default, in the tokens, the docs and D62
+
+## Log
+
+- 2026-12-18T22:42Z assigned: type scale agent
+- 2026-12-18T22:42Z started
