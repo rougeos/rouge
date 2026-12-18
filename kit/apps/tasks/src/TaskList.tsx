@@ -77,7 +77,10 @@ const Body = tiwi.view`flex flex-col grow min-h-0 w-full`;
 const Empty = tiwi.view`grow items-center justify-center px-4`;
 const EmptyText = tiwi.text`text-tertiary`;
 
-const Slot = tiwi.view`w-full px-2.5 ${{ kind: { task: "h-11", header: "h-9 pt-3", first: "h-7 pt-1" } }}`;
+// The first header's row is 28 pt, as a sidebar row, and its heading fills it (its text sits at
+// the bottom, pb-1), so the heading's top is the row's top: the sidebar's first row is level
+// with it (T150).
+const Slot = tiwi.view`w-full px-2.5 ${{ kind: { task: "h-11", header: "h-9 pt-3", first: "h-7" } }}`;
 const Header = tiwi.view`flex flex-row items-end w-full h-full px-1.5 pb-1 gap-1.5`;
 const HeaderText = tiwi.text`text-xs font-semibold text-tertiary truncate min-w-0`;
 const HeaderCount = tiwi.text`text-xs text-tertiary tabular-nums`;

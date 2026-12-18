@@ -7,8 +7,7 @@
 @utility spring-snappy { --ui-spring: 0.3 0.1; }
 @utility spring-bouncy { --ui-spring: 0.55 0.45; }
 @utility spring-slow { --ui-spring: 0.9 0.2; }
-/* The design's named springs (theme.css, --spring-*): toggling (the switch), growing, collapsing. */
-@utility spring-toggle { --ui-spring: 0.25 0.3; }
+/* The design's named springs (theme.css, --spring-*): growing, collapsing. */
 @utility spring-expand { --ui-spring: 0.35 0.25; }
 @utility spring-settle { --ui-spring: 0.35 0.15; }
 
@@ -59,6 +58,28 @@
 @utility scroll-bar-inset-e-* { --ui-bar-end: calc(var(--spacing) * --value(number)); --ui-bar-end: --value([length]); }
 @utility scroll-bar-corners-none { --ui-bar-corners: none; }
 @utility scroll-bar-edge-* { --ui-bar-edge: calc(var(--spacing) * --value(number)); --ui-bar-edge: --value([length]); }
+
+/* A scrolling element's edge fade (off by default): its content fades to transparent toward each
+   end along the scroll axis, small at rest at an end and growing as it scrolls away from it
+   (packages/style/README.md, "Scroll fade"; the tokens --scroll-fade-* in design/theme.css).
+   scroll-fade turns it on with the tokens; scroll-fade-N or -[40px] sets the full fade's cap and
+   scroll-fade-[12%] its share of the scroller's length; -min- the fade at rest, -reveal- the
+   distance over which it grows, -inset- how far before the edge it ends. s and e are the start
+   (the top, or a horizontal scroller's start) and the end; without them, both. Spacing values
+   (10 is 40 points) or [24px]. scroll-fade-none turns it off. */
+@utility scroll-fade { --ui-fade: on; }
+@utility scroll-fade-none { --ui-fade: none; }
+@utility scroll-fade-* { --ui-fade: on; --ui-fade-s: calc(var(--spacing) * --value(number)); --ui-fade-s: --value([length]); --ui-fade-e: calc(var(--spacing) * --value(number)); --ui-fade-e: --value([length]); --ui-fade-share: --value([percentage]); }
+@utility scroll-fade-s-* { --ui-fade: on; --ui-fade-s: calc(var(--spacing) * --value(number)); --ui-fade-s: --value([length]); }
+@utility scroll-fade-e-* { --ui-fade: on; --ui-fade-e: calc(var(--spacing) * --value(number)); --ui-fade-e: --value([length]); }
+@utility scroll-fade-min-* { --ui-fade: on; --ui-fade-min-s: calc(var(--spacing) * --value(number)); --ui-fade-min-s: --value([length]); --ui-fade-min-e: calc(var(--spacing) * --value(number)); --ui-fade-min-e: --value([length]); }
+@utility scroll-fade-min-s-* { --ui-fade: on; --ui-fade-min-s: calc(var(--spacing) * --value(number)); --ui-fade-min-s: --value([length]); }
+@utility scroll-fade-min-e-* { --ui-fade: on; --ui-fade-min-e: calc(var(--spacing) * --value(number)); --ui-fade-min-e: --value([length]); }
+@utility scroll-fade-reveal-* { --ui-fade: on; --ui-fade-reveal-s: calc(var(--spacing) * --value(number)); --ui-fade-reveal-s: --value([length]); --ui-fade-reveal-e: calc(var(--spacing) * --value(number)); --ui-fade-reveal-e: --value([length]); }
+@utility scroll-fade-reveal-s-* { --ui-fade: on; --ui-fade-reveal-s: calc(var(--spacing) * --value(number)); --ui-fade-reveal-s: --value([length]); }
+@utility scroll-fade-reveal-e-* { --ui-fade: on; --ui-fade-reveal-e: calc(var(--spacing) * --value(number)); --ui-fade-reveal-e: --value([length]); }
+@utility scroll-fade-inset-s-* { --ui-fade: on; --ui-fade-inset-s: calc(var(--spacing) * --value(number)); --ui-fade-inset-s: --value([length]); }
+@utility scroll-fade-inset-e-* { --ui-fade: on; --ui-fade-inset-e: calc(var(--spacing) * --value(number)); --ui-fade-inset-e: --value([length]); }
 
 /* A scrolling element whose content fits still stretches under a drag and springs back, as at
    the end of one that scrolls (UIKit's alwaysBounceVertical and alwaysBounceHorizontal): on

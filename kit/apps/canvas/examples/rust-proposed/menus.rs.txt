@@ -1,0 +1,45 @@
+use kit::components::{Button, Column, ColumnAlign, ColumnGap, ContextMenu, Menu, MenuEntry, Row, RowGap, Text, TextTone};
+use kit::icons;
+use kit::prelude::*;
+
+fn edit_entries() -> Vec<MenuEntry> {
+    vec![
+        MenuEntry::item("cut", "Cut").icon(icons::SCISSORS).shortcut("Mod+X"),
+        MenuEntry::item("copy", "Copy").icon(icons::COPY).shortcut("Mod+C"),
+        MenuEntry::item("paste", "Paste").icon(icons::CLIPBOARD).shortcut("Mod+V"),
+        MenuEntry::separator(),
+        MenuEntry::item("share", "Share").submenu(vec![
+            MenuEntry::item("mail", "Mail"),
+            MenuEntry::item("messages", "Messages"),
+        ]),
+        MenuEntry::separator(),
+        MenuEntry::item("delete", "Delete").icon(icons::TRASH).shortcut("Mod+Backspace").destructive(true),
+    ]
+}
+
+pub fn edit_menus() -> Element {
+    let chosen = use_state(|| String::from("nothing yet"));
+    Column::new()
+        .gap(ColumnGap::G3)
+        .align(ColumnAlign::Start)
+        .child(
+            Row::new()
+                .gap(RowGap::G4)
+                .child(
+                    Menu::new("Edit", edit_entries())
+                        .on_action(move |value| chosen.set(value))
+                        .trigger(|props| Button::new("Edit").opens(props)),
+                )
+                .child(
+                    ContextMenu::new("Edit", edit_entries())
+                        .on_action(move |value| chosen.set(value))
+                        .child(
+                            view()
+                                .class(tw!("flex items-center justify-center w-48 h-20 rounded-lg corner-continuous bg-fill-2"))
+                                .child(Text::new("Secondary-click here").tone(TextTone::Secondary)),
+                        ),
+                ),
+        )
+        .child(Text::new(format!("Chose: {}", chosen.get())).tone(TextTone::Secondary))
+        .into()
+}

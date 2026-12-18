@@ -113,7 +113,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
         put("fill", color(c, dark));
     }
     if let Some(g) = &s.grad {
-        put("gradient", json!({"angle": g.angle, "stops": g.stops.iter().map(|(p, c)| json!([p, color(c, dark)])).collect::<Vec<_>>()}));
+        let mut d = json!({"angle": g.angle, "stops": g.stops.iter().map(|(p, c)| json!([p, color(c, dark)])).collect::<Vec<_>>()});
+        if let Some(c) = g.corner { d["corner"] = json!(c) }
+        put("gradient", d);
     }
     if let Some(c) = s.corners {
         put("radius", json!(c));
@@ -175,7 +177,10 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
         put("lines", json!(n));
     }
     if let Some(mo) = &s.motion {
-        put("motion", json!({"duration": mo.duration, "bounce": mo.bounce}));
+        put("motion", match mo.bezier {
+            Some(b) => json!({"duration": mo.duration, "bezier": b}),
+            None => json!({"duration": mo.duration, "bounce": mo.bounce}),
+        });
     }
     if let Some(t) = s.enter {
         put("enter", json!(format!("{t:?}")));

@@ -176,6 +176,8 @@ export function evalLinear(v) {
     if (u === "rem") { n *= 16; u = "px"; }
     else if (u === "ms") { n /= 1000; u = "s"; }
     else if (u === "turn") { n *= 360; u = "deg"; }
+    else if (u === "rad") { n *= 180 / Math.PI; u = "deg"; }
+    else if (u === "grad") { n *= 0.9; u = "deg"; }
     else if (u === "dvh" || u === "svh" || u === "lvh") u = "vh";
     else if (u === "dvw" || u === "svw" || u === "lvw") u = "vw";
     return { [u]: n };
@@ -326,10 +328,10 @@ export function bounceForOvershoot(o) {
 
 /**
  * A CSS timing function as a spring of the transition's duration: { bounce } or { no }.
- * Our motion is a spring (springs carry velocity when interrupted); a curve that decelerates
- * into its end is drawn as a spring that settles over the same duration, and a curve that
- * overshoots as a spring with the same overshoot. A curve that ends at speed (ease-in, linear,
- * steps) has no spring that draws it.
+ * A curve that decelerates into its end inside 0..1 is drawn as a spring that settles over the
+ * same duration (springs carry velocity when interrupted). A curve that leaves 0..1 (an
+ * overshoot) is not a spring: it is drawn exactly, as a timed curve (`timedEase`), and is not
+ * asked here. A curve that ends at speed (ease-in, linear, steps) has no spring that draws it.
  */
 export function springForEase(e) {
   const t = e.trim();
@@ -340,6 +342,19 @@ export function springForEase(e) {
   // Decelerates into the end: the last control point is left of the end and not below it.
   if (!(x2 < 1 && y2 >= 1 - 1e-9)) return { no: `the curve ${t} ends at speed; a spring always settles (use an ease-out or overshooting curve)` };
   return { bounce: bounceForOvershoot(bezierPeak(x1, y1, x2, y2) - 1) };
+}
+
+/**
+ * The control points of a cubic-bezier() whose progress leaves 0..1 (a y control point outside
+ * it: an overshoot past the end, or a dip before the start), or null. Such a curve is drawn
+ * exactly, on its duration, for place, size, translation, scale, rotation and opacity; no
+ * spring has its shape (a spring of the same overshoot reaches its peak later and is still
+ * moving when the curve has ended). Colours move over the same duration without overshoot: a
+ * colour cannot pass its target.
+ */
+export function timedEase(e) {
+  const p = e.trim().startsWith("cubic-bezier(") ? bezierForEase(e) : null;
+  return p && (p[1] < 0 || p[1] > 1 || p[3] < 0 || p[3] > 1) ? p : null;
 }
 
 /**
@@ -447,7 +462,12 @@ function borderWidth(...sides) {
     return r({ __bw: Object.fromEntries(sides.map((s) => [s, n])) });
   };
 }
+// CSS: an angle in degrees, 0 pointing up and 90 right. A corner's angle follows the box's
+// proportions (the one here is a square's); its corner goes with it (x 1 right or -1 left, y 1
+// bottom or -1 top) for the backend to resolve once the box is laid out.
 const DIR_ANGLE = { "to top": 0, "to top right": 45, "to right": 90, "to bottom right": 135, "to bottom": 180, "to bottom left": 225, "to left": 270, "to top left": 315 };
+const DIR_CORNER = { "to top right": [1, -1], "to bottom right": [1, 1], "to bottom left": [-1, 1], "to top left": [-1, -1] };
+const DIR_ALIAS = { "to right top": "to top right", "to right bottom": "to bottom right", "to left bottom": "to bottom left", "to left top": "to top left" };
 
 /** A CSS shadow list as our shadows, in CSS order (the first on top); transparent zero layers dropped. */
 export function parseShadows(v) {
@@ -546,10 +566,16 @@ export const PROPS = {
     const m = v.trim().match(/^linear-gradient\((.*)\)$/s);
     if (!m) return no(v.includes("radial") ? "radial gradients are not mapped yet" : "background images");
     const parts = splitTop(m[1]);
-    let angle = 180;
-    if (/^(to |-?\d)/.test(parts[0])) {
-      const dir = parts.shift().replace(/ in [a-z]+$/, "").trim();
-      angle = DIR_ANGLE[dir] ?? evalNum(dir)?.n ?? 180;
+    let angle = 180, corner;
+    if (/^(to |-?[\d.]|calc\()/.test(parts[0])) {
+      let dir = parts.shift().replace(/ in [a-z-]+( (shorter|longer|increasing|decreasing) hue)?$/, "").trim();
+      dir = DIR_ALIAS[dir] ?? dir;
+      if (dir in DIR_ANGLE) { angle = DIR_ANGLE[dir]; corner = DIR_CORNER[dir]; }
+      else {
+        const t = evalNum(dir);
+        if (!t || !(t.unit === "deg" || (t.unit === "" && t.n === 0))) return no(`gradient direction ${dir}`);
+        angle = t.n;
+      }
     } else if (/^in /.test(parts[0])) parts.shift();
     const stops = [];
     for (const p of parts) {
@@ -561,7 +587,7 @@ export const PROPS = {
       stops.push([pos, c]);
     }
     stops.forEach((s, i) => { if (s[0] == null) s[0] = stops.length === 1 ? 0 : i / (stops.length - 1); });
-    return r({ grad: { a: angle, s: stops } });
+    return r({ grad: corner ? { a: angle, s: stops, c: corner } : { a: angle, s: stops } });
   },
   "border-radius": radius(["tl", "tr", "br", "bl"]),
   "border-top-left-radius": radius(["tl"]), "border-top-right-radius": radius(["tr"]),
@@ -736,6 +762,16 @@ export const PROPS = {
     return r(a === "x" ? { bounce_x: true } : a === "y" ? { bounce_y: true } : { bounce_x: true, bounce_y: true });
   },
   "--ui-bar-corners": (v) => r({ bar_corners: v.trim() !== "none" }),
+  // The edge fade of a scrolling element (utilities.css, scroll-fade-*).
+  "--ui-fade": (v) => r({ fade: v.trim() !== "none" }),
+  "--ui-fade-s": spacing("fade_s"), "--ui-fade-e": spacing("fade_e"),
+  "--ui-fade-min-s": spacing("fade_min_s"), "--ui-fade-min-e": spacing("fade_min_e"),
+  "--ui-fade-reveal-s": spacing("fade_reveal_s"), "--ui-fade-reveal-e": spacing("fade_reveal_e"),
+  "--ui-fade-inset-s": spacing("fade_inset_s"), "--ui-fade-inset-e": spacing("fade_inset_e"),
+  "--ui-fade-share": (v) => {
+    const n = evalNum(v);
+    return n && n.unit === "%" && n.n >= 0 && n.n <= 100 ? r({ fade_share: n.n / 100 }) : no(`fade share ${v.trim()} (a percentage)`);
+  },
 };
 
 /** Families for the coverage report, by Tailwind's documentation sections. */
@@ -940,8 +976,11 @@ export async function createResolver({ cssFile, css } = {}) {
         else part.bws = w;
       }
       if (none) part.motion = { d: 0, b: 0 };
-      else if (dur != null || ease != null) {
-        // Tailwind's tween curves become springs of the same duration (springSettle above).
+      else if (ease && timedEase(ease.v)) {
+        // A curve that leaves 0..1 (an overshoot) plays exactly, on its duration (timedEase).
+        part.motion = { d: dur ?? 0.15, e: timedEase(ease.v) };
+      } else if (dur != null || ease != null) {
+        // Tailwind's settling curves become springs of the same duration (springForEase above).
         const sp = ease ? springForEase(ease.v) : { bounce: 0 };
         // Name the class that chose the curve (ease-in), not the one that applies it (transition).
         const easeCls = items.find((i) => i.decls.some(([p]) => p === "--tw-ease"))?.cls ?? ease?.cls;

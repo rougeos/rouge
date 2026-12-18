@@ -23,8 +23,18 @@ fn anim(c: Curve) -> Anim {
     }
 }
 
-/// The spring an element's own changes move on. Rune takes a spring here; a tween stands in as
-/// the spring of the same duration with no bounce.
+/// An element's own changes on a tween, as CSS reverses a transition: from where it is, the way
+/// back taking the share of the duration it had travelled (`Blend::Proportional`).
+fn change_anim(c: Curve) -> Anim {
+    match c {
+        Curve::Ease { duration, bezier: [x1, y1, x2, y2] } => rune::Curve::tween_proportional(duration, Easing::cubic(x1, y1, x2, y2)),
+        Curve::Spring { .. } => anim(c),
+    }
+}
+
+/// The spring an element's own changes move on. Rune's element motion takes a spring, which also
+/// moves colours and the rest of the paint; for a tween, the spring of the same duration with no
+/// bounce does that, and [`apply`] puts the tween itself on what Rune can tween.
 fn spring(c: Curve) -> Spring {
     match c {
         Curve::Spring { duration, bounce } => Spring::new(duration, bounce),
@@ -37,12 +47,19 @@ pub fn apply(mut e: El, plan: &Plan, matched: bool) -> El {
     // Changes of layout, paint and transforms: on the element's curve, or at once. Rune
     // inherits this setting down the tree, so every element sets its own.
     e = e.motion(plan.change.map(spring).unwrap_or(Spring::NONE));
+    // A tween of its own (a curve that leaves 0..1, such as the switch's overshoot) plays exactly
+    // on everything Rune tweens per element: its frame (size and place), its translation, scale,
+    // rotation and opacity. Its colours stay on the spring above: a colour must not overshoot.
+    if let Some(c @ Curve::Ease { .. }) = plan.change {
+        let a = change_anim(c);
+        e = e.frame_motion(a).offset_motion(a).scale_motion(a).rotate_motion(a).opacity_motion(a);
+    }
     // An element that follows another's curve (kit_core::motion::flow) moves its frame on it,
     // and only its frame: `frame_motion` is not inherited and leaves paint on `Spring::NONE`.
     if plan.change.is_none()
         && let Some(c) = plan.layout
     {
-        e = e.frame_motion(anim(c));
+        e = e.frame_motion(change_anim(c));
     }
     // A shared-element morph flies on the element's motion; with none, on ours rather than at
     // once (Rune would take `Spring::NONE` as "do not fly").

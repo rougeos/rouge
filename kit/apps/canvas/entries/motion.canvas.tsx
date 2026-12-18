@@ -82,13 +82,13 @@ export const Durations = entry("Durations and curves", () => {
       <Track label="enter · 150 ms" note="ease-out">
         <view className={on ? "h-4 w-[296px] transition duration-150 ease-out" : "h-4 w-0 transition duration-150 ease-out"} /><Dot />
       </Track>
-      <Track label="toggle · 250 ms" note="overshoot">
+      <Track label="toggle · 250 ms" note="overshoot, the switch's">
         <view className={on ? "h-4 w-[296px] transition duration-250 ease-overshoot" : "h-4 w-0 transition duration-250 ease-overshoot"} /><Dot />
       </Track>
       <Track label="morph · 300 ms" note="ease-morph">
         <view className={on ? "h-4 w-[296px] transition duration-300 ease-morph" : "h-4 w-0 transition duration-300 ease-morph"} /><Dot />
       </Track>
-      <text className="text-xs text-tertiary mt-2">Changes move on a spring of the curve's duration and overshoot; entrances and exits play the exact curve.</text>
+      <text className="text-xs text-tertiary mt-2">Changes move on a spring of the curve's duration, except an overshooting curve, which plays exactly; entrances and exits play the exact curve.</text>
     </view>
   );
 }, { group: "Design/Motion", size: [640, 400], center: true });
@@ -105,9 +105,6 @@ export const Springs = entry("Springs", () => {
       </Track>
       <Track label="spring-settle" note="0.35 s, bounce 0.15">
         <view spring={[0.35, 0.15]} style={{ w, h: 16 }} /><Dot />
-      </Track>
-      <Track label="spring-toggle" note="0.25 s, bounce 0.3">
-        <view spring={[0.25, 0.3]} style={{ w, h: 16 }} /><Dot />
       </Track>
       <Track label="spring-snappy" note="utility: 0.3 s, 0.1">
         <view className={on ? "h-4 w-[296px] spring-snappy" : "h-4 w-0 spring-snappy"} /><Dot />

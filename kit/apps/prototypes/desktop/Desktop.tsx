@@ -20,7 +20,7 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryFull, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
-import { Icon, MenuBar, Text, pressable, useForced, type IconProps } from "@rouge-kit/components";
+import { Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
 import { Files } from "../files/Files.tsx";
 import { Messages } from "../messages/Messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
@@ -65,7 +65,7 @@ const Cover = tiwi.view`absolute inset-0`;
 
 const MenuTitleBox = tiwi.view`flex flex-row items-center h-6 px-2 rounded-md corner-continuous ${{ look: { plain: "active:bg-fill-2", "plain-open": "active:bg-fill-2 bg-fill-2", black: "active:bg-white/12", "black-open": "active:bg-white/12 bg-white/12" } }}`;
 
-function MenuTitle({ label, bold, t }: { label: string; bold?: boolean; t: { onPress: () => void; open: boolean; popup: "menu"; testID: string } }) {
+function MenuTitle({ label, bold, t }: { label: string; bold?: boolean; t: MenuTriggerProps }) {
   const forced = useForced(undefined);
   const black = useContext(OnBlack);
   return (

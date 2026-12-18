@@ -64,9 +64,6 @@ enable udisks2.service
 enable upower.service
 # Real-time priority for PipeWire.
 enable rtkit-daemon.service
-# Unsure: seat manager for compositors; logind does the same (spec 24
-# section 12.4).
-enable seatd.service
 # Unsure: printing; how it is offered is not decided.
 enable cups.service
 enable cups.socket
@@ -180,4 +177,6 @@ enable netavark-dhcp-proxy.socket
 #   (off already; the lab starts it by hand).
 # - The initrd's dracut-* units: dracut wires them inside the initramfs
 #   itself.
+# - seatd.service, in the TEST image only (libseat brings it with the
+#   graphics tools): logind is the only owner of seats and devices (T140).
 disable *

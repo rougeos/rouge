@@ -26,6 +26,7 @@ const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Ma
 const BAR = 44;     // the toolbar's height: its large controls (28) and the toolbar inset (8) above and below (Window.tsx)
 const INSET = 8;    // the card's inset
 const NEAR = 3;     // colour tolerance, per channel
+const SEARCH_LARGE = 28; // the large control size's height (scale.ts, CONTROL_SIZES)
 
 const files = readdirSync(dir).filter((f) => /window-layout-compare\.tree\.json$/.test(f));
 if (files.length < 2) { console.log(`FAIL window-layout.found: ${files.length} of the 2 "window layout (compare)" entries in ${dir}`); process.exit(1); }
@@ -49,6 +50,24 @@ for (const file of files) {
       const win = byId[id], side = byId[app === "files" ? `${id}-sidebar` : `${id}-list`];
       if (!win || !side) { check(`${name}.found`, false, "the window or its sidebar not in the tree"); continue; }
       const [wx, wy, ww, wh] = win.bounds;
+      // Messages' search field at the large control size (owner, T158), its height as drawn.
+      if (app === "messages") {
+        const search = byId[`${id}-search`];
+        check(`${name}.search-large`, !!search && Math.abs(search.bounds[3] - SEARCH_LARGE) < 0.5,
+          `the search field ${search ? search.bounds[3] : "missing"} tall; wanted ${SEARCH_LARGE} (the large control size)`);
+        // Where New Message shows (unified): the lights, the button and the header's name on one
+        // centre line, and as much room under the button to the search field as above it to the
+        // window's top (owner, T163).
+        const close = byId[`${id}-close`], compose = byId[`${id}-compose`], title = byId[`${id}-header-title`];
+        if (layout === "unified") {
+          const mid = (n) => n ? n.bounds[1] + n.bounds[3] / 2 : NaN;
+          const mids = [close, compose, title].map(mid);
+          check(`${name}.one-centre-line`, mids.every(Number.isFinite) && Math.max(...mids) - Math.min(...mids) <= 0.5,
+            `the centres of the lights, New Message and the name at ${mids.map((v) => Math.round(v * 100) / 100).join(", ")}`);
+          const above = compose ? compose.bounds[1] - wy : NaN, below = compose && search ? search.bounds[1] - (compose.bounds[1] + compose.bounds[3]) : NaN;
+          check(`${name}.even-space-round-compose`, Math.abs(above - below) <= 0.5, `${above} above New Message, ${below} under it to the search field`);
+        }
+      }
       const bg = px(wx + ww - 4, wy + BAR / 2);   // the bar, right of its last control: the window's background
       const step = 1 / scale;
       // From the second device pixel in (the first holds the frame's hairline ring).
@@ -70,7 +89,10 @@ for (const file of files) {
         `the content's first pixel ${right} in from the right edge and ${bottom} from the bottom; wanted ${want} (${first}: the first pixel looked at)`);
 
       // Under the toolbar, over the sidebar: one colour across the bar's bottom edge, or a line.
-      const sx = wx + Math.min(60, (cx - wx) / 2);
+      // Where Messages' search field starts right at the bar's bottom (under New Message, T163),
+      // the edge is read between the window's edge and the field, which would read as a line.
+      const field = app === "messages" && layout === "unified" ? byId[`${id}-search`] : undefined;
+      const sx = field && field.bounds[1] - (wy + BAR) < 2 ? (wx + field.bounds[0]) / 2 + 1 : wx + Math.min(60, (cx - wx) / 2);
       const above = px(sx, wy + BAR - 3), edge = [px(sx, wy + BAR - 1), px(sx, wy + BAR), px(sx, wy + BAR + 1)];
       const line = Math.max(...edge.map((c) => dist(c, above)));
       if (layout === "divided") { check(`${name}.toolbar-line`, line > NEAR, `the bar's bottom edge differs from the bar by ${line}`); continue; }

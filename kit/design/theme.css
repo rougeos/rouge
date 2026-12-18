@@ -131,6 +131,18 @@
   --scroll-bar-thumb: light-dark(#00000080, #ffffff8c);
   --scroll-bar-track-hover: light-dark(#0000000d, #ffffff0d);
 
+  /* ------------------------------------------------------------------ scroll fade
+     The edge fade a scrolling element draws when it asks for one (`scroll-fade`, off by
+     default): its content fades to transparent toward each end along the scroll axis, as the
+     reference app's sidebar does. At each end the full fade is the share of the scroller's length,
+     capped by the length; at rest at that end it is the minimum, and it grows to full over the
+     reveal distance scrolled away from it (ease-in-out). Plain properties the core reads
+     (theme::scroll_fade); the scroll-fade-* classes override them per element. */
+  --scroll-fade-length: 40px;         /* the full fade's cap */
+  --scroll-fade-share: 12%;           /* the full fade as a share of the scroller's length */
+  --scroll-fade-min: 4px;             /* at rest at that end */
+  --scroll-fade-reveal: 96px;         /* scrolled this far from that end, the fade is full */
+
   /* ------------------------------------------------------------------ inverse
      A monochrome solid: the primary button, indicator dots. */
   --color-inverse: light-dark(#1a1a1a, #f0f0f0);
@@ -147,6 +159,21 @@
   --color-notice-fill: light-dark(rgb(255 251 235 / 0.8), rgb(70 25 1 / 0.6));
   --color-notice-line: light-dark(rgb(254 154 0 / 0.2), rgb(254 154 0 / 0.2));
   --color-notice-text: light-dark(#e17100, #ffd230);
+
+  /* ------------------------------------------------------------------ syntax
+     Code's ink by kind of token (the code view, T148), on surface-3, the code well. Each is
+     4.5:1 or more on surface-3 in its appearance (contrast ratios in tokens.md). No yellow:
+     yellow is the accent's. */
+  --color-syntax-plain: light-dark(#1a1a1a, #e7e7e7);
+  --color-syntax-keyword: light-dark(#a8216f, #f28cc4);
+  --color-syntax-string: light-dark(#1f7034, #8fd19e);
+  --color-syntax-number: light-dark(#9c4a00, #f2ad6b);
+  --color-syntax-comment: light-dark(#6b6b6b, #9b9b9b);
+  --color-syntax-type: light-dark(#0b6878, #6fcfdb);
+  --color-syntax-function: light-dark(#2952b3, #93b6ff);
+  --color-syntax-tag: light-dark(#b02a1f, #ff9187);
+  --color-syntax-attribute: light-dark(#7442b8, #c9a8ff);
+  --color-syntax-punctuation: light-dark(#5e5e5e, #b3b3b3);
 
   /* Modal scrim behind dialogs. */
   --color-scrim: light-dark(rgb(0 0 0 / 0.25), rgb(18 18 18 / 0.6));
@@ -206,18 +233,33 @@
   --border-width-hairline: 0.5px;  /* border-hairline: the 0.5 px edge of what floats */
 
   /* ------------------------------------------------------------------ shadows
-     Floating: a hairline edge and a soft two-part lift, for a surface floating over content.
-     Dialog: a deeper lift. Popups use Tailwind's shadow-lg, tooltips shadow-xs, switch thumbs
-     and key caps shadow-sm (unchanged from Tailwind's defaults). */
-  --shadow-floating: inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2)), 0 24px 72px rgb(0 0 0 / 0.28), 0 8px 24px rgb(0 0 0 / 0.16);
-  --shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.32), 0 8px 24px rgb(0 0 0 / 0.18);
-  /* A window's shadow in dark (T127; the window frame takes shadow-dialog when active and
-     shadow-lg when not in light, these under `dark:`). On the model of a macOS window in dark: a
-     thin dark outline just outside the edge that parts a dark window from a dark background (the
-     frame's own 0.5 px white hairline is the light rim inside it), a tight contact shadow, and a
-     large soft ambient one; the inactive window's smaller and fainter. */
-  --shadow-window-dark: 0 0 0 1px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4), 0 24px 72px rgb(0 0 0 / 0.6);
-  --shadow-window-dark-inactive: 0 0 0 1px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3), 0 12px 36px rgb(0 0 0 / 0.42);
+     Every shadow has a light and a dark value (T142; measured against macOS and explained in
+     tokens.md, "Shadows and elevation"). Light: Tailwind's defaults and our own, unchanged. Dark,
+     on the model of macOS's dark appearance: a dark outline just outside the raised surface and
+     a darker, tighter lift, since a soft black shadow barely shows on a dark ground; the light
+     rim inside the edge is the surface's own hairline (border-line-2 or ring-line-2 in dark).
+     Only a layer's colour can switch with the appearance, so a token lists the light layers and
+     the dark ones, each transparent in the other appearance (light-dark(), as the colour tokens
+     switch); the backend skips a transparent layer, so each appearance draws only its own. A
+     colour utility (shadow-red-200) recolours every layer: do not pair one with these tokens. */
+  --shadow-2xs: 0 1px light-dark(rgb(0 0 0 / 0.05), transparent), 0 0 0 0.5px light-dark(transparent, rgb(0 0 0 / 0.6)), 0 1px light-dark(transparent, rgb(0 0 0 / 0.25));
+  --shadow-xs: 0 1px 2px 0 light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.3)), 0 0 0 0.5px light-dark(transparent, rgb(0 0 0 / 0.6));
+  --shadow-sm: 0 1px 3px 0 light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.4)), 0 1px 2px -1px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 0.5px light-dark(transparent, rgb(0 0 0 / 0.6));
+  --shadow-md: 0 4px 6px -1px light-dark(rgb(0 0 0 / 0.1), transparent), 0 2px 4px -2px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.6)), 0 3px 6px -1px light-dark(transparent, rgb(0 0 0 / 0.4)), 0 1px 3px -1px light-dark(transparent, rgb(0 0 0 / 0.3));
+  --shadow-lg: 0 10px 15px -3px light-dark(rgb(0 0 0 / 0.1), transparent), 0 4px 6px -4px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.7)), 0 6px 12px -2px light-dark(transparent, rgb(0 0 0 / 0.45)), 0 2px 4px -1px light-dark(transparent, rgb(0 0 0 / 0.35));
+  --shadow-xl: 0 20px 25px -5px light-dark(rgb(0 0 0 / 0.1), transparent), 0 8px 10px -6px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.7)), 0 12px 20px -4px light-dark(transparent, rgb(0 0 0 / 0.5)), 0 4px 8px -3px light-dark(transparent, rgb(0 0 0 / 0.35));
+  /* Menus, selects' lists and popovers: a soft short lift (in light, the Shadows entry's
+     candidate C); in dark a near-black outline does most of the work, as on a native menu. */
+  --shadow-menu: 0 4px 12px light-dark(rgb(0 0 0 / 0.12), transparent), 0 1px 3px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3)), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.85)), 0 3px 10px light-dark(transparent, rgb(0 0 0 / 0.4));
+  /* Floating: a hairline edge and a soft two-part lift, for a surface floating over content. */
+  --shadow-floating: inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2)), 0 24px 72px light-dark(rgb(0 0 0 / 0.28), transparent), 0 8px 24px light-dark(rgb(0 0 0 / 0.16), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.85)), 0 16px 48px light-dark(transparent, rgb(0 0 0 / 0.5)), 0 4px 12px light-dark(transparent, rgb(0 0 0 / 0.35));
+  /* Dialog: a deeper lift. */
+  --shadow-dialog: 0 24px 80px light-dark(rgb(0 0 0 / 0.32), transparent), 0 8px 24px light-dark(rgb(0 0 0 / 0.18), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.9)), 0 16px 56px light-dark(transparent, rgb(0 0 0 / 0.55)), 0 4px 14px light-dark(transparent, rgb(0 0 0 / 0.4));
+  /* A window, active and not (Window.tsx). Light: the dialog's and shadow-lg's light values, as
+     before. Dark: T127's window shadows, now the tokens' dark values: a thin dark outline, a tight
+     contact shadow and a large soft one; the inactive window's smaller and fainter. */
+  --shadow-window: 0 24px 80px light-dark(rgb(0 0 0 / 0.32), transparent), 0 8px 24px light-dark(rgb(0 0 0 / 0.18), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.6)), 0 2px 6px light-dark(transparent, rgb(0 0 0 / 0.4)), 0 24px 72px light-dark(transparent, rgb(0 0 0 / 0.6));
+  --shadow-window-inactive: 0 10px 15px -3px light-dark(rgb(0 0 0 / 0.1), transparent), 0 4px 6px -4px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.5)), 0 1px 3px light-dark(transparent, rgb(0 0 0 / 0.3)), 0 12px 36px light-dark(transparent, rgb(0 0 0 / 0.42));
 
   /* ------------------------------------------------------------------ blur and materials
      Popup material: frosted-2 over a heavy blur of what is behind (about 30 px standard
@@ -253,8 +295,9 @@
   --motion-tooltip-delay: 700ms;  /* hover time before a tooltip opens; 0 ms to close;
                                      400 ms grace in which the next tooltip opens at once */
 
-  /* Curves. Standard tweens for fades; an overshoot for toggles; springs for anything that
-     changes size or place. The springs are given twice: as sampled curves for a web engine,
+  /* Curves. Standard tweens for fades; an overshoot for toggles, played exactly (the switch's
+     thumb: 250 ms, about 5% past its rest at 157 ms); springs for anything that changes size or
+     place. The springs are given twice: as sampled curves for a web engine,
      and as response and bounce for a spring engine. */
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
@@ -265,11 +308,9 @@
 
   /* Spring parameters, response in seconds and bounce (0 none, 1 undamped).
      expand: damping 0.75, overshoots about 3%, reaches 90% in 155 ms; for growing.
-     settle: damping 0.85, overshoots under 1%, reaches 90% in 180 ms; for collapsing.
-     toggle: the switch thumb's overshoot, as a spring. */
+     settle: damping 0.85, overshoots under 1%, reaches 90% in 180 ms; for collapsing. */
   --spring-expand: 0.35 0.25;
   --spring-settle: 0.35 0.15;
-  --spring-toggle: 0.25 0.3;
 }
 
 /* Tokens that are not colours and still differ in dark. Both style compilers read this block:

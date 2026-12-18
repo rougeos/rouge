@@ -1,11 +1,11 @@
 ---
 id: T128
 title: Messages and Tasks: content to the top under a translucent header, the scroll bar's top, the Tasks app in the new style
-status: in-progress
+status: done
 owner: apps agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:42Z
+updated: 2026-12-18T06:15Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ The owner, 2026-12-18: "In the messages app, the scroll bar at the top is not al
 
 ## Done when
 
-- [ ] Each point made, with a check or a picture that holds it
-- [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+- [x] Each point made, with a check or a picture that holds it
+- [x] Shown in the canvas; the workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -34,3 +34,10 @@ The owner, 2026-12-18: "In the messages app, the scroll bar at the top is not al
 - 2026-12-18T05:29Z On the tree merged with T127 (43c4646), Linux build machine: prototypes behaviour 137 PASS 0 FAIL, Tasks behaviour 90 PASS 0 FAIL; snapshots of apps/tasks (8 entries) and apps/prototypes (27) at scales 1 and 2 with no failures; pictures under build/t128/final/ in the main checkout. Waiting on the run of 43c4646.
 - 2026-12-18T05:39Z Run 50231998631 on 43c4646 (kit/t128 merged with main after T126, T125, T123 4c, T134 and T127) passed: all 16 jobs on both architectures, including pictures and the macOS build of the native module (the Rust change in scroll_bar.rs). Shard 3 on arm64: components (prototypes part) 185 PASS 0 FAIL, tasks 90 PASS 0 FAIL, worker 11 PASS. Ready for the coordinator; not marked done.
 - 2026-12-18T05:42Z Landed on main as f2efa275; run 50231998631 on the branch with main merged read by the coordinator, all 16 jobs passed; the landed files equal the tested ones; the agent's pictures of the Messages header and of the Tasks app looked at. The scroll bar change is in the backend, so the Mac's native module is rebuilt and the canvas and the Tasks app restarted with the next landing that needs it (drag following, T135 step 2).
+- 2026-12-18T06:15Z checked: Each point made, with a check or a picture that holds it
+- 2026-12-18T06:15Z checked: Shown in the canvas; the workflow run read by the coordinator; landed on main
+- 2026-12-18T06:15Z done
+
+## Result
+
+On main as f2efa275; main's run 50234058768 on that commit passed in full; rendered from main with the Mac's renderer and looked at. The owner's feedback on the header's material, the name's place and the Tasks panels is T150.

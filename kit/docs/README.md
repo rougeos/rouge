@@ -18,6 +18,7 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | [threads.md](threads.md) | Where the app's JavaScript runs (a worker by default, D76), one pass per commit, the busy state | `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`, `crates/backend-rune/src/busy.rs` |
 | [lists.md](lists.md) | The two lists (D70, D81): how each supplies rows, the template list's protocol, and which to choose | `packages/react/src/VirtualList.tsx`, `TemplateList.tsx`, `template.ts`; `crates/core/src/template.rs`; `crates/backend-rune/src/rows.rs` |
 | [overlays.md](overlays.md) | The primitives under menus, popovers, tooltips and dialogs | `crates/core/src/overlay.rs`, `crates/backend-rune/src/overlay.rs` |
+| [component-style.md](component-style.md) | How every component is written: the three sections, Tiwi for every style, props, files and parts (D94); what is not converted yet | every `*.tsx` under `kit/` |
 | [drags.md](drags.md) | Elements that follow a drag on the interface thread (`follow`), how they stay consistent with the app, the checks; D70 open | `crates/core/src/follow.rs`, `crates/backend-rune/src/follow.rs`, `drags.rs` |
 | [scrolling.md](scrolling.md) | Our scrolling against AppKit: the physics, the scroll bar, the checks | `crates/backend-rune/src/platform.rs`, `scroll_bar.rs`, `scroll_record.rs` |
 | [caret.md](caret.md) | The text caret as measured on macOS, and ours | `crates/core/src/theme.rs` (caret tokens), `design/theme.css` |
@@ -58,7 +59,9 @@ reference; the parts dated in their text are records.
 
 | Document | Open question |
 | --- | --- |
-| [proposals/localization.md](proposals/localization.md) | How the framework meets D75 (Q86). Its sections 2 and 15 describe the code as it was when it was written (2026-12-15). |
+| [proposals/localization.md](proposals/localization.md) | The localization interface a developer writes (`<Tr>`, `tr`, `tr!`), the tooling and the catalog files, with a survey of the leading libraries; for the owner's review (Q86, T165, 2026-12-18) |
+| [proposals/localization-study.md](proposals/localization-study.md) | The first study for Q86: message syntax, formatting in the core, right-to-left layout, the canvas, costs. Its sections 2 and 15 describe the code as it was when it was written (2026-12-15); its sections 4 and 10 are superseded by the proposal above. |
+| [proposals/developer-experience-notes.md](proposals/developer-experience-notes.md) | Where writing an app is awkward today, in TSX and in Rust, found while writing the canvas's code examples; and the choices spec 13 leaves open for the Rust interface (T148, 2026-12-18) |
 
 ## The design language
 

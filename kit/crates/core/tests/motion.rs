@@ -30,6 +30,14 @@ fn a_transition_class_moves_its_changes_on_its_curve() {
     // A spring class.
     let s = style(json!({"motion": {"d": 0.55, "b": 0.45}}));
     assert_eq!(plan(&Props::default(), &s, None).change, Some(Curve::Spring { duration: 0.55, bounce: 0.45 }));
+    // A curve that leaves 0..1 (`duration-250 ease-overshoot`) is played exactly: a tween, for
+    // its changes and its entrance and exit alike.
+    let s = style(json!({"motion": {"d": 0.25, "e": [0.34, 1.4, 0.64, 1]}, "enter": "fade"}));
+    let p = plan(&Props::default(), &s, None);
+    let curve = Curve::Ease { duration: 0.25, bezier: [0.34, 1.4, 0.64, 1.0] };
+    assert_eq!(p.change, Some(curve));
+    assert_eq!(p.layout, Some(curve));
+    assert_eq!(p.enter.unwrap().curve, curve);
     // Too short to see is raised to the shortest motion.
     let s = style(json!({"motion": {"d": 0.01, "b": 0}}));
     assert_eq!(plan(&Props::default(), &s, None).change.unwrap().duration(), theme::MIN_MOTION_DURATION);

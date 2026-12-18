@@ -40,9 +40,9 @@ import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "
 // The frame's hairline edge is a ring: drawn on the edge, taking no room (a border would inset
 // the content by half a point). The bar's separator is a border, so the bar adds a point above
 // to keep its controls and title centred on the whole bar.
-// In dark, the window's own shadows (theme.css, shadow-window-dark): stronger, on the model of a
-// macOS window, with a dark outline outside the edge (T127).
-const Shadow = tiwi.view`rounded-window corner-continuous ${{ active: "shadow-dialog dark:shadow-window-dark", inactive: "shadow-lg dark:shadow-window-dark-inactive" }}`;
+// The window's own shadow tokens (theme.css), each with its dark value: in dark, on the model of a
+// macOS window, a dark outline outside the edge and a stronger lift (T127, T142).
+const Shadow = tiwi.view`rounded-window corner-continuous ${{ active: "shadow-window", inactive: "shadow-window-inactive" }}`;
 // Unified, the frame's background is the chrome tone (`bg-chrome`: darker than the card in
 // light, where the reference app's bar and sidebar sit on a translucent gray material we do not
 // have yet); `surface-3` is a lighter alternative, for the canvas's comparison only.

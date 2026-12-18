@@ -71,6 +71,18 @@ Every core decision is recorded clearly enough to be published. The project will
 - Builds run on GitHub Actions and publish to GHCR.
 - On the owner's Mac (Apple Silicon), OrbStack runs containers and Linux build machines. It cannot boot our disk image, so boot tests use QEMU with swtpm.
 
+## Components
+
+How a component is written, in `kit/` and in every app built on it (owner, 2026-12-18, D94: "Look at [the reference app] and [its working rules] to understand how I like to structure components, and update all of our components to match if needed."). The rules, with the template, are in [kit/docs/component-style.md](kit/docs/component-style.md); read it before writing or changing a component. The ones most often got wrong:
+
+- A component file has three sections in this order, each under its separator: `// Props.`, `// Style.`, `// Component.`. The component is `export const Name: FC<NameProps> = props => { … }`, destructuring `props` on its first line.
+- Every element's look is a named Tiwi component declared in the Style section (`tiwi.view`, `tiwi.text`, `tiwi(Base)`), one utility a line. No class strings in JSX: `className` is only for a single adjustment where a component from another module is used.
+- An arranging element starts from `Row` or `Column` and adds its own classes with `tiwi(Row)`; a variant is a `$` prop.
+- Props are an interface of `readonly` fields, required unless a caller truly has nothing to pass. Every boolean is a predicate (`isDisabled`, `hasSubmenu`), never a bare adjective. Values before handlers, general before specific. `undefined`, not `null`.
+- No spreading of props. No exported pieces of a component's styling. Parts are standalone prefixed exports (`DialogTitle`), never static properties.
+- One component a file, the file named after it in lower camel case (`iconButton.tsx` exports `IconButton`). No helper, wrapper or file that is used once.
+- Rust follows the same three parts, with `tiwi!` as its style section.
+
 ## The owner's machine
 
 - Keep files inside the project folder. VM images, downloads, caches, scratch files and build outputs go under the gitignored `build/`, not in the home folder, the Library, or temp locations.

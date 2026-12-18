@@ -15,8 +15,14 @@
       if (el) el.innerHTML = `<p class="note">The cursor images are not here: this copy of the page was built without them. Rebuild it with its fetch script, which downloads each set at its pinned version.</p>`;
     }
   } else {
-    const open = D.sets.filter((s) => !s.apple);
+    // The page's groups, in order; our set sits directly beside the reference rows.
+    const GROUPS = [["shortlist", "First round's shortlist"], ["added", "Added in the second round"],
+      ["imitation", "Imitations of Apple's design"], ["ours", "Ours: a draft drawn for this review"], ["reference", "Reference: not ours to ship"]];
+    const groupOf = (s) => (s.apple || s.vendor ? "reference" : s.group ?? "added");
+    const ordered = GROUPS.flatMap(([g]) => D.sets.filter((s) => groupOf(s) === g && !s.demo));
     const mac = D.sets.find((s) => s.apple);
+    const groupHead = (s, i, list) => (i === 0 || groupOf(list[i - 1]) !== groupOf(s)
+      ? `<h3 class="group">${esc(GROUPS.find(([g]) => g === groupOf(s))[1])}</h3>` : "");
     const sprites = {};
     const load = (src) => sprites[src] ??= new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(src)); i.src = src; });
 
@@ -36,7 +42,8 @@
 
     const setHead = (s) => `<div class="sethead"><b>${esc(s.name)}</b> <span>${esc(s.version)}</span>${s.apple
       ? ` <em class="flag apple">Apple's artwork, read from macOS for comparison only: not ours to ship</em>`
-      : ` <a href="${esc(s.licenceUrl)}">${esc(s.licence)}</a>${s.flag ? ` <em class="flag">${esc(s.flag)}</em>` : ""}`}</div>`;
+      : s.vendor === "windows" ? ` <em class="flag apple">Microsoft's artwork, for comparison only: not ours to ship</em>`
+      : ` ${s.licenceUrl ? `<a href="${esc(s.licenceUrl)}">${esc(s.licence)}</a>` : `<span>${esc(s.licence)}</span>`}${s.flag ? ` <em class="flag">${esc(s.flag)}</em>` : ""}`}</div>`;
 
     const sizeNote = (s, label) => {
       const k = s.kinds.default?.scales[label];
@@ -44,27 +51,28 @@
     };
 
     function compare() {
-      const sets = [...open, ...(mac ? [mac] : [])];
+      const sets = ordered;
       const head = `<div class="row headrow"><div class="lab"></div>${D.kinds.map((k) => `<div class="k">${esc(k)}</div>`).join("")}</div>`;
-      const rows = sets.map((s) => {
+      const rows = sets.map((s, i) => {
         const lines = state.scales.flatMap((label) => ["light", "dark"].map((tone) =>
           `<div class="row ${tone}"><div class="lab">${sizeNote(s, label)} · ${tone}</div>${D.kinds.map((k) => `<div class="c">${cell(s, k, label, state.mag)}</div>`).join("")}</div>`));
         const miss = D.kinds.filter((k) => !s.kinds[k]);
         const same = D.kinds.filter((k) => s.kinds[k]?.same);
-        return `<div class="set">${setHead(s)}<div class="scroll"><div class="grid">${head}${lines.join("")}</div></div><p class="note">${miss.length ? `Missing: ${miss.map(esc).join(", ")}.` : "Every kind is present."}${
+        return `${groupHead(s, i, sets)}<div class="set">${setHead(s)}<div class="scroll"><div class="grid">${head}${lines.join("")}</div></div><p class="note">${miss.length ? `Missing: ${miss.map(esc).join(", ")}.` : "Every kind is present."}${
           (() => { const o = D.kinds.filter((k) => s.kinds[k]?.older); return o.length ? ` Found only under an older name: ${o.map((k) => `${esc(k)} (${esc(s.kinds[k].name)})`).join(", ")}.` : ""; })()}${
           same.length ? ` Same picture as another kind: ${same.map((k) => `${esc(k)} = ${esc(s.kinds[k].same)}`).join(", ")}.` : ""}${
-          s.apple ? " AppKit has no public cursor for the kinds missing here." : ""}</p></div>`;
+          s.apple ? " AppKit has no public cursor for the kinds missing here." : ""}${s.missingNote && s.vendor ? ` ${esc(s.missingNote)}` : ""}${
+          s.vendor === "windows" ? " Windows's rows show the 32, 48 and 64 px images of each file, the ones Windows uses at 100%, 150% and 200%; its 100% cursor is a 32 px box, larger than the 24 px box of the other sets." : ""}</p></div>`;
       });
       $("#compare-body").innerHTML = rows.join("");
     }
 
     function bykind() {
-      const sets = [...open, ...(mac ? [mac] : [])];
+      const sets = ordered;
       $("#kinds").innerHTML = D.kinds.map((k) => `<button type="button" class="${k === state.kind ? "on" : ""}" data-k="${esc(k)}">${esc(k)}</button>`).join("");
       const m = Math.max(state.mag, 2);
-      $("#bykind-body").innerHTML = `<div class="scroll"><table class="col"><thead><tr><th>Set</th>${["1x", "2x"].flatMap((l) => [`<th>${l} on light</th>`, `<th>${l} on dark</th>`]).join("")}</tr></thead><tbody>${sets.map((s) =>
-        `<tr><th>${esc(s.name)}${s.apple ? " (Apple's)" : ""}${s.kinds[state.kind]?.older ? `<br><small>as ${esc(s.kinds[state.kind].name)}</small>` : ""}</th>${["1x", "2x"].flatMap((l) => ["light", "dark"].map((t) => `<td class="${t}">${cell(s, state.kind, l, m)}</td>`)).join("")}</tr>`).join("")}</tbody></table></div><p class="note">Drawn at ${m}× here so shapes can be compared; the switch above sets the magnification.</p>`;
+      $("#bykind-body").innerHTML = `<div class="scroll"><table class="col"><thead><tr><th>Set</th>${["1x", "2x"].flatMap((l) => [`<th>${l} on light</th>`, `<th>${l} on dark</th>`]).join("")}</tr></thead><tbody>${sets.map((s, i) =>
+        `<tr${i && groupOf(sets[i - 1]) !== groupOf(s) ? ' class="gstart"' : ""}><th>${esc(s.name)}${s.apple ? " (Apple's)" : s.vendor === "windows" ? " (Microsoft's)" : ""}${s.kinds[state.kind]?.older ? `<br><small>as ${esc(s.kinds[state.kind].name)}</small>` : ""}</th>${["1x", "2x"].flatMap((l) => ["light", "dark"].map((t) => `<td class="${t}">${cell(s, state.kind, l, m)}</td>`)).join("")}</tr>`).join("")}</tbody></table></div><p class="note">Drawn at ${m}× here so shapes can be compared; the switch above sets the magnification.</p>`;
     }
 
     // Cursor images for CSS, cut from the sprites: data: URLs made in the page at run time.
@@ -103,8 +111,8 @@
     }
 
     function tryit() {
-      const sets = [...open, ...(mac ? [mac] : [])];
-      $("#try-body").innerHTML = sets.map((s, i) => `<div class="set">${setHead(s)}<div class="pad" data-i="${i}">${D.kinds.map((k) =>
+      const sets = ordered;
+      $("#try-body").innerHTML = sets.map((s, i) => `${groupHead(s, i, sets)}<div class="set">${setHead(s)}<div class="pad" data-i="${i}">${D.kinds.map((k) =>
         `<div class="zone${s.kinds[k] ? "" : " none"}" data-k="${esc(k)}">${esc(k)}</div>`).join("")}</div></div>`).join("");
       let timer = 0;
       for (const pad of document.querySelectorAll("#try-body .pad")) {
@@ -145,14 +153,35 @@
     }
     setInterval(animate, 40);
 
-    // The first picture: a few kinds from every set, at 2x, magnified twice, on light and dark.
+    // The first picture: the arrow, the hand and the spinner of every set, side by side, from
+    // their 2x images at their point size, on light and dark.
     function hero() {
-      const ks = ["default", "pointer", "text", "wait", "ew-resize", "grab", "not-allowed", "zoom-in"];
-      const sets = [...open, ...(mac ? [mac] : [])];
-      $("#hero").innerHTML = ["light", "dark"].map((t) => `<div class="lineup ${t}">${sets.map((s) =>
-        `<div class="lrow"><span class="lname">${esc(s.name)}</span>${ks.map((k) => `<span class="lc">${cell(s, k, "2x", 2)}</span>`).join("")}</div>`).join("")}</div>`).join("");
+      const ks = [["default", "Arrow"], ["pointer", "Hand"], ["wait", "Spinner"]];
+      const sets = ordered;
+      const heads = sets.map((s, i) => `<th class="${i && groupOf(sets[i - 1]) !== groupOf(s) ? "gs" : ""}">${esc(s.short ?? s.name)}</th>`).join("");
+      $("#hero").innerHTML = ["light", "dark"].map((t) => `<div class="scroll lineup ${t}"><table><thead><tr><th></th>${heads}</tr></thead><tbody>${ks.map(([k, name]) =>
+        `<tr><th>${name}</th>${sets.map((s, i) => `<td class="${i && groupOf(sets[i - 1]) !== groupOf(s) ? "gs" : ""}">${cell(s, k, "2x", 1)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
     }
-    const draw = () => { hero(); compare(); bykind(); };
+    // Our set: every kind it draws so far, which of them are drawn by hand, and its busy cursors
+    // in three accents.
+    function ours() {
+      const el = $("#ours-body");
+      if (!el) return;
+      const s = D.sets.find((x) => x.group === "ours" && !x.demo);
+      if (!s) { el.innerHTML = `<p class="note">Our set is not in this copy of the page.</p>`; return; }
+      const first = ["default", "pointer", "grab", "grabbing", "text", "crosshair", "ew-resize", "ns-resize", "nwse-resize", "nesw-resize", "copy", "not-allowed", "progress", "alias", "help", "context-menu", "wait"];
+      const ks = [...first, ...D.kinds.filter((k) => !first.includes(k))].filter((k) => s.kinds[k]);
+      const strip = (t, label, mag, what) => `<div class="scroll"><div class="strip ${t}"><span class="sc lab rowlab">${what}</span>${ks.map((k) => `<span class="sc">${cell(s, k, label, mag)}</span>`).join("")}</div></div>`;
+      const demos = [s, ...D.sets.filter((x) => x.demo && x.id.startsWith(s.id + "-"))];
+      const drawn = ks.filter((k) => s.kinds[k].drawn);
+      el.innerHTML = `<div class="set"><div class="sethead"><b>${esc(s.name)}</b> <span>${esc(s.licence)}</span></div>`
+        + `<div class="scroll"><div class="strip names"><span class="sc lab rowlab"></span>${ks.map((k) => `<span class="sc lab">${esc(k)}</span>`).join("")}</div></div>`
+        + ["light", "dark"].map((t) => strip(t, "2x", 2, "enlarged")).join("")
+        + ["light", "dark"].flatMap((t) => [strip(t, "1x", 1, "true size, 1x"), strip(t, "2x", 1, "true size, 2x")]).join("")
+        + `<p class="note">${drawn.length ? `Drawn by hand: ${drawn.map(esc).join(", ")}. ` : ""}${ks.length - drawn.length ? `Generated from the grid's rules: ${ks.filter((k) => !s.kinds[k].drawn).map(esc).join(", ")}.` : ""}</p>`
+        + `<div class="accents">${demos.map((x) => `<div class="acc"><span class="sw" style="background:${esc(x.accentValue)}"></span><span>${esc(x.accentValue)}${x === s ? " (the theme's accent)" : ""}</span>${["copy", "progress", "wait"].filter((k) => x.kinds[k]).map((k) => `<span class="sc light">${cell(x, k, "2x", 2)}</span><span class="sc dark">${cell(x, k, "2x", 2)}</span>`).join("")}</div>`).join("")}</div></div>`;
+    }
+    const draw = () => { hero(); compare(); bykind(); ours(); };
     document.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
@@ -167,6 +196,7 @@
     tryit();
     if (!mac) for (const el of document.querySelectorAll(".apple-only")) el.hidden = true;
     else $("#apple-note").hidden = false;
+    if (D.sets.some((s) => s.vendor === "windows")) { $("#windows-note").hidden = false; for (const el of document.querySelectorAll(".windows-only")) el.hidden = false; }
   }
 
   // macOS's live cursors: CSS keywords, which the browser on a Mac takes from the system.
