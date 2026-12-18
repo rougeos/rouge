@@ -26,6 +26,7 @@ use std::ffi::CString;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::MutexGuard;
 use std::time::{Duration, Instant};
 
 pub const STAGE: &str = "/run/rouge/accounts/mnt";
@@ -38,7 +39,7 @@ use crate::steps::NOT_AN_IMAGE;
 /// file system and break the rule that every block it can use is allocated
 /// (measured, spec 31 E2). btrfs turns asynchronous discard on by itself on
 /// a device that supports it, so it is turned off by name. Space freed while
-/// open goes back at the trim of sign-out, or at a shrink.
+/// open goes back only at a shrink (no trim: spec 26 section 10, "The cut").
 const OPTIONS: &str = "compress=zstd:1,nodiscard";
 /// The LUKS2 header and key-slot area: allocated before formatting, so that
 /// header writes never need new space on the partition.
@@ -119,38 +120,42 @@ fn umount_once(target: &str) -> std::io::Result<()> {
 }
 
 /// Unmount everything at `target`, retrying while it is busy, up to `limit`.
-fn umount_all(target: &str, limit: Duration) -> Res<()> {
+/// EINVAL or ENOENT from umount2 (gone between the check and the call)
+/// count as unmounted (review 5, F8).
+fn umount_all(target: &str, limit: Duration) -> Res<Busy> {
     let t0 = Instant::now();
     while mounts::is_mounted(target) {
-        match umount_once(target) {
-            Ok(()) => {}
-            Err(e) if e.raw_os_error() == Some(libc::EBUSY) && t0.elapsed() < limit => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Err(e) => return Err(format!("unmount {target}: {e}")),
+        match umount_once(target).map_err(|e| e.raw_os_error()) {
+            Ok(()) | Err(Some(libc::EINVAL | libc::ENOENT)) => {}
+            Err(Some(libc::EBUSY)) if t0.elapsed() < limit => std::thread::sleep(Duration::from_millis(50)),
+            Err(Some(libc::EBUSY)) => return Ok(Busy(true)),
+            Err(e) => return Err(format!("unmount {target}: {}", std::io::Error::from_raw_os_error(e.unwrap_or(libc::EIO)))),
         }
     }
-    Ok(())
+    Ok(Busy(false))
 }
+
+/// Still busy at the end of `umount_all`'s limit.
+struct Busy(bool);
 
 /// The same; still busy after `limit`, detached (MNT_DETACH): gone from
 /// this namespace at once, the file system kept until its last user lets go.
 /// Returns whether it had to be detached.
 fn umount_or_detach(target: &str, limit: Duration) -> Res<bool> {
-    match umount_all(target, limit) {
-        Ok(()) => Ok(false),
-        Err(e) if e.contains(&std::io::Error::from_raw_os_error(libc::EBUSY).to_string()) => {
-            let t = CString::new(target).map_err(|_| format!("{target:?}: NUL in path"))?;
-            while mounts::is_mounted(target) {
-                // SAFETY: a valid path; a link as its last part is not followed.
-                if unsafe { libc::umount2(t.as_ptr(), libc::MNT_DETACH | libc::UMOUNT_NOFOLLOW) } != 0 {
-                    return Err(format!("detach {target}: {}", std::io::Error::last_os_error()));
-                }
-            }
-            Ok(true)
-        }
-        Err(e) => Err(e),
+    if !umount_all(target, limit)?.0 {
+        return Ok(false);
     }
+    let t = CString::new(target).map_err(|_| format!("{target:?}: NUL in path"))?;
+    while mounts::is_mounted(target) {
+        // SAFETY: a valid path; a link as its last part is not followed.
+        if unsafe { libc::umount2(t.as_ptr(), libc::MNT_DETACH | libc::UMOUNT_NOFOLLOW) } != 0 {
+            let e = std::io::Error::last_os_error();
+            if !matches!(e.raw_os_error(), Some(libc::EINVAL | libc::ENOENT)) {
+                return Err(format!("detach {target}: {e}"));
+            }
+        }
+    }
+    Ok(true)
 }
 
 fn io(what: &str, e: std::io::Error) -> String {
@@ -180,7 +185,9 @@ pub fn mount_top(user: &str) -> Res<PathBuf> {
 
 pub fn unmount_top(user: &str) -> Res<()> {
     let st = stage_of(user);
-    umount_all(&st, Duration::from_secs(5))?;
+    if umount_all(&st, Duration::from_secs(5))?.0 {
+        return Err(format!("unmount {st}: {}", std::io::Error::from_raw_os_error(libc::EBUSY)));
+    }
     let _ = std::fs::remove_dir(&st);
     Ok(())
 }
@@ -279,58 +286,95 @@ pub struct Closed {
     pub flush_seconds: f64,
 }
 
-/// Close the folder (spec 26 section 6.6), whoever else holds it:
-/// 1. unmount the three folders, the root and the top level (detached if
-///    still busy after 5 s). With nothing else holding the file system, the
-///    last unmount writes and commits everything, however long it takes;
-/// 2. remove the mapping. If something still holds it after 3 s: mount it at
-///    a private point (the kernel gives back the file system the holders
-///    have), flush it, given up only once writes stop making progress, and
-///    shut it down (from then on every open, read and write on it fails, in
-///    every namespace), unmount it there; then replace the mapping's table
-///    with one that fails every I/O (the volume key leaves the kernel, the
-///    loop device is let go), rename it and leave its removal to the kernel.
-/// Every step is repeatable, so a close cut short anywhere is finished by
-/// the next (the start-up pass, or the next sign-in or sign-out).
+/// Close the folder (spec 26 sections 6.6 and 10, "The cut"), its lock
+/// not held by the caller: `close_with`, the ceiling counted from now.
 pub fn close(user: &str) -> Res<Closed> {
-    close_within(user, Duration::ZERO, |_, _| Ok(()))
+    close_with(user, None, Instant::now() + flush_ceiling(), |_, _| Ok(()))
 }
 
-/// The same, for a sign-out: `spent` of the flush's ceiling has already
-/// gone (its wait for the folder's lock), so the flush is given up that much
-/// sooner; and `between` runs after the flush and before the unmount, told
-/// whether the flush completed and when the ceiling ends (the shrink and
-/// trim at sign-out, spec 26 section 10). Whatever `between` does counts
-/// against the same ceiling, so the key leaves within the same bound. If
-/// `between` fails (only the test hook makes it), the close stops there,
-/// before anything is unmounted, and its closing mark is taken back. The
-/// folder is no longer watched by the space manager from the start of any
-/// close (review 3, F3).
-pub fn close_within(user: &str, spent: Duration, between: impl FnOnce(bool, Instant) -> Res<()>) -> Res<Closed> {
+/// The start of the error of a close that did not begin, or stopped before
+/// anything was unmounted, because a step of the service's own on the
+/// folder had not ended by the ceiling: the folder stays open and
+/// consistent, and the request can be made again.
+pub const OWN_STEP: &str = "Busy: the service's own step on this folder did not end by the ceiling (its storage may not be answering); \
+                            the folder stays open, nothing was forced, and the request can be made again";
+
+/// The one close protocol (spec 26 section 10, "The cut", rule 4), for
+/// every caller (a sign-out, a failed sign-in, the start-up or a sign-in
+/// finishing a close cut short, a wipe):
+/// 1. the folder is forgotten by the space manager: its leaving mark is
+///    set, so a step of it on the folder returns within one sub-step;
+/// 2. the folder's lock (`held`, if the caller has it already, else waited
+///    for until `deadline`), and no `btrfs` program of the service left on
+///    the folder (waited for until `deadline`). Not had by then: `OWN_STEP`,
+///    with nothing unmounted (rule 2: never under our own step, never a
+///    guess that it stalled);
+/// 3. the closing mark, then the flush (`syncfs`, and whether the file
+///    system turned read-only), bounded by `deadline`. Not ended by then:
+///    if another mount namespace holds the folder, on to the held path,
+///    whose shutdown ends the flush as well (the key must leave); if none
+///    does, `OWN_STEP`, the mark taken back, nothing unmounted;
+/// 4. `between` (the sign-out's shrink, told whether the flush completed
+///    and when the ceiling ends); if it fails, the close stops there and
+///    its mark is taken back;
+/// 5. the unmounts (with nothing of ours on the mount, the plain last
+///    unmount commits everything when no one else holds it), then the
+///    mapping removed, or, still held after 3 s, its file system shut down
+///    and the mapping retired.
+/// The folder's lock is held to the end. Every step is repeatable, so a
+/// close cut short is finished by the next one.
+pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instant, between: impl FnOnce(bool, Instant) -> Res<()>) -> Res<Closed> {
     drop(crate::space::forget(user));
+    let fl = crate::space::folder_lock(user);
+    let _held = match held {
+        Some(g) => g,
+        None => crate::space::try_lock_for(&fl, deadline.saturating_duration_since(Instant::now()))
+            .ok_or_else(|| format!("{OWN_STEP} (the folder's lock)"))?,
+    };
+    while crate::space::strays(user) > 0 {
+        if Instant::now() >= deadline {
+            return Err(format!("{OWN_STEP} (a btrfs program of the service, killed and not ended)"));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
     let home = home_of(user);
     let mut out = Closed::default();
-    let deadline = Instant::now() + flush_ceiling().saturating_sub(spent);
     let mut flushed = false;
-    // The service's own flush thread, left on the mount on stalled storage.
+    // The service's own flush thread, left on the mount past the ceiling
+    // while another namespace holds the folder.
     let mut own: Option<String> = None;
     std::fs::create_dir_all(CLOSING).map_err(|e| io(CLOSING, e))?;
     std::fs::write(closing_mark(user), b"").map_err(|e| io(&closing_mark(user), e))?;
-    // 1. First, through a mount of it here, flush it and ask whether its
+    // First, through a mount of it here, flush it and ask whether its
     // writes reached the disk: a write the image's partition has no room
     // for fails, the commit is aborted and the file system turns read-only,
     // and the unmount below still succeeds, having lost everything since
     // the last commit. Measured (kernel 7.2, a full host file system): the
     // write and the unmount return 0, `syncfs` returns ENOSPC or EIO, and
     // the file is gone at the next mount. So that is reported, not hidden.
+    // A flush that did not run, failed or was given up is never a clean
+    // close (review 5, F3).
     if let Some(at) = [format!("{home}/user"), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p)) {
         let tf = Instant::now();
         let r = flush_check(user, &at, deadline);
         out.flush_seconds = tf.elapsed().as_secs_f64();
         match r {
             Ok(Flush::Done) => flushed = true,
-            Ok(Flush::NotRun) => {}
-            Ok(Flush::GivenUp(why)) => own = Some(format!("the service's own flush of this folder, given up ({why})")),
+            Ok(Flush::NotRun(why)) => {
+                eprintln!("{user}: the flush before the unmount did not run: {why}");
+                out.flushed = Some(false);
+                out.data_may_be_lost = true;
+            }
+            Ok(Flush::GivenUp(why)) => {
+                let Some(h) = held_elsewhere(user) else {
+                    let _ = std::fs::remove_file(closing_mark(user));
+                    return Err(format!("{OWN_STEP} (its flush: {why})"));
+                };
+                eprintln!("{user}: the flush is still running at the ceiling ({why}), and the folder is held by {h}: the held path");
+                own = Some(format!("the service's own flush of this folder, still running at the ceiling ({why})"));
+                out.flushed = Some(false);
+                out.data_may_be_lost = true;
+            }
             Err(e) => {
                 eprintln!("{user}: the folder's last writes did not reach the disk: {e}");
                 out.flushed = Some(false);
@@ -392,11 +436,13 @@ pub fn close_within(user: &str, spent: Duration, between: impl FnOnce(bool, Inst
                 };
                 eprintln!("{user}: {e}: still held after 3 s (holders: {h}); shutting its file system down and retiring the mapping");
                 out.holders = Some(h);
+                // Results only get worse (review 5, F3): a flush that failed
+                // earlier in this close is not made good by a later one.
                 match shut_down_held(user, &dm, &st) {
-                    Ok(flushed) => {
+                    Ok(f) => {
                         out.shut_down = true;
-                        out.flushed = Some(flushed);
-                        out.data_may_be_lost = !flushed;
+                        out.flushed = Some(f && out.flushed != Some(false));
+                        out.data_may_be_lost |= !f;
                     }
                     Err(e) => {
                         eprintln!("{user}: the held file system was not shut down: {e}");
@@ -424,129 +470,35 @@ pub fn close_within(user: &str, spent: Duration, between: impl FnOnce(bool, Inst
     Ok(out)
 }
 
-/// Wait until `done` says so, under the flush's rule (spec 26 sections
-/// 6.6 and 10): given up only when nothing has moved under the folder's
-/// mapping for `STALL_LIMIT`, or once `deadline` has passed while someone
-/// else holds the folder (`others_hold`). Without a mapping, given up at
-/// `deadline`. A sign-out's wait for its folder's lock is part of its
-/// flush in this way (review 4, finding 1).
-pub fn wait_moving(user: &str, deadline: Instant, done: &mut dyn FnMut() -> bool) -> Res<()> {
-    let minor = crate::dm::state(&dm_name(user)?)?.map(|st| st.minor);
-    let sample = || minor.and_then(activity);
-    let (mut last, mut since) = (sample().map(|a| a.0), Instant::now());
-    let mut asked: Option<(Instant, bool)> = None;
-    loop {
-        if done() {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-        if let Some((sig, busy)) = sample() {
-            if busy || Some(&sig) != last.as_ref() {
-                since = Instant::now();
-            }
-            last = Some(sig);
-        }
-        if minor.is_some() && since.elapsed() >= STALL_LIMIT {
-            return Err(format!("nothing moved under the mapping for {STALL_LIMIT:?}"));
-        }
-        if Instant::now() >= deadline {
-            if minor.is_none() {
-                return Err("the ceiling was reached".into());
-            }
-            // Asked again every 10 s: whether anyone else holds the folder.
-            let free = match asked {
-                Some((t, free)) if t.elapsed() < Duration::from_secs(10) => free,
-                _ => {
-                    let free = others_hold(user).is_none();
-                    asked = Some((Instant::now(), free));
-                    free
-                }
-            };
-            if !free {
-                return Err("the ceiling was reached with the folder held by others".into());
-            }
-        }
-    }
-}
-
-/// Who else holds the folder, as far as /proc shows, at the moment of the
-/// question: a process of another mount namespace with a mount of the
-/// folder's mapping, or a process of this one (other than this service and
-/// its own programs) with a descriptor, a working or root directory, or a
-/// mapped file on one of the folder's mounts here. None when no one does.
-/// Not seen: a descriptor of another namespace's process on a copy of the
-/// mount that it has since unmounted. Used only past the flush's ceiling
-/// (spec 26 section 6.6 step 2).
-pub fn others_hold(user: &str) -> Option<String> {
-    let dm = dm_name(user).ok()?;
-    let minor = crate::dm::state(&dm).ok().flatten().map(|s| s.minor);
-    let ours = |src: &str| src == format!("/dev/mapper/{dm}") || minor.is_some_and(|m| src == format!("/dev/dm-{m}"));
-    // (mount ID, device) of each mount of the mapping in a mountinfo text.
-    let of = |mi: &str| -> Vec<(u64, String)> {
-        mi.lines()
-            .filter_map(|l| {
-                let (a, b) = l.split_once(" - ")?;
-                let src = b.split_whitespace().nth(1)?;
-                if !ours(src) {
-                    return None;
-                }
-                let mut f = a.split_whitespace();
-                let id = f.next()?.parse().ok()?;
-                let dev = f.nth(1)?.to_string();
-                Some((id, dev))
-            })
-            .collect()
-    };
-    let here = of(&std::fs::read_to_string("/proc/self/mountinfo").ok()?);
-    let me = std::process::id();
-    let my_ns = std::fs::read_link("/proc/self/ns/mnt").ok();
+/// Processes of another mount namespace than the service's with a mount
+/// of the folder's mapping, as far as their mountinfo shows (files read,
+/// nothing of theirs opened or stat'ed: review 5, Gemini 3). None: none.
+fn held_elsewhere(user: &str) -> Option<String> {
+    let st = crate::dm::state(&dm_name(user).ok()?).ok().flatten()?;
+    let num = std::fs::read_to_string(format!("/sys/block/dm-{}/dev", st.minor)).ok()?;
+    let pat = format!(" {} ", num.trim());
+    let mine = std::fs::read_link("/proc/self/ns/mnt").ok()?;
+    let mut out = Vec::new();
     for e in std::fs::read_dir("/proc").ok()?.flatten() {
         let pid = e.file_name().to_string_lossy().into_owned();
-        let Ok(n) = pid.parse::<u32>() else { continue };
-        if n == me {
+        if !pid.chars().all(|c| c.is_ascii_digit()) {
             continue;
         }
-        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
-        if status.lines().any(|l| l.split_whitespace().collect::<Vec<_>>() == ["PPid:", &me.to_string()]) {
-            // Our own programs (a `btrfs` killed and not ended is counted
-            // by the space manager, not here).
-            continue;
+        match std::fs::read_link(format!("/proc/{pid}/ns/mnt")) {
+            Ok(ns) if ns != mine => {}
+            _ => continue,
         }
-        let comm = || std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default().trim().to_string();
-        if std::fs::read_link(format!("/proc/{pid}/ns/mnt")).ok() != my_ns {
-            if !of(&std::fs::read_to_string(format!("/proc/{pid}/mountinfo")).unwrap_or_default()).is_empty() {
-                return Some(format!("{pid}:{} (another mount namespace)", comm()));
-            }
-            continue;
-        }
-        let mut paths = vec![format!("/proc/{pid}/cwd"), format!("/proc/{pid}/root")];
-        for d in ["fd", "map_files"] {
-            if let Ok(rd) = std::fs::read_dir(format!("/proc/{pid}/{d}")) {
-                paths.extend(rd.flatten().map(|x| x.path().to_string_lossy().into_owned()));
-            }
-        }
-        for p in paths {
-            if let Some((id, dev)) = mount_of(&p) {
-                if here.iter().any(|(i, d)| *i == id || *d == dev) {
-                    return Some(format!("{pid}:{} ({p})", comm()));
+        if let Ok(mi) = std::fs::read_to_string(format!("/proc/{pid}/mountinfo")) {
+            if mi.lines().any(|l| l.contains(&pat)) {
+                let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+                out.push(format!("{pid}:{}", comm.trim()));
+                if out.len() >= 10 {
+                    break;
                 }
             }
         }
     }
-    None
-}
-
-/// The mount ID and device ("major:minor") of what `path` names (statx,
-/// following the link: for /proc's descriptor links, the open file).
-fn mount_of(path: &str) -> Option<(u64, String)> {
-    let c = CString::new(path).ok()?;
-    // SAFETY: a zeroed struct for the kernel to fill.
-    let mut st: libc::statx = unsafe { std::mem::zeroed() };
-    // SAFETY: a valid path and buffer.
-    if unsafe { libc::statx(libc::AT_FDCWD, c.as_ptr(), libc::AT_STATX_DONT_SYNC, libc::STATX_MNT_ID, &mut st) } != 0 {
-        return None;
-    }
-    Some((st.stx_mnt_id, format!("{}:{}", st.stx_dev_major, st.stx_dev_minor)))
+    if out.is_empty() { None } else { Some(out.join(" ")) }
 }
 
 /// Where a held file system is mounted for its shutdown: under the stage,
@@ -592,11 +544,9 @@ pub fn private_stage() -> Res<()> {
     mount(None, STAGE, None, libc::MS_PRIVATE, None)
 }
 
-/// The held path's mount and flush are given up only once nothing has
-/// moved at any layer under the mapping for this long (review N1, M-1)...
-const STALL_LIMIT: Duration = Duration::from_secs(20);
-/// ... or, as a backstop that keeps the key's removal bounded, once the
-/// mount and the flush together have taken this long.
+/// The one bound of a close's waits for its own steps (its lock, its
+/// programs, its flush) and, separately, of the held path's mount and
+/// flush (review 5, C2).
 pub const FLUSH_CEILING: Duration = Duration::from_secs(120);
 
 static CEILING_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(120_000);
@@ -642,16 +592,17 @@ struct Job<T> {
     st: std::sync::Arc<std::sync::Mutex<(bool, bool)>>,
 }
 
-/// Run `f` in a thread of its own. If its caller gives up on it, the thread
-/// counts against `LEFT_MAX` until it ends, and then hands its result to
-/// `cleanup` (an abandoned mount unmounts what it made). The two decide
-/// under one lock, so a result is either taken by the caller or cleaned up,
-/// never neither (review L-7). None: no thread could be had (too many left,
-/// or none could be created).
+/// Run `f` in a thread of its own, one of at most `LEFT_MAX` alive at once
+/// (a slot is reserved atomically before the thread is made, and let go
+/// when it ends: review 5, F8). If its caller gives up on it, the thread
+/// hands its result to `cleanup` when it ends (an abandoned mount unmounts
+/// what it made). The two decide under one lock, so a result is either
+/// taken by the caller or cleaned up, never neither (review L-7). None: no
+/// slot, or no thread could be made.
 fn worker<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static, cleanup: impl FnOnce(T) + Send + 'static) -> Option<Job<T>> {
     use std::sync::atomic::Ordering;
-    if LEFT.load(Ordering::SeqCst) >= LEFT_MAX {
-        eprintln!("{LEFT_MAX} flush or mount threads given up on are still blocked: no new one");
+    if LEFT.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < LEFT_MAX).then_some(n + 1)).is_err() {
+        eprintln!("{LEFT_MAX} flush or mount threads are still blocked: no new one");
         return None;
     }
     let (tx, rx) = std::sync::mpsc::channel();
@@ -659,10 +610,10 @@ fn worker<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static, cleanup: im
     let st2 = st.clone();
     let r = std::thread::Builder::new().name("close-worker".into()).spawn(move || {
         let v = f();
+        LEFT.fetch_sub(1, Ordering::SeqCst);
         let mut g = st2.lock().unwrap_or_else(|e| e.into_inner());
         g.0 = true;
         if g.1 {
-            LEFT.fetch_sub(1, Ordering::SeqCst);
             drop(g);
             cleanup(v);
         } else {
@@ -672,6 +623,7 @@ fn worker<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static, cleanup: im
     match r {
         Ok(_) => Some(Job { rx, st }),
         Err(e) => {
+            LEFT.fetch_sub(1, Ordering::SeqCst);
             eprintln!("no thread for the close: {e}");
             None
         }
@@ -679,45 +631,15 @@ fn worker<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static, cleanup: im
 }
 
 impl<T> Job<T> {
-    /// The result; given up only once `activity` has shown nothing moving
-    /// for `stall`, or at `deadline` unless `past` says it may be waited for
-    /// beyond it (asked at the deadline, then every 10 s). Activity that
-    /// cannot be read never counts as movement.
-    fn wait(self, mut activity: impl FnMut() -> Option<(Vec<u64>, bool)>, stall: Duration, deadline: Instant, mut past: impl FnMut() -> bool) -> Res<T> {
+    /// The result, or given up at `deadline` (review 5, C2: one bound, no
+    /// guess from the devices' activity).
+    fn wait(self, deadline: Instant) -> Res<T> {
         use std::sync::mpsc::RecvTimeoutError;
-        let (mut last, mut since) = (activity().map(|a| a.0), Instant::now());
-        let tick = (stall / 20).clamp(Duration::from_millis(1), Duration::from_secs(1));
-        let mut asked: Option<(Instant, bool)> = None;
-        let why = loop {
-            match self.rx.recv_timeout(tick) {
-                Ok(v) => return Ok(v),
-                Err(RecvTimeoutError::Disconnected) => return Err("the thread ended without a result".into()),
-                Err(RecvTimeoutError::Timeout) => {
-                    if let Some((sig, busy)) = activity() {
-                        if busy || Some(&sig) != last.as_ref() {
-                            since = Instant::now();
-                        }
-                        last = Some(sig);
-                    }
-                    if since.elapsed() >= stall {
-                        break format!("nothing moved under the mapping for {stall:?}");
-                    }
-                    if Instant::now() >= deadline {
-                        let go_on = match asked {
-                            Some((t, v)) if t.elapsed() < Duration::from_secs(10) => v,
-                            _ => {
-                                let v = past();
-                                asked = Some((Instant::now(), v));
-                                v
-                            }
-                        };
-                        if !go_on {
-                            break "still moving at the ceiling".to_string();
-                        }
-                    }
-                }
-            }
-        };
+        match self.rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(v) => return Ok(v),
+            Err(RecvTimeoutError::Disconnected) => return Err("the thread ended without a result".into()),
+            Err(RecvTimeoutError::Timeout) => {}
+        }
         let mut g = self.st.lock().unwrap_or_else(|e| e.into_inner());
         if g.0 {
             // It ended meanwhile: its result is taken, not left.
@@ -725,56 +647,30 @@ impl<T> Job<T> {
             return self.rx.recv().map_err(|_| "the thread ended without a result".into());
         }
         g.1 = true;
-        LEFT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Err(format!("{why}; given up"))
+        Err("not ended at the ceiling; given up".into())
     }
 }
 
-/// What moves under mapping `minor`: the written-sector counts of the
-/// mapping and of every device under it (the loop device), and whether any
-/// of them has I/O in flight. Measured on kernel 7.2 (section 6.6): during
-/// the commit's flush, which makes the buffered loop device write the
-/// image's backlog to the host, neither sector count moves, but the
-/// mapping's in-flight count is 1; so in-flight I/O counts as movement
-/// (review M-1).
-fn activity(minor: u32) -> Option<(Vec<u64>, bool)> {
-    let mut devs = vec![format!("dm-{minor}")];
-    if let Ok(rd) = std::fs::read_dir(format!("/sys/block/dm-{minor}/slaves")) {
-        let mut v: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-        v.sort();
-        devs.extend(v);
-    }
-    let (mut sig, mut busy) = (Vec::new(), false);
-    for d in devs {
-        let s = std::fs::read_to_string(format!("/sys/block/{d}/stat")).ok()?;
-        sig.push(s.split_whitespace().nth(6)?.parse().ok()?);
-        let i = std::fs::read_to_string(format!("/sys/block/{d}/inflight")).ok()?;
-        busy |= i.split_whitespace().any(|n| n != "0");
-    }
-    Some((sig, busy))
-}
-
-/// Step 3 for a mapping still held: mounted at a point of its own, flushed,
-/// shut down without a freeze (a freeze waits for every write in progress,
-/// which another namespace's process can hold for ever: review M1),
-/// unmounted there. The mount (which waits for the superblock's lock: a
-/// `sync` by anyone, or a holder's last unmount committing) and the flush
-/// are given up only when nothing moves under the mapping for 20 s, or
-/// once both have taken 120 s. Returns whether the flush completed.
+/// The held path for a mapping still held: mounted at a point of its own
+/// under the private stage (refused if the stage is not private: review 5,
+/// F5), flushed, shut down without a freeze (a freeze waits for every
+/// write in progress, which another namespace's process can hold for ever:
+/// review M1), unmounted there. The mount (which waits for the superblock's
+/// lock) and the flush are given up together at `FLUSH_CEILING`. Returns
+/// whether the flush completed. Holders that keep writing after it lose
+/// what they write after it (spec 26 section 6.6).
 fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
     if let Some(f) = shut_result(st) {
         eprintln!("{user}: already shut down by an earlier close of this process (flushed: {f})");
         return Ok(f);
     }
-    if let Err(e) = private_stage() {
-        eprintln!("{user}: the stage is not private ({e})");
-    }
+    private_stage().map_err(|e| format!("the stage is not private, so the held file system is not mounted there: {e}"))?;
     let deadline = Instant::now() + FLUSH_CEILING;
     let at = shut_point(user);
     std::fs::create_dir(&at).map_err(|e| format!("mkdir {at}: {e}"))?;
     let dev = crate::dm::node(dm)?;
     let (at2, at3) = (at.clone(), at.clone());
-    let job = worker(
+    let Some(job) = worker(
         move || mount(Some(&dev), &at2, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS)),
         move |r: Res<()>| {
             if r.is_ok() {
@@ -782,11 +678,12 @@ fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
             }
             let _ = std::fs::remove_dir(&at3);
         },
-    )
-    .ok_or("no thread to mount the held file system")?;
-    let minor = st.minor;
-    job.wait(|| activity(minor), STALL_LIMIT, deadline, || false).map_err(|e| format!("the mount of the held file system: {e}"))??;
-    let r = flush_and_shut(&at, minor, deadline);
+    ) else {
+        let _ = std::fs::remove_dir(&at);
+        return Err("no thread to mount the held file system".into());
+    };
+    job.wait(deadline).map_err(|e| format!("the mount of the held file system: {e}"))??;
+    let r = flush_and_shut(&at, deadline);
     if let Ok(f) = r {
         SHUT.lock().unwrap_or_else(|e| e.into_inner()).push(((st.minor, st.uuid.clone()), f));
     }
@@ -797,43 +694,35 @@ fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
     Ok(flushed)
 }
 
-/// What step 1's flush did.
+/// What a close's flush did.
 enum Flush {
     Done,
-    /// Not run: no mapping, no thread to be had, or the ceiling had passed
-    /// with the folder held by others.
-    NotRun,
-    /// Given up: its thread is still in `syncfs`, on the mount.
+    /// Not run (no mapping, no thread to be had, no time left): not a clean
+    /// close.
+    NotRun(String),
+    /// Still running at the ceiling: its thread is in `syncfs`, on the mount.
     GivenUp(String),
 }
 
-/// Step 1's check: `syncfs` on the mount at `at`, then whether its file
+/// The close's flush: `syncfs` on the mount at `at`, then whether its file
 /// system has turned read-only (a commit aborted earlier, by the kernel's
-/// own writeback, makes `syncfs` fail too, measured). Given up when nothing
-/// moves under the mapping for 20 s (storage stalled), or at `deadline`
-/// (120 s from the close's start) if someone else holds the folder, so that
-/// a holder that keeps writing cannot keep the key in past a bound. While
-/// no one else holds it and something moves, it is waited for past the
-/// deadline: a flush thread given up on would itself hold the mount and
-/// send the close down the held path (review 4, finding 2).
+/// own writeback, makes `syncfs` fail too, measured). Given up at
+/// `deadline`; not begun once it has passed, so that no thread is left on
+/// the mount for nothing.
 fn flush_check(user: &str, at: &str, deadline: Instant) -> Res<Flush> {
-    // Past the ceiling with others holding the folder: not tried, so no
-    // thread is left on the mount for nothing.
-    if Instant::now() >= deadline && others_hold(user).is_some() {
-        return Ok(Flush::NotRun);
+    if Instant::now() >= deadline {
+        return Ok(Flush::GivenUp("no time was left before the ceiling".into()));
     }
-    let Some(st) = crate::dm::state(&dm_name(user)?)? else { return Ok(Flush::NotRun) };
+    if crate::dm::state(&dm_name(user)?)?.is_none() {
+        return Ok(Flush::NotRun("no mapping".into()));
+    }
     let fd = sys::open_dir_read(at)?;
     let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
-    let Some(job) = worker(move || sys::syncfs(flush_fd.as_raw_fd()), |_| ()) else { return Ok(Flush::NotRun) };
-    let minor = st.minor;
-    match job.wait(|| activity(minor), STALL_LIMIT, deadline, || others_hold(user).is_none()) {
+    let Some(job) = worker(move || sys::syncfs(flush_fd.as_raw_fd()), |_| ()) else { return Ok(Flush::NotRun("no thread".into())) };
+    match job.wait(deadline) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(format!("syncfs {at}: {e}")),
-        Err(e) => {
-            eprintln!("{user}: syncfs {at}: {e}");
-            return Ok(Flush::GivenUp(e));
-        }
+        Err(e) => return Ok(Flush::GivenUp(e)),
     }
     // SAFETY: a valid descriptor and a zeroed struct for the kernel to fill.
     let mut v: libc::statvfs = unsafe { std::mem::zeroed() };
@@ -846,9 +735,9 @@ fn flush_check(user: &str, at: &str, deadline: Instant) -> Res<Flush> {
     Ok(Flush::Done)
 }
 
-/// Flush the file system mounted at `at` (on mapping `minor`), given up as
-/// above, then shut it down. Returns whether the flush completed.
-fn flush_and_shut(at: &str, minor: u32, deadline: Instant) -> Res<bool> {
+/// Flush the file system mounted at `at`, given up at `deadline`, then
+/// shut it down. Returns whether the flush completed.
+fn flush_and_shut(at: &str, deadline: Instant) -> Res<bool> {
     let fd = sys::open_dir_read(at)?;
     if !sys::is_btrfs(fd.as_raw_fd()).map_err(|e| io(at, e))? {
         return Err(format!("{at}: not a btrfs file system"));
@@ -856,7 +745,7 @@ fn flush_and_shut(at: &str, minor: u32, deadline: Instant) -> Res<bool> {
     let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
     let flushed = match worker(move || sys::syncfs(flush_fd.as_raw_fd()), |_| ()) {
         None => false,
-        Some(job) => match job.wait(|| activity(minor), STALL_LIMIT, deadline, || false) {
+        Some(job) => match job.wait(deadline) {
             Ok(Ok(())) => true,
             Ok(Err(e)) => {
                 eprintln!("syncfs {at}: {e}");
@@ -920,47 +809,6 @@ fn holders(user: &str) -> String {
     if out.is_empty() { "none found".into() } else { out.join(" ") }
 }
 
-/// Give the partition back the blocks the folder freed and has not
-/// discarded yet (btrfs's async discard waits a while before it does):
-/// FITRIM on the open folder. Returns the bytes trimmed. Best effort.
-/// (The sign-out trims through its own descriptor, `trim_fd`; this is for
-/// the tests.)
-#[cfg(test)]
-pub fn trim(user: &str) -> Res<u64> {
-    trim_at(&home_of(user))
-}
-
-#[cfg(test)]
-fn trim_at(home: &str) -> Res<u64> {
-    let p = format!("{home}/user");
-    // A directory, or nothing: a FIFO put there offline is not waited on.
-    let f = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(&p)
-        .map_err(|e| format!("{p}: {e}"))?;
-    trim_fd(&f).map_err(|e| format!("{p}: {e}"))
-}
-
-/// FITRIM on the file system `f` is on (the open folder's own descriptor
-/// at sign-out, review 3, F7). Returns the bytes trimmed.
-pub fn trim_fd(f: &std::fs::File) -> Res<u64> {
-    use std::os::unix::io::AsRawFd;
-    #[repr(C)]
-    struct Range {
-        start: u64,
-        len: u64,
-        minlen: u64,
-    }
-    const FITRIM: libc::c_ulong = 0xC018_5879;
-    let mut r = Range { start: 0, len: u64::MAX, minlen: 0 };
-    // SAFETY: FITRIM reads and writes one fstrim_range.
-    if unsafe { libc::ioctl(f.as_raw_fd(), FITRIM, &mut r) } != 0 {
-        return Err(format!("trim: {}", std::io::Error::last_os_error()));
-    }
-    Ok(r.len)
-}
-
 /// Whether anything of the folder is open: its mount here, or a live
 /// mapping. An error asking the kernel is an error (review L-c).
 pub fn is_open(user: &str) -> Res<bool> {
@@ -999,8 +847,10 @@ const CLOSING: &str = "/run/rouge/accounts/closing";
 /// Whether a close of the folder was begun and is not finished: the mark is
 /// there, and something of the folder is (a mount here, or its mapping).
 pub fn is_closing(user: &str) -> Res<bool> {
-    Ok(std::path::Path::new(&closing_mark(user)).exists()
+    // A shutdown point left mounted is a close cut short too (review 5, F5).
+    Ok((std::path::Path::new(&closing_mark(user)).exists()
         && ([home_of(user), stage_of(user)].iter().any(|p| mounts::is_mounted(p)) || live_mapping(user)?.is_some()))
+        || shut_points(user).iter().any(|p| mounts::is_mounted(p)))
 }
 
 // --- the in-folder copy -------------------------------------------------------
@@ -1188,7 +1038,12 @@ fn made_fs(f: &std::fs::File) -> Res<u64> {
     let len = crate::space::file_len(f)?;
     let start = HEADER_BYTES as u64;
     // A file system with no FIEMAP (tmpfs, in tests): what `begin` asked for.
-    let Ok(holes) = crate::space::holes(f, start, len) else { return Ok(initial_fs(len)) };
+    // Only when FIEMAP is not supported (review 5, F8): any other error is one.
+    let holes = match crate::space::holes(f, start, len) {
+        Ok(h) => h,
+        Err(e) if e.contains(&std::io::Error::from_raw_os_error(libc::EOPNOTSUPP).to_string()) => return Ok(initial_fs(len)),
+        Err(e) => return Err(e),
+    };
     let end = holes.first().map(|h| h.0).unwrap_or(len);
     let fs = end.saturating_sub(start) & !(crate::space::PIECE - 1);
     if fs < crate::space::MIN_FS.min(initial_fs(len)) {
@@ -1270,7 +1125,8 @@ impl Images for Disk {
         // One hold of the space lock across the room made, the measure and
         // the allocation, so the space manager cannot hand the same free
         // space to an open folder in between (review 2, finding 5).
-        let _space = crate::space::lock();
+        // Bounded (review 5, F9): the administrators' lock is held.
+        let _space = crate::space::lock_within(crate::space::FOLDER_WAIT).ok_or("Busy: the space of the partition is being rearranged; try again")?;
         let given = crate::space::make_room_locked(HEADER_BYTES as u64 + fs);
         if !given.is_empty() {
             eprintln!("{user}: room made for a new folder: {given:?}");
@@ -1390,7 +1246,6 @@ fn layout(top: &Path, rec: &Record) -> Res<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::OpenOptionsExt;
 
     // Review finding 2: an image lookup that fails (here ENOTDIR) is an
     // error, not "no image".
@@ -1515,7 +1370,7 @@ mod tests {
     }
 
     // Security review finding 5: a FIFO in place of a folder is refused at
-    // once, and the trim at sign-out does not wait on it.
+    // once.
     #[test]
     #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
     fn a_fifo_in_place_of_a_folder_is_refused_without_waiting() {
@@ -1528,11 +1383,6 @@ mod tests {
         let h = home.clone();
         let r = within(5, move || ensure_locked(&h).is_err());
         assert_eq!(r, Some(true), "a FIFO in place of a folder was accepted (or waited on)");
-        let h = home.clone();
-        let t = within(5, move || trim_at(&h).is_err());
-        assert_eq!(t, Some(true), "the trim waited on a FIFO or succeeded");
-        // Let a trim still stuck in open(2) go, so the test can end.
-        let _ = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(format!("{home}/user"));
     }
 
     fn read_only(p: &str) -> bool {
@@ -1625,6 +1475,12 @@ mod tests {
     /// After a retirement: no key in a kernel keyring under libcryptsetup's
     /// description (review L-f), and no loop device left on the image.
     fn no_key_left(images: &std::path::Path, user: &str) {
+        // The kernel frees an unlinked key asynchronously: given 5 s.
+        let t0 = Instant::now();
+        let left = || std::fs::read_to_string("/proc/keys").unwrap_or_default().lines().any(|l| l.contains("cryptsetup:"));
+        while left() && t0.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
         let keys = std::fs::read_to_string("/proc/keys").unwrap_or_default();
         assert!(!keys.lines().any(|l| l.contains("cryptsetup:")), "a keyring entry is left: {keys}");
         let img = images.join(format!("{user}.home"));
@@ -1665,56 +1521,36 @@ mod tests {
         }
     }
 
-    // Review N1: a flush is given up only when writes stop making progress
-    // (or at the ceiling), never while they move.
+    // Review 5, C2 and F8: a close's step is given up at its one bound, no
+    // sooner; a slot is reserved for every running step and let go when it
+    // ends; a step given up on is cleaned up when it ends (review L-7).
     #[test]
-    fn a_flush_is_given_up_only_when_writes_stop() {
-        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    fn a_step_is_given_up_at_its_bound_and_cleaned_up() {
+        use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::Arc;
         let ms = Duration::from_millis;
-        let far = || Instant::now() + Duration::from_secs(10);
         let sleeper = |d: Duration, v: u32| worker(move || { std::thread::sleep(d); v }, |_| ()).unwrap();
-        // Counters moving for five times the stall limit, then done: waited for.
-        let n = AtomicU64::new(0);
-        let r = sleeper(ms(500), 1).wait(|| Some((vec![n.fetch_add(1, Ordering::SeqCst)], false)), ms(100), far(), || false);
-        assert_eq!(r, Ok(1));
-        // Nothing moving but I/O in flight (the commit's flush through the
-        // loop device, review M-1): waited for too.
-        let r = sleeper(ms(500), 2).wait(|| Some((vec![7], true)), ms(100), far(), || false);
-        assert_eq!(r, Ok(2));
-        // Nothing moving and nothing in flight: given up after the stall
-        // limit, not before.
+        assert_eq!(sleeper(ms(300), 1).wait(Instant::now() + ms(2000)), Ok(1));
         let t0 = Instant::now();
-        let r = sleeper(ms(1500), 3).wait(|| Some((vec![7], false)), ms(200), far(), || false);
-        assert!(r.as_ref().is_err_and(|e| e.contains("nothing moved")) && t0.elapsed() >= ms(200), "{r:?}");
-        // Activity that cannot be read: no movement either.
-        let r = sleeper(ms(1500), 4).wait(|| None, ms(100), far(), || false);
-        assert!(r.is_err(), "{r:?}");
-        // Moving for ever: given up at the deadline.
-        let t0 = Instant::now();
-        let r = sleeper(ms(1500), 5).wait(|| Some((vec![0], true)), ms(100), Instant::now() + ms(400), || false);
-        assert!(r.as_ref().is_err_and(|e| e.contains("ceiling")) && t0.elapsed() >= ms(400), "{r:?}");
-        // Moving past the deadline while nobody else holds the folder
-        // (review 4, finding 2): waited for to its end.
-        let r = sleeper(ms(1500), 7).wait(|| Some((vec![0], true)), ms(100), Instant::now() + ms(400), || true);
-        assert_eq!(r, Ok(7));
-        // ... but a stall past the deadline is still given up.
-        let r = sleeper(ms(3000), 8).wait(|| Some((vec![0], false)), ms(300), Instant::now() + ms(100), || true);
-        assert!(r.as_ref().is_err_and(|e| e.contains("nothing moved")), "{r:?}");
-        // Given up: counted as left until it ends, then cleaned up (review
-        // L-1, L-7); a step that runs normally is never counted.
+        let r = sleeper(ms(1500), 2).wait(Instant::now() + ms(400));
+        assert!(r.as_ref().is_err_and(|e| e.contains("ceiling")) && t0.elapsed() >= ms(400) && t0.elapsed() < ms(1400), "{r:?}");
         let cleaned = Arc::new(AtomicBool::new(false));
         let c2 = cleaned.clone();
+        std::thread::sleep(ms(1300));
         let before = LEFT.load(Ordering::SeqCst);
         let job = worker(move || { std::thread::sleep(ms(300)); 6 }, move |v| c2.store(v == 6, Ordering::SeqCst)).unwrap();
-        assert_eq!(LEFT.load(Ordering::SeqCst), before, "a running step counted as left");
-        assert!(job.wait(|| Some((vec![0], false)), ms(50), far(), || false).is_err());
-        assert!(LEFT.load(Ordering::SeqCst) >= before + 1);
+        assert_eq!(LEFT.load(Ordering::SeqCst), before + 1, "a running step holds no slot");
+        assert!(job.wait(Instant::now() + ms(50)).is_err());
         let t0 = Instant::now();
         while !cleaned.load(Ordering::SeqCst) && t0.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(ms(20));
         }
         assert!(cleaned.load(Ordering::SeqCst), "the abandoned result was not cleaned up");
+        assert_eq!(LEFT.load(Ordering::SeqCst), before, "an ended step kept its slot");
+        // No more than LEFT_MAX at once.
+        let jobs: Vec<_> = (0..LEFT_MAX - before).map(|_| worker(|| std::thread::sleep(Duration::from_millis(500)), |_| ()).unwrap()).collect();
+        assert!(worker(|| (), |_| ()).is_none(), "a step past the limit was started");
+        drop(jobs);
     }
 
     /// The service's paths, on fresh tmpfs mounts in this (private)
@@ -1892,7 +1728,7 @@ mod tests {
         // cannot happen; the report stays as a backstop for device errors.
         // Made possible again here as an image of the earlier format would
         // be: the folder's free space trimmed (punched) while it is open.
-        trim(user).unwrap();
+        assert!(sh(&format!("fstrim {}/user", home_of(user))));
         // Fill the images' file system.
         let fill = imgs.join("fill");
         assert!(sh(&format!("fallocate -l $(( $(stat -f -c '%a*%S' {i}) - 4096 )) {f}; i=0; while head -c 65536 /dev/zero > {f}.$i 2>/dev/null; do i=$((i+1)); done; sync",

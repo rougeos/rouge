@@ -1707,7 +1707,7 @@ def cmd_diskuse(user):
     """Spec 26 section 10: what a folder takes on the partition as it fills
     and empties. 256 MiB of random data is written in the folder and
     deleted; the image's allocated size is read after each step, and after
-    sign-out (which trims the folder)."""
+    sign-out (which shrinks the folder and punches the image beyond it)."""
     u = S["users"][user]
     img = f"{IMAGES}/{user}.home"
     res = {"image_apparent": os.stat(img).st_size, "allocated_signed_out": allocated(img)}
@@ -1745,7 +1745,7 @@ def cmd_diskuse(user):
 
 def _churn_free(user, mib=128):
     """Write then delete `mib` MiB in the folder, so its sign-out has free
-    space to shrink and trim."""
+    space to shrink."""
     path = f"/home/{user}/user/ag-churn"
     with open(path, "wb") as f:
         for _ in range(mib):
@@ -1758,11 +1758,11 @@ def _churn_free(user, mib=128):
 
 def cmd_signoutfail(user):
     """Review 2 of D155, finding 2: a sign-out that fails once the folder was
-    forgotten, shrunk and trimmed must not leave it open, unwatched and with
+    forgotten and shrunk must not leave it open, unwatched and with
     holes. (a) The close fails (test hook "signout-space 1"): the folder
     stays open, watched, wholly allocated (rule_gap 0). (b) The close fails
     and so does that re-adoption (step 2): the folder is left unwatched, but
-    the failed sign-out has allocated its holes again (review 4, finding 7);
+    it has no holes (no trim since review 5);
     the next sign-in finds it open, with nothing left to allocate, and
     watches it."""
     res = {}

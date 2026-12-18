@@ -517,13 +517,13 @@ def part_o():
     record("O12", "Disk use (D155): a folder's file system is set aside while open and given back at sign-out",
            "signed in, every byte of the folder's file system is allocated in its image (rule_gap 0); writing "
            "256 MiB takes at most 16 MiB more on the partition (the space was already set aside); after deleting "
-           "it and signing out, the image holds at least 200 MiB less than while signed in (shrink and trim); "
+           "it and signing out, the image holds at least 200 MiB less than while signed in (the shrink and the punch of the image's tail; there is no trim since review 5); "
            "the sign-out's shrink ran in the service as shipped (not dumpable; the btrfs program reaches the "
            "folder through /proc/PID/fd/N): its reply's shrink.to is below shrink.from",
            ok, json.dumps(du, indent=1))
 
     # Review 2 of D155, finding 2: a sign-out that fails after the folder
-    # was forgotten, shrunk and trimmed does not leave it open, unwatched and
+    # was forgotten and shrunk does not leave it open, unwatched and
     # with holes (the test hook makes the close, then the re-adoption, fail).
     sf = b.ag("signoutfail", "u1", timeout=1200)["result"]
     a_sp, b_sp = sf.get("a_space") or {}, sf.get("b_space_after") or {}
@@ -534,9 +534,9 @@ def part_o():
           and b_sp.get("rule_gap") == 0
           and (sf.get("final_signout") or {}).get("ok") is True and sf.get("final_open") is False)
     record("O28", "A failed sign-out does not leave the folder open with holes and unwatched (D155, review 2)",
-           "when the close fails after the shrink and trim, the folder stays open, watched, with every block of its "
-           "file system allocated (rule_gap 0); when the re-adoption fails too, the failed sign-out has still "
-           "allocated its holes again (review 4, finding 7), so the next sign-in finds it open with nothing left to "
+           "when the close fails after the shrink, the folder stays open, watched, with every block of its "
+           "file system allocated (rule_gap 0); when the re-adoption fails too, the folder has no holes to "
+           "allocate (no trim since review 5), so the next sign-in finds it open with nothing left to "
            "allocate (adopted_bytes 0) and watches it (rule_gap 0); the sign-out after that succeeds",
            ok, json.dumps(sf, indent=1))
 
