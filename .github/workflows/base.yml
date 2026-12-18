@@ -338,9 +338,22 @@ jobs:
           echo "::warning title=Cache not saved::fdsdk_all_cache: bst show listed no freedesktop-sdk key; nothing exported"
           exit 0
         fi
+        # What the restored entry held, counted before the export replaces
+        # the directory (ref files: strong and weak key of each artifact).
+        before=$({ sudo find fdsdk-all-cache/buildstream/artifacts/refs -type f 2>/dev/null || true; } | wc -l)
         sudo -E os/tools/own-cache export-keys fdsdk-all-cache /tmp/fdsdk-all-keys | tail -1 | tee -a out/cache-${{ matrix.arch }}.txt
         sudo chown -R "$(id -u)" fdsdk-all-cache
-        echo "fdsdk_all_raw_bytes=$(du -sb fdsdk-all-cache | cut -f1) export_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+        after=$(find fdsdk-all-cache/buildstream/artifacts/refs -type f | wc -l)
+        echo "fdsdk_all_refs_restored=$before fdsdk_all_refs_exported=$after fdsdk_all_raw_bytes=$(du -sb fdsdk-all-cache | cut -f1) export_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+        # Guard against a loop: a save again must not replace the entry with
+        # a smaller one (a wrong key list would; the next runs would then
+        # pull and save again, every run). Under 90 % of what was restored:
+        # nothing is saved, and a warning says so (task T138).
+        if [ "${{ steps.fdsdk-all-decide.outputs.mode }}" = resave ] && [ $(( after * 10 )) -lt $(( before * 9 )) ]; then
+          echo "::warning title=Cache not saved::fdsdk_all_cache: the export holds $after refs, under 90 % of the $before restored; not saved"
+          echo "fdsdk_all_save=refused-smaller" | tee -a out/cache-${{ matrix.arch }}.txt
+          rm -rf fdsdk-all-cache
+        fi
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-fdsdk-all
       if: steps.fdsdk-all-export.outcome == 'success' && hashFiles('fdsdk-all-cache/buildstream/artifacts/refs/**') != ''
