@@ -6,3 +6,10 @@
 # The journal kept on disk, on the machine's subvolume (spec 22): the
 # product's choice of where logs live is not decided (spec 04 section 4.3).
 enable rouge-test-journal.service
+
+# The development door (task T216, os/docs/dev-image.md): the SSH server,
+# keys only; root's keys from the key list given to the machine; the test
+# account dev, signed in at every start on a machine given a key.
+enable sshd.service
+enable rouge-dev-keys.service
+enable rouge-dev-user.service

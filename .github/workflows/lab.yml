@@ -121,6 +121,35 @@ jobs:
         sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:lab out/lab.raw 12G 1G 2>&1 | tee out/install-lab.log
         sudo os/tools/inspect-disk out/lab.raw | tee out/layout-lab.txt
         sudo chown "$(id -u)" out/lab.raw
+    # The dev image takes root's SSH keys from a file on the ESP (task T216,
+    # os/docs/dev-image.md), so a machine installed from this disk answers
+    # SSH from its first start. The keys come from the environment's
+    # variable LAB_SSH_AUTHORIZED_KEYS (public keys, one a line), never from
+    # a tracked file; with no variable the disk carries none, and
+    # `lab/ssh.sh install-key` puts the lab's key there once after install.
+    - name: The lab's SSH public keys on the disk's ESP
+      env:
+        LAB_SSH_AUTHORIZED_KEYS: ${{ vars.LAB_SSH_AUTHORIZED_KEYS }}
+      run: |
+        if [ -z "${LAB_SSH_AUTHORIZED_KEYS:-}" ]; then
+          echo "no LAB_SSH_AUTHORIZED_KEYS variable in the lab-signing environment: the disk carries no SSH key" | tee out/lab-ssh-keys.txt
+          exit 0
+        fi
+        # Type and key only: a key's comment (often an address) is not
+        # carried onto the published disk or into the report.
+        if printf '%s\n' "$LAB_SSH_AUTHORIZED_KEYS" | grep -q 'PRIVATE KEY'; then
+          echo "LAB_SSH_AUTHORIZED_KEYS must hold public keys only"; exit 1
+        fi
+        printf '%s\n' "$LAB_SSH_AUTHORIZED_KEYS" | grep -v '^[[:space:]]*\(#\|$\)' | awk '{print $1, $2}' > "$RUNNER_TEMP/keys.pub"
+        if ! ssh-keygen -l -f "$RUNNER_TEMP/keys.pub" | awk '{print $1, $2, $NF}' > out/lab-ssh-keys.txt || [ ! -s out/lab-ssh-keys.txt ]; then
+          echo "LAB_SSH_AUTHORIZED_KEYS must hold public keys only, one a line"; exit 1
+        fi
+        dev=$(sudo losetup -P --show -f out/lab.raw)
+        mnt=$(mktemp -d)
+        sudo mount "${dev}p1" "$mnt"
+        sudo install -D -m 0644 "$RUNNER_TEMP/keys.pub" "$mnt/loader/credentials/rouge.dev.authorized_keys.cred"
+        sudo umount "$mnt"; sudo losetup -d "$dev"; rm -f "$RUNNER_TEMP/keys.pub"
+        echo "public keys written to the ESP (loader/credentials/rouge.dev.authorized_keys.cred):" | tee -a out/lab-ssh-keys.txt
     - name: Compress the disk; enrollment forms of the public certificate
       run: |
         d=lab-out/disk; c=lab-out/keys

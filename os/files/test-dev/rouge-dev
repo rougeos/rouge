@@ -1,0 +1,124 @@
+#!/bin/sh
+# TEST/dev IMAGE ONLY (task T216, os/docs/dev-image.md): what lets a person
+# or an agent reach a freshly started machine over SSH, with no step in
+# between, and find a user already signed in.
+#
+#   rouge-dev keys       root's SSH keys from the developer's key list,
+#                        given when the disk or the VM was made
+#   rouge-dev host-key   the SSH host key, kept in the machine area so that
+#                        it is the same at every start of this disk
+#   rouge-dev user       the test account dev: made if missing, signed in,
+#                        its user manager started
+#
+# The key list is the credential rouge.dev.authorized_keys, from either
+#   - a file on the ESP, loader/credentials/rouge.dev.authorized_keys.cred
+#     (a real disk: systemd-stub hands it over, PID 1 puts it in
+#     /run/credentials/@encrypted unread; plain text, one key a line), or
+#   - SMBIOS type 11 or QEMU's fw_cfg (a VM), in /run/credentials/@system.
+# systemd's own credential ssh.authorized_keys.root (SMBIOS or fw_cfg)
+# works too: systemd-tmpfiles writes it to root's authorized_keys before
+# this runs. Only this one name is read from the ESP, and only lines that
+# are a public key with nothing before it (no options) are kept.
+set -eu
+
+run=/run/rouge-dev
+area=/var/lib/rouge/area
+name=rouge.dev.authorized_keys
+user=dev
+# Documented test password (os/docs/dev-image.md): the folder's encryption
+# protects nothing on this image, by design.
+password=rouge-dev
+
+log() { echo "rouge-dev: $*"; }
+
+# A line we keep: a key type, base64, an optional comment. Anything else
+# (options before the key, a private key, junk) is dropped and counted.
+key_line() {
+    printf '%s\n' "$1" | grep -Eq '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+={0,3}( [^[:cntrl:]]*)?$' || return 1
+    printf '%s\n' "$1" | ssh-keygen -l -f /dev/stdin >/dev/null 2>&1
+}
+
+cmd_keys() {
+    mkdir -p -m 0755 "$run"
+    install -d -m 0700 /root/.ssh
+    out=/root/.ssh/authorized_keys
+    touch "$out"; chmod 0600 "$out"
+    from=""
+    for src in "/run/credentials/@system/$name:firmware" "/run/credentials/@encrypted/$name:ESP"; do
+        f=${src%:*}; where=${src##*:}
+        [ -f "$f" ] || continue
+        kept=0; dropped=0
+        # Lines of at most 16 KiB; the file is at most what systemd accepts
+        # for a credential (1 MiB).
+        while IFS= read -r line || [ -n "$line" ]; do
+            line=$(printf '%s' "$line" | tr -d '\r')
+            case "$line" in ''|'#'*) continue ;; esac
+            if key_line "$line"; then
+                grep -qxF -- "$line" "$out" || printf '%s\n' "$line" >> "$out"
+                kept=$((kept + 1))
+            else
+                dropped=$((dropped + 1))
+            fi
+        done < "$f"
+        log "$kept key(s) from the $where ($name)$( [ "$dropped" = 0 ] || echo ", $dropped line(s) that are not a public key dropped")"
+        from="$from $where"
+    done
+    n=$(grep -c . "$out" || true)
+    if [ "$n" -gt 0 ]; then
+        echo "$n" > "$run/keys-given"
+        log "root accepts $n key(s) over SSH${from:+ (from:$from)}"
+    else
+        rm -f "$run/keys-given"
+        log "no developer key was given to this machine: no SSH login, no test account"
+    fi
+}
+
+cmd_host_key() {
+    mkdir -p -m 0755 "$run"
+    k=ssh_host_ed25519_key
+    if mountpoint -q "$area"; then
+        install -d -m 0700 "$area/dev"
+        if [ ! -s "$area/dev/$k" ]; then
+            rm -f "$area/dev/$k" "$area/dev/$k.pub"
+            ssh-keygen -q -t ed25519 -N '' -C "rouge-dev host key" -f "$area/dev/$k"
+            log "new SSH host key, kept in the machine area"
+        fi
+        install -m 0600 "$area/dev/$k" "$run/$k"
+        install -m 0644 "$area/dev/$k.pub" "$run/$k.pub"
+    else
+        # No machine area (no TPM, or its secret refused): a key for this
+        # start only, said on the console.
+        rm -f "$run/$k" "$run/$k.pub"
+        ssh-keygen -q -t ed25519 -N '' -C "rouge-dev host key (this start only)" -f "$run/$k"
+        log "the machine area is not open: this SSH host key lasts until the next start"
+    fi
+    log "SSH host key $(ssh-keygen -l -f "$run/$k.pub" | awk '{print $2, $4}')"
+}
+
+cmd_user() {
+    i=0
+    until rouge-accounts ping >/dev/null 2>&1; do
+        i=$((i + 1)); [ "$i" -lt 120 ] || { log "the account service does not answer"; exit 1; }
+        sleep 0.5
+    done
+    if ! rouge-accounts status "$user" >/dev/null 2>&1; then
+        NEWPASSWORD=$password rouge-accounts create "$user" --real-name "Developer (TEST/dev image)" --admin >/dev/null
+        log "test account $user made"
+    fi
+    if ! mountpoint -q "/home/$user"; then
+        PASSWORD=$password rouge-accounts signin "$user" >/dev/null
+    fi
+    # The user's systemd manager runs from now on, as if the user were
+    # signed in at a screen: `systemd-run -M dev@ --user ...` works.
+    loginctl enable-linger "$user"
+    log "test account $user signed in (folder /home/$user open, user manager started)"
+    [ -s "$run/ssh_host_ed25519_key.pub" ] && log "SSH host key $(ssh-keygen -l -f "$run/ssh_host_ed25519_key.pub" | awk '{print $2, $4}')"
+    return 0
+}
+
+case "${1:-}" in
+    keys) cmd_keys ;;
+    host-key) cmd_host_key ;;
+    user) cmd_user ;;
+    *) sed -n '2,/^set -eu/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+esac

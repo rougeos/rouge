@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/dev-image]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -594,6 +594,21 @@ jobs:
           if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf /usr/lib/systemd/system/rouge-test-journal.service /usr/lib/systemd/system-preset/05-rouge-test.preset 2>/dev/null' | grep .; then
             echo "the product image $v carries test-only files" >&2; exit 1
           fi
+        done
+        # The development door (task T216, os/docs/dev-image.md): in the
+        # TEST/dev image only. A product image has the SSH server off (no
+        # enable link, no drop-in of ours), none of the dev units, script or
+        # sshd settings, and no image has systemd's SSH generator unmasked
+        # (it would bind sshd on a local socket and, in a VM, on vsock).
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-test/dev/rouge-dev /usr/lib/systemd/system/rouge-dev-*.service /usr/lib/systemd/system/sshd.service.d/50-rouge-dev.conf /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/rouge-dev-*.service; grep -E "^(PRETTY_NAME|VARIANT)=" /usr/lib/os-release' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $products rouge-test; do
+          [ "$(sudo podman run --rm localhost/$v:${{ matrix.arch }} readlink /etc/systemd/system-generators/systemd-ssh-generator)" = /dev/null ] || { echo "$v: systemd's SSH generator is not masked" >&2; exit 1; }
+        done
+        for v in $products; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/lib/systemd/system/rouge-dev-* /usr/lib/systemd/system/sshd.service.d /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/sshd*.socket /etc/systemd/system/*.wants/rouge-dev-* 2>/dev/null; grep -rls "rouge.dev.authorized_keys" /usr/lib/systemd /etc/systemd /usr/libexec 2>/dev/null' | grep .; then
+            echo "the product image $v carries the development door (SSH on, dev units or the test account)" >&2; exit 1
+          fi
+          echo "dev_door_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
         # Nvidia's files (spec 28): in rouge-nvidia and in the x86_64 TEST
         # image with our kernel, always beside Nvidia's licence (D156); never

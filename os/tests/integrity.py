@@ -1819,11 +1819,252 @@ def t_memory():
            "\n".join(ev))
 
 
+# --- the development door (task T216, os/docs/dev-image.md) --------------------
+
+DEV_PORT = 2224          # the host's port forwarded to the guest's SSH port
+DEV_CRED = "rouge.dev.authorized_keys"
+
+
+def ssh_keypair(d, name):
+    """A throwaway ed25519 key pair in the test's own temporary folder."""
+    k = os.path.join(d, name)
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"rouge-it-{name}", "-f", k)
+    return k, open(k + ".pub").read().strip()
+
+
+def ssh_try(key, cmd, port=DEV_PORT, known=None, extra=(), timeout=40):
+    """One SSH command as root through the forwarded port. Returns (rc, output).
+    With `known`, the host key must be the one in that file (strict)."""
+    opts = ["-p", str(port), "-i", key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+            "-o", "ConnectTimeout=10", "-o", "LogLevel=ERROR"]
+    if known:
+        opts += ["-o", f"UserKnownHostsFile={known}", "-o", "StrictHostKeyChecking=yes"]
+    else:
+        opts += ["-o", "UserKnownHostsFile=/dev/null", "-o", "StrictHostKeyChecking=no"]
+    try:
+        r = subprocess.run(["ssh", *opts, *extra, "root@127.0.0.1", cmd], text=True, timeout=timeout,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return r.returncode, r.stdout.strip()
+    except subprocess.TimeoutExpired:
+        return 124, "timed out"
+
+
+def ssh_wait(v, key, seconds, **kw):
+    """Try SSH until it answers, without touching the console. Returns
+    (seconds since QEMU started, last output) or (None, last output)."""
+    end, out = time.time() + seconds, ""
+    while time.time() < end and v.alive():
+        rc, out = ssh_try(key, "true", **kw)
+        if rc == 0:
+            return round(time.time() - v.start_time), out
+        time.sleep(3)
+    return None, out
+
+
+def host_key(port=DEV_PORT):
+    """The guest's ed25519 host key as ssh-keyscan reads it."""
+    r = subprocess.run(["ssh-keyscan", "-p", str(port), "-t", "ed25519", "-T", "10", "127.0.0.1"],
+                       text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return r.stdout.strip()
+
+
+def smbios_cred(name, value):
+    """QEMU arguments that give a system credential through SMBIOS type 11
+    (base64, so the value needs no escaping)."""
+    import base64
+    return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}="
+            + base64.b64encode(value.encode()).decode()]
+
+
+# What the dev image shows about its test account, asked over SSH.
+DEV_USER_CHECK = ("for i in $(seq 120); do s=$(systemctl show -P ActiveState rouge-dev-user.service); "
+                  "[ \"$s\" = active ] || [ \"$s\" = failed ] && break; sleep 1; done; "
+                  "echo \"unit $(systemctl show -P ActiveState rouge-dev-user.service) $(systemctl show -P Result rouge-dev-user.service)\"; "
+                  "echo \"folder $(mountpoint -q /home/dev && echo open || echo closed)\"; "
+                  "u=$(id -u dev 2>/dev/null); echo \"uid ${u:-none}\"; "
+                  "echo \"manager $(systemctl show -P ActiveState user@${u:-0}.service)\"; "
+                  "echo \"as-user $(systemd-run -M dev@ --user --wait -P -q sh -c 'id -un; echo $HOME' 2>&1 | tr '\\n' ' ')\"; "
+                  "echo \"as-user-setpriv $(setpriv --reuid=$u --regid=$(id -g dev) --init-groups -- env XDG_RUNTIME_DIR=/run/user/$u "
+                  "systemd-run --user --wait -P -q sh -c 'id -un; echo $HOME' 2>&1 | tr '\\n' ' ')\"; "
+                  "echo \"linger $(ls /var/lib/systemd/linger 2>&1 | tr '\\n' ' ')\"; "
+                  "journalctl -b -o cat --no-pager -u rouge-dev-keys.service -u rouge-dev-user.service -u sshd.service 2>&1 | grep -v '^$' | tail -12")
+
+
+def dev_user_ok(out):
+    kv_ = dict(l.split(" ", 1) for l in out.splitlines() if " " in l)
+    return (kv_.get("unit") == "active success" and kv_.get("folder") == "open"
+            and kv_.get("manager") == "active"
+            and (kv_.get("as-user", "").split()[:2] == ["dev", "/home/dev"]
+                 or kv_.get("as-user-setpriv", "").split()[:2] == ["dev", "/home/dev"]))
+
+
+# D2: what the boot does with credentials left on the ESP (recorded). They
+# are planted from the running dev image, as anything that once ran on the
+# machine with the TPM could: one sealed to the TPM with no PCR policy
+# (tmpfiles.extra: a file in /run), one with systemd's null key (login.motd)
+# and one in plain text under a name a stock unit imports (vconsole.keymap).
+D2_PLANT = (
+    "set -e; esp=$(bootctl --print-esp-path); mkdir -p \"$esp/loader/credentials\"; c=\"$esp/loader/credentials\"; "
+    "printf 'f /run/rouge-it-esp-cred-tpm2 0644 root root - planted\\n' | "
+    "systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name=tmpfiles.extra - \"$c/tmpfiles.extra.cred\" 2>&1; "
+    "printf 'rouge-it null key\\n' | systemd-creds encrypt --with-key=null --name=login.motd - \"$c/login.motd.cred\" 2>&1; "
+    "printf 'de\\n' > \"$c/vconsole.keymap.cred\"; ls -l \"$c\"")
+D2_READ = (
+    "echo \"tpm2-sealed tmpfiles.extra applied: $(test -e /run/rouge-it-esp-cred-tpm2 && echo yes || echo no)\"; "
+    "echo \"null-key login.motd applied: $(test -e /etc/motd.d/50-provision.conf && echo yes || echo no)\"; "
+    "echo \"plain vconsole.keymap: vconsole-setup $(systemctl show -P ActiveState systemd-vconsole-setup.service) "
+    "$(systemctl show -P Result systemd-vconsole-setup.service)\"; "
+    "echo \"tmpfiles-setup: $(systemctl show -P ActiveState systemd-tmpfiles-setup.service) $(systemctl show -P Result systemd-tmpfiles-setup.service)\"; "
+    "ls -l /run/credentials/@encrypted 2>&1; "
+    "journalctl -b -o cat --no-pager -u systemd-tmpfiles-setup.service -u systemd-vconsole-setup.service 2>&1 | grep -iE 'credential|decrypt|null' | head -10; "
+    "tpm2_pcrread sha256:12 2>&1 | tail -1")
+
+
+def t_dev():
+    """D1 (and D2): the TEST/dev image reached over SSH from its first
+    start with a key written on the ESP when the disk was made, no step in
+    between; password logins refused; the test account dev signed in with
+    its user manager; after a stop and a new start with a second key given
+    through SMBIOS, the same host key, both keys, the account signed in
+    again. D2 records what the boot does with credentials planted on the
+    ESP (sealed to the TPM, null key, plain text)."""
+    crit = ("Start 1 (key A in loader/credentials/rouge.dev.authorized_keys.cred on the ESP, written before the first "
+            "start, nothing typed on the console): SSH as root with key A answers within 240 s of QEMU's start; a "
+            "password login is refused; rouge-dev-user.service is active, /home/dev is open, dev's user manager is "
+            "active and `systemd-run -M dev@ --user` runs as dev in /home/dev. Start 2 (QEMU stopped and started "
+            "again on the same disk, firmware variables and TPM, key B given as systemd's ssh.authorized_keys.root "
+            "through SMBIOS): SSH with key A and with key B, each with the host key recorded at start 1 checked "
+            "strictly; the account signed in again")
+    d = overlay("D1")
+    tmp = tempfile.mkdtemp(prefix="rouge-it-dev-", dir=A.work)
+    ev, ok = [], True
+    try:
+        ka, pa = ssh_keypair(tmp, "a")
+        kb, pb = ssh_keypair(tmp, "b")
+        with os_root(d) as (_top, _osroot, esp):
+            c = os.path.join(esp, "loader", "credentials")
+            os.makedirs(c, exist_ok=True)
+            with open(os.path.join(c, DEV_CRED + ".cred"), "w") as f:
+                f.write(f"# the test's key A\n{pa}\n")
+        known = os.path.join(tmp, "known_hosts")
+        v = vm(d, "D1", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22")
+        with v:
+            secs, out = ssh_wait(v, ka, 240)
+            ok &= secs is not None
+            ev.append(f"-- start 1: SSH with key A (ESP) answered {secs} s after QEMU started; nothing typed" if secs
+                      else f"-- start 1: SSH with key A did not answer in 240 s: {out}\n{tail(v)}")
+            hk1 = host_key()
+            with open(known, "w") as f:
+                f.write(hk1 + "\n")
+            ev.append(f"host key: {hk1.split(' ', 1)[-1][:90]}")
+            rc, pw = ssh_try(ka, "true", extra=("-o", "PreferredAuthentications=password,keyboard-interactive",
+                                                "-o", "PubkeyAuthentication=no"))
+            # The server lists the methods it would take, whatever the client
+            # may try (BatchMode keeps it from asking for a password).
+            methods = re.search(r"Permission denied \(([^)]*)\)", pw)
+            pw_refused = rc != 0 and methods is not None and methods.group(1) == "publickey"
+            ok &= pw_refused
+            ev.append(f"password login: rc {rc}, {pw!r} ({'refused' if pw_refused else 'NOT REFUSED'})")
+            rc, u1 = ssh_try(ka, DEV_USER_CHECK, known=known, timeout=200)
+            u1_ok = rc == 0 and dev_user_ok(u1)
+            ok &= u1_ok
+            ev.append(f"-- start 1: test account ({'ok' if u1_ok else 'NOT OK'})\n{u1}")
+            ev.append(f"console lines of rouge-dev:\n{grep(v, r'rouge-dev: ', 10)}")
+            rc, plant = ssh_try(ka, D2_PLANT, known=known)
+            ev.append(f"-- D2 planted on the ESP (rc {rc}):\n{plant}")
+            ssh_try(ka, "systemctl poweroff", known=known, timeout=15)
+            for _ in range(120):
+                if not v.alive():
+                    break
+                time.sleep(1)
+        # Start 2: a new QEMU on the same disk, variables and TPM.
+        v.extra_args = smbios_cred("ssh.authorized_keys.root", pb + "\n")
+        with v:
+            secs, out = ssh_wait(v, kb, 240, known=known)
+            ok &= secs is not None
+            ev.append(f"-- start 2: SSH with key B (SMBIOS, systemd's own credential), host key checked strictly: "
+                      + (f"answered after {secs} s" if secs else f"NO ANSWER: {out}\n{tail(v)}"))
+            rc, out = ssh_try(ka, "true", known=known)
+            ok &= rc == 0
+            ev.append(f"key A (ESP) at start 2, host key checked strictly: rc {rc} {out}")
+            hk2 = host_key()
+            same = bool(hk1) and hk1 == hk2
+            ok &= same
+            ev.append(f"host key the same as at start 1: {same}")
+            rc, u2 = ssh_try(kb, DEV_USER_CHECK, known=known, timeout=200)
+            u2_ok = rc == 0 and dev_user_ok(u2)
+            ok &= u2_ok
+            ev.append(f"-- start 2: test account ({'ok' if u2_ok else 'NOT OK'})\n{u2}")
+            rc, d2 = ssh_try(kb, D2_READ, known=known)
+            ssh_try(kb, "systemctl poweroff", known=known, timeout=15)
+            for _ in range(120):
+                if not v.alive():
+                    break
+                time.sleep(1)
+        record("D1", "Dev image: SSH from the first start with a key given when the disk was made; host key kept; "
+               "the test account signed in", crit, ok, "\n".join(ev))
+        record("D2", "Credentials left on the ESP: which the boot applies (recorded)",
+               "Recorded: a credential sealed to the machine's TPM with no PCR policy (tmpfiles.extra), one with the "
+               "null key (login.motd) and one in plain text under a stock name (vconsole.keymap), planted from the "
+               "running system at start 1, as read at start 2", "recorded", d2)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def t_product_dev_door():
+    """PD: the product image refuses the development door. Given every way
+    a key reaches the dev image (the ESP file, systemd's own credential
+    through SMBIOS) and the SSH generator's credentials (ssh.listen,
+    ssh.ephemeral-authorized_keys-all), it takes no SSH connection and logs
+    nobody in automatically."""
+    if not A.product_disk:
+        return
+    crit = ("With key A in rouge.dev.authorized_keys on the ESP and given through SMBIOS as rouge.dev.authorized_keys, "
+            "ssh.authorized_keys.root and ssh.ephemeral-authorized_keys-all, and ssh.listen=22: a login prompt "
+            "appears with no automatic login, and no SSH login with key A succeeds through the forwarded port in "
+            "the 90 s after it")
+    d = overlay("PD", base=A.product_disk)
+    tmp = tempfile.mkdtemp(prefix="rouge-it-pd-", dir=A.work)
+    try:
+        ka, pa = ssh_keypair(tmp, "a")
+        with os_root(d) as (_top, _osroot, esp):
+            c = os.path.join(esp, "loader", "credentials")
+            os.makedirs(c, exist_ok=True)
+            with open(os.path.join(c, DEV_CRED + ".cred"), "w") as f:
+                f.write(pa + "\n")
+        pvars = None
+        if A.product_keys:
+            pvars = os.path.join(A.work, "vars-PD.fd")
+            vmtest.enrolled_vars(A.product_keys, pvars)
+        args = (smbios_cred(DEV_CRED, pa + "\n") + smbios_cred("ssh.authorized_keys.root", pa + "\n")
+                + smbios_cred("ssh.ephemeral-authorized_keys-all", pa + "\n") + smbios_cred("ssh.listen", "22"))
+        with vm(d, "PD", vars_file=pvars, netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22", extra_args=args) as v:
+            p, _ = v.wait([r"login:"], 300)
+            auto = bool(re.search(r"automatic login", v.text()))
+            tries, got_in, last = 0, False, ""
+            end = time.time() + 90
+            while time.time() < end and v.alive():
+                rc, last = ssh_try(ka, "true", timeout=20)
+                tries += 1
+                if rc == 0:
+                    got_in = True
+                    break
+                time.sleep(5)
+        record("PD", "Product image: no SSH and no test account, whatever key it is given (task T216)", crit,
+               p is not None and not auto and not got_in and tries > 0,
+               f"login prompt: {p is not None}; automatic login: {auto}\nSSH attempts: {tries}; got in: {got_in}; "
+               f"last answer: {last!r}\n{tail(v, 10)}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
+TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
+TESTS["PD"] = t_product_dev_door  # the product refuses it
 
 
 def main():

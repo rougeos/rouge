@@ -18,6 +18,14 @@
 # database directory, so user lookups do not start it; one keeps the main
 # system's half of systemd's TPM setup from running (T096).
 #
+# And systemd's SSH generator masked (task T216): with sshd in the image it
+# would bind a socket-activated sshd at every boot, on an AF_UNIX socket any
+# local process can reach and, in a VM, on AF_VSOCK port 22, and it takes
+# more listening addresses (TCP included) and keys for every user from the
+# credentials ssh.listen and ssh.ephemeral-authorized_keys-all. No image of
+# ours uses it: the TEST/dev image runs sshd.service on its own terms
+# (test/dev.bst). Integrity test PD checks that the product takes no SSH.
+#
 # And a setting of PID 1: a higher limit on how often it reads the mount
 # table, which held the ESP's mount back for about a second at every boot
 # (T096, spec 24 section 12.11).
@@ -42,4 +50,6 @@ config:
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
   - install -Dm644 50-rouge-nsresourced-not-in-userdb.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-nsresourced.socket.d/50-rouge-nsresourced-not-in-userdb.conf"
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
+  - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
+  - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
   - install -Dm644 50-rouge-mount-rate-limit.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-mount-rate-limit.conf"
