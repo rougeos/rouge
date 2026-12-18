@@ -682,6 +682,17 @@ def materials_checks(a):
     start = place("messages")
     drag("messages", (-200, -60))
     check("materials.drag-other-to-front", front() == "messages" and place("messages")[0] == start[0] - 200, [front(), start, place("messages")])
+    # The window recorded that drag itself (the `drags` request, docs/protocol.md, "Drag
+    # delay"): every input shown by a frame (but the press and the release, when they change
+    # nothing the app draws), with a delay and each stage of the trip.
+    rec = a.inspect.call("drags")
+    g = rec.get("last") or {}
+    stages = g.get("stages") or {}
+    check("materials.drag-recorded",
+          g.get("inputs", 0) >= 12 and g.get("inputs") - 2 <= g.get("shown", 0) <= g.get("inputs") and (g.get("delay") or {}).get("median", 0) > 0
+          and all(stages.get(k) for k in ("input-ui", "ui-received", "received-handled", "handled-sent", "sent-submitted",
+                                          "submitted-applied", "applied-encoded", "encoded-presented")),
+          {"inputs": g.get("inputs"), "shown": g.get("shown"), "delay": g.get("delay"), "stages": sorted(k for k, v in stages.items() if v)})
     # The app answering each move 40 ms late: the window still lands where the pointer is, and
     # never past it (a drag placed from where it was last drawn would overshoot here).
     a.action("test-slow")

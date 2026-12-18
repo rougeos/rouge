@@ -40,7 +40,10 @@ a Unix socket at that path (docs/backend.md).
 {"seq": 12, "notify": false, "animate": true, "ops": [["c", 7, "view", {"tw": {"dir": "row"}, "ev": 1}], ["a", 0, 7, 0]]}
 ```
 
-`seq` numbers commits. `notify: true` asks for a `presented` event once the frame containing
+`seq` numbers commits. `input` (optional, `{"n", "received", "handled", "sent"}`, wall-clock
+milliseconds) names the latest `track` input the app handled since its last batch, when it
+reached the app's thread, when its handler returned and when this batch was sent ("Drag
+delay"). `notify: true` asks for a `presented` event once the frame containing
 this batch is on screen. `animate: true` lets the batch's changes move as each element's motion
 asks (below, "Motion"); without it (the default) the batch lands at once. The ops of a batch
 apply in order, all before the same frame.
@@ -244,7 +247,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
 | `adjust` | `id` and one of `step` (a number of steps: the arrow keys 1, the Page keys 10, up toward the end of the reading direction; assistive technology's increment and decrement 1), `limit` (`min` or `max`: Home and End) or `value` (set by assistive technology). The node is focusable and a slider unless it has another role; the client moves, snaps and clamps its value. With the adjust bit only |
 | `pointer` | `id`, `x`, `y` (window points): the pointer moved over the node; with the pointer bit only |
-| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `canceled` (on `up`: the gesture was taken away, put back what it moved): a primary press on the node followed until release; with the track bit only |
+| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `canceled` (on `up`: the gesture was taken away, put back what it moved), `input` (the window's number for this pointer input, named back by the batch the app makes after handling it: "Drag delay"): a primary press on the node followed until release; with the track bit only |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
@@ -285,3 +288,34 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
+| `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
+
+### Drag delay
+
+Every window records, always, how long each pointer input of a drag (a `track` gesture) takes to
+reach the screen, so that the delay can be read from a running app after someone has dragged
+in it, with no tool attached and nothing to switch on (T135). It is read with the `drags`
+request, the inspect request of the same name, or `kit-canvas drags` on the canvas.
+
+For each of the last 400 inputs the backend keeps, in wall-clock milliseconds: `input` (the
+platform's own time for the event where it gives one, on macOS; else when the window received
+it: `clock` says which), and after it `ui` (the interface thread handled it and sent it to the
+app), `received`, `handled`, `sent` (from the batch's `input`: the app's thread received it, its
+handler returned, the commit was sent), `submitted` (the commit reached the backend), `applied`,
+`encoded` (the first frame drawn after it) and `presented` (the display time that frame was
+aimed at, where the display paces the window, on macOS: `displayTime`; else its encoding). An input the app merged away
+("Merged events") or answered without a commit of its own is shown by the next one it answered
+(`shownBy`). The answer:
+
+- `inputs`: the last 300, each with `n`, `id`, `phase`, `input`, and each stage as milliseconds
+  after `input`;
+- `last` (the last gesture, from its press) and `all` (every input kept): `delay` (from `input`
+  to `presented`: `n`, `median`, `p95`, `worst`), `stages` (the same spread for each step, over
+  the inputs that went through the app themselves), `inputs`, `shown`, `merged`;
+- `frames`: the intervals between the frames drawn while a gesture was held (the last 600), and
+  the display's refresh rate (`hz`) where the system reports it (macOS);
+- `held`: a gesture is in progress.
+
+What it costs: per input, one lock and an entry in a ring; per drawn frame, one lock. It does not
+ask to be told when each frame reaches the screen: that request, made per commit, made the app
+fall behind a drag on Linux (69 ms behind became 475 ms with the app answering 40 ms late).
