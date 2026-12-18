@@ -14,6 +14,12 @@ fade"), read from drawn frames of test/app/fade.tsx: scrollers of solid black co
 - `fade.horizontal`: a horizontal scroller fades at its start and end.
 - `fade.still`: with the fade on and nothing moving, no frame is drawn.
 - `fade.bar`: the scroll bar shown over the faded top is drawn whole (not faded).
+- `fade.edges.*` (T167), in light and dark: in a unified window, a sidebar with the fade has its
+  scroll area's top and bottom on the content panel's top and bottom lines (nothing of the list
+  below the panel's bottom line: the strip there is the pane's background alone, scrolled to the
+  middle), its scroll bar's thumb at rest at each end the bar's own gap (3 + 1.5 pt) inside those
+  lines, and its first row where the same window without the fade has it; that window's list
+  keeps today's edges (4 pt below the panel's top, on to the window's bottom).
 - `fade.reveal`: in a sidebar with the fade, the keyboard moving the selection down and back up
   leaves the selected row clear of the full fade at both ends (the ends of the list excepted).
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
@@ -209,6 +215,65 @@ def reveal(a, scale):
     check("fade.reveal", seen >= 50 and not worst, {"moves read": seen, "rows within the fade": worst[:4], "full fade pt": round(full, 1)})
 
 
+def edges(a, scale):
+    def box(t, i):
+        b = find(t, i)["bounds"]
+        return b[1], b[1] + b[3], b
+
+    def thumb(fid, y_from, y_to, tag):
+        """The thumb's top and bottom in the window, in points: a picture with the bar shown
+        against one after it has faded, at the same offset."""
+        scroll_to(a, f"{fid}-sidebar-list", y_from)
+        a.inspect.call("scroll", id=f"{fid}-sidebar-list", y=y_to)
+        time.sleep(0.15)
+        w, h, on = shot(a, fid, f"{tag}.bar")
+        time.sleep(2.2)
+        a.inspect.idle(5)
+        _, _, off = shot(a, fid, f"{tag}.nobar")
+        ys = [y for y in range(h) if any(abs(lum(on[y][x]) - lum(off[y][x])) > 12 for x in range(w // 3, w))]
+        return (ys[0] / scale, (ys[-1] + 1) / scale, off) if ys else (None, None, off)
+
+    gap = 4.5  # the bar's own 3 points from an end, and the Sidebar's 1.5 (scroll-bar-inset-y)
+    for dark in (False, True):
+        tag = "dark" if dark else "light"
+        a.inspect.call("appearance", dark=dark)
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        t = a.tree()
+        wy0, wy1, wb = box(t, "fd-win")
+        ly0, ly1, _ = box(t, "fd-win-sidebar-list")
+        py0, py1, pb = box(t, "fd-win-panel")
+        rel = lambda *v: [round(x - wy0, 2) for x in v]
+        check(f"fade.edges.{tag}.list", abs(ly0 - py0) <= 0.5 and abs(ly1 - py1) <= 0.5,
+              {"list top, bottom": rel(ly0, ly1), "panel top, bottom": rel(py0, py1)})
+        t0, _, _ = thumb("fd-win", 300, 0, f"fd-win.{tag}.top")
+        _, t1, _ = thumb("fd-win", 0, 100000, f"fd-win.{tag}.end")
+        ok = t0 is not None and t1 is not None and abs(t0 - (py0 - wy0 + gap)) <= 1 and abs((py1 - wy0 - gap) - t1) <= 1
+        check(f"fade.edges.{tag}.bar", ok, {"thumb top at the top, bottom at the end": [t0, t1], "panel": rel(py0, py1), "gap": gap})
+        # Below the panel's bottom line, the sidebar's strip is the pane alone (scrolled to the middle).
+        scroll_to(a, "fd-win-sidebar-list", 300)
+        time.sleep(2.2)
+        w, h, rows = shot(a, "fd-win", f"fd-win.{tag}.middle")
+        sx0, sx1 = int(20 * scale), int(130 * scale)  # inside the 150 pt pane, clear of the window's corner
+        sy0, sy1 = int((py1 - wy0 + 1) * scale), int((wy1 - wy0 - 3) * scale)
+        ls = [lum(rows[y][x]) for y in range(sy0, sy1) for x in range(sx0, sx1)]
+        check(f"fade.edges.{tag}.below", ls and max(ls) - min(ls) <= 3, {"strip pt": [round(sy0 / scale, 1), round(sy1 / scale, 1)], "lum range": ls and [round(min(ls), 1), round(max(ls), 1)]})
+        # The first row at rest, and the window without the fade as it is today.
+        scroll_to(a, "fd-win-sidebar-list", 0)
+        scroll_to(a, "fd-win-flat-sidebar-list", 0)
+        t = a.tree()
+        fy0, _, _ = box(t, "fd-win-flat")
+        fl0, fl1, _ = box(t, "fd-win-flat-sidebar-list")
+        fp0, fp1, _ = box(t, "fd-win-flat-panel")
+        first = lambda p, oy: round(sorted(n_["bounds"][1] for n_ in walk(t) if n_.get("role") == "treeitem" and str(n_.get("id") or "").startswith(p))[0] - oy, 2)
+        f_fade, f_flat = first("fd-win-sidebar-", wy0), first("fd-win-flat-sidebar-", fy0)
+        check(f"fade.edges.{tag}.first-row", abs(f_fade - f_flat) <= 0.01, {"first row, faded and without": [f_fade, f_flat]})
+        check(f"fade.edges.{tag}.without", abs(fl0 - (fp0 + 4)) <= 0.5 and abs(fl1 - (fy0 + 300)) <= 0.5,
+              {"list top, bottom": [round(fl0 - fy0, 2), round(fl1 - fy0, 2)], "panel": [round(fp0 - fy0, 2), round(fp1 - fy0, 2)]})
+    a.inspect.call("appearance", dark=None)
+    a.inspect.idle(5)
+
+
 def walk(n):
     yield n
     for c in n.get("children", []) or []:
@@ -230,6 +295,7 @@ def main():
         still(a)
         bar(a, scale)
         reveal(a, scale)
+        edges(a, scale)
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)

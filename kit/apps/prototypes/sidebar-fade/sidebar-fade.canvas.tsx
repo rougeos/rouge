@@ -3,7 +3,7 @@
 // its top and bottom instead of meeting a hard edge: an alpha fade of the rows themselves, so over
 // a translucent sidebar what is behind the window shows through the faded part. Beside each, the
 // same window as it is today. On the opaque sidebar (the unified layout's chrome tone) and on a
-// translucent sidebar material (the desktop example's material A, T127) over a colourful backdrop;
+// translucent sidebar material (the desktop example's material A, T127) over a colorful backdrop;
 // light and dark follow the canvas's appearance.
 //
 // The live switches set the fade's sizes for the faded windows (the Sidebar's `scrollFade` prop);
@@ -46,17 +46,19 @@ const Caption = tiwi.text`text-xs font-semibold text-secondary`;
 const Line = tiwi.view`flex flex-row items-center gap-2`;
 const Label = tiwi.text`w-24 shrink-0 text-xs text-secondary`;
 const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
-const SidePane = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-1`;
+// The pane: 4 points of room above the sidebar today; a faded sidebar takes that room inside its
+// list (a content inset), so its pane has none and the list starts on the panel's top (T167).
+const SidePane = tiwi.view`flex flex-col w-[200px] shrink-0 h-full ${{ fade: { off: "pt-1", on: "" } }}`;
 const Placeholder = tiwi.text`m-4 text-xs text-tertiary whitespace-normal`;
 
 function Win({ fade, testID, title, at }: { fade: ScrollFadeSizes | false; testID: string; title: string; at?: ScrollPlace }) {
   return (
     <WindowFrame title={title} layout="unified" width={W} height={H} testID={testID}>
       <Body role="none">
-        <SidePane role="none">
+        <SidePane role="none" $fade={fade ? "on" : "off"}>
           <Sidebar label={title} sections={FADE_SECTIONS} defaultSelected="s2-r3" scrollFade={fade} initialScroll={at} testID={`${testID}-sidebar`} />
         </SidePane>
-        <WindowContent><Placeholder>{fade ? "Scroll fade" : "Today"}</Placeholder></WindowContent>
+        <WindowContent testID={`${testID}-content`}><Placeholder>{fade ? "Scroll fade" : "Today"}</Placeholder></WindowContent>
       </Body>
     </WindowFrame>
   );

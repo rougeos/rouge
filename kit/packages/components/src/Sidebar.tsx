@@ -34,6 +34,7 @@ import { native, TemplateList, when, type HostNode, type KeyDownEvent, type Scro
 import { tiwi } from "@rouge-kit/style";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
+import { TOOLBAR_INSET, useWindowLayout } from "./Window.tsx";
 import { strings as defaultStrings } from "./strings.ts";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
@@ -107,7 +108,10 @@ export interface SidebarProps {
   /** The rows fade toward the list's top and bottom instead of meeting a hard edge: small at rest
    *  at an end, growing as the list scrolls away from it (`scroll-fade`, the tokens'
    *  --scroll-fade-* sizes; packages/style/README.md, "Scroll fade"). `true` for the tokens' sizes,
-   *  or the sizes to use. Off by default: put to the owner to try (T149). */
+   *  or the sizes to use. Off by default: put to the owner to try (T149). With it, the list's
+   *  edges are the content panel's (T167, design/components.md, "Sidebar"): its rows start 4
+   *  points in from its top (a content inset; the pane gives it no padding of its own), and in the
+   *  unified layout it ends the toolbar inset above the pane's bottom, as the card does. */
   scrollFade?: boolean | ScrollFadeSizes;
   /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
    *  read once. */
@@ -341,7 +345,14 @@ export function Sidebar({
   };
 
   const fadeKey = JSON.stringify(scrollFade ?? false);
-  const fadeStyle = useMemo(() => (scrollFade ? scrollFadeStyle(scrollFade) : undefined), [fadeKey]);
+  // A faded list's edges on the content panel's lines (T167): the rows' 4 points at the top
+  // become a content inset (the fades and the bar's track then start on the line), and in the
+  // unified layout the list stops where the card does (its mb-2, the toolbar inset).
+  const unified = useWindowLayout() === "unified";
+  const fadeStyle = useMemo(
+    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: 4, ...(unified ? { mb: TOOLBAR_INSET } : {}) } : undefined),
+    [fadeKey, unified],
+  );
 
   const n = Math.min(actions.length, 4);
   const acts = actions.slice(0, n);
