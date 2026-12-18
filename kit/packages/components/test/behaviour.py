@@ -871,6 +871,125 @@ def menus():
         a.stop()
 
 
+def triangle_checks(a):
+    """The safe triangle toward an open submenu (menus.tsx, T141), with real pointer moves in
+    small steps (the pointer's own path, not jumps), read from the tree and the drawn frames."""
+    import math
+    o = window_rect(a.p.pid)
+
+    def at(id):
+        b = bounds(a, id)
+        return (o["x"] + b[0], o["y"] + b[1], b[2], b[3]) if b else None
+
+    def present(id):
+        return bool(find(a.tree(), id))
+
+    def glide(p0, p1, step=2.5, pause=0.008, check_mid=None):
+        n = max(1, math.ceil(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / step))
+        mid = []
+        for i in range(1, n + 1):
+            f = i / n
+            pointer("move", int(round(p0[0] + (p1[0] - p0[0]) * f)), int(round(p0[1] + (p1[1] - p0[1]) * f)))
+            time.sleep(pause)
+            if check_mid and i in (n // 3, 2 * n // 3):
+                mid.append(check_mid())
+        return mid
+
+
+    def open_align(menu, end=False):
+        click(a, menu)
+        x, y, w, h = at(f"{menu}-menu-align")
+        p = (x + 40, y + h / 2) if end else (x + w - 40, y + h / 2)
+        pointer("move", int(p[0]), int(p[1]))
+        time.sleep(0.45)
+        return p
+
+    for menu, end in (("tri", False), ("trie", True)):
+        side = "start" if end else "end"
+        sub = f"{menu}-menu-align-menu"
+        # The diagonal from Align to the submenu's last row, across the rows under Align: the
+        # submenu stays open, so no other row took the highlight (one that did would close it).
+        p = open_align(menu, end)
+        opened = present(sub)
+        sx, sy, sw, sh = at(sub)
+        mb, sb = bounds(a, f"{menu}-menu"), bounds(a, sub)
+        flipped = mb and sb and (sb[0] + sb[2] <= mb[0] + 0.6 if end else sb[0] >= mb[0] + mb[2] - 0.6)
+        lx, ly, lw, lh = at(f"{sub}-bottom")
+        target = (lx + lw - 30, ly + lh / 2) if end else (lx + 30, ly + lh / 2)
+        mid = glide(p, target, check_mid=lambda: present(sub))
+        time.sleep(0.15)
+        stayed = present(sub)
+        pointer("click")
+        time.sleep(0.25)
+        ok = opened and flipped and all(mid) and stayed and out(a, "tri") == "bottom"
+        check(f"triangle.{side}.diagonal-keeps-submenu", ok,
+              {"opened": opened, "on_its_side": flipped, "on_the_way": mid, "after": stayed, "chosen": out(a, "tri")})
+        # Straight down from Align to Distribute: Distribute takes the highlight at once (Align's
+        # submenu closes within 100 ms, and Distribute's opens 200 ms later).
+        p = open_align(menu, end)
+        dx, dy, dw, dh = at(f"{menu}-menu-distribute")
+        glide(p, (p[0], dy + dh / 2))
+        time.sleep(0.1)
+        gone = not present(sub)
+        time.sleep(0.35)
+        theirs = present(f"{menu}-menu-distribute-menu")
+        check(f"triangle.{side}.straight-down-hands-over-at-once", gone and theirs, {"closed": gone, "distribute's opened": theirs})
+        key("Escape")
+        key("Escape")
+        # Along the diagonal, stopping over Group inside the triangle: the submenu waits, then
+        # Group takes the highlight after SUBMENU_GRACE_MS (450 ms; AppKit: 420 to 500 ms).
+        p = open_align(menu, end)
+        # 32 pt across for 72 down: inside the triangle (its lower edge runs about 0.33 pt across
+        # for each point down here) and still inside Group's row.
+        gx, gy, gw, gh = at(f"{menu}-menu-group")
+        stop = (p[0] + (-32 if end else 32), gy + gh / 2)
+        glide(p, stop)
+        time.sleep(0.25)
+        waited = present(sub)
+        time.sleep(0.5)
+        gone = not present(sub)
+        key("Return")
+        chosen = out(a, "tri")
+        if chosen is None:
+            key("Escape")
+            key("Escape")
+            key("Escape")
+        check(f"triangle.{side}.pause-hands-over", waited and gone and chosen == "group", {"at 250 ms": waited, "gone at 750 ms": gone, "chosen": chosen})
+
+    # Nested: along Align's row into the submenu's first row (More Options), then down its
+    # diagonal to the nested submenu's last row, across the submenu's own rows.
+    p = open_align("tri")
+    mx, my, mw, mh = at("tri-menu-align-menu-more")
+    q = (mx + mw - 30, my + mh / 2)
+    glide(p, q)
+    time.sleep(0.45)
+    nested = "tri-menu-align-menu-more-menu"
+    opened = present(nested)
+    lx, ly, lw, lh = at(f"{nested}-m4")
+    mid = glide(q, (lx + 30, ly + lh / 2), check_mid=lambda: present(nested))
+    time.sleep(0.15)
+    stayed = present(nested)
+    pointer("click")
+    time.sleep(0.25)
+    check("triangle.nested-keeps-submenu", opened and all(mid) and stayed and out(a, "tri") == "m4", {"opened": opened, "during": mid, "after": stayed, "chosen": out(a, "tri")})
+    # No submenu open: a row takes the highlight at once, as before.
+    click(a, "tri")
+    gx, gy, gw, gh = at("tri-menu-group")
+    pointer("move", int(gx + 30), int(gy + gh / 2))
+    time.sleep(0.1)
+    lx, ly, lw, lh = at("tri-menu-lock")
+    pointer("move", int(lx + 30), int(ly + lh / 2))
+    time.sleep(0.1)
+    key("Return")
+    check("triangle.no-submenu-no-delay", out(a, "tri") == "lock", out(a, "tri"))
+    # The keys are as before: Down to Align, Right goes in at its first item, Down, Return.
+    click(a, "tri")
+    pointer("move", 5, 5)
+    for k in ("Down", "Right", "Down", "Return"):
+        key(k)
+    check("triangle.keys-unchanged", out(a, "tri") == "start", out(a, "tri"))
+
+
 def menus_checks(a):
     seen = {}      # every surface opened: its rows' heights
     expect = {}    # a surface's row height where it is not MENU_ROW (a select's: its trigger's)
@@ -1049,6 +1168,8 @@ def menus_checks(a):
             "sel-list", "sm-list", "top-list", "bottom-list"}
     check("menus.one-item-size", want <= set(seen) and not off and expect.get("sm-list") == 20,
           {"surfaces": sorted(seen), "missing": sorted(want - set(seen)), "off": off, "selects": expect})
+
+    triangle_checks(a)
 
     # The tooltip: a regular control's height (24 pt) for one line, its text in the middle; the
     # shortcut's key caps keep their 16 pt. At scale 1 the 0.5 pt hairline edge takes a whole

@@ -18,10 +18,21 @@
 //     and flips to the start edge where the window has no room. (AppKit lays it 5 pt over the
 //     edge, measured; the owner asked for a point of space between the two, 2026-12-18, T125.)
 //   - Moving to another item closes the submenu at once (AppKit: 3 ms), unless the pointer is on
-//     its way to the submenu: each move inside the triangle between the last point and the
-//     submenu's near edge keeps it open for 450 ms (AppKit closed it 420 to 500 ms after the
-//     pointer left the item, when the pointer was slow or stopped; a move at a normal speed
-//     reached it). A move out of the triangle closes it at once, as AppKit did (27 ms).
+//     its way to the submenu (the safe triangle; the owner asked for it by name, 2026-12-18,
+//     T141). The triangle runs from the apex, the last point the pointer was accepted at, to the
+//     submenu's two near corners (top and bottom of the edge that faces the menu, on whichever
+//     side it opened). While the pointer has not yet left the submenu's own item the apex
+//     follows it. Once it is over another row (or a separator, a disabled row, the menu's
+//     padding or the gap), each move of at least APEX_STEP points from the apex is judged: inside
+//     the triangle, the apex moves up to it, the highlight and the submenu stay, and the pause
+//     allowed restarts; outside, the row under the pointer takes the highlight at once. Moves
+//     shorter than APEX_STEP are not judged, so that the pointer's own jitter (a step of a point
+//     straight down on the way along a steep diagonal) does not count as leaving. A pointer that
+//     stops inside the triangle over another row hands it the highlight after SUBMENU_GRACE_MS.
+//     (AppKit closed its submenu 420 to 500 ms after the pointer left the item when the pointer
+//     was slow or stopped, measured in the macOS test VM for T061; a move at a normal speed
+//     reached it, and a move out of the triangle closed it at once, 27 ms.) Every level of nested
+//     submenus has its own triangle.
 //   - While the pointer is in the submenu, its item stays highlighted.
 //   - Left (the start direction) closes the submenu and gives the keys back to the menu; Escape
 //     and Tab close every level; typing selects inside the submenu as in the menu.
@@ -92,13 +103,17 @@ const SubAnchor = tiwi.view`absolute h-0`;
 const TYPEAHEAD_MS = 1000;
 /** An item's submenu opens this long after the item is highlighted (AppKit: 207 to 215 ms). */
 export const SUBMENU_OPEN_MS = 200;
-/** On the way to an open submenu, another item takes over after this long (AppKit: 420 to 500 ms). */
+/** On the way to an open submenu, a pointer that stops over another item hands it the highlight
+ *  after this long (AppKit: 420 to 500 ms, measured). */
 export const SUBMENU_GRACE_MS = 450;
+/** How far the pointer moves from the triangle's apex before the move is judged (points). */
+export const APEX_STEP = 4;
 /** The space between a menu's edge and its submenu's: the theme's --menu-submenu-gap. AppKit lays
  *  a submenu 5 pt over its menu (measured); the owner asked for a point between them (T125). */
 export const SUBMENU_GAP = 1;
 
 type Pt = [number, number];
+const far = (a: Pt, p: Pt) => Math.hypot(p[0] - a[0], p[1] - a[1]) >= APEX_STEP;
 /** Whether `p` is inside the triangle from `a` to the near edge of `r` ([x, y, w, h], window points). */
 function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
   const near = r[0] >= a[0] ? r[0] : r[0] + r[2];
@@ -162,19 +177,31 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
   // keys, or the pointer went into it) they are passed on to it.
   const childKeys = useRef<((e: KeyDownEvent) => void) | null>(null);
   const keysInSub = useRef(false);
-  // Timers and the pointer's way toward an open submenu.
-  const t = useRef({ open: null as ReturnType<typeof setTimeout> | null, grace: null as ReturnType<typeof setTimeout> | null, pending: null as string | null, prev: null as Pt | null, toward: false });
+  // Timers and the pointer's way toward an open submenu: the triangle's apex, the apex before it
+  // (to judge the move that brought the pointer onto another row), and the row (or none: a
+  // disabled row) waiting to take the highlight while the pointer is on its way.
+  const t = useRef({
+    open: null as ReturnType<typeof setTimeout> | null, grace: null as ReturnType<typeof setTimeout> | null,
+    pending: undefined as string | null | undefined, apex: null as Pt | null, back: null as Pt | null,
+  });
   useEffect(() => () => { if (t.current.open) clearTimeout(t.current.open); if (t.current.grace) clearTimeout(t.current.grace); }, []);
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
   const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
   const clearGrace = () => { if (t.current.grace) clearTimeout(t.current.grace); t.current.grace = null; };
+  // The row waiting on the way to the submenu takes the highlight once the pointer has stopped
+  // for SUBMENU_GRACE_MS (restarted by every move judged inside the triangle).
+  const startGrace = () => {
+    clearGrace();
+    t.current.grace = setTimeout(() => { t.current.grace = null; const v = t.current.pending; if (v !== undefined) highlight(v); }, SUBMENU_GRACE_MS);
+  };
   const openSub = (v: string, keys: boolean) => { clearOpen(); clearGrace(); keysInSub.current = keys; setHi(v); setSub({ value: v, keys }); };
   // Highlight an item (the pointer or the keys): another item's submenu closes at once, this
   // one's opens after the delay.
   const highlight = (v: string | null) => {
     clearGrace();
     clearOpen();
+    t.current.pending = undefined;
     setHi(v);
     if (sub && sub.value !== v) { setSub(null); keysInSub.current = false; }
     const it = itemOf(v);
@@ -198,31 +225,63 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
       moved.current = true;
       if (resting.current) hoverRow(resting.current, true);
     }
-    if (sub) onPointer(at);
+    onPointer(at);
+  };
+  // The pointer over a row (`v`; null for a disabled one). With a submenu open and the pointer
+  // on its way there, the row waits; otherwise it takes the highlight at once.
+  const enterRow = (v: string | null) => {
+    if (sub && sub.value !== v) {
+      // The move that brought the pointer here, if it was long enough to judge (a jump), and
+      // otherwise the moves that follow.
+      const r = subRect(), a = t.current.back, p = t.current.apex;
+      if (t.current.pending === undefined && r && a && p && far(a, p) && !towardRect(a, p, r)) { highlight(v); return; }
+      t.current.pending = v;
+      if (!t.current.grace) startGrace();
+      return;
+    }
+    highlight(v);
   };
   const hoverRow = (v: string, over: boolean) => {
     if (!over) {
-      if (sub) return; // the open submenu's item stays highlighted
+      if (sub) {
+        // The open submenu's item stays highlighted; a row the pointer leaves no longer waits.
+        if (t.current.pending === v) { t.current.pending = undefined; clearGrace(); }
+        return;
+      }
       clearOpen();
       setHi((h) => (h === v ? null : h));
       return;
     }
     keysInSub.current = false;
     onPointerInside?.();
-    if (sub && sub.value !== v && t.current.toward) {
-      // On the way to the submenu: this item takes over only if the pointer stays out of it.
-      t.current.pending = v;
-      if (!t.current.grace) t.current.grace = setTimeout(() => { t.current.grace = null; highlight(t.current.pending); }, SUBMENU_GRACE_MS);
+    if (sub && sub.value === v) { t.current.pending = undefined; clearGrace(); return; }
+    enterRow(v);
+  };
+  const onDisabledHover = (v: string, over: boolean) => {
+    if (!moved.current) return;
+    if (over) enterRow(null);
+    else if (sub && t.current.pending === null) { t.current.pending = undefined; clearGrace(); }
+  };
+  // Every move over the menu: the safe triangle toward an open submenu (see the top of the file).
+  const subRect = () => (sub && subSurface.current ? native.rect(subSurface.current) : null);
+  const onPointer = ({ x, y }: { x: number; y: number }) => {
+    const p: Pt = [x, y];
+    const r = subRect();
+    if (!r || !t.current.apex || t.current.pending === undefined) {
+      // No submenu, or the pointer has not yet gone over another row: the apex follows it.
+      t.current.back = t.current.apex;
+      t.current.apex = p;
       return;
     }
-    highlight(v);
-  };
-  const onPointer = ({ x, y }: { x: number; y: number }) => {
-    const prev = t.current.prev;
-    t.current.prev = [x, y];
-    const r = subSurface.current ? native.rect(subSurface.current) : null;
-    t.current.toward = !!(prev && r && towardRect(prev, [x, y], r));
-    if (!t.current.toward && t.current.grace) { clearGrace(); highlight(t.current.pending); }
+    if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) return; // in the submenu
+    const a = t.current.apex;
+    if (!far(a, p)) return;
+    if (towardRect(a, p, r)) {
+      t.current.apex = p;
+      startGrace();
+    } else {
+      highlight(t.current.pending);
+    }
   };
 
   const move = (by: number) => {
@@ -305,7 +364,7 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
                 highlighted={hi === e.value && !e.disabled}
                 disabled={e.disabled}
                 focusable={false}
-                onHoverChange={(over: boolean) => { if (!e.disabled) onRowHover(e.value, over); else if (over && moved.current) highlight(null); }}
+                onHoverChange={(over: boolean) => { if (!e.disabled) onRowHover(e.value, over); else onDisabledHover(e.value, over); }}
                 onPress={e.disabled ? undefined : () => (e.submenu ? openSub(e.value, false) : onPick(e.value))}
                 testID={`${lk}-${e.value}`}
                 style={{ ...text, h: m.height }}
@@ -334,7 +393,7 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
           onPick={onPick}
           onClose={onClose}
           onBack={() => { keysInSub.current = false; setSub(null); }}
-          onPointerInside={() => { clearGrace(); clearOpen(); keysInSub.current = true; setHi(sub.value); }}
+          onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; keysInSub.current = true; setHi(sub.value); }}
           surfaceRef={subSurface}
           size={size}
           // Right on an item with no submenu goes on to the next menu of a menu bar.

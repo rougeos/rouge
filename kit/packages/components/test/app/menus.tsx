@@ -32,6 +32,22 @@ const CTX: MenuEntry[] = [
   { value: "case", label: "Transformations", submenu: [{ value: "upper", label: "Make Upper Case" }, { value: "lower", label: "Make Lower Case" }] },
 ];
 const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];
+// The safe triangle (T141): a submenu on the first row, longer than the menu below it, with a
+// nested submenu on its own first row, and rows (one disabled) under it to cross.
+const TRI: MenuEntry[] = [
+  { value: "align", label: "Align", submenu: [
+    { value: "more", label: "More Options", submenu: [
+      { value: "m1", label: "First" }, { value: "m2", label: "Second" }, { value: "m3", label: "Third" }, { value: "m4", label: "Fourth" },
+    ] },
+    { value: "start", label: "Start Edges" }, { value: "center", label: "Centers" }, { value: "end", label: "End Edges" },
+    { value: "top", label: "Top Edges" }, { value: "bottom", label: "Bottom Edges" },
+  ] },
+  { value: "distribute", label: "Distribute", submenu: [{ value: "h", label: "Horizontally" }, { value: "v", label: "Vertically" }] },
+  { value: "off", label: "Offline", disabled: true },
+  { value: "group", label: "Group" },
+  { value: "lock", label: "Lock" },
+  { value: "hide", label: "Hide" },
+];
 const MANY = Array.from({ length: 9 }, (_, i) => ({ value: `v${i}`, label: `Option ${i + 1}` }));
 
 function Out({ id, v }: { id: string; v: unknown }) {
@@ -54,6 +70,7 @@ function App() {
   const [sm, setSm] = useState("medium");
   const [top, setTop] = useState("v8");
   const [bottom, setBottom] = useState("v0");
+  const [tri, setTri] = useState("");
   return (
     <view className="flex flex-col w-full h-full bg-surface-1">
       <view className="flex flex-row items-center h-7 px-2 gap-0.5 bg-surface-2" testID="bar" role="group" aria-label="Menu Bar">
@@ -68,6 +85,10 @@ function App() {
           <Select testID="sm" label="Size, small" options={SIZES} value={sm} onChange={setSm} size="small" width={110} />
           <Tooltip label="New Folder" shortcut="Mod+Shift+N" testID="tip"><Button testID="tip-btn">Hover</Button></Tooltip>
         </view>
+        <view className="flex flex-row justify-between">
+          <Menu testID="tri" label="Arrange" entries={TRI} onAction={setTri} trigger={(t) => <Button {...t}>Arrange</Button>} />
+          <Menu testID="trie" label="Arrange, end" entries={TRI} onAction={setTri} align="end" trigger={(t) => <Button {...t}>Arrange at the End</Button>} />
+        </view>
         <ContextMenu testID="ctx" label="Edit" entries={CTX} onAction={setCtx}>
           <view className="w-48 h-16 bg-fill-2 rounded-lg" />
         </ContextMenu>
@@ -79,6 +100,7 @@ function App() {
           <Out id="out-sm" v={sm} />
           <Out id="out-top" v={top} />
           <Out id="out-bottom" v={bottom} />
+          <Out id="out-tri" v={tri} />
         </view>
         <view className="grow" />
         <Select testID="bottom" label="Bottom" options={MANY} value={bottom} onChange={setBottom} width={120} />
