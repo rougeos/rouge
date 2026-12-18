@@ -200,7 +200,9 @@ pub fn names() -> Res<Vec<String>> {
         }
         out.push(cstr_at(&b, at + 12, NAME_MAX + 1));
         let next = u32_at(&b, at + 8) as usize;
-        if next == 0 || out.len() > 4096 {
+        // The whole list, whatever its length (review 6, item 8): `next`
+        // always moves forward, and an entry past the end is an error.
+        if next == 0 {
             break;
         }
         at += next;

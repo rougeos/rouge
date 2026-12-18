@@ -336,14 +336,16 @@ fn op_signin(req: &Value) -> R {
             let top = folder::mount_top(name).map_err(maybe_full)?;
             let sized = space::after_mount(name, &plan, dev.image(), &top.to_string_lossy());
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
-            let r = sized.and_then(|s| folder::attach(name).map(|_| s));
-            let u = folder::unmount_top(name);
-            let size = r?;
-            u?;
+            // A failure goes straight to the close protocol, which unmounts
+            // the stage too, after its checks (review 6, item 8).
+            let size = sized.and_then(|s| folder::attach(name).map(|_| s))?;
+            folder::unmount_top(name)?;
             // Watched before the folder is handed over; a folder that cannot
             // be is not (review 5, F6).
             let dir = space::open_folder(name, dev.image())?;
-            let image = dev.image().try_clone().map_err(|e| format!("the image: {e}"))?;
+            // An open file description of its own: never the loop
+            // device's (review 6, item 6).
+            let image = space::reopen(dev.image())?;
             space::register(name, image, dir);
             Ok((note, plan, size, held))
         })();
@@ -414,8 +416,8 @@ fn signout_locked(name: &str) -> R {
     // 6.6 and 10): forgotten; the folder's lock; the flush; the shrink and
     // only if all that was clean; the service's descriptor dropped;
     // then the unmount. If that fails with the folder still mounted here
-    // and no close begun, it is given its space again and watched before
-    // the error is returned (review 2, finding 2).
+    // and no close begun, it is registered again as it was before the
+    // error is returned (review 6, item 4).
     let ts = Instant::now();
     let (shrink, closed) = space::sign_out(name, space::settings().shrink_budget, || HOOK.at("signout-space", name, 1));
     let t1 = Instant::now();
@@ -457,23 +459,39 @@ fn signout_locked(name: &str) -> R {
 /// A failed sign-out's error, after the folder, if it is still mounted
 /// here, no longer watched and no close of it has begun (no closing mark:
 /// a close cut short is finished by the next sign-in or the start-up, never
-/// re-adopted, review 3, F3), was given its space again and watched; if
-/// that could not be done, said in the error (the next sign-in refuses to
-/// hand it over until it can be, spec 26 section 10).
+/// re-adopted, review 3, F3), was registered again as it was (`rewatch`);
+/// if that could not be done now, said in the error, and retried by the
+/// space manager's loop (spec 26 section 10).
 fn readopt_after(name: &str, e: String) -> String {
     if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) || folder::is_closing(name).unwrap_or(true) {
         return e;
     }
-    match HOOK.at("signout-space", name, 2).and_then(|_| adopt(name)) {
-        Ok(n) => {
-            eprintln!("{name}: the sign-out failed ({e}); the folder stays open, given its space again ({} MiB) and watched", n >> 20);
+    // Registered again as it was: no walk of the image, no allocation, no
+    // sync, so the failure stays bounded (review 6, item 4). The caller
+    // holds the user's lock.
+    match HOOK.at("signout-space", name, 2).and_then(|_| svc().disk.image(name)).and_then(|f| space::rewatch(name, f, space::FOLDER_WAIT)) {
+        Ok(()) => {
+            eprintln!("{name}: the sign-out failed ({e}); the folder stays open and is watched again");
             e
         }
         Err(a) => {
-            eprintln!("{name}: the sign-out failed ({e}), and the open folder could not be given its space again: {a}");
-            format!("{e}; the folder stays open but could not be given its space again ({a}): it is not handed over until it can be")
+            eprintln!("{name}: the sign-out failed ({e}), and the open folder could not be watched again now: {a}");
+            space::rewatch_later(name);
+            format!("{e}; the folder stays open and is not watched yet ({a}): the space manager tries again")
         }
     }
+}
+
+/// The space manager's retry of `rewatch` (no wait: it holds no lock, and
+/// takes the user's lock only if it is free).
+fn rewatch_again(name: &str) -> Res<bool> {
+    let ul = user_lock(name);
+    let Ok(_u) = ul.try_lock() else { return Ok(false) };
+    if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) || folder::is_closing(name).unwrap_or(true) {
+        return Ok(true);
+    }
+    space::rewatch(name, svc().disk.image(name)?, std::time::Duration::ZERO)?;
+    Ok(true)
 }
 
 /// The open folder of `name`, if it is not watched: every block of its file
@@ -701,6 +719,20 @@ fn op_list(_req: &Value) -> R {
     Ok(json!({"users": v}))
 }
 
+/// Processes other than this one in the service's own cgroup.
+fn others_in_cgroup() -> Res<Vec<u32>> {
+    let cg = std::fs::read_to_string("/proc/self/cgroup").map_err(|e| format!("/proc/self/cgroup: {e}"))?;
+    let path = cg.lines().find_map(|l| l.strip_prefix("0::")).ok_or("the service's cgroup: not on cgroup v2")?;
+    let procs = format!("/sys/fs/cgroup{}/cgroup.procs", path.trim());
+    let me = std::process::id();
+    Ok(std::fs::read_to_string(&procs)
+        .map_err(|e| format!("{procs}: {e}"))?
+        .lines()
+        .filter_map(|l| l.trim().parse().ok())
+        .filter(|p| *p != me)
+        .collect())
+}
+
 /// Spec 26 section 6.7: bring the machine to a known state.
 fn reconcile() -> R {
     let locked = |name: &str, f: &mut dyn FnMut()| {
@@ -728,6 +760,22 @@ fn reconcile() -> R {
         // was begun and could not be finished (review 4, finding 5):
         // `adopt` refuses it, and it is left to the next sign-in or start-up.
         if mounts::is_mounted(&home) && !space::is_registered(name) && !folder::is_closing(name).unwrap_or(true) {
+            // A sign-in cut between its attach and its unmount of the
+            // stage: the stage's mount goes first (review 6, item 8).
+            match folder::unmount_stage_left(name) {
+                Ok(true) => done.push(format!("{name}: unmounted the stage left mounted")),
+                Ok(false) => {}
+                Err(e) => return done.push(format!("{name}: the stage left mounted: {e}")),
+            }
+            // A program of an earlier run of the service still alive in
+            // its cgroup (it should have been ended with it) could resize
+            // the folder under the rule's back: not watched until it is
+            // gone (review 6, A3).
+            match others_in_cgroup() {
+                Ok(v) if v.is_empty() => {}
+                Ok(v) => return done.push(format!("{name}: open, not watched for space: the service's cgroup holds other processes {v:?}")),
+                Err(e) => return done.push(format!("{name}: open, not watched for space: {e}")),
+            }
             match adopt(name) {
                 Ok(n) => done.push(format!("{name}: open, watched for space ({} MiB allocated)", n >> 20)),
                 Err(e) => done.push(format!("{name}: open, not watched for space: {e}")),
@@ -869,7 +917,7 @@ pub fn run() {
         }
         Err(e) => eprintln!("reconcile failed: {e}"),
     }
-    space::start_loop();
+    space::start_loop(rewatch_again);
     if let Err(e) = userdb::start(snap) {
         eprintln!("userdb: {e}");
     }
