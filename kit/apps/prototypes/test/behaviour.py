@@ -2001,6 +2001,113 @@ def notifications():
         a.stop()
 
 
+def lock_checks(a):
+    """The lock screen (lock-screen/lockScreen.tsx, T205), candidate A with three people: the
+    keyboard alone chooses a person, types, submits and goes back; the field is a secure field
+    named for its person; a refusal is announced as a status; each person is a button named by
+    their name; the background is not exposed and takes no press."""
+    def field():
+        return node(a, "lock-field")
+
+    def named():
+        # The group round the field says whose password it takes (the renderer's secure field
+        # does not carry its own name to the tree today: printed below, not judged).
+        return node(a, "lock-secret-group").get("label")
+
+    def wait_label(want, tries=16):
+        for _ in range(tries):
+            if named() == want:
+                return True
+            time.sleep(0.15)
+        return False
+
+    def message(want, tries=20):
+        for _ in range(tries):
+            m = node(a, "lock-message")
+            if m.get("label") == want:
+                return m
+            time.sleep(0.15)
+        return node(a, "lock-message")
+
+    for _ in range(14):
+        if "lock-field" in focused(a):
+            break
+        time.sleep(0.15)
+    f = field()
+    print("lock: the field as the tree has it:", json.dumps(f, ensure_ascii=False)[:300], "; focused at start:", focused(a), flush=True)
+    check("lock.field-named", f.get("role") == "textbox" and named() == "Password for Ada Brennan", [f.get("role"), f.get("label"), named()])
+    people = {"ada": "Ada Brennan, signed in", "tomas": "Tomás Ruiz", "mei": "Mei Tanaka, signed in"}
+    seen = {id: (node(a, f"lock-user-{id}").get("role"), node(a, f"lock-user-{id}").get("label")) for id in people}
+    check("lock.users-are-buttons", all(seen[id] == ("button", label) for id, label in people.items()), seen)
+    # The background: nothing of it in the tree, and a press on it changes nothing.
+    check("lock.background-hidden", find(a.tree(), "lock-background") is None, None)
+    o = window_rect(a.p.pid)
+    before = (field().get("label"), [node(a, f"lock-user-{id}").get("states") for id in people])
+    pointer("move", int(o["x"] + 120), int(o["y"] + 640))
+    pointer("click")
+    time.sleep(0.3)
+    after = (field().get("label"), [node(a, f"lock-user-{id}").get("states") for id in people])
+    check("lock.background-takes-no-press", before == after and not [i for i in focused(a) if i not in ("lock-field", None)], [before, after, focused(a)])
+    # A press on the field gives it the keys (a window that has just opened may not have given its
+    # first field the focus yet; printed above).
+    click(a, "lock-field")
+    check("lock.field-focused", "lock-field" in focused(a), focused(a))
+    # Right chooses the next person, with a fresh field focused.
+    key("Right")
+    check("lock.arrow-chooses", wait_label("Password for Tomás Ruiz") and "lock-field" in focused(a)
+          and "selected" in (node(a, "lock-user-tomas").get("states") or []), [named(), focused(a), node(a, "lock-user-tomas").get("states")])
+    # Typed text goes to the field and is not exposed: a secure field.
+    typed("wrong")
+    v = field().get("value") or ""
+    check("lock.field-secure", "wrong" not in v, v)
+    key("Return")
+    m = message("Incorrect password. Try again.")
+    check("lock.refusal-announced", m.get("role") == "status" and m.get("label") == "Incorrect password. Try again." and "live-polite" in (m.get("states") or []),
+          [m.get("role"), m.get("label"), m.get("states")])
+    # Escape with the field empty goes back: nobody chosen.
+    key("Escape")
+    time.sleep(0.2)
+    states = [node(a, f"lock-user-{id}").get("states") or [] for id in people]
+    check("lock.escape-goes-back", not any("selected" in s for s in states), states)
+    # Left chooses again; the made-up password is accepted.
+    key("Left")
+    check("lock.back-and-choose", wait_label("Password for Ada Brennan"), named())
+    typed("letmein")
+    key("Return")
+    ok = False
+    for _ in range(20):
+        u = node(a, "lock-unlocked")
+        if u.get("label") == "Unlocked: Ada Brennan":
+            ok = True
+            break
+        time.sleep(0.15)
+    check("lock.accepted", ok, node(a, "lock-unlocked"))
+    # A person is chosen by pressing their button too, and the field keeps the keys.
+    a.inspect.act("lock-again", "press")
+    time.sleep(0.3)
+    click(a, "lock-user-mei")
+    check("lock.press-chooses", wait_label("Password for Mei Tanaka"), named())
+    # A press outside a field takes the keys from it (the framework's rule today: printed, not
+    # judged; kit/design/lock-screen.md); a press on the field gives them back.
+    print("lock: focused after a press on a person:", focused(a), flush=True)
+    click(a, "lock-field")
+    typed("x")
+    check("lock.typing-after-press", "lock-field" in focused(a) and "disabled" not in (node(a, "lock-submit").get("states") or []),
+          [focused(a), node(a, "lock-submit").get("states")])
+
+
+def lock():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "lock.mjs"), size="1440x900")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        lock_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     files_ink()
@@ -2013,6 +2120,7 @@ def main():
     app_grid()
     launcher()
     notifications()
+    lock()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
