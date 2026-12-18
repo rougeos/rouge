@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:18Z
+updated: 2026-12-18T00:20Z
 parent: T093
 ---
 
@@ -34,3 +34,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T00:13Z Owner, 2026-12-17: "for our own DE, we can just use SVG cursors everywhere, and even beyond that: not use limited framerate animations. We could use real SVG animations for the spinners for example so that they render at 120hz on supported screens. We also don't need to allow apps to override cursors." Recorded as Q98 with the coordinator's reading and three points to settle (bitmap files still built for programs outside the cursor-shape protocol; hiding the pointer and pictures for drawing apps; the animation declared in the drawing and evaluated by our renderer). For the drawing work it means: the SVG is the shipped form, drawn for any scale, still fitted to whole pixels at 1x.
 - 2026-12-18T00:17Z D83 (owner, 2026-12-17) settles the form: vector cursors drawn by the compositor, moving ones animated by our renderer at the display's rate, apps choosing a kind and supplying a picture only for a non-standard cursor; the compositor's part is T106, the recognisable bitmap set is Q98.
 - 2026-12-18T00:18Z Codex drew the arrow and the three hands (nine passes on its own renders): one continuous outline per hand, white fill, 1.1 px near-black outline with a thin white edge outside, no shadow; the arrow black with a 1 px white edge and slightly rounded corners. The coordinator looked at them enlarged and at true size on light and dark: a clear step up; the outline is on the heavy side and the open hand's last two fingers crowd at 24 px. Sources copied to build/t101/astra/; the first agent wires them into the page as the single draft of ours.
+- 2026-12-18T00:20Z Wired in the hand-drawn arrow, pointer, grab, grabbing (kit/design/cursors/ours/drawn/). Generated kinds restyled to match: no shadow, 1 pt white edge, copy/progress use the drawn arrow at 85%, not-allowed and wait made smaller; generated hands removed. Note: drawing rules as ours and a D83 paragraph. build/t093-page rebuilt with macOS and Windows rows (69 sprites, 4.0 MB; headless light/dark: no console errors, all files 200). Pushed to kit/t101; CI run not read yet.
