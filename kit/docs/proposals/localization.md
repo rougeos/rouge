@@ -1,768 +1,985 @@
-# Localization in the app framework: a proposal
+# Localization: the interface, the tooling and the files (a proposal)
 
-This is the design study for Q86: how the app framework meets D75, "make it easy to have localization, to have multiple languages, multiple internationals, formats, and everything". It is written for a reader who has not seen the conversations behind it. It proposes; it decides nothing. The choices that belong to the owner are listed in section 12, each with a recommendation.
+For the owner's review (T165, 2026-12-18). Nothing here is built. It answers the owner's request:
 
-Scope. This study covers the layer above text rendering: messages and their catalogs, formats of dates, numbers and the like, the direction of layout, the component library, the canvas, the runtime, the workflow and the costs. Shaping, bidirectional text inside a paragraph and input methods are the renderer's and were tested earlier (spec 02, section 10). Which languages ship, who translates and what goes into the OS image are the OS's questions (Q153); they come up here only where the framework depends on the answer.
+> "I want a devX where we can just specify components directly with an english text, and have
+> tooling that can generate the translation files from this, so that agents can then just fill
+> the files with other languages. Something like: `<Tr>Hello</Tr>` Or `<Tr id="hello-message">Hello</Tr>`
+> in cases where an ID makes sense. Similar to how js-lingui works."
 
-How claims are marked. **(S)** is verified from the source linked next to it, read on 2026-12-15. **(M)** is measured for this study; the conditions are given. **(I)** is inference, the author's judgment. Unmarked statements about our own code were read from the repository at the commit this file was added in.
+It builds on the first study, [localization-study.md](localization-study.md) (2026-12-15, Q86).
+That study still holds for what is not repeated here: formatting in the Rust core on ICU4X (its
+section 5), right-to-left layout (6), the canvas (8), the OS preferences (9) and the costs (11).
+This proposal replaces its sections 4 (how a developer writes a message) and 10 (the workflow),
+and changes its catalog file (3.2).
+
+Marks: **(S)** read from the library's own documentation, source or registry on 2026-12-17;
+**(M)** measured or run for this proposal; **(I)** my judgment. Section 9 lists what I could not
+verify.
 
 ## Contents
 
-1. The recommendation in short
-2. What exists today
-3. Message format and catalog
-4. How a developer writes a message
-5. Formatting
-6. Right-to-left layout
-7. The component library
-8. The canvas
-9. Runtime
-10. Workflow
-11. Costs
-12. Choices for the owner
-13. A staged plan
-14. Sources
-15. Appendix: inventory of fixed text and physical directions
+1. In short
+2. The survey
+3. The interface in TSX
+4. The interface in Rust
+5. The names
+6. The tooling
+7. How it fits what exists
+8. The owner's decisions
+9. What I could not verify
+10. Sources
 
 ---
 
-## 1. The recommendation in short
+## 1. In short
 
-- **Message syntax:** Unicode MessageFormat 2 (MF2), the Unicode standard that has been stable since CLDR 47 (March 2025). It covers plurals, selection on any value, several selectors in one message, and markup for rich text (`{#link}terms{/link}`).
-- **One implementation, in the Rust core, serving both interfaces.** There is no mature MF2 implementation in Rust, so we write one: a parser plus a formatter on top of ICU4X, the Unicode project's Rust internationalization library. The React side calls it through the native module that already links the core. The two interfaces then cannot disagree, because there is only one formatter. The core already formats dates, numbers and plurals for template rows (`crates/core/src/template.rs`); this proposal replaces that English-only code.
-- **Messages are written in the code, in English, as MF2 strings:** `t("Save")` in TSX and `t!("Save")` in Rust. The same string literal works in both languages, so porting a component from TSX to Rust keeps its message and its translations. A message's ID is a hash of its text and context. A build step extracts the messages into catalogs and checks them. The editor checks the strings the way the Tailwind language server checks class strings (D57): it completes variables, flags MF2 syntax errors, and makes a wrong argument a type error in TypeScript and a compile error in Rust.
-- **`t()` gives a message, not a string.** The message goes to the core as a message ID plus arguments, and the core formats it. A change of language or region therefore re-formats every message and format on screen in one frame, with no JavaScript render. The appearance switch already works this way.
-- **Catalogs:** one JSON file per language and per package (`locales/fr.json`), keyed by message ID. Each entry holds the source text, a note for translators, the translation and its state, in the manner of Apple's String Catalogs. The English catalog is generated and never edited by hand.
-- **Formats** follow the region, which is set separately from the language. They use the same ICU4X code in the core, reached from TypeScript (`fmt.date(…)`) and from Rust (`fmt::date(…)`), and from inside messages (`{$when :datetime}`).
-- **Right-to-left:** components use only logical styling: start and end, never left and right. A check rejects physical directions in component styling. The style resolvers keep logical classes logical. The core gains a direction and passes it to the renderer, which already mirrors layout (`El::dir`). Icons that point along the line carry a mirror flag in the icon set.
-- **The canvas** gains a language switch, a forced right-to-left direction, and pseudo-localization (accented, lengthened and bracketed text). It also gets a snapshot matrix and checks that fail on clipped, truncated, overlapping or unlocalized text.
+```tsx
+const Hint = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+<Hint>
+  <Tr>{name} shared <Plural value={count} one="# file" other="# files" /> with you. <Link onPress={open}>Open</Link></Tr>
+</Hint>
+
+<SearchField label={tr`Search`} />
+<WindowFrame title={tr`${doc.name} — Edited`}>…</WindowFrame>
+```
+
+```rust
+Hint::new().text(tr!("{name} shared {files} with you. <Link>Open</Link>",
+    files = plural(count, one = "# file", other = "# files"),
+    Link = link().on_press(open)))
+```
+
+- **You write English where it is shown.** `<Tr>` for text inside a text element, `` tr`…` ``
+  for text handed to a prop or an API, `tr!` in Rust. That is the owner's sketch, and it is
+  Lingui's model, which is still the leading one for English-in-the-code (section 2).
+- **The build turns each into a message** in Unicode MessageFormat 2 (MF2), the stable Unicode
+  standard, with an id made from the English. The three forms produce the same message and the
+  same id, so a component ported from TSX to Rust keeps its translations.
+- **`kit intl extract` writes the catalogs:** one JSON file per language, `locales/fr.json`, each
+  entry holding the English, a note, the translation and its state. Plural forms come pre-filled
+  with the slots the target language needs, so an agent fills in strings and never writes syntax.
+- **`kit intl check` proves a language complete and well-formed:** every message present, every
+  value and tag of the English present in the translation, the right plural forms. Malformed is
+  always a build error; missing is one for the languages an app ships.
+- **At run time a message is a value the core formats,** so switching language redraws the
+  window in one frame without running the app's code, and template rows are translated with no
+  JavaScript (as the first study proposed).
+- **The name:** `Tr`, `tr` and `tr!`, as the owner sketched. One short name across the three
+  forms, and Qt's `tr()` has meant "translate this English" for decades.
 
 ---
 
-## 2. What exists today
+## 2. The survey
 
-Read from the code. These findings shape the proposal.
+Read on 2026-12-17 from each library's documentation, its repository and the npm or crates.io
+registry. Ten libraries for React, four for Rust, then the file formats in section 6.3.
 
-- **The core already formats text for template rows, in English only.** `crates/core/src/template.rs` has formats `bytes`, `date`, `time`, `datetime`, `number` and `relative`. It also has a `plural` expression whose rule is `n == 1 ? one : other` (line 123). Dates are `YYYY-MM-DD` and times `HH:MM`, both in UTC (lines 189 to 235). Numbers use a comma for thousands and a point for decimals. Byte counts read "980 bytes" and "1.2 KB"; relative times read "now", "5 min", "3 h", "2 d". `<TemplateList>` rows are built by the core with no JavaScript (spec 13, section 4). So **any message or format shown in a template row has to be evaluated in Rust.** This is the strongest constraint on where formatting lives.
-- **The React side reaches the core synchronously.** `crates/node-host` exposes `request(json) -> string` through Node-API (`crates/node-host/src/lib.rs`, line 86). A synchronous format call from JavaScript is possible today.
-- **The style resolvers turn logical classes into physical ones, or reject them.** The TypeScript resolver is `packages/style/src/resolve.mjs` and the Rust one is `crates/style-resolve/src/lib.rs`.
-  - `ps-`/`pe-` and `ms-`/`me-` become `pl`/`pr` and `ml`/`mr`.
-  - `start-*`, `end-*`, `inset-s-*` and `inset-e-*` are build errors ("not mapped (use left-*)").
-  - `rounded-s/e/ss/se/es/ee` and `border-s/e` are build errors.
-  - `text-left` and `text-start` both become `start`; `text-right` and `text-end` both become `end`. That is wrong under right-to-left, where `text-left` must stay physical.
-  - The `rtl:` and `ltr:` variants are not mapped (error).
-- **The core has no direction.** `Env` (`crates/core/src/style.rs`, line 646) holds `dark`, `width` and `height`. `Style` has only physical fields (`pl`, `pr`, `ml`, `mr`, insets `left`/`right`, corners `tl tr br bl`, borders `t r b l`). `TextAlign` has `Start`, `Center` and `End`, and no physical left or right.
-- **The renderer already supports right-to-left layout.** At our pinned commit, Rune's `El::dir(Direction)` lays out a subtree right to left. It mirrors rows, start and end alignment, padding, border sides, corner radii, anchored overlays, horizontal scrolling and the text's paragraph direction. `El::mirror_in_rtl()` flips an icon that points along the line. `El::unmirrored()` keeps an element physical. `Tx::key_direction` tells a key handler the direction. In Rune's model, "left" means start and mirroring swaps it (`crates/rune/src/el/direction.rs` in the fork). Our backend calls none of these.
-- **The icon set has no notion of direction.** `packages/icons/manifest.json` lists 2,197 icons with outline and filled forms only.
-- **The component library has fixed English text in one component.** The window frame has the accessible names "Window controls", "Close", "Minimise" and "Zoom". It also has seven physical directions in component styling (one of them redundant). Both are listed in the appendix. The tracker row for Q86 says components "use start and end, and carry no fixed text"; at this commit that is not yet true of `fields.tsx`, `toggles.tsx` and `Window.tsx`.
+### 2.1 What a developer writes, and how text reaches the files
 
----
-
-## 3. Message format and catalog
-
-### 3.1 The candidates
-
-| | ICU MessageFormat 1 | MessageFormat 2 | Project Fluent | gettext / PO |
+| Library (version, date) | What you write | Source to files | File | Ids |
 | --- | --- | --- | --- | --- |
-| Status | De facto standard for a decade; ICU's old API | Unicode standard, stable since CLDR 47 (2025-03-13) **(S)** [1]; current spec is LDML 49, "stable" **(S)** [3] | Mozilla's; Fluent 1.0 syntax; low activity in 2025-2026 **(S)** [9] | GNU; decades of use |
-| Plurals | `{n, plural, one {…} other {…}}` | `.input {$n :number}` `.match $n` with `one {{…}}` and `* {{…}}`; exact values (`0`) too **(S)** [3] | Selectors on CLDR categories | `Plural-Forms` header with a C expression; one `msgstr[i]` per form **(S)** [17] |
-| Select, gender | `select` | `.match` on `:string`; several selectors in one message **(S)** [3] | Selectors | Only through `msgctxt` or separate messages **(I)** |
-| Nested arguments, formats | `{d, date, short}`, limited options | Functions with options: `:number`, `:integer`, `:currency` and `:percent` stable; `:date`, `:time`, `:datetime` and `:unit` still Draft **(S)** [2][3] | `NUMBER()`, `DATETIME()` | None; printf-style |
-| Rich text in a message | No markup; libraries invent tags (`<0>…</0>`) | Markup is part of the syntax: `{#link}…{/link}` and standalone `{#img … /}` **(S)** [3] | Not in the syntax; fluent-react overlays elements named in the translation **(S)** [8] | None |
-| Bidirectional safety | No | Bidirectional isolation of placeholders is the required default since CLDR 48 **(S)** [2] | Isolates placeables (FSI/PDI) **(I)** | No |
-| JavaScript | `intl-messageformat` (BSD-3-Clause), `@messageformat/core` (MIT) **(S)** [4] | `messageformat` 4.1.0, the reference implementation; licence given as Apache-2.0 on npm and MIT on its repository (unresolved) **(S)** [5] | `@fluent/bundle` 0.19.1, Apache-2.0 **(S)** [8] | Many |
-| Rust | `formatjs_icu_messageformat` 0.3.4 (first released 2026-08, BSD-3-Clause) **(S)** [4] | No official implementation; ICU4X has none. `mf2` 3.0.0 (one author, three major versions in two weeks, MIT AND Unicode-3.0); others are parsers or days old **(S)** [6] | `fluent-bundle` 0.16.0, Apache-2.0 OR MIT, sparse commits **(S)** [9] | `gettext-rs` (binds GNU gettext) |
-| Identical output in JS and Rust | Two unrelated implementations | Only if one implementation serves both (proposed here) | Two implementations, each formatting numbers its own way **(I)** | n/a |
-| Translator tooling | Weblate (as a check), Crowdin **(S)** [18] | None found in Weblate, Crowdin or Pontoon **(S)** [18] | Weblate, Crowdin, Pontoon **(S)** [18] | Everything (Poedit, Weblate, Pontoon) |
-| Licence | Permissive | Spec is Unicode's; implementations permissive | Permissive | Tools GPL, runtime library LGPL **(S)** [16] |
+| **Lingui** 6.13.0, 2026-12-11 | `<Trans>Hello {name}</Trans>`, `` t`…` ``, `<Plural>`, `<Select>` | A macro (Babel or SWC) at build; `lingui extract` | PO by default; JSON, CSV | sha256 of text and context, 6 chars; or `id` |
+| **react-intl** (FormatJS) 12.2.3, 2026-12-01 | `<FormattedMessage defaultMessage="Hello {name}" />` | `formatjs extract`; a plugin writes the id | JSON keyed by id | sha512 of text and description, 6 chars; or `id` |
+| **i18next** 27.2.13 / react-i18next 18.0.3 | `t('greeting')`, `<Trans i18nKey>` | Keys by hand; `i18next-cli extract` | i18next JSON | Hand keys (or the text, for a keyless `<Trans>`) |
+| **next-intl** 4.17.4, 2026-12-17 | `t('About.title')`; experimental `useExtracted`: `t('Hello')` | Keys by hand; experimental extraction (Next.js 16) | JSON or PO | Hand keys; sha512 of text, 6 chars (extraction) |
+| **Fluent** (@fluent/react 0.15.2, 2023-08) | `<Localized id="hello"><p>Hello</p></Localized>` | Hand-written | FTL | Hand ids |
+| **Paraglide JS** 3.5.1, 2026-12-09 | `m.greeting({ name })` | Hand-written; compiled to functions | inlang JSON (MF2-like variants) | Hand keys |
+| **General Translation** gt-react 12.0.0, 2026-12-18 | `<T>Hello <Var>{name}</Var></T>`, `` useGT()`…` `` | `gt generate` (offline) or their AI cloud | JSON keyed by hash | 16-hex hash of content and context; or `id` |
+| **wuchale** 0.26.7, 2026-09-19 | Nothing: `<p>Hello</p>` | A Vite plugin guesses what is text | PO | The English is the id |
+| **Lingo.dev compiler** 0.4.16, 2026-12-02 | Nothing: `<p>Hello</p>` | Build plugin; an LLM translates | Hash-keyed JSON cache | MD5 of text, component and file, 12 chars |
+| **fbt** (Meta) 1.0.2, 2024-04 | `<fbt desc="…">Hello</fbt>` | Babel plugin | Own JSON | Hash of text and description |
 
-Platform formats, as prior art:
+### 2.2 What it can say, what it costs, how alive it is
 
-- **Apple String Catalogs.** One file per project holds every language. Plural variants are added per language (one, few, many, other for Russian), and each string has a state (new, translated) **(S)** [14]. The developer writes `Text("Save")` in Swift and Xcode extracts the text, so the developer never edits the English entries by hand. That is the model proposed here.
-- **Android resources.** `<plurals>` with `quantity` items. ICU `MessageFormat` is available from API 24. Styled text inside a translation uses `<annotation>` **(S)** [15].
-- **Flutter ARB.** JSON with `@key` metadata (a description, placeholder types) and ICU plural syntax inside. `gen-l10n` generates typed getters and methods **(S)** [15]. It is the closest prior art for "typed generated functions".
+| Library | Plural, choice, rich text | Dates, numbers, lists | At run time | Build needs | Licence | Alive |
+| --- | --- | --- | --- | --- | --- | --- |
+| Lingui | ICU MF1; numbered tags `<0>` (named by config) | `Intl` directly (v6 dropped its own) | Precompiled token arrays, no parser; ~2 kB core (their figure) | Babel or SWC plugin, CLI | MIT | Very: 98 commits by 35 people in 3 months |
+| react-intl | ICU MF1; named tags `<link>` | `FormattedDate/Number/List/RelativeTime` (Intl) | Parses at run time unless compiled to AST; 15.2 kB gz (bundlephobia) | Optional plugin, CLI | BSD-3 / MIT | Very; 3 people and bots |
+| i18next | Key suffixes `_one`, `_other`; context suffixes; `<Trans>` tags | `{{val, number}}` etc. (Intl) | Regex interpolation at run time | None (CLI optional) | MIT | Very; run by a translation-platform company |
+| next-intl | ICU MF1; `t.rich` with named tags | `useFormatter` (Intl) | Parses at run time; experimental precompile | Next plugin for extraction | MIT | Very; one maintainer |
+| Fluent | Selectors, terms, attributes; tags only through React overlays | NUMBER, DATETIME (Intl); Rust has NUMBER only | Parses FTL at load | None | Apache-2.0 | Low: fluent.js no release since 2025-07 |
+| Paraglide | MF2-like variants; `{#link}` markup | number, datetime, relativetime | Compiled functions, tree-shaken, no parser | Vite plugin or CLI | MIT | Very; now maintained by General Translation |
+| General Translation | `<Plural>`, `<Select>`, JSX inside the sentence | `<Num>`, `<Currency>`, `<DateTime>`, `<RelativeTime>` | No parser; 35 kB gz first load in Next.js (their figure) | CLI, optional compiler | MIT (SDK); paid cloud | Very; a venture-backed company; v11 to v12 needed a migration tool |
+| wuchale | Plurals split from the sentence; ICU by plug-in | None | Index lookup, tiny | Vite plugin | MIT | One person; no release since 2026-09 |
+| Lingo.dev | An LLM guesses plurals | None documented | Hash lookup | Build plugin | ISC / Apache-2.0 | Active company; "early alpha" |
+| fbt | `<fbt:plural>`, `<fbt:param>` | None | — | Babel plugin | MIT | **Archived** |
 
-### 3.2 Recommendation
+Downloads a week (npm, 10 to 16 December 2026), for scale: @lingui/react 2.43M,
+@inlang/paraglide-js 1.45M, gt-react 668k, gt-next 376k, @tolgee/react 137k, react-intlayer 108k,
+wuchale 23k. (Tolgee and Intlayer are a translation platform and a content-file system; neither
+puts English in the code. Not in the tables.)
 
-**MF2 as the message syntax.** Reasons, in order:
+### 2.3 One hard sentence in each
 
-1. **It is the only standard with rich text in the syntax.** A link or a bold run in the middle of a sentence is part of the message (`{#link}…{/link}`). It does not depend on a library's tag convention. Our React elements and Rust elements map onto it the same way.
-2. **It is a Unicode standard, it is stable, and it is where ICU, the browsers' `Intl.MessageFormat` proposal (TC39 stage 1) and Mozilla's tooling are going** **(S)** [3][7][9]. ICU MF1 is what it replaces. Fluent informed it, but Fluent's own implementations are slowing down.
-3. **It has bidirectional isolation by default** **(S)** [2]. "{$name} replied" with an Arabic name in English text, or the reverse, does not scramble.
-4. **Its function and option names map onto ICU4X,** which we use for formats anyway (section 5).
+"Ada shared 3 files with you. Open", with a value, a plural and a link, written as each library's
+documentation has it. None of these was run; the Lingui and GT forms are composed from their
+documented parts (section 9).
 
-What it costs:
+```tsx
+// Lingui
+<Trans>{name} shared <Plural value={count} one="# file" other="# files" /> with you. <a href={url}>Open</a></Trans>
+// catalog: "{name} shared {count, plural, one {# file} other {# files}} with you. <0>Open</0>"
 
-- **We write and maintain an MF2 implementation in Rust.** It consists of a parser, the data model, selection, and the default functions over ICU4X. MF2's grammar is small. The formatting work is ICU4X's; our part is the glue. That is still a component to own, test against the Unicode conformance tests, and keep current as the Draft functions settle. **(I)** The young `mf2` crate could be evaluated as a starting point. Its pace and single author argue against depending on it.
-- **The date and unit functions are still Draft in the standard** **(S)** [3]. We implement them as the draft says and follow changes.
-- **Translation platforms do not import MF2 yet** **(S)** [18]. Section 10 covers how translators work without one.
+// react-intl
+<FormattedMessage
+  description="Toast after a share"
+  defaultMessage="{name} shared {count, plural, one {# file} other {# files}} with you. <link>Open</link>"
+  values={{ name, count, link: (chunks) => <a href={url}>{chunks}</a> }}
+/>
 
-**Catalog file: one JSON file per language, per package.** For example `locales/fr.json` next to the package's `package.json` or `Cargo.toml`:
+// i18next: two keys in the file, "shared_one" and "shared_other", each a whole sentence
+<Trans i18nKey="shared" count={count} values={{ name }} components={{ link: <a href={url} /> }} />
+
+// next-intl
+t.rich("shared", { name, count, link: (chunks) => <a href={url}>{chunks}</a> })
+
+// Fluent: the message lives in the FTL file, by hand
+<Localized id="shared-files" vars={{ name, count }} elems={{ link: <a href={url} /> }}>
+  <p>{"{$name} shared {$count} files with you. <link>Open</link>"}</p>
+</Localized>
+
+// Paraglide: the message lives in messages/en.json, as variants with {#link}…{/link}
+<ParaglideMessage message={m.shared} inputs={{ name, count }} markup={{ link: ({ children }) => <a href={url}>{children}</a> }} />
+
+// General Translation
+<T>
+  <Var>{name}</Var> shared <Plural n={count} one={<><Num>{count}</Num> file</>}><Num>{count}</Num> files</Plural> with you. <a href={url}>Open</a>
+</T>
+```
+
+### 2.4 Each, against the owner's sketch
+
+- **Lingui.** The sketch *is* Lingui: `<Trans>` with English inside, generated ids, `id` when
+  wanted, `context` and `comment` props, `<Plural>` and `<Select>` in JSX, and a `` t`…` ``
+  function for strings. **Better than a naive sketch:** compiled catalogs with no parser at run
+  time; the comment is not part of the id, so editing a note keeps translations; an ESLint rule
+  can require one id style. **Worse:** ICU MF1 nests a plural inside the sentence
+  (`{count, plural, one {# file} other {# files}}`), which translators get wrong; tags are numbered
+  (`<0>Open</0>`) unless configured; when the English changes the translation is orphaned, not
+  carried. Its catalogs are PO, where markup and ICU are opaque text. Lingui is on version 6
+  (ESM only, its own plural data removed in favour of `Intl`), very active, and ships agent
+  skills for coding agents, not machine translation.
+- **react-intl.** English inline only as a `defaultMessage` string prop, so the text is not JSX.
+  **Better:** named tags; `--flatten` hoists selectors so each variant is a whole sentence, which
+  is what MF2 does by design. **Worse:** the description is hashed into the id, so fixing a note
+  loses translations; it parses at run time unless set up otherwise; its own docs recommend
+  against explicit ids.
+- **i18next.** The most used and most active, but key-first: the developer names every string.
+  Plurals are separate keys per category, which is easy to fill and hard to keep consistent.
+  **Better:** `i18next-cli` has `lint` (placeholder checks) and `status`. **Worse:** hand keys,
+  run-time interpolation, tags numbered unless they are basic HTML.
+- **next-intl.** Plain ICU and good formatters. In November 2025 it added experimental
+  `useExtracted` (English inline, sha512 ids, PO or JSON) **(S)**, a sign the field is moving
+  toward the owner's model. Tied to Next.js 16 for now.
+- **Fluent.** The richest format for translators (terms, attributes, per-language variants the
+  English does not have). **Worse:** no extraction (ids by hand), no markup in the syntax, and
+  little activity; Mozilla's standards work has moved to MF2, which Fluent informed **(S)**.
+- **Paraglide JS.** The leading build-time library: every message becomes a typed function, only
+  the used ones ship, no parser. Its message format is MF2-like (variants on declared selectors,
+  `{#link}…{/link}` markup), which is the syntax proposed here. **Worse:** keys by hand and English
+  in a separate file, the opposite of the sketch.
+- **General Translation.** The closest to the sketch among the new ones: `<T>` with English and
+  real JSX inside, `<Plural>` and `<Select>` as JSX, `context` and `maxChars` for its AI
+  translator, and it fills the extra plural categories a language needs. **Worse:** its default
+  flow is its paid cloud (offline files work but are secondary), its files carry structural noise
+  (`{"t":"h1","i":1,"c":"Search docs"}`), and the interface moves fast. Since 2026 it also
+  maintains Paraglide **(S)**.
+- **wuchale and Lingo.dev.** Nothing to write: the build guesses what is text, and Lingo.dev lets
+  an LLM guess the plurals. Tempting, but what is text is a heuristic, a plural splits the
+  sentence (wuchale) or is guessed (Lingo.dev), and an accessible name or a log line cannot be
+  told apart from data. Not for a framework whose library must be exact.
+- **fbt.** Archived. Mentioned because `<fbt>` was the first JSX-with-English design.
+
+**Rust**, for the `tr!` side:
+
+| Crate (version, date) | What you write | What the compiler checks | Licence |
+| --- | --- | --- | --- |
+| `tr` 0.1.11, 2025-06 | `tr!("Hello {}", name)`, `tr!("{} file" \| "{} files" % n)` | The English format string; extraction by `xtr` (AGPL-3.0, a tool, not linked) | MIT |
+| `i18n-embed-fl` 0.10.1, 2026-07 | `fl!(loader, "hello-arg", name = …)` | The id and arguments against the fallback FTL | MIT |
+| `rust-i18n` 4.2.4, 2026-09 | `t!("messages.hello", name = "world")` | Nothing; no CLDR plurals | MIT |
+| `es-fluent` 0.23.0, 2026-12 | `#[derive(EsFluent)]` on types | Ids from types | MIT / Apache-2.0 |
+| ICU4X `icu` 2.4.0, 2026-10-22 | — | **No message formatter.** Plurals, lists, decimals, dates stable; relative time experimental; a private MF2 parser on `main`, unreleased | Unicode-3.0 |
+| MF2 crates | `mf2` 3.0.0 (one author, three majors in two weeks), `mf2-rs` 1.0.1 (a week old) | — | MIT; `mf2_parser` is **GPL-3.0** |
+
+So for Rust nothing does the sketch with MF2 today. `tr` is the precedent for the shape (English
+inline, `tr!`, extraction), and the formatter is ours to write on ICU4X, as the first study
+proposed.
+
+### 2.5 What the survey changes in the first study
+
+- **Keep:** messages written in English in the code, extracted; MF2 as the message syntax; one
+  formatter in the core.
+- **Change:** the developer writes JSX, not MF2 strings. The first study had `t(".input {$count
+  :integer} .match …")` in the code; every library that puts English in the code (Lingui, GT,
+  next-intl's extraction) lets the developer write plain text with values and components in it,
+  and generates the syntax. MF2 becomes what the build writes and translators read.
+- **Change:** values are expressions in code (`{name}`), so TypeScript checks them for free. The
+  first study needed type-level parsing of MF2 strings for that.
+
+---
+
+## 3. The interface in TSX
+
+The package is `@rouge-kit/intl` (the crate `kit-intl`). Every example follows the component
+rules: looks are Tiwi components declared in the Style section, no class strings in JSX.
+
+### 3.1 Plain text
+
+```tsx
+const Title = tiwi.text`
+  text-lg
+  font-semibold
+`;
+
+<Title><Tr>Welcome back</Tr></Title>
+```
+
+Message: `Welcome back`. `<Tr>` renders no element and has no style. It is the text content of
+the text element, where a string would be, and belongs inside one as a string does.
+
+### 3.2 A value in the text
+
+```tsx
+<Status><Tr>Last synced by {user.name} at {fmt.time(syncedAt)}</Tr></Status>
+```
+
+Message: `Last synced by {$name} at {$syncedAt :time}`.
+
+- A value is any expression in braces, so TypeScript checks it as code.
+- Its name in the message comes from the expression: an identifier gives its own name
+  (`count`), a property its last part (`user.name` gives `name`), a formatter its argument
+  (`fmt.time(syncedAt)` gives `syncedAt`). The name is what the translator sees.
+- Anything else (`a + b`, `items.length`, a call) is a build error that asks for a local with a
+  name: `const total = a + b;`. Two values with the same name are an error too.
+
+### 3.3 An element in the text: a bold word, a link, an icon
+
+```tsx
+const Key = tiwi.text`
+  font-semibold
+`;
+
+<Hint>
+  <Tr>Press <Key>Return</Key> to save, or <Link onPress={openHelp}>read the help</Link>.</Tr>
+</Hint>
+
+<Hint><Tr>Tap <Icon icon={share} /> to share.</Tr></Hint>
+```
+
+Messages:
+
+```
+Press {#key}Return{/key} to save, or {#link}read the help{/link}.
+Tap {#icon/} to share.
+```
+
+- The tag is the component's name in lower case; a second `Link` in one message is `link2`.
+- The translator can move the tags and change the words inside them. What `Key` looks like and
+  what `Link` does stay in the code: they are never in the catalog.
+- An element with no children (an icon) is a standalone tag.
+- What can sit inside a sentence is what a paragraph can hold: styled text runs, links and inline
+  icons. A `view` inside `<Tr>` is a build error.
+- **Needs a renderer feature:** a text element today holds one string (spec 13 lists rich text
+  among the gaps). Elements inside a message need inline runs in the core. That is the one new
+  renderer capability this design depends on.
+
+### 3.4 A plural
+
+```tsx
+<Tr>{count} <Plural value={count} one="file" other="files" /> selected</Tr>
+<Tr><Plural value={count} _0="No files selected" one="# file selected" other="# files selected" /></Tr>
+```
+
+- `#` is the number, formatted for the language. `_0` is exactly zero (Lingui's spelling: `0`
+  cannot be a prop's name). `one`, `few`, `many` and `other` are CLDR's categories; English uses
+  `one` and `other`, and `other` is required.
+- The build writes whole sentences. MF2 has the choice at the top of the message, so the build
+  lifts the `<Plural>` out and repeats the sentence for each form. Translators never see a
+  half-sentence. The second example becomes:
+
+```
+.input {$count :integer}
+.match $count
+0   {{No files selected}}
+one {{{$count} file selected}}
+*   {{{$count} files selected}}
+```
+
+The developer never writes this. Translators and agents see it in the catalog as separate
+strings (section 6.3).
+
+`<Ordinal value={place} one="#st" two="#nd" few="#rd" other="#th" />` is the ordinal sibling.
+
+### 3.5 A choice: a state, a grammatical gender
+
+```tsx
+<Tr>
+  <Select
+    value={status}
+    online={<>{name} is online</>}
+    away={<>{name} is away</>}
+    other={<>{name} is offline</>}
+  />
+</Tr>
+```
+
+- `Select` is typed by its value. With `status: "online" | "away" | "offline"`, a misspelt case is
+  a type error. `other` is always required, because another language may need a fallback that
+  English does not.
+- Gender is the same component on a value the app holds: `value={person.pronoun}`, with cases
+  `she`, `he`, `other`.
+- When each state is just a different word, three plain messages chosen in code are simpler and
+  better: `{isOnline ? <Tr>Online</Tr> : <Tr>Offline</Tr>}`. `Select` is for a sentence whose
+  grammar changes with the state, so the translator can rewrite each variant.
+
+### 3.6 Nested
+
+```tsx
+<Tr>
+  <Select
+    value={owner.pronoun}
+    she={<>{name} shared <Plural value={count} one="# file" other="# files" /> with you. <Link onPress={open}>Open</Link></>}
+    other={<>{name} shared <Plural value={count} one="# file" other="# files" /> with you. <Link onPress={open}>Open</Link></>}
+  />
+</Tr>
+```
+
+The props of `Plural` and `Select` take a string or a fragment, so a variant holds values,
+elements and further choices. The build multiplies the variants out into one `.match` with two
+selectors (four whole sentences here). Run through the MF2 reference implementation, this
+message formats as expected **(M)**.
+
+### 3.7 Dates, times, numbers, sizes, lists, relative times
+
+```tsx
+<Meta>{fmt.date(task.created)}</Meta>                                   // Dec 17, 2026
+<Meta>{fmt.time(task.created)}</Meta>                                   // 2:05 PM
+<Meta>{fmt.dateTime(task.created, { date: "medium", time: "short" })}</Meta>
+<Meta>{fmt.number(downloads)}</Meta>                                    // 1,234,567
+<Meta>{fmt.percent(progress)}</Meta>                                    // 42%
+<Meta>{fmt.currency(price, "EUR")}</Meta>
+<Meta>{fmt.bytes(file.size)}</Meta>                                     // 1.2 MB
+<Meta>{fmt.list(names)}</Meta>                                          // Ada, Grace and Linus
+<Meta>{fmt.list(names, "or")}</Meta>                                    // Ada, Grace or Linus
+<Meta>{fmt.relative(task.updated)}</Meta>                               // 2 minutes ago
+<Meta>{fmt.duration(elapsed)}</Meta>                                    // 1 hr, 5 min
+
+<Tr>Updated {fmt.relative(updated)} by {fmt.list(editors)}</Tr>
+```
+
+- One set of functions, used alone or inside `<Tr>`. Alone, each returns a value the core
+  formats, like a message, so it follows a change of language or region. Inside `<Tr>`, each
+  becomes a typed placeholder the translator sees: `Updated {$updated :relative} by
+  {$editors :list}`.
+- They follow the user's region, set apart from the language (the first study, section 9).
+- The formatting is ICU4X's, in the core, for both interfaces (the first study, section 5).
+  `:relative`, `:list`, `:bytes` and `:duration` are not MF2 default functions; they are ours,
+  under a namespace in the stored message (`:kit:relative`), as MF2 asks of custom functions.
+  `:date` and `:time` are still Draft in the standard **(S)**, and the reference implementation
+  does not offer them by default **(M)**.
+- A relative time is refreshed by the core as it ages ("just now", then "1 minute ago"), with no
+  app code. Today's template rows already compute relative times against the clock in the core.
+
+### 3.8 Text that is not an element
+
+```tsx
+<IconButton icon={trash} label={tr`Move to Trash`} onPress={remove} />   // accessible name and tooltip
+<SearchField placeholder={tr`Search tasks`} />                           // placeholder
+<WindowFrame title={tr`${doc.name} — Edited`}>…</WindowFrame>            // window title
+<Dialog title={tr`Delete ${count} ${plural(count, { one: "task", other: "tasks" })}?`} />
+
+const ENTRIES: MenuEntry[] = [                                           // menu items, as data
+  { value: "duplicate", label: tr`Duplicate`, shortcut: "Mod+D" },
+  { value: "open", label: tr({ context: "verb" })`Open` },
+];
+
+clipboard.write(tr.string`Copied from ${source}`);                       // a non-React API
+log.info(`synced ${n} files`);                                           // not translated: a log
+```
+
+(Prop names as the library has them today; the clipboard and the log are placeholders for any
+API that is not ours.)
+
+- **`` tr`…` `` returns a message** (type `Msg`), the same value `<Tr>` makes. Every prop of
+  ours that shows text takes `string | Msg`, and the core formats it, so it follows a language
+  change. Values go in with `${…}`, named by the same rule as in JSX; `plural`, `select` and
+  `ordinal` are the function forms of the components.
+- **`` tr.string`…` `` returns a string now,** in the current language, for an API that wants a
+  string (the clipboard, a notification library, a file name). It does not follow a later
+  change of language. A lint flags it inside a component's render, where `` tr`…` `` is right.
+- **When to use which:** `<Tr>` for text that is children of a text element; `` tr`…` `` for a
+  prop, a default value, a constant at module level (it is lazy: nothing is formatted until it
+  is shown); `` tr.string`…` `` only at the edge, toward code that is not ours.
+- **Messages in data:** a menu's entries declared once, as above, are fine: `tr` at module level
+  records the message, and the label is formatted where it is shown.
+- **Code of ours that compares text** (a menu's type-ahead matches `label.toLowerCase()`, a list
+  filters and sorts by name) formats the message at that moment with `String(label)`: a `Msg`
+  formats itself in the current language when made a string. Our components are changed where
+  they do this; a `typeof label === "string"` test becomes a helper that accepts both.
+- Logs and errors meant for developers stay English and are not wrapped.
+
+### 3.9 An explicit id, a context, a note for the translator
+
+```tsx
+<Tr id="sync-status">Last synced by {name}</Tr>
+
+<Button><Tr context="verb">Open</Tr></Button>                    // "Ouvrir"
+<Badge><Tr context="state">Open</Tr></Badge>                     // "Ouvert"
+
+<Tr note="Shown under the toolbar after a sync; {name} is a person.">Last synced by {name}</Tr>
+
+tr({ context: "verb", note: "The File menu's item." })`Open`
+```
+
+- `id` replaces the generated id. `context` tells two identical English texts apart and is part
+  of the generated id. `note` is for the translator only and is not part of the id, so fixing a
+  note keeps the translations (react-intl hashes its description, and loses them).
+- A note is worth writing when the English is ambiguous out of context: a single word, a
+  fragment, a value whose kind is not obvious.
+
+### 3.10 Inside a styled text element
+
+```tsx
+//
+// Style.
+//
+
+const Subtitle = tiwi.text`
+  text-xs
+  text-secondary
+  truncate
+`;
+
+const Strong = tiwi.text`
+  font-semibold
+  text-primary
+`;
+
+//
+// Component.
+//
+
+export const FolderSubtitle: FC<FolderSubtitleProps> = props => {
+  const { count, folder } = props;
+
+  return (
+    <Subtitle>
+      <Tr><Plural value={count} one="# task" other="# tasks" /> in <Strong>{folder}</Strong></Tr>
+    </Subtitle>
+  );
+};
+```
+
+The look stays in the Style section; `<Tr>` adds no element and no class; an element inside the
+sentence is itself a Tiwi text component. Nothing in the component rules changes.
+
+### 3.11 In a template row
+
+```tsx
+<TemplateList items={files} keyField="id" row={(f) => (
+  <Row>
+    <Name>{f.name}</Name>
+    <Meta><Tr>{fmt.bytes(f.size)}, modified {fmt.relative(f.modified)}</Tr></Meta>
+  </Row>
+)} />
+```
+
+The row is captured once. The message becomes a template expression (a message id with fields as
+its values), and the core formats it for each record as it scrolls, with no JavaScript. This
+replaces the English-only `plural()` and formats of `template.ts` and `crates/core/src/template.rs`.
+
+---
+
+## 4. The interface in Rust
+
+Proposed, not built: the Rust interface is `tiwi!` only today (`crates/kit-macros`). This is the
+localization half, matching the TSX one for one in the spirit of spec 13, section 5.
+
+```rust
+// Plain text, a value.
+Title::new().text(tr!("Welcome back"))
+Status::new().text(tr!("Last synced by {name} at {time}", time = fmt::time(synced_at)))
+
+// Elements in the text: a tag per element, written as in JSX, bound by name.
+Hint::new().text(tr!("Press <Key>Return</Key> to save, or <Link>read the help</Link>.",
+    Key = Key::new(),
+    Link = link().on_press(open_help)))
+Hint::new().text(tr!("Tap <Icon/> to share.", Icon = icon(SHARE)))
+
+// A plural, a choice.
+tr!("{count} {files} selected", files = plural(count, one = "file", other = "files"))
+tr!("{status}", status = select(status,
+    Status::Online => "{name} is online",
+    Status::Away => "{name} is away",
+    _ => "{name} is offline"))
+
+// Formats.
+Meta::new().text(fmt::relative(task.updated))
+fmt::bytes(file.size); fmt::list(&names); fmt::date(created).date(Medium).time(Short)
+
+// Not an element.
+icon_button(TRASH).label(tr!("Move to Trash"))
+window.set_title(tr!("{name} — Edited", name = doc.name));
+clipboard.write(tr!("Copied from {source}").to_string());
+
+// Id, context, note: after a semicolon, so they never clash with a value named `id`.
+tr!("Last synced by {name}"; id = "sync-status")
+tr!("Open"; context = "verb", note = "The File menu's item.")
+```
+
+- **The same message.** The macro turns `{name}` into `{$name}`, `<Link>…</Link>` into
+  `{#link}…{/link}`, and lifts `plural` and `select` to the top, exactly as the TSX build does.
+  The tag's name is the bound name in lower case, as the TSX tag is the component's name in
+  lower case. So `<Tr>Press <Key>Return</Key> to save</Tr>` and `tr!("Press <Key>Return</Key> to
+  save", Key = …)` are one message with one id and one translation.
+- **Values** use `format!`'s capture rule: `{name}` takes the local `name`, or a named argument.
+- **What the compiler checks** (in the macro, at compile time): the text parses; every `{value}`
+  has a binding and every binding is used; every tag is bound and closed; `plural` has `other`
+  and only CLDR categories; a `select` over an enum becomes a `match`, so a wrong variant is a
+  compile error and `_` (the `other` case) is required. Type checks come from Rust: a plural's
+  value must be a number, `fmt::date` takes a time.
+- **What `tr!` returns** is a `Msg`, accepted wherever text is (`impl Into<Text>`), formatted by
+  the core. `Display` formats it now, so `.to_string()` is the Rust form of `tr.string`.
+- **As `tiwi!`, an error inside the string** is reported on the whole literal with the position
+  in the message, until stable Rust can point inside a literal (spec 13, section 12).
+- **Rust's component structure** is unchanged: the styled elements are the `tiwi!` block;
+  `tr!` sits where a string would.
+
+---
+
+## 5. The names
+
+| Role | TSX / TypeScript | Rust |
+| --- | --- | --- |
+| Text in a text element | `<Tr>` | `tr!` |
+| A message as a value | `` tr`…` `` → `Msg` | `tr!(…)` → `Msg` |
+| A string now | `` tr.string`…` `` | `tr!(…).to_string()` |
+| Plural, ordinal, choice | `<Plural>`, `<Ordinal>`, `<Select>`; `plural()`, `ordinal()`, `select()` | `plural()`, `ordinal()`, `select()` inside `tr!` |
+| Formats | `fmt.date`, `.time`, `.dateTime`, `.number`, `.percent`, `.currency`, `.bytes`, `.list`, `.relative`, `.duration` | `fmt::date` … the same set |
+| The current language, region, direction | `useLocale()` | `use_locale()` |
+
+**Recommended: `Tr`, `tr`, `tr!`.** The alternatives weighed:
+
+- **`Trans` / `t`** (Lingui, i18next). The most familiar to developers and to coding agents,
+  which have seen a great deal of Lingui and i18next code. Against it: two names for one idea,
+  and `t` is a common local name. The strongest alternative.
+- **`T`** (General Translation, Tolgee). Shortest, but one letter is the usual name of a type
+  parameter and cannot be searched for.
+- **`Msg` / `Message`** (as the component). Says what it is, but `Message` is a model in every
+  chat or mail app. `Msg` is kept for the value's type, where it is rarely written.
+- **`Localized`** (Fluent). Clear, long for something written on every label.
+- **`Tr`** (the owner's). Short, one name in three forms, and Qt's `tr()` and the Rust `tr` crate
+  mean exactly this. `tr` is a table row in HTML, but we have no HTML: a stray lowercase `<tr>`
+  is an unknown element and a type error.
+
+**Does `<Tr>` render an element or a string?** Neither: it is a message, the text content of the
+text element around it, formatted by the core. It adds no node to the tree the developer sees
+in the inspector beyond the text itself, and no style.
+
+---
+
+## 6. The tooling
+
+### 6.1 Extraction
+
+- **TSX:** the build step that compiles Tiwi classes (`styleCompiler` in
+  `@rouge-kit/style/plugins`, for Vite, esbuild and Bun) already parses every module once.
+  Localization rides on the same pass **(I)**: it rewrites each `<Tr>`, `` tr`…` ``, `plural`,
+  `select` and `fmt` inside a message into a call with the id, the English and the values
+  (`msg("Hk3s9QpA", "Last synced by {$name}", { name: user.name })`), and reports errors at file,
+  line and column, as class errors are. The plugin is renamed or a sibling is added; one parse
+  either way.
+- **Rust:** the `tr!` macro does the same at compile time, in `kit-macros` beside `tiwi!`.
+- **Writing the files is a separate command,** `kit intl extract`, because a build sees only the
+  modules it loads and a proc macro must not write files (it is not re-run when nothing changed).
+  It reads the whole package: TSX and TS with the same parser as the plugin, Rust with `syn`
+  (as `xtr` does for the `tr` crate). The dev server and the build run it too, so nobody has to.
+- **One implementation of the message rules,** in Rust (`kit-intl`): normalizing, lifting
+  plurals, the id. The TypeScript build calls it through the native module it already loads, so
+  the two languages cannot make different ids **(I)**. The alternative is the style resolvers'
+  way, two implementations and a shared test.
+- **What is written:** each language's `locales/<lang>.json`, next to the package's
+  `package.json` or `Cargo.toml`. There is no English file: the code is the English. The
+  component library has its own `locales/`, shared by its TSX and Rust halves.
+
+### 6.2 Ids
+
+- **Generated by default:** the first 8 characters of base64url(sha256(the normalized MF2 message
+  + U+001F + context)). Lingui's scheme with 8 characters instead of 6 (48 bits; a collision is
+  an extraction error, never silent). The note is not hashed.
+- **When the English changes, the id changes.** Extraction then finds the old entry for the
+  same place (the same file and component, the same position among its messages) and carries
+  the old translation to the new id, marked `stale`, with the previous English beside it. The
+  check lists it; an agent or a person compares the two English texts and confirms or fixes the
+  translation. This is gettext's "fuzzy" with the previous text, which Lingui and react-intl
+  do not do (they orphan the translation) **(S)**.
+- **A removed message** is deleted from every catalog by the next extraction. History is in git.
+- **An explicit id is better** when the English will change and the meaning will not (long help
+  text, legal text), when something outside the code refers to the message (a test, a document),
+  or when a message must keep its translations through a rewording that the location match
+  could miss. With an explicit id, a changed English marks the translation `stale` the same way.
+
+### 6.3 The file format
+
+The test: an agent fills in a file without breaking it, and a check proves the language complete
+and well-formed. Here is one message, "{name} shared {count} files with you. Open", with a plural
+and a link, in each candidate.
+
+**gettext PO**, classic plurals:
+
+```po
+#. {name} is the person who shared.
+msgctxt "share"
+msgid "{name} shared {count} file with you. <link>Open</link>"
+msgid_plural "{name} shared {count} files with you. <link>Open</link>"
+msgstr[0] ""
+msgstr[1] ""
+```
+
+Plural forms come from a C expression in the file's header, not from CLDR. `msgfmt --check`
+caught a missing plural form and an unknown brace placeholder, but not a dropped `{count}` in
+one form, and not a broken `<link>` tag (it exited 0) **(S, run by the survey)**.
+
+**PO with an ICU message inside** (Lingui's default):
+
+```po
+msgid "{name} shared {count, plural, one {# file} other {# files}} with you. <0>Open</0>"
+msgstr ""
+```
+
+The translator must write ICU syntax, add the language's extra categories by hand, and keep the
+braces balanced. Only an ICU parser can check it.
+
+**ICU MessageFormat 1 in JSON** (react-intl, next-intl): the same string as a JSON value, the same
+risks.
+
+**MF2 as text:**
+
+```
+.input {$count :integer}
+.match $count
+one {{{$name} shared {$count} file with you. {#link}Open{/link}}}
+*   {{{$name} shared {$count} files with you. {#link}Open{/link}}}
+```
+
+The easiest to check, because values, functions and tags are all explicit. Hard to fill: a
+translator who adds `few` and `many` must write the syntax, and models have seen far more ICU
+than MF2 **(I)**. The reference implementation accepts an unclosed tag without complaint **(M)**,
+so a check of our own is needed whatever the file.
+
+**Fluent:**
+
+```ftl
+shared-files = { $count ->
+    [one] { $name } shared { $count } file with you. <link>Open</link>
+   *[other] { $name } shared { $count } files with you. <link>Open</link>
+}
+```
+
+No markup in the syntax; a dropped value is not an error.
+
+**XLIFF 2.2** (plurals are a 2025 module, a Committee Specification):
+
+```xml
+<unit id="share" pgs:switch="plural:count">
+  <segment pgs:case="one"><source><ph id="1" disp="{name}"/> shared <ph id="2" disp="{count}"/> file with you. <pc id="3">Open</pc></source><target/></segment>
+  <segment pgs:case="other"><source>…</source><target/></segment>
+</unit>
+```
+
+Placeholders and tags are structural, the best for proof; the most XML for an agent to edit,
+and mapping two English forms to four Czech ones is the part the spec itself calls hard.
+
+**Apple's String Catalog** (`.xcstrings`): JSON, one entry per string with a state per language
+and plural variations as separate fields. The model is right; printf placeholders (`%@`) are not
+ours. (Read from secondary sources; Apple's page did not load.)
+
+**Proposed: a JSON catalog, Apple's shape, MF2 patterns in the slots.**
 
 ```json
 {
   "language": "fr",
   "messages": {
-    "Hk3s9QpA": {
-      "source": "Save",
-      "note": "Saves the open document.",
-      "text": "Enregistrer",
-      "state": "reviewed",
-      "used": ["src/Editor.tsx:42"]
-    },
-    "q7XcN2bL": {
-      "source": ".input {$count :integer}\n.match $count\none {{{$count} file selected}}\n* {{{$count} files selected}}",
-      "text": ".input {$count :integer}\n.match $count\none {{{$count} fichier sélectionné}}\n* {{{$count} fichiers sélectionnés}}",
-      "state": "draft"
+    "Qm3x9aLk": {
+      "source": {
+        "plural": "count",
+        "one":   "{$name} shared {$count} file with you. {#link}Open{/link}",
+        "other": "{$name} shared {$count} files with you. {#link}Open{/link}"
+      },
+      "note": "Shown after someone shares files; {$name} is a person.",
+      "where": ["src/ShareToast.tsx:14"],
+      "state": "new",
+      "translation": {
+        "plural": "count",
+        "one":   "",
+        "many":  "",
+        "other": ""
+      }
     }
   }
 }
 ```
 
-Why JSON and not a new format:
+- **Every slot is one line of plain text** with `{$value}` and `{#tag}…{/tag}`. Nothing else to
+  write: the tool creates the slots, including the ones the language needs that English does not
+  (French `many`, for "1 000 000 de fichiers"; Arabic's six), so an agent cannot forget one.
+- **A plain message is just a string:** `"source": "Welcome back"`, `"translation": ""`. A
+  message with two selectors has `"match": ["pronoun", "count"]` and keys such as `"she one"` and
+  `"* other"`.
+- **A translation may take a different shape when its language needs one** (a gender agreement
+  English lacks): it is then written as a whole MF2 message, and the check parses it.
+- **States:** `new` (empty), `draft` (written by an agent or a machine, not reviewed),
+  `translated` (reviewed), `stale` (the English changed; `previous` holds the old English).
+- **The whole message is MF2,** stored in parts: the file converts to MF2 text, to PO or to
+  XLIFF without loss **(I)**, for a translation platform when one is wanted. Neither Weblate nor
+  Crowdin supports MF2 today **(S)**.
+- **Why JSON and not PO:** one parser on both sides (serde, `JSON.parse`), plural slots by CLDR
+  rather than a C expression, states and notes as fields, and a file an agent edits with an
+  ordinary JSON tool. PO's strength is its tooling, and that tooling checks neither tags nor CLDR
+  plurals. PO export is easy if a translator asks for it.
 
-- Agents and people can edit it.
-- Every platform imports JSON.
-- One message per key keeps diffs small.
-- One file per language keeps merges apart, lets a language load lazily, and lets a third party add a language without touching the others.
+### 6.4 The check and the workflow
 
-Multi-line MF2 inside JSON needs `\n`. That is the price, and it is mostly paid by tools **(I)**. An XLIFF 2 export can follow for professional tools that want it. The English catalog (`locales/en.json`) is generated by the extractor, so the source text has one home: the code.
+```
+$ kit intl extract
+  src/ShareToast.tsx:14   new message Qm3x9aLk "{$name} shared {$count} file(s) with you…"
+  src/Toolbar.tsx:31      changed: "Sync now" → "Sync Now"; 3 translations kept, marked stale
+  2 removed. 14 languages updated.
+
+$ kit intl check
+  fr  ok        212 messages
+  de  missing   Qm3x9aLk  src/ShareToast.tsx:14
+  de  stale     Hk3s9QpA  src/Toolbar.tsx:31  English was "Sync now", now "Sync Now"
+  ar  plural    Qm3x9aLk  Arabic needs zero, one, two, few, many, other; "two" is empty
+  ja  value     Zp0aQ1wE  {$name} is in the English and not in the translation
+  ja  tag       Zp0aQ1wE  {#link} is opened and never closed
+  pl  syntax    Rt5bN2xC  line 1, column 18: expected "}"
+  Fails: ar, ja, pl (malformed). de is not a shipping language: reported only.
+
+$ kit intl add pt-BR             # a new file, every message "new", slots per Portuguese plurals
+$ kit intl todo fr --json        # what is left in French, with notes and places, for an agent
+$ kit intl check fr              # the agent's last step
+```
+
+- **What is checked, per language:** the JSON is valid; every message of the code is present;
+  every slot parses; every value and tag of the English appears in each slot (a value may be left
+  out of a plural form, as `{$count}` often is in `one`, only where the English leaves it out too);
+  tags open and close and nest as in the English; the plural slots are exactly the language's
+  CLDR categories (and exact values such as `0` are optional); no `{$x}` the English does not have.
+- **What fails a build:** a malformed translation, always, in every language. A missing or stale
+  translation fails a release build only for the languages the app declares as shipping
+  (`"languages": ["en", "fr", "de"]` in its package file); otherwise it is reported. In
+  development, a missing message shows the English and is logged once.
+- **For an agent filling a language,** the loop is: `kit intl todo fr --json`, write the slots,
+  set `draft`, `kit intl check fr`. `todo` gives each message's English, note, places and the
+  slots to fill. Later, `todo` can attach the canvas's picture of each entry that shows the
+  message, so the agent sees the length it has (the first study, 10.2).
+- **Pseudo-localization,** made from the English at load time, no file: `pseudo-long` (accented,
+  lengthened by the W3C table, bracketed: `⟦Šåvé·····⟧`) and `pseudo-rtl`. In the canvas
+  (`kit-canvas stage --lang pseudo-long`) and in an app (`KIT_LANG=pseudo-long`). Text with no
+  brackets was never wrapped; a cut bracket is truncation. The checks that run on it are the first
+  study's section 8.
+
+### 6.5 Run time
+
+- **What is loaded when.** English costs nothing: each message's English is in the code beside
+  its id. Another language's catalog is read once by the core when that language is first
+  needed, from a compact form made at build time (pre-parsed MF2), and kept. The component
+  library's catalog and the app's are both loaded; an app's entry with a library message's id
+  wins, so an app can override the library's wording.
+- **Fallback.** The user's languages, in order, against the languages the app has; then, per
+  message: the language (fr-CA), its parents (fr), the English. A missing message shows English,
+  never an id or an empty string.
+- **Changing the language while the app runs.** The core loads the catalog, sets the direction,
+  re-formats every message and format on screen and lays out again, between two frames. No app
+  code runs, so the window changes in one pass (D76) even while the app's JavaScript is busy on
+  its worker. Code that reads the locale (`useLocale()`) re-renders as on any change of state,
+  in one commit.
+- **Cost per render** **(I; not measured):** `<Tr>` compiles to a small object (an id, the
+  English, the values). The reconciler sends it only when its values changed, as it compares
+  other props. The core formats it: a hash lookup and MF2's evaluation, microseconds. A render
+  with a hundred labels does a hundred of those. Nothing is parsed at run time.
+- **Messages with elements** are the delicate part **(I)**. React renders each element of the
+  sentence once (`Key`, `Link`), as an inline run with its style and its handlers and an empty
+  slot for its words; the core formats the message and fills the slots with the words of the
+  current language. A language change then needs no React render either. It depends on inline
+  runs in the core (3.3) and needs a prototype. The fallback, if it proves awkward, is that only
+  messages with elements re-render through React on a language change, in the same commit.
 
 ---
 
-## 4. How a developer writes a message
+## 7. How it fits what exists
 
-### 4.1 Three ways, compared
+- **D75.** One catalog for both interfaces (one message, one id, one file); plurals and choices
+  in the message; formats by region; checked while writing and building; the canvas in any
+  language. All met by this design. Right-to-left and start and end are unchanged from the first
+  study (section 6 there): components use logical classes only, and the resolvers are being
+  changed to keep them logical.
+- **The component library's strings** (`packages/components/src/strings.ts`). Today a table of
+  English defaults that components take as props (`closeLabel = strings.close`), with sentences
+  built by `{name}` replacement (`"Expand {name}"`) and key names for shortcut hints. It becomes:
+  - each string a `tr` at its use, as the prop's default: `` closeLabel = tr`Close` ``,
+    `` tr`Expand ${name}` ``, and the key names with a context: `` tr({ context: "key" })`Space` ``;
+  - the override props stay (per use), and an app's catalog can override any library message
+    (globally);
+  - `strings.ts` and its export are removed; the library ships `locales/` instead.
+- **The Tasks app**, the first user (`apps/tasks/src/strings.ts`, 95 lines, and `format.ts`).
+  What it does by hand today is exactly what this replaces: `` count: (n) => `${n} ${n === 1 ?
+  "task" : "tasks"}` `` (an English plural), `rowLabel(…)` (a sentence joined from seven pieces,
+  which no translator can reorder), `minutesAgo`, an English clock and month table in
+  `format.ts`. Each becomes `<Tr>` or `tr` at its place, `Plural`, and `fmt.relative` /
+  `fmt.date`. It has about 70 strings, plurals, relative times and a template list: a complete
+  first test, and a pseudo-language run of its canvas entries is the proof.
+- **The style build step.** Localization shares its pass (6.1); the class rules are untouched.
+- **The canvas.** A language and pseudo-language switch on the stage, as the first study
+  proposed (section 8 there).
 
-| | Message in source, extracted (Lingui, gettext, Apple) | Key in source, text in catalog (i18next, Fluent) | Typed generated functions (Paraglide, Flutter gen-l10n) |
-| --- | --- | --- | --- |
-| What the code shows | `t("Save")`: the English text | `t("editor.save")`: a key | `m.editorSave()`: a function |
-| Where English lives | In the code; the catalog is generated | In a catalog the developer edits by hand | In a catalog the developer edits by hand |
-| Autocomplete | Variables and functions inside the string (language server) | Keys, from generated types **(S)** [12] | Keys and parameters, natively **(S)** [11] |
-| Missing message | Cannot happen for the source language | Type error if types are generated **(S)** [12] | Compile error **(S)** [11] |
-| Wrong argument | Type error from the string's parsed variables (TS); compile error (Rust macro) | Type-checked interpolation in i18next **(S)** [12] | Compile error |
-| Hot reload of a translation | Catalog reload, no rebuild | Catalog reload | The TS module regenerates; in Rust a new or changed message means a rebuild **(I)** |
-| Rust macro | `t!("…")` parses the string at compile time, like `format!` | `t!("key")` reads the catalog at compile time (as `fl!` does for Fluent **(S)** [10]) | Generated code, no macro |
-| Reading the component | The text is where it is shown | Two files open | Two files open |
-| Porting TSX to Rust | Copy the string; same ID, same translations | Same key | Same function, other language's spelling |
-| Changing the English wording | Changes the ID unless one is given; translations marked stale | Key stays; translations silently out of date | Same as keys |
+**What would have to change, as a list:**
 
-**Recommended: message in source, extracted.** It is the only form where the UI text is in the code, which is the owner's standing preference ("UI in code, no separate DSL files to manage by hand unless they earn it"). The catalog is generated, so nobody manages it by hand. The errors the other two forms give come from checking the string itself, the way class strings are checked today (D57): the string is parsed in the editor and at build time in both languages. What the generated-function form gives that this one does not is a list of all messages to pick from in the editor. Messages are rarely reused across components, so that list is worth little **(I)**. Common words such as "Cancel" and "OK" come from the component library (section 7).
-
-### 4.2 The proposed syntax
-
-A message is an MF2 string written in English. `t` takes the string and an object of arguments in TypeScript. `t!` takes the string and named arguments in Rust, with the same capture rule as `format!`. **The string literal is identical in both languages,** so a port copies it and keeps its ID and translations.
-
-**A plain label.**
-
-```tsx
-<Button>{t("Save")}</Button>
-<IconButton icon={trash} label={t("Move to Trash")} />
-```
-
-```rust
-button(t!("Save"))
-icon_button(TRASH).label(t!("Move to Trash"))
-```
-
-**A sentence with a number and a plural.**
-
-```tsx
-<Text>{t(`
-  .input {$count :integer}
-  .match $count
-  0   {{No files selected}}
-  one {{{$count} file selected}}
-  *   {{{$count} files selected}}
-`, { count })}</Text>
-```
-
-```rust
-text(t!("
-  .input {$count :integer}
-  .match $count
-  0   {{No files selected}}
-  one {{{$count} file selected}}
-  *   {{{$count} files selected}}
-", count))
-```
-
-MF2 is verbose for the common plural. The editor inserts this skeleton from a snippet. The extractor normalizes indentation, so the indented form and the flat form are the same message.
-
-**A sentence with a component in the middle.**
-
-```tsx
-<Text>{t.rich("Read the {#link}terms{/link} before you continue.", {
-  link: (children) => <TextLink onPress={openTerms}>{children}</TextLink>,
-})}</Text>
-```
-
-```rust
-text_flow(t_rich!("Read the {#link}terms{/link} before you continue.",
-    link = |children| text_link(children).on_press(open_terms)))
-```
-
-The markup names (`link`) are what translators see. They can move the link within the sentence, but they cannot change what it does. Bold and other inline styles use the same mechanism (`{#b}…{/b}` with `b: (c) => <Strong>{c}</Strong>`). The core, which formats the message, returns runs: text, open markup and close markup. Each interface builds its own elements from those runs.
-
-**A message chosen by state.** The default is one message per state, chosen in code:
-
-```tsx
-const status = online ? t("Online") : away ? t("Away") : t("Offline");
-```
-
-```rust
-let status = if online { t!("Online") } else if away { t!("Away") } else { t!("Offline") };
-```
-
-Use one message with MF2 selection when the state changes the grammar of a whole sentence, so that a translator can rewrite each variant:
-
-```tsx
-t(`
-  .input {$kind :string}
-  .match $kind
-  folder {{{$name} was moved to the Trash. Its contents can be restored.}}
-  *      {{{$name} was moved to the Trash.}}
-`, { kind, name })
-```
-
-The Rust form is the same string with `kind, name`.
-
-**Context and notes.** Two words with the same English text and different meanings need a context ("Open" the verb, "Open" the state). The context is part of the ID: `t("Open", { $context: "verb" })` in TypeScript, `t!("Open"; context = "verb")` in Rust. Keys that begin with `$` are metadata, never MF2 variables. A note for translators is a comment on the line before the call, the same in both languages:
-
-```tsx
-// note: Button that saves the open document.
-t("Save")
-```
-
-**Explicit ID.** `{ $id: "…" }` and `id = "…"` fix the ID for a message whose English wording is expected to change without its meaning changing.
-
-**What is rejected at build time:**
-
-- `t(variable)` and `t(\`…${x}…\`)`. The text must be a literal, or extraction cannot see it. JavaScript interpolation inside the message is also rejected; values go in through MF2 variables.
-- A variable in the string that is missing from the arguments, or an argument that is not in the string.
-- An MF2 syntax error.
-- In the component library, any user-visible string not given through `t`.
-
-### 4.3 How it is checked and typed
-
-- **TypeScript:**
-  - The type of `t` parses the string literal's MF2 variables at the type level, with template-literal types. It requires an argument object with exactly those keys. A variable annotated `:integer`, `:number`, `:currency` or `:percent` must be a number, and one annotated `:datetime` must be a date or a timestamp. A misspelled variable is then a type error in the editor with no build step. **(I)** This is feasible for MF2's small grammar. It needs a prototype to confirm the error messages are readable.
-  - The build transform, the same Vite step that compiles Tiwi classes, does the full parse. It computes the ID, records the message's location for the extractor, and reports MF2 errors with their position.
-- **Rust:** `t!` is a procedural macro.
-  - It parses the MF2 string with the same parser the core uses and computes the ID at compile time.
-  - It generates a typed argument list, so a missing or extra argument is a compile error and a wrong type fails a trait bound (`impl MsgNumber`).
-  - As with `tiwi!`, an error inside the literal is reported against the whole string with the character position in the message, until stable Rust can point inside a literal (spec 13, section 12).
-- **Editor:** a small language server, or an extension of the one that checks Tiwi strings, highlights MF2 inside `t(…)` and `t!(…)`. It completes variable names from the argument object and the MF2 function names, and flags syntax errors as one types.
-- **The ID** is a short hash of the normalized source text and the context. It is computed by one function in Rust. The TypeScript build calls it through the native module, so the two languages cannot compute different IDs. A shared test pins it, as the two class resolvers are pinned by a shared test today.
-
-### 4.4 What `t()` returns: a message the core formats
-
-`t("Save")` does not return a formatted string. It returns a message value: an ID, the source text and the arguments.
-
-- In TSX it is a React element of a host type of ours, so it is a valid child anywhere: through components and into `<text>`. The reconciler also accepts it as the value of `aria-label`, `placeholder` and the label props of our elements. In each case it sends `{msg: id, src, args}` to the core, and the core formats it for the current language.
-- In Rust it is a `Msg` value, accepted wherever text is: `impl Into<Text>`.
-
-What this gives:
-
-- **A language or region change needs no app code and no render.** The core re-formats every message and format on screen and lays out again in the same frame, as it already does for light and dark (`Style` doc comment, `crates/core/src/style.rs`). This meets D70: there is never a frame with half the window in the old language.
-- **Template rows get localization for free.** A row's `t("{$count} items", { count: f.items })` becomes a template expression the core evaluates per record, with no JavaScript at scroll time.
-- **Where a plain string is needed** (a comparison, a string API, a log line), `t.str(…)` in TypeScript and `.to_string()` in Rust format it at once. Such a string does not follow a later language change unless the component renders again. A lint flags `t.str` inside render.
-
-The risk **(I)**: code that expects `children` to be a string (`typeof children === "string"`, as `Button` does to derive its accessible name) must also accept a message. That is one helper, `isText`, used by our own components.
+1. A crate `kit-intl`: MF2 parse and normalize, lifting, the id; the catalog reader and the
+   compact form; the formatter on ICU4X, with our functions (`relative`, `list`, `bytes`,
+   `duration`). It replaces `template.rs`'s English formats and its `n == 1` plural.
+2. `tr!` in `kit-macros`, beside `tiwi!`.
+3. The TSX transform in the build plugin's pass; the package `@rouge-kit/intl` (`Tr`, `tr`,
+   `Plural`, `Select`, `Ordinal`, `fmt`, `useLocale`).
+4. The reconciler: text children and text props accept `Msg`; the protocol carries a message
+   (id, values) where it carries a string; template capture turns a message into a template
+   expression.
+5. The core: the language, region and direction in its environment; catalogs; formatting of
+   messages and formats; re-formatting on a change; **inline runs in a text element** (rich
+   text, already a listed gap).
+6. The command `kit intl` (`extract`, `check`, `add`, `todo`) and its run from the dev server and
+   the build.
+7. A lint: literal text in a text element or a text prop without `<Tr>` or `tr` (an error in the
+   component library, a warning in apps); `tr.string` inside a render.
+8. The component library: `strings.ts` replaced as above; its props typed `string | Msg`.
+9. The canvas: language, pseudo-language and direction on the stage.
+10. The Tasks app converted, as the first user.
+11. Spec 13 and Q86 updated with whatever the owner decides; the first study's sections 4 and 10
+    marked as replaced.
 
 ---
 
-## 5. Formatting
+## 8. The owner's decisions
 
-### 5.1 What is needed, and where ICU4X stands
-
-Every one of these must come out identically from both interfaces, for the same input and the same preferences.
-
-| Need | ICU4X 2.4 (Rust) | Node `Intl` |
-| --- | --- | --- |
-| Dates, times, date and time | `icu::datetime`, stable, semantic skeletons, more than a dozen calendars **(S)** [19] | Yes |
-| Numbers, decimal | `icu::decimal`, stable **(S)** [19] | Yes |
-| Percent, currency, units | `icu_experimental` (`dimension`), unstable **(S)** [20] | Yes (units since Node 12.11) **(S)** [22] |
-| Lists ("a, b and c") | `icu::list`, stable **(S)** [19] | Yes |
-| Relative time ("2 days ago") | `icu_experimental`, unstable **(S)** [20] | Yes |
-| Durations | `icu_experimental` **(S)** [20] | `Intl.DurationFormat` from Node 23 **(S)** [22]; absent in Node 22 **(M)** |
-| Plural rules | `icu::plurals`, stable | Yes |
-| Collation, sorting | `icu::collator`, stable | Yes |
-| First day of week | `icu::calendar::week`, stable **(S)** [19] | `Intl.Locale#getWeekInfo` from Node 24 **(S)** [22]; absent in Node 22 **(M)** |
-| Calendar systems | Gregorian, Buddhist, Japanese, Hijri variants, Hebrew, Chinese, others **(S)** [19] | Yes |
-| Region separate from language (`-u-rg-`) | `RegionOverride` preference **(S)** [21] | Ignored by Node 22: `en-US-u-rg-gbzzzz` formats as `en-US` **(M)** |
-| Hour cycle, first day, measurement system, numbering system overrides | Preference keywords **(S)** [21] | Partly (`hc`, `fw`, `nu`, `ca`); `ms` and `mu` not documented **(S)** [23] |
-
-### 5.2 Where formatting runs: the core, for both
-
-**Recommended:** ICU4X in the Rust core does all formatting. The React side calls it through the native module, synchronously, as it calls `request` today. Node's own `Intl` stays available to app code, since npm libraries use it, but the framework and the component library never use it. A lint discourages `toLocaleString` and `new Intl.*` in components.
-
-Why:
-
-1. **Template rows format in the core,** with no JavaScript (section 2). A second formatter in JavaScript would produce a different "2 days ago" in a template row than in the React row next to it.
-2. **One implementation cannot disagree with itself.** Two can, even when both are ICU underneath, because CLDR versions and options differ. In a small sample they agreed: German, Egyptian Arabic, Japanese, British English and French, a long date with time, a decimal number and a plural category. Node 22.23 (ICU 78) and ICU4X 2.4 gave the same strings **(M)**. That agreement is not guaranteed across versions.
-3. **Language and region must be separate settings** (section 9). In Node 22 the standard way to say "English text, British formats" (`-u-rg-`) is ignored **(M)**. In ICU4X it is a preference **(S)** [21].
-4. **First use is faster in ICU4X.**
-   - ICU4X: creating a date formatter took 37 to 312 µs, and one format 5 to 11 µs.
-   - Node: the first use of six `Intl` formatters took 40 to 106 ms and added about 10.7 MB of resident memory.
-   - Both were measured in a Linux VM (section 11) **(M)**.
-
-What it costs:
-
-- The currency, unit, percent, relative-time and duration formatters are experimental in ICU4X (`icu_experimental` 0.7) **(S)** [20]. Their interfaces may change between releases, and we pin the version.
-- A synchronous native call per format from JavaScript. Its cost was not measured **(I: microseconds, small next to a render)**.
-
-### 5.3 The interface
-
-The same names in both languages. Each returns a formatted value of the same kind as a message, so it follows language changes.
-
-```tsx
-fmt.date(when, { date: "medium", time: "short" })   // 15 Dec 2026, 14:05
-fmt.number(1234.5)                                  // 1,234.5 / 1 234,5
-fmt.percent(0.42)
-fmt.currency(19.9, "EUR")
-fmt.unit(50, "kilometer-per-hour", { width: "long" })
-fmt.list(names, "and")
-fmt.relative(when)                                  // 5 minutes ago
-fmt.bytes(1_200_000)                                // 1.2 MB, from number and unit formats
-compare(a, b)                                       // collation for sorting
-```
-
-```rust
-fmt::date(when).date(Medium).time(Short)
-fmt::number(1234.5)
-fmt::currency(19.9, "EUR")
-// … the same set
-```
-
-Inside messages, the MF2 functions are used: `{$when :datetime dateStyle=medium}`, `{$price :currency currency=EUR}`, `{$share :percent}`.
-
-**Sorting data from SQLite.** Spec 10 has the database drive the UI, and `ORDER BY name` sorts by bytes. The framework registers a collation named `locale` on every connection it opens. The core's collator implements it, so `ORDER BY name COLLATE locale` sorts as the user's language expects (Swedish puts "ä" after "z", German next to "a"; seen in Node **(M)**). **(I)** The collation must be re-registered, and live queries re-run, when the language changes.
-
-**Time zone.** The template formats use UTC today. Formats take the user's time zone from the OS, like the other preferences.
-
-**Not in the first set:** parsing numbers and dates typed by the user ("1,5" in German), spelled-out numbers, and transliteration.
+1. **The names.** Recommended: `Tr`, `tr`, `tr!`, with `Plural`, `Select`, `Ordinal`, `fmt`.
+   One short name in three forms, as sketched; `Trans`/`t` is the alternative if familiarity to
+   Lingui users and agents matters more.
+2. **A component and a function.** Recommended: both, `<Tr>` for children and `` tr`…` `` for
+   props and values. Every library that puts English in the code has both, because labels and
+   titles are not children.
+3. **Ids generated or explicit by default.** Recommended: generated, with `id` when wanted.
+   Nobody names strings, and the English in the code is the key, as in the sketch.
+4. **A changed English text.** Recommended: the old translation is carried to the new id and
+   marked stale, not dropped, so a typo fix costs a review and not a retranslation.
+5. **The message syntax inside the files.** Recommended: MF2. It is the stable Unicode standard,
+   it puts markup in the syntax, and Paraglide and next-intl's direction confirm it; the cost is
+   that no translation platform reads it yet.
+6. **The file format.** Recommended: JSON per language, Apple's shape, MF2 patterns in
+   pre-made slots (6.3). The alternative is PO, as Lingui does, with better outside tools and
+   weaker checks.
+7. **Where the files live.** Recommended: `locales/<lang>.json` next to each package's
+   `package.json` or `Cargo.toml`, the library's shipping with it, no English file.
+8. **Build time against run time.** Recommended: ids, messages and checks at build time;
+   catalogs pre-parsed at build time; formatting in the core at run time.
+9. **How a language change reaches the screen.** Recommended: the core re-formats with no app
+   code (one pass, template rows included). The alternative, a React re-render of every text, is
+   simpler to build and needs JavaScript to be free.
+10. **What a missing translation shows.** Recommended: the English, logged once in development.
+    The alternative is the user's next language, which can mix three languages on one screen.
+11. **What a stale translation shows.** Recommended: the old translation until it is reviewed
+    (usually closer than English), listed by the check.
+12. **What fails a build.** Recommended: a malformed translation, always; a missing or stale one
+    only in a release build and only for the languages an app declares as shipping.
+13. **Values in `<Tr>` that are not a plain name** (`a + b`). Recommended: a build error asking
+    for a named local, so translators always see a meaningful name. Lingui numbers them (`{0}`).
+14. **Unwrapped text.** Recommended: an error in the component library, a warning in apps.
+15. **Agent and machine translations.** Recommended: they enter as `draft`; whether `draft` may
+    ship is the OS's question of who translates (Q153).
+16. **Carried from the first study, still open:** where formatting runs (the core, recommended);
+    whether the window controls move in right-to-left; whether the canvas's own interface is
+    localized. Its section 12.
 
 ---
 
-## 6. Right-to-left layout
+## 9. What I could not verify
 
-### 6.1 What Tailwind offers
+- **Rich text in the core.** The design depends on inline runs inside a text element, which do
+  not exist. How React renders a sentence's elements into run templates (6.5) is a sketch, not
+  a prototype.
+- **The cost per render and of a language switch** are estimates; nothing was built to measure
+  them.
+- **Lingui's extracted text for a plural inside `<Trans>`** is extrapolated from its test
+  fixture, not run. None of the survey's "hard examples" were run, except the MF2 messages below.
+- **Apple's String Catalog** was read from secondary sources (Apple's page did not load); the
+  Android lint checks were not read.
+- **The location match** that carries a translation to a changed id (6.2) is a design; how often
+  it guesses wrong is unknown.
+- **That the TypeScript build can call the Rust id function** through the native module at build
+  time on every platform we build on is assumed.
+- **MF2's date and unit functions** are Draft in the standard and may still change.
 
-Tailwind 4.3.5, the latest, has logical forms of every property that has a side **(S)** [24]:
-
-- padding `ps-`, `pe-` (and `pbs-`, `pbe-`)
-- margin `ms-`, `me-` (and `mbs-`, `mbe-`)
-- insets `inset-s-`, `inset-e-`. `start-*` and `end-*` were deprecated in 4.2 in favour of these.
-- radii `rounded-s-`, `rounded-e-`, `rounded-ss-`, `rounded-se-`, `rounded-es-`, `rounded-ee-`
-- borders `border-s`, `border-e`
-- text `text-start`, `text-end`
-- `space-x-*`, which uses inline margins
-- variants `rtl:` and `ltr:`, matching `:dir(rtl)` or a `dir` attribute
-
-### 6.2 What our resolver lacks
-
-| Class | Today (both resolvers) | Needed |
-| --- | --- | --- |
-| `ps-`, `pe-`, `ms-`, `me-` | Compile, but become physical `pl`/`pr`, `ml`/`mr` | Logical fields `ps`, `pe`, `ms`, `me` |
-| `inset-s-`, `inset-e-`, `start-`, `end-` | Build error | Logical inset fields |
-| `rounded-s-` … `rounded-ee-` | Build error | Logical corners |
-| `border-s`, `border-e` | Build error | Logical border sides |
-| `text-start`, `text-end` | Compile to start and end | Unchanged |
-| `text-left`, `text-right` | Compile to start and end (wrong under right-to-left) | Physical left and right |
-| `rtl:`, `ltr:` | "variant not mapped" | A conditional part chosen by direction, as `dark:` is chosen by appearance |
-| Transition `push` | "along the reading direction"; the core knows no direction | Reads the direction |
-
-In the core:
-
-- `Env` gains `dir`.
-- `Style` gains the logical fields: four paddings and margins that are start and end, inset start and end, corner radii start-start and so on, and border start and end.
-- `TextAlign` gains physical `Left` and `Right`.
-
-In the backend, given the renderer's model where left means start and is mirrored (section 2):
-
-- Set `El::dir` from the window's direction.
-- Pass logical start and end as Rune's left and right.
-- Swap physical left and right in a right-to-left window, so that the mirroring puts them back. Or use `El::unmirrored` for an element placed physically.
-
-**(I)** This is a few dozen lines in each resolver and in the backend, plus the shared resolver test extended to the new classes.
-
-### 6.3 The rule for components
-
-**Components use logical styling only.** A check in the component library's tests runs every Tiwi string and class string in `packages/components/src` (not canvas entries) through the resolver in a strict mode. Any of these fails it:
-
-- `pl-` `pr-` `ml-` `mr-`
-- `left-` `right-` `inset-x-` with different values
-- `rounded-l/r/tl/tr/bl/br`
-- `border-l/r`
-- `text-left/right`
-- `translate-x-` without a direction reason
-- `abs` inline styles with physical edges
-
-The language server shows the same error while typing. Apps may use physical classes, since some layouts are physical by intent, and they get a warning. A component that must stay physical says so in code (`unmirrored`, below) with a comment saying why.
-
-**Keyboard.** Arrow keys in a horizontal focus group (radio group, segmented control, tabs, toolbars) mean previous and next along the line: in right-to-left, Right Arrow goes to the previous item. The backend maps arrow keys to start and end before the core's focus-group logic sees them. Rune gives the direction to key handlers (`Tx::key_direction`).
-
-### 6.4 Icons
-
-- **An icon that points along the line mirrors.** Examples: arrows and chevrons used for back, forward, next and disclosure; list indent and outdent; undo and redo; send; reply and forward; log in and log out; and text alignment start and end. Apple's guidelines and Material agree on the principle: flip what shows direction or progress along the line **(S)** [26][27].
-- **How an icon declares it:**
-  - The manifest entry gets `"mirror": true`, and `@rouge-kit/icons` exports it with the icon data. `<Icon>` passes it to the core, and the backend calls `El::mirror_in_rtl`.
-  - A use can override it (`<Icon icon={arrowRight} mirror={false} />`).
-  - Logical aliases (`chevronForward`, `arrowBack`) save developers from thinking in left and right.
-  - About 211 of the 2,197 icon names contain a direction or a known directional meaning (`-left`, `-right`, `undo`, `send`, `list-*`, `panel-*` …) **(M: name match)**. Each needs a yes or no from a person; it is not automatic.
-- **What does not mirror:**
-  - media playback controls and the media progress bar
-  - clocks, and circular refresh and history arrows
-  - physical objects: keyboards, pens, and things held in the right hand
-  - icons with a slash
-  - checkmarks and other universal marks
-  - logos, photos and artwork
-  - the digits inside a number
-  - **(S)** [26][27]. On media controls the sources differ (Material's older guidance says not to mirror them; some newer design systems mirror them). Recommended: do not mirror, with Apple's and Material's guidance.
-- **Content that stays left to right inside a right-to-left window:** code, paths, URLs, email addresses, phone numbers and shortcut key caps. These are `dir="ltr"` islands. User content whose language is unknown (names, message bodies, titles) is `dir="auto"`, which Rune supports: it takes the direction of the text's first strong character.
-
-### 6.5 Window controls
-
-macOS moves the window's title-bar buttons to the right when the session language is right to left. This follows the system's language, not the app's **(S)** [28]. Our frame puts its controls at the start of a row, so it mirrors once the core passes the direction. The open point is whose direction it follows, the system's or the app's. Recommended: the system's, as macOS does (section 12).
+**What the spike proved (M).** In a Linux build machine, Node 24.22.3 with `messageformat` 4.1.0
+(the MF2 reference implementation, Apache-2.0), under the gitignored `build/t165/`: every message
+this proposal says the build would extract parses and formats as expected: plain text, a value,
+tags around words, a standalone tag, a lifted plural with an exact `0`, a message with two
+selectors (pronoun and count) and a link, and Arabic's six plural categories (0 zero, 1 one, 2 two,
+3 few, 11 many, 100 other). Tags come back as open, close and standalone parts, which is what
+inline runs need. Values come back isolated for bidirectional text (U+2068 … U+2069), MF2's
+default. An unclosed tag is accepted silently, so our check must catch it. `:datetime` is not
+among the default functions (`Unknown function :datetime`), as its Draft status suggests.
 
 ---
 
-## 7. The component library
-
-- **Built-in text is ordinary messages in the library's own catalog.** `@rouge-kit/components` ships `locales/*.json` like any app, so its accessible names ("Close", "Window controls"), default placeholders ("Search") and standard buttons ("Cancel", "OK", "Done", "Don't Save") are translated once for every app. The Rust crate ships the same catalog, since the messages are the same strings.
-- **The standard actions are exported** (`std.cancel`, `std.ok` …) so apps use the same words as the system, as macOS apps use the system's "Cancel".
-- **An app overrides library text in two ways:**
-  - **Per use, through a prop.** Every component with built-in text takes it as a prop with a default: `<WindowFrame closeLabel={t("Close Project")}>`.
-  - **Globally, through its own catalog.** An entry with a library message's ID in the app's catalog wins over the library's.
-- **Text expansion.** German and Finnish compounds, and short English labels in general, grow a lot. The W3C, citing IBM: 200 to 300% for strings up to 10 characters, about 130% beyond 70 **(S)** [29]. Microsoft's heuristic is 40% **(S)** [30]. Controls keep the fixed height of the control scale (D62 as refined) and never grow taller for text. The rules:
-  1. **No fixed widths on controls that hold text.** Buttons, segments and menu items size to their label. A component's tests use the canvas's long pseudo-locale (section 8) to show it.
-  2. **Labels in controls are one line and truncate at the end with an ellipsis.** The end is the left in right-to-left. A truncated label shows its full text as a tooltip and keeps it as the accessible name. This is the classic macOS behaviour **(I)**.
-  3. **Text in content (settings descriptions, dialogs, alerts) wraps and does not truncate.** A dialog grows in height, never a control.
-  4. **Segmented controls with equal segments and toolbars** are where expansion hurts most. They are checked with the long pseudo-locale in the snapshot matrix.
-  5. **Taller scripts in a 26 px control.** Thai, Devanagari and Arabic marks reach above and below Latin text, so ink outside the line box must not be clipped by the control. The canvas check in section 8 catches clipped ink. Whether our 13/18 line works for these scripts is to be seen in the canvas **(I)**.
-- **The English-only rules belong to the English catalog.** Title case for buttons and settings (D63 as refined) is checked on `en` only. A message's role (`button`, `menu`, `setting`, `sentence`) is given as metadata (`$role`). The extractor records it, and the English check applies title case to the label roles. Other languages follow their own conventions. French and Spanish use sentence case for the same labels, and German capitalizes nouns whatever the role **(I)**. A per-language check can be added when a language's style guide is written.
-- **Spelling in exported names stays American (spec 13).** The window frame's `onMinimise` and its "Minimise" label predate that rule. The localization change is the moment to rename them (appendix).
-
----
-
-## 8. The canvas
-
-New stage controls, in the stage settings and through the agent interface (`kit-canvas stage …`):
-
-- **Language and region.** Any language that has a catalog, plus the pseudo-locales below, with the region chosen separately: `kit-canvas stage --lang de --region CH`. The stage then formats and lays out as an app would, through the same core path.
-- **Direction.** Follow the language, or force right-to-left with any language: `--dir rtl`. English text forced right to left shows layout faults clearly, because the text stays readable.
-- **Pseudo-localization,** generated at load time from the English catalog, so it needs no translator:
-  - `pseudo-long`:
-    - Letters accented (`Save` becomes `Šåvé`).
-    - Text lengthened by the W3C length table (short strings most) **(S)** [29].
-    - Each message bracketed (`⟦Šåvé·····⟧`), so a cut or joined string shows: a missing bracket means truncation, or text built by joining pieces.
-    - Placeholders and markup are kept.
-    - The same idea as Android's `en-XA` and Microsoft's `qps-ploc` **(S)** [30][31].
-  - `pseudo-rtl`: right-to-left direction with the pseudo text mirrored, as Android's `ar-XB` and Microsoft's `qps-plocm` **(S)** [30][31].
-- **The snapshot matrix.** `kit-canvas snapshot --locales en,pseudo-long,pseudo-rtl` renders every entry in each locale, in light and dark. An agent reviewing a component looks at three pictures where it looked at one. It is part of the snapshot tests.
-- **Checks that fail the matrix.** All are computed from the core's own tree and the renderer's measurements, not from pixels where avoidable:
-  1. **Truncated text.** A text element whose natural width exceeds its box in `pseudo-long`. An entry may declare that truncation is intended (a deliberately narrow stage).
-  2. **Clipped ink.** Glyph ink outside the element's box or outside a clipping ancestor; diacritics and tall scripts are the usual cause. The canvas already measures ink (`measure --ink`).
-  3. **Overlap.** Two text elements whose boxes overlap.
-  4. **Unlocalized text.** Under `pseudo-long`, any visible text without the pseudo brackets did not go through `t()`. This finds fixed strings without reading code.
-  5. **Not mirrored.** Under `pseudo-rtl`, every element's box should be the left-to-right box reflected in its parent (x' = parent width − x − width), except elements marked `unmirrored` and `dir="ltr"` islands. A mismatch points at a physical class.
-- **New core requirements:** a "truncated" flag per text element in the inspect tree, which the backend can compute from the renderer's text layout **(I)**. Ink bounds per text element already exist.
-
----
-
-## 9. Runtime
-
-### 9.1 The preferences an app receives
-
-- **Languages:** an ordered list (`["fr-CA", "en"]`) for text.
-- **Region:** for formats (`CH`).
-- **Overrides of the region's defaults:**
-  - first day of week
-  - hour cycle (12 or 24)
-  - measurement system
-  - temperature unit
-  - numbering system
-  - calendar
-  - date pattern preferences, if the OS offers them
-  - the time zone
-- **Direction** is derived from the chosen text language. It is not a preference.
-
-The core combines them into one formatting locale. It is the text language plus Unicode extension keys from UTS 35: `-u-rg-` for the region, plus `fw`, `hc`, `ms`, `mu`, `nu` and `ca` for explicit overrides **(S)** [23]. For example, "English text, Swiss formats, week starting Monday" becomes `en-u-rg-chzzzz-fw-mon` **(I)**.
-
-### 9.2 Where they come from
-
-- **On our OS, from the system settings.** The framework needs the OS to provide:
-  - a session service readable from inside an app's sandbox that returns the preferences above
-  - a signal when any of them changes
-  - a per-app language, stored by the OS and set either by its settings app or by the app's own language picker (as on macOS and Android)
-  This study does not design the OS side. Today the freedesktop settings portal standardizes only appearance keys (`color-scheme`, `accent-color`, `contrast`, `reduced-motion`, `button-placement`), with no locale **(S)** [32]. `org.freedesktop.locale1` is system-wide and needs privilege to change **(S)** [33]. So this is new interface work for the shell or a portal of ours (spec 02).
-  When the service is absent (a plain Linux session), the framework reads `LANG`, `LANGUAGE` and `LC_*` at start **(I)**.
-- **On macOS,** from the host's locale APIs: preferred languages, the current locale's region and overrides, and the per-app language default. It listens for the system's locale-change notification. **On Windows,** from the user's preferred UI languages and locale, and the settings-change message. **(I: not checked against Apple or Microsoft documentation for this study.)**
-
-### 9.3 Choosing the language, and fallback
-
-- **Negotiation:** the user's languages, in order, against the languages the app's catalogs have. The first match wins, comparing by CLDR parent (fr-CA matches fr). ICU4X's locale fallbacker gives the parent chain **(S)** [19].
-- **Per message:** if the chosen language lacks a message, take the language's parents (fr-CA, then fr), then the source text. Recommended: not the user's second language, so that one screen does not mix three languages. This is an owner choice (section 12).
-- **A missing translation shows the source (English) text.** It never shows an ID or an empty string. In development, each missing message is logged once and marked in the canvas.
-- **Per-app override:** `app.setLanguage("de")` and `app.setRegion(…)` in both interfaces. On our OS it is stored by the OS; elsewhere, by the framework in the app's settings.
-
-### 9.4 Changes while running
-
-- **Language, region or an override changes.** The core:
-  1. loads the new catalog if needed
-  2. updates `Env`, including the direction
-  3. re-formats every message and format in the tree
-  4. re-runs layout
-  This happens in one frame, without restarting the app and without running its code (section 4.4).
-- **Code that reads the locale** (`useLocale()` in React, `use_locale()` in Rust) re-renders as on any other change of state.
-- **SQLite queries that sort by `COLLATE locale` re-run.**
-
-### 9.5 Loading
-
-- English, the source language, is in the code, so nothing loads for it.
-- Another language's catalog is read once, on first need, by the core, and kept for the process's life. It is compiled at build time from JSON into a compact form (pre-parsed MF2) **(I)**.
-- Locale data for formats comes from ICU4X, compiled into the core (section 11). On our OS it could instead be one data file in the image, shared by every app.
-
----
-
-## 10. Workflow
-
-### 10.1 Extraction and catalogs
-
-- `kit intl extract` runs as part of the dev server and the build, so nobody runs it by hand. It reads TSX and Rust sources: the TypeScript transform's records, and a `syn` pass over Rust files for `t!`.
-- It writes `locales/en.json`, generated in full, and updates each other language's file:
-  - A new message: added with state `new`.
-  - A message whose source text changed (new ID): added as `new`, with the old translation kept as a suggestion when the old source is close (`stale`).
-  - A removed message: dropped at the next release, kept until then as `obsolete`.
-- **States:** `new` (untranslated), `draft` (translated by a machine or an agent, not reviewed), `reviewed`, `stale`, `obsolete`. What may ship in each state is a policy for Q153. Recommended: `draft` ships in development builds only.
-- Catalogs are files in the repository, reviewed in pull requests like code.
-
-### 10.2 Translators
-
-- **People** edit JSON directly, or use a platform. No platform imports MF2 yet **(S)** [18]. Until one does, the framework can:
-  - export and import XLIFF 2 or the platform's JSON with the MF2 text as an opaque string, with checks done by our CI
-  - or convert to Fluent or ICU MF1 for the platform, as the `messageformat` project's converters do **(S)** [5]
-  This is a tooling task, not a design constraint.
-- **Agents** use `kit intl draft fr`. It writes `draft` translations for `new` and `stale` entries. For each message it gives the agent the source text, the note, the role, the variables, the plural categories the target language needs, and a picture of each canvas entry where the message appears. The canvas can produce these pictures because it knows which messages each entry shows. A person, or a reviewing agent, promotes `draft` to `reviewed`. Who may review is Q153's.
-
-### 10.3 Checks in CI, per language
-
-| Check | Fails the build |
-| --- | --- |
-| MF2 syntax valid | Yes |
-| Same variables as the source (none missing, none added) | Yes |
-| Same markup names, balanced | Yes |
-| Plural variants cover the categories the language needs (Arabic: zero, one, two, few, many, other) | Yes |
-| A `.match` keeps a `*` variant | Yes |
-| Missing translations | No, reported per language; yes for languages marked as shipping |
-| Stale or obsolete entries | Reported; fails a release build for shipping languages |
-| English: title case for label roles | Yes |
-| No dynamic `t(variable)`; no unlocalized text in the component library | Yes |
-| Unused messages in the source catalog | Cannot happen: it is generated |
-
-### 10.4 What a third-party developer does to add a language
-
-If the app writes its text with `t()` from the start, no setup is needed. There is no provider, no configuration and no registration. The framework finds `locales/` next to the package and negotiates the language itself. A lint keeps literal text out of `<text>` and label props, so the app stays localizable as it grows.
-
-Adding French:
-
-1. `kit intl add fr` creates `locales/fr.json` with every message `new`.
-2. Translate. Edit the file, use a platform, or run `kit intl draft fr` and review.
-3. Look. Run `kit-canvas snapshot --locales fr,pseudo-long` and fix what the checks report.
-4. Build. French ships, and users whose languages include French get it.
-
-Four steps, and none of them touches code.
-
----
-
-## 11. Costs
-
-| Cost | Number | How known |
-| --- | --- | --- |
-| ICU4X in a binary: date and time formatter (any calendar), decimal formatter and plural rules, compiled data | +1.31 MB (stripped release, arm64 Linux): 1,644,216 bytes against 333,496 for an empty program | **(M)** ICU4X 2.4, scratch crate |
-| ICU4X compiled data covers | The recommended set of locales; only data the program uses is linked | **(S)** [19]; locale count not checked |
-| ICU4X trimmed to one locale and to what a binary uses (`--markers-for-bin`) | 19 KB of data for `ja`, against about 5 MB with every marker | **(S)** [25] |
-| Creating an ICU4X date formatter | 37 to 312 µs (the first in the process is the slowest) | **(M)** |
-| One date format, ICU4X | 5 to 11 µs | **(M)** |
-| Node's ICU data (full ICU 78) | 33,107,232 bytes as a separate file in the Fedora build; official Node builds embed full ICU in the binary | **(M)** file size; **(S)** [22] for the build modes |
-| First use of six `Intl` formatters in Node 22 (date, number, plural, relative time, list, collator) | 40 to 106 ms, +10.7 MB resident; 840 ms on a cold disk cache | **(M)**; noisy, see below |
-| A second `Intl.DateTimeFormat` with the same options | 0.2 to 3.9 ms | **(M)** |
-| `messageformat` (MF2 in JavaScript), if used at all | 172 KB unpacked on npm | **(S)** npm registry; not needed under this proposal |
-| A catalog | About 100 to 200 bytes per message per language in JSON; 1,000 messages ≈ 150 KB per language | **(I)** |
-| Message formatting per call from JavaScript (native call) | Not measured | Microseconds expected **(I)** |
-| Memory of loaded catalogs and of ICU4X compiled data | Not measured; compiled data is read-only pages of the binary, shared between processes mapping the same file **(I)** | |
-| Re-format and layout of a whole window on a language change | Not measured | |
-
-Conditions of the measurements:
-
-- An OrbStack Linux VM (arm64, 9 cores), with Node 22.23.4 (ICU 78.3, CLDR 48) as packaged by Fedora and ICU4X 2.4.0.
-- The VM was under load from other work (load average 12.5) during the Node measurements, so the Node times are an upper range.
-- Each Node figure is a fresh process.
-
----
-
-## 12. Choices for the owner
-
-1. **Message syntax.** Recommended: MF2. The alternatives are Fluent, mature in both languages but slowing and with no markup in its syntax, and ICU MF1, the older standard with no rich text.
-2. **Where messages are written.** Recommended: in the code as English MF2 strings, extracted into generated catalogs. The alternatives are keys with hand-edited catalogs, or typed generated functions.
-3. **Where formatting runs.** Recommended: one implementation in the Rust core for both interfaces, including an MF2 implementation of ours. This accepts the cost of owning it. The alternative is Node `Intl` for React and ICU4X for Rust, two implementations that can disagree, where template rows still need the Rust one.
-4. **Text is a message value that the core formats.** This gives language changes with no render and localized template rows, at the price of `t.str()` where a plain string is needed. Recommended. The alternative is `t()` returning a string, with a re-render of the app on change.
-5. **Catalog file.** Recommended: one JSON file per language and package, generated for English.
-6. **Per-message fallback.** Recommended: the chosen language's parents, then English. The alternative is the user's next languages before English.
-7. **Window controls in right-to-left.** Recommended: they move to the right when the system's language is right to left, as on macOS.
-8. **Media controls in right-to-left.** Recommended: do not mirror, as Apple and Material advise.
-9. **Unlocalized text in Rust.** Should `text("literal")` be a compile error? It would accept only messages, owned strings (data) and an explicit `verbatim("…")`. Recommended: yes for the component library, a lint for apps.
-10. **The canvas's own interface.** Localize it, or keep it an English developer tool. Recommended: English for now. It is a tool for us, and localizing it later costs the same.
-11. **Renames that come with this work:** `onMinimise` to `onMinimize` and "Minimise" to "Minimize" in the window frame, under the American-spelling rule. Recommended: yes, now.
-
----
-
-## 13. A staged plan
-
-### Do now: the smallest set so that nothing built from here has to be redone
-
-1. **The interfaces, with a minimal inside.** Add `t`, `t.rich` and `fmt` in TypeScript, and `t!`, `t_rich!` and `fmt` in Rust, with the final signatures.
-   - First implementation: English only. It parses MF2 variables, `.match` with plural rules from ICU4X (`icu::plurals`, already stable), and markup.
-   - The message value goes to the core.
-   - Every component and app written from now on uses these calls. Later stages change what is behind them, not the call sites.
-2. **The component library carries no fixed text.** Change the window frame's four strings to messages with override props, and rename `onMinimise`. Add the "unlocalized text" lint for `packages/components`.
-3. **Logical styling, end to end.**
-   - Logical classes become logical fields in both resolvers, with the shared test extended.
-   - Physical classes are rejected in components.
-   - `text-left` and `text-right` become physical.
-   - `rtl:` and `ltr:` are added as variants.
-   - `Env.dir` in the core; the backend sets `El::dir` and swaps physical sides.
-   - Change the seven physical uses in components (appendix).
-4. **Icon direction.** Add the `mirror` field in the manifest and `mirror_in_rtl` in the backend. Mark the chevrons and arrows the components use now. The full review of the 211 candidates can wait.
-5. **Canvas: forced right-to-left and `pseudo-long`.** Both are cheap once 1 and 3 exist. They catch layout faults while components are being written.
-6. **Template formats through one module.** Move `crates/core/src/template.rs`'s formats and its `n == 1` plural onto the same `fmt` and plural code as item 1, still English. Template rows then follow when languages arrive.
-
-### Can wait
-
-- The full MF2 implementation: all default functions, conformance tests, bidirectional isolation, the Draft functions.
-- Catalogs for other languages, the extractor's stale matching, `kit intl add/draft`, the CI checks beyond syntax and variables.
-- The editor language server for MF2 strings. The TypeScript type-level checking of variables can come first.
-- Region preferences and overrides, the formatting locale, the OS service (spec 02), the macOS and Windows sources, the per-app language.
-- `COLLATE locale` for SQLite.
-- `pseudo-rtl`, the snapshot matrix, and the five checks of section 8.
-- ICU4X data packaging on our OS: a shared data file against compiled data.
-- XLIFF export, a translation platform, and agent drafting with pictures.
-- Parsing of user input, and calendars beyond Gregorian in the components (date picker).
-
----
-
-## 14. Sources
-
-1. Unicode blog, CLDR 47 release, MessageFormat 2 stable: https://blog.unicode.org/2025/03/unicode-cldr-47-release-messageformat-2.html
-2. CLDR 48 release notes (`:offset` stable, date functions reworked, bidirectional isolation default): https://cldr.unicode.org/downloads/cldr-48 ; CLDR 49: https://cldr.unicode.org/downloads/cldr-49
-3. LDML part 9, MessageFormat (syntax, `.match`, markup, function status): https://www.unicode.org/reports/tr35/tr35-messageFormat.html
-4. FormatJS `intl-messageformat` (npm) and Rust `formatjs_icu_messageformat` (crates.io): https://www.npmjs.com/package/intl-messageformat , https://crates.io/crates/formatjs_icu_messageformat
-5. `messageformat` (MF2 for JavaScript) and its converters: https://messageformat.github.io/modules/messageformat.html , https://github.com/messageformat/messageformat
-6. Rust MF2 crates: https://crates.io/crates/mf2 , https://docs.rs/crate/mf2/latest
-7. TC39 `Intl.MessageFormat` proposal (stage 1): https://github.com/tc39/proposal-intl-messageformat ; MF2 site: https://messageformat.unicode.org/
-8. Fluent `Localized` with elements: https://github.com/projectfluent/fluent.js/wiki/Localized
-9. Fluent and ICU MessageFormat: https://github.com/projectfluent/fluent/wiki/Fluent-and-ICU-MessageFormat ; discussion of Fluent's activity: https://discourse.mozilla.org/t/institutional-support-icu4x-unicode-messageformat-2-0/142297
-10. `i18n-embed-fl` (`fl!` checked at compile time): https://docs.rs/i18n-embed-fl/latest/i18n_embed_fl/
-11. Paraglide JS: https://paraglidejs.com/ ; Lingui macros and IDs: https://lingui.dev/ref/macro , https://lingui.dev/guides/explicit-vs-generated-ids , https://lingui.dev/ref/catalog-formats
-12. i18next with TypeScript: https://www.i18next.com/overview/typescript ; `Trans`: https://www.i18next.com/react/latest/trans-component
-13. `rust-i18n`: https://github.com/longbridge/rust-i18n
-14. Apple, localizing with a String Catalog: https://developer.apple.com/documentation/xcode/localizing-and-varying-text-with-a-string-catalog
-15. Android string resources: https://developer.android.com/guide/topics/resources/string-resource ; Flutter internationalization: https://docs.flutter.dev/ui/internationalization
-16. GNU gettext licences: https://www.gnu.org/software/gettext/manual/html_node/Licenses.html
-17. GNU gettext plural forms: https://www.gnu.org/software/gettext/manual/html_node/Plural-forms.html
-18. Formats supported by translation platforms: https://docs.weblate.org/en/latest/formats.html , https://docs.weblate.org/en/latest/user/checks.html , https://store.crowdin.com/ftl , https://store.crowdin.com/arb , https://store.crowdin.com/string_catalog
-19. ICU4X 2.4 (`icu` crate) components and compiled data: https://docs.rs/icu/latest/icu/ ; datetime: https://docs.rs/icu/latest/icu/datetime/index.html ; releases: https://github.com/unicode-org/icu4x/releases ; licence: https://raw.githubusercontent.com/unicode-org/icu4x/main/LICENSE (Unicode-3.0, OSI-approved, permissive)
-20. `icu_experimental` 0.7: https://docs.rs/icu_experimental/latest/icu_experimental/
-21. ICU4X preference keywords (region override, first day, hour cycle, measurement system …): https://docs.rs/icu/latest/icu/locale/preferences/extensions/unicode/keywords/index.html
-22. Node.js internationalization (ICU build modes): https://nodejs.org/api/intl.html ; first Node versions of Intl features, from MDN's compatibility data: https://github.com/mdn/browser-compat-data
-23. UTS 35, Unicode locale extension keys: https://unicode.org/reports/tr35/ ; `Intl.Locale` options: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Locale/Locale
-24. Tailwind CSS: https://tailwindcss.com/docs/padding , https://tailwindcss.com/docs/margin , https://tailwindcss.com/docs/top-right-bottom-left , https://tailwindcss.com/docs/border-radius , https://tailwindcss.com/docs/border-width , https://tailwindcss.com/docs/text-align , https://tailwindcss.com/docs/hover-focus-and-other-states
-25. ICU4X data management tutorial (datagen, sizes for one locale): https://icu4x.unicode.org/2_1/tutorials/data-management/
-26. Apple Human Interface Guidelines, right to left: https://developer.apple.com/design/human-interface-guidelines/right-to-left
-27. Material Design (version 1), bidirectionality: https://m1.material.io/usability/bidirectionality.html
-28. Apple developer forums, title-bar buttons in right-to-left languages: https://developer.apple.com/forums/thread/769174
-29. W3C, text size in translation: https://www.w3.org/International/articles/article-text-size.en
-30. Microsoft, pseudo-localization: https://learn.microsoft.com/en-us/globalization/methodology/pseudolocalization
-31. Android pseudo-locales: https://developer.android.com/guide/topics/resources/pseudolocales
-32. Freedesktop settings portal: https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html
-33. `org.freedesktop.locale1`: https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.locale1.html
-
----
-
-## 15. Appendix: inventory
-
-Scope:
-
-- Covered: `kit/packages/components/src` (excluding `*.canvas.tsx` entries), the framework's own packages and crates where they put text on screen, and `kit/apps/canvas/src` (the canvas's own interface).
-- Excluded, as the brief asks: canvas entries and the demo apps (`apps/demo`, `apps/web-demo`).
-
-### (a) User-visible fixed text
-
-**The component library.**
-
-| File:line | Text | Where it shows | Proposed |
-| --- | --- | --- | --- |
-| `packages/components/src/Window.tsx:69` | "Window controls" | Accessible name of the controls' group | Library message |
-| `packages/components/src/Window.tsx:70` | "Close" | Accessible name of the close control | Library message, `closeLabel` prop |
-| `packages/components/src/Window.tsx:71` | "Minimise" | Accessible name; British spelling, against the American-spelling rule | "Minimize", library message, `minimizeLabel` prop; rename `onMinimise` and the `minimise` variant |
-| `packages/components/src/Window.tsx:72` | "Zoom" | Accessible name | Library message, `zoomLabel` prop |
-| `packages/components/src/shortcut-notation.ts:10` | "Space" (macOS notation) | Shortcut text and key caps | Library message (macOS localizes key names **(I)**) |
-| `packages/components/src/shortcut-notation.ts:11` | "Ctrl", "Super", "Esc" (other platforms) | Shortcut text and key caps | Library messages; German keyboards print "Strg" and "Entf" **(I)** |
-| `packages/components/src/shortcut-notation.ts:21` | Other key names passed through as written ("Enter", "Tab", "Delete", "Home" …) | Shortcut text | Library messages for named keys; letters stay |
-
-**The framework, outside the component library.**
-
-| File:line | Text | Proposed |
-| --- | --- | --- |
-| `packages/react/src/WebView.tsx:89` | "Web page" (default accessible name of the web view) | Library message |
-| `crates/core/src/template.rs:123` | Plural rule `n == 1` (English only) | ICU4X plural rules |
-| `crates/core/src/template.rs:189-235` | "bytes", "KB" to "PB", "now", "min", "h", "d"; dates `YYYY-MM-DD` and times `HH:MM` in UTC; "," grouping and "." decimal | The `fmt` module (section 5), user's time zone |
-| `crates/backend-rune/src/view.rs:544-552` | Key names "ArrowLeft", "Enter" … | Not user-visible (event names); no change |
-
-**The canvas's own interface** (`kit/apps/canvas/src`). Its localization is owner choice 10, so these are listed only:
-
-- `Canvas.tsx:34-36`: the stage-size names "Entry's", "Free", "Content", "Popup", "Phone" and the background names "Window", "Sunken", "Checker", "Image".
-- `Canvas.tsx:163`: "Filter entries", "Filter".
-- `Canvas.tsx:166`: "Loading entries…", "{n} of {m} entries".
-- `Canvas.tsx:168`: "Entries".
-- `Canvas.tsx:180-183`: "Appearance", "Light", "Dark", "Stage size", "Background", "Scale · …".
-- `Canvas.tsx:184-185`: the two keyboard hints.
-- `Canvas.tsx:280`: "No entries".
-- `Canvas.tsx:282`: "free", " at ".
-- `Canvas.tsx:303`: "… failed to load".
-- `Canvas.tsx:305`: "Loading entries…", "No entries found. Add a file named *.canvas.tsx."
-- `Stage.tsx:40`: "This entry failed".
-- `Stage.tsx`: "This entry's fixture failed" (the fixture is made synchronously; there is no "Preparing the fixture…" text any more).
-
-About 35 strings in all.
-
-**Count:**
-
-- Component library: 4 strings, plus the shortcut key names (2 fixed names and the pass-through set).
-- Framework: 1 string, plus the core's template formats (about 10 English fragments and the English plural rule).
-- Canvas interface: about 35.
-
-### (b) Physical directions in styling
-
-| File:line | Class or style | What it does | Logical equivalent | In our resolver today |
-| --- | --- | --- | --- | --- |
-| `packages/components/src/fields.tsx:29` | `pl-7` (variant `lead`) | Room for a leading icon in a text field | `ps-7` | Compiles, but becomes physical `pl` (does not mirror) |
-| `packages/components/src/fields.tsx:30` | `pr-7` (variant `trail`) | Room for a trailing control | `pe-7` | Same as above (`pr`) |
-| `packages/components/src/fields.tsx:63` | `left-2` (slot `leading`) | Places the leading icon | `inset-s-2` | Build error ("inline-start insets … not mapped") |
-| `packages/components/src/fields.tsx:63` | `right-0.75` (slot `trailing`) | Places the trailing control | `inset-e-0.75` | Build error |
-| `packages/components/src/fields.tsx:111` | `pr-2` (after `px-2`, redundant) | Text area padding | Remove; `px-2` is symmetric | n/a |
-| `packages/components/src/toggles.tsx:45` | `left-0.5` | Switch thumb, off position | `inset-s-0.5` | Build error |
-| `packages/components/src/toggles.tsx:46` | `left-3.5` (variant `on`) | Switch thumb, on position | `inset-s-3.5` | Build error |
-| `apps/canvas/src/Canvas.tsx:135` | `pl-5 pr-2` (twice, in a ternary) | Entry row indent in the sidebar | `ps-5 pe-2` | Compiles, physical |
-| `apps/canvas/src/Stage.tsx:161, 171` | Inline style `pt pr pb pl` (equal values) | Stage padding | Symmetric; no change | n/a |
-| `apps/canvas/src/Stage.tsx:112, 128-132` | Inline `abs: [x, y]` | Checker and backdrop pictures | Decorative, physical by intent | n/a |
-
-Not physical, and correct once the core passes the direction:
-
-- The window frame places its controls at the start of a row, so they move with the row (section 6.5).
-- Its centring spacers are symmetric.
-- `Row`, `Column`, `items-start` and `justify-start` are logical in flex layout already.
-- `text-left` and `text-right` are not used in components. Their mapping is nonetheless wrong for right-to-left and is fixed in step 3 of section 13.
-
-**Count:** 7 physical uses in the component library, in 2 files. One of them is redundant; 4 are build errors today once written logically, because `inset-s-` and `inset-e-` are not mapped; 2 compile, but to physical fields. There are 2 more in the canvas's own interface.
+## 10. Sources
+
+Read on 2026-12-17.
+
+- Lingui: https://lingui.dev/ref/macro , https://lingui.dev/guides/explicit-vs-generated-ids ,
+  https://lingui.dev/ref/catalog-formats , https://lingui.dev/ref/cli , https://lingui.dev/ref/core ,
+  https://lingui.dev/releases/migration-6 , https://lingui.dev/guides/translator-friendly-messages ,
+  https://lingui.dev/ai-tools ; ids: `packages/message-utils/src/generateMessageId.ts` in
+  https://github.com/lingui/js-lingui
+- FormatJS: https://formatjs.github.io/docs/react-intl/components ,
+  https://formatjs.github.io/docs/getting-started/message-extraction ,
+  https://formatjs.github.io/docs/tooling/cli , https://formatjs.github.io/docs/guides/advanced-usage ,
+  https://formatjs.github.io/docs/tooling/babel-plugin ; ids: `packages/babel-plugin-formatjs/utils.ts`
+  in https://github.com/formatjs/formatjs
+- fbt: https://github.com/facebook/fbt (archived), https://meta.github.io/fbt/
+- i18next: https://www.i18next.com/react/latest/trans-component , https://www.i18next.com/cli ,
+  https://www.i18next.com/misc/json-format , https://www.i18next.com/translation-function/plurals ,
+  https://www.i18next.com/typescript/selector-api , https://github.com/i18next/i18next-parser
+  (deprecated)
+- next-intl: https://next-intl.dev/blog/use-extracted , https://next-intl.dev/docs/usage/extraction ;
+  ids: `packages/swc-plugin-extractor/src/key_generator.rs` in https://github.com/amannn/next-intl
+- Fluent: https://github.com/projectfluent/fluent.js/wiki/Localized ,
+  https://projectfluent.org/fluent/guide/selectors.html ,
+  https://blog.mozilla.org/l10n/2024/01/18/advancing-mozillas-mission-through-our-work-on-localization-standards/ ,
+  https://docs.rs/i18n-embed-fl/latest/i18n_embed_fl/macro.fl.html
+- Paraglide JS: https://github.com/generaltranslation/paraglide-js (docs/markup.md, docs/variants.md,
+  docs/formatting.md, CHANGELOG.md)
+- General Translation: https://generaltranslation.com/en-US/docs/react/v12/guides/translating-jsx.mdx ,
+  https://generaltranslation.com/en-US/docs/react/v12/guides/handling-plurals-and-branches.mdx ,
+  https://generaltranslation.com/en-US/docs/react/v12/guides/storing-translations.mdx ,
+  https://generaltranslation.com/en-US/blog/v12-release
+- wuchale: https://wuchale.dev/guides/rules/ , https://wuchale.dev/guides/plurals-l10n/ ,
+  https://wuchale.dev/intro/howitworks/
+- Lingo.dev: https://github.com/lingodotdev/lingo.dev (`packages/new-compiler/src/utils/hash.ts`)
+- Registries for every version and date: https://registry.npmjs.org/ , https://crates.io/api/v1/crates/
+- MF2: https://www.unicode.org/reports/tr35/tr35-messageFormat.html (CLDR 49),
+  https://blog.unicode.org/2025/03/unicode-cldr-47-release-messageformat-2.html ,
+  https://github.com/tc39/proposals/blob/main/ecma402/README.md (Intl.MessageFormat, stage 1),
+  https://unicode-org.github.io/icu/download/79.html
+- ICU4X: https://docs.rs/icu/latest/icu/ , https://docs.rs/icu_experimental/latest/icu_experimental/
+- Rust: https://crates.io/crates/tr , https://crates.io/crates/xtr , https://crates.io/crates/rust-i18n ,
+  https://crates.io/crates/es-fluent , https://crates.io/crates/mf2 , https://crates.io/crates/mf2_parser
+- Formats: https://www.gnu.org/software/gettext/manual/html_node/Plural-forms.html ,
+  https://docs.oasis-open.org/xliff/xliff-core/v2.2/xliff-extended-v2.2-part2.html ,
+  https://github.com/google/app-resource-bundle/wiki/ApplicationResourceBundleSpecification ,
+  https://docs.weblate.org/en/latest/formats.html , https://docs.weblate.org/en/latest/user/checks.html ,
+  https://support.crowdin.com/supported-formats/
