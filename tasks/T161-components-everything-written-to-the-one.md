@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T20:03Z
+updated: 2026-12-18T20:19Z
 ---
 
 ## Goal
@@ -109,3 +109,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T19:54Z Stage 16 on kit/t161-16: four commits, one a folder. apps/tasks (1aa85ccc): Tasks.tsx split into tasks-state.ts, tasksToolbar, tasksBody, tasksView, tasksWindow; marks.ts; Choice done->isDone, TaskList grouped->isGrouped, initialNewTask->isNewTaskInitiallyOpen; tsc clean, app unit 29/29, tasks behaviour part 95 PASS 0 FAIL, tasks.title-bar-window-reported unchanged (titleBar shown/hidden, frameless false, no controls). apps/canvas/src (d58f12db): Canvas, Stage, Agent, Snapshot split one component a file; worker.py, restart.py and the canvas-control conformance now edit entryHost.tsx, canvas.tsx and agentCanvas.tsx for their hot updates. apps/canvas/entries (f6b1621f) and examples (6fb8920f): no shown source changed (tsx/, rust-proposed/, kit-macros examples untouched); page.tsx became example.tsx and examplePage.tsx. Memoised components take the existing memo(NameBody) as typeof NameBody form. Canvas checks and pictures running.
 - 2026-12-18T20:02Z Stage 16 checks (build machine, branch against main 8dd7587d): tsc clean; unit 31/31; canvas tests 8/8; canvas-pan 13 PASS; worker 11 PASS 0 FAIL; restart 8 PASS; switches 8 PASS; conformance canvas, canvas-control, fixture-switch, scroll-bar, motion, lists 131 PASS; pan-both not judged locally (needs the scroll_trace tool, a release compile of the renderer; left to the workflow). Pictures 645 of 648 identical; the 3 that differ are Foundations/Motion Loops (scale 1 light and dark, scale 2 dark), whose trees differ only in the spinner's rotated bounds, i.e. the animation's moment. Merged origin/main (T123 stage 9), tsc and unit clean; pushed 728d00ab, run pending.
 - 2026-12-18T20:03Z Stage 15 is proven on main's run 50373351994 (on 5f53f4d2): passed, both architectures.
+- 2026-12-18T20:19Z Stage 16 run 50377664762: build, behaviour-1, behaviour-2 green (tasks, worker, canvas-pan in their shards); conformance and unit-pictures failed on the runners' network (curl and cargo could not reach github.com at 20:07 UTC), not the change; pictures 0 failed in that job. Re-ran the failed jobs.
