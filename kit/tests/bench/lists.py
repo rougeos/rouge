@@ -3,12 +3,11 @@
 frame that showed an empty row slot, the frame times, the waits for rows, CPU and memory
 (docs/lists.md, "Measuring"). Runs inside a headless session (tests/lib/session.sh).
 
-    tests/bench/lists.py [--tab big|template] [--size 800x600] [--mode sync|async|fixed]
+    tests/bench/lists.py [--tab big|template] [--size 800x600] [--mode sync|async]
                          [--single] [--scripts a,b] [--repeat N] [--out FILE]
 
 Modes: `sync` (the default: a frame waits for rows it lacks), `async` (it shows them empty, as
-before; KIT_ROWS_SYNC=0), `fixed` (async, and the list renders a fixed 20 rows ahead, as the
-proof did). Every run records the load average, since the build machine is shared.
+before; KIT_ROWS_SYNC=0). Every run records the load average, since the build machine is shared.
 """
 import argparse, json, os, statistics, subprocess, sys, time
 
@@ -152,10 +151,8 @@ SCRIPTS = {"slow": s_slow, "wheel": s_wheel, "fling-1200": fling(10), "fling-250
 
 def run_one(args, script):
     env = {"KIT_TRACE": "1"}
-    if args.mode in ("async", "fixed"):
+    if args.mode == "async":
         env["KIT_ROWS_SYNC"] = "0"
-    if args.mode == "fixed":
-        env["KIT_VLIST_AHEAD"] = "fixed"
     if getattr(args, "cap", None) is not None:
         env["KIT_VLIST_MAX"] = str(args.cap)
     a = App(tab=args.tab, size=args.size, painter=args.painter, single=args.single, env=env, db=os.path.join(RUN, "lists.db"))
@@ -193,7 +190,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--tab", default="big", choices=list(LIST))
     ap.add_argument("--size", default="800x600")
-    ap.add_argument("--mode", default="sync", choices=["sync", "async", "fixed"])
+    ap.add_argument("--mode", default="sync", choices=["sync", "async"])
     ap.add_argument("--painter", default="cpu")
     ap.add_argument("--single", action="store_true")
     ap.add_argument("--cap", type=int, default=None, help="most React rows mounted (KIT_VLIST_MAX; 0: no cap)")

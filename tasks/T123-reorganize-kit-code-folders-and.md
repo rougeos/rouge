@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T18:45Z
+updated: 2026-12-18T19:05Z
 ---
 
 ## Goal
@@ -81,3 +81,5 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T18:24Z Stage 7a is proven on main's run 50354205714 (on 31e8d666): passed, both architectures and the macOS compile.
 - 2026-12-18T18:25Z Stage 3b on kit/t123-3b (8dde9537, from e6b20632): deleted candidates 1-4 and 7-9 (lists_smoke, lists_shots, mem_baseline, block_control, scrollref/, appkit/gplay.swift, appkit/gestures.py), the KIT_SCROLLREF and KIT_VLIST_AHEAD rows in docs/environment.md, and the structure test's scrollref entry; docs/scrolling.md keeps its numbers with one line on where the scripts are. Candidate 13 turned out to be in six places, not four: virtualList.tsx, environment.md, lists.py and lists_mac.py, plus lists.sh (a --mode fixed run) and docs/lists.md (the Modes sentence); all six were changed. One more doc line changed, because it named a deleted file: docs/macos-scrolling-values.md 'Tools'. Proof running on the remote.
 - 2026-12-18T18:45Z Stage 3b proof on the remote (runs 20261218-182535-a522 and 20261218-183521-b916; main e6b20632 before, the patch after): typecheck 0; react unit tests 2/2; component-structure test 4/4; conformance lists, list-place and no-async-load 9 PASS, 0 failed, both before and after (mac-list fails on Linux on main too: it needs a Mac); behaviour part 'lists' exit 0, 111 passes, 0 failures, both before and after. The look-ahead default is unchanged: with KIT_VLIST_AHEAD unset, the fixed path was off (FIXED = 0), and the adaptive band ran, both before and after (3 viewports at rest plus 250 ms of travel, a cap of 200 rows, an initial window of 0-120). Pushed kit/t123-3b (8dde9537).
+- 2026-12-18T19:04Z Stage 3b ready: workflow run 50363854524 on 8dde9537 passed (7 arm64 jobs; behaviour-1 finished within the old 300 s guard, so no merge of main was needed).
+- 2026-12-18T19:05Z Stage 3b landed on main as 6c78c4d1 (run 50363854524 read: 7 arm64 jobs green; merged tree type-checked; the diff read: the list loses only its fixed-mode constant and branch; the references left to the deleted tools are records of what was measured). The canvas stayed healthy.

@@ -33,9 +33,6 @@ covered whole draws nothing, so records nothing; its `vis` lines say when.
 
 - `akref.swift`: a plain `NSScrollView` with the overlay scroller, recording every scroll event
   it receives and, at every display-link frame where something changed, its offset and scroller.
-- `gplay.swift`: posts a scripted gesture through the system (CGEvent at the HID tap), with
-  scroll and momentum phases.
-- `gestures.py`: the acceptance gestures, as gplay files.
 
 `tests/bench/scroll_fixture.py` turns an `akref` recording into a fixture in `tests/data/scroll/`:
 the events AppKit received and the offsets it drew. The `scroll-replay` conformance check feeds
@@ -110,7 +107,9 @@ Frame by frame, a live run differs more than a replay: the system coalesces even
 for each window, so the per-frame columns below take out AppKit's drawing lag (the best shift
 of 0 to 50 ms) and round ours to whole points as AppKit draws. Latency is from an event's
 system timestamp to the first frame drawn after it (AppKit: the frame whose display-link time
-follows it).
+follows it). The reference app and the gesture tools (`tests/bench/scrollref`,
+`tests/bench/appkit/gplay.swift` and `gestures.py`) were deleted in T123 once the comparison
+was done; they are in the history before that commit.
 
 | Gesture | Momentum | Resting place, ours / AppKit | Worst frame, ours minus AppKit | Glide after lift, ours / AppKit | Stretch, ours / AppKit | Latency, ours / AppKit | Frames drawn / due while moving |
 |---|---|---|---|---|---|---|---|
