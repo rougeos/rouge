@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T13:11Z
+updated: 2026-12-18T13:36Z
 ---
 
 ## Goal
@@ -58,3 +58,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T12:51Z Stage 6 (Table and List) landed on main as 6817479f (run 50295951707 read: arm64 green; merged tree type-checked, structure test 4 of 4). The live canvas stayed healthy through the renames; the entry Table: resizable columns rendered from main on the Mac's renderer is byte-identical to its picture from before the stage. One note for a later stage: the frame's variant is $framed where the list's are $isRounded and $shouldBounce.
 - 2026-12-18T12:55Z Stage 7 (Window) on kit/t161-7: Window.tsx split into windowFrame.tsx (WindowFrame), windowContent.tsx (WindowContent) and window-context.ts (contexts, hooks, TOOLBAR_INSET, barMetrics, types); props isActive, shouldShowGlyphs, WindowContent isAlone. Variant keys stay style words, as component-style.md says (coordinator, option A): stage 6's isRounded, shouldBounce and isOnTitle renamed rounded, bounce and onTitle; the structure check now refuses a variant key that is a predicate, with a self-test. tsc clean, unit 31/31; full checks running.
 - 2026-12-18T13:11Z Stage 6 is proven on main's run 50298952729 (on 6817479f): passed, both architectures and the macOS compile.
+- 2026-12-18T13:36Z Stage 7 run 50303212538 on kit/t161-7 (9e093524, merged with main) passed: build, unit and pictures, conformance, both behaviour shards (the windows part included, which hit its 300 s limit once in the loaded local build machine after all its checks passed). Locally: pictures 633/636 identical (the 3 others are the motion loops), trees the same but the loops, behaviour 555 pass 0 fail, conformance scroll-bar, lists and first-frame (109 entries) pass. No .rs example changed. Ready for the coordinator.
