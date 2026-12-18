@@ -29,7 +29,7 @@
 // as well), so a drag starting on the knob reaches the same handler as one on the track; the
 // knob below it takes keyboard focus (Tab) and paints its own ring. A click does not focus the
 // knob, as on macOS without full keyboard access.
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -77,19 +77,30 @@ export interface SliderProps {
   testID?: string;
   /** Previews only: paint the knob pressed or keyboard-focused. */
   forceState?: ForcedState[];
+  /** A trial, not the default (T135, docs/drags.md; the owner decides, D70): the knob and the
+   *  fill follow the pointer on the interface thread, in the frame of each input, and this code
+   *  still sets the value. */
+  follow?: boolean;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function Slider({
   value, defaultValue, onChange, onChangeEnd, min = 0, max = 1, step, ticks, ticksOnly,
-  label, disabled, size = "regular", testID, forceState,
+  label, disabled, size = "regular", testID, forceState, follow,
 }: SliderProps) {
   const m = useMetrics(size);
   const forced = useForced(forceState);
   const [v, set] = useControlled(value, defaultValue ?? min, onChange);
   const [held, setHeld] = useState(false);
   const drag = useRef({ grab: 0, from: 0 });
+  // Following (`follow`): the catcher is the knob's handle, and the knob publishes the travel it
+  // has drawn ahead of this code (`travel`), which the fill's width adds. The control's width,
+  // learned from its first drag, turns steps into points.
+  const uid = useId();
+  const handle = testID ? `${testID}-track` : `slider${uid}`;
+  const travelName = `${handle}-ahead`;
+  const [width, setWidth] = useState<number | null>(null);
 
   const span = max - min || 1;
   const tickCount = ticks && ticks >= 2 ? Math.round(ticks) : 0;
@@ -106,6 +117,7 @@ export function Slider({
   const change = (n: number) => { if (n !== v) set(n); };
   const onTrack = (e: TrackEvent) => {
     const x = e.x;
+    if (follow && e.w !== width) setWidth(e.w);
     const travel = Math.max(1, e.w - knob);
     const at = (px: number) => snap(min + clamp((px - knob / 2) / travel, 0, 1) * span);
     if (e.phase === "down") {
@@ -131,6 +143,54 @@ export function Slider({
   };
 
   const knobForce = held ? ["press" as const, ...(forced.forceState ?? []).filter((s) => s !== "press")] : forced.forceState;
+  if (follow) {
+    // The knob in a parent as wide as the control, placed so that it stays inside it (its left
+    // edge at t of the width less the knob), and so that `within: "parent"` is its travel.
+    const travel = width == null ? null : Math.max(1, width - knob);
+    const fill = travel == null ? null : t * travel;
+    const knobFollow = {
+      handle, axes: "x" as const, within: "parent" as const, grab: "center" as const, value: travelName,
+      ...(grid && travel != null ? { step: (grid / span) * travel } : {}),
+    };
+    return (
+      <Root style={{ h: rootH }} disabled={disabled} testID={testID} role="none">
+        <Track style={{ abs: [0, trackTop, 0, null], h: TRACK }} role="none">
+          {tickCount ? null : (
+            <>
+              <Cap style={{ abs: [0, 0], w: knob, h: TRACK }} role="none" />
+              <Travel style={{ abs: [knob / 2, 0, knob / 2, null], h: TRACK }} role="none">
+                {fill == null
+                  ? <Fill style={{ abs: [0, 0], w: `${t * 100}%`, h: TRACK }} role="none" testID={testID && `${testID}-fill`} />
+                  : <Fill style={{ abs: [0, 0], w: fill, h: TRACK }} role="none" testID={testID && `${testID}-fill`}
+                      bind={[{ p: "w", src: travelName, i: [0, 1], o: [fill, fill + 1], extend: true }]} />}
+              </Travel>
+            </>
+          )}
+        </Track>
+        {tickCount ? (
+          <Travel style={{ abs: [knob / 2, knobTop + knob + TICK.gap, knob / 2, null], h: TICK.len }} role="none">
+            {Array.from({ length: tickCount }, (_, i) => (
+              <Tick key={i} style={{ abs: [`${(i / (tickCount - 1)) * 100}%`, 0], ml: -TICK.w / 2, w: TICK.w, h: TICK.len }} role="none" />
+            ))}
+          </Travel>
+        ) : null}
+        <Travel style={{ abs: [0, knobTop, 0, null], h: knob }} role="none">
+          <Knob
+            style={{ abs: [`${t * 100}%`, 0], ml: -t * knob, w: knob, h: knob }}
+            follow={disabled ? undefined : knobFollow}
+            role="slider"
+            aria-label={label}
+            range={{ v, min, max, ...(grid ? { step: grid } : {}) }}
+            onAdjust={disabled ? undefined : onAdjust}
+            disabled={disabled}
+            forceState={knobForce}
+            testID={testID && `${testID}-knob`}
+          />
+        </Travel>
+        {disabled ? null : <Catcher style={{ abs: [0, 0, 0, 0] }} onTrack={onTrack} role="none" testID={handle} />}
+      </Root>
+    );
+  }
   return (
     <Root
       style={{ h: rootH }}

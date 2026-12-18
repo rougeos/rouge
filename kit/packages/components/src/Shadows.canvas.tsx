@@ -3,7 +3,6 @@
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Text } from "./layout.tsx";
-import { WindowFrame } from "./Window.tsx";
 const Line = tiwi.view`flex flex-row items-start gap-[280px]`;
 
 const Pad = tiwi.view`px-[140px] pt-[60px] pb-[180px]`;
@@ -59,34 +58,61 @@ export const ShadowTokens = entry("Shadow tokens", () => (
   </Pad>
 ), { group: "Components/Foundations", size: "content" });
 
-// Window shadows in dark, before and after (T127). After: the window frame as it draws itself now
-// (Window.tsx: shadow-window-dark when active, shadow-window-dark-inactive when not, under dark;
-// light unchanged). Before: the same frame's shape and edge under the old shadows (shadow-dialog
-// active, shadow-lg inactive, the same in both appearances). Over a dark and a mid backdrop, so the
-// outline and the lift show where a dark window meets a dark wallpaper, and where it meets a light
-// one. test/shadows-window.mjs reads the pixels outside each window's bottom edge.
-const Backdrop = tiwi.view`flex flex-row gap-[120px] px-[100px] pt-[60px] pb-[130px] ${{ tone: { dark: "bg-[#1e1e1e]", mid: "bg-[#6b7280]" } }}`;
-const OldWindow = tiwi.view`flex flex-col items-center pt-3 w-60 h-36 rounded-window corner-continuous bg-chrome ring-[0.5px] ring-line-2 ${{ shadow: { active: "shadow-dialog", inactive: "shadow-lg" } }}`;
-const Caption = tiwi.text`text-xs text-secondary`;
-export const WindowShadows = entry("Window shadows: dark, before and after", () => (
+// Shadows: every elevation, before and after (T142). Each shadow token on a plain surface, in a row
+// "before" (the values before T142, written out: the light ones in both appearances, and T127's dark
+// window shadows) over a row "after" (the tokens as they are now, each with its dark value), on three
+// grounds: a dark one, a wallpaper's mid blue (flat, so that every point of it is a reference), and
+// another window's surface. The canvas draws it in light and in dark; light is unchanged.
+// test/shadows-elevation.mjs reads the pixels at and below each surface's bottom edge.
+export const ELEVATIONS = ["xs", "sm", "menu", "lg", "floating", "dialog", "window", "window-inactive"] as const;
+const LABELS: Record<(typeof ELEVATIONS)[number], string> = {
+  xs: "xs · tooltip", sm: "sm · thumb", menu: "menu", lg: "lg", floating: "floating", dialog: "dialog", window: "window", "window-inactive": "window, inactive",
+};
+const Ground = tiwi.view`flex flex-col gap-[88px] ps-6 pe-12 pt-9 pb-[88px] ${{
+  tone: { dark: "bg-[#1e1e1e]", wallpaper: "bg-[#5b7fae]", window: "bg-chrome" },
+}}`;
+const Row = tiwi.view`flex flex-row items-center gap-16`;
+const RowName = tiwi.text`w-14 text-xs ${{ tone: { dark: "text-white/70", wallpaper: "text-white/90", window: "text-secondary" } }}`;
+const Before = tiwi.view`w-20 h-12 border-hairline border-line-1 dark:border-line-2 ${{
+  kind: { plain: "rounded-xl bg-surface-1 dark:bg-surface-2", window: "rounded-window corner-continuous bg-chrome" },
+}} ${{
+  el: {
+    xs: "shadow-[0_1px_2px_0_rgb(0_0_0/0.05)]",
+    sm: "shadow-[0_1px_3px_0_rgb(0_0_0/0.1),0_1px_2px_-1px_rgb(0_0_0/0.1)]",
+    menu: "shadow-[0_4px_12px_rgb(0_0_0/0.12),0_1px_3px_rgb(0_0_0/0.08)]",
+    lg: "shadow-[0_10px_15px_-3px_rgb(0_0_0/0.1),0_4px_6px_-4px_rgb(0_0_0/0.1)]",
+    floating: "shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.2),0_24px_72px_rgb(0_0_0/0.28),0_8px_24px_rgb(0_0_0/0.16)] dark:shadow-[inset_0_0_0_0.5px_rgb(255_255_255/0.2),0_24px_72px_rgb(0_0_0/0.28),0_8px_24px_rgb(0_0_0/0.16)]",
+    dialog: "shadow-[0_24px_80px_rgb(0_0_0/0.32),0_8px_24px_rgb(0_0_0/0.18)]",
+    window: "shadow-[0_24px_80px_rgb(0_0_0/0.32),0_8px_24px_rgb(0_0_0/0.18)] dark:shadow-[0_0_0_1px_rgb(0_0_0/0.6),0_2px_6px_rgb(0_0_0/0.4),0_24px_72px_rgb(0_0_0/0.6)]",
+    "window-inactive": "shadow-[0_10px_15px_-3px_rgb(0_0_0/0.1),0_4px_6px_-4px_rgb(0_0_0/0.1)] dark:shadow-[0_0_0_1px_rgb(0_0_0/0.5),0_1px_3px_rgb(0_0_0/0.3),0_12px_36px_rgb(0_0_0/0.42)]",
+  },
+}}`;
+const After = tiwi.view`w-20 h-12 border-hairline border-line-1 dark:border-line-2 ${{
+  kind: { plain: "rounded-xl bg-surface-1 dark:bg-surface-2", window: "rounded-window corner-continuous bg-chrome" },
+}} ${{
+  el: {
+    xs: "shadow-xs", sm: "shadow-sm", menu: "shadow-menu", lg: "shadow-lg", floating: "shadow-floating",
+    dialog: "shadow-dialog", window: "shadow-window", "window-inactive": "shadow-window-inactive",
+  },
+}}`;
+const Heads = tiwi.view`flex flex-row gap-16 ps-36 pt-4 pb-2 bg-surface-1`;
+export const ElevationShadows = entry("Shadows: every elevation, before and after", () => (
   <view className="flex flex-col">
-    {(["dark", "mid"] as const).map((tone) => (
-      <Backdrop key={tone} $tone={tone} testID={`shadow-backdrop-${tone}`}>
-        {([true, false] as const).map((active) => (
-          <view key={String(active)} className="flex flex-row gap-[120px]">
-            <view className="flex flex-col gap-2">
-              <Caption>{`Before, ${active ? "active" : "inactive"}`}</Caption>
-              <OldWindow $shadow={active ? "active" : "inactive"} testID={`shadow-before-${active ? "active" : "inactive"}-${tone}`}>
-                <Text $weight="semibold">Before</Text>
-              </OldWindow>
-            </view>
-            <view className="flex flex-col gap-2">
-              <Caption>{`After, ${active ? "active" : "inactive"}`}</Caption>
-              <WindowFrame title="After" active={active} width={240} height={144} layout="unified" testID={`shadow-after-${active ? "active" : "inactive"}-${tone}`} />
-            </view>
-          </view>
+    <Heads>{ELEVATIONS.map((e) => <view key={e} className="w-20"><Caption>{LABELS[e]}</Caption></view>)}</Heads>
+    {(["dark", "wallpaper", "window"] as const).map((ground) => (
+      <Ground key={ground} $tone={ground} testID={`sh-ground-${ground}`}>
+        {(["before", "after"] as const).map((when) => (
+          <Row key={when}>
+            <RowName $tone={ground}>{when === "before" ? "Before" : "After"}</RowName>
+            {ELEVATIONS.map((e) => (
+              when === "before"
+                ? <Before key={e} $el={e} $kind={e.startsWith("window") ? "window" : "plain"} testID={`sh-${when}-${e}-${ground}`} />
+                : <After key={e} $el={e} $kind={e.startsWith("window") ? "window" : "plain"} testID={`sh-${when}-${e}-${ground}`} />
+            ))}
+          </Row>
         ))}
-      </Backdrop>
+      </Ground>
     ))}
   </view>
 ), { group: "Components/Foundations", size: "content" });
+const Caption = tiwi.text`text-xs text-secondary`;

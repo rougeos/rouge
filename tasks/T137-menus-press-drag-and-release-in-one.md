@@ -1,11 +1,11 @@
 ---
 id: T137
 title: Menus: press, drag and release in one gesture
-status: queued
+status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T04:26Z
+updated: 2026-12-18T06:06Z
 parent: T125
 ---
 
@@ -23,3 +23,5 @@ On a Mac a menu can be used in one gesture: press a title in the menu bar, drag 
 ## Log
 
 - 2026-12-18T04:26Z assigned: kit coordinator
+- 2026-12-18T06:00Z started
+- 2026-12-18T06:06Z Approach: no core change. A modal opening ends the renderer's held press, so the trigger keeps the press (onTrack, now passed on by pressable), the menu is not modal while the button is held and turns modal on release if it stays open; the trigger hands the menu the press's moves and release in window points, checked against the rows' drawn rects, through the same hover and triangle code. Release rule written in menus.tsx and docs/overlays.md. Context menus not covered: they open on the secondary release (needs a track of the secondary button). Pushed the first cut; remote run started.

@@ -1,11 +1,11 @@
 ---
 id: T084
 title: Shorten the base run: 44 of its 55 minutes are set-up, not tests
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T04:03Z
+updated: 2026-12-18T05:47Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 
 ## Done when
 
-- [ ] Each long step broken down from the logs, with the time of its parts
-- [ ] Cuts proposed, each with the minutes it should save and what it risks
-- [ ] The agreed cuts made on a branch, with a run that shows the new times
+- [x] Each long step broken down from the logs, with the time of its parts
+- [x] Cuts proposed, each with the minutes it should save and what it risks
+- [x] The agreed cuts made on a branch, with a run that shows the new times
 
 ## Log
 
@@ -41,3 +41,9 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-18T03:07Z Run 50210484107 failed: x86_64 Build stopped after 1.8 min on a crates.io download in test/gfx-client.bst (cargo2 plugin: TypeError, a failed download returned None; upstream plugin bug, not this branch's change), and the summary step then exited 2 because a file was missing. Fixed the summary step; merged origin/main (base/image-diet: rouge/firmware.bst added to os/tools/own-elements); layers-series restore-keys now FDSDK_KEY-run-. aarch64 image 25.0 min (Build 16.4: new graphics deps), lint aarch64 5.3. Rerun 50214723060.
 - 2026-12-18T04:01Z Rerun 50214723060 green in 50.9 min. Image x86_64 27.9 (Build 19.4: fdsdk entry restored, 0 freedesktop-sdk elements built, but 25 own elements rebuilt because the merged graphics and firmware elements had no cached copy yet: anvil 4.3 min, gfx-client 2.9; 4 freedesktop-sdk artifacts, llvm among them, pulled because the fdsdk-all entry predates the graphics deps and is not saved again on an exact hit). aarch64 image 18.0. Lint 7.4 / 2.3. Slowest test job tamper-1 22.4 after the rebalance (boot 21.0, tamper-2 20.9). own and kernel saves verified. Steady state from 50204125586 plus this rebalance: about 17 + 22 = 40 min, against 78.2 on main 50195713198. Branch work finished; report to the coordinator.
 - 2026-12-18T04:03Z Merged into main by the coordinator (6988e17) after reading the cache tool, the housekeeping job, the job graph and the small tools, with the result in spec 08 section 4.4 and the tools in os/README.md; branch deleted. The merge started base run 50221684577 and, because repro.yml changed, repro run 50221684510 (the first to compare the graphics tools and the firmware element). To read before this is marked done: main's run with the new layout, its lab job (lab.yml's change ran on no branch) and the housekeeping job's deletions
+- 2026-12-18T05:31Z checked: Each long step broken down from the logs, with the time of its parts
+- 2026-12-18T05:31Z checked: Cuts proposed, each with the minutes it should save and what it risks
+- 2026-12-18T05:31Z checked: The agreed cuts made on a branch, with a run that shows the new times
+- 2026-12-18T05:31Z Main's first run with the new layout (50221684577, 6988e17) read by the coordinator: every job green, the lab job included (its change had run on no branch) and the lint jobs beside the tests; image jobs 28 and 18 min (new elements built once), slowest test job 23 min; 52 min from the image jobs' start to the last result. The housekeeping job deleted 21 entries of merged branches and superseded ones; the cache stood at 36.2 GB in 59 entries after it. A whole run with every cache warm is still to be measured (next run on main)
+- 2026-12-18T05:31Z done
+- 2026-12-18T05:47Z The warm run asked for: main run 50229568344 (03caf727), every cache warm, took 41 min from start to last result (05:05:55 to 05:47 UTC); image jobs 15 min each, slowest test job 23 min (tamper-1). It started while the previous main run was still going (the two overlapped by 24 min), so main runs no longer queue behind one another

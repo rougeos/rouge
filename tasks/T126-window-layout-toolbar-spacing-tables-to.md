@@ -1,11 +1,11 @@
 ---
 id: T126
 title: Window layout: toolbar spacing, tables to the top, header corners, grouped buttons with separators
-status: in-progress
+status: done
 owner: layout agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:04Z
+updated: 2026-12-18T05:24Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ The owner, 2026-12-18: "For the button groups, I'd like to see a design where mu
 
 ## Done when
 
-- [ ] Each point made, with a check or a picture that holds it
-- [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+- [x] Each point made, with a check or a picture that holds it
+- [x] Shown in the canvas; the workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -28,3 +28,10 @@ The owner, 2026-12-18: "For the button groups, I'd like to see a design where mu
 - 2026-12-18T03:45Z Coordinator: read run 50212855760 on kit/t126: everything passed on arm64 and x86_64 except one unit test of the task tool, which this branch does not touch (it compared inode numbers after 15 rewrites and a freed number had been reused: fixed on main by holding the old file open across the first rewrite). Looked at the pictures (the Files top at scale 2: 8 pt above, below and at the end of the controls, the lights centred on them, the header at the card's top; the joined buttons entry). The branch merges cleanly with main; one commit of it on current main is pushed as kit/land36 for a run on the combined tree (T133 landed in the same behaviour file since), landed when that run is read. A pictures job in the branch's run took 41 minutes starting its container: passed to T136.
 - 2026-12-18T04:18Z The stack's first run found one failure in pictures: in T125's new desktop preview with the File menu open, the toolbar's new spacing had moved the Files window's lights under the menu, and the picture check measured the menu in the close light's place. Fixed on the landing branch: a window shown alone under an open menu is placed clear of it. Rendered on the Mac's renderer and looked at.
 - 2026-12-18T05:04Z Landed on main (the stack ending at 47735a7b), on run 50226140545 of the same code, all 16 jobs passed, read by the coordinator. The owner's canvas rebuilt from main (the renderer's pin moved to 5132c7e for T134) and reopened: 141 entries, every file loaded. Rendered from main on the Mac's renderer, 133 entries, 0 failed, and the coordinator looked at this work's entries. Done is marked when main's own run has passed.
+- 2026-12-18T05:24Z checked: Each point made, with a check or a picture that holds it
+- 2026-12-18T05:24Z checked: Shown in the canvas; the workflow run read by the coordinator; landed on main
+- 2026-12-18T05:24Z done
+
+## Result
+
+On main in the stack ending at 47735a7b; main's own run 50228891487 on it read by the coordinator: 16 jobs passed (the two image jobs skipped). The owner's canvas rebuilt and reopened from main; the entries rendered from main on the Mac's renderer and looked at.

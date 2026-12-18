@@ -18,14 +18,36 @@ export type Role =
 
 /** A property evaluated on the drawing thread every frame from a named shared value (Q74). */
 export interface Binding {
-  /** The bound property; `rotate` is in degrees, `x`, `y` and `blur` in points. */
-  p: "opacity" | "x" | "y" | "scale" | "rotate" | "blur";
+  /** The bound property; `rotate` is in degrees, `x`, `y` and `blur` in points; `w` and `h`
+   *  are the element's width and height in points, laid out again in the frame. */
+  p: "opacity" | "x" | "y" | "scale" | "rotate" | "blur" | "w" | "h";
   /** Name of a shared value: a <scroll scrollValue="..."> offset or a drag's travel. */
   src: string;
   /** Input range of the source, output range of the property (clamped unless `extend`). */
   i: [number, number];
   o: [number, number];
   extend?: boolean;
+}
+
+/** An element that follows a drag on the interface thread (docs/drags.md). */
+export interface Follow {
+  /** The testID of the element whose drag moves this one; absent: this element or any element
+   *  inside it that tracks the pointer (`onTrack`). */
+  handle?: string;
+  /** The axes it moves along; `x` is the reading direction's. */
+  axes?: "x" | "y" | "both";
+  /** Inside its parent, or between limits of its place (its start edge and top) in its parent's
+   *  points; null for no limit at that end. */
+  within?: "parent" | { x?: [number | null, number | null]; y?: [number | null, number | null] };
+  /** Points between the places it may stop at, from the lower limit. */
+  step?: number;
+  /** The places it may stop at along its one axis, in its parent's points. */
+  stops?: number[];
+  /** `center`: a press outside it brings its centre to the pointer, a press on it holds it where
+   *  it was taken (a slider's knob). Default `where-pressed`. */
+  grab?: "where-pressed" | "center";
+  /** Publish its drawn offset along its axis as a shared value, for `bind` (a slider's fill). */
+  value?: string;
 }
 
 export interface BaseProps {
@@ -94,6 +116,10 @@ export interface BaseProps {
   bind?: Binding[];
   /** Drag this element; it springs back on release and publishes its travel as `value`. */
   drag?: { axis?: "x" | "y" | "xy"; value?: string; spring?: [number, number] };
+  /** Follow a drag on the interface thread, in the frame of each pointer input, where the app
+   *  will place this element; the app is told as before (`onTrack`) and still places it
+   *  (docs/drags.md). */
+  follow?: Follow;
   /** Publish the drawn rect so `native.rect(ref)` can read it synchronously. */
   measure?: boolean;
   /** Row index inside a <vlist> (set by <VirtualList>). */

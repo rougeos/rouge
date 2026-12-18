@@ -25,6 +25,8 @@ tiwi! {
 tiwi! {
     Order = view "p-1" { first: "p-2", second: "p-3", defaults: { second: true } }
     Field = input "h-9 px-3 rounded-lg w-[50vw] invalid:border-red-500 disabled:opacity-40"
+    // An icon, as `tiwi.icon` in TypeScript: its box is its width, its color the text color.
+    Glyph = icon "size-4 text-neutral-500" { strong: "text-neutral-900" }
 }
 
 fn resolved(classes: &str) -> Style {
@@ -53,13 +55,21 @@ fn defaults_and_methods() {
 }
 
 #[test]
+fn an_icon_is_declared_as_in_typescript() {
+    assert_eq!(Glyph::ELEMENT, "icon");
+    assert_eq!(Glyph::new().style(), resolved("size-4 text-neutral-500"));
+    assert_eq!(Glyph::new().strong(true).style(), resolved("size-4 text-neutral-500 text-neutral-900"));
+}
+
+#[test]
 fn a_variant_is_resolved_with_the_base() {
     // shadow-red-200 alone draws nothing; with the base's shadow-md it recolours the shadow.
     let urgent = Card::new().is_urgent(true).style();
     let plain = Card::new().style();
     let col = |s: &Style| s.shadow.as_ref().unwrap()[0].color;
     assert_ne!(col(&urgent), col(&plain));
-    assert_eq!(urgent.shadow.as_ref().unwrap().len(), 2, "both parts of shadow-md");
+    // shadow-md's two light layers and three dark ones (each transparent in the other appearance, T142).
+    assert_eq!(urgent.shadow.as_ref().unwrap().len(), 5, "every layer of shadow-md");
     assert_eq!(urgent.shadow, resolved("shadow-md shadow-red-200").shadow);
 }
 

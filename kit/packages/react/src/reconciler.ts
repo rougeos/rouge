@@ -99,6 +99,8 @@ const timingInputs = () => tracing || inputRecorder !== null;
 type Trace = { ranges: number[][]; rows: number[][]; event?: { t: string; at: number; handlerEnd: number }; commitStart?: number };
 let trace: Trace | undefined;
 const wall = () => performance.timeOrigin + performance.now();
+// The backend's clock, for a drag's input stages, which the backend compares with its own times.
+const clock = () => host?.now?.() ?? wall();
 const tracer = () => (trace ??= { ranges: [], rows: [] });
 
 // One update in one pass (D76, docs/threads.md): the commits React makes in one task go out as one
@@ -110,7 +112,7 @@ let pendingAnimate: boolean | undefined;
 // when it arrived here, when its handler returned and when the batch was sent, so the backend
 // can measure the delay from the input to the frame that shows it (docs/protocol.md, "Drag
 // delay").
-let answeredInput: { n: number; received: number; handled: number } | undefined;
+let answeredInput: { n: number; received: number; handled: number; committing?: number } | undefined;
 let flushQueued = false;
 function commitDone() {
   const animate = committed && instantDepth === 0;
@@ -127,7 +129,7 @@ function scheduleFlush() {
 }
 
 function flush(force = false) {
-  if (ops.length === 0 && !(force && answering !== undefined)) return;
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) return;
   seq++;
   const t0 = performance.now();
   const animate = pendingAnimate ?? (committed && instantDepth === 0);
@@ -138,7 +140,7 @@ function flush(force = false) {
   const msg: Record<string, unknown> = { seq, notify: notifyNext, animate, ops };
   if (answering !== undefined) msg.answers = answering;
   if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
-  if (answeredInput) msg.input = { ...answeredInput, sent: wall() };
+  if (answeredInput) msg.input = { committing: 0, ...answeredInput, sent: clock() };
   answeredInput = undefined;
   answering = undefined;
   trace = undefined;
@@ -244,7 +246,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source"]) if (p[k] != null) w[k] = p[k];
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
@@ -388,7 +390,7 @@ function dispatch(json: string) {
   const m = JSON.parse(json);
   // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
   // delay").
-  if (m.t === "track") m.received = wall();
+  if (m.t === "track") m.received = clock();
   const k = mergeKey(m);
   if (k) {
     if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
@@ -482,10 +484,12 @@ function handle(m: any, traced = false) {
       case "track":
         p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
         if (m.input !== undefined) {
-          // Named by the batch this handler's commit goes out in, in this turn; a handler that
-          // changed nothing sends none, and its input must not be named by a later, unrelated one.
-          const a = (answeredInput = { n: m.input, received: m.received ?? wall(), handled: wall() });
-          (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) answeredInput = undefined; });
+          // Named by the batch this handler's commit goes out in, in this turn. A handler that
+          // changed nothing commits nothing: a batch of no ops then says the app has handled the
+          // input and placed nothing new, so what follows the drag on the interface thread is
+          // drawn from the app's placement as it stands (docs/drags.md).
+          const a = (answeredInput = { n: m.input, received: m.received ?? clock(), handled: clock() });
+          (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
         }
         break;
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
@@ -587,6 +591,8 @@ const hostConfig: any = {
     commitStart = performance.now();
     stats.lastCommitAt = commitStart;
     if (trace) trace.commitStart = performance.timeOrigin + commitStart;
+    // React has rendered the drag input's update and starts committing it.
+    if (answeredInput && answeredInput.committing === undefined) answeredInput.committing = clock();
     return null;
   },
   resetAfterCommit: () => {

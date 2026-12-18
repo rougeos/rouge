@@ -34,7 +34,7 @@ function useClock(): Date {
 function App() {
   const now = useClock();
   return (
-    <view className="flex flex-col w-full h-full bg-surface-1">
+    <view className="flex flex-col w-full h-full bg-chrome">
       <TasksView folder={folder} now={now} offset={localOffset(now)} onAnswer={onAnswer} onCreate={onCreate} />
     </view>
   );

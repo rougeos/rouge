@@ -1,5 +1,5 @@
-// Toolbar and search field: a window's toolbar in its active and inactive states, the icon
-// buttons with the standard fill and bare (the owner's comparison), and the search field's states.
+// Toolbar and search field: a window's toolbar in its active and inactive states, the toolbar's
+// control size (a trial, T013), and the search field's states.
 import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, folderPlus, layoutGrid, layoutList, galleryVertical, panelLeft, share } from "@rouge-kit/icons";
@@ -23,29 +23,29 @@ const VIEWS = [
 ];
 
 /** A file browser's toolbar: navigation, the title, then the view, actions and search at the end. */
-export function FilesToolbar({ bare, search, size }: { bare?: boolean; search?: string; size?: ControlSize }) {
+export function FilesToolbar({ search, size }: { search?: string; size?: ControlSize }) {
   return (
     <Toolbar label="Documents">
       <ToolbarGroup label="Navigation">
-        <IconButton icon={panelLeft} label="Sidebar" bare={bare} size={size} />
-        <IconButton icon={chevronLeft} label="Back" bare={bare} size={size} />
-        <IconButton icon={chevronRight} label="Forward" bare={bare} size={size} disabled />
+        <IconButton icon={panelLeft} label="Sidebar" size={size} />
+        <IconButton icon={chevronLeft} label="Back" size={size} />
+        <IconButton icon={chevronRight} label="Forward" size={size} disabled />
       </ToolbarGroup>
       <ToolbarTitle title="Documents" subtitle="12 Items" />
       <ToolbarSpace />
       <SegmentedControl label="View" options={VIEWS} defaultValue="list" size={size} />
       <ToolbarGroup label="Actions">
-        <IconButton icon={folderPlus} label="New Folder" bare={bare} size={size} />
-        <IconButton icon={share} label="Share" bare={bare} size={size} />
+        <IconButton icon={folderPlus} label="New Folder" size={size} />
+        <IconButton icon={share} label="Share" size={size} />
       </ToolbarGroup>
       <view className="w-[180px] shrink"><SearchField variant="light" defaultValue={search} size={size} /></view>
     </Toolbar>
   );
 }
 
-function Window({ title, active = true, bare, search, size }: { title: string; active?: boolean; bare?: boolean; search?: string; size?: ControlSize }) {
+function Window({ title, active = true, search, size }: { title: string; active?: boolean; search?: string; size?: ControlSize }) {
   return (
-    <WindowFrame title={title} active={active} width={860} height={300} toolbarSize={size} toolbar={<FilesToolbar bare={bare} search={search} />}>
+    <WindowFrame title={title} active={active} width={860} height={300} toolbarSize={size} toolbar={<FilesToolbar search={search} />}>
       <view className="flex flex-row h-full">
         <view className="flex flex-col w-[200px] h-full bg-surface-2 border-r border-line-0">
           <Sidebar label="Places" sections={SECTIONS.slice(0, 1)} defaultSelected="documents" defaultExpanded={["documents"]} />
@@ -61,16 +61,6 @@ export const Toolbars = entry("Toolbar", () => (
     <Note className="w-[860px]">The window's toolbar (Toolbar in the frame's toolbar area): a group of navigation buttons, the title with a subtitle, flexible space, a segmented control, a group of actions and the search field. 10 pt between items and 4 pt inside a group (ours); icon buttons carry the standard button's fill (owner, 2026-12-15). Forward is disabled. Below, the same window inactive, with a search typed: the title and the controls' icons and segments turn tertiary and the field's text secondary while their fills stay, as macOS dims a toolbar (measured on macOS 27: a toolbar symbol drops to about a third of its contrast, a search field's text to about half; the magnifier, already faint, stays). The window drags by the toolbar's empty areas once the core can say so (not yet).</Note>
     <Window title="Documents" />
     <Window title="Documents (inactive)" active={false} search="Reports" />
-  </view>
-), { group: "Components/Toolbar", size: "content", background: "sunken" });
-
-export const ToolbarFills = entry("Toolbar: icon buttons, filled and bare (compare)", () => (
-  <view className="flex flex-col gap-4 p-6">
-    <Note className="w-[860px]">For the owner to compare. Filled (the default, owner 2026-12-15): toolbar icon buttons have the standard button's fill-2 at rest and fill-4 pressed, as classic macOS toolbars gave their buttons a shape. Bare: no fill at rest, fill-3 pressed; with no hover change, a bare button shows its shape only while pressed.</Note>
-    <Caption>Filled</Caption>
-    <Window title="Filled" />
-    <Caption>Bare</Caption>
-    <Window title="Bare" bare />
   </view>
 ), { group: "Components/Toolbar", size: "content", background: "sunken" });
 

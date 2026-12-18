@@ -316,7 +316,9 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(o) = s.opacity {
         e = e.opacity(o)
     }
-    for sh in s.shadow.iter().flatten() {
+    // A layer that is transparent in this appearance (a shadow token's dark-only outline, seen in
+    // light) draws nothing: it is not handed to the renderer, so it costs nothing either.
+    for sh in s.shadow.iter().flatten().filter(|sh| sh.color.resolve(dark).a > 0) {
         e = e.box_shadow(rune::Shadow { x: sh.x, y: sh.y, blur: sh.blur, spread: sh.spread, color: cv(&sh.color, dark), inset: sh.inset })
     }
     if let Some(b) = s.blur {
