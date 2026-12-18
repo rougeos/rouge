@@ -156,8 +156,10 @@ const Rows = tiwi.view`
 // 10 pt inset and the cell's 8): the first cell starts its title 18 in, the last ends 10 further
 // in, so a press on either fills its corner of the table.
 const Header = tiwi.view`flex flex-row shrink-0 w-full border-b border-line-1`;
+// A sortable header is pressable and fills while pressed; one that does not sort takes no press
+// and shows none. Marked `group` so the separators beside it follow its press (below).
 const HeaderCell = tiwi.view`
-  flex flex-row items-center h-full min-w-0 text-secondary active:bg-fill-2 inactive:text-tertiary
+  group flex flex-row items-center h-full min-w-0 text-secondary active:bg-fill-2 inactive:text-tertiary
   ${{ start: { first: "ps-[18px]", other: "ps-2" }, end: "pe-2.5" }}
 `;
 // The table's edge inset beside the first and last header cells (the rows' Outer padding).
@@ -171,8 +173,12 @@ const INDICATOR = { w: 16, h: 16, shrink: 0 } as const;
 // Header titles: 12 pt on a 16 pt line, centred in the 27 pt above the hairline and lowered
 // half a point, as the small controls' 12 pt labels are (Inter sits 0.37 pt high there).
 const HEADER_TEXT = { size: 12, lh: 16, pt: 1 } as const;
-// The column's end: 1 pt, 16 pt tall, centred (measured).
-const Separator = tiwi.view`w-px h-4 shrink-0 bg-line-1`;
+// The column's end: 1 pt, 16 pt tall, centred (measured). Between two header cells, not inside
+// either, so that it hides while the header on either side of it is pressed (`adjacent-active:`,
+// as the separators of joined buttons do, group_press.rs): AppKit draws a pressed header's fill
+// with no line at its edges (owner, T191: "Pressed header should hide separators"). Hidden by
+// ink, its column kept, so nothing moves; it shows the header's ground meanwhile.
+const Separator = tiwi.view`w-px h-4 shrink-0 self-center bg-line-1 adjacent-active:bg-transparent`;
 const Body = tiwi.view`flex flex-col grow min-h-0 w-full`;
 const Empty = tiwi.text`text-tertiary`;
 
@@ -330,7 +336,10 @@ export function Table<T>({
           const ind = indicator(c);
           const Title = c.numeric ? HeaderTitleEnd : HeaderTitle;
           const first = i === 0, last = i === cols.length - 1;
-          return (
+          // The separator before this cell ends the column before it: the 1 pt that column's
+          // header cell gives up, so the cells and their separators cover the columns exactly.
+          return [
+            first ? null : <Separator key={`${c.id}-sep`} role="none" testID={`${testID}-sep-${i}`} />,
             <HeaderCell
               key={c.id}
               role="columnheader"
@@ -341,7 +350,7 @@ export function Table<T>({
               onPress={c.sortable && onSort ? () => pressHeader(c) : undefined}
               $start={first ? "first" : "other"}
               $end={last}
-              style={widthStyle(c, (first ? EDGE : 0) + (last ? EDGE : 0))}
+              style={widthStyle(c, (first ? EDGE : 0) + (last ? EDGE : -1))}
             >
               {c.numeric ? <Indicator role="none" className="me-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator> : null}
               <Title style={HEADER_TEXT}>{c.title}</Title>
@@ -349,9 +358,9 @@ export function Table<T>({
               {/* A number's title ends where the numbers do, 8 pt before the column's end; a text
                   column's indicator ink about 6 pt before it (measured). */}
               <view role="none" className={c.numeric ? "w-[7px] shrink-0" : "w-[3px] shrink-0"} />
-              {!last ? <Separator role="none" /> : <view role="none" className="w-px shrink-0" />}
-            </HeaderCell>
-          );
+              {last ? <view role="none" className="w-px shrink-0" /> : null}
+            </HeaderCell>,
+          ];
         })}
       </Header>
       <Body ref={s.bodyRef} measure role="none">

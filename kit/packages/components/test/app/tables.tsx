@@ -13,6 +13,17 @@ const COLUMNS: TableColumn<Row>[] = [
   { id: "name", title: "Name", value: (r) => r.name, sortable: true },
   { id: "size", title: "Size", value: (r) => `${r.size} KB`, width: 90, numeric: true, sortable: true },
 ];
+// Four columns, for the header's separators (T191): a press on a middle header hides the two
+// beside it and leaves the third.
+interface Doc { id: string; name: string; modified: string; size: number; kind: string }
+const DOCS: Doc[] = Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, name: `${NAMES[i % 10]} ${i}`, modified: `Dec ${i + 1}, 2026`, size: (i * 53) % 900, kind: i % 3 ? "Document" : "Folder" }));
+const DOC_COLUMNS: TableColumn<Doc>[] = [
+  { id: "name", title: "Name", value: (d) => d.name, width: 150, sortable: true },
+  { id: "modified", title: "Date Modified", value: (d) => d.modified, width: 130, sortable: true },
+  { id: "size", title: "Size", value: (d) => `${d.size} KB`, width: 80, numeric: true },
+  { id: "kind", title: "Kind", value: (d) => d.kind, sortable: true },
+];
+
 const ITEMS: ListItem[] = [
   { id: "a", title: "Alpha", icon: fileText, accessory: 3 },
   { id: "b", title: "Bravo", icon: folder },
@@ -37,23 +48,34 @@ function App() {
     const out = [...base].sort((a, b) => k(a) - k(b));
     return sort.direction === "ascending" ? out : out.reverse();
   }, [base, sort]);
+  const [docSort, setDocSort] = useState<TableSort | null>({ column: "name", direction: "ascending" });
   return (
-    <view className="flex flex-row gap-6 p-6 bg-surface-1 w-full h-full">
-      <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
-        <Table testID="t" label="Files" rows={sorted} rowKey={(r) => r.id} columns={COLUMNS} isDisabled={(r) => !!r.locked}
-          onSelectionChange={setSel} sort={sort} onSort={setSort} />
-      </view>
-      <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
-        <Table testID="tl" label="Many" rows={long} rowKey={(r) => r.id} columns={COLUMNS} onSelectionChange={setLongSel} />
-      </view>
-      <view className="flex flex-col gap-4">
-        <view className="flex flex-col w-[200px] h-[140px] bg-surface-2 rounded-lg">
-          <List testID="l" label="Things" items={ITEMS} onSelectionChange={setLsel} />
+    <view className="flex flex-col gap-6 p-6 bg-surface-1 w-full h-full">
+      <view className="flex flex-row gap-6">
+        <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
+          <Table testID="t" label="Files" rows={sorted} rowKey={(r) => r.id} columns={COLUMNS} isDisabled={(r) => !!r.locked}
+            onSelectionChange={setSel} sort={sort} onSort={setSort} />
         </view>
-        <Out id="out-tsel" v={sel.join(",")} />
-        <Out id="out-sort" v={sort ? `${sort.column}:${sort.direction}` : ""} />
-        <Out id="out-long" v={longSel.length > 3 ? `${longSel.length} rows` : longSel.join(",")} />
-        <Out id="out-lsel" v={lsel.join(",")} />
+        <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
+          <Table testID="tl" label="Many" rows={long} rowKey={(r) => r.id} columns={COLUMNS} onSelectionChange={setLongSel} />
+        </view>
+        <view className="flex flex-col gap-4">
+          <view className="flex flex-col w-[200px] h-[140px] bg-surface-2 rounded-lg">
+            <List testID="l" label="Things" items={ITEMS} onSelectionChange={setLsel} />
+          </view>
+          <Out id="out-tsel" v={sel.join(",")} />
+          <Out id="out-sort" v={sort ? `${sort.column}:${sort.direction}` : ""} />
+          <Out id="out-long" v={longSel.length > 3 ? `${longSel.length} rows` : longSel.join(",")} />
+          <Out id="out-lsel" v={lsel.join(",")} />
+        </view>
+      </view>
+      <view className="flex flex-row gap-6">
+        <view className="flex flex-col w-[560px] h-[240px] bg-surface-2 rounded-lg">
+          <Table testID="r" label="Documents" rows={DOCS} rowKey={(d) => d.id} columns={DOC_COLUMNS} sort={docSort} onSort={setDocSort} />
+        </view>
+        <view className="flex flex-col gap-4">
+          <Out id="out-docsort" v={docSort ? `${docSort.column}:${docSort.direction}` : ""} />
+        </view>
       </view>
     </view>
   );

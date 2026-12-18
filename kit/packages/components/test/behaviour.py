@@ -981,15 +981,94 @@ def table_checks(a):
     check("list.single-ignores-shift", out(a, "lsel") == "a", out(a, "lsel"))
 
 
+def header_press_checks(a):
+    """T191 (src/Table.tsx): while a column header is pressed, the separators on both of its sides
+    are not drawn (the header's ground shows in their column), the others are; they return on
+    release, and nothing moves. A header that does not sort takes no press and hides nothing.
+    Read from the window's own pixels, light and dark, in table `r` (four columns: Name, Date
+    Modified, Size that does not sort, Kind). A separator's column is the point just before the
+    next header cell; it is drawn where its middle differs from the same column 3 pt from the
+    header's top (the line is 16 pt tall and centred; the ground is the same at both rows)."""
+    d = tempfile.mkdtemp(prefix="kit-header-press-")
+    o = window_rect(a.p.pid)
+    diff = lambda c, e: max(abs(c[i] - e[i]) for i in range(3))
+    cells = ["r-h-name", "r-h-modified", "r-h-size", "r-h-kind"]
+
+    def park():
+        pointer("move", o["x"] + 5, o["y"] + o["height"] - 5)
+        time.sleep(0.2)
+
+    def seen(name):
+        """Per separator (before Date Modified, Size and Kind): how far it is drawn, and its
+        column's colour at the middle against the ground beside the header (the table's top
+        edge, outside any cell)."""
+        a.inspect.idle(5)
+        time.sleep(0.15)
+        hd = bounds(a, "r-header")
+        r = [int(hd[0]), int(hd[1]), int(hd[2]) + 1, int(hd[3]) + 1]
+        path = os.path.join(d, f"{name}.png")
+        a.inspect.call("snapshot", path=path, rect=r)
+        im = Image.open(path).convert("RGB")
+        sx = im.width / r[2]
+        px = lambda X, Y: im.getpixel((min(im.width - 1, int((X - r[0]) * sx)), min(im.height - 1, int((Y - r[1]) * sx))))
+        mid, top = hd[1] + 14, hd[1] + 3
+        res = []
+        for c in cells[1:]:
+            x = bounds(a, c)[0] - 0.5
+            res.append({"drawn": diff(px(x, mid), px(x, top)), "boxes": [bounds(a, c) for c in cells]})
+        return res
+
+    def held(id, act):
+        """Runs `act` with the pointer held on header `id`, then moves off and releases (no sort)."""
+        x, y = centre(a, id)
+        pointer("move", int(x), int(y))
+        pointer("down")
+        try:
+            return act()
+        finally:
+            pointer("move", int(x), int(y) + 300)
+            time.sleep(0.1)
+            pointer("up")
+            time.sleep(0.2)
+            park()
+
+    drawn = lambda v: [x["drawn"] >= 6 for x in v]
+    sort_before = out(a, "docsort")
+    for dark in (False, True):
+        mode = "dark" if dark else "light"
+        a.inspect.call("appearance", dark=dark)
+        park()
+        time.sleep(0.3)
+        rest = seen(f"{mode}-rest")
+        check(f"table.header-press.{mode}.rest-3", drawn(rest) == [True, True, True], rest)
+        boxes = rest[0]["boxes"]
+        v = held("r-h-modified", lambda: seen(f"{mode}-modified-pressed"))
+        check(f"table.header-press.{mode}.middle-hides-both", drawn(v) == [False, False, True] and all(x["drawn"] <= 2 for x in v[:2])
+              and v[0]["boxes"] == boxes, {"seen": v, "at rest": boxes})
+        v = held("r-h-name", lambda: seen(f"{mode}-name-pressed"))
+        check(f"table.header-press.{mode}.first-hides-its-one", drawn(v) == [False, True, True], v)
+        v = held("r-h-kind", lambda: seen(f"{mode}-kind-pressed"))
+        check(f"table.header-press.{mode}.last-hides-its-one", drawn(v) == [True, True, False], v)
+        # Size does not sort: no press, nothing hidden (as before T191).
+        v = held("r-h-size", lambda: seen(f"{mode}-size-pressed"))
+        check(f"table.header-press.{mode}.not-sortable-hides-none", drawn(v) == [True, True, True], v)
+        after = seen(f"{mode}-after")
+        check(f"table.header-press.{mode}.back-on-release", drawn(after) == [True, True, True] and out(a, "docsort") == sort_before,
+              {"after": after, "sort": out(a, "docsort")})
+    a.inspect.call("appearance", dark=None)
+    park()
+
+
 def tables():
     """The list and the table (test/app/tables.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420", env={"KIT_WATCH_NODES": "out-long", "KIT_WATCH_DRAWN": "t"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x620", env={"KIT_WATCH_NODES": "out-long", "KIT_WATCH_DRAWN": "t"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
         table_checks(a)
+        header_press_checks(a)
         shown = rings.shown_rows(a, "t")
         rings.no_ring_on_press(a, check, shown[1:2] + ["l-b", "t-h-name"])
         # The header's press sorted the rows again: the rows in view now.
