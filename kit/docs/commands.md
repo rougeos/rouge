@@ -90,7 +90,7 @@ const StarHandler: FC<StarHandlerProps> = props => {
 A control of one's own reads a command through one hook: `useCommand(c)` gives `title`,
 `shortcut` (in the notation, for `Shortcut` and tooltips), `isEnabled`, `isChecked` and
 `invoke(input?)`, all as seen from the control's scope. The complete, running version is the
-canvas page (`apps/canvas/examples/tsx/commands.tsx`).
+canvas page (`apps/canvas/examples/tsx/noteCommands.tsx`).
 
 The names, in one place:
 
