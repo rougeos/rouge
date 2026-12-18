@@ -92,9 +92,45 @@ export function useControlSize(size?: ControlSize): ControlSize {
   return size ?? (inToolbar ? toolbarSize : DEFAULT_SIZE);
 }
 
-/** The metrics of a control of `size` under the scale in effect. */
+/**
+ * Which line heights text is drawn with: ours (the scale's `line`, the theme's tokens) or macOS's
+ * for the same size (T212; design/tokens.md, "macOS's line heights"). The core draws every text
+ * under the window's scale (the `lines` request); this context gives the controls that compute
+ * from their line (paddings, a text area's height) the same line. Whoever sends the request
+ * provides the context: the canvas does, from its toolbar.
+ */
+export type LineScale = "ours" | "macos";
+export const LineScaleContext = createContext<LineScale>("ours");
+
+/** AppKit's line height for our interface font (Inter) or code font (Fira Code) at `size` pt: the
+ *  font's ascender and descender, each rounded to a whole point (measured, macOS 27; the core's
+ *  `macos_line_height`, held to the same table by both test suites). */
+export function macosLineHeight(size: number, mono = false): number {
+  const [asc, desc] = mono ? [1800 / 1950, 600 / 1950] : [1984 / 2048, 494 / 2048];
+  return Math.round(size * asc) + Math.round(size * desc);
+}
+
+/**
+ * The scale under macOS's line heights: each size's line is macOS's for its text, and its label's
+ * `lower` is chosen so that the glyphs draw on the device pixel they had on our line. A single line
+ * centred in a control has its baseline in the same place whatever its height, but the renderer
+ * rounds twice: the text's box to the device pixel (half up), then the baseline within the line.
+ * A shorter line moves both fractions, so the drawn baseline can land a pixel off, at one scale,
+ * or only where the control itself sits on a half point (a copy button in a code view's header).
+ * Each value below is the middle of the range that draws every control's text on its old pixel at
+ * scales 1 and 2, on a whole point and on a half point (Inter's metrics; measured in the canvas,
+ * `apps/canvas/test/line-scale.mjs --measure`): small 0.25 to 0.44, regular 0 to 0.19, large
+ * -0.25 to -0.06 (T207's `fieldInset` takes -0.125 for a field's 17 pt line, the same number).
+ */
+const MACOS_LOWER: Record<ControlSize, number> = { small: 0.375, regular: 0.125, large: -0.125 };
+const MACOS_SIZES = Object.fromEntries(
+  Object.entries(SCALE.sizes).map(([k, m]) => [k, { ...m, line: macosLineHeight(m.text), lower: MACOS_LOWER[k as ControlSize] }]),
+) as Record<ControlSize, ControlMetrics>;
+
+/** The metrics of a control of `size` under the scale in effect, its line under the line scale
+ *  in effect (LineScaleContext). */
 export function useMetrics(size: ControlSize = DEFAULT_SIZE): ControlMetrics {
-  return SCALE.sizes[size];
+  return useContext(LineScaleContext) === "macos" ? MACOS_SIZES[size] : SCALE.sizes[size];
 }
 
 /** The style of a row-height text control: height, radius, text, side padding, gap. */
@@ -122,7 +158,8 @@ export function fieldInset(m: ControlMetrics): { pt: number; pb: number } {
   return { pt: pad + lower - nudge, pb: pad - lower + nudge };
 }
 
-/** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred. */
+/** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred (raised, where `lower` is below zero: grown at the bottom). */
 export function labelStyle(m: ControlMetrics): Record<string, number> | undefined {
-  return m.lower ? { pt: m.lower * 2 } : undefined;
+  if (!m.lower) return undefined;
+  return m.lower > 0 ? { pt: m.lower * 2 } : { pb: -m.lower * 2 };
 }
