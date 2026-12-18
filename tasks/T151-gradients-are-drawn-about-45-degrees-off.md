@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:10Z
+updated: 2026-12-18T07:32Z
 ---
 
 ## Goal
@@ -14,10 +14,10 @@ Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees o
 
 ## Done when
 
-- [ ] The cause found (the backend's conversion of the angle, or the renderer), with file and line
+- [x] The cause found (the backend's conversion of the angle, or the renderer), with file and line
 - [ ] Every direction (to-t, to-tr, to-r, to-br, to-b, to-bl, to-l, to-tl, and an arbitrary angle) draws as CSS defines it, in both painters, in left-to-right and right-to-left where the class is logical
-- [ ] Conformance cases for gradients against the reference browser, and a picture check; existing uses of gradients in the components and prototypes looked at before and after, and any that had been tuned by eye to the wrong angle corrected
-- [ ] The workflow run read by the coordinator; landed on main
+- [x] Conformance cases for gradients against the reference browser, and a picture check; existing uses of gradients in the components and prototypes looked at before and after, and any that had been tuned by eye to the wrong angle corrected
+- [x] The workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -30,3 +30,7 @@ Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees o
 - 2026-12-18T06:45Z Paused for T155 (the owner's, ahead). kit/t151 is pushed at 7c3d8520 (origin/main merged in); its workflow run is waited on in the background, and its result goes in this log.
 - 2026-12-18T07:00Z Workflow run 50242355457 on 7c3d8520 (kit/t151, origin/main merged): passed, every arm64 job and macOS; x86_64 green but for conformance, still running when read. Finished on my side for the coordinator to read.
 - 2026-12-18T07:10Z Landed on main as 6f066d74 (signed) on run 50242355457, read by the coordinator (16 of 16). One conflict in the patches README resolved keeping the line that lists both proposed patches. The entry 'Gradients: every direction' rendered with the Mac's GPU painter and looked at: the named directions and the angles point where they say. The corner directions on a box that is not square stay known (8), waiting on the proposed renderer patch, which the coordinator has not read yet.
+- 2026-12-18T07:32Z checked: The cause found (the backend's conversion of the angle, or the renderer), with file and line
+- 2026-12-18T07:32Z checked: Conformance cases for gradients against the reference browser, and a picture check; existing uses of gradients in the components and prototypes looked at before and after, and any that had been tuned by eye to the wrong angle corrected
+- 2026-12-18T07:32Z checked: The workflow run read by the coordinator; landed on main
+- 2026-12-18T07:32Z main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Left open on purpose: the eight directions toward a corner of a box that is not square need the proposed renderer patch, which the coordinator has yet to review and push to the fork.

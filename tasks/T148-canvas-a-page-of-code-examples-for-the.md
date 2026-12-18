@@ -1,11 +1,11 @@
 ---
 id: T148
 title: Canvas: a page of code examples for the components, in TSX and Rust, with syntax coloring
-status: in-progress
+status: done
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:37Z
+updated: 2026-12-18T07:32Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ The owner, 2026-12-18: "As part of the canvas: let's also add a page with code e
 - [x] The examples cannot drift from the truth: the TSX shown is the source of the live example on the page (read from the file, not retyped), and the Rust shown is compiled and type-checked by the workflow (and run where the Rust interface can run today); where one language cannot yet say what the other can, the page says so plainly instead of hiding it
 - [x] Syntax coloring for TSX and Rust in light and dark from our own tokens, in the monospace font, selectable and copyable, with no entrance animation; how it is done (a tokenizer of ours or a dependency, its licence and size) stated; a reusable code view component if the library lacks one
 - [x] A written note for the owner beside the page: the places where the developer experience is awkward today in each language, found while writing the examples, as a list
-- [ ] The workflow run read by the coordinator; landed on main; looked at in pictures from the Mac's renderer
+- [x] The workflow run read by the coordinator; landed on main; looked at in pictures from the Mac's renderer
 
 ## Log
 
@@ -35,3 +35,9 @@ The owner, 2026-12-18: "As part of the canvas: let's also add a page with code e
 - 2026-12-18T06:32Z checked: Syntax coloring for TSX and Rust in light and dark from our own tokens, in the monospace font, selectable and copyable, with no entrance animation; how it is done (a tokenizer of ours or a dependency, its licence and size) stated; a reusable code view component if the library lacks one
 - 2026-12-18T06:32Z checked: A written note for the owner beside the page: the places where the developer experience is awkward today in each language, found while writing the examples, as a list
 - 2026-12-18T06:37Z Landed on main as 32e7125a (signed); run 50238515923 on the branch read by the coordinator, 16 of 16 jobs. One conflict with a landing made since (two added lines in the pictures script) resolved by the coordinator keeping both; every other file equals the tested one. The Button page's picture looked at: live result, the TSX from its file, the Rust column badged as proposed. The owner's canvas restarted for the new pages.
+- 2026-12-18T07:32Z checked: The workflow run read by the coordinator; landed on main; looked at in pictures from the Mac's renderer
+- 2026-12-18T07:32Z done
+
+## Result
+
+Landed as 32e7125a; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Sixteen pages rendered on the Mac's renderer at landing. The pages could not be panned (fixed in T159) and do not yet follow the component structure (T162).

@@ -1,11 +1,11 @@
 ---
 id: T149
 title: Canvas: a scroll fade for a window sidebar, to try
-status: in-progress
+status: done
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:10Z
+updated: 2026-12-18T07:32Z
 ---
 
 ## Goal
@@ -14,11 +14,11 @@ The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect l
 
 ## Done when
 
-- [ ] A new canvas page shows a window sidebar with the scroll fade beside the same sidebar as it is today, with enough rows to scroll, on the opaque and on a translucent sidebar material, light and dark
-- [ ] The fade matches the reference's behaviour, stated as numbers in the page's notes: an alpha fade of the content (not a color laid over it), at each end as tall as 12% of the scroller up to 40 pt; at rest at an end it is 4 pt; it grows to full over the first 96 pt scrolled away from that end and shrinks again over the last 96 pt before the other end; a keyboard move keeps the focused row clear of the fade
-- [ ] It is something a developer can ask for on any scroll view (a prop or a class, vertical and horizontal, with the sizes adjustable), with nothing specific to the renderer in what they write; it is not made the default of the Sidebar: the owner chooses after trying it
-- [ ] It costs nothing while the list is still and is measured while scrolling (frame cost with and without, scale 1 and 2); scrolling and the scroll bar behave exactly as before
-- [ ] Checks: pictures at the top, the middle and the bottom of the list, and a check of the fade's height against the scroll position; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- [x] A new canvas page shows a window sidebar with the scroll fade beside the same sidebar as it is today, with enough rows to scroll, on the opaque and on a translucent sidebar material, light and dark
+- [x] The fade matches the reference's behaviour, stated as numbers in the page's notes: an alpha fade of the content (not a color laid over it), at each end as tall as 12% of the scroller up to 40 pt; at rest at an end it is 4 pt; it grows to full over the first 96 pt scrolled away from that end and shrinks again over the last 96 pt before the other end; a keyboard move keeps the focused row clear of the fade
+- [x] It is something a developer can ask for on any scroll view (a prop or a class, vertical and horizontal, with the sizes adjustable), with nothing specific to the renderer in what they write; it is not made the default of the Sidebar: the owner chooses after trying it
+- [x] It costs nothing while the list is still and is measured while scrolling (frame cost with and without, scale 1 and 2); scrolling and the scroll bar behave exactly as before
+- [x] Checks: pictures at the top, the middle and the bottom of the list, and a check of the fade's height against the scroll position; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 
 ## Log
 
@@ -36,3 +36,13 @@ The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect l
 - 2026-12-18T06:47Z Run 50239738263 (c03652bd): build, behaviour 1 and 2 passed on arm64; unit failed on a type error in the compare page (number values in SegmentedControl) and pictures on the page reaching outside its stage (1202 pt in 1130). Fixed both, tsc clean in the build machine; pushed.
 - 2026-12-18T07:00Z Run 50242875296 on 9f296590: every arm64 job passed (build, unit, pictures, conformance, behaviour 1-3, macOS compile); the fade part ran in shard 1 on the runner. x86_64 was still running conformance at the arm64 verdict.
 - 2026-12-18T07:10Z Landed on main as 2c7ab5e6 (signed) on run 50242875296, read by the coordinator (arm64 and macOS green; x86_64 green but for conformance, still running then). Two conflicts with the switch check landed since (the behaviour script and its shard list) resolved by the coordinator keeping both parts; the branch's own files equal the tested ones. The renderer pin on main is now 94b58ee9 (tagged on the fork). The Mac module rebuilt (389 s), the owner's canvas, the Tasks app and the reference window reopened: 155 entries, every file loaded. The three entries rendered with the Mac's GPU painter and the middle one looked at in light: the first and last rows fade to nothing in the opaque sidebar, and over the translucent one the backdrop shows through the faded rows. Not measured: the fade's cost on the GPU painter.
+- 2026-12-18T07:32Z checked: A new canvas page shows a window sidebar with the scroll fade beside the same sidebar as it is today, with enough rows to scroll, on the opaque and on a translucent sidebar material, light and dark
+- 2026-12-18T07:32Z checked: The fade matches the reference's behaviour, stated as numbers in the page's notes: an alpha fade of the content (not a color laid over it), at each end as tall as 12% of the scroller up to 40 pt; at rest at an end it is 4 pt; it grows to full over the first 96 pt scrolled away from that end and shrinks again over the last 96 pt before the other end; a keyboard move keeps the focused row clear of the fade
+- 2026-12-18T07:32Z checked: It is something a developer can ask for on any scroll view (a prop or a class, vertical and horizontal, with the sizes adjustable), with nothing specific to the renderer in what they write; it is not made the default of the Sidebar: the owner chooses after trying it
+- 2026-12-18T07:32Z checked: It costs nothing while the list is still and is measured while scrolling (frame cost with and without, scale 1 and 2); scrolling and the scroll bar behave exactly as before
+- 2026-12-18T07:32Z checked: Checks: pictures at the top, the middle and the bottom of the list, and a check of the fade's height against the scroll position; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- 2026-12-18T07:32Z done
+
+## Result
+
+Landed as 2c7ab5e6; main's run 50244869252 passed (every job, both architectures and macOS), read by the coordinator. Looked at on the Mac's GPU renderer. The owner's first feedback is T167 (the faded sidebar's edges on the content panel's).

@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:14Z
+updated: 2026-12-18T07:31Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ The research could not find the iOS effect you describe (a subtle 3D arrival, to
 - 2026-12-18T06:53Z Software painter (Linux, the workflow) does not draw rotateX/rotateY/rot/scaleX/scaleY, only uniform scale, offset and opacity: now T156. The behaviour checks tilt-drawn and stretch-drawn print GAP (T156) there and fail if the gap closes while still listed. Proved by hand on the GPU painter (macOS test VM, Metal, 2026-12-18) from this branch: held poses drawn where the model puts them, within 0.5 pt (Glide 12 deg at 0: bottom 421.5 against 421.3, bottom/top width 0.941 against 0.937; Top first tilt at 0.2: 0.980 against 0.979; stretch at 0.3: bottom 486.5 against 486.6; a rotateX -40 box and a scaleY 0.5 box drawn). Pictures in build/t146/mac (untracked). Added 'Opens from' (dock icon, in place, center of the screen) with the comparison in the page's note and the proposal, section 4. Merged origin/main. Frame times on the remote (software painter) in the proposal, section 7.
 - 2026-12-18T07:14Z Workflow run 50244415832 (dispatched, e27d469): pictures passed on arm64; behaviour-1 failed only on turn-back, which judged per-sample steps and the runner samples 4 times less often. Now judged by speed over 50 ms spans (remote: 0.87 a second in scale, 412 pt a second in place against limits 3 and 1500). Earlier run 50239207087's failures were the panel past the stage (pictures) and the held-center check assuming the tilt is drawn (behaviour-1); both fixed. New run 50246472442 on 9ad2c0c-or-later.
 - 2026-12-18T07:14Z Correction: the new run 50246472442 is on 76b23ae.
+- 2026-12-18T07:31Z Run 50246472442 on 76b23ae: build, unit, pictures, conformance (arm64), behaviour-1 and behaviour-2 pass on both architectures, window-motion included (tilt and stretch print GAP T156). One failure: behaviour-3 arm64, materials.follow-first-frame [30, 3, []], a check from main's drag-following work that this branch does not touch; it passed on x86_64 in the same run. Not investigated. Finished on my side; coordinator to read and land.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:30Z
+updated: 2026-12-18T07:32Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The owner, 2026-12-18: "Messages: use the large textbox for search."
 - 2026-12-18T06:57Z T153 landed (0a59ed9). Cherry-picked onto kit/t158 from origin/main (clean): 99ba553, signed; pushed once.
 - 2026-12-18T07:12Z Run 50244194724 on 99ba553 (kit/t158): every arm64 job passed, and x86_64 too except conformance still running when read (x86_64 reports without failing a run). T163 follows on the same branch as a further commit, as the coordinator asked.
 - 2026-12-18T07:30Z Run 50246481651 on cb0248d (kit/t158: T158 + T163) passed: every arm64 job (behaviour shards, pictures, conformance, unit) and the macOS build; x86_64 pictures, unit and behaviour-1 passed, its conformance and behaviour shards 2 and 3 still running when read (x86_64 does not decide a run). Ready for the coordinator; not marked done.
+- 2026-12-18T07:32Z Landed on main as fd609036 with T163 (signed) on run 50246481651, read by the coordinator (arm64 and macOS green). Rendered from main on the Mac's GPU renderer and looked at in dark: the search field is the large one.
