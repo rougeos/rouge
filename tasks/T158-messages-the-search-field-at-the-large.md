@@ -5,7 +5,7 @@ status: in-progress
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:57Z
+updated: 2026-12-18T07:12Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ The owner, 2026-12-18: "Messages: use the large textbox for search."
 - 2026-12-18T06:56Z SearchField already has the size prop; Messages' search field is now size="large" (28 pt, was 24); the list starts below it, and T153's compose button keeps its centre on the lights' line and its end at the field's end (behaviour checks pass). New picture check in window-layout.mjs: <window>.search-large, the field 28 tall in both layouts of the Messages compare entry, light and dark (34 PASS per scale). One check measured the old layout: messages.field-grows used the search field's height as its reference for a regular text input; it now uses the regular height (24) directly. Local, Linux build machine: prototypes behaviour 155 PASS 0 FAIL; picture checks at scales 1 and 2 pass (checks.mjs, window-layout 34, blur 32 light and dark). Run locally rather than on the remote machine, since the remote works only on pushed branches. Committed locally (f3? see next entry), not pushed: T153's run passed first, so per the coordinator T158 goes on kit/t158 from main after T153 lands. Pictures in build/t158/after (before: build/t158/before).
 - 2026-12-18T06:57Z The local commit is a7cdbc7 (on a local branch, on top of T153's d7e678b); it will be cherry-picked onto kit/t158 from main once T153 lands.
 - 2026-12-18T06:57Z T153 landed (0a59ed9). Cherry-picked onto kit/t158 from origin/main (clean): 99ba553, signed; pushed once.
+- 2026-12-18T07:12Z Run 50244194724 on 99ba553 (kit/t158): every arm64 job passed, and x86_64 too except conformance still running when read (x86_64 reports without failing a run). T163 follows on the same branch as a further commit, as the coordinator asked.

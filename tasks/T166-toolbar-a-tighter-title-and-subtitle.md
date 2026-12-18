@@ -1,11 +1,11 @@
 ---
 id: T166
 title: Toolbar: a tighter title and subtitle pair
-status: queued
+status: in-progress
 owner: toolbar title agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:11Z
+updated: 2026-12-18T07:12Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ The owner, 2026-12-18: "The title/subtitle pair for windows doesn't really work 
 - [ ] The gap between the title and the subtitle is smaller, so that the pair sits in the bar with room above and below; the default changes for the gap only
 - [ ] A smaller subtitle is shown as a choice in a compare entry (today's size and one or two smaller ones, each with the new gap), not made the default, since the owner said maybe; the pair stays centered on the line of the bar's controls
 - [ ] Nothing else in the toolbar changes; a check holds the gap and the centering; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+
+## Log
+
+- 2026-12-18T07:12Z started
