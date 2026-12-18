@@ -17,7 +17,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, MutexGuard};
 
 use kit_core::NodeId;
-use kit_core::props::{Axis, Follow, Grab, Within};
+use kit_core::follow::{Geometry, place};
+use kit_core::props::{Axis, Follow};
 use rune::{Drag, El, Live, Phase};
 use serde_json::{Value, json};
 
@@ -33,15 +34,8 @@ struct Follower {
 
 /// One gesture moving one follower: everything in window points, places in its parent's.
 struct Gesture {
-    /// The follower's place in its parent at the press, its size, and its parent's size.
-    start: [f32; 2],
-    size: [f32; 2],
-    parent: [f32; 2],
-    /// The pointer at the press, in the parent's points.
-    press: [f32; 2],
-    /// A centre grab that brought the element to the pointer (the press was outside it).
-    centre: bool,
-    rtl: bool,
+    /// The follower's place, size and parent at the press (kit_core::follow).
+    geo: Geometry,
     /// The place the app's layout shows: the one it answered last (the press's place before).
     answered: [f32; 2],
     answered_n: u64,
@@ -90,53 +84,6 @@ fn rect(id: NodeId) -> Option<[f32; 4]> {
     shared().rects.get(&id).map(|l| l.get())
 }
 
-/// The place the gesture's declaration gives for travel `t` (window points, physical).
-fn place(f: &Follow, g: &Gesture, t: [f32; 2]) -> [f32; 2] {
-    let mut p = [0.0f32; 2];
-    for a in 0..2 {
-        p[a] = if g.centre { g.press[a] + t[a] - g.size[a] / 2.0 } else { g.start[a] + t[a] };
-    }
-    if f.axes == Axis::Y {
-        p[0] = g.start[0];
-    }
-    if f.axes == Axis::X {
-        p[1] = g.start[1];
-    }
-    // The limits of the place, physical: x limits are given from the start edge.
-    let free = [g.parent[0] - g.size[0], g.parent[1] - g.size[1]];
-    let mut lim: [[Option<f32>; 2]; 2] = [[None, None], [None, None]];
-    match &f.within {
-        Some(Within::Named(n)) if n == "parent" => lim = [[Some(0.0), Some(free[0])], [Some(0.0), Some(free[1])]],
-        Some(Within::Limits { x, y }) => lim = [x.unwrap_or([None, None]), y.unwrap_or([None, None])],
-        _ => {}
-    }
-    let phys_x = |v: f32| if g.rtl { free[0] - v } else { v };
-    if g.rtl && !matches!(&f.within, Some(Within::Named(_))) {
-        lim[0] = [lim[0][1].map(phys_x), lim[0][0].map(phys_x)];
-    }
-    for a in 0..2 {
-        if let Some(s) = f.step.filter(|s| *s > 0.0) {
-            let moves = if a == 0 { f.axes != Axis::Y } else { f.axes != Axis::X };
-            if moves {
-                let base = if a == 0 && g.rtl { lim[0][1].unwrap_or(free[0]) } else { lim[a][0].unwrap_or(0.0) };
-                p[a] = base + ((p[a] - base) / s).round() * s;
-            }
-        }
-        if let Some(lo) = lim[a][0] {
-            p[a] = p[a].max(lo);
-        }
-        if let Some(hi) = lim[a][1] {
-            p[a] = p[a].min(hi);
-        }
-    }
-    if let Some(stops) = f.stops.as_ref().filter(|s| !s.is_empty()) {
-        let a = if f.axes == Axis::Y { 1 } else { 0 };
-        let phys = |s: f32| if a == 0 { phys_x(s) } else { s };
-        p[a] = stops.iter().map(|s| phys(*s)).min_by(|x, y| (x - p[a]).abs().total_cmp(&(y - p[a]).abs())).unwrap_or(p[a]);
-    }
-    p
-}
-
 fn show(st: &State, id: NodeId, g: &Gesture, now: [f32; 2]) {
     let Some(f) = st.followers.get(&id) else { return };
     let off = [now[0] - g.answered[0], now[1] - g.answered[1]];
@@ -180,21 +127,22 @@ pub(crate) fn input(handle: NodeId, key: Option<&str>, ancestor: Option<NodeId>,
                 let start = [r[0] - off[0] - pr[0], r[1] - off[1] - pr[1]];
                 // The pointer: where it pressed in the handle (from its left edge), in the parent.
                 let at = [hr[0] + d.x, hr[1] + d.y];
-                let inside = at[0] >= r[0] && at[0] <= r[0] + r[2] && at[1] >= r[1] && at[1] <= r[1] + r[3];
-                let mut g = Gesture {
+                let geo = Geometry {
                     start,
                     size: [r[2], r[3]],
                     parent: [pr[2], pr[3]],
                     press: [at[0] - pr[0], at[1] - pr[1]],
-                    centre: spec.grab == Grab::Center && !inside,
                     rtl: d.direction() == rune::Direction::Rtl,
+                };
+                let mut g = Gesture {
+                    geo,
                     answered: start,
                     answered_n: 0,
                     places: VecDeque::new(),
                     latest: n,
                     up: None,
                 };
-                let p = place(&spec, &g, [0.0, 0.0]);
+                let p = place(&spec, &g.geo, [0.0, 0.0]);
                 g.places.push_back((n, p));
                 show(&st, id, &g, p);
                 st.gestures.insert(id, g);
@@ -204,7 +152,7 @@ pub(crate) fn input(handle: NodeId, key: Option<&str>, ancestor: Option<NodeId>,
                 let Some(mut g) = st.gestures.remove(&id) else { continue };
                 // A cancel goes back to the place at the press; the app's answer to it puts the
                 // element there too.
-                let p = if d.phase == Phase::Up && d.cancelled() { g.start } else { place(&spec, &g, t) };
+                let p = if d.phase == Phase::Up && d.cancelled() { g.geo.start } else { place(&spec, &g.geo, t) };
                 g.places.push_back((n, p));
                 if g.places.len() > 512 {
                     g.places.pop_front();
