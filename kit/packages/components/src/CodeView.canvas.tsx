@@ -3,7 +3,7 @@
 // (test/code-view.mjs). The sample texts are the entry's own; the code examples' pages show real
 // files (apps/canvas/examples).
 import { entry } from "@rouge-kit/canvas";
-import { CodeView } from "./CodeView.tsx";
+import { CodeView } from "./codeView.tsx";
 
 const TSX = `import { useState } from "react";
 import { Button, Column, Text } from "@rouge-kit/components";
@@ -45,7 +45,7 @@ const copied = () => true;
 export const Languages = entry("Code view: TSX and Rust", () => (
   <view className="flex flex-row items-start gap-6">
     <view className="w-[600px]"><CodeView code={TSX} language="tsx" title="TSX" onCopy={copied} testID="code-tsx" /></view>
-    <view className="w-[600px]"><CodeView code={RUST} language="rust" title="Rust, compiled" lineNumbers onCopy={copied} testID="code-rust" /></view>
+    <view className="w-[600px]"><CodeView code={RUST} language="rust" title="Rust, compiled" hasLineNumbers onCopy={copied} testID="code-rust" /></view>
   </view>
 ), { group: "Components/Code view", size: [1280, 520] });
 

@@ -78,6 +78,14 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   single adjustment at the call site of a component from another module (`<Table
   className="grow" />`); if the same adjustment is written twice, it becomes a Tiwi component or
   a variant.
+- **An exception to a rule** exists only where a measurement requires it. It is named in the
+  structure check (`MEASURED` in `packages/components/test/component-structure.test.mjs`) with
+  the task that measured it and an exact count, so that it cannot grow, and listed here. The
+  first: the code view's token runs and lines are plain `<text>` elements with whole class
+  strings (`codeView.tsx`, ten of them), because a page of code is a thousand runs or more. With
+  a styled component per run, the first visit of a code page took 131 ms against a budget of 6
+  frames, and 40 ms with plain elements (T148); with a paragraph per line, the smallest example
+  is 304 elements instead of 1258, and its switch 29 ms instead of 38 (T190).
 - **One utility per line** in the template, related ones grouped by a blank line. Variants come
   last, in a `${{ … }}` block.
 - **Variants are `$` props.** A group (`size: { small: …, large: … }`) is set with `$size="small"`;

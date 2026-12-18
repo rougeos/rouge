@@ -7,9 +7,9 @@ import { WindowFrame } from "./windowFrame.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { ToolbarGroup } from "./toolbarGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
-import { SearchField, type SearchFieldProps } from "./SearchField.tsx";
+import { SearchField, type SearchFieldProps } from "./searchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
-import { Sidebar } from "./Sidebar.tsx";
+import { Sidebar } from "./sidebar.tsx";
 import { SECTIONS } from "./Sidebar.canvas.tsx";
 import { Preview } from "./preview.tsx";
 import type { ControlSize } from "./scale.ts";
@@ -80,7 +80,7 @@ const fieldStates: Record<string, Partial<SearchFieldProps>> = {
   "With Text": { defaultValue: "Reports" },
   Focused: { forceState: ["focus"] },
   "Focused, With Text": { forceState: ["focus"], defaultValue: "Reports" },
-  Disabled: { disabled: true },
+  Disabled: { isDisabled: true },
 };
 
 export const SearchFields = entry("Search field", () => (

@@ -5,7 +5,7 @@ import { tiwi } from "@rouge-kit/style";
 import {
   archive, clock, cloud, download, ellipsis, fileText, folder, hardDrive, house, inbox, plus, send, star, trash,
 } from "@rouge-kit/icons";
-import { Sidebar, type SidebarAction, type SidebarProps, type SidebarSection } from "./Sidebar.tsx";
+import { Sidebar, type SidebarAction, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
 import { Preview } from "./preview.tsx";
 
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
@@ -30,7 +30,7 @@ export const SECTIONS: SidebarSection[] = [
     { id: "inbox", label: "Inbox", icon: inbox, badge: 128 },
     { id: "starred", label: "Starred", icon: star },
     { id: "sent", label: "Sent", icon: send },
-    { id: "archive", label: "Archive", icon: archive, disabled: true },
+    { id: "archive", label: "Archive", icon: archive, isDisabled: true },
     { id: "trash", label: "Trash", icon: trash },
   ] },
   { id: "places", title: "Locations", items: [
@@ -103,7 +103,7 @@ export const SidebarChevrons = entry("Sidebar: where the chevron shows (compare)
         {(["end", "icon"] as const).map((at) => [false, true].map((shown) => (
           <view key={`${at}-${shown}`} className="flex flex-col gap-2">
             <Caption>{`${at === "end" ? "At the End" : "In the Icon's Place"}, ${shown ? "Shown" : "At Rest"}`}</Caption>
-            <Pane className="h-[300px]"><Sidebar label={at} {...base} defaultExpanded={["documents"]} chevron={at} revealChevrons={shown} testID={`sb-chev-${at}-${shown ? "shown" : "rest"}`} /></Pane>
+            <Pane className="h-[300px]"><Sidebar label={at} {...base} defaultExpanded={["documents"]} chevron={at} shouldRevealChevrons={shown} testID={`sb-chev-${at}-${shown ? "shown" : "rest"}`} /></Pane>
           </view>
         )))}
       </view>

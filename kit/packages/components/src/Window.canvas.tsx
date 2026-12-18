@@ -6,7 +6,7 @@ import { panelLeft, share, plus } from "@rouge-kit/icons";
 import { WindowFrame } from "./windowFrame.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { ToolbarGroup } from "./toolbarGroup.tsx";
-import { SearchField } from "./SearchField.tsx";
+import { SearchField } from "./searchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
 import { Text } from "./text.tsx";
 

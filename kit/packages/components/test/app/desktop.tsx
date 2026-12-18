@@ -15,7 +15,7 @@ const SECTIONS: SidebarSection[] = [
   ] },
   { id: "mail", title: "Mailboxes", items: [
     { id: "inbox", label: "Inbox", icon: inbox, badge: 12 },
-    { id: "archive", label: "Archive", icon: folder, disabled: true },
+    { id: "archive", label: "Archive", icon: folder, isDisabled: true },
     { id: "starred", label: "Starred", icon: star },
     { id: "trash", label: "Trash", icon: trash },
   ] },

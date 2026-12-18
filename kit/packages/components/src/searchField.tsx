@@ -2,30 +2,40 @@
 // while there is text. Escape clears it (as AppKit's search field does) and stays in the field;
 // Return reports the search. The caret, the selection and the focus ring are a text input's.
 import { search } from "@rouge-kit/icons";
-import { TextInput } from "./textInput.tsx";
+import type { FC } from "react";
 import type { ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
+import { TextInput } from "./textInput.tsx";
+
+//
+// Props.
+//
 
 export interface SearchFieldProps {
-  value?: string;
-  defaultValue?: string;
-  /** Every change, the clear button's and Escape's included. */
-  onChange?: (text: string) => void;
-  /** Return in the field. */
-  onSubmit?: (text: string) => void;
+  readonly value?: string;
+  readonly defaultValue?: string;
   /** The accessible name and the placeholder (strings.ts: "Search"). */
-  label?: string;
-  placeholder?: string;
+  readonly label?: string;
+  readonly placeholder?: string;
   /** `light` (a fill-2 field with no edge, surface-2 while focused) sits with a toolbar's filled buttons. */
-  variant?: "base" | "light";
-  size?: ControlSize;
-  disabled?: boolean;
+  readonly variant?: "base" | "light";
+  readonly size?: ControlSize;
+  readonly isDisabled?: boolean;
   /** Previews only: show the field focused. */
-  forceState?: ("focus")[];
-  testID?: string;
+  readonly forceState?: ("focus")[];
+  readonly testID?: string;
+  /** Every change, the clear button's and Escape's included. */
+  readonly onChange?: (text: string) => void;
+  /** Return in the field. */
+  readonly onSubmit?: (text: string) => void;
 }
 
-export function SearchField({ value, defaultValue, onChange, onSubmit, label = strings.search, placeholder, variant, size, disabled, forceState, testID }: SearchFieldProps) {
+//
+// Component.
+//
+
+export const SearchField: FC<SearchFieldProps> = props => {
+  const { value, defaultValue, label = strings.search, placeholder, variant, size, isDisabled, forceState, testID, onChange, onSubmit } = props;
   return (
     <TextInput
       label={label}
@@ -41,9 +51,9 @@ export function SearchField({ value, defaultValue, onChange, onSubmit, label = s
       isClearable
       variant={variant}
       size={size}
-      isDisabled={disabled}
+      isDisabled={isDisabled}
       forceState={forceState}
       testID={testID}
     />
   );
-}
+};

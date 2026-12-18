@@ -9,7 +9,7 @@ import { WindowFrame } from "./windowFrame.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { ToolbarGroup } from "./toolbarGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
-import { SearchField } from "./SearchField.tsx";
+import { SearchField } from "./searchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle, type ToolbarSubtitleSize } from "./toolbar.tsx";
 
 //

@@ -58,7 +58,7 @@ export const IconButtons = entry("Icon button", () => (
       {
         Light: { variant: "light" as const },
         Base: { variant: "base" as const },
-        "Base, selected": { variant: "base" as const, selected: true },
+        "Base, selected": { variant: "base" as const, isChecked: true },
         Primary: { variant: "primary" as const },
         Danger: { variant: "danger" as const, icon: trash2 },
         Round: { variant: "base" as const, isRound: true },

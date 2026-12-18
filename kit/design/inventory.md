@@ -92,7 +92,7 @@ Not in the reference, needed by a desktop platform's library:
 | Badge and status dot | later | none | no (used ad hoc) | partly: a count in a list row (`list.tsx`) |
 | Avatar | later | image | no | partly: initials in a list row (`list.tsx`) |
 | Number field, stepper | later | text, focus | no | no |
-| Search field (with clear button) | later | text | no (text input only) | `SearchField.tsx` |
+| Search field (with clear button) | later | text | no (text input only) | `searchField.tsx` |
 | Date and time pickers | later | popup, focus | no | no |
 | Colour picker | later | popup, dnd | no | no |
 | Form field (label, help, error) | later | none | no (labels are the caller's) | no |
@@ -100,7 +100,7 @@ Not in the reference, needed by a desktop platform's library:
 | Sheet and side panel | later | overlay, presence | no | no |
 | Split view and resize handle | later | dnd | outside its core | no |
 | Window frame and title bar | later; for the shell and our apps | window | no (platform title bar) | `windowFrame.tsx`, `windowContent.tsx` |
-| Sidebar (navigation) | later | window (materials), focus | outside its core | `Sidebar.tsx` |
+| Sidebar (navigation) | later | window (materials), focus | outside its core | `sidebar.tsx` |
 | Status bar | later | none | no | no |
 | Rich text view, Markdown | later | rich, image | outside its core | no |
 | Code view | later | rich, scroll | outside its core | no |
