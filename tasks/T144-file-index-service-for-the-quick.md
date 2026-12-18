@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T05:59Z
+updated: 2026-12-18T06:26Z
 ---
 
 ## Goal
@@ -24,3 +24,5 @@ A service of the base system that indexes the files of a signed-in user so that 
 - 2026-12-18T05:46Z Handed to an agent by the coordinator (brief names the task; own worktree and branch, never main)
 - 2026-12-18T05:46Z started
 - 2026-12-18T05:59Z Prototypes under build/file-index (untracked): Rust tool with a home-folder generator, a getdents walker, a btrfs tree-search catch-up, fanotify and inotify probes, five name-index candidates and an IPC round-trip bench. Test bed in the OS build machine: a LUKS2 image (4096-byte sectors) holding btrfs with user, apps and config subvolumes, mounted as spec 26 does
+- 2026-12-18T06:26Z Measured on 1.08M entries (84k folders) in a LUKS2+btrfs image, loaded shared build machine: full walk as the user, names only, cold 1.0-1.1 s on 8 threads, 2.2-3.2 s on one (587 MB of metadata read), warm 0.22-0.31 s. btrfs tree search since generation N+1 (root only) followed by re-reading only the changed folders gave a table identical to a fresh walk after 10,000 mixed changes (creates, deletes, renames, a folder rename): cold 1.0-2.0 s and 300 MB for 10,000 scattered changes, 0.28 s for 1,000, 0.07 s for 100, under 1 ms for none
+- 2026-12-18T06:26Z fanotify: a filesystem mark needs root and must go through the top-level mount (EXDEV through the user subvolume, EPERM unprivileged; mount marks refuse name events), confirming spec 09. 10,000 changes gave about 17,000 events, no overflow; a listener that opens each folder from its handle, stats the name and appends a journal record used 0.10-0.20 s of CPU per 10,000 changes. Events of other subvolumes (apps) arrive too and are dropped by the subvolume id in the handle. relatime makes folder reads change inode transids: the catch-up filters by ctime, and noatime on the user folder is proposed
