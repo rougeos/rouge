@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T18:59Z
+updated: 2026-12-18T19:01Z
 ---
 
 ## Goal
@@ -100,3 +100,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T18:35Z Stage 14 widened as asked: web demo (App.tsx into app.tsx and tool.tsx; Tool's disabled into isDisabled), the sidebar-fade, Files (Files.tsx into files.tsx, active into isActive at its five callers) and window animations prototypes, one commit a folder. The structure check now accepts a menu's trigger props spread where they are given (the parameter of a trigger or title function), as it does pressable()'s, while that question is open for the owner; with that, editMenus.tsx passes and leaves the not-converted list. Checks running: type check and unit 31/31 pass; pictures, trees and the prototypes and fade parts under way.
 - 2026-12-18T18:43Z Stage 14 pushed on kit/t161-14 (run 50363355158): web demo, sidebar-fade, files, windows, one commit a folder, plus the check's trigger-spread exception tightened as agreed (the trigger or title function's parameter, spread once onto one element; a second spread of it, or a spread of anything else there, refused; self-tests for both) with its line in component-style.md's open points naming the useMenuTrigger() proposal. editMenus.tsx leaves the not-converted list with no code change. Local proof: tsc clean; unit 31/31; examples 8/8; prototypes part 156 pass; fade part 38 pass; pictures 647 of 648 identical (the one that differs is the motion-loops entry at scale 2, never deterministic); trees 324, the same entry alone differs.
 - 2026-12-18T18:59Z Stage 14 run 50363355158 passed (arm64: build, unit and pictures, conformance, behaviour shards). Ready to land: kit/t161-14 at 919b1cea.
+- 2026-12-18T19:01Z Stage 14 (the web demo, and the sidebar fade, Files and window animation prototypes) landed on main as 480080f8 (run 50363355158 read: arm64 green; merged tree type-checked, structure test 4 of 4). The canvas stayed healthy through the rename of the Files file. On the Mac's renderer, 25 entries in light and dark (Files, the window animations, the sidebar fade, the materials lab, the desktop: 50 pictures) rendered from main just before and just after are byte-identical. Not run anywhere: the web demo (type check and class lists only).
