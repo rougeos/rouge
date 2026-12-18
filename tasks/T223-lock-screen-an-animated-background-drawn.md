@@ -1,7 +1,7 @@
 ---
 id: T223
 title: Lock screen: an animated background drawn by real GPU code, at the quality of a console's
-status: queued
+status: in-progress
 owner: lock screen agent
 area: kit
 created: 2026-12-18
@@ -21,3 +21,7 @@ The coordinator's reading, to be confirmed or refuted by the work: the quality a
 - [ ] A first animated background at the quality asked for, in the canvas's lock screen entry as a new background beside the existing ones: particles in depth placed between pixels, depth of field, soft light, no banding in the dark gradients, smooth at the display's rate; with a still picture where there is no GPU
 - [ ] Its cost measured on a GPU (frame time, GPU and processor use, power where it can be read) and its rules for stopping (screen off, on battery, reduced motion)
 - [ ] Run read by the coordinator, landed on main, the owner's canvas rebuilt; the owner judges the motion
+
+## Log
+
+- 2026-12-18T23:41Z started
