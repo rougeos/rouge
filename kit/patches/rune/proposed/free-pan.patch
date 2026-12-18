@@ -1,0 +1,640 @@
+Proposed patch on rougeos/rune (branch `patched`, against e969bf6345ab1340ce6157e045bdf1b6dee97c07).
+Apply with `git apply`; the commit message is the text below, down to the diff.
+
+rune: El::free_pan, a two-way viewport pans on both axes at once
+
+On an El::scroll_xy viewport with free_pan, a phased trackpad gesture
+(synthesized trackpad scrolling) moves both axes from its first movement
+instead of locking to its dominant axis, as AppKit's scroll view does with
+usesPredominantAxisScrolling off. The gesture is taken in wheel_scroll_for
+before the axis is picked (runtime/scroll/free_pan.rs): each axis follows the
+fingers from where it stood, stretched past its own edges with the physics'
+rubber band, and each records its own movements (a still axis records zero).
+At the lift each axis is released from its own speed, with the same release
+as a one-axis pan, through the per-axis elastic coast Tx::fling uses: it
+glides on, or returns from past its edge, independently of the other. A
+gesture that starts on a gliding viewport catches it where it is.
+
+The elastic coast now enters the shaped return (ScrollPhysics::shaped_entry)
+when a glide crosses an edge, gliding up to the edge and handing the speed
+there to the return for the rest of the frame, as a touch coast does.
+
+Off by default. A mouse wheel, the keyboard and touchscreens are unchanged.
+
+diff --git a/changelog/unreleased/2026-12-17-free-pan.md b/changelog/unreleased/2026-12-17-free-pan.md
+new file mode 100644
+index 000000000..d08b440be
+--- /dev/null
++++ b/changelog/unreleased/2026-12-17-free-pan.md
+@@ -0,0 +1 @@
++- **`El::free_pan`: a two-way viewport pans on both axes at once.** On an `El::scroll_xy` viewport, a phased trackpad gesture (with `Runtime::set_trackpad_momentum`) moves both axes from its first movement instead of locking to its dominant axis, as AppKit's scroll view does with `usesPredominantAxisScrolling` off: each axis stretches past its own edges, and when the fingers lift glides on from its own release speed and returns from its own edge, through the per-axis elastic coast `Tx::fling` uses. That coast now enters the shaped return (`ScrollPhysics::shaped_entry`) when a glide crosses an edge, as a touch coast does. Off by default; wheels, keys and touchscreens are unchanged.
+diff --git a/crates/rune/src/el/rare.rs b/crates/rune/src/el/rare.rs
+index d6fe96734..ed962bc09 100644
+--- a/crates/rune/src/el/rare.rs
++++ b/crates/rune/src/el/rare.rs
+@@ -247,6 +247,7 @@ impl Empty for ElRare {
+             keyboard_dismiss: crate::el::KeyboardDismissMode::None,
+             always_bounce: [false; 2],
+             keep_end: false,
++            free_pan: false,
+         },
+         growth: None, virtual_estimate: None, virtual_axis: None, virtual_grid: None,
+         virtual_grid_full_rows: None,
+diff --git a/crates/rune/src/el/scroll.rs b/crates/rune/src/el/scroll.rs
+index 7234bce83..6bcf2fca7 100644
+--- a/crates/rune/src/el/scroll.rs
++++ b/crates/rune/src/el/scroll.rs
+@@ -65,7 +65,8 @@ impl El {
+         };
+         /// A viewport that scrolls both ways over its children (a wide timeline, a large
+         /// table): [`El::scroll`] and [`El::scroll_x`] together. A trackpad gesture moves it along
+-        /// the axis it starts on, as AppKit's predominant-axis scrolling does. It keeps the
++        /// the axis it starts on, as AppKit's predominant-axis scrolling does, or along both
++        /// with [`El::free_pan`]. It keeps the
+         /// `stick_bottom` of an earlier [`El::scroll`] call. Needs a bounded height like
+         /// [`El::scroll`]. The content takes its natural width as in [`El::scroll_x`] and its
+         /// natural height.
+@@ -692,6 +693,9 @@ pub(crate) struct ScrollEdges {
+     /// A vertical viewport at rest at its end stays at its end when its own height or its
+     /// content's changes (`El::keep_end_in_view`).
+     pub(crate) keep_end: bool,
++    /// A trackpad gesture over this two-way viewport moves both axes, not only its dominant
++    /// one (`El::free_pan`).
++    pub(crate) free_pan: bool,
+ }
+ 
+ impl ScrollEdges {
+diff --git a/crates/rune/src/el/scroll/overscroll.rs b/crates/rune/src/el/scroll/overscroll.rs
+index 697f24f9f..c0a7ee3d0 100644
+--- a/crates/rune/src/el/scroll/overscroll.rs
++++ b/crates/rune/src/el/scroll/overscroll.rs
+@@ -108,5 +108,18 @@ impl El {
+                 e.cold_mut().scroll_edges.always_bounce[1] = on;
+             }
+         };
++        /// A trackpad gesture over a viewport that scrolls both ways ([`El::scroll_xy`]) moves
++        /// both axes from its first movement, following the fingers in any direction, as
++        /// AppKit's scroll view does with `usesPredominantAxisScrolling` off (UIKit's
++        /// `isDirectionalLockEnabled` off): a canvas, a map, a large image. Each axis glides on
++        /// from its own speed when the fingers lift and stretches and returns at its own edges.
++        /// Off by default: a gesture moves only its dominant axis, as lists and tables want. A
++        /// mouse wheel, the keyboard and touchscreens are unchanged; only synthesized trackpad
++        /// scrolling (`Runtime::set_trackpad_momentum`) pans freely.
++        [fn(e)] free_pan / set_free_pan(on: bool) => {
++            if e.cold.scroll_edges.free_pan != on {
++                e.cold_mut().scroll_edges.free_pan = on;
++            }
++        };
+     }
+ }
+diff --git a/crates/rune/src/runtime/scroll.rs b/crates/rune/src/runtime/scroll.rs
+index 7b6a4dcd9..ff332ab22 100644
+--- a/crates/rune/src/runtime/scroll.rs
++++ b/crates/rune/src/runtime/scroll.rs
+@@ -8,6 +8,7 @@ pub(super) mod drag_edge;
+ pub(super) mod drawn;
+ pub(super) mod edge;
+ pub(super) mod fling;
++pub(super) mod free_pan;
+ pub(super) mod mode;
+ pub(super) mod nudge;
+ pub(super) mod offset;
+diff --git a/crates/rune/src/runtime/scroll/fling.rs b/crates/rune/src/runtime/scroll/fling.rs
+index 83f6b437a..8d17a9361 100644
+--- a/crates/rune/src/runtime/scroll/fling.rs
++++ b/crates/rune/src/runtime/scroll/fling.rs
+@@ -148,7 +148,18 @@ pub(in crate::runtime) fn step_elastic_coast(
+                 (before + step, after)
+             }
+         };
+-        if !allow_rubber && (next < 0.0 || next > max) {
++        let crossing = !linear
++            && allow_rubber
++            && (next < 0.0 || next > max)
++            && crate::scroll_physics::scroll_physics().shaped_entry();
++        if crossing {
++            // As a touch coast does (`scroll_touch`): glide up to the edge, then hand the speed
++            // there to the shaped return for the rest of the frame.
++            let edge_to = if next < 0.0 { 0.0 } else { max };
++            let tau = crate::scroll_physics::glide_time_to(v, edge_to - before).unwrap_or(dt).clamp(0.0, dt);
++            let v_edge = crate::scroll_physics::glide_speed_after(v, tau);
++            (*offset, v) = scroll_touch::rebound(edge_to, scroll_touch::rebound_entry(0.0, v_edge), edge_to, dt - tau);
++        } else if !allow_rubber && (next < 0.0 || next > max) {
+             *offset = next.clamp(0.0, max);
+             v = 0.0;
+         } else {
+diff --git a/crates/rune/src/runtime/scroll/free_pan.rs b/crates/rune/src/runtime/scroll/free_pan.rs
+new file mode 100644
+index 000000000..c3222cab9
+--- /dev/null
++++ b/crates/rune/src/runtime/scroll/free_pan.rs
+@@ -0,0 +1,209 @@
++//! A phased trackpad gesture over a viewport that scrolls both ways and pans freely
++//! (`El::free_pan` on an `El::scroll_xy` viewport): both axes follow the fingers from the first
++//! movement, as AppKit's `NSScrollView` does with `usesPredominantAxisScrolling` off, instead of
++//! the gesture locking to its dominant axis (`runtime/scroll/x.rs`).
++//!
++//! Each axis stretches past its own edges while the fingers pull, with the stretch of the
++//! physics in effect, and is released on its own when they lift: it glides from its own release
++//! speed (measured as a single-axis pan measures it) and returns from its own edge, through the
++//! per-axis elastic coast `Tx::fling` uses (`ScrollState::coast_elastic`). Measured against
++//! AppKit in the macOS test VM, its glide after a diagonal flick is two such per-axis glides,
++//! not one along the flick's direction: the slower axis stops first.
++//!
++//! Only synthesized trackpad scrolling (`Runtime::set_trackpad_momentum`) pans freely; a mouse
++//! wheel, the keyboard and touchscreens keep their own behaviour.
++use super::*;
++use crate::machine::Attempt;
++use crate::runtime::scroll_trackpad::VelocityTrack;
++
++/// A free pan in progress: the viewport, where each axis started (`[x, y]`, unstretched, in
++/// the viewport's own offsets), how far the fingers have moved on each axis since (finger
++/// coordinates: positive moves content right and down), and each axis's recent movements.
++#[derive(Clone, Copy, Debug)]
++pub(in crate::runtime) struct FreePan {
++    gesture: Attempt,
++    id: NodeId,
++    origin: [f64; 2],
++    travel: [f32; 2],
++    vel: [VelocityTrack; 2],
++}
++
++impl RuntimeCore {
++    /// The viewport a trackpad gesture at (x, y) pans freely, if any: the innermost scroll
++    /// viewport where the gesture starts, when it scrolls both ways and has `El::free_pan`.
++    pub(in crate::runtime) fn free_pan_target(
++        &self,
++        x: f32,
++        y: f32,
++        start: crate::runtime::gesture_dispatch::WheelStart,
++    ) -> Option<NodeId> {
++        let mut at = match start {
++            crate::runtime::gesture_dispatch::WheelStart::At(s) => s,
++            crate::runtime::gesture_dispatch::WheelStart::Unknown => self.chain_start(x, y),
++        };
++        while let Some(i) = at {
++            let n = &self.tree.nodes[i];
++            if self.is_scroll_viewport(i, true) || self.is_scroll_viewport(i, false) {
++                let both = self.is_scroll_viewport(i, true) && self.is_scroll_viewport(i, false);
++                return (both && n.scroll_edges.free_pan && self.scroll.scrolls.contains_key(&n.id)).then_some(n.id);
++            }
++            at = n.parent();
++        }
++        None
++    }
++
++    /// The viewport gesture `gesture` pans freely, once its first movement or touch picked one.
++    pub(in crate::runtime) fn free_pan_of(&self, gesture: Attempt) -> Option<NodeId> {
++        self.scroll.free_pan.filter(|f| f.gesture == gesture).map(|f| f.id)
++    }
++
++    /// Whether a free pan holds a viewport (fingers down on it).
++    #[inline]
++    pub(in crate::runtime) fn free_pan_active(&self) -> bool {
++        self.scroll.free_pan.is_some()
++    }
++
++    /// The fingers took viewport `id` for `gesture`: whatever it was doing on either axis (a
++    /// glide, a return from an edge) stops where it is, and the pan starts from there.
++    pub(in crate::runtime) fn free_pan_begin(&mut self, gesture: Attempt, id: NodeId) {
++        if self.free_pan_of(gesture) == Some(id) {
++            return;
++        }
++        if let Some(t) = self.pointer.touch_scroll()
++            && t.id() == id
++        {
++            *self.pointer.touch_scroll_mut() = None;
++        }
++        let now = self.input_clock();
++        let lens = [self.rubber_len(id, true), self.rubber_len(id, false)];
++        let rubber = [self.allows_rubber_band(id, true), self.allows_rubber_band(id, false)];
++        let Some(st) = self.scroll.scrolls.get_mut(&id) else { return };
++        st.fold_slack();
++        st.x.motion = XMotion::Rest;
++        st.mode = st.mode.to_rest();
++        st.clear_fling_axis(0);
++        st.clear_fling_axis(1);
++        st.rubber_len = lens;
++        let unstretched = |offset: f64, max: f64, axis: usize| {
++            if rubber[axis] { scroll_touch::inv_rubber_band_in(offset, max, lens[axis]) } else { offset.clamp(0.0, max) }
++        };
++        let origin = [unstretched(st.x.offset, st.x.max, 0), unstretched(st.offset, st.max, 1)];
++        self.scroll.free_pan = Some(FreePan {
++            gesture,
++            id,
++            origin,
++            travel: [0.0, 0.0],
++            vel: [VelocityTrack::new(now, 0.0), VelocityTrack::new(now, 0.0)],
++        });
++        self.cancel_glide_reveal_for(id);
++    }
++
++    /// The fingers moved (dx, dy) points over a free pan: both axes follow, each stretching past
++    /// its own edges.
++    pub(in crate::runtime) fn free_pan_delta(&mut self, dx: f32, dy: f32) {
++        let Some(mut pan) = self.scroll.free_pan else { return };
++        self.wheel_input_begins();
++        let now = self.input_clock();
++        let id = pan.id;
++        let instant = self.reduced_motion || self.settled;
++        let rubber = [self.allows_rubber_band(id, true) && !instant, self.allows_rubber_band(id, false) && !instant];
++        let (track_hand, clock) = (self.tracks_hand_scroll_hover(), self.now_clock());
++        let mut moved = false;
++        {
++            let Some(st) = self.scroll.scrolls.get_mut(&id) else {
++                self.scroll.free_pan = None;
++                return;
++            };
++            for (axis, d) in [(0usize, dx), (1usize, dy)] {
++                // A still axis is recorded too: fingers that turn from one axis to the other
++                // leave the first with no speed.
++                let horizontal = axis == 0;
++                pan.travel[axis] += d;
++                pan.vel[axis].record(now, d, pan.travel[axis]);
++                if d == 0.0 {
++                    continue;
++                }
++                let toward = if horizontal { st.x.toward(f64::from(pan.travel[axis])) } else { -f64::from(pan.travel[axis]) };
++                let len = st.rubber_len[axis];
++                let (offset, max) = st.axis(horizontal);
++                let raw = pan.origin[axis] + toward;
++                let before = *offset;
++                *offset = if rubber[axis] { scroll_touch::rubber_band_in(raw, max, len) } else { raw.clamp(0.0, max) };
++                if !rubber[axis] && (raw < 0.0 || raw > max) {
++                    // Held at the edge: the pan goes on from there when the fingers turn back.
++                    pan.origin[axis] += raw.clamp(0.0, max) - raw;
++                }
++                moved |= (*offset - before).abs() > 1e-6;
++            }
++            st.x.motion = XMotion::Rest;
++            st.mode = st.mode.to_rest();
++            st.moved();
++            if moved {
++                st.note_source(crate::ScrollSource::Direct);
++            }
++        }
++        self.scroll.free_pan = Some(pan);
++        if moved && track_hand {
++            self.note_hand_scroll_step(id, clock);
++        }
++        self.cancel_glide_reveal_for(id);
++        self.scroll_cancels_press(id);
++        log_event!(self, "free-pan {dx:.1} {dy:.1}");
++    }
++
++    /// The fingers lifted (`lost`: the gesture was cancelled or the window lost it): each axis
++    /// glides from its own release speed, or returns from past its edge, or comes to rest.
++    pub(in crate::runtime) fn free_pan_end(&mut self, lost: bool) {
++        let Some(pan) = self.scroll.free_pan.take() else { return };
++        let id = pan.id;
++        let now = self.input_clock();
++        let release = crate::scroll_physics::scroll_physics().release;
++        let instant = self.reduced_motion || self.settled;
++        let stick = self.tree.node_index.get(&id)
++            .and_then(|&i| self.tree.nodes[i].scroll)
++            .is_some_and(|s| s.stick_bottom);
++        let cap = crate::scroll_physics::scroll_physics().max_glide_speed;
++        let mut rest = Vec::new();
++        for axis in [0usize, 1usize] {
++            let horizontal = axis == 0;
++            let finger = if lost || instant { 0.0 } else { pan.vel[axis].release_for(now, release).clamp(-cap, cap) };
++            let allow_rubber = self.allows_rubber_band(id, horizontal);
++            let Some(st) = self.scroll.scrolls.get_mut(&id) else { return };
++            let v = if horizontal { st.x.toward(f64::from(finger)) as f32 } else { -finger };
++            let (off, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
++            let edge = off.clamp(0.0, max);
++            let overscrolled = off != edge;
++            if instant || (!overscrolled && v.abs() < 1.0) || (!allow_rubber && ((off <= 0.0 && v < 0.0) || (off >= max && v > 0.0))) {
++                st.clear_fling_axis(axis);
++                if horizontal {
++                    st.x.offset = edge;
++                    st.x.motion = XMotion::Rest;
++                } else {
++                    st.offset = edge;
++                    st.land(stick);
++                }
++                rest.push(horizontal);
++                continue;
++            }
++            let v = if overscrolled && crate::scroll_physics::scroll_physics().shaped_entry() {
++                scroll_touch::rebound_entry(off - edge, v)
++            } else {
++                v
++            };
++            if horizontal {
++                st.x.motion = if v != 0.0 { XMotion::Momentum(v) } else { XMotion::Rest };
++            } else if v != 0.0 {
++                st.mode = st.mode.to_momentum(v);
++            } else {
++                st.halt();
++            }
++            st.coast_elastic[axis] = true;
++            st.coast_decel[axis] = 0.0;
++            st.coast_keep_reduced[axis] = false;
++            st.fling_snap[axis] = false;
++        }
++        for horizontal in rest {
++            self.snap_at_rest(id, horizontal);
++        }
++    }
++}
+diff --git a/crates/rune/src/runtime/scroll/requests.rs b/crates/rune/src/runtime/scroll/requests.rs
+index 1cf63488d..e1b1d17ec 100644
+--- a/crates/rune/src/runtime/scroll/requests.rs
++++ b/crates/rune/src/runtime/scroll/requests.rs
+@@ -48,6 +48,8 @@ pub(crate) struct ScrollTables {
+     pub(super) wheel_lock: scroll_x::WheelLock,
+     /// Phased trackpad pan and release-velocity state machine (`runtime/scroll/trackpad.rs`).
+     trackpad: super::trackpad::State,
++    /// A trackpad gesture panning a two-way viewport on both axes (`El::free_pan`).
++    pub(super) free_pan: Option<super::free_pan::FreePan>,
+     /// The platform's momentum followed after the fingers lift (`ScrollPhysics::system_momentum`).
+     pub(super) system_glide: super::system_glide::SystemGlide,
+     /// Frame-paced edge auto-scroll of viewports under an active in-app drag (`runtime/scroll/drag_edge.rs`).
+@@ -88,6 +90,7 @@ impl ScrollTables {
+             requests: Default::default(),
+             wheel_lock: Default::default(),
+             trackpad: super::trackpad::State::Idle,
++            free_pan: None,
+             system_glide: super::system_glide::SystemGlide::Idle,
+             drag_edge: Default::default(),
+             trackpad_momentum: false,
+diff --git a/crates/rune/src/runtime/scroll/trackpad.rs b/crates/rune/src/runtime/scroll/trackpad.rs
+index 44716b6d5..907bf2104 100644
+--- a/crates/rune/src/runtime/scroll/trackpad.rs
++++ b/crates/rune/src/runtime/scroll/trackpad.rs
+@@ -425,12 +425,14 @@ impl RuntimeCore {
+ 
+     /// Fingers lifted from a phased trackpad gesture on a host without OS momentum.
+     pub(in crate::runtime) fn trackpad_ended(&mut self, now: f64) {
++        self.free_pan_end(false);
+         let effects = step(self.scroll.trackpad_mut(), Event::Ended { now });
+         self.apply_trackpad_effects(effects);
+     }
+ 
+     /// Pointer left, focus was lost, or a phased trackpad gesture was cancelled mid-flight.
+     pub(in crate::runtime) fn trackpad_lost(&mut self) {
++        self.free_pan_end(true);
+         let effects = step(self.scroll.trackpad_mut(), Event::Lost);
+         self.apply_trackpad_effects(effects);
+     }
+@@ -438,7 +440,7 @@ impl RuntimeCore {
+     /// Whether a synthesized trackpad pan, held catch, or coast/rebound is currently active.
+     #[inline]
+     pub(in crate::runtime) fn has_active_trackpad_scroll(&self) -> bool {
+-        !matches!(self.scroll.trackpad_state(), State::Idle) || self.pointer.touch_scroll().is_some()
++        !matches!(self.scroll.trackpad_state(), State::Idle) || self.pointer.touch_scroll().is_some() || self.free_pan_active()
+     }
+ 
+     /// Cancels an active trackpad pan, held catch, or in-flight coast/rebound cleanly (clamping
+diff --git a/crates/rune/src/runtime/scroll/x.rs b/crates/rune/src/runtime/scroll/x.rs
+index 09fdcb0c3..837db8058 100644
+--- a/crates/rune/src/runtime/scroll/x.rs
++++ b/crates/rune/src/runtime/scroll/x.rs
+@@ -290,6 +290,28 @@ impl RuntimeCore {
+         let synth_trackpad =
+             self.scroll.trackpad_momentum() && phased && ev.precise && !ev.notch && !ev.momentum;
+         if synth_trackpad {
++            // A two-way viewport that pans freely takes the whole gesture, on both axes, from
++            // the touch that starts it (`runtime/scroll/free_pan.rs`).
++            let fresh = matches!(self.scroll.wheel_lock.owner_of(gesture), None | Some(WheelOwner::Unpicked { .. }));
++            let free = self.free_pan_of(gesture).or_else(|| {
++                (fresh && (ev.phase == crate::GesturePhase::Began || dx != 0.0 || dy != 0.0))
++                    .then(|| self.free_pan_target(x, y, start))
++                    .flatten()
++            });
++            if let Some(id) = free {
++                if self.free_pan_of(gesture).is_none() {
++                    self.free_pan_end(true);
++                    self.free_pan_begin(gesture, id);
++                    self.scroll.wheel_lock.set_owner(gesture, WheelOwner::Horizontal(id));
++                }
++                if dx != 0.0 || dy != 0.0 {
++                    self.free_pan_delta(dx, dy);
++                }
++                if ev.phase == crate::GesturePhase::Ended {
++                    self.free_pan_end(ev.cancelled);
++                }
++                return;
++            }
+             if ev.phase == crate::GesturePhase::Began
+                 && matches!(self.scroll.trackpad_state(), scroll_trackpad::State::Idle)
+             {
+diff --git a/crates/rune/src/runtime/types/node_cold.rs b/crates/rune/src/runtime/types/node_cold.rs
+index f1c05b983..048a1a532 100644
+--- a/crates/rune/src/runtime/types/node_cold.rs
++++ b/crates/rune/src/runtime/types/node_cold.rs
+@@ -213,6 +213,7 @@ impl crate::cold::Empty for NodeRare {
+             keyboard_dismiss: crate::el::KeyboardDismissMode::None,
+             always_bounce: [false; 2],
+             keep_end: false,
++            free_pan: false,
+         },
+         wheel_scrolls: None,
+         stick_bottom_stop: None,
+diff --git a/docs/api-index.md b/docs/api-index.md
+index 5b4c3dfa2..b0d1f5f22 100644
+--- a/docs/api-index.md
++++ b/docs/api-index.md
+@@ -4,11 +4,11 @@ Generated by `python3 scripts/gen-api-index.py`. Do not edit by hand; re-run the
+ and verify with `python3 scripts/gen-api-index.py --check` when adding or changing public
+ methods on `El`, `Cx`, `Tx`, `App`, or `AppSpec`.
+ 
+-Flat, greppable index of 1798 public entries across `El` (1126), `Cx` (112), `Tx` (341), `App` (204), `AppSpec` (15) (including macro-generated
++Flat, greppable index of 1801 public entries across `El` (1129), `Cx` (112), `Tx` (341), `App` (204), `AppSpec` (15) (including macro-generated
+ builder, setter, handler, and forwarder methods). Feature- or platform-gated entries are
+ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-index.md`.
+ 
+-## El (1126)
++## El (1129)
+ 
+ - `El::a11y_action<S: 'static>(self, id: impl Into<String>, label: impl Into<String>, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self` — Add a named custom accessibility action on this element (VoiceOver's Actions rotor on macOS, AT-SPI's `Action` interface on Linux, and visually hidden action buttons in the web… [crates/rune/src/el/a11y/actions.rs:76]
+ - `El::a11y_action_handler(self, id: impl Into<String>, label: impl Into<String>, handler: TxHandler) -> Self` — `El::a11y_action` accepting a pre-erased `TxHandler` without an extra `Rc`. [crates/rune/src/el/handlers/setters.rs:407]
+@@ -249,6 +249,7 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::font(self, s: TextStyle) -> Self` [crates/rune/src/el/text.rs:119]
+ - `El::font_features(self, features: impl IntoIterator<Item = ([u8; 4], u16)>) -> Self` — Layers OpenType `(tag, value)` features (for example `[(*b"tnum", 1), (*b"zero", 1)]`) onto this text element's `TextStyle::features`. [crates/rune/src/el/text/spans.rs:636]
+ - `El::frame_motion(self, anim: impl Into<Anim>) -> Self` — Override the curve this element's own layout frame changes on, accepting any `Anim` (a spring, a timed `Curve::tween`, or `Anim::INSTANT`). [crates/rune/src/el/motion.rs:386]
++- `El::free_pan(self, on: bool) -> Self` — A trackpad gesture over a viewport that scrolls both ways (`El::scroll_xy`) moves both axes from its first movement, following the fingers in any direction, as AppKit's scroll… [crates/rune/src/el/scroll/overscroll.rs:119]
+ - `El::freeze_while_selected(self, on: bool) -> Self` — Keeps `El::selectable` read-only text in this element (or subtree) pinned to a snapshot of its displayed value while a selection gesture is armed, dragging, or holding a… [crates/rune/src/el/selection_scope.rs:91]
+ - `El::fx_dyn(self, f: fn(El) -> El) -> El` — Applies a non-generic effect decorator (`fn(El) -> El`) to this element without generic monomorphization, so lazily loaded GPU effect modules can configure `El::effect` slots… [crates/rune/src/el/effect.rs:170]
+ - `El::gap(self, g: f32) -> Self` [crates/rune/src/el/layout/spacing.rs:30]
+@@ -352,6 +353,7 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::justify_self(self, align: JustifySelf) -> Self` — Per-item inline-axis alignment inside a grid cell, overriding the container's `El::justify_items` (CSS `justify-self`). [crates/rune/src/el/layout/place.rs:376]
+ - `El::justify_start(self) -> Self` — Pack children at the start of the main axis (CSS `justify-content: flex-start`). [crates/rune/src/el/layout/spacing.rs:83]
+ - `El::justify_total_fit(self) -> Self` — `El::justify` with every line break of a paragraph chosen together, as TeX sets paragraphs (Knuth and Plass's total fit), and spaces that shrink as well as stretch, so lines… [crates/rune/src/el/text.rs:380]
++- `El::keep_end_in_view(self) -> Self` — On a vertical scroll viewport, keep its end in view: a viewport at rest at its end (within a point of it) when its own height or its content's height changes is at its new end… [crates/rune/src/el/scroll.rs:242]
+ - `El::keeps_text_selection(self) -> Self` — A press on this element or anything inside it leaves the `El::selectable` text selection and the keyboard focus as they are, as a web page's `preventDefault` on `mousedown`… [crates/rune/src/runtime/selection/toolbar.rs:24]
+ - `El::key(self, key: impl IntoMemoKey) -> Self` — Identity among siblings. [crates/rune/src/el.rs:746]
+ - `El::key_context(self, tag: impl Into<String>) -> Self` — Adds a boolean keymap context tag (e.g. `"Editor"`, `"readonly"`) to this element. [crates/rune/src/el/handlers/keymap.rs:139]
+@@ -472,7 +474,7 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::no_disabled_cursor(self) -> Self` — Opt a disabled control (and its descendants) out of `Cx::disabled_cursor` and `Cx::press_cursor`'s disabled-control arrow stop, so the cursor of what it sits in—including an… [crates/rune/src/el/layout/pointer.rs:35]
+ - `El::no_focus_follows(self) -> Self` — Opt out of roving auto-activation on a `El::focus_group` or an individual roving item (WAI-ARIA manual activation). [crates/rune/src/el/focus.rs:465]
+ - `El::no_focus_ring(self) -> Self` — No focus ring: not the default one, and not one set with `El::focus_ring`. [crates/rune/src/el/focus/ring.rs:155]
+-- `El::no_scroll_anchor(self) -> Self` — Opts this element out of scroll anchoring, like CSS `overflow-anchor: none`. [crates/rune/src/el/scroll.rs:223]
++- `El::no_scroll_anchor(self) -> Self` — Opts this element out of scroll anchoring, like CSS `overflow-anchor: none`. [crates/rune/src/el/scroll.rs:224]
+ - `El::no_window_drag(self) -> Self` — A part of a `.window_drag()` or `.window_drag_only()` band that keeps its presses: a press, double press or secondary click on it, or on a bare child of it, neither moves… [crates/rune/src/el/layout/pointer.rs:62]
+ - `El::no_wrap_range(self, range: Range<usize>) -> Self` — Prevent soft line breaks strictly inside UTF-8 byte `range` of a wrapped `text`, `rich`, or `text_input` element, matching CSS `white-space: nowrap` on an inline span without… [crates/rune/src/el/text/wrap.rs:207]
+ - `El::no_wrap_ranges(self, ranges: impl IntoIterator<Item = Range<usize>>) -> Self` — Prevent soft line breaks strictly inside each UTF-8 byte range in `ranges` (see `El::no_wrap_range`). [crates/rune/src/el/text/wrap.rs:213]
+@@ -489,9 +491,9 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::on_anim_complete<S: 'static>(self, f: impl Fn(&mut S, u64, bool, &mut Tx) + 'static) -> Self` — Runs `f` when an animation on this element started with `AnimExt::completion` settles (`finished == true`) or is interrupted, retargeted, or cancelled (`finished == false`). [crates/rune/src/el/handlers/setters.rs:491]
+ - `El::on_any_press<S: 'static>(self, f: impl Fn(&mut S, PointerButton, PointerEvent, &mut Tx) + 'static) -> Self` — Passively observes any mouse button going down anywhere in the window without consuming the press, taking hits, or changing focus or hover (like DOM capture-phase `pointerdown`… [crates/rune/src/el/handlers/observers.rs:307]
+ - `El::on_any_press_handler(self, handler: AnyPressHandler) -> Self` — `El::on_any_press` accepting a pre-erased `AnyPressHandler` without an extra `Rc` allocation. [crates/rune/src/el/handlers/observers.rs:183]
+-- `El::on_at_bottom<S: 'static>(self, f: impl Fn(&mut S, bool) + 'static) -> Self` — On a scroll viewport, called with whether it shows its bottom (within a point): once after its first layout, then only when that changes, never per frame. [crates/rune/src/el/scroll.rs:233]
++- `El::on_at_bottom<S: 'static>(self, f: impl Fn(&mut S, bool) + 'static) -> Self` — On a scroll viewport, called with whether it shows its bottom (within a point): once after its first layout, then only when that changes, never per frame. [crates/rune/src/el/scroll.rs:248]
+ - `El::on_at_bottom_handler(self, handler: ScrollBoolHandler) -> Self` — `El::on_at_bottom` / `El::on_at_bottom_if` accepting a pre-erased `ScrollBoolHandler` without an extra `Rc` allocation. [crates/rune/src/el/handlers/observers.rs:141]
+-- `El::on_at_bottom_if<S: 'static>(self, f: impl Fn(&mut S, bool) -> bool + 'static) -> Self` — Like `Self::on_at_bottom`, but a report that returns false does not rebuild the view. [crates/rune/src/el/scroll.rs:242]
++- `El::on_at_bottom_if<S: 'static>(self, f: impl Fn(&mut S, bool) -> bool + 'static) -> Self` — Like `Self::on_at_bottom`, but a report that returns false does not rebuild the view. [crates/rune/src/el/scroll.rs:257]
+ - `El::on_back_gesture<S: 'static>(self, f: impl Fn(&mut S, BackGestureEvent, &mut Tx) -> bool + 'static) -> Self` — Receives predictive back gesture events (`Started`, `Progressed`, `Cancelled`, `Committed`) on Android 14+ (`OnBackAnimationCallback`, with `Committed` fallback on older… [crates/rune/src/el/focus/modal.rs:81]
+ - `El::on_background_press<M>(self, handler: impl IntoPressHandler<M>) -> Self` — A press on a surface that isn't a control: a pane that clears a selection or takes keyboard routing when clicked, a scrim that closes what it covers. [crates/rune/src/el/handlers/press_drag.rs:73]
+ - `El::on_button<S: 'static>(self, f: impl Fn(&mut S, PointerButton, &mut Tx) -> bool + 'static) -> Self` — Extra mouse buttons (`Middle`, `Back`, `Forward`, `Other(n)`) pressed over this element, without making the element a primary press target: return `true` to consume the button… [crates/rune/src/input/canvas_input.rs:657]
+@@ -536,11 +538,11 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::on_edit_opt<S: 'static>(self, f: impl for<'a> Fn(&'a mut S) -> Option<&'a mut TextEdit> + 'static) -> Self` — Binds the field to a `TextEdit` that may no longer exist when an event arrives (for example inside an `Option<Dialog>` closed earlier in the same turn, or a removed `Vec` row). [crates/rune/src/el/text/selection/field.rs:174]
+ - `El::on_escape<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self` — Escape closes this open surface, wherever focus is, as a web popover's light dismiss: `f` runs for an unmodified Escape, once per press, that the focused element's own key… [crates/rune/src/el/focus/modal.rs:45]
+ - `El::on_escape_handler(self, handler: TxHandler) -> Self` — `El::on_escape` accepting a pre-erased `TxHandler` without an extra `Rc`. [crates/rune/src/el/handlers/setters.rs:191]
+-- `El::on_far_from_bottom<S: 'static>(self, min: f32, f: impl Fn(&mut S, bool) + 'static) -> Self` — On a scroll viewport, called with whether it stands more than its own height, and at least `min` points, above its bottom: where a chat shows its "jump to latest" button and… [crates/rune/src/el/scroll.rs:272]
++- `El::on_far_from_bottom<S: 'static>(self, min: f32, f: impl Fn(&mut S, bool) + 'static) -> Self` — On a scroll viewport, called with whether it stands more than its own height, and at least `min` points, above its bottom: where a chat shows its "jump to latest" button and… [crates/rune/src/el/scroll.rs:287]
+ - `El::on_far_from_bottom_handler(self, min: f32, handler: ScrollBoolHandler) -> Self` — `El::on_far_from_bottom` accepting a pre-erased `ScrollBoolHandler` without an extra `Rc` allocation. [crates/rune/src/el/handlers/observers.rs:205]
+-- `El::on_far_from_bottom_if<S: 'static>(self, min: f32, frame: Option<&str>, f: impl Fn(&mut S, bool) -> bool + 'static) -> Self` — Like `Self::on_far_from_bottom` (under `frame` if given), but the callback returns whether its report changed the view. [crates/rune/src/el/scroll.rs:304]
++- `El::on_far_from_bottom_if<S: 'static>(self, min: f32, frame: Option<&str>, f: impl Fn(&mut S, bool) -> bool + 'static) -> Self` — Like `Self::on_far_from_bottom` (under `frame` if given), but the callback returns whether its report changed the view. [crates/rune/src/el/scroll.rs:319]
+ - `El::on_far_from_bottom_if_handler(self, min: f32, frame: Option<&str>, handler: ScrollBoolHandler) -> Self` — `El::on_far_from_bottom_if` accepting a pre-erased `ScrollBoolHandler` without an extra `Rc` allocation. [crates/rune/src/el/handlers/observers.rs:224]
+-- `El::on_far_from_bottom_under<S: 'static>(self, min: f32, frame: &str, f: impl Fn(&mut S, bool) + 'static) -> Self` — `El::on_far_from_bottom` for a viewport that runs under a frame, the nearest ancestor keyed `frame` (a chat's pane, with a header and a dock over its scroll): far is more than… [crates/rune/src/el/scroll.rs:287]
++- `El::on_far_from_bottom_under<S: 'static>(self, min: f32, frame: &str, f: impl Fn(&mut S, bool) + 'static) -> Self` — `El::on_far_from_bottom` for a viewport that runs under a frame, the nearest ancestor keyed `frame` (a chat's pane, with a header and a dock over its scroll): far is more than… [crates/rune/src/el/scroll.rs:302]
+ - `El::on_far_from_bottom_under_handler(self, min: f32, frame: &str, handler: ScrollBoolHandler) -> Self` — `El::on_far_from_bottom_under` accepting a pre-erased `ScrollBoolHandler` without an extra `Rc` allocation. [crates/rune/src/el/handlers/observers.rs:212]
+ - `El::on_focus_change<S: 'static>(self, f: impl Fn(&mut S, bool, &mut Tx) + 'static) -> Self` — Called with `true` when this element gains actual focus and `false` when it loses focus, across keyboard navigation, pointer clicks, assistive technology, programmatic… [crates/rune/src/el/focus.rs:517]
+ - `El::on_focus_change_any(self, f: impl Fn(bool, &mut Tx) + 'static) -> Self` — `El::on_focus_change` for a component that doesn't read the app's state. [crates/rune/src/el/focus.rs:529]
+@@ -555,9 +557,9 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::on_gesture_arena<S: 'static>(self, setup: impl Fn(&mut GestureArena) + 'static, f: impl Fn(&mut S, ArenaOutput, &mut Tx) + 'static) -> Self` — Opts this element into composable `crate::GestureArena` gesture disambiguation across the allowed, enabled hit chain (fed by both primary mouse/pen presses and multi-touch… [crates/rune/src/input/canvas_input.rs:729]
+ - `El::on_gesture_arena_any(self, setup: impl Fn(&mut GestureArena) + 'static, f: impl Fn(ArenaOutput, &mut Tx) + 'static) -> Self` — `El::on_gesture_arena` for a component that doesn't read the app's state, so it works in any app. [crates/rune/src/input/canvas_input.rs:739]
+ - `El::on_gesture_arena_handler(self, setup: impl Fn(&mut GestureArena) + 'static, handler: GestureArenaHandler) -> Self` — `El::on_gesture_arena` accepting a pre-erased `GestureArenaHandler` without an extra `Rc` allocation for the output callback. [crates/rune/src/el/handlers/observers.rs:352]
+-- `El::on_growth_settled<S: 'static>(self, f: impl Fn(&mut S) + 'static) -> Self` — On a row inside a growth stack, called once on the exact frame its `GrowTrack` finishes moving and its bottom feather clears to zero (never while climbing). [crates/rune/src/el/scroll.rs:252]
++- `El::on_growth_settled<S: 'static>(self, f: impl Fn(&mut S) + 'static) -> Self` — On a row inside a growth stack, called once on the exact frame its `GrowTrack` finishes moving and its bottom feather clears to zero (never while climbing). [crates/rune/src/el/scroll.rs:267]
+ - `El::on_growth_settled_handler(self, handler: TxHandler) -> Self` — `El::on_growth_settled_tx` accepting a pre-erased `TxHandler` without an extra `Rc`. [crates/rune/src/el/handlers/setters.rs:201]
+-- `El::on_growth_settled_tx<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self` — Like `Self::on_growth_settled`, with `Tx` to schedule wakes or animations. [crates/rune/src/el/scroll.rs:257]
++- `El::on_growth_settled_tx<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self` — Like `Self::on_growth_settled`, with `Tx` to schedule wakes or animations. [crates/rune/src/el/scroll.rs:272]
+ - `El::on_hover<S: 'static>(self, f: impl Fn(&mut S) + 'static) -> Self` — Called once when the pointer enters this hit target, not on animation frames. [crates/rune/src/el/layout/pointer.rs:235]
+ - `El::on_hover_change<S: 'static>(self, f: impl Fn(&mut S, bool, &mut Tx) + 'static) -> Self` — Called with `true` when the pointer enters this element's visible rect and `false` when it leaves, descendants included (moving onto a child button is not a leave). [crates/rune/src/el/layout/pointer.rs:247]
+ - `El::on_hover_change_any(self, f: impl Fn(bool, &mut Tx) + 'static) -> Self` — `El::on_hover_change` for a component that doesn't read the app's state. [crates/rune/src/el/layout/pointer.rs:255]
+@@ -614,9 +616,9 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::on_middle_press<M>(self, handler: impl IntoPressHandler<M>) -> Self` — A middle click (a browser's `auxclick` with the wheel button): the middle button went down on this element, or one inside it that doesn't take the middle button itself, and… [crates/rune/src/el/handlers/press_drag.rs:95]
+ - `El::on_mount<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self` — Called once when this element mounts into the tree, in the same frame before drawing, so state changes it makes commit and render without a one-frame lag (like SwiftUI's… [crates/rune/src/el/layout_watch.rs:519]
+ - `El::on_mount_handler(self, handler: TxHandler) -> Self` — `El::on_mount` accepting a pre-erased `TxHandler` without an extra `Rc`. [crates/rune/src/el/handlers/setters.rs:199]
+-- `El::on_near_top<S: 'static>(self, threshold: f32, f: impl Fn(&mut S, bool) + 'static) -> Self` — On a scroll viewport, called with whether its vertical scroll offset stands strictly below `threshold` points from the top (`offset_y < threshold.max(0.0)`): once after its… [crates/rune/src/el/scroll.rs:383]
++- `El::on_near_top<S: 'static>(self, threshold: f32, f: impl Fn(&mut S, bool) + 'static) -> Self` — On a scroll viewport, called with whether its vertical scroll offset stands strictly below `threshold` points from the top (`offset_y < threshold.max(0.0)`): once after its… [crates/rune/src/el/scroll.rs:398]
+ - `El::on_near_top_handler(self, threshold: f32, handler: ScrollBoolHandler) -> Self` — `El::on_near_top` / `El::on_near_top_if` accepting a pre-erased `ScrollBoolHandler` without an extra `Rc` allocation. [crates/rune/src/el/handlers/observers.rs:255]
+-- `El::on_near_top_if<S: 'static>(self, threshold: f32, f: impl Fn(&mut S, bool) -> bool + 'static) -> Self` — Like `Self::on_near_top`, but the callback returns whether its report changed the view. [crates/rune/src/el/scroll.rs:397]
++- `El::on_near_top_if<S: 'static>(self, threshold: f32, f: impl Fn(&mut S, bool) -> bool + 'static) -> Self` — Like `Self::on_near_top`, but the callback returns whether its report changed the view. [crates/rune/src/el/scroll.rs:412]
+ - `El::on_near_top_if_handler(self, threshold: f32, handler: ScrollBoolHandler) -> Self` — Alias of `Self::on_near_top_handler` matching `Self::on_far_from_bottom_if_handler`. [crates/rune/src/el/handlers/observers.rs:262]
+ - `El::on_paste<S: 'static>(self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self` — On the root (or modal root), handle paste when no text field is focused. [crates/rune/src/el/handlers/text.rs:252]
+ - `El::on_paste_content<S: 'static>(self, f: impl Fn(&mut S, &ClipboardContent, &mut Tx) + 'static) -> Self` — `El::on_paste` with everything the clipboard held: plain text and, when the source offered them, sanitised HTML and RTF. [crates/rune/src/el/handlers/text.rs:259]
+@@ -654,9 +656,9 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::on_scroll_snap<S: 'static>(self, f: impl Fn(&mut S, Option<&str>) + 'static) -> Self` — On a scroll-snap viewport, called once when scroll motion settles (and once after initial layout) whenever the snapped child's `.key(..)` changes, never mid-drag or mid-glide… [crates/rune/src/el/scroll/snap.rs:320]
+ - `El::on_scroll_snap_handler(self, handler: ScrollSnapHandler) -> Self` — `El::on_scroll_snap` / `El::on_scroll_snap_if` accepting a pre-erased `ScrollSnapHandler` without an extra `Rc` allocation. [crates/rune/src/el/handlers/observers.rs:145]
+ - `El::on_scroll_snap_if<S: 'static>(self, f: impl Fn(&mut S, Option<&str>) -> bool + 'static) -> Self` — Like `El::on_scroll_snap`, but returning `false` skips rebuilding the view. [crates/rune/src/el/scroll/snap.rs:328]
+-- `El::on_scroll_tail_gap<S: 'static>(self, margin: f32, f: impl Fn(&mut S, bool) + 'static) -> Self` — On a scroll viewport, called with whether its scroll offset stands strictly more than `margin` points above the bottom (`end - offset > margin.max(0.0)`), without clamping… [crates/rune/src/el/scroll.rs:326]
++- `El::on_scroll_tail_gap<S: 'static>(self, margin: f32, f: impl Fn(&mut S, bool) + 'static) -> Self` — On a scroll viewport, called with whether its scroll offset stands strictly more than `margin` points above the bottom (`end - offset > margin.max(0.0)`), without clamping… [crates/rune/src/el/scroll.rs:341]
+ - `El::on_scroll_tail_gap_handler(self, margin: f32, handler: ScrollBoolHandler) -> Self` — `El::on_scroll_tail_gap` / `El::on_scroll_tail_gap_if` accepting a pre-erased `ScrollBoolHandler` without an extra `Rc` allocation. [crates/rune/src/el/handlers/observers.rs:243]
+-- `El::on_scroll_tail_gap_if<S: 'static>(self, margin: f32, f: impl Fn(&mut S, bool) -> bool + 'static) -> Self` — Like `Self::on_scroll_tail_gap`, but the callback returns whether its report changed the view. [crates/rune/src/el/scroll.rs:367]
++- `El::on_scroll_tail_gap_if<S: 'static>(self, margin: f32, f: impl Fn(&mut S, bool) -> bool + 'static) -> Self` — Like `Self::on_scroll_tail_gap`, but the callback returns whether its report changed the view. [crates/rune/src/el/scroll.rs:382]
+ - `El::on_secondary_press<S: 'static>(self, f: impl Fn(&mut S, PointerPress, &mut Tx) + 'static) -> Self` — Secondary release inside the captured element (right-click or macOS control-click), at a point in window points: a context menu's anchor. [crates/rune/src/el/handlers/press_drag.rs:135]
+ - `El::on_secondary_press_local<S: 'static>(self, f: impl Fn(&mut S, PointerEvent, &mut Tx) + 'static) -> Self` — `El::on_secondary_press` with the point in this element's own layout points too, as `Drag` gives them, so a canvas finds what was right-clicked at any zoom. [crates/rune/src/el/handlers/press_drag.rs:159]
+ - `El::on_secondary_press_local_handler(self, handler: PointerHandler) -> Self` — `El::on_secondary_press_local` accepting a pre-erased `PointerHandler` without an extra `Rc` allocation. [crates/rune/src/el/handlers/setters.rs:353]
+@@ -803,14 +805,14 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::screen_box(self, on: bool) -> Self` — Keep this element and its entire subtree in screen units under ancestor `El::scale` or `El::live_scale`, cancelling inherited ancestor user scale while preserving this… [crates/rune/src/el/visuals/screen_scale.rs:182]
+ - `El::screen_text(self, on: bool) -> Self` — Set whether text elements in this subtree stay at 1x screen size under `El::scale` and `El::live_scale` instead of scaling and rasterizing into quarter-octave live buckets. [crates/rune/src/el/visuals/screen_scale.rs:169]
+ - `El::scroll(self, spec: ScrollSpec) -> Self` — A vertical scroll viewport over its children. [crates/rune/src/el/scroll.rs:35]
+-- `El::scroll_anchor(self) -> Self` — On a vertical scroll viewport, keep the row at the top of the view where it is when a commit changes the content above it (rows inserted, removed, grown or reflowed by a new… [crates/rune/src/el/scroll.rs:200]
+-- `El::scroll_drag_auto_scroll(self, config: DragAutoScroll) -> Self` — On a scroll viewport (`El::scroll`, `El::scroll_x`, or `El::scroll_xy`), configures edge auto-scroll during an active in-app drag (see `DragAutoScroll`). [crates/rune/src/el/scroll.rs:88]
+-- `El::scroll_edge_fade(self, width: f32) -> Self` — On a scroll viewport, fade its top and bottom edges over `width` points (16–32 reads well), each only while content is hidden under it: the fade's strength is the hidden extent… [crates/rune/src/el/scroll.rs:419]
+-- `El::scroll_fade(self, fade: ScrollFade) -> Self` — On a scroll viewport, fade its edges with the content hidden under them, as `fade` describes: `ScrollFade::strength` (as `El::scroll_edge_fade`), a `ScrollFade::feather` as… [crates/rune/src/el/scroll.rs:181]
+-- `El::scroll_margin(self, pts: f32) -> Self` — On a scroll viewport, the space `Tx::scroll_into_view` leaves between a revealed row and the edge it scrolls to, like CSS `scroll-padding`. [crates/rune/src/el/scroll.rs:188]
++- `El::scroll_anchor(self) -> Self` — On a vertical scroll viewport, keep the row at the top of the view where it is when a commit changes the content above it (rows inserted, removed, grown or reflowed by a new… [crates/rune/src/el/scroll.rs:201]
++- `El::scroll_drag_auto_scroll(self, config: DragAutoScroll) -> Self` — On a scroll viewport (`El::scroll`, `El::scroll_x`, or `El::scroll_xy`), configures edge auto-scroll during an active in-app drag (see `DragAutoScroll`). [crates/rune/src/el/scroll.rs:89]
++- `El::scroll_edge_fade(self, width: f32) -> Self` — On a scroll viewport, fade its top and bottom edges over `width` points (16–32 reads well), each only while content is hidden under it: the fade's strength is the hidden extent… [crates/rune/src/el/scroll.rs:434]
++- `El::scroll_fade(self, fade: ScrollFade) -> Self` — On a scroll viewport, fade its edges with the content hidden under them, as `fade` describes: `ScrollFade::strength` (as `El::scroll_edge_fade`), a `ScrollFade::feather` as… [crates/rune/src/el/scroll.rs:182]
++- `El::scroll_margin(self, pts: f32) -> Self` — On a scroll viewport, the space `Tx::scroll_into_view` leaves between a revealed row and the edge it scrolls to, like CSS `scroll-padding`. [crates/rune/src/el/scroll.rs:189]
+ - `El::scroll_padding(self, pts: f32) -> Self` — Sets a uniform snapport inset in points on all four sides of a scroll-snap viewport (CSS `scroll-padding`). [crates/rune/src/el/scroll/snap.rs:287]
+ - `El::scroll_padding_sides(self, sides: [f32; 4]) -> Self` — Sets per-side snapport insets `[top, right, bottom, left]` in points on a scroll-snap viewport (CSS `scroll-padding`). [crates/rune/src/el/scroll/snap.rs:293]
+-- `El::scroll_resize_proportion(self, enabled: bool) -> Self` — Opts a non-sticky, non-anchored vertical scroll viewport backed by `El::virtual_rows` and `El::virtual_row_heights` into preserving its scroll proportion (`offset / max`)… [crates/rune/src/el/scroll.rs:110]
++- `El::scroll_resize_proportion(self, enabled: bool) -> Self` — Opts a non-sticky, non-anchored vertical scroll viewport backed by `El::virtual_rows` and `El::virtual_row_heights` into preserving its scroll proportion (`offset / max`)… [crates/rune/src/el/scroll.rs:111]
+ - `El::scroll_snap_align(self, align: ScrollSnapAlign) -> Self` — Sets how this element aligns inside its nearest ancestor scroll-snap viewport on both axes (CSS `scroll-snap-align`). [crates/rune/src/el/scroll/snap.rs:269]
+ - `El::scroll_snap_align_xy(self, x: ScrollSnapAlign, y: ScrollSnapAlign) -> Self` — Sets independent horizontal (`x`) and vertical (`y`) snap alignment inside a 2D scroll-snap viewport (`ScrollSnapAxis::Both`). [crates/rune/src/el/scroll/snap.rs:274]
+ - `El::scroll_snap_margin(self, pts: f32) -> Self` — Sets a uniform snap-area outset in points on all four sides of a snap child (CSS `scroll-margin`). [crates/rune/src/el/scroll/snap.rs:303]
+@@ -818,8 +820,8 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::scroll_snap_stop(self, stop: ScrollSnapStop) -> Self` — Controls whether fast flings, wheel steps, and paging scrolls may pass over this snap item without stopping (CSS `scroll-snap-stop`). [crates/rune/src/el/scroll/snap.rs:279]
+ - `El::scroll_snap_type(self, snap: ScrollSnapType) -> Self` — Configures CSS Scroll Snap on a scroll viewport (`x`/`y`/`both`, `mandatory`/`proximity`). [crates/rune/src/el/scroll/snap.rs:264]
+ - `El::scroll_x(self) -> Self` — A horizontal scroll viewport over its children: a filmstrip, a wide code block or table, a tab strip that overflows. [crates/rune/src/el/scroll.rs:60]
+-- `El::scroll_x_wheel(self, enabled: bool) -> Self` — Opts a horizontal-only scroll viewport (`El::scroll_x`) into scrolling horizontally on an unconsumed, non-precise, purely vertical mouse wheel (`dx == 0`, `dy != 0`… [crates/rune/src/el/scroll.rs:149]
+-- `El::scroll_xy(self) -> Self` — A viewport that scrolls both ways over its children (a wide timeline, a large table): `El::scroll` and `El::scroll_x` together. [crates/rune/src/el/scroll.rs:73]
++- `El::scroll_x_wheel(self, enabled: bool) -> Self` — Opts a horizontal-only scroll viewport (`El::scroll_x`) into scrolling horizontally on an unconsumed, non-precise, purely vertical mouse wheel (`dx == 0`, `dy != 0`… [crates/rune/src/el/scroll.rs:150]
++- `El::scroll_xy(self) -> Self` — A viewport that scrolls both ways over its children (a wide timeline, a large table): `El::scroll` and `El::scroll_x` together. [crates/rune/src/el/scroll.rs:74]
+ - `El::secure(self) -> Self` — Mask a text element or text input before layout; disable undo, copy, cut, selection and IME composition, omit accessibility text, redact `Debug`, bypass layout/raster caches… [crates/rune/src/el/input.rs:448]
+ - `El::select_all_on_focus(self, on: bool) -> Self` — Select all text on keyboard focus (`Tab`), `autofocus`, or programmatic focus; off by default. [crates/rune/src/el/input.rs:234]
+ - `El::selectable(self, on: bool) -> Self` — Lets people select this read-only text and copy it, as SwiftUI's `.textSelection(.enabled)`: drag across it, double-click a word, triple-click a paragraph, shift-click to… [crates/rune/src/el/text/selection.rs:22]
+@@ -864,6 +866,7 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::set_flex_basis_frac(&mut self, f: f32) -> &mut Self` — `El::flex_basis_frac` in place. [crates/rune/src/el/layout/spacing.rs:98]
+ - `El::set_flex_wrap(&mut self) -> &mut Self` — `El::flex_wrap` in place. [crates/rune/src/el/layout/spacing.rs:40]
+ - `El::set_font(&mut self, s: TextStyle) -> &mut Self` — `El::font` in place. [crates/rune/src/el/text.rs:119]
++- `El::set_free_pan(&mut self, on: bool) -> &mut Self` — `El::free_pan` in place. [crates/rune/src/el/scroll/overscroll.rs:119]
+ - `El::set_gap(&mut self, g: f32) -> &mut Self` — `El::gap` in place. [crates/rune/src/el/layout/spacing.rs:30]
+ - `El::set_gaps(&mut self, row: f32, column: f32) -> &mut Self` — `El::gaps` in place. [crates/rune/src/el/layout/spacing.rs:116]
+ - `El::set_grid_auto_flow(&mut self, flow: GridAutoFlow) -> &mut Self` — `El::grid_auto_flow` in place. [crates/rune/src/el/layout/place.rs:386]
+@@ -934,10 +937,10 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::set_right_frac(&mut self, f: f32) -> &mut Self` — `El::right_frac` in place. [crates/rune/src/el/layout/place.rs:464]
+ - `El::set_role(&mut self, role: &'static str) -> &mut Self` — `El::role` in place. [crates/rune/src/el/a11y/properties.rs:16]
+ - `El::set_scroll(&mut self, spec: ScrollSpec) -> &mut Self` — `El::scroll` in place. [crates/rune/src/el/scroll.rs:38]
+-- `El::set_scroll_drag_auto_scroll(&mut self, config: DragAutoScroll) -> &mut Self` — `El::scroll_drag_auto_scroll` in place. [crates/rune/src/el/scroll.rs:88]
++- `El::set_scroll_drag_auto_scroll(&mut self, config: DragAutoScroll) -> &mut Self` — `El::scroll_drag_auto_scroll` in place. [crates/rune/src/el/scroll.rs:89]
+ - `El::set_scroll_padding(&mut self, pts: f32) -> &mut Self` — `El::scroll_padding` in place. [crates/rune/src/el/scroll/snap.rs:287]
+ - `El::set_scroll_padding_sides(&mut self, sides: [f32; 4]) -> &mut Self` — `El::scroll_padding_sides` in place. [crates/rune/src/el/scroll/snap.rs:293]
+-- `El::set_scroll_resize_proportion(&mut self, enabled: bool) -> &mut Self` — `El::scroll_resize_proportion` in place. [crates/rune/src/el/scroll.rs:110]
++- `El::set_scroll_resize_proportion(&mut self, enabled: bool) -> &mut Self` — `El::scroll_resize_proportion` in place. [crates/rune/src/el/scroll.rs:111]
+ - `El::set_scroll_snap_align(&mut self, align: ScrollSnapAlign) -> &mut Self` — `El::scroll_snap_align` in place. [crates/rune/src/el/scroll/snap.rs:269]
+ - `El::set_scroll_snap_align_xy(&mut self, x: ScrollSnapAlign, y: ScrollSnapAlign) -> &mut Self` — `El::scroll_snap_align_xy` in place. [crates/rune/src/el/scroll/snap.rs:274]
+ - `El::set_scroll_snap_margin(&mut self, pts: f32) -> &mut Self` — `El::scroll_snap_margin` in place. [crates/rune/src/el/scroll/snap.rs:303]
+@@ -945,8 +948,8 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::set_scroll_snap_stop(&mut self, stop: ScrollSnapStop) -> &mut Self` — `El::scroll_snap_stop` in place. [crates/rune/src/el/scroll/snap.rs:279]
+ - `El::set_scroll_snap_type(&mut self, snap: ScrollSnapType) -> &mut Self` — `El::scroll_snap_type` in place. [crates/rune/src/el/scroll/snap.rs:264]
+ - `El::set_scroll_x(&mut self) -> &mut Self` — `El::scroll_x` in place. [crates/rune/src/el/scroll.rs:63]
+-- `El::set_scroll_x_wheel(&mut self, enabled: bool) -> &mut Self` — `El::scroll_x_wheel` in place. [crates/rune/src/el/scroll.rs:149]
+-- `El::set_scroll_xy(&mut self) -> &mut Self` — `El::scroll_xy` in place. [crates/rune/src/el/scroll.rs:76]
++- `El::set_scroll_x_wheel(&mut self, enabled: bool) -> &mut Self` — `El::scroll_x_wheel` in place. [crates/rune/src/el/scroll.rs:150]
++- `El::set_scroll_xy(&mut self) -> &mut Self` — `El::scroll_xy` in place. [crates/rune/src/el/scroll.rs:77]
+ - `El::set_selectable(&mut self, on: bool) -> &mut Self` — `El::selectable` in place. [crates/rune/src/el/text/selection.rs:27]
+ - `El::set_self_auto(&mut self) -> &mut Self` — `El::self_auto` in place. [crates/rune/src/el/layout/spacing.rs:81]
+ - `El::set_self_baseline(&mut self) -> &mut Self` — `El::self_baseline` in place. [crates/rune/src/el/layout/spacing.rs:62]
+@@ -957,7 +960,7 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::set_shrink(&mut self) -> &mut Self` — `El::shrink` in place: sets `flex-shrink: 1` and lowers an automatic `min-width` to `0` while preserving any explicit `El::min_w` and leaving `min-height` untouched. [crates/rune/src/el/layout/place.rs:159]
+ - `El::set_shrink_by(&mut self, factor: f32) -> &mut Self` — `El::shrink_by` in place: sets `flex-shrink` to `factor` (clamping non-positive or non-finite values to `0.0`), lowering an automatic `min-width` to `0` when positive while… [crates/rune/src/el/layout/place.rs:191]
+ - `El::set_size(&mut self, w: f32, h: f32) -> &mut Self` — `El::size` in place. [crates/rune/src/el/layout.rs:258]
+-- `El::set_stick_bottom_stop_at(&mut self, key: impl Into<Rc<str>>, top_offset: f32) -> &mut Self` — `El::stick_bottom_stop_at` in place. [crates/rune/src/el/scroll.rs:129]
++- `El::set_stick_bottom_stop_at(&mut self, key: impl Into<Rc<str>>, top_offset: f32) -> &mut Self` — `El::stick_bottom_stop_at` in place. [crates/rune/src/el/scroll.rs:130]
+ - `El::set_text_columns(&mut self, columns: TextColumns) -> &mut Self` — Sets or clears multi-column text flow in place (see `El::text_columns`). [crates/rune/src/el/text/wrap.rs:281]
+ - `El::set_text_gradient(&mut self, gradient: Option<Gradient>) -> &mut Self` — `El::text_gradient` in place; pass `None` or an empty gradient to restore flat ink. [crates/rune/src/el/text/effects.rs:207]
+ - `El::set_text_indent(&mut self, points: f32) -> &mut Self` — `El::text_indent` in place. [crates/rune/src/el/text.rs:197]
+@@ -970,7 +973,7 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::set_w_fit(&mut self) -> &mut Self` — `El::w_fit` in place. [crates/rune/src/el/layout.rs:288]
+ - `El::set_w_frac(&mut self, f: f32) -> &mut Self` — `El::w_frac` in place. [crates/rune/src/el/layout.rs:267]
+ - `El::set_w_full(&mut self) -> &mut Self` — `El::w_full` in place. [crates/rune/src/el/layout.rs:265]
+-- `El::set_wheel_scrolls(&mut self, key: impl Into<String>) -> &mut Self` — `El::wheel_scrolls` in place. [crates/rune/src/el/scroll.rs:170]
++- `El::set_wheel_scrolls(&mut self, key: impl Into<String>) -> &mut Self` — `El::wheel_scrolls` in place. [crates/rune/src/el/scroll.rs:171]
+ - `El::set_wrap(&mut self) -> &mut Self` — `El::wrap` in place. [crates/rune/src/el/text/wrap.rs:50]
+ - `El::shader(self, shader: ElementShader) -> Self` — Runs a custom WGSL fragment shader over this element and its rendered subtree. [crates/rune/src/el/shader.rs:525]
+ - `El::shadow(self, y: f32, blur: f32, color: Color) -> Self` — An outer drop shadow offset by `(0, y)` with CSS `blur` radius (`blur = 2σ`; pass `2.0 * r` to match `CALayer.shadowRadius`). [crates/rune/src/el/visuals/paint.rs:115]
+@@ -1013,7 +1016,7 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::spellcheck(self, on: bool) -> Self` — Mark this text field's misspelled words, as a browser's `spellcheck` does: the platform's checker (Windows' spell checking API, AppKit's `NSSpellChecker` on macOS, installed… [crates/rune/src/el/text/selection/field.rs:12]
+ - `El::spellcheck_skip(self, ranges: impl IntoIterator<Item = Range<usize>>) -> Self` — Exclude UTF-8 byte ranges in this text field's `edit.text` from spellchecking (code spans, identifiers, fenced code lines, or mentions), matching HTML's `spellcheck="false"` on… [crates/rune/src/el/text/selection/field.rs:39]
+ - `El::spellcheck_skip_range(self, range: Range<usize>) -> Self` — Exclude a single UTF-8 byte range in this text field's `edit.text` from spellchecking (see `El::spellcheck_skip`). [crates/rune/src/el/text/selection/field.rs:71]
+-- `El::stick_bottom_stop_at(self, key: impl Into<Rc<str>>, top_offset: f32) -> Self` — On a vertical `ScrollSpec::stick_bottom` viewport, detaches bottom-following before a layout or growth update would push the descendant keyed `key` above… [crates/rune/src/el/scroll.rs:127]
++- `El::stick_bottom_stop_at(self, key: impl Into<Rc<str>>, top_offset: f32) -> Self` — On a vertical `ScrollSpec::stick_bottom` viewport, detaches bottom-following before a layout or growth update would push the descendant keyed `key` above… [crates/rune/src/el/scroll.rs:128]
+ - `El::sticky_bottom(self, inset: f32) -> Self` — `El::sticky_top` against the viewport's bottom edge: held `inset` points above it while its parent is in view, and pushed down by its parent's top edge (a section footer). [crates/rune/src/el/sticky.rs:143]
+ - `El::sticky_left(self, inset: f32) -> Self` — Hold this element `inset` points from the start edge (left in LTR, mirrored to right under `Direction::Rtl` unless `El::unmirrored` keeps it physical) of the nearest horizontal… [crates/rune/src/el/sticky.rs:159]
+ - `El::sticky_right(self, inset: f32) -> Self` — Hold this element `inset` points from the end edge (right in LTR, mirrored to left under `Direction::Rtl` unless `El::unmirrored` keeps it physical) of the nearest horizontal… [crates/rune/src/el/sticky.rs:177]
+@@ -1124,7 +1127,7 @@ marked with `` `[cfg(...)]` ``. Search with e.g. `rg on_input_change docs/api-in
+ - `El::web_image_fit(self, url: impl Into<String>, fit: SurfaceFit) -> Self` — Like `El::web_image`, keeping the image's aspect ratio: `SurfaceFit::Fit` maps to CSS `object-fit: contain`, and `SurfaceFit::Fill` maps to CSS `object-fit: cover`. [crates/rune/src/web_image.rs:115]
+ - `El::wheel_dismiss_below(self, enabled: bool) -> Self` — A non-momentum wheel event on this layer (a non-modal overlay's outside-press scrim) runs its `El::on_press` callback and, once this layer unmounts, forwards the wheel event to… [crates/rune/src/el/focus.rs:625]
+ - `El::wheel_passes_below(self) -> Self` — Wheel, trackpad scroll, and canvas pinch/rotate hit-testing skips this element and falls through to whatever lies beneath it (mirroring `El::hover_passes_below`), while hover… [crates/rune/src/el/layout/pointer.rs:181]
+-- `El::wheel_scrolls(self, key: impl Into<String>) -> Self` — A wheel over this element turns the scroll viewport keyed `key` (or the nearest one containing it) instead of starting on what is drawn here: an overlay scroll bar's track… [crates/rune/src/el/scroll.rs:170]
++- `El::wheel_scrolls(self, key: impl Into<String>) -> Self` — A wheel over this element turns the scroll viewport keyed `key` (or the nearest one containing it) instead of starting on what is drawn here: an overlay scroll bar's track… [crates/rune/src/el/scroll.rs:171]
+ - `El::whole_rows(self) -> Self` — Rounds each content- or length-sized in-flow child's height on a non-wrapping flex column to a whole point (`(h + 0.5).floor()`, matching `Math.round`), inside Taffy's flexbox… [crates/rune/src/el/growth.rs:36]
+ - `El::width_leads(self) -> Self` — The X axis springs faster (`0.78×` duration) when this element resizes or travels. [crates/rune/src/el/motion.rs:397]
+ - `El::window_drag(self) -> Self` — Pressing this element moves the window (or a window-backed overlay; pair with `.hit()` under `OverlayInput::Regions`), and on ordinary non-panel windows a double press zooms or… [crates/rune/src/el/layout/pointer.rs:44]

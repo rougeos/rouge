@@ -335,6 +335,46 @@ def bounces(c, check, hold, fade, entry="Bounce when it fits", on=("bounce-on",)
     check(name, ok, out)
 
 
+def grid_offset(c, scroll_id):
+    """A "Panning both ways" grid's offset [x, y], from where its cells' labels ("c, r", 80 points
+    a cell) are drawn."""
+    ns = nodes([c.node(scroll_id)], [])
+    b = ns[0]["bounds"]
+    for n in ns:
+        m = re.match(r"(\d+), (\d+)$", n.get("label") or "")
+        if m:
+            col, row = int(m.group(1)) - 1, int(m.group(2)) - 1
+            # The label is centred in its cell.
+            cx, cy = n["bounds"][0] + n["bounds"][2] / 2, n["bounds"][1] + n["bounds"][3] / 2
+            return [col * 80 + 40 - (cx - b[0]), row * 80 + 40 - (cy - b[1])]
+    return None
+
+
+def panning(c, check, hold, fade):
+    """`pan.live.locked` and `pan.live.free`: on the "Panning both ways" entry, two fingers move
+    diagonally (8 moves of 12 right and 6 down, 16 ms apart), rest 0.3 s and lift, over each grid.
+    The locked grid moves along one axis only; the free one along both, in the fingers'
+    proportion (2:1, within 25%), and stays where they left it."""
+    c.open("Panning both ways", ["pan-locked", "pan-free"])
+    time.sleep(0.5)
+    out = {}
+    for scroll_id in ("pan-locked", "pan-free"):
+        b = c.node(scroll_id)["bounds"]
+        pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
+        time.sleep(0.15)
+        before = grid_offset(c, scroll_id)
+        pointer("swipe2", 12, 6, 8, 16, 300)
+        time.sleep(hold + fade)
+        after = grid_offset(c, scroll_id)
+        out[scroll_id] = {"before": before, "after": after}
+    def moved(k):
+        o = out[k]
+        return [abs(a - b) for a, b in zip(o["after"], o["before"])] if o["before"] and o["after"] else None
+    lk, fr = moved("pan-locked"), moved("pan-free")
+    check("pan.live.locked", bool(lk) and max(lk) > 20 and min(lk) < 0.5, {**out["pan-locked"], "moved": lk})
+    check("pan.live.free", bool(fr) and min(fr) > 10 and abs(fr[0] / fr[1] - 2) <= 0.5, {**out["pan-free"], "moved": fr})
+
+
 def run(check):
     k = tokens()
     w, hw, edge, inset, minlen = k["width"], k["width-hover"], k["edge"], k["inset"], k["min-length"]
@@ -570,6 +610,7 @@ def run(check):
         insets(c, check, inset, hold, fade)
         bounces(c, check, hold, fade)
         bounces(c, check, hold, fade, "Bounce when it fits: lists", ("bl-on", "bt-on"), ("bl-off", "bt-off"), "bl-long", "bounce.always.lists")
+        panning(c, check, hold, fade)
     finally:
         os.killpg(c.p.pid, signal.SIGTERM)
         c.p.wait(10)

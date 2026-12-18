@@ -159,7 +159,9 @@ Props are defined by what they mean, not by any renderer's types.
 | `matched` | Shared-element id: a node leaving and one arriving with the same id morph into each other. |
 | `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points). |
 | `index` | A `vlist` child's row index. |
-| `horizontal` | A `scroll` scrolls sideways. |
+| `horizontal` | A `scroll` scrolls sideways; with `vertical` too, both ways. |
+| `vertical` | With `horizontal`, a `scroll` scrolls both ways. |
+| `panning` | `"free"`: a trackpad gesture over a `scroll` that scrolls both ways moves both axes at once; `"locked"` (the default, left out) moves only its dominant axis (docs/scrolling.md, "Both ways"). |
 | `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |
 | `scroll_start` | Where a `scroll`, `vlist` or `tlist` shows from when it is created: `"start"`, `"end"`, or `{"row": key}` for a `tlist`. Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
