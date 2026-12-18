@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T02:05Z
+updated: 2026-12-18T02:11Z
 ---
 
 ## Goal
@@ -16,3 +16,8 @@ The weekly review of how the OS part of the repository is organized (AGENTS.md, 
 
 - [ ] A ranked list of what is out of place, with a plan in small stages, read by the coordinator
 - [ ] The stages worth doing are tasks, or done
+
+## Log
+
+- 2026-12-18T02:07Z Read os/, lab/, OS workflows, os tools/tests, reference/ on main (worktree at 65b45ac; main ahead by task files only). Early findings: stale push triggers (kernel.yml on merged base/week3-5; layers-series.yml and updates.yml on base/layers, which does not exist; base.yml lab job names merged base/week5); VM-runner preparation and image load/seal/install shell repeated in integrity, accounts, updates and lab workflows; os/tools/vmtest.py is the tests' library but lives in tools; boot-qemu, make-disk and repack-image called by nothing; integrity.py (1654 lines) holds sleep, graphics, product and update tests besides integrity. Spec checks in progress.
+- 2026-12-18T02:11Z Review written to build/os-org-review/review.md (gitignored). Top findings: lists that must agree already disagree (our-element list in base.yml cache step lacks rouge/layerkeep.bst, so layerkeep is likely rebuilt every run: inferred, not seen in a log; repro.yml's list differs; accounts parts written 4 times); VM-runner prep, image load, seal+install and verdict shell repeated across integrity/accounts/updates/lab workflows; integrity.py (1654) holds sleep, graphics, product and update tests, steps.rs is 2/3 tests; vmtest.py lives in os/tools; stale triggers and dead tools (make-disk, repack-image, boot-qemu); specs/README status rows and specs 08/23/25/26/28/29 name merged or absent branches. Plan: 10 stages, first three conflict with no branch in flight (stale triggers, os/README with test map, spec status fixes). Done from my side; ticking left to the coordinator.
