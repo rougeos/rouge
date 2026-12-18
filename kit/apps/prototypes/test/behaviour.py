@@ -77,6 +77,13 @@ def files_checks(a):
           and "disabled" in states("files-forward") and "disabled" in states("files-share") and "disabled" in states("files-view-icons")
           and "disabled" not in states("files-view-list") and "checked" in states("files-view-list"),
           [states("files-back"), states("files-forward"), states("files-share"), states("files-view-icons"), states("files-view-list")])
+    # Back and Forward joined in one shape (T184): a group named Navigation that holds the two
+    # buttons, each with its own name, Back first.
+    nav = node(a, "files-navigation")
+    members = [(n.get("id"), n.get("role"), n.get("label")) for n in walk(nav) if n.get("role") == "button"] if nav else []
+    check("files.a11y-navigation-group", nav is not None and nav.get("role") == "group" and nav.get("label") == "Navigation"
+          and members == [("files-back", "button", "Back"), ("files-forward", "button", "Forward")],
+          {"group": nav and [nav.get("role"), nav.get("label")], "members": members})
     # The view switcher: the disabled segments are skipped by the arrow keys.
     a.action("files-view-list", "focus")
     key("Right")
@@ -129,6 +136,45 @@ def files_checks(a):
     head, sub = title()
     check("files.back-keeps-selection", head == "Pictures" and sub == "1 of 9 selected" and "selected" in states("files-table-20")
           and "disabled" not in states("files-forward"), [head, sub, states("files-forward")])
+    # Both enabled now (T184). A press held on Back shows on Back only: Back's inside changes and
+    # Forward's does not. Forward is read 3 pt clear of its edges, since the separator beside a
+    # pressed member is hidden (T157). The pointer is then dragged off, so that nothing navigates.
+    import tempfile
+    nb, bb, fb = bounds(a, "files-navigation"), bounds(a, "files-back"), bounds(a, "files-forward")
+    r = [int(nb[0]) - 2, int(nb[1]) - 2, int(nb[2]) + 4, int(nb[3]) + 4]
+    d = tempfile.mkdtemp(prefix="kit-t184-")
+    a.inspect.call("snapshot", path=os.path.join(d, "rest.png"), rect=r)
+    x, y = centre(a, "files-back")
+    pointer("move", int(x), int(y))
+    pointer("down")
+    time.sleep(0.25)
+    a.inspect.idle(5)
+    a.inspect.call("snapshot", path=os.path.join(d, "down.png"), rect=r)
+    pointer("move", int(x), int(y) + 200)
+    time.sleep(0.1)
+    pointer("up")
+    time.sleep(0.3)
+    rest, down = Image.open(os.path.join(d, "rest.png")).convert("RGB"), Image.open(os.path.join(d, "down.png")).convert("RGB")
+    sx, sy = rest.width / r[2], rest.height / r[3]
+
+    def changed(box):
+        # The largest change of a channel over the box's inside, 3 pt in from each edge.
+        x0, y0 = int((box[0] + 3 - r[0]) * sx), int((box[1] + 3 - r[1]) * sy)
+        x1, y1 = int((box[0] + box[2] - 3 - r[0]) * sx), int((box[1] + box[3] - 3 - r[1]) * sy)
+        return max(max(abs(p - q) for p, q in zip(down.getpixel((X, Y)), rest.getpixel((X, Y)))) for X in range(x0, x1) for Y in range(y0, y1))
+    on_back, on_forward = changed(bb), changed(fb)
+    check("files.navigation-press-on-member-only", on_back >= 4 and on_forward <= 1 and title()[0] == "Pictures",
+          {"Back's largest change": on_back, "Forward's": on_forward, "title": title()[0]})
+    # Each is its own Tab stop: Back, Forward, then the view switcher (the title takes no focus),
+    # and Shift-Tab walks back. The table then has the focus again, with the same selection.
+    a.action("files-back", "focus")
+    order = [focused(a)]
+    for k in ("Tab", "Tab", "shift+Tab", "shift+Tab"):
+        key(k)
+        order.append(focused(a))
+    check("files.navigation-focus-order", "files-back" in order[0] and "files-forward" in order[1]
+          and any((i or "").startswith("files-view") for i in order[2]) and "files-forward" in order[3] and "files-back" in order[4], order)
+    click(a, "files-table-20")
     click(a, "files-forward")
     head, sub = title()
     seen = in_view(a, "files-table-list", "files-table-105000")
@@ -642,8 +688,8 @@ def messages():
 
 def files_layout_checks(a):
     """The window's top (T126): the toolbar's controls as far from the bar's top and bottom as the
-    last one is from the window's end edge (the toolbar inset, 8), the lights centred on them; the
-    table filling the content card from its top, its header edge to edge, and a press on a corner
+    last one is from the window's end edge (the toolbar inset, 8), the lights centred on them, and
+    the items after the title spaced by the toolbar's own gap (T184); the table filling the content card from its top, its header edge to edge, and a press on a corner
     header filling the cell up to the card's rounded corner and no further."""
     b = lambda id: bounds(a, id)
     win, back, search = b("files"), b("files-back"), b("files-search")
@@ -682,6 +728,17 @@ def files_layout_checks(a):
     check("files.layout.toolbar-spaces-equal", abs(top - 8) < 0.01 and abs(below - 8) < 0.01 and abs(side - 8) < 0.01 and same_row
           and abs(win[0] + win[2] - (card[0] + card[2]) - 8) < 0.01,
           {"above": top, "below": below, "end side": side, "card end inset": win[0] + win[2] - (card[0] + card[2]), "same row": same_row})
+    # The items after the title (T184): the view switcher, New Folder, Share and the search field
+    # are as far apart as the navigation is from the title, the toolbar's own gap.
+    nav, head = b("files-navigation"), b("files-title")
+    after = [b(i) for i in ("files-view", "files-new-folder", "files-share", "files-search")]
+    if nav and head and all(after):
+        ref = head[0] - (nav[0] + nav[2])
+        gaps = [after[i + 1][0] - (after[i][0] + after[i][2]) for i in range(3)]
+        check("files.layout.toolbar-gaps-equal", ref > 0 and all(abs(g - ref) < 0.01 for g in gaps),
+              {"navigation to title": ref, "view to New Folder, to Share, to search": gaps})
+    else:
+        check("files.layout.toolbar-gaps-equal", False, [nav, head, after])
     cx, cy = close[0] + close[2] / 2 - win[0], close[1] + close[3] / 2 - win[1]
     mid = back[1] + back[3] / 2 - win[1]
     check("files.layout.lights-centred", abs(cy - mid) < 0.01 and abs(cx - cy) < 0.01, {"close centre": [cx, cy], "controls' centre": mid})

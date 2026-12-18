@@ -77,7 +77,7 @@ export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, on
         <Field role="none">
           <Label>{strings.taskTitle}</Label>
           <TextInput label={strings.taskTitle} placeholder={strings.taskTitleHint} value={title} onChange={setTitle} onSubmit={create}
-            disabled={busy} autoFocus testID={`${testID}-title`} />
+            isDisabled={busy} shouldAutoFocus testID={`${testID}-title`} />
         </Field>
         <Field role="none">
           <Label>{strings.area}</Label>
@@ -87,7 +87,7 @@ export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, on
         <Field role="none">
           <Label>{strings.goal}</Label>
           <TextArea label={strings.goal} placeholder={strings.goalHint} value={goal} onChange={setGoal} minLines={3} maxLines={8}
-            disabled={busy} testID={`${testID}-goal`} />
+            isDisabled={busy} testID={`${testID}-goal`} />
         </Field>
         {error != null ? (
           <Problem role="status" testID={`${testID}-error`}>

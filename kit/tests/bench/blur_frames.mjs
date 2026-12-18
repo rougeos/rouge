@@ -1,5 +1,5 @@
 // What a backdrop blur costs a frame (T061, Part 3): in a headless agent canvas, the entry
-// "Materials/Blur test/Blur test: frame cost" (content sliding under a bar or a popup, each over a
+// "Lab/Blur test/Blur test: frame cost" (content sliding under a bar or a popup, each over a
 // backdrop blur) at each stage size, scale and radius; radius 0 is the same screen without the
 // blur. For each, the drawn frames of a few seconds are recorded through the inspect interface
 // (`lists` with `record`), and the update (the view, layout, paint), the encode (the renderer's
@@ -31,7 +31,7 @@ const stats = (xs) => {
 
 const c = await canvas({ folders: [join(kit, "apps/prototypes")], start: true });
 try {
-  await c.open("Materials/Blur test/Blur test: frame cost");
+  await c.open("Lab/Blur test/Blur test: frame cost");
   const ins = inspectClient(c.record.inspect);
   for (const size of sizes) {
     const st = await c.stage({ size, scale });

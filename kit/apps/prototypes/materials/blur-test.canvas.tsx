@@ -78,7 +78,7 @@ export const BackdropRadius = entry("Blur test: backdrop blur by radius", () => 
       );
     })}
   </view>
-), { group: "Materials/Blur test", size: [1280, 900] });
+), { group: "Lab/Blur test", size: [1280, 900] });
 
 // The element's own blur: a black and white panel blurred whole, the edge in its middle.
 export const ElementRadius = entry("Blur test: element blur by radius", () => (
@@ -90,7 +90,7 @@ export const ElementRadius = entry("Blur test: element blur by radius", () => (
       </view>
     ))}
   </view>
-), { group: "Materials/Blur test", size: [1280, 560] });
+), { group: "Lab/Blur test", size: [1280, 560] });
 
 // ---------------------------------------------------------------- over detail; of the element itself
 
@@ -113,7 +113,7 @@ export const OverDetail = entry("Blur test: over detail, and of the element", ()
       </view>
     ))}
   </view>
-), { group: "Materials/Blur test", size: [1280, 560] });
+), { group: "Lab/Blur test", size: [1280, 560] });
 
 // ---------------------------------------------------------------- cases
 
@@ -186,4 +186,4 @@ export const Cases = entry("Blur test: scroller, popup, clip, fractions, nesting
     </view>
   </view>
   );
-}, { group: "Materials/Blur test", size: [1280, 640] });
+}, { group: "Lab/Blur test", size: [1280, 640] });

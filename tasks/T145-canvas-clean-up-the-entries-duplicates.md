@@ -5,7 +5,7 @@ status: in-progress
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:01Z
+updated: 2026-12-18T09:44Z
 parent: T123
 ---
 
@@ -45,3 +45,7 @@ The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have du
 - 2026-12-18T08:16Z kit/t145-all run 50252131992 failed one behaviour part: canvas-pan (new on main with T159) opens 'Components/Focus/Focus ring' by name (apps/canvas/test/pan.py); now 'Foundations/Focus/Focus ring'. A grep for every old group/title in the tree finds no other. My remote check had not run the behaviour parts; running both behaviour shards on the remote now (patch over main 948e8727, with main merged in) before the one push.
 - 2026-12-18T08:40Z kit/t145-all: main c8580417 merged (conflicts in pan.py, where main's Select page and my group are both kept, and checks.mjs, where main's new focus-ring rule is kept and the dead choices rule stays out). New entries placed: 'Toolbar title: subtitle size (compare)' in Patterns/Toolbar; 'Text: inline runs' stays Components/Text; the window animation page stays Prototypes/Windows (its check and bench open it by that name). Behaviour parts and shards are main's, untouched. Final remote check of this tree under way (unit-pictures, behaviour shard 2, structure test, first-frame, sidebar-scroll, canvas-control); the earlier remote run of both shards on the previous tree: shard 1 383 PASS, no FAIL.
 - 2026-12-18T09:01Z kit/t145-all pushed once more at 57fcf6d9 (main 835a1249 merged; nothing under kit/ changed since the checked tree). Run 50261911132. Remote, on the same tree over c8580417: snapshots.sh exit 0 (77 components, 31 prototypes, 9 tasks, 17 examples at both scales, 0 failed, every check passing); npm test passes; component-structure 4 pass; behaviour shard 2 exit 0 (windows, inline-text, canvas-pan included); first-frame.entries 107 passed; sidebar-scroll and canvas-control pass. Note for the remote machine: /src/build/ci-logs is shared between runs, so a stage log read after a run can be another run's (a 'Control sizes: compare' failure there was from an older tree).
+- 2026-12-18T09:18Z kit/t145-all run 50261911132 (57fcf6d9): passed, all 7 jobs (build, unit-pictures, conformance, behaviour-1, behaviour-2, the shard check). Ready to land as one commit. Left: the held entries when the coordinator says; Shadow tokens with Shadows after landing; then T123 stage 4d.
+- 2026-12-18T09:25Z Main moved after run 50261911132 (T161's toggles): kit/t145-all conflicted in Scale.canvas.tsx (props renamed). Merged main f8dd5d57; kept my lines with isInitiallyChecked; the canvas's Show hidden checkbox now takes isChecked. Remote over f8dd5d57: typecheck clean, structure test 4 pass, npm test pass, snapshots.sh exit 0, first-frame.entries 107 passed. Pushed 4d35f8cc; run 50265819592.
+- 2026-12-18T09:42Z kit/t145-all run 50265819592 (4d35f8cc): passed, all 7 jobs. Ready to land as one commit.
+- 2026-12-18T09:44Z Landed on main as 7342c06e (run 50265819592 read, 7 jobs green; the merged tree differed from the tested one in docs and task files only). The canvas was restarted with it.

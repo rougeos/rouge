@@ -86,7 +86,7 @@ export const Bar = entry("Scroll bar", () => (
       </Pane>
     </view>
   </view>
-), { group: "Scrolling" });
+), { group: "Lab/Scrolling" });
 
 // The bar's insets (kit/docs/scrolling.md, "Insets"): a list with rounded corners of its own
 // keeps its bar clear of them; one rounded by a frame around it has corners that are not its own,
@@ -120,7 +120,7 @@ export const BarInsets = entry("Scroll bar: insets", () => (
       </view>
     </view>
   </view>
-), { group: "Scrolling" });
+), { group: "Lab/Scrolling" });
 
 // A list whose rows fit: with bounce-always-y a drag still stretches it and springs it back, as
 // the long list does at its top; without, nothing moves. No bar shows on either (nothing to
@@ -139,7 +139,7 @@ export const Bounce = entry("Bounce when it fits", () => (
       <scroll testID="bounce-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
     </Pane>
   </view>
-), { group: "Scrolling" });
+), { group: "Lab/Scrolling" });
 
 // The same with the lists: a short List (its `bounce` prop) and a short template list (the class),
 // each with and without.
@@ -176,7 +176,7 @@ export const BounceLists = entry("Bounce when it fits: lists", () => (
       <scroll testID="bl-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
     </Pane>
   </view>
-), { group: "Scrolling" });
+), { group: "Lab/Scrolling" });
 
 // How fast a flick's glide starts, for the whole window (T080): as a native list launches it
 // (fitted on the owner's recordings; the default, their choice), or as they first felt it in
@@ -225,7 +225,7 @@ export const Glide = entry("Glide and stretch", () => {
     </view>
   </view>
   );
-}, { group: "Scrolling" });
+}, { group: "Lab/Scrolling" });
 
 // Panning a view that scrolls both ways (kit/docs/scrolling.md, "Both ways"): the same large
 // grid twice. On the left, as lists and tables want, a trackpad gesture moves only the axis it
@@ -269,4 +269,4 @@ export const Panning = entry("Panning both ways", () => (
       </view>
     </view>
   </view>
-), { group: "Scrolling" });
+), { group: "Lab/Scrolling" });

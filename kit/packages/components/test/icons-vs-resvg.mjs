@@ -15,7 +15,7 @@ import { readPng, devBox, at, round } from "./picture.mjs";
 
 const [dir, resvg, scaleArg = "2"] = process.argv.slice(2);
 const scale = Number(scaleArg);
-const slug = "components-foundations--icons-against-resvg";
+const slug = "lab-fixtures--icons-against-resvg";
 const tree = JSON.parse(readFileSync(join(dir, `${slug}.tree.json`), "utf8"));
 const pic = readPng(join(dir, `${slug}.light.png`), scale);
 const [ox, oy] = tree.bounds;

@@ -11,7 +11,7 @@
 // beyond it are measured at scale 1 only. The workflow's pictures job runs it; each label prints a
 // PASS or FAIL line.
 import { Canvas, startHeadless, stopHeadless } from "../../canvas/node/control/client.mjs";
-import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
+import { CONTROL_SIZES } from "../src/scale.ts";
 import { describeFonts, requireFonts } from "@rouge-kit/cli/fonts";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -20,7 +20,6 @@ requireFonts("the cap-height centring test");
 console.log(describeFonts());
 const TOL = { 2: 0.25, 1: 0.3 };
 const here = dirname(fileURLToPath(import.meta.url));
-const k = Object.keys(CANDIDATES).find((x) => CANDIDATES[x] === SCALE);
 const WHAT = ["button", "default", "icon-label", "select", "segments", "checkbox", "radio", "switch", "field"];
 // A headless canvas of its own, wide enough for the entry's rows (the default window is 1000 pt).
 const rec = await startHeadless({ folders: [join(here, "..")], size: "1600x900" });
@@ -31,7 +30,7 @@ try {
     await c.open("Control sizes", { scale });
     for (const size of CONTROL_SIZES) {
       for (const what of WHAT) {
-        const id = `size-${k}-${size}-${what}`;
+        const id = `size-${size}-${what}`;
         let m;
         try { m = await c.measure(`#${id}`, { scale }); }
         catch (e) {

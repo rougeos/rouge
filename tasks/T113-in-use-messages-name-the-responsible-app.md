@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T09:01Z
+updated: 2026-12-18T09:35Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ From the kit coordinator, for the OS coordinator. D88 (owner, 2026-12-17): "We s
 - 2026-12-18T00:35Z Design for who holds a file, a port, a device or a lock, and what is said when no app holds it: in build/guarantees-design/design.md section 1 (with T114's design), ready for the coordinator's review
 - 2026-12-18T09:01Z Steps 2 and 3 of spec 32 section 8 handed to an agent by the coordinator (branch base/who): the rule from cgroup to subject, the rouge-who service with its caller check, Holders for files, mounts, ports and locks, the who-holds command, and VM tests
 - 2026-12-18T09:01Z started
+- 2026-12-18T09:16Z Started steps 2 and 3 of spec 32 section 8 on branch base/who: crate os/who (rule, Identify, caller check, Holders walk, sock_diag, Varlink server, client, who-holds) being written; unit tests next, then element and a VM part in the accounts suite
+- 2026-12-18T09:35Z Pushed base/who (464d7552): crate os/who (13 unit tests pass in a Fedora build machine; smoke-tested by hand there), element rouge/who.bst, socket enabled by preset, VM part W (W1-W9) in accounts.yml as its own job. Base run 50267516791 started

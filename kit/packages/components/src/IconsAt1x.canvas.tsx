@@ -104,6 +104,6 @@ function Compare({ px, stroke }: { px: number; stroke: number }) {
   );
 }
 
-export const IconsAt1x16 = entry("Icons at 1x: 16 px", () => <Compare px={16} stroke={1.75} />, { group: "Components/Foundations", size: "content" });
-export const IconsAt1x14 = entry("Icons at 1x: 14 px", () => <Compare px={14} stroke={1.75} />, { group: "Components/Foundations", size: "content" });
-export const IconsAt1x12 = entry("Icons at 1x: 12 px", () => <Compare px={12} stroke={1.75} />, { group: "Components/Foundations", size: "content" });
+export const IconsAt1x16 = entry("Icons at 1x: 16 px", () => <Compare px={16} stroke={1.75} />, { group: "Foundations/Icons", size: "content" });
+export const IconsAt1x14 = entry("Icons at 1x: 14 px", () => <Compare px={14} stroke={1.75} />, { group: "Foundations/Icons", size: "content" });
+export const IconsAt1x12 = entry("Icons at 1x: 12 px", () => <Compare px={12} stroke={1.75} />, { group: "Foundations/Icons", size: "content" });

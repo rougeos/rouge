@@ -32,4 +32,4 @@ export const EveryDirection = entry("Gradients: every direction", () => (
       </view>
     ))}
   </view>
-), { group: "Components/Foundations", size: "content" });
+), { group: "Foundations/Color", size: "content" });

@@ -139,6 +139,11 @@ def run(check,folders=FOLDERS, only=None, name="first-frame.entries"):
         pointer("move", 0, 0)
         if only:
             es = [e for e in es if any(o in f"{e['group']}/{e['title']}" for o in only)]
+        # Hidden entries (checks' fixtures) have a row only while Show hidden is on: turned on
+        # from the sidebar's foot, as the owner would, so every entry is switched to.
+        if any(e.get("hidden") for e in es):
+            c.call("act", id="canvas-show-hidden", action="press")
+            c.call("idle", timeout=5)
         failed, passed, skipped, first = [], 0, [], True
         for e in es:
             label = f"{e['group']}/{e['title']}"

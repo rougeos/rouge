@@ -1,0 +1,221 @@
+// TextInput (components.md, section 7).
+//
+// Fields show focus with the same ring as every control (focus.ts), however focus arrived, as on
+// classic macOS; the border does not change. An invalid field keeps its danger border under the
+// ring (the ring's colour when invalid is a choice put to the owner: `invalidRing`). Text is the
+// solid ink (fields are opaque surfaces), the placeholder tertiary, selected text the accent at
+// 35%. A field with `onCancel` keeps Escape; without, Escape goes on to the window (a dialog's
+// Cancel, as on macOS).
+import { useState, type FC, type ReactNode } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { x, type Icon as IconData } from "@rouge-kit/icons";
+import { Icon, IconContext } from "./Icon.tsx";
+import { useForced } from "./preview.tsx";
+import { useMetrics, useControlSize, controlStyle, type ControlSize } from "./scale.ts";
+import { strings } from "./strings.ts";
+import { useInToolbar } from "./toolbar-context.ts";
+
+//
+// Props.
+//
+
+export interface TextInputProps {
+  /** Required: the field's accessible name (visible labels are the caller's). */
+  readonly label: string;
+  readonly value?: string;
+  readonly defaultValue?: string;
+  readonly placeholder?: string;
+  /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). */
+  readonly variant?: "base" | "light";
+  /** The control scale (scale.ts). */
+  readonly size?: ControlSize;
+  readonly isInvalid?: boolean;
+  readonly isDisabled?: boolean;
+  readonly isSecure?: boolean;
+  readonly shouldAutoFocus?: boolean;
+  /** An icon inside the field, before the text (a search glass). */
+  readonly leading?: IconData;
+  /** A control or icon inside the field, after the text. */
+  readonly trailing?: ReactNode;
+  /** A clear button inside the field, after the text: shown only while there is text, pressed
+   *  with the pointer only (not a Tab stop, as on macOS; Escape or Command-A and Delete clear
+   *  from the keyboard). Clearing calls `onChange("")`. */
+  readonly isClearable?: boolean;
+  /** The clear button's announced name (strings.ts holds the English default). */
+  readonly clearLabel?: string;
+  /** Escape clears the field (a search field), then `onCancel` runs; Escape stays in the field. */
+  readonly shouldClearOnCancel?: boolean;
+  /** Previews only: show the field focused. */
+  readonly forceState?: ("focus")[];
+  /** Pending the owner's choice (canvas: "Text input: invalid and focused"): the ring's colour
+   *  on an invalid field. Default: the accent, as on every control. */
+  readonly invalidRing?: "accent" | "danger";
+  readonly testID?: string;
+  readonly onChange?: (text: string) => void;
+  /** Return in the field. */
+  readonly onSubmit?: (text: string) => void;
+  /** Escape in the field; it then stops there. Without it, Escape goes on (a dialog's Cancel). */
+  readonly onCancel?: () => void;
+}
+
+//
+// Style.
+//
+
+// The field is always the layout's first child, whatever the accessories: adding or removing a
+// wrapper when an accessory comes or goes (the clear button with the first character typed, an
+// icon an app toggles) would remount the input and drop its focus and selection.
+const Layout = tiwi.view`
+  w-full
+  min-w-0
+  shrink
+`;
+
+const Field = tiwi.input`
+  w-full
+  min-w-0
+  shrink
+  corner-continuous
+  border
+
+  bg-surface-2
+  border-line-0
+  text-primary-solid
+  focus:ring-2
+  ring-focus-ring
+
+  placeholder:text-placeholder
+  selection:bg-selection
+
+  disabled:opacity-disabled
+
+  ${{
+    variant: {
+      base: "",
+      light: `
+        bg-fill-2
+        border-transparent
+        focus:bg-surface-2
+      `,
+    },
+    invalid: `
+      border-danger
+      caret-danger
+    `,
+    invalidRing: { accent: "", danger: "ring-danger/50" },
+    // In a toolbar of an inactive window (toolbar-context.ts): the text dims to about half its
+    // contrast, as measured (secondary ink); the fill stays.
+    dim: "inactive:text-secondary-solid",
+    $defaultVariants: { variant: "base" },
+  }}
+`;
+
+const Slot = tiwi.view`
+  absolute
+  top-0
+  bottom-0
+  flex
+  flex-row
+  items-center
+
+  ${{
+    side: {
+      leading: `
+        inset-s-2
+        text-tertiary
+      `,
+      trailing: "inset-e-1",
+    },
+    off: "opacity-disabled",
+  }}
+`;
+
+// The clear accessory (ours): a fill-4 disc the size of the scale's icon with an 8 pt cross,
+// in a hit area the field's height square.
+const Clear = tiwi.view`
+  flex
+  items-center
+  justify-center
+`;
+
+const ClearDisc = tiwi.view`
+  flex
+  items-center
+  justify-center
+  rounded-full
+  bg-fill-4
+  text-secondary
+`;
+
+//
+// Component.
+//
+
+// Side padding from the scale; vertical padding centres the line in the field, inside its
+// 1 pt border (borders take room in layout, as in CSS).
+function fieldStyle(m: ReturnType<typeof useMetrics>, hasLeading: boolean, hasTrailing: boolean) {
+  // The text is lowered where the scale says (`lower`, scale.ts), as a label is.
+  const pad = (m.height - 2 - m.line) / 2, lower = m.lower ?? 0;
+  const s = controlStyle(m, { gap: false });
+  return { ...s, pt: pad + lower, pb: pad - lower, pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
+}
+
+export const TextInput: FC<TextInputProps> = props => {
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel } = props;
+  const forced = useForced(forceState);
+  const isInToolbar = useInToolbar();
+  const m = useMetrics(useControlSize(sizeGiven));
+  // With a clear button the field's text is known here, so the button can hide when it is empty.
+  const [own, setOwn] = useState(defaultValue ?? "");
+  const text = value ?? own;
+  const change = (t: string) => { if (value === undefined) { setOwn(t); } onChange?.(t); };
+  const trailing = isClearable && !trailingGiven && text !== "" && !isDisabled ? (
+    <Clear role="button" aria-label={clearLabel ?? strings.clear} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
+      <ClearDisc style={{ w: m.icon, h: m.icon }}><Icon icon={x} size={8} stroke={3} /></ClearDisc>
+    </Clear>
+  ) : trailingGiven;
+
+  return (
+    <Layout>
+      <Field
+        $variant={variant}
+        $dim={isInToolbar}
+        $invalid={isInvalid}
+        $invalidRing={isInvalid ? invalidRing : "accent"}
+        style={fieldStyle(m, !!leading, !!trailing || !!isClearable)}
+        role="textbox"
+        aria-label={label}
+        aria-invalid={isInvalid}
+        value={isClearable ? text : value}
+        defaultValue={isClearable ? undefined : defaultValue}
+        placeholder={placeholder}
+        onChangeText={isClearable ? change : onChange}
+        onSubmit={onSubmit}
+        keys={onCancel || shouldClearOnCancel ? ["Escape"] : undefined}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") {
+            return;
+          }
+          if (shouldClearOnCancel && text !== "") {
+            change("");
+          }
+          onCancel?.();
+        }}
+        disabled={isDisabled}
+        secure={isSecure}
+        autoFocus={shouldAutoFocus}
+        forceState={forced.forceState}
+        testID={testID}
+      />
+      <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
+        {leading ? (
+          <Slot $side="leading" $off={isDisabled} style={{ abs: [m.pad, 0, null, 0] }}>
+            <Icon icon={leading} />
+          </Slot>
+        ) : undefined}
+        {/* The slot fades with the field; a control in it should also be given `isDisabled`. */}
+        {trailing ? <Slot $side="trailing" $off={isDisabled}>{trailing}</Slot> : undefined}
+      </IconContext.Provider>
+    </Layout>
+  );
+};

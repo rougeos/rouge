@@ -1,4 +1,4 @@
-// Blur on drawn pixels (T061), from the snapshots of the "Materials/Blur test" entries
+// Blur on drawn pixels (T061), from the snapshots of the "Lab/Blur test" entries
 // (apps/prototypes/materials/blur-test.canvas.tsx):
 //
 //   node test/blur.mjs <snapshot folder> [scale]

@@ -3,8 +3,7 @@
 // segmented control; checkbox and radio rows take its height, text and box). The same size names
 // and the same default on every component. Switching the scale is one change: `SCALE` below.
 //
-// The metrics are applied as the element's own style (which wins over its classes), so a canvas
-// entry can draw the candidate scales side by side with `<ScaleContext.Provider>`.
+// The metrics are applied as the element's own style (which wins over its classes).
 // test/checks.mjs measures every control's drawn height at every size against these tables, and
 // test/style-rules.test.mjs fails on a component that sets a control height of its own.
 import { createContext, useContext } from "react";
@@ -46,52 +45,26 @@ export interface Scale {
 }
 
 /**
- * The candidate scales put to the owner. B is in use: the owner chose it on 2026-12-16 and kept
- * it (T035; D62). A and C stay in the code; their canvas comparison was removed (T145).
+ * The scale every control uses: 20 / 24 / 28, current macOS's sizes. The owner chose it from three
+ * candidates on 2026-12-16 and kept it (T035; D62); the other two and their canvas comparison
+ * were removed (T145). Switching scale is changing this table.
  *
  * Checkbox and radio boxes follow the text, not the platform: macOS 27 draws them at 14, 16 and
  * 18 pt (small, regular, large), which the owner found too big at regular and large. Here a box
- * is 12 pt beside 12 pt text, 14 beside 13, 16 beside 14 and 10 beside 11, in every candidate, so
- * the comparison stays fair. The check mark is the box less 2 pt; the radio's dot is 3/7 of it.
+ * is 12 pt beside 12 pt text, 14 beside 13 and 16 beside 14. The check mark is the box less 2 pt;
+ * the radio's dot is 3/7 of it.
  */
-export const CANDIDATES: Record<"A" | "B" | "C", Scale> = {
-  A: {
-    name: "A · 22 / 26 / 32",
-    source: "ours today: the review's proposal, nearest the reference app's sizes",
-    sizes: {
-      small: { height: 22, radius: 8, text: 13, line: 18, pad: 6, icon: 14, gap: 4, box: 14 },
-      regular: { height: 26, radius: 10, text: 13, line: 18, pad: 8, icon: 14, gap: 6, box: 14 },
-      large: { height: 32, radius: 12, text: 14, line: 20, pad: 12, icon: 16, gap: 6, box: 16 },
-    },
-  },
-  B: {
-    name: "B · 20 / 24 / 28",
-    source: "current macOS (26 and later): small, regular and large, measured; small at 12 pt text",
-    sizes: {
-      // Small at 12 pt (the owner, 2026-12-16): a 16 pt line, 2 pt above and below in 20, a
-      // 12 pt icon to match the smaller text, and the label lowered half a point (`lower`).
-      small: { height: 20, radius: 7, text: 12, line: 16, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.5 },
-      regular: { height: 24, radius: 9, text: 13, line: 18, pad: 8, icon: 14, gap: 6, box: 14 },
-      large: { height: 28, radius: 10, text: 14, line: 20, pad: 10, icon: 16, gap: 6, box: 16 },
-    },
-  },
-  C: {
-    name: "C · 16 / 20 / 28",
-    source: "classic macOS (AppKit, 11 to 15): small, regular and large, measured; 11 / 13 / 13 pt text",
-    sizes: {
-      // 13 pt Inter needs its line cut from 18 to 16 to sit in 20 with a 1 pt border and 1 pt to spare.
-      small: { height: 16, radius: 5, text: 11, line: 14, pad: 5, icon: 12, gap: 3, box: 10 },
-      regular: { height: 20, radius: 7, text: 13, line: 16, pad: 7, icon: 14, gap: 4, box: 14 },
-      large: { height: 28, radius: 10, text: 13, line: 18, pad: 10, icon: 16, gap: 6, box: 14 },
-    },
+export const SCALE: Scale = {
+  name: "20 / 24 / 28",
+  source: "current macOS (26 and later): small, regular and large, measured; small at 12 pt text",
+  sizes: {
+    // Small at 12 pt (the owner, 2026-12-16): a 16 pt line, 2 pt above and below in 20, a
+    // 12 pt icon to match the smaller text, and the label lowered half a point (`lower`).
+    small: { height: 20, radius: 7, text: 12, line: 16, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.5 },
+    regular: { height: 24, radius: 9, text: 13, line: 18, pad: 8, icon: 14, gap: 6, box: 14 },
+    large: { height: 28, radius: 10, text: 14, line: 20, pad: 10, icon: 16, gap: 6, box: 16 },
   },
 };
-
-/** The scale every control uses. Switching scale is this one line. */
-export const SCALE: Scale = CANDIDATES.B;
-
-/** Which scale the controls below use (the canvas's comparison only; apps use `SCALE`). */
-export const ScaleContext = createContext<Scale>(SCALE);
 
 /** The size of a control placed in a window's toolbar when it is given none: large, the sidebar
  *  rows' height (the owner, 2026-12-16, T013: "one size up for the controls in the toolbar, so
@@ -112,7 +85,7 @@ export function useControlSize(size?: ControlSize): ControlSize {
 
 /** The metrics of a control of `size` under the scale in effect. */
 export function useMetrics(size: ControlSize = DEFAULT_SIZE): ControlMetrics {
-  return useContext(ScaleContext).sizes[size];
+  return SCALE.sizes[size];
 }
 
 /** The style of a row-height text control: height, radius, text, side padding, gap. */

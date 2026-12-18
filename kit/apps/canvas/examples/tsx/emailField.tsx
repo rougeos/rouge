@@ -34,7 +34,7 @@ export const EmailField: FC = () => {
   return (
     <Layout>
       <Label>Email</Label>
-      <TextInput label="Email" placeholder="name@example.com" value={email} onChange={setEmail} invalid={isInvalid} />
+      <TextInput label="Email" placeholder="name@example.com" value={email} onChange={setEmail} isInvalid={isInvalid} />
       {isInvalid ? <Problem>An email address needs an @.</Problem> : undefined}
     </Layout>
   );

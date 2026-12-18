@@ -50,7 +50,7 @@ export const ShadowChoice = entry("Shadows: choose", () => (
       </Choice>
     ))}
   </Stage>
-), { group: "Components/Popup surface", size: "content" });
+), { group: "Foundations/Shadows", size: "content" });
 
 export const ShadowTokens = entry("Shadow tokens", () => (
   <Pad>
@@ -58,7 +58,7 @@ export const ShadowTokens = entry("Shadow tokens", () => (
       {SHADOW_TOKENS.map((t) => <Box key={t} $token={t} role="image" aria-label={`shadow@${t}`} />)}
     </Line>
   </Pad>
-), { group: "Components/Foundations", size: "content" });
+), { group: "Lab/Fixtures", size: "content" });
 
 // Shadows: every elevation, before and after (T142). Each shadow token on a plain surface, in a row
 // "before" (the values before T142, written out: the light ones in both appearances, and T127's dark
@@ -116,7 +116,7 @@ export const ElevationShadows = entry("Shadows: every elevation, before and afte
       </Ground>
     ))}
   </view>
-), { group: "Components/Foundations", size: "content" });
+), { group: "Foundations/Shadows", size: "content" });
 const Caption = tiwi.text`text-xs text-secondary`;
 
 // Window shadows: macOS's size, before and after (T155). Top: one window of each kind alone on white,
@@ -178,4 +178,4 @@ function WindowShadowsMacosEntry() {
     </view>
   );
 }
-export const WindowShadowsMacos = entry("Window shadows: macOS's size, before and after", () => <WindowShadowsMacosEntry />, { group: "Components/Foundations", size: "content" });
+export const WindowShadowsMacos = entry("Window shadows: macOS's size, before and after", () => <WindowShadowsMacosEntry />, { group: "Foundations/Shadows", size: "content" });

@@ -315,9 +315,13 @@ function batch2() {
 // icon set's manifest names them as overrides. The share twin above stays as the twin of Lucide's
 // share, for the comparison page; the icon set ships this one.
 export const own = {
+  folder: {
+    note: 'After the reference app\'s taller folder (T179): Lucide\'s folder with its body one unit taller, the bottom line at 21 instead of 20, the tab unchanged; filled whole, as the twin of Lucide\'s folder.',
+    steps: [fill('M20 21a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z')],
+  },
   share: {
-    note: 'Our share (T132, redrawn in T139): a box open at the top with an arrow rising out of it. The box is held to the folder\'s lines (its bottom on the folder\'s bottom, 20; its top at 8, 2 below the folder body\'s top; 18 wide, 3 to 21); the arrow may pass the folder\'s top (its tip at 2, as Lucide\'s). The box is filled and the shaft stands in a slot 6 units wide, as in the twin of Lucide\'s share, so the gap each side of the shaft is 2 units; the slot\'s round bottom keeps the same 2 units below the shaft\'s end (13), and leaves 5 units of fill under it.',
-    steps: [fill(rect(3, 8, 18, 12, 2)), hole('M9 6V13A3 3 0 0 0 15 13V6Z'), stroke('M12 2v11'), stroke('M9 5l3-3l3 3')],
+    note: 'Our share (T132, redrawn in T139 and T179): a box open at the top with an arrow rising out of it. The box is held to the folder\'s lines (its bottom on the taller folder\'s bottom, 21; its top at 8, 2 below the folder body\'s top) and is 14 wide (5 to 19), so that it is close to square, 14 by 13 on its centre lines; the arrow may pass the folder\'s top (its tip at 2). The box is filled and the shaft stands in a slot 6 units wide, as in the twin of Lucide\'s share, so the gap each side of the shaft is 2 units; the slot\'s round bottom keeps the same 2 units below the shaft\'s end (13), and leaves 6 units of fill under it.',
+    steps: [fill(rect(5, 8, 14, 13, 2)), hole('M9 6V13A3 3 0 0 0 15 13V6Z'), stroke('M12 2v11'), stroke('M9 5l3-3l3 3')],
   },
 };
 

@@ -19,7 +19,7 @@ import { Looks, LOOKS_NOTE, type LookChoice } from "./looks.tsx";
 import { Files } from "../files/Files.tsx";
 import { Messages } from "../messages/Messages.tsx";
 
-const GROUP = "Materials";
+const GROUP = "Lab/Materials";
 const RADII = [0, 8, 20, 30, 60] as const;
 const OPACITIES = [0.3, 0.5, 0.6, 0.7, 0.8, 0.9] as const;
 const SATURATIONS = [1, 1.5, 1.8, 2] as const;
@@ -288,4 +288,4 @@ export const FrameCost = entry("Blur test: frame cost", () => {
       )}
     </view>
   );
-}, { group: `${GROUP}/Blur test` });
+}, { group: "Lab/Blur test" });
