@@ -505,8 +505,8 @@ replaces the English-only `plural()` and formats of `template.ts` and `crates/co
 
 ### 3.12 The name `t`, and a local that hides it
 
-`t` is a common name for a local: the Tasks app alone names a task `t` (`Details.tsx`), a timer
-`t` (`main.tsx`) and a label `t` (`Choice.tsx`), and `items.map(t => …)` is everywhere. The transform does not look for the letters `t`; it resolves the binding, as
+`t` is a common name for a local: the Tasks app alone names a task `t` (`details.tsx`), a timer
+`t` (`main.tsx`) and a label `t` (`choice.tsx`), and `items.map(t => …)` is everywhere. The transform does not look for the letters `t`; it resolves the binding, as
 Lingui's macro does (`referencesImport`, read in its source). So:
 
 ```tsx
@@ -516,7 +516,7 @@ import { t as tl } from "@rouge-kit/intl";   // an alias works: the binding is w
 tasks.map(t => <Row key={t.id} label={t.title} />);              // fine: the local is a task
 
 tasks.map(t => <Row key={t.id} label={t`Untitled`} />);
-// error src/TaskList.tsx:42:40: `t` here is the local declared at 42:11 (a parameter), not the
+// error src/taskList.tsx:42:40: `t` here is the local declared at 42:11 (a parameter), not the
 //   translation function imported at 3:10. The text "Untitled" would not be translated.
 //   Rename the local, or import the function under another name.
 ```

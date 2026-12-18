@@ -124,7 +124,7 @@ they matter on a desktop with a pointer and a keyboard.
 | Control | What it is | Ours | Build | Guideline |
 | --- | --- | --- | --- | --- |
 | List (plain, inset) | A column of selectable rows | HAVE `List`: icon, title, subtitle, accessory, initials, count; single and multiple selection | | Selection kept as AppKit keeps it (built) |
-| List sections | Headers (and footers) over groups of rows | PART: not in `List`; the Tasks app has its own (`apps/tasks/src/TaskList.tsx`) | S | |
+| List sections | Headers (and footers) over groups of rows | PART: not in `List`; the Tasks app has its own (`apps/tasks/src/taskList.tsx`) | S | |
 | List, sidebar style | The source list | HAVE `Sidebar`: sections, disclosure, counts, row actions | | |
 | List, bordered, alternating rows (macOS) | A list framed in a page, bands on every other row | PART: `List alternating`; no frame (`Table framed` has one) | S | |
 | List rows of any content | Rows the app draws itself | PART: rows are data (`ListItem`); apps build their own on the template list | M: an app-defined row on the template list | |
