@@ -1,11 +1,11 @@
 ---
 id: T115
 title: Materials: the desktop example gets draggable windows and translucent window chrome
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T01:09Z
+updated: 2026-12-18T01:26Z
 parent: T061
 ---
 
@@ -15,10 +15,10 @@ The owner, 2026-12-17, on the Materials entries in the canvas: "In the materials
 
 ## Done when
 
-- [ ] In the canvas's desktop example a window follows the pointer when dragged by its title bar, with what is behind it showing through its chrome; the content area is opaque.
-- [ ] A check holds the drag (a window ends where the pointer took it) and a picture holds the translucent chrome over the wallpaper and over another window.
-- [ ] The cost of a frame while dragging is measured on the CPU painter and said.
-- [ ] Checked by the coordinator and on main.
+- [x] In the canvas's desktop example a window follows the pointer when dragged by its title bar, with what is behind it showing through its chrome; the content area is opaque.
+- [x] A check holds the drag (a window ends where the pointer took it) and a picture holds the translucent chrome over the wallpaper and over another window.
+- [x] The cost of a frame while dragging is measured on the CPU painter and said.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -29,3 +29,12 @@ The owner, 2026-12-17, on the Materials entries in the canvas: "In the materials
 - 2026-12-18T00:42Z (The protocol change's commit is 19a8f61.)
 - 2026-12-18T01:08Z CI run 50195104661 on 81022b0 passed on both architectures. Behaviour: all 9 materials checks PASS (press to front, drags land exactly with no overshoot, also with 40 ms late answers), slider checks unchanged (all PASS). Pictures: blur.desktop.sidebar-shows-behind and bar-shows-other-window PASS at both scales, light and dark. Legibility (computed, worst case backdrop fully white or black): dark chrome over a white backdrop is below 4.5:1 for primary text with A (3.9) and C (3.7), B 4.9; secondary text below 4.5 there for all (Today 3.9, A 2.6, B 3.1, C 2.5), and in light C over black (3.6). Reported to the coordinator; not marked done.
 - 2026-12-18T01:09Z Coordinator: read the protocol and window-frame changes line by line; replayed the branch's five commits onto main (which now has the sharded workflow) as kit/land28 and pushed for a run on the combined tree; the native module type-checks for macOS. Landing, with the Mac rebuild and the canvas restart, waits for that run. Open after the agent's numbers: the drag is 2.3 frames behind the pointer with opaque chrome at scale 1 and 13.6 with the material at scale 2 on the CPU painter, and moves are not merged when the app is slow; whether to carry drags on the interface thread is put to the owner.
+- 2026-12-18T01:26Z checked: In the canvas's desktop example a window follows the pointer when dragged by its title bar, with what is behind it showing through its chrome; the content area is opaque.
+- 2026-12-18T01:26Z checked: A check holds the drag (a window ends where the pointer took it) and a picture holds the translucent chrome over the wallpaper and over another window.
+- 2026-12-18T01:26Z checked: The cost of a frame while dragging is measured on the CPU painter and said.
+- 2026-12-18T01:26Z checked: Checked by the coordinator and on main.
+- 2026-12-18T01:26Z done
+
+## Result
+
+The desktop example in the canvas has two windows that drag by their title bars and come to the front when pressed, with everything outside the content as the translucent material and a Today/A/B/C switch (default A). The track event gained the pointer's travel since the press. Run 50198754187 on the combined tree read by the coordinator (578 behaviour PASS, the nine materials drag checks among them, 0 FAIL); landed, the Mac module rebuilt, the canvas restarted healthy (135 entries), and the entry rendered from main on the Mac's renderer and looked at: the wallpaper shows through both windows' chrome and Files through Messages'. Measured on the CPU painter: 2.3 frames behind the pointer with opaque chrome at 1x, 13.6 with the material at 2x (104 ms a frame). Not measured: the Mac GPU. Follow-ups: merging queued moves (T119); whether drags are carried on the interface thread, for the owner after feeling it.

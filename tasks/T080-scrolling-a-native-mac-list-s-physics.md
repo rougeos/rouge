@@ -5,9 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:47Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-18T01:26Z
 parent: T020
 ---
 
@@ -21,6 +19,10 @@ Scrolling as a native Mac list is the default everywhere and in your canvas. One
 
 1. As I chose it: the livelier launch stays
 2. Fitted to a native list: the same distance as a Mac list
+
+## Answer
+
+- 2026-12-18T01:26Z option 2: Fitted to a native list: the same distance as a Mac list
 
 ## Done when
 
@@ -46,3 +48,6 @@ Scrolling as a native Mac list is the default everywhere and in your canvas. One
 - 2026-12-17T22:59Z Coordinator: the branch's eight commits stacked on the combined tree (kit/land24, run 50178380236 in progress) and type-checked for macOS on the Mac: cargo check of the native module passes (36 s, no new warning). The launch stays as the owner chose it; the fitted launch is a switch on the Glide and stretch entry.
 - 2026-12-17T23:47Z checked: Every scrolling element uses it by default on macOS and Linux, wheel behavior on macOS unchanged; the checks that held the old default now hold this one.
 - 2026-12-17T23:47Z asked: Scrolling as a native Mac list is the default everywhere and in your canvas. One choice is left, on the entry Scrolling / "Glide and stretch": how hard a flick launches the glide. As you chose it, a flick carries about 2.5 times as far as in a native list (median of your 22 recorded native flicks; a single flick can be nearer 1.6). Fitted, it matches the native list's distance within about 1%. Which is the default? (1: As I chose it: the livelier launch stays; 2: Fitted to a native list: the same distance as a Mac list)
+- 2026-12-18T01:26Z answered: option 2 (Fitted to a native list: the same distance as a Mac list)
+- 2026-12-18T01:26Z started
+- 2026-12-18T01:26Z The owner answered in the app: option 2, the launch fitted to a native list (the same distance as a Mac list). The scrolling agent makes it the default and keeps the owner's earlier launch as the switch on the Glide and stretch entry.
