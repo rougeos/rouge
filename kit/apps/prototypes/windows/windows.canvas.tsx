@@ -38,7 +38,7 @@ const CHROMES = [{ value: "material", label: "Translucent" }, { value: "opaque",
 const WALLPAPERS = [{ value: "picture", label: "Picture" }, { value: "plain", label: "Plain" }] as const;
 
 const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl corner-continuous ${{ hue: { blue: "bg-[#3b82c4]", green: "bg-[#3faa5a]", orange: "bg-orange-400", violet: "bg-violet-500" } }}`;
-const Panel = tiwi.view`flex flex-col gap-2.5 p-4 rounded-xl corner-continuous bg-surface-1 border-hairline border-line-1`;
+const Panel = tiwi.view`flex flex-col gap-2.5 p-4 rounded-xl corner-continuous border-hairline border-line-1`;
 const Heading = tiwi.text`text-xs font-semibold text-primary`;
 const Note = tiwi.text`text-xs text-secondary whitespace-normal`;
 const RowBox = tiwi.view`flex flex-row items-center gap-2 h-6`;
@@ -361,7 +361,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
       </Panel>
     </view>
   );
-}, { group: GROUP, size: [24 + DESK_W + 16 + PANEL_W + 24, 980], padding: 24, background: "sunken", db: FILES, now: NOW });
+}, { group: GROUP, size: [24 + DESK_W + 16 + PANEL_W + 24, 980], padding: 24, db: FILES, now: NOW });
 
 const KIND_NOTES: Record<Kind, string> = {
   none: "None: the window appears whole and is gone at once, as today.",
