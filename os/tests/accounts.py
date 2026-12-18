@@ -1237,12 +1237,15 @@ def part_fp():
            "from a signed repository made in the machine: the app and its runtime install into "
            "config/cache/flatpak (the user installation); the folder's root is still exactly apps, config, user; "
            "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
-           "directory, which is memory, and the system's own logs and state excepted), the system installation "
+           "directory, which is memory, and the system's own logs and state excepted; a directory in which an entry "
+           "was only made and removed is listed, not judged), the system installation "
            "holds only the link to the image's override and no /var/tmp/flatpak-cache-*; the second user's own "
            "installation lists nothing, and they cannot read the first user's folder",
            inst_ok and root_ok and sys_ok and leak_ok and other_ok,
            f"install {inst_ok}, root {root_ok}, system installation {sys_ok}, nothing outside {leak_ok}, "
-           f"other user {other_ok}\nwritten outside the folder: {lk}\n" + json.dumps(i, indent=1)[:5000]
+           f"other user {other_ok}\nwritten outside the folder: {lk}\n"
+           f"directories only touched (an entry made and removed; recorded, not judged): "
+           f"{r.get('leaks', {}).get('touched_dirs')}\n" + json.dumps(i, indent=1)[:5000]
            + "\nother user: " + json.dumps(o, indent=1)[:2000])
 
     # F3: run with the patch; remove.

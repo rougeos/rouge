@@ -171,21 +171,32 @@ EXCLUDE = [
     # The system's own records of what happens: the journal, service and
     # login state, devices, the account service's request log.
     "/var/log/journal", "/run/log", "/run/systemd", "/var/lib/systemd", "/run/udev", "/run/rouge/accounts",
-    "/run/credentials", "/var/lib/private/systemd",
+    "/run/credentials", "/var/lib/private/systemd", "/var/log/audit",
 ]
 
+ROOTS = "/etc /var /tmp /run /home"
 
-def leaks(user, stamp):
+
+def dirs_now():
+    rc, out = sh(f"find {ROOTS} -xdev -type d 2>/dev/null", timeout=300)
+    return set(out.splitlines())
+
+
+def leaks(user, stamp, dirs_before):
     uid = uid_of(user)
     ex = [e.format(u=user, uid=uid) for e in EXCLUDE]
     prune = " -o ".join(f"-path '{p}'" for p in ex)
-    rc, out = sh(f"find /etc /var /tmp /run /home -xdev \\( {prune} \\) -prune -o -newer {stamp} -print 2>/dev/null",
+    rc, out = sh(f"find {ROOTS} -xdev \\( {prune} \\) -prune -o -newer {stamp} -print 2>/dev/null",
                  timeout=300)
     paths = sorted(set(l for l in out.splitlines() if l and l not in ex))
     # A directory whose only change is an excluded entry inside it (its
     # modification time moves) is not a write of the test's.
     parents = {os.path.dirname(e) for e in ex} | {"/run/user"}
-    return [p for p in paths if p not in parents]
+    paths = [p for p in paths if p not in parents]
+    # A directory that was there before and holds nothing new only had an
+    # entry made and removed in it (a temporary file): recorded, not judged.
+    touched = [p for p in paths if p in dirs_before and not any(q.startswith(p + "/") for q in paths)]
+    return {"paths": [p for p in paths if p not in touched], "touched_dirs": touched}
 
 
 def install(user):
@@ -278,12 +289,13 @@ def main():
     step("pam", lambda: pam_session(user, pw))
     step("repo", make_repo)
     stamp = f"{WORK}/stamp"
+    dirs_before = dirs_now()
     open(stamp, "w").close()
     time.sleep(1.1)
     step("install", lambda: install(user))
     step("other", lambda: other_user(other, user))
     step("run", lambda: run(user))
-    step("leaks", lambda: {"paths": leaks(user, stamp)})
+    step("leaks", lambda: leaks(user, stamp, dirs_before))
     step("remove", lambda: remove(user))
     print(json.dumps(OUT))
 

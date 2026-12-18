@@ -30,7 +30,7 @@ What we build:
 - **A store**: UI over `libflatpak` or the `flatpak` CLI. Flathub publishes AppStream metadata and a public API; GNOME Software, KDE Discover and [Bazaar](https://github.com/kolunmi/Bazaar) show the job is mostly UI.
 - **Layout glue**: the installation's location, the app records and the sign-in check that keeps the installation in line with them, and the data-directory patch (D108), with the launch helper as fallback (sections 4 and 9).
 
-freedesktop-sdk provides Flatpak, bubblewrap, the portal frontend and OSTree as elements ([07](07-from-source-base.md) section 11). The Flatpak runtimes are themselves built from freedesktop-sdk, so the host and the Freedesktop runtime share their libraries' origin.
+freedesktop-sdk provides Flatpak, bubblewrap, the portal frontend and OSTree as elements ([07](07-from-source-base.md) section 11). The Flatpak runtimes are themselves built from freedesktop-sdk, so the host and the Freedesktop runtime share their libraries' origin. In the image, bubblewrap, OSTree and the portal frontend are freedesktop-sdk's own artifacts; Flatpak is our element `rouge/flatpak.bst` (freedesktop-sdk's source and options plus the patch of D108), and the portal frontend comes through `rouge/xdg-desktop-portal.bst`, a copy of freedesktop-sdk's filter that depends on it (section 11, "On our image").
 
 ## 2. Why Flatpak and not OCI (the record)
 
@@ -152,6 +152,13 @@ So two routes remain. The choice was Q16; the owner chose route A (D108):
 | Costs | A patch to carry and rebase on every Flatpak release until upstream takes it; Flatpak Next, which redesigns storage, is the natural place for it upstream | A root process on every app launch, which is attack surface; one more layer under bubblewrap; every way an app is started (launcher, D-Bus activation, portals) must go through it (to check) |
 
 **Decided (D108, 2026-12-11): route A, the patch**, offered upstream. The orchestrator recommended it because it adds no root process to every launch and keeps Flatpak's own launch paths. Route B is the fallback, and the one that works today; it can carry bring-up until the patch exists. The owner expects further Flatpak patches, for example for installing from OCI remotes; that is not verified and is Q112.
+
+**Built (T091, 2026-12-18).** The patch is `os/patches/flatpak/0001-app-data-dir-and-system-overrides.patch`, against Flatpak 1.18.6, written to be offered upstream (not offered yet): 124 lines added and 24 removed in seven files, documentation included. Its two parts:
+
+- `FLATPAK_APP_DATA_DIR`: each app's data directory, as an absolute path in which one whole component is `{id}`; the session sets it to `~/apps/{id}/data`. Unset, Flatpak keeps `~/.var/app/<id>`. Every place that hard-coded `.var/app` goes through it (the run, `--persist`, the dconf migration, the migration of a renamed app's data, `flatpak uninstall --delete-data`), and the directory before `{id}` (`~/apps`) is hidden from apps as `~/.var/app` is, so an app sees only its own `data/`, not its `app.toml` or another app's folder.
+- The default system installation's overrides (`overrides/global` and `overrides/<id>`) apply to the apps of every installation, before the user installation's own overrides.
+
+The open upstream pull request flatpak#6230 (a configured default data directory, `<dir>/<id>`) was read for where the code changes; its layout was not taken. The root helper (route B) was not built.
 
 ### 4.5 Host session XDG locations
 
@@ -333,6 +340,12 @@ Measure disk use per app and in total, and cold-start time against a default Fla
 9. Route B with a graphical session: the document portal, D-Bus activation and the desktop's launchers all start apps through the helper.
 10. The read-only override: with the launch helper, check that an app cannot see or change it; with the patch, that the system override applies to the user installation.
 11. Measure how many of the top 100 apps break with `home` and `host` cancelled (section 10).
+
+**On our image (T091, 2026-12-18).** These checks run in the accounts suite, part FP (tests F1 to F3), on every build. Each one uses a small signed repository built inside the machine, with no network. No compositor is used, so no graphics are checked.
+
+- **F1:** a session started by the account service, and a PAM session of `rouge-signin`, both have the variables of section 4.5. `config/cache` is its own subvolume, and the user's installation has the Flathub remote, keyed from `/usr`.
+- **F2:** the app and its runtime install into `~/config/cache/flatpak`. The folder root stays `apps config user`, and nothing is left outside the folder. A second user sees nothing.
+- **F3:** with the patch (section 4.4), the app runs under the read-only root and keeps its data in `~/apps/<id>/data`. The system's global override applies to the user's installation: an app that asks for `home` gets only `~/user`. Steps 3 (without graphics) and 4 (without `xdg-documents`) are covered here. Step 10 is covered for the patch. The removal in step 6 leaves no file that names the app.
 
 ## 12. Open questions
 
