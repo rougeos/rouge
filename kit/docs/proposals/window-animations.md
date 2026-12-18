@@ -3,75 +3,107 @@
 This is the research behind T146, a canvas page on which window open and close animations can be
 tried and tuned. The owner asked for "something inspired by iOS 27 where we have a subtle 3D effect
 where the top of the window arrives first", and for the design to be understood before anything
-was built. It is written for a reader who has not seen the conversations behind it. It decides
+was built; asked which transition they meant, they named the phone's app opening and closing from
+the home screen, and gave a forum thread that shows it. It is written for a reader who has not seen the conversations behind it. It decides
 nothing: the page is a trial, and the rule that components have no entrance animation by default
 (D62) is unchanged.
 
 How claims are marked. **(D)** documented: the vendor's own documentation, session or source
 code, linked. **(O)** observed: someone's recording, write-up or test of the shipped behaviour,
-linked. **(I)** inferred: our own reading, or a third party's reconstruction. Sources were read on
-2026-12-18. Nothing here was measured frame by frame from a recording: we had no way to step
-through the vendor's videos within the project's rules, so no timing below comes from our own
-frame study.
+linked, or our own study of a public recording (section 2.2). **(I)** inferred: our own reading,
+or a third party's reconstruction. Sources were read on 2026-12-18.
 
 ## 1. In short
 
-- **The reference effect is not established.** We found no vendor documentation, session or
-  write-up that describes a 3D tilt, a perspective, or "the top edge arriving first" in the
-  current iOS release for windows, sheets or app launches. What is documented and observed is
-  listed in section 2. The nearest real thing is the app launch reworked in an iOS 26 beta, which
-  observers describe as a quick zoom with "a minor warp effect" reminiscent of the Mac's genie;
-  a third party's reconstruction of it is a mesh warp whose rows settle one after another, not a
-  rotation (section 2.2).
-- **The closest documented prior art is KDE's Glide effect** (section 3.1): a rotation about the
-  horizontal axis pivoted on the window's top edge, with perspective, pushed back a little in
-  depth and faded in; 3 degrees, 160 ms by default. On opening the top edge stays in place while
-  the rest swings into the screen's plane: the top is there first.
-- **What we built from this** (section 5): "Top first", a tilt about the top edge with
-  perspective (the bottom edge starts tipped away from the viewer) plus a small rise and a fade,
-  in which the tilt settles more slowly than the rise, so the top edge is home before the
-  bottom edge is. Beside it: none, a plain fade and scale, a Glide-like tilt with KDE's numbers,
-  and a zoom from the dock icon. Every number is a control on the page.
-- **Our renderer can draw a true perspective tilt today** (section 6); the framework only lacked
-  a way to ask for it, which this work adds as three style properties (`rotx`, `persp`,
-  `origin`).
+- **The reference is the phone's app opening and closing from the home screen**, as introduced in
+  the sixth developer beta of iOS 26 and kept since. The owner named it, with a forum thread
+  showing it (section 2.2). It came from the iPad, where it had been since that release's first
+  beta.
+- **What is established.** Press descriptions: much faster than before (about 150 ms shorter
+  overall), front-loaded, with "a very slight bounce" and "a minor warp effect" likened to the
+  Mac's genie. Our own study of one public recording: the app's card grows out of the icon, and
+  its **top edge reaches its place one to two frames (33 to 67 ms) before the bottom edge does**;
+  about 90% there in about 165 ms, settled by about 300 ms with a slight overshoot. Closing back
+  into the icon takes about 130 ms to the icon.
+- **What is not established.** Whether the bottom edge lags through a true perspective tilt (the
+  bottom narrower) or a vertical stretch or warp (the bottom simply behind). The recording is
+  30 frames a second, filmed off a hand-held phone, with motion blur: it shows the top edge
+  leading, not which of the two it is. We also have no vendor numbers (no session or
+  documentation describes it), and no angle.
+- **Prior art.** The closest documented thing to a tilt is KDE's Glide effect (section 3.1): a
+  rotation about the horizontal axis pivoted on the window's top edge, with perspective, 3
+  degrees, 160 ms.
+- **What we built** (section 5): "Top first (tilt)" and "Top first (stretch)", both opening out of
+  the dock icon with the top edge leading, at the same timings, so that the owner can say which
+  is the thing they saw; beside them none, a plain fade and scale, Glide with KDE's numbers, and a
+  plain zoom from the dock. Every number is a control on the page.
+- **Our renderer draws a true perspective tilt and a one-axis scale today** (section 6); the
+  framework only lacked a way to ask for them, which this work adds as style properties
+  (`rotateX`, `rotateY`, `perspective`, `transformOrigin`, `scaleX`, `scaleY`).
 
 ## 2. iOS and iPadOS
 
 ### 2.1 What is known of the current release (iOS 27)
 
-All **(O)**, from beta coverage; none of it describes a tilt.
+All **(O)**, from beta coverage; none of it describes the app launch.
 
-- A depth effect on the wallpaper: with a depth wallpaper, pulling down Notification Center lets
-  the photo's subject float over the apps while the clock drops in. A wallpaper effect, not a
-  window transition ([Android Authority](https://www.androidauthority.com/apple-ios-27-developer-beta-3-wallpaper-3d-effect-3684729/),
+- A depth effect on the wallpaper when Notification Center is pulled down
+  ([Android Authority](https://www.androidauthority.com/apple-ios-27-developer-beta-3-wallpaper-3d-effect-3684729/),
   [MacRumors](https://macrumors.com/2026/07/06/ios-27-beta-3-features)).
 - A "subtle bounce" opening and closing apps in a 27.3 beta, which the same report allows may be
   imagined ([Geeky Gadgets](https://www.geeky-gadgets.com/ios-27-3-beta-3-features/)).
 - A changed open and close animation for Spotlight in a beta
-  ([forum report](https://forum.betaprofiles.com/t/whats-new-in-ios-27-beta-5/23226)), and
-  notifications sliding in from the side ([Mac Observer](https://www.macobserver.com/news/ios-27-to-introduce-new-left-side-notification-animation-for-iphone/)).
+  ([forum report](https://forum.betaprofiles.com/t/whats-new-in-ios-27-beta-5/23226)).
 
-The owner may have seen the effect on a device. If so, the fastest way to pin it down is a
-slow-motion recording of it (a phone filming the screen at 240 frames per second is enough), from
-which the order of the edges, the angle and the timing can be read. Until then the page treats
-"the top arrives first" as a design brief, not a copy.
+### 2.2 The app launch since iOS 26 beta 6: the reference
 
-### 2.2 App launch since iOS 26
+Sources, in order of weight:
 
-- **(O)** An iOS 26 beta reworked the launch: about 150 ms faster overall, and front-loaded:
-  "the app on iOS 26 expands to 90% of the screen while the app on the iOS 18 phone is only about
-  halfway done", with "a minor warp effect that is reminiscent of how Mac windows minimise to the
-  dock" ([9to5Mac](https://9to5mac.com/2025/08/14/ios-26-animation-speed-old-iphone-feel-faster/),
+- **The thread the owner gave**: a forum post in the iOS beta community, "iOS 26 dB6 new app
+  opening/closing animation" (`reddit.com/r/iOSBeta/comments/1mnjizh/`), with a recording. The
+  site refused our automated fetch, and we did not work around it, so neither its video nor its
+  comments were read.
+- **(O) Press descriptions.** MacRumors: "Apple changed the animation for opening and closing
+  apps, and it's much faster than before … The animation has a very slight bounce to it, matching
+  the bounce that's been added to the Lock Screen and Control Center"
+  ([MacRumors](https://www.macrumors.com/2025/08/11/ios-26-beta-6-features/)). 9to5Mac: about
+  150 ms quicker overall, the pacing front-loaded, "the app on iOS 26 expands to 90% of the screen
+  while the app on the iOS 18 phone is only about halfway done", "accompanied a minor warp effect"
+  ([9to5Mac](https://9to5mac.com/2025/08/14/ios-26-animation-speed-old-iphone-feel-faster/),
   [9to5Mac, beta 6](https://9to5mac.com/2025/08/11/ios-26-beta-6-makes-iphone-apps-launch-so-much-faster/)).
-  No source says which edge leads.
-- **(I)** An open-source reconstruction of the iOS 26 and 27 launch for jailbroken phones
-  ([source](https://github.com/Sini921/ios26-27-anims)) draws it as a 3 by 3 mesh whose rows each
-  ride their own critically damped spring: opening on a response of about 0.24 s, closing about
-  0.34 s, each row's response scaled by 1 ± 0.25 to 0.5 times the icon's distance from the
-  screen's centre. Read this way, the row nearest the icon settles first: from an icon in the lower
-  half the bottom leads, from one in the upper half the top does. These constants are the
-  author's estimates, not Apple's.
+  TechCrunch and AppleInsider report the iPadOS versions brought to the phone, with "a slight
+  'magic lamp/genie'-like effect" ([TechCrunch](https://techcrunch.com/2025/08/11/ios-26-beta-6-adds-new-ringtones-snappy-app-launches-and-more/),
+  [AppleInsider forum](https://forums.appleinsider.com/discussion/241343)); a widely quoted post
+  calls it "perspective".
+- **(O) Our frame study of one public recording**: a short clip on a video site ("iOS 26 App
+  Opening Animation", `youtube.com/shorts/ckbT7j8zQk0`), 1080 by 1920 at 30 frames a second, a
+  phone filmed in the hand. Downloaded and stepped through on a Linux build machine; the frames
+  stay in the project's untracked build folder and are not reproduced here. A second recording
+  refused the download, and we left it there. One launch from an icon in the lower middle of the
+  home screen (about 33 ms a frame):
+  - frames 1 to 2: the app's card grows out of the icon, cross-fading with it; the app's content
+    shows on the card from the start;
+  - frames 3 to 4: the card's top edge reaches its place at the top of the screen while its
+    bottom edge is still well above the screen's bottom; the content's ghosting is vertical, the
+    upper part moving faster;
+  - frames 5 to 6: the bottom edge catches up; about 90% there at about 165 ms (frame 5), settled
+    by about 270 to 300 ms, with a slight overshoot;
+  - the home screen behind blurs and dims while the app comes up.
+  Closing: about four frames (about 130 ms) for the card to reach its icon, while the home screen
+  comes back into focus. Not measurable from this footage: corners of the card frame by frame (the
+  phone is held at an angle and blurred), so no angle and no perspective distance.
+- **(I) A third party's reconstruction** for jailbroken phones
+  ([source](https://github.com/Sini921/ios26-27-anims)) draws the launch as a 3 by 3 mesh whose
+  rows each ride their own critically damped spring (opening on a response of about 0.24 s,
+  closing about 0.34 s), each row's response scaled by up to ±50% by the icon's height on the
+  screen. Read in its code, for an icon in the lower half the bottom row is the quicker one on
+  opening, which is the opposite of what the recording shows. It is an imitation; we follow the
+  recording.
+
+What we take from it: the window grows out of the icon; its top edge leads and its bottom edge
+follows on a slower curve; a slight bounce; about 0.3 s. The background's blur and dim belong to
+the phone's home screen, not to a window, and are left out (the page has a switch to dim the
+wallpaper, off by default).
 
 ### 2.3 Sheets and windows
 
@@ -155,64 +187,84 @@ animation data; we found no reliable numbers.
 
 ## 4. What "the top arrives first" can be
 
-Three geometric readings, none confirmed as the reference's **(I)**:
+The recording shows the top edge leading; it does not show how the bottom edge is held back.
+Three geometric readings **(I)**:
 
-1. **A tilt about the top edge, with perspective.** The top edge is on the axis, so it does not
-   move; the rest of the window starts tipped away (its bottom edge narrower and higher than at
-   rest) and swings into the screen's plane. This is Glide. The top is there from the first frame.
-2. **A rise with a tilt that lags.** The window rises a little into place while also untilting
-   about its top edge, the tilt on a slower curve than the rise: the top edge settles first, then
-   the bottom edge. The top edge's arrival is a moment one can see, which reading 1 lacks.
-3. **Rows that settle one after another** (a mesh warp, as the launch reconstruction draws it),
-   the top row's spring the quickest. It bends the window rather than tilting it.
+1. **A tilt about the top edge, with perspective, that settles more slowly than the window's
+   growth.** The window grows out of the icon about its top edge, which the travel brings home on
+   the quicker spring; the bottom edge, tipped away (narrower and higher), follows on the slower
+   one. A tilt of a few degrees holds the bottom edge back by only a few points (at 6° on a
+   380 pt window, about 14 pt at most, and under a point by the time the top edge is home in our
+   desktop); it reads more as depth than as lag.
+2. **A stretch: the top edge on the quicker spring, the bottom edge on the slower one**, with no
+   perspective: the window's height is whatever lies between them, a vertical scale about the
+   top edge worked out each frame. The bottom edge's lag can be as large as the springs make it.
+3. **Rows that settle one after another** (a mesh warp, as the reconstruction draws it). It bends
+   the window rather than tilting or stretching it. Our renderer has no mesh deformation; it is
+   not on the page.
 
-Readings 1 and 2 are a rigid tilt and our renderer draws them exactly (section 6). Reading 3 needs
-a mesh deformation that the renderer does not have; it is not on the page.
+Readings 1 and 2 are both on the page at the same timings ("Top first (tilt)" and "Top first
+(stretch)"), for the owner to say which is the one they saw. KDE's Glide is reading 1 without the
+growth from an icon: the top edge does not move at all.
+
+One difference from the phone: there the app fills the screen and the icon lies inside it, so the
+bottom edge moves down to its place while the top edge moves up. On our desktop the dock is below
+the window, so both edges rise; the top edge has further to go (about 440 pt against 90 pt) and
+still gets home first, and in the stretch reading the window is drawn slightly taller than at
+rest while the bottom edge catches up.
 
 ## 5. The page
 
-"Windows: opening and closing (try)", in the canvas's Prototypes group
-(`apps/prototypes/windows/`). A small desktop (the Materials prototype's wallpaper, menu bar and
-dock) with one window (`WindowFrame`, in today's chrome material or opaque). The animations:
+"Windows: opening and closing (try)", in the canvas's group Prototypes/Windows
+(`apps/prototypes/windows/`). A small desktop (the Materials prototype's wallpaper, a menu bar
+and a dock on today's popup material) with one window (the Files prototype in its
+`WindowFrame`, with the translucent chrome material or opaque chrome). The animations:
 
 | Choice | Opening | Closing | Basis |
 | --- | --- | --- | --- |
 | None | appears whole | gone at once | today, D62 |
 | Fade and scale | opacity 0 to 1, scale 0.96 to 1 about the centre | the reverse | the plain baseline (KDE Scale, GNOME's close, our dialog token) |
-| Top first | reading 2: a 6° tilt about the top edge (bottom away), a 12 pt rise, opacity 0 to 1 quickly; the tilt settles 1.4 times slower than the rise | the top leaves first: a tilt about the bottom edge (top away), a short drop, a fade | the owner's brief |
-| Glide | reading 1 with KDE's numbers: 3°, pushed back 30 (a scale of 0.97 about the top edge, which is exact for a vanishing point there), opacity from 0.4 | about the bottom edge | KDE Glide |
-| From the dock | scale from the dock icon's size at its place, with a fade | back into the icon | iOS app launch, macOS dock |
+| Top first (tilt) | out of the dock icon (its size and place), growing about the top edge on a spring of 0.3 s with a slight bounce (0.1); a 6° tilt about the top edge (bottom away) on a spring 1.35 times slower; a quick fade-in (0.09 s) | into the icon, 0.24 s, the top edge leaving first: a 4° tilt about the bottom edge (top away) on a spring 1.35 times quicker | the reference (section 2.2) |
+| Top first (stretch) | the same, with the bottom edge on the slower spring by a vertical stretch instead of the tilt | the same, the top edge on the quicker spring | the reference, the other reading |
+| Glide | KDE's numbers: 3° about the top edge, pushed back 30 (a scale of 0.976 about the top edge, which is what a push back with the vanishing point there draws), from 40% opacity, 160 ms | 3° about the bottom edge, to 0 | KDE Glide |
+| From the dock | a plain zoom out of the icon, with a fade | back into it | the reference without its lag, macOS's dock |
 
-Controls (our components): duration, tilt, perspective distance, rise, start scale, how much
-slower the tilt is, the curve (springs: smooth, snappy, bouncy), the same set again for closing,
-slow motion (5 and 10 times), reduced motion (a 150 ms fade only), a loop, opaque or translucent
-chrome, and a scrubber that holds the opening or the closing at any point from 0 to 1. A close
-during an opening turns back from where the window is drawn (the springs keep their velocity,
-section 2.4).
+Controls (our components): for each direction, the duration, the tilt (0 to 12°), how much the
+bottom edge lags (or the top edge leads, closing), the start scale (0: the icon's size), a rise or
+drop, and the curve (springs: smooth, slight, snappy, bouncy); the perspective distance; slow
+motion (5 and 10 times slower); reduced motion (a 150 ms fade only, as Apple's guidance replaces
+movement with a fade); a loop; translucent or opaque chrome; a picture or a plain wallpaper; dim
+what is behind; Open and Close buttons and the key O; and a scrubber that holds the opening or the
+closing at any point from 0 to 1 (0 to 1 spans the longest spring's duration; 0 and 1 are the
+ends), with the window's edges given in numbers under the desktop.
 
-Defaults are restrained, as the owner asked ("subtle"): 0.32 s, 6°, a perspective of 1200 pt,
-12 pt of rise.
+A close during an opening turns back the way it came, from where the window is drawn: the
+renderer's springs keep their speed (section 2.4). The stretch is the exception: the renderer sets
+a one-axis scale at once rather than on a spring, so the page steps it itself, about every 8 ms
+(a turn back keeps its place but not its speed).
+
+Defaults are restrained, as the owner asked ("subtle"): 0.3 s, 6°, a perspective of 1200 pt.
 
 ## 6. What our renderer can do
 
 Read in the renderer at the pinned commit (`kit/Cargo.toml`), 2026-12-18:
 
-- It already draws a subtree turned about the horizontal axis with perspective (`rotate_x`,
-  with `perspective` and an `origin`), as CSS's `perspective(d) rotateX(a)` with
-  `transform-origin`. The subtree is drawn into a layer of its own and composited as a
-  perspective-projected quad, with hit testing through the inverse projection; a change springs
-  on the element's own curve, and under the system's reduced motion it lands at once. It also has
-  `rotate_y`, an arbitrary-axis rotation, a 4 by 4 matrix and non-uniform scale. No renderer
-  change is needed for this page.
+- It already draws a subtree turned about the horizontal or vertical axis with perspective, as
+  CSS's `perspective(d) rotateX(a)` with `transform-origin`: the subtree is drawn into a layer
+  of its own and composited as a perspective-projected quad, with hit testing through the inverse
+  projection; a change springs on the element's own curve, and under the system's reduced motion
+  it lands at once. It also has a one-axis scale (an affine layer, set at once, not sprung), an
+  arbitrary-axis rotation and a 4 by 4 matrix. No renderer change is needed.
 - What was missing was in the framework: no style property asked for any of it. This work adds
-  three, decoded by the core and mapped by the backend (nothing names the renderer):
-  `rotx` (degrees, CSS's sign: positive tips the top edge away), `persp` (points, default 1000)
-  and `origin` (`[x, y]` in fractions of the element's size, default the centre). They are inline
-  style properties for now; Tailwind's `rotate-x-*`, `perspective-*` and `origin-*` classes would
-  be added to both style resolvers when the owner wants them in components.
-- Cost: a tilted window is drawn into an offscreen layer every frame it moves, then composited.
-  How that interacts with the chrome's real-time backdrop blur, and what it costs a frame on the
-  GPU and in the software painter, is measured in section 7.
+  six, named as CSS names them, decoded by the core and mapped by the backend (only the backend
+  crate names the renderer's calls: `rotate_x`, `rotate_y`, `perspective`, `origin`,
+  `scale_xy`): `rotateX` and `rotateY` (degrees), `perspective` (points, default 1000),
+  `transformOrigin` (CSS keywords and percentages), `scaleX` and `scaleY`. They are inline style
+  properties for now (`docs/protocol.md`, "Transforms"); Tailwind's `rotate-x-*`, `perspective-*`,
+  `origin-*` and `scale-x-*` classes would be added to both style resolvers when components need
+  them.
+- Cost: a turned or stretched window is drawn into an offscreen layer each frame it moves, then
+  composited; the chrome's backdrop blur is drawn inside that layer. Measured in section 7.
 
 ## 7. Measurements
 

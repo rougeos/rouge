@@ -5,7 +5,7 @@
 //   where motion.ts says, measured in the renderer's picture against a plain wallpaper: at 0
 //   nothing (it starts invisible, at the dock icon); at 0.5 the top edge nearer its place than the bottom edge is, and
 //   the bottom edge narrower (tipped away); at 1 the window at rest;
-// - a close turned back into an opening (in slow motion) moves on from where it was drawn: no
+// - an opening closed halfway through (in slow motion) moves on from where it was drawn: no
 //   sample jumps;
 // - with reduced motion, a close only fades: no scale and no move.
 //
@@ -103,27 +103,27 @@ try {
       if (hold === 0) { check("held-0", !d, `at 0 the window is ${d ? `drawn (${fmt(d)})` : "not drawn (it starts invisible, at the dock icon)"}`); continue; }
       const ok = !!d && Math.abs(d.top - want.top) <= 2.5 && Math.abs(d.bottom - want.bottom) <= 2.5 && Math.abs(d.topW - want.topW) <= 4 && Math.abs(d.bottomW - want.bottomW) <= 4;
       check(`held-${hold}`, ok, `drawn ${fmt(d) ?? "nothing"}; motion.ts ${fmt(want)} (points)`);
-      if (hold === 0.5 && d) {
-        check("held-0.5-top-leads", Math.abs(d.top - WIN.y) < Math.abs(d.bottom - (WIN.y + WIN.h)) && d.bottomW < d.topW,
-          `top edge ${(d.top - WIN.y).toFixed(1)} pt from its place, bottom edge ${(d.bottom - WIN.y - WIN.h).toFixed(1)}; widths ${d.topW.toFixed(1)} / ${d.bottomW.toFixed(1)}`);
-      }
     }
     await c.knobs({ hold: null });
 
-    // A close turned back into an opening, ten times slower: no sample jumps.
-    await c.knobs({ slow: 10, shown: true });
-    await sleep(300);
-    await c.knobs({ shown: false });
-    await sleep(700);
-    const turn = await c.drawn("#wa-fade", { for: 2500, during: { op: "knobs", set: { shown: true } } });
-    const series = turn.samples.filter((x) => x.opacity != null).map((x) => x.opacity);
-    let jump = 0;
-    for (let i = 1; i < series.length; i++) jump = Math.max(jump, Math.abs(series[i] - series[i - 1]));
-    const low = Math.min(...series);
-    check("turn-back", series.length > 10 && jump < 0.12 && low > 0.02 && series[series.length - 1] > 0.99,
-      `${series.length} samples of the window's opacity while a close turned back: largest step ${jump.toFixed(3)}, lowest ${low.toFixed(3)}, last ${series.at(-1)?.toFixed(3)}`);
-    await c.knobs({ slow: 1 });
-    await sleep(1500);
+    // An opening closed halfway through, ten times slower: the window's zoom and place move on
+    // from where they are drawn, with no sample jumping. (The control's knobs request waits for
+    // the page to settle, so the page turns the opening back itself: the knob turnBack; and an
+    // element is sampled only if it is drawn when sampling starts.)
+    // The opening is held at its very start (the window drawn, invisible), then let go.
+    await c.knobs({ slow: 10, turnBack: true, shown: true, holdSide: "open", hold: 0 });
+    const turn = await c.drawn("#wa-zoom", { for: 4500, during: { op: "knobs", set: { hold: null } } });
+    const seen = turn.samples.filter((x) => x.bounds && x.scale != null);
+    let jumpScale = 0, jumpPlace = 0, peak = 0;
+    for (let i = 1; i < seen.length; i++) {
+      jumpScale = Math.max(jumpScale, Math.abs(seen[i].scale - seen[i - 1].scale));
+      jumpPlace = Math.max(jumpPlace, Math.abs(seen[i].bounds[1] - seen[i - 1].bounds[1]), Math.abs(seen[i].bounds[0] - seen[i - 1].bounds[0]));
+      peak = Math.max(peak, seen[i].scale);
+    }
+    const last = seen.at(-1);
+    check("turn-back", seen.length > 20 && jumpScale < 0.06 && jumpPlace < 12 && peak > 0.5 && peak < 0.999 && last.scale < peak - 0.2,
+      `${seen.length} samples of the window's zoom while an opening turned back halfway: largest step ${jumpScale.toFixed(3)} in scale and ${jumpPlace.toFixed(1)} pt in place; it grew to ${peak.toFixed(3)} and was at ${last?.scale.toFixed(3)} at the end of sampling`);
+    await c.knobs({ slow: 1, turnBack: false, shown: true });
 
     // Reduced motion: a close only fades (the window's scale and place are sampled in one close,
     // its opacity in another).

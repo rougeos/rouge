@@ -12,7 +12,7 @@
 // a closing at any point from 0 to 1 (the longest spring's duration): those commits land at once.
 //
 // Knobs (for agents and checks; the controls on the page set the same ones): kind, shown, loop,
-// hold (null, or 0 to 1), holdSide, slow, reduce, chrome, wallpaper, dim, perspective, and open
+// turnBack (an opening closes at half its span), hold (null, or 0 to 1), holdSide, slow, reduce, chrome, wallpaper, dim, perspective, and open
 // and close (a side's settings, null for the kind's defaults).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
@@ -24,7 +24,7 @@ import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { Poster, POPUP, material } from "../materials/material.tsx";
 import { chromeMaterial } from "../materials/desktop.tsx";
 import {
-  CURVES, DEFAULTS, KINDS, PERSPECTIVE, REST, edges, plan, planSettle, scrubPose, springAt, turnedBack,
+  CURVES, DEFAULTS, KINDS, PERSPECTIVE, REST, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
   type Curve, type Direction, type Kind, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
 } from "./motion.ts";
 import { DESK_H, DESK_W, DOCK, GEOMETRY, MENU_H, PLAIN, WIN } from "./layout.ts";
@@ -67,7 +67,8 @@ function NumberRow({ label, value, min, max, step, unit, onChange, testID }: { l
 /** One direction's controls. */
 function SideControls({ dir, side, kind, onChange }: { dir: Direction; side: Side; kind: Kind; onChange: (s: Side) => void }) {
   const set = (k: keyof Side) => (v: number | Curve) => onChange({ ...side, [k]: v });
-  const tilted = kind === "top" || kind === "stretch" || kind === "glide";
+  // The stretch reading has no tilt: its bottom edge lags by the stretch alone.
+  const tilted = kind === "top" || kind === "glide";
   const id = (k: string) => `wa-${dir}-${k}`;
   return (
     <view className="flex flex-col gap-1">
@@ -115,6 +116,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     kind: knob<Kind>("top", KINDS.map((x) => x.value)),
     shown: knob<boolean>(true, [true, false]),
     loop: knob<boolean>(false, [true, false]),
+    turnBack: knob<boolean>(false, [true, false]),
     hold: null as number | null,
     holdSide: knob<Direction>("open", ["open", "close"]),
     slow: knob<number>(1, [1, 5, 10]),
@@ -132,6 +134,8 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const turnBackRef = useRef(k.turnBack);
+  turnBackRef.current = k.turnBack;
 
   // What is drawn: mounted or not, the elements' targets and springs, the stretch.
   const [mounted, setMounted] = useState(k.shown);
@@ -149,23 +153,30 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
   const syNow = useRef(1);
   const stepper = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // The stretch, stepped by the page (the renderer sets a scale along one axis at once).
-  const stepTo = (to: number, s: Spring | null) => {
-    if (stepper.current) clearInterval(stepper.current);
-    stepper.current = null;
-    const from = syNow.current;
-    if (!s || from === to) { syNow.current = to; instantly(() => setSy(to)); return; }
-    const t0 = Date.now();
+  // The stretch, stepped by the page (the renderer sets a scale along one axis at once): each
+  // step works out the vertical scale that puts the far edge where its spring says (movePose).
+  // `move` is the move under way, from which a turn back starts.
+  const move = useRef<{ pl: Plan; from: Pose; to: Pose; t0: number } | null>(null);
+  const stop = () => { if (stepper.current) clearInterval(stepper.current); stepper.current = null; };
+  const current = (): Pose | null => {
+    const m = move.current;
+    return m ? movePose(m.pl, m.from, m.to, (Date.now() - m.t0) / 1000, GEOMETRY, settingsRef.current.perspective) : null;
+  };
+  const follow = (pl: Plan, from: Pose, to: Pose) => {
+    stop();
+    move.current = { pl, from, to, t0: Date.now() };
+    if (!pl.stretch) { if (syNow.current !== 1) { syNow.current = 1; instantly(() => setSy(1)); } return; }
+    const end = planSettle(pl);
     stepper.current = setInterval(() => {
-      const t = (Date.now() - t0) / 1000;
-      const x = springAt(s, t);
-      const v = t > s[0] * 3 ? to : from + (to - from) * x;
+      const m = move.current!;
+      const t = (Date.now() - m.t0) / 1000;
+      const v = t >= end ? to.sy : movePose(pl, from, to, t, GEOMETRY, settingsRef.current.perspective).sy;
       syNow.current = v;
       instantly(() => setSy(v));
-      if (v === to && stepper.current) { clearInterval(stepper.current); stepper.current = null; }
+      if (t >= end) stop();
     }, 8);
   };
-  useEffect(() => () => { if (stepper.current) clearInterval(stepper.current); }, []);
+  useEffect(() => () => stop(), []);
 
   const after = (ms: number, fn: () => void) => {
     const g = ++gen.current;
@@ -177,7 +188,8 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     const pl = plan(s, "open", GEOMETRY);
     const settle = planSettle(pl) * 1000;
     const rest: Pose = { ...REST, pivot: phaseRef.current === "closing" ? poseRef.current.pivot : pl.hidden.pivot };
-    if (phaseRef.current === "hidden") {
+    const wasHidden = phaseRef.current === "hidden";
+    if (wasHidden) {
       if (settle === 0) {
         instantly(() => { setSprings(pl.springs); setPose(rest); setMounted(true); setPhase("open"); });
         return;
@@ -190,11 +202,17 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
       await drawn;
     }
     opening.current = pl;
+    const from = wasHidden ? pl.hidden : current() ?? pl.hidden;
     setSprings(pl.springs);
     setPose(rest);
-    stepTo(1, pl.springs.tilt);
+    follow(pl, from, rest);
     setPhase("opening");
     after(settle + 50, () => { opening.current = null; setPhase("open"); });
+    // "Close halfway through": an opening turned back at half its span, to see an interruption.
+    if (turnBackRef.current) {
+      const g = gen.current;
+      setTimeout(() => { if (g === gen.current && phaseRef.current === "opening") setKnobs({ shown: false }); }, (scrubSpan(pl) * 1000) / 2);
+    }
   };
 
   const close = () => {
@@ -208,12 +226,13 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     }
     // Turned back during its opening: back the way it came (same pivot), on the closing's springs.
     const to = phaseRef.current === "opening" && opening.current ? turnedBack(opening.current) : pl.hidden;
+    const from = current() ?? { ...REST, pivot: to.pivot };
     setSprings(pl.springs);
     setPose(to);
-    stepTo(to.sy, pl.springs.tilt);
+    follow({ ...pl, hidden: to }, from, to);
     setPhase("closing");
     opening.current = null;
-    after(settle + 50, () => { instantly(() => { setMounted(false); setPose(REST); setPhase("hidden"); }); syNow.current = 1; setSy(1); });
+    after(settle + 50, () => { stop(); move.current = null; syNow.current = 1; instantly(() => { setMounted(false); setPose(REST); setSy(1); setPhase("hidden"); }); });
   };
 
   // `shown` drives it: the buttons, the key, the loop and the checks set it.
@@ -243,16 +262,26 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
   useEffect(() => {
     if (!held) return;
     gen.current++;
-    if (stepper.current) { clearInterval(stepper.current); stepper.current = null; }
+    stop();
+    // Where a move would start from if the hold is let go (current() reads it).
+    const pl = plan(settings, k.holdSide, GEOMETRY);
+    move.current = { pl, from: held, to: held, t0: Date.now() };
+    opening.current = k.holdSide === "open" ? pl : null;
     syNow.current = held.sy;
-    instantly(() => { setSprings({ fade: null, travel: null, zoom: null, tilt: null }); setPose(held); setSy(held.sy); setMounted(true); setPhase("open"); });
+    instantly(() => { setSprings({ fade: null, travel: null, zoom: null, tilt: null }); setPose(held); setSy(held.sy); setMounted(true); setPhase(k.holdSide === "open" ? "opening" : "closing"); });
   }, [k.hold, k.holdSide, JSON.stringify(settings)]);
-  // Let go: back to rest, or hidden, as `shown` says, at once.
+  // Let go: an opening held while the window is to be shown plays on from the held point, and so
+  // does a closing held while it is to be hidden; otherwise it lands at rest, or hidden, at once.
   const wasHeld = useRef(false);
   useEffect(() => {
     if (k.hold !== null) { wasHeld.current = true; return; }
     if (!wasHeld.current) return;
     wasHeld.current = false;
+    if (k.shown && phaseRef.current === "opening") { void open(); return; }
+    if (!k.shown && phaseRef.current === "closing") { close(); return; }
+    stop();
+    move.current = null;
+    opening.current = null;
     syNow.current = 1;
     instantly(() => { setPose(REST); setSy(1); setMounted(k.shown); setPhase(k.shown ? "open" : "hidden"); });
   }, [k.hold]);
@@ -295,6 +324,9 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
         <Row label="Slow motion">
           <SegmentedControl options={SLOWS} value={String(k.slow)} onChange={(v) => setKnobs({ slow: Number(v) })} label="Slow motion" size="small" equal testID="wa-slow" />
         </Row>
+        <Row label="Close halfway through">
+          <Switch checked={k.turnBack} onChange={(v) => setKnobs({ turnBack: v })} label="Close halfway through an opening" testID="wa-turn-back" />
+        </Row>
         <Row label="Reduce motion">
           <Switch checked={k.reduce} onChange={(v) => setKnobs({ reduce: v })} label="Reduce motion" testID="wa-reduce" />
         </Row>
@@ -324,13 +356,13 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
       </Panel>
     </view>
   );
-}, { group: GROUP, size: [DESK_W + 16 + PANEL_W, 760], padding: 24, background: "sunken", db: FILES, now: NOW });
+}, { group: GROUP, size: [24 + DESK_W + 16 + PANEL_W + 24, 820], padding: 24, background: "sunken", db: FILES, now: NOW });
 
 const KIND_NOTES: Record<Kind, string> = {
   none: "None: the window appears whole and is gone at once, as today.",
   fade: "Fade and scale: opacity and a small scale about the centre, the plain baseline (KDE's Scale and GNOME's close are of this kind).",
   top: "Top first (tilt): out of the dock icon, the bottom edge tipped away about the top edge; the tilt settles slower than the zoom, so the top edge is home first. Closing, the top edge leaves first. Inspired by the phone's app launch (the research, section 2.2).",
-  stretch: "Top first (stretch): the same timings, the bottom edge where the tilt would put it, by a vertical stretch about the top edge with no perspective. The recording studied shows the top edge leading but not which of the two this is.",
+  stretch: "Top first (stretch): the same timings, with the top edge on the quicker spring and the bottom edge on the slower one, by a vertical stretch about the top edge with no perspective. The recording studied shows the top edge leading but not which of the two this is.",
   glide: "Glide: KDE's effect with its numbers: a 3° tilt about the top edge, pushed back a little, from 40% opacity, 160 ms; closing about the bottom edge.",
   dock: "From the dock: a plain zoom out of the icon and back into it, no tilt.",
 };
