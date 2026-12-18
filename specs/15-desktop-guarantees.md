@@ -2,7 +2,7 @@
 
 The guiding principles of the desktop's user experience that the owner has given as guarantees: things a user can rely on whatever app is running. They bind the compositor, the shell and the app framework, and each one ends as a check that tries to break it. The principle behind them, in the owner's words: "It's all about predictability."
 
-**Who holds these (owner, 2026-12-17):** "Actually yeah, all of these are meant more for the OS coordinator." They are principles of the operating system, not of the desktop or the app framework alone. The OS coordinator owns them, their open questions and their designs (tasks T114 and T113), and decides whether they stay in this file or move into the OS specs; until then they are kept here. The desktop's coordinator builds what falls to the compositor, the shell and the app framework (T107 to T111), following those designs.
+**Who holds these (owner, 2026-12-17):** "Actually yeah, all of these are meant more for the OS coordinator." They are principles of the operating system, not of the desktop or the app framework alone. The OS coordinator owns them, their open questions and their designs (tasks T114 and T113), and has adopted this file as the place where they are kept (2026-12-18): it is an OS spec, listed among the owner's refinements in the vision ([00-vision.md](00-vision.md)). The desktop's coordinator builds what falls to the compositor, the shell and the app framework (T107 to T111), following those designs.
 
 ## Decided
 
