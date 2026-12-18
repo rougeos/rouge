@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:00Z
+updated: 2026-12-18T08:31Z
 ---
 
 ## Goal
@@ -23,3 +23,5 @@ Found on 2026-12-18 while a blur check failed in the workflow (T135): a screensh
 - 2026-12-18T07:51Z started
 - 2026-12-18T07:51Z assigned: drag agent
 - 2026-12-18T08:00Z Kit side written (kit/t173, not pushed): inspect request `present` in the core (default: not supported) and the Rune backend (present.rs: on the interface thread after every earlier batch, notes the last batch applied, queues Tx::after_presented, which forces a frame even with nothing changed; the frame hook names the frame; answers {frame, batch, shown: display|sent} or discarded). kitapp.screenshot presents first and returns the answer (50 ms grace only when 'sent'). Remote: present answers in 1.3-2.1 ms, 'sent' with today's renderer; core inspect test passes. Finding: the renderer already has the mechanism (Tx::after_presented with wp_presentation feedback) on its GPU path; the CPU painter on Wayland never requests the feedback and completes on the next loop turn. Fork patch written: request wp_presentation feedback before the CPU commit when something waits, wait on it in frame_host, rearm and register for on_frame_presented (2 files, +43 -2); building kit against it on the local build machine.
+- 2026-12-18T08:26Z Pushed kit/t173 (0e753927), run 50256637469. present op in core inspect (default error) and backend-rune (present.rs, Tx::after_presented, forced frame); kitapp.screenshot captures through it; blur-keep waits for app quiet then a shown frame. Fork patch kit/patches/rune/proposed/cpu-presentation-feedback.patch against f348435 (files identical at pin 94b58ee9): CPU path requests Wayland presentation feedback. Local with patch: present answers display in 13-22 ms; prototypes behaviour 140 pass 0 fail twice; blur-keep 10 of 10 judged, also 3 of 3 on one core (35-37 s). Remote without patch: present answers sent in 1-2 ms. settle() 0.3 s sleeps stay: they cover the app's reply, which present cannot see (tried: corners *-black failed).
+- 2026-12-18T08:31Z Remote timing, prototypes behaviour (no fork patch, present answers sent): main 145.2 s and 143.9 s; with T173 139.2 s and 137.9 s, 140 pass 0 fail each, blur-keep 10 of 10 judged.

@@ -5,7 +5,7 @@ status: in-progress
 owner: inline text agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:13Z
+updated: 2026-12-18T08:31Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ A text element today holds one string. Localization (D95) needs a sentence with 
 - 2026-12-18T07:54Z Pushed 6f597e16 (main merged; inline-text in behaviour shard 2): workflow run 50251863825. Build machine: tsc, unit (structure included), conformance 695/695, core 16, behaviour inline-text 15 PASS, picture check inline-text.mjs pass at scales 1 and 2. Pictures in the worktree's build/t169/pictures.
 - 2026-12-18T08:10Z Workflow run 50251863825 passed (arm64: build, unit-pictures, conformance, behaviour 1 and 2; macOS compile). Step 2 is complete on kit/t169 at 6f597e16; it is the coordinator's to review and land.
 - 2026-12-18T08:13Z Coordinator: the branch's run 50251863825 read (green on arm64, and macOS where it ran). Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together. Run 50254704658.
+- 2026-12-18T08:31Z Coordinator: the combined run 50254966313 failed one job, unit-pictures: 'did not end within 60 s: node packages/components/test/inline-text.mjs … scale-2 2'. Read in the log: the script printed all nine of its checks as PASS within 0.1 s, then the process did not exit for 60 s and was stopped by the time limit. The same script, byte for byte, ended at once at scale 1 in the same job and at both scales in the branch's own run (50251863825). Nothing in it is asynchronous. Treated as a process that hung on exit until shown otherwise: the failed job is run again, once.
