@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:45Z
+updated: 2026-12-18T04:18Z
 ---
 
 ## Goal
@@ -14,11 +14,11 @@ Found by reading step times on 2026-12-18: every one of a run's 16 jobs pulls a 
 
 ## Done when
 
-- [ ] The step times of the container set-up measured over several recent runs (median and worst, per job kind), in the log
-- [ ] The test image is built once per version of its set-up script and pulled by every job; a branch that changes the set-up script still works without anyone doing anything (it falls back to installing, as today)
-- [ ] A stalled download in the set-up fails or retries within a bounded time, stated
+- [x] The step times of the container set-up measured over several recent runs (median and worst, per job kind), in the log
+- [x] The test image is built once per version of its set-up script and pulled by every job; a branch that changes the set-up script still works without anyone doing anything (it falls back to installing, as today)
+- [x] A stalled download in the set-up fails or retries within a bounded time, stated
 - [ ] A green run read by the coordinator, with the new step times beside the old ones and the run's total against the 15-minute median
-- [ ] kit/docs/ci.md and the remote machine's path (tests/tools/remote reads the set-up script at each branch's commit) still correct
+- [x] kit/docs/ci.md and the remote machine's path (tests/tools/remote reads the set-up script at each branch's commit) still correct
 
 ## Log
 
@@ -29,3 +29,9 @@ Found by reading step times on 2026-12-18: every one of a run's 16 jobs pulls a 
 - 2026-12-18T03:26Z Run 50215055466 (first push): every Linux job found no image and installed as before, all green (fall-back proven on both architectures; the rust toolchain now under /opt/rustup works for the build and unit jobs). The box image jobs failed at docker commit (a flag it does not have); fixed and pushed with the docs.
 - 2026-12-18T03:43Z Run 50217151680: all test jobs green through the fall-back again; the box image jobs reached docker commit and failed on an unquoted label (the install inside took 49 s on arm64, 19 s on x86_64). Fixed and pushed.
 - 2026-12-18T03:45Z One more case, from the coordinator: run 50212855760, pictures (arm64), 41m32s. Its container step took 2308 s, and dnf 2301 s of it: the transaction list at 02:58:23, then nothing until the install began at 03:36:20, so 38 minutes downloading packages, the same cause as the others (the pull took 3 s, Node 2 s). Against that case: on the prepared-image path dnf does not run at job time at all; on the fall-back, dnf now drops a mirror slower than 256 KB/s for 20 s, stops an attempt after 5 minutes and makes one more (at most about 10 minutes), and the whole container step is stopped after 25 minutes.
+- 2026-12-18T04:02Z Run 50219310654: green; both box image jobs built and pushed ghcr.io/rougeos/rouge-kit-box, tag 390c9935df118b18-<arch> and -rust. The package was created public and linked to the repository by the workflow's own token: no setting had to change. Sizes (uncompressed): 1275 MB and 2469 MB on arm64, 1334 MB and 2629 MB on x86_64. Starting a run by hand on the branch to prove every job starts from the image.
+- 2026-12-18T04:18Z Run 50221625545 (started by hand on kit/t136, same commit as the run that pushed the image): every Linux job started from the prepared image, the box image jobs were skipped, all 16 green. Container step: arm64 build 29 s, unit 30 s, conformance 20 s, pictures 22 s, behaviour 18 to 23 s; x86_64 17 to 44 s (was medians 35 to 68 s, worst 7 to 26 minutes). Push to the last arm64 result 12m53s (median 14m47s). PASS counts the same as main's run 50213876403 in every job (behaviour 225/111/255, conformance 188 + 1 KNOWN, pictures 282, unit 24, macos 1); that main run itself lost 845, 1222 and 1572 s to dnf in three shards. Docs in kit/docs/ci.md. Done on the branch; for the coordinator to read and land.
+- 2026-12-18T04:18Z checked: The step times of the container set-up measured over several recent runs (median and worst, per job kind), in the log
+- 2026-12-18T04:18Z checked: The test image is built once per version of its set-up script and pulled by every job; a branch that changes the set-up script still works without anyone doing anything (it falls back to installing, as today)
+- 2026-12-18T04:18Z checked: A stalled download in the set-up fails or retries within a bounded time, stated
+- 2026-12-18T04:18Z checked: kit/docs/ci.md and the remote machine's path (tests/tools/remote reads the set-up script at each branch's commit) still correct

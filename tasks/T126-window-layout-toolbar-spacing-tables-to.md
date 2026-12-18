@@ -5,7 +5,7 @@ status: in-progress
 owner: layout agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:45Z
+updated: 2026-12-18T04:18Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The owner, 2026-12-18: "For the button groups, I'd like to see a design where mu
 - 2026-12-18T03:31Z Run 50212855760 on ddcf59a: arm64 behaviour 1-3, conformance, build, macOS pass; all x86_64 pass (pictures x86_64 included). unit (arm64) failed on tools.task.test_replace_is_one_step (task tool test, not touched by this branch; passed on x86_64). pictures (arm64) has been stuck since 02:57Z in the step that starts the Fedora container (33 min at 03:31Z, other pictures jobs take about 4 min): waiting on the runner, not on the change.
 - 2026-12-18T03:43Z Run 50212855760 read (arm64): build, macOS, behaviour 1-3 (+check), conformance, pictures pass; unit: every stage passes except tools.task.test_replace_is_one_step (an inode reused after a rename in the container: a test of the task tool, which this branch does not touch). x86_64 all pass. The pictures (arm64) job sat 41 min, most of it starting its container. Work done on kit/t126 at ddcf59a; ready for the coordinator's review.
 - 2026-12-18T03:45Z Coordinator: read run 50212855760 on kit/t126: everything passed on arm64 and x86_64 except one unit test of the task tool, which this branch does not touch (it compared inode numbers after 15 rewrites and a freed number had been reused: fixed on main by holding the old file open across the first rewrite). Looked at the pictures (the Files top at scale 2: 8 pt above, below and at the end of the controls, the lights centred on them, the header at the card's top; the joined buttons entry). The branch merges cleanly with main; one commit of it on current main is pushed as kit/land36 for a run on the combined tree (T133 landed in the same behaviour file since), landed when that run is read. A pictures job in the branch's run took 41 minutes starting its container: passed to T136.
+- 2026-12-18T04:18Z The stack's first run found one failure in pictures: in T125's new desktop preview with the File menu open, the toolbar's new spacing had moved the Files window's lights under the menu, and the picture check measured the menu in the close light's place. Fixed on the landing branch: a window shown alone under an open menu is placed clear of it. Rendered on the Mac's renderer and looked at.
