@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T13:34Z
+updated: 2026-12-18T14:11Z
 ---
 
 ## Goal
@@ -56,3 +56,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T13:08Z Stage 4d pushed on kit/t123-4d (dc1f06c5), run 50301650166. Moved (git mv): packages/canvas/node/control/{inspect-client,png,image}.mjs to packages/inspect/node/{client,png,image}.mjs, package @rouge-kit/inspect (exports ., /png, /image), declared by the canvas; @rouge-kit/canvas/control also exports runDir; conformance canvas-control.mjs and the benches blur_frames.mjs and window_frames.mjs import by name; workspaces, lock (4 entries, the same as npm install --package-lock-only wrote), kit/README.md, docs/README.md, docs/canvas-control.md. Remote machine on the tree: npm ci, lock-check (13 workspaces) and every workspace's unit tests pass, typecheck clean, each export imports, conformance canvas, canvas-control and clean-install pass (0 failed; clean install 162 entries). Not touched: packages/components (three tests import session.mjs or client.mjs by path; they still resolve), apps/prototypes (window-motion.mjs the same).
 - 2026-12-18T13:27Z Stage 4d run 50301650166 (kit/t123-4d at dc1f06c5) passed: arm64 and x86_64 (added because the lock changed), 13 jobs green. Merges current main cleanly. Ready for the coordinator to read and land.
 - 2026-12-18T13:34Z Stage 4d landed on main as 98a93731 (run 50301650166 read: 13 jobs green on both architectures; merged tree type-checked; the new package imports). The Mac's workspace was installed again by the canvas's build script and the canvas reopened healthy.
+- 2026-12-18T14:11Z Stage 4d is proven on main's run 50305523008 (on d80f423c, which holds it): all 12 jobs green.
