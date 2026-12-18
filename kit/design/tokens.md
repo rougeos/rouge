@@ -131,6 +131,40 @@ No custom or bundled font is used by the reference. Weights used: 400, 500 (`med
 
 Line heights are lengths, never ratios, so every box built on them lands on whole pixels. Exceptions: key caps use line height 1 (`leading-none`), card descriptions 1.375 (`leading-snug`). Letter spacing is never set (platform default). Text is never transformed to upper case.
 
+### macOS's line heights
+
+The owner, 2026-12-18: "Could we match the macOS line heights at a same given font size?" Ours
+stays the scale of record until the owner chooses; macOS's can be tried live in the canvas
+(toolbar, "Line heights: Ours / macOS"; `kit-canvas stage --lines macos`) (T212).
+
+AppKit's line for a font is its ascender and its descender, each rounded to a whole point. That
+held to the point for every size we measured, read four ways: the layout manager's
+`defaultLineHeight(for:)`, the baseline pitch of a three-line text view, its first line fragment,
+and a text field's cell. Measured on 2026-12-18 in the macOS test VM (macOS 27.0.1, scale 1) with
+`tests/bench/appkit/lines.swift`, on our own font files.
+
+| Size (pt) | Ours, interface | macOS, Inter | Ours, code | macOS, Fira Code (and the system's monospace) |
+| --- | --- | --- | --- | --- |
+| 10 | | 12 | | |
+| 11 | 14 (Messages' time stamps), 16 (code view gutter) | 14 | | 13 |
+| 12 | 16 (the small controls, `leading-4` rows) | 15 | 18 (`text-code-xs`) | 15 |
+| 13 | 18 (`text-xs`, the regular controls) | 16 | 20 (`text-code-sm`) | 16 |
+| 14 | 20 (`text-sm`, the large controls) | 17 | | 17 |
+| 15 | inherited | 19 | | |
+| 16 | 24 (`text-base`) | 20 | | |
+| 18 | 28 (`text-lg`) | 21 | | |
+| 20 | 28 (`text-xl`) | 24 | | |
+| 24 | | 29 | | |
+| 28 | | 34 | | |
+| 36 | 40 (`text-4xl`, a ratio: kept under both) | 44 | | |
+
+Under macOS's line heights, every line height given in points takes macOS's for the text's size
+and font, wherever it was written: a token, the control scale, a component's own numbers.
+Ratios (`leading-none`, `leading-snug`) and the normal line stay as written. The core does the
+mapping (`kit_core::style::macos_line_height`), and the controls that compute from their line
+take the same number from `scale.ts` (`LineScaleContext`). The system font, for comparison:
+11/13, 12/15, 13/16, 14/17, 16/18, 20/23.
+
 **Optical correction.** Single-line labels inside controls (menu item labels and shortcuts, tooltip text, banner message) are nudged up by 0.5 px, because cap-height centring sits low in a box centred on the line. A select's chevron is nudged down 0.5 px.
 
 **With Inter, no nudge.** The nudge corrects the reference's system font, whose capitals sit low in a centred line. Inter's do not: at 13 / 18 its cap band (cap top to baseline) is centred in the line box to within a device pixel, so the nudge would put labels 0.5 to 0.75 px high (measured in our snapshots at scale 2). With Inter, buttons use even padding (4 / 4 at 26 px, 5 / 5 at 28 px, 6 / 6 at 32 px) and labels are not nudged; the paddings below are the reference's.
