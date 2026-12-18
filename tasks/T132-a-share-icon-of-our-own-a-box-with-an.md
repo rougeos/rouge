@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:42Z
+updated: 2026-12-18T02:44Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18, after the coordinator explained why Lucide's share sits o
 - 2026-12-18T02:42Z Workflow run 50208169236 on f4e48b3 passed: 16 of 16 jobs green (arm64 and x86_64 build, unit, pictures, conformance, behaviour 1-3; behaviour check; macOS). Pictures from that run (the new canvas entry light and dark at scale 1 and 2, the Files toolbar before (main) and after) are in the main checkout's build/t132/pictures. The new share sits on the folder's lines; it reads a little smaller and lighter than folder-plus (18 units wide in ink against the folder's 22). Work finished, ready for the coordinator's review.
 - 2026-12-18T02:42Z checked: The share icon is our drawing, outline and filled twin, generated into the icon package; its bottom line and top are level with the folder icons'
 - 2026-12-18T02:42Z checked: A canvas entry shows the old icon, the new one and the alternates at toolbar sizes beside the folder icons
+- 2026-12-18T02:44Z Landed on main (5376c41) on run 50208169236, read by the coordinator (16 of 16 jobs passed): the share icon is our own drawing (a box open at the top with an arrow rising out of it, on the folder's lines 3 to 20), outline and filled twin as overrides. The owner's canvas restarted to list the new entry (136 entries, 30 files, healthy) and the entry Foundations / Share icon rendered from main on the Mac's renderer and looked at, light and dark: ours is level with the folder at every size; the closed-box alternate blots at 14 and 16 px as noted. Main's run on the landed tree is read before this is marked done.
