@@ -5,7 +5,7 @@ status: in-progress
 owner: materials agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:43Z
+updated: 2026-12-17T23:53Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ The owner (2026-12-16): "we will need some realtime blurring." Raised by the uni
 - 2026-12-17T23:21Z Coordinator: Parts 1 and 2 reported. The proposed CPU-painter patch (a layer's own blur, and a backdrop blur inside a layer drawn as one layer) was read and is carried on our fork: commit e969bf634 on patched, tag pin-2026-12-17g. The agent now stacks the branch on the combined landing, moves the pin, removes the KNOWN marks and reads the run and its pictures; then the owner gets the Materials entries and the frost candidates to choose from.
 - 2026-12-17T23:25Z Merged origin/kit/land25; renderer pin moved to e969bf634 (pin-2026-12-17g, the CPU blur patch carried by the coordinator): nine lines in Cargo.toml, lock revisions in place; patch note in kit/patches/rune/README.md; KNOWN marks removed from blur.mjs. Remote run 20261217-232132-fdb8: all blur checks PASS at both scales and appearances (10 entries).
 - 2026-12-17T23:43Z CI run 50182212392 at the new pin: pictures green on both architectures; only the blur-test entries' pictures changed (element blur and the layer case now blurred). conformance failed on first-frame.entries: the frame-cost entry never came to rest (its sliding loop); fixed by a moving knob, off by default, that the bench turns on. Pushed; new run pending.
+- 2026-12-17T23:53Z Part 3, CPU painter with the patch (remote machine, 18 CPUs, scale 2, content sliding every frame; median encode ms, update under 1.3 ms; run 20261217-234319-3ceb). 800x600: no blur 3.6; bar r8/20/30/60 11.3/14.8/17.0/24.4; popup 12.9/18.3/23.1/35.8; bar inside a 95% layer 14.5/17.5/19.8/26.4; a 400x300 pt panel blurring itself 74/113/151/160. 1600x1000: no blur 2.4-3.4; bar 12.2/15.0/17.4/25.0; popup 13.2/18.6/23.6/36.3; bar in a layer 15.2/18.4/21.0/27.7; self 74/113/150/161. Element blur over moving content is far too slow on the CPU painter (buffer re-painted and blurred whole every frame, single-threaded write-back); a follow-up for the patch. Mac GPU frame cost not measured (no off-screen frame loop the bench can drive).
