@@ -68,7 +68,7 @@ const SPEEDS: Record<string, number> = { still: 0, slow: 0.5, normal: 1, fast: 2
 const NOTES = [
   "For the owner to choose (T205): the screen shown when the machine is locked or nobody is signed in. Three layouts, over the person's own wallpaper or an animated background. Try it: type anything and Return (refused; five refusals close the field for a minute), or \"letmein\" (accepted). Left and Right choose the person while the field is empty, Escape clears and then goes back, and every person is also a button. The knobs (in the canvas's knob panel) set the background's color, speed and density, the screen's corners and caps lock.",
   "A, the row (macOS's login window, the consoles): the clock 96 pt at the top tenth, the people in a row at 40% of the height, the field 248 pt wide under the chosen one. Up to five at 96 pt, ten at 72 or 56, beyond that the row follows the chosen person with a \"+n\" tile at each end. B, clock first (Windows, GNOME, iPadOS): the clock 128 pt alone; any key or a press brings the chosen person at 128 pt with the field, the key typed already in it, and the others at 32 pt at the bottom. C, one person first: the clock and the last person's field at once, the others small under it; nothing to press before typing.",
-  "The light bands: soft crests of the color's light curving across the lower half (the tops of circles three to four screens wide, light at the edge and clear 320 pt below), three fine bright threads along them, three large out-of-focus glows that drift, and 24 to 140 particles rising 60 to 220 pt over 10 to 28 s and twinkling; everything drifts over 29 to 59 s. Dunes (ours): four ridges of hills drifting sideways over 44 to 96 s, the nearer faster, a glow rising over a minute, stars twinkling in the upper half. Both are renderer loops only: the interface does no work per frame. Speed \"still\" is the static picture of the same design, for reduced motion, a dark screen and battery.",
+  "The light bands: soft crests of the color's light curving across the lower half (the tops of circles three to four screens wide, light at the edge and clear 320 pt below), three fine bright threads along them, three large out-of-focus glows that drift (off by default: the glows knob; section 5 of the doc says why), and 24 to 140 particles rising 60 to 220 pt over 10 to 28 s and twinkling; everything drifts over 29 to 59 s. Dunes (ours): four ridges of hills drifting sideways over 44 to 96 s, the nearer faster, a low moon rising and sinking over a minute, stars twinkling in the upper half. Both are renderer loops only: the interface does no work per frame. Speed \"still\" is the static picture of the same design, for reduced motion, a dark screen and battery.",
   "Nothing of a session behind the screen is shown: only that one is open (\"Signed in\"). Power (sleep, restart, shut down), accessibility and the keyboard layout sit at the bottom end in every state; the network and the battery at the top end. The controls are on the popup material, so they follow light and dark; the clock and the names are white in both, over a veil of black at 30% at the top and the bottom.",
 ];
 
@@ -220,6 +220,7 @@ const Live: FC = () => {
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
     density: knob<BackgroundDensity>("medium", ["low", "medium", "high"]),
+    glows: knob<boolean>(false),
     corners: knob<number>(0, [0, 16, 22]),
     capsLock: knob<boolean>(false),
   });
@@ -236,6 +237,7 @@ const Live: FC = () => {
       speed={speed === 0 ? 1 : speed}
       density={k.density}
       isFrozen={speed === 0 || isSnapshot()}
+      hasGlows={k.glows}
       cornerRadius={k.corners}
       isCapsLockOn={k.capsLock}
       initialChosen={0}

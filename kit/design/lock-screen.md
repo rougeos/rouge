@@ -163,3 +163,144 @@ Lessons, most important first:
 10. Do not hide the way in. macOS 14 and later moved the user and the field to a small spot at the bottom and drew complaints from people with low vision; whatever we choose, the field and the user must be large, near the middle, and found without hunting.
 
 Could not find (left as estimates above or open): Apple's published sizes for the current macOS lock screen clock and avatar; Windows 11 lock screen clock size and font; the PS5's user limit and its background's layer and particle counts in any Sony source; any measured power cost of a dynamic background on a console, a desktop animated wallpaper plugin, or an Android live wallpaper.
+
+## 4. Our candidates, in the canvas
+
+Under Prototypes / Desktop, from `kit/apps/prototypes/lock-screen/` (one component a file; the entries in `lockScreen.canvas.tsx`):
+
+| Entry | What it shows |
+| --- | --- |
+| Lock screen (compare) | The whole 1440 by 900 screen, live. Switches for the design (A, B, C), the background (light bands, dunes, the desktop's wallpaper, a bright wallpaper) and the number of people (one, three, twelve); in the canvas's knob panel, the background's color (the chosen person's, the accent, blue, rose, teal), its speed (still, slow, normal, fast) and density (low, medium, high), the screen's corners (square, 16, 22) and caps lock. Moves by itself (marked `moving`); its snapshot is drawn still. |
+| Lock screen: A, B and C over each background (compare) | Twelve screens at 30%: each design over each background, three people, B after a key. |
+| Lock screen: one, three and twelve people (compare) | Nine screens at 34%: each design with one, three and twelve people, over the dunes. |
+| Lock screen: the field, the people and the controls (compare) | At full size: the field empty, typing, checking, refused, too many attempts, caps lock on; the people's tiles signed in and not, chosen and not, before anyone is chosen, and small; B's clock alone and A at rest at 40%; the controls at the edges. Light and dark follow the canvas's appearance. |
+| Lock screen: square and rounded screen (compare) | A over the light bands, square and with 22 pt corners. |
+| Lab / Lock screen / Lock screen backgrounds: frame cost | A background alone at a stage's size, for `tests/bench/lock_frames.mjs`. Still unless its `moving` knob is on. |
+
+Every entry but the first draws its backgrounds frozen, so its pictures are the same from run to run and can be compared.
+
+### What the three share
+
+- **Ink and veil.** The clock, the names and the messages are white in both appearances; every background gets a veil of black at 30% at the top and the bottom, clear in the middle; a wallpaper is also blurred (radius 40, drawn once since it does not move) and dimmed by black at 25%, as GNOME and KDE treat theirs. The animated backgrounds are dark by design (their lightest part is the color mixed about 55% toward black, apart from thin threads and particles). The field and the controls sit on surfaces of the library that follow light and dark: the field is the library's secure `TextInput` at the large size (28 pt), 248 pt wide, with a round submit `IconButton` at its end; the controls are `IconButton`, `Button` and `Menu` on the popup material (frosted-2 over the popup blur, a line-1 hairline) in two pills.
+- **The clock.** Equal-width figures, semibold: 96 pt on 104 over a 20 pt date (A and C), 128 pt on 136 over a 24 pt date (B's clock alone). The research's systems that lead with a clock use 72 to 82 pt in a heavy weight on smaller screens; ours is larger because nothing else is on B's first screen, and semibold rather than light because thin strokes break up over a moving background.
+- **People.** A disc of the person's color with their initials (no photographs here: the account card's picture would take its place, D111), the name in 14 pt semibold under it, "Signed in" in 12 pt under the name when a session of theirs is open behind the screen (D22). The chosen one wears a white ring; the others are drawn at 70%. Each person is a button named with the name ("Mei Tanaka, signed in"). Sizes: 96 pt for up to five in a row, 72 or 56 pt up to what fits with 96 pt clear at each side (ten at 1440 wide), and beyond that the row follows the chosen person with a "+n" tile at each end (a press on it, or the arrow keys past the end, choose the nearest hidden person). A list is not built: section 6.
+- **The field's states.** Empty (the placeholder "Password"); typing (dots); checking (the field disabled, "Checking…" under it); refused (the field emptied, its danger border, "Incorrect password. Try again."); too many attempts (the field disabled, "Too many attempts. Try again in 60 seconds.", counted down); caps lock (the caps lock arrow and "Caps Lock is on"). The line under the field keeps its height when empty, so nothing moves, and it is a status: a screen reader hears a refusal. No shaking: the line and the border say it (a shake could be added behind a setting, off by default; it is not built).
+- **The keyboard alone.** The field is mounted in every state and keeps the focus. Typing goes to the field; on B's clock the first key brings the field and lands in it (GNOME's rule: no key is lost). Left and Right, while the field is empty, choose the person before or after (with text in the field they move the caret). Return submits. Escape empties the field, and with the field empty goes back: in A to the row with nobody chosen, in B to the clock, in C to the first person. Tab reaches the row of people, where the arrows move among them and Return or Space chooses.
+- **Never stuck.** Power (Sleep, Restart, Shut Down), accessibility (screen reader, larger text, high contrast, on-screen keyboard) and the keyboard layout sit in a pill at the bottom end in every state, the field's lockout included; the network and the battery in a pill at the top end, saying their state and opening nothing. On a screen with rounded corners the pills move in from 24 pt to 24 pt plus 0.6 of the radius (37 pt at 22).
+- **Nothing of a session.** No notification, no media, no app names; only that a session is open. That is macOS's rule, the strictest of section 1.
+- **No motion but the background's.** Each state appears whole in its first frame; nothing changes on hover; a press is not animated. Hover was weighed for the people's pictures (the owner's rule is a principle, not a ban, since 2026-12-18): the ring says who is chosen and the keyboard's ring says where the keys are, and a third look under the pointer would compete with both, so there is none. That is the one place hover was considered; nothing on the screen uses it.
+
+### A: the row
+
+The clock at the top tenth; the people in a row with their tops at 40% of the height; the field under the chosen person, centered on them (kept 24 pt inside the screen's edges). Close to macOS's login window before 2023 and the consoles' "who is using" screens. It shows everyone at once and chooses in one press; the field moves with the choice, which ties it to its person. Its weakness is many people: the row shrinks the pictures, then pages.
+
+### B: the clock first
+
+The clock and the date alone at the middle (128 pt), "Press any key or click to sign in" near the bottom; a key, a press anywhere, or an arrow brings the chosen person at 128 pt with the name and the field under them, and the others at 32 pt in a row at 80% of the height. Windows, GNOME and iPadOS. The calmest resting screen and the best for showing the background, at the cost of one step, which typing hides (the key lands in the field).
+
+### C: one person first
+
+The clock at the top tenth (96 pt) and, at once, the last person at 96 pt with the field focused under them; the others at 32 pt under the field. From the research (section 3): no curtain, the field ready, others one arrow away. Suited to a machine one person uses most of the time, which is most machines.
+
+## 5. The animated backgrounds
+
+Both are drawn by our renderer with what it can do today (`kit/docs/backend.md`): fills, linear gradients, circles, a soft shadow, opacity, and the renderer's own loops (a slide back and forth by a share of the element's size over a period, an opacity pulse from 1 to 0.5 and back). No change to the renderer. The interface does no work per frame: once drawn, the motion is the renderer's alone. Each takes the color, a speed (the periods are divided by it: 0.5, 1 or 2) and a density (low, medium, high), and `isFrozen` draws the same picture with every loop off: that is the static fallback.
+
+- **Light bands** (`bandsBackground.tsx`), in the manner the owner named. A vertical gradient of the color mixed 74 to 90% toward black. Two to four crests of light: each the top of a circle three to four screens wide (the renderer has no free curve and no radial gradient, and a rotation set on the first drawing's straight bands did not draw, so the curves are circles), filled with a gradient from the color lightened 45% at its edge, at 30 to 42% opacity, to clear 320 pt below; each drifts 2 to 4% of its own size sideways and 1% up and down over 29 to 53 s. Three hairline threads (1.25 pt, the color lightened 80%, at 30 to 50%) along the edges of other such circles, drifting over 37 to 59 s. Three large out-of-focus glows (circles of 12 to 20% of the width, each with a soft shadow as wide as itself) drifting over 31 to 43 s, off by default for what they cost (below). And 24, 60 or 140 particles of 1.5 to 4 pt, white at 35 to 85%, rising 60 to 220 pt and swaying up to 40 pt over 10 to 28 s, each twinkling over 2.5 to 6.5 s. The crests sit in the lower half, under the names and the field rather than behind the clock.
+- **Dunes** (`dunesBackground.tsx`), ours. A dusk sky (the color 92% toward black at the top to 55% near the horizon), four ridges of hills (tops of circles 2.4 to 4 screens wide, each darker than the one behind, a lighter rim at the crest) drifting sideways 1.5 to 3.5% over 44 to 96 s, the nearer faster, so that depth shows by parallax; a low moon with a soft halo rising and sinking over 60 s; 20, 50 or 110 stars twinkling over 3 to 9 s in the upper half. Calmer than the bands: above the horizon only the stars change.
+
+Why neither distracts, after section 2.3: periods of 10 s and more for anything large, travel of a few percent of the screen, no hard edge but the thin threads and the moon, dark where the text sits, tens of particles rather than hundreds, each dim.
+
+### What they cost
+
+Measured with `tests/bench/lock_frames.mjs` on the remote build machine, in the workflow's Fedora container, on 2026-12-18. That container has no GPU: the renderer draws through Mesa's software GL ("default") or its own CPU painter (`RUNE_CPU_FIRST=only`), into a headless compositor at about 50 frames a second. So these are what a software renderer makes of it; a laptop's GPU was not measured. "Frame" is the median and 95th percentile of the update (view, layout, paint) plus the encode (the painter's work) per drawn frame; "cores" is the canvas process's processor time over the same 4 seconds, in cores; medium density unless said.
+
+| Background | Size | Frames a second | Frame, median / p95 (ms) | Cores |
+| --- | --- | --- | --- | --- |
+| Light bands, glows breathing (first drawing) | 1920 by 1080 | 49.9 | 6.35 / 7.27 | 3.29 |
+| Light bands, without glows | 1920 by 1080 | 48.7 | 3.28 / 5.04 | 0.30 |
+| Light bands, high density, without glows | 1920 by 1080 | 47.0 | 3.24 / 4.89 | 0.30 |
+| Light bands, glows breathing | 2560 by 1440 | 46.4 | 5.70 / 6.02 | 2.93 |
+| Light bands, without glows | 2560 by 1440 | 49.1 | 2.86 / 3.31 | 0.15 |
+| Dunes | 1920 by 1080 | 47.7 | 3.53 / 5.10 | 0.39 |
+| Dunes, high density | 1920 by 1080 | 46.9 | 4.17 / 6.69 | 0.71 |
+| Dunes | 2560 by 1440 | 48.1 | 3.98 / 5.71 | 0.27 |
+| Light bands, glows breathing, CPU painter | 1920 by 1080 | 48.4 | 6.32 / 6.64 | 3.38 |
+| Light bands, without glows, CPU painter | 1920 by 1080 | 47.5 | 3.92 / 5.50 | 0.35 |
+| Dunes, CPU painter | 1920 by 1080 | 47.9 | 3.52 / 5.12 | 0.41 |
+| Any background, still (the fallback) or the wallpaper | both | 0 | none drawn | 0.00 to 0.04 |
+
+A second measurement the same evening, with the glows still (no opacity loop on them; they only drift), the same container:
+
+| Background | Size | Frames a second | Frame, median / p95 (ms) | Cores |
+| --- | --- | --- | --- | --- |
+| Light bands, glows still | 1920 by 1080 | 49.1 | 5.39 / 7.33 | 1.16 |
+| Light bands, without glows | 1920 by 1080 | 49.2 | 3.66 / 5.65 | 0.33 |
+| Light bands, glows still | 2560 by 1440 | 48.1 | 3.76 / 8.82 | 1.27 |
+| Light bands, without glows | 2560 by 1440 | 47.7 | 2.58 / 3.26 | 0.13 |
+| Light bands, glows still, CPU painter | 1920 by 1080 | 48.8 | 5.49 / 7.47 | 1.16 |
+| Light bands, without glows, CPU painter | 1920 by 1080 | 47.0 | 1.52 / 4.49 | 0.14 |
+
+The machine's load average stayed between 0.3 and 1.7 during the second set and up to 4 during parts of the first (another job shared the machine then); the numbers between the two sets agree within about 0.1 core where they measure the same thing.
+
+What this says:
+
+- **Every frame is well inside its budget** (16.7 ms at 60 Hz) even in software, and a still background costs nothing at all: no frame is drawn while nothing moves.
+- **The soft shadows were the cost.** The glows of the first drawing, three circles whose soft shadows breathed (an opacity loop), took ten times the processor of the rest of the picture together, on both software painters: about 3.3 cores against 0.3. Still glows that only drift cost about 1.2 cores: a soft shadow redrawn as it moves is the expensive thing, and its opacity changing every frame trebles it. So the glows are off by default (the live entry's glows knob turns them on), and the bands without them cost what the dunes cost, 0.1 to 0.35 cores. A soft glow is the first thing a shader would make cheap (below).
+- **Density and size matter little** in software: high density adds about 0.3 cores to the dunes and nothing measurable to the bands; 2560 by 1440 costs no more than 1920 by 1080 here (the painters' work is dominated by what moves, not by the area).
+- **0.3 cores is still not free** on a battery: about a third of one processor core, continuously, while the screen is on and locked. On a GPU the same picture should be a few full-screen passes a frame (section 2.4), not measured.
+
+### How it stops
+
+- **The screen off or asleep**: nothing is drawn, so nothing runs (the compositor stops asking for frames; to be confirmed in a real session).
+- **Reduced motion** (the user's or the sign-in screen's accessibility setting): the frozen picture, at once, not a slower loop.
+- **On battery**: the frozen picture by default, given the cost above in software and until a GPU is measured; on mains power the motion. An option to keep the motion on battery can come later.
+- **After a while**: macOS lets its aerial come to rest on a still frame. Proposed: the motion plays for a minute after the screen comes on or after the last input, then the background settles on its still picture, until the next input; nothing is lost and the cost is bounded. Not built.
+- **At sign-in**: the background stops before the session starts; it is never drawn behind a session.
+
+### What a shader would give
+
+Not built, for the coordinator to decide. A full-screen fragment shader in the renderer (one draw of a rectangle running a small program of our own per pixel) would give: true free curves and ribbons with lighting (the PS5's lit, bending sheets), radial and mesh gradients (soft glows without shadows, the phones' flowing gradients), and an additive blend for light; all in one pass whose cost is fixed by the screen's size rather than by the number of elements, and which can be drawn at a lower resolution and frame rate (section 2.4). What it needs: an element kind or style that names a shader from a small set we ship (not arbitrary code from apps), with a few numeric parameters (colors, time, speed) passed each frame, drawn by the GPU painter and with a CPU fallback that draws its still picture; the renderer's loop clock as its time. The light bands as drawn here stay as the fallback.
+
+## 6. Recommendation
+
+1. **Design C, with B's resting screen after a minute.** C puts the field under the last person at once (nothing to press, no key lost) and keeps the clock large; the others are one arrow away. After a minute without input it rests as B's clock alone, so the background is seen; any key brings C back with the key in the field. A is the best when several people share a machine equally and stays available as a setting if the owner wants one (the account card knows how many people there are).
+2. **Light bands, without the breathing glows, as the default animated background**, in the chosen person's color, with the dunes as a second choice; the person's own wallpaper (blurred and dimmed) as the other default. Frozen on battery and with reduced motion, and settling after a minute.
+3. **Beyond ten people, a list**, not a paged row: a scrolling column of names with small pictures at the start side (ChromeOS from seven, GNOME's list), the chosen one large in the middle. Not built here; it belongs to the sign-in screen of a machine shared that widely, which is rare.
+4. **Attempt delays as Apple's** (none for the first three, then 1, 5, 15 minutes, 1, 3 and 8 hours), counted down under the field, the power menu always there. The prototype's five refusals and 60 seconds are placeholders. The actual limits are the base system's (section 7).
+5. **No hover anywhere on this screen**, no shake, no transition between B's clock and the field (one could be put behind a setting that is off).
+
+## 7. For the OS coordinator: what the screen needs from the base system
+
+Proposals only; Q65 is the base system's.
+
+1. **People, before sign-in** (D111's account cards): for each person, an id, the full name, the picture (or none), the language and keyboard layout (applied when the person is chosen, before a key is typed), the accessibility needs (applied when chosen: the screen reader, larger text, high contrast), whether a session of theirs is open now (D22: the "Signed in" line), and which person was last signed in on this machine (C's first person). Ordered: last signed in first, then by name.
+2. **The check of the secret, as states**: started; accepted (with the session to switch to or to start); refused; refused and now closed for N seconds (with N, so the screen counts down); needs another factor or the recovery key (D120: the TPM refused, a moved disk); the account service unavailable (the screen says so and keeps power and accessibility working). The screen never sees the secret after handing it over, and never learns why a refusal happened beyond those states.
+3. **Attempt limits and delays** decided by the base system, not by the screen, and kept across a restart (so that restarting does not reset them).
+4. **Caps lock and the keyboard layout** as state the screen reads (the layout list from shared config or the image's defaults, D30).
+5. **What may be shown before sign-in**: the time and date, the battery, the network's name and strength (D35: networks are shared), the list of people and the "signed in" fact, nothing else. No notifications, no media, no app names, no session's windows (the lock screen of a session is drawn by the compositor over it, not as a picture of it).
+6. **Power from the screen**: sleep, restart and shut down allowed from the sign-in screen and the lock screen without signing in (the "never stuck" rule), with the usual check that another person's open session is warned about (macOS and GNOME ask when someone else is signed in).
+7. **Reduced motion and power state** for the sign-in screen: a machine-level reduced-motion choice (from any account card that asks for it, or the image's default), whether the machine is on battery, and the screen's on and off, so the background can freeze and stop.
+8. **The secure field's accessible name** (a renderer item, for the kit coordinator): our renderer's secure field does not carry its name to the accessibility tree (seen in the behaviour check: a plain field has its name, the secure one has none); the prototype names it through a group around it. A screen reader at the sign-in screen must hear "Password for Mei Tanaka" on the field itself.
+
+## 8. The proposed questions for the owner
+
+Not sent; the coordinator sends them after looking at the entries.
+
+**Q1. Which lock screen layout?** (Canvas: "Lock screen (compare)", the Design switch.)
+- C: one person first: the clock, and the last person's field ready at once; others one arrow away. Rests as the clock alone after a minute. *(Recommended.)*
+- A: everyone in a row, the field under the chosen one, the clock above.
+- B: the clock alone first; a key or a press brings the person and the field (the key typed lands in it).
+
+**Q2. Which animated background, and when does it move?** (Canvas: the Background switch, and the speed and density knobs.)
+- Light bands, in the person's color; still on battery and with reduced motion, and settling to a still picture a minute after the last input. *(Recommended.)*
+- Dunes, the same rules.
+- Both offered, the person chooses; wallpaper by default.
+- Neither for now: the person's wallpaper only, until the renderer can draw a background with a shader (section 5).
+
+## 9. Not checked
+
+- How the backgrounds look and feel at full speed on a real display, and what they cost on a GPU: only pictures (frozen) and software painters in a headless container were seen. The live entry in the canvas is where the owner judges the motion.
+- Whether a rotation set on an element draws (the first light bands were rotated and drew straight); not investigated, the curves were made another way.
+- The prototype's window at start: the field asked for the focus as it appeared, and the behaviour check found nothing focused until a press or a key (the window may not have had the keyboard yet in the headless session); it is recorded in the check's output, not judged.
+- The research's estimates (section 1, marked).

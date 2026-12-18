@@ -1,9 +1,9 @@
 // The "dunes" background (T205), ours: a dusk sky of one color over four ridges of hills, each the
 // top of a circle a few screens wide shaded top to bottom (the renderer has no free curves), that
-// drift sideways at different speeds (the nearer, the faster: depth by parallax), a low glow that
-// rises and sinks over a minute, and stars that twinkle. Calmer than the light bands: the only
+// drift sideways at different speeds (the nearer, the faster: depth by parallax), a low moon with a
+// soft halo that rises and sinks over a minute, and stars that twinkle. Calmer than the light bands: the only
 // motion in the upper half, where the clock is, is the stars' opacity. Every motion is a renderer
-// loop; the glow is a circle's soft shadow. Hidden from assistive technology, takes no press;
+// loop; the halo is the moon's soft shadow. Hidden from assistive technology, takes no press;
 // `isFrozen` draws the same picture without motion.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";

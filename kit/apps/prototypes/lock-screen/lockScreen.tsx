@@ -66,6 +66,9 @@ interface LockScreenProps {
   readonly isCapsLockOn?: boolean;
   /** The person chosen when it opens. */
   readonly initialChosen: number;
+  /** The light bands' glows: a soft shadow each, which costs about four times the rest of the
+   *  picture in a software painter (kit/design/lock-screen.md, section 5). */
+  readonly hasGlows?: boolean;
   /** Opens at rest: B's clock alone, A's row with nobody chosen. */
   readonly isInitiallyAtRest?: boolean;
   readonly initialText?: string;
@@ -122,7 +125,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, hasGlows, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -235,7 +238,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       testID={testID}
       style={{ w, h }}
     >
-      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} />
+      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} isLean={!hasGlows} />
       {showsClock ? (
         <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : design === "c" ? 0.1 : 0.1)), 0, null] }}>
           <LockClock isLarge={design === "b"} />
@@ -267,7 +270,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
           </Done>
         </Across>
       ) : (
-        <Place role="none" style={{ abs: [fieldLeft, fieldTop] }}>
+        <Place key={check === "locked" ? "closed" : "open"} role="none" style={{ abs: [fieldLeft, fieldTop] }}>
           <SecretField
             name={user.name}
             value={text}

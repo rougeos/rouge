@@ -1,7 +1,8 @@
 // The lock screen's password field (T205): the library's secure text input, named for whose password
 // it takes (the name is said twice: on the field, and on a group around it, because the renderer's
 // secure field does not carry its name to assistive technology today; kit/design/lock-screen.md), with a button that submits at its end, and one line under it that says the state:
-// checking, refused, too many attempts (the field closed for a while), or caps lock on. The line is
+// checking, refused, too many attempts (the field closed for a while, then opened again with the
+// focus), or caps lock on. The line is
 // a status, so a screen reader hears a refusal when it appears; it keeps its height when empty, so
 // nothing moves. No shaking on a refusal: the line and the field's danger border say it.
 import type { FC } from "react";
@@ -75,7 +76,9 @@ const MessageText = tiwi.text`
 
 export const SecretField: FC<SecretFieldProps> = props => {
   const { name, value, check, wait, isCapsLockOn, isHidden, onChange, onSubmit, onCancel, onArrow } = props;
-  const isClosed = check === "checking" || check === "locked";
+  // Closed while too many attempts wait out their time. Not while checking: a disabled field loses
+  // the focus, and the keys would then go nowhere when the check comes back.
+  const isClosed = check === "locked";
   const message = check === "checking" ? strings.checking : check === "refused" ? strings.refused : check === "locked" ? strings.tooMany(wait) : isCapsLockOn ? strings.capsLock : "";
 
   return (
@@ -90,7 +93,7 @@ export const SecretField: FC<SecretFieldProps> = props => {
           isInvalid={check === "refused"}
           isDisabled={isClosed}
           shouldAutoFocus
-          trailing={<IconButton label={strings.submit} icon={arrowRight} size="small" isRound isDisabled={isClosed || value === ""} testID="lock-submit" onPress={onSubmit} />}
+          trailing={<IconButton label={strings.submit} icon={arrowRight} size="small" isRound isDisabled={isClosed || check === "checking" || value === ""} testID="lock-submit" onPress={onSubmit} />}
           testID="lock-field"
           onChange={onChange}
           onSubmit={onSubmit}
