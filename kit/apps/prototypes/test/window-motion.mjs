@@ -8,11 +8,15 @@
 //   the bottom edge narrower (tipped away); at 1 the window at rest;
 // - an opening closed halfway through (in slow motion) moves on from where it was drawn: no
 //   sample jumps;
-// - with reduced motion, a close only fades: no scale and no move.
+// - with reduced motion, a close only fades: no scale and no move;
+// - held part-way through an opening and a closing, the chrome's backdrop is still blurred,
+//   light and dark (T182).
 //
-//   node apps/prototypes/test/window-motion.mjs [out folder] [--pictures]
+//   node apps/prototypes/test/window-motion.mjs [out folder] [--pictures] [--live]
 // `--pictures` also writes held frames of every animation at scale 2, light and dark, to the out
-// folder, and checks nothing more. The exit status is the number of failed checks.
+// folder, and checks nothing more. `--live` runs on the canvas open on this screen (`kit-canvas
+// dev apps/prototypes`) instead of a headless one: the GPU painter on macOS, with RUNE_CPU_FIRST=off
+// in both. The exit status is the number of failed checks.
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { canvas } from "@rouge-kit/canvas/control";
@@ -24,6 +28,7 @@ import { DOCK, GEOMETRY, MENU_H, PLAIN, WIN } from "../windows/layout.ts";
 const kit = resolve(import.meta.dirname, "../../..");
 const args = process.argv.slice(2);
 const pictures = args.includes("--pictures");
+const live = args.includes("--live");
 const out = resolve(args.find((a) => !a.startsWith("--")) ?? join(kit, "build/window-motion"));
 mkdirSync(out, { recursive: true });
 let failed = 0;
@@ -31,10 +36,17 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PA
 // Known gaps of the painter the check runs on: printed as GAP, neither a pass nor a failure; a
 // check listed here that passes fails, so that whoever closes the gap removes it from the list.
 const software = (process.env.RUNE_CPU_FIRST ?? "only") === "only";
-const GAPS = software ? {
-  "tilt-drawn": "T156: the software painter does not draw a perspective turn",
-  "stretch-drawn": "T156: the software painter does not draw a scale along one axis",
-} : {};
+const blurred = ["top", "fade"].flatMap((kind) => ["open", "close"].flatMap((side) => ["light", "dark"].map((a) => `blurred-${kind}-${side}-${a}`)));
+const GAPS = {
+  // Until the pin moves to a renderer with the change: then these pass, fail as listed, and go.
+  ...Object.fromEntries(blurred.map((name) => [name, "T182: the renderer at the pin does not yet carry the see-through backdrop blur (patches/rune/proposed/see-through-backdrop-blur.patch)"])),
+  ...(software ? {
+    "tilt-drawn": "T156: the software painter does not draw a perspective turn",
+    "stretch-drawn": "T156: the software painter does not draw a scale along one axis",
+    // It draws a layer it cannot turn flat, and the blurs in it unblurred.
+    ...Object.fromEntries(blurred.filter((name) => name.startsWith("blurred-top-")).map((name) => [name, "T156: the software painter does not draw a perspective turn, nor the blur inside one"])),
+  } : {}),
+};
 const checkOrGap = (name, ok, detail) => {
   const gap = GAPS[name];
   if (!gap) return check(name, ok, detail);
@@ -72,7 +84,7 @@ function drawnEdges(rows) {
   return { top: top.y, bottom: bottom.y + 0.5, topW: inset(top, 12).w, bottomW: inset(bottom, -12).w };
 }
 
-const c = await canvas({ folders: [join(kit, "apps/prototypes")], start: true });
+const c = await canvas({ folders: [join(kit, "apps/prototypes")], ...(live ? { live: true } : { start: true }) });
 try {
   await c.open(ENTRY);
   if (pictures) {
@@ -188,6 +200,80 @@ try {
       await c.knobs({ kind: "top", open: null, hold: null, from: "dock" });
     }
 
+    // The chrome's backdrop stays blurred while the window moves and fades (T182). At held points
+    // of an opening and a closing, what the picture wallpaper adds under the sidebar (the frame
+    // over the picture minus the same frame over the plain wallpaper) is compared with the sharp
+    // wallpaper's own detail there: how much of that detail shows through, as the regression of
+    // the one's differences between pixels 4 points apart on the other's (so the sidebar's text,
+    // which does not follow the wallpaper, drops out). Blurred, only what shows through the
+    // window's opacity: (1 - opacity), and a little more. Unblurred, the sharp wallpaper shows
+    // through the tint too, about 0.08 more (the sidebar's tint hides most of it).
+    {
+      const shotAt = async (name) => readPng((await c.shot("#wa-desktop", { pad: 0, scale: 1, out: join(out, name) })).path);
+      // `[over, plain]` and the sharp wallpaper's `[picture, plain]`, over the rows' sidebar spans
+      // ([y, x0, x1] in points).
+      const showing = ([o, p], [wp, wq], spans) => {
+        const d = (a, b, x, y) => { const u = at(a, x, y), v = at(b, x, y); return [0, 1, 2].map((k) => u[k] - v[k]); };
+        let num = 0, den = 0;
+        for (const [y, x0, x1] of spans) for (let x = x0; x + 4 < x1; x++) {
+          const s0 = d(o, p, x, y), w0 = d(wp, wq, x, y);
+          for (const [dx, dy] of [[4, 0], [0, 4]]) {
+            const s1 = d(o, p, x + dx, y + dy), w1 = d(wp, wq, x + dx, y + dy);
+            for (let k = 0; k < 3; k++) { const ds = s0[k] - s1[k], dw = w0[k] - w1[k]; num += ds * dw; den += dw * dw; }
+          }
+        }
+        return den > 0 ? num / den : NaN;
+      };
+      const points = [["top", "open", 0.3], ["top", "close", 0.15], ["fade", "open", 0.5], ["fade", "close", 0.1]];
+      // The sharp wallpaper, with no window, for each appearance.
+      await c.knobs({ kind: "top", from: "dock", open: null, close: null, hold: null, shown: false, chrome: "material" });
+      await sleep(900);
+      const sharp = {};
+      for (const appearance of ["light", "dark"]) {
+        await c.stage({ appearance, scale: 1 });
+        await c.knobs({ wallpaper: "picture" });
+        const pic = await shotAt(`blur-wallpaper-picture-${appearance}.png`);
+        await c.knobs({ wallpaper: "plain" });
+        sharp[appearance] = [pic, await shotAt(`blur-wallpaper-plain-${appearance}.png`)];
+      }
+      await c.knobs({ shown: true });
+      for (const [kind, side, hold] of points) {
+        const pose = scrubPose(defaultSettings(kind), side, GEOMETRY, hold);
+        // Where the window is: the pixels its opaque chrome changes on the plain wallpaper, light
+        // (against the same desktop without it, so a screen's color profile changes nothing).
+        await c.stage({ appearance: "light", scale: 1 });
+        await c.knobs({ kind, holdSide: side, hold, wallpaper: "plain", chrome: "opaque" });
+        const where = await shotAt(`blur-${kind}-${side}-${hold}-where.png`), empty = sharp.light[1];
+        const rows = [];
+        for (let y = MENU_H + 1; y < Math.min(DOCK.y - 1, where.h); y++) {
+          let x0 = -1, x1 = -1;
+          for (let x = 0; x < where.w; x++) {
+            const u = at(where, x, y), v = at(empty, x, y);
+            if (Math.abs(u[0] - v[0]) + Math.abs(u[1] - v[1]) + Math.abs(u[2] - v[2]) > 90) { if (x0 < 0) x0 = x; x1 = x + 1; }
+          }
+          if (x0 >= 0 && x1 - x0 > 20) rows.push({ y, x0, w: x1 - x0 });
+        }
+        const top = rows[0]?.y ?? 0, bottom = rows.at(-1)?.y ?? 0;
+        // The sidebar: from a third to three quarters of the way down, from 5% to 20% across.
+        const spans = rows.filter((r) => r.y >= top + (bottom - top) / 3 && r.y + 4 < top + (bottom - top) * 0.75)
+          .map((r) => [Math.round(r.y), Math.round(r.x0 + r.w * 0.05), Math.round(r.x0 + r.w * 0.2)]);
+        for (const appearance of ["light", "dark"]) {
+          await c.stage({ appearance, scale: 1 });
+          await c.knobs({ chrome: "material", wallpaper: "picture" });
+          const over = await shotAt(`blur-${kind}-${side}-${hold}-${appearance}.png`);
+          await c.knobs({ wallpaper: "plain" });
+          const plainShot = await shotAt(`blur-${kind}-${side}-${hold}-${appearance}-plain.png`);
+          const ratio = showing([over, plainShot], sharp[appearance], spans), limit = 1 - pose.opacity + 0.03;
+          const name = `blurred-${kind}-${side}-${appearance}`;
+          const detail = `held at ${hold} of the ${side === "open" ? "opening" : "closing"} (opacity ${pose.opacity.toFixed(2)}, scale ${pose.scale.toFixed(2)}, turn ${pose.rotx.toFixed(1)} degrees), ${(ratio * 100).toFixed(0)}% of the sharp wallpaper's detail shows through the sidebar (${spans.length} rows); at most ${(limit * 100).toFixed(0)}% when blurred`;
+          const ok = spans.length >= 20 && ratio <= limit;
+          checkOrGap(name, ok, detail);
+        }
+      }
+      await c.stage({ appearance: "light", scale: 1 });
+      await c.knobs({ kind: "top", open: null, hold: null, from: "dock", wallpaper: "plain", chrome: "opaque", shown: true });
+    }
+
     // An opening closed halfway through, ten times slower: the window's zoom and place move on
     // from where they are drawn, with no sample jumping. (The control's knobs request waits for
     // the page to settle, so the page turns the opening back itself: the knob turnBack; and an
@@ -234,6 +320,8 @@ try {
 } finally {
   const rec = c.record ?? null;
   c.close();
-  if (rec) await stopHeadless(rec).catch(() => {});
+  if (rec && !live) await stopHeadless(rec).catch(() => {});
 }
 process.exitCode = failed;
+// A live canvas's connection can keep the process waiting.
+if (live) process.exit(failed);

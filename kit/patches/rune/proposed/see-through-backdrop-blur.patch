@@ -1,0 +1,1146 @@
+From 3a852e079f0bb5ec67bd32a39bbc7a1d294bec04 Mon Sep 17 00:00:00 2001
+From: kit <kit@localhost>
+Date: Fri, 18 Dec 2026 02:58:53 -0800
+Subject: [PATCH] rune: a backdrop blur inside layers that only fade or move
+ reads the window behind them
+
+What. A `KIND_BACKDROP_BLUR` inside a layer drawn into a target of its own (an ancestor below full
+opacity, a fade transition, a rotation, a 3D turn, a scale along one axis) used to see only what
+that layer had drawn so far, CSS's Backdrop Root, which is an empty target behind a window's
+chrome. When every layer from the blur's own up to the outermost one only fades or moves (no layer
+blur, shader, mask, motion or scroll-fade blur, cache, cut-out, blend mode or dissolve; Inline
+ancestors without a turn), the blur now reads the window behind them instead:
+
+- GPU (rune-render, new `layers/see_through.rs`): those outermost layers are not drawn before the
+  frame's pass. At their place in it the pass splits, the part of the window their blurs read is
+  copied out (a `textureLoad` pass into an `Rgba16Float` texture, kept while such a blur is drawn),
+  and their subtree is drawn then. At each blur's split, the copy is drawn into the blur's backdrop
+  under what the layer has drawn so far (`src * (1 - dst.a) + dst`), through the composed
+  homography of the layers' transforms, before the blur runs. So the blurred backdrop follows the
+  turned shape at every frame, and an ancestor's opacity fades the blurred surface with the rest,
+  as a window fades as one. Only entry points that own the frame's pass arm it (`draw/frame.rs`,
+  `scaled.rs`); a caller's pass keeps the old behaviour. While such a blur is on screen the
+  partial-damage path declines the frame (it is drawn whole), since what the blur reads is not
+  bounded by the damage, and its layers are drawn even when their contents are unchanged.
+- CPU painter (`cpu_boot`): a layer drawn apart only because it fades and holds a backdrop blur
+  (`bin::plan_layers`' backdrop root, not turned, blurred, cached, blended or holed) paints the
+  window behind it (every instance before it, its open scopes closed) into its target's frame,
+  only on the tiles its blurs sample, and its blurs read the layer's pixels over that. It draws
+  no turn (it draws a turned layer flat, without its blurs), so only opacity changes there.
+
+Layers that filter or composite what is behind them stay Backdrop Roots, as in CSS.
+`El::backdrop_blur`'s doc says so.
+
+Why. A window that opens or closes with a fade and a turn lost its material for exactly as long
+as it moved: its sidebar and toolbar showed their tint over the sharp wallpaper, and were blurred
+again once it rested (kit's T182, reported on the GPU renderer on macOS).
+
+Measured. Probe, a frosted panel over black and white stripes 4 pt apart, local contrast in the
+panel (0 is fully blurred), light/dark:
+- GPU (macOS, Metal): ancestor scaleY 0.9 and rotateX 10 (perspective 800), on an ancestor or the
+  panel itself, 0.188/0.310 before, 0/0 after; ancestor opacity 0.7, 0.431/0.518 before,
+  0.298/0.302 after (the blurred panel at 70% over the stripes); at rest, a uniform scale, an
+  offset and perspective alone, 0 before and after.
+- CPU painter (Linux): ancestor opacity 0.7, 0.431/0.518 before, 0.302/0.302 after.
+Kit's window page, how much of the sharp wallpaper's detail shows through the sidebar, held part
+way (before / after; 1 - opacity is what the window's own opacity lets through):
+- GPU: top opening at 0.3, 11%/8% before, 1%/0% after (0%); top closing at 0.15, 36%/34%, 29%/29%
+  (28%); fade opening at 0.5, 16%/14%, 7%/7% (6%); fade closing at 0.1, 31%/29%, 23%/23% (23%).
+- CPU painter: the fade's, as on the GPU.
+Cost, kit's window page looping its opening and closing:
+- GPU (macOS VM, alternating runs, two rounds): CPU-side encode median 0.97 and 1.10 ms before,
+  1.28 and 1.13 ms after for the top kind; 1.42 and 1.48 before, 1.57 and 1.55 after for the fade;
+  frames kept the display's 16.5 ms interval throughout. Per frame with such a blur: one copy of
+  the region the blurs read and one underlay draw per blur, and no partial redraw.
+- CPU painter (Linux build machine, alternating runs, three rounds, encode median): the fade at
+  scale 1, 44.3, 47.1 and 49.1 ms before, 46.7, 47.8 and 65.4 after (the last at a load of 6.9
+  against 3.9); at scale 2, 212, 185 and 194 before, 178, 184 and 288 after (load 7.5 against
+  4.5): within the machine's noise. It paints only the tiles the blurs sample; painting the whole
+  window behind the layer cost 9 ms at scale 1 and 80 ms at scale 2. The top kind is unchanged
+  (that painter draws its turn flat).
+
+Files: rune-render (layers.rs, layers/see_through.rs (new), layers/encode.rs, layers/rest.rs,
+backdrop_blur/draw.rs, damaged/draw_armed.rs, draw/frame.rs, scaled.rs) and rune (el/backdrop.rs,
+render/cpu_boot/raster.rs, raster/turn.rs, painter.rs, painter/patch.rs), and a changelog entry.
+---
+ .../2026-12-18-see-through-backdrop-blur.md   |   1 +
+ crates/rune-render/src/backdrop_blur/draw.rs  |   4 +
+ crates/rune-render/src/damaged/draw_armed.rs  |   6 +
+ crates/rune-render/src/draw/frame.rs          |   2 +
+ crates/rune-render/src/layers.rs              |   5 +
+ crates/rune-render/src/layers/encode.rs       |  31 +-
+ crates/rune-render/src/layers/rest.rs         |  10 +-
+ crates/rune-render/src/layers/see_through.rs  | 679 ++++++++++++++++++
+ crates/rune-render/src/scaled.rs              |   2 +
+ crates/rune/src/el/backdrop.rs                |  12 +-
+ crates/rune/src/render/cpu_boot/painter.rs    |   2 +-
+ .../rune/src/render/cpu_boot/painter/patch.rs |   1 +
+ crates/rune/src/render/cpu_boot/raster.rs     |  19 +-
+ .../rune/src/render/cpu_boot/raster/turn.rs   |  34 +-
+ 14 files changed, 795 insertions(+), 13 deletions(-)
+ create mode 100644 changelog/unreleased/2026-12-18-see-through-backdrop-blur.md
+ create mode 100644 crates/rune-render/src/layers/see_through.rs
+
+diff --git a/changelog/unreleased/2026-12-18-see-through-backdrop-blur.md b/changelog/unreleased/2026-12-18-see-through-backdrop-blur.md
+new file mode 100644
+index 000000000..e191b21b7
+--- /dev/null
++++ b/changelog/unreleased/2026-12-18-see-through-backdrop-blur.md
+@@ -0,0 +1 @@
++- A backdrop blur inside ancestors that only fade or move (opacity below 1, a rotation, a 3D turn, a scale along one axis) now blurs the window behind them, through their transforms, on the GPU at every frame and on the CPU painter under opacity, instead of the empty layer: a window that opens or closes with a fade and a turn keeps its chrome blurred. Ancestors that filter or composite (`El::blur`, `El::cache`, masks, shaders, blend modes) still bound the backdrop as CSS's Backdrop Root does. While such a blur is on screen the GPU frame is drawn whole.
+diff --git a/crates/rune-render/src/backdrop_blur/draw.rs b/crates/rune-render/src/backdrop_blur/draw.rs
+index 98b9e27e7..66d81f1b7 100644
+--- a/crates/rune-render/src/backdrop_blur/draw.rs
++++ b/crates/rune-render/src/backdrop_blur/draw.rs
+@@ -151,6 +151,7 @@ impl Renderer {
+             surface_positions.extend((0..s.len()).map(|i| s.before_instance(i)));
+         }
+         let staging = self.uploads.staging(device, queue);
++        self.prepare_see_through_gpu(device, &staging);
+         let layer_fmt = self.layer_format();
+         if self.backdrop_blur.is_none() {
+             let mut blur = match self.harvest_warmed_backdrop_blur() {
+@@ -450,6 +451,9 @@ impl Renderer {
+                     target.is_some(),
+                     Some(regions),
+                     |encoder, backdrop| {
++                        if let Some(layer) = target {
++                            self.underlay_see_through(encoder, backdrop, layer, regions);
++                        }
+                         encoded = blur.encode_batch(
+                             encoder,
+                             &self.layers.encode_tracker,
+diff --git a/crates/rune-render/src/damaged/draw_armed.rs b/crates/rune-render/src/damaged/draw_armed.rs
+index b242dcbb1..3623403d1 100644
+--- a/crates/rune-render/src/damaged/draw_armed.rs
++++ b/crates/rune-render/src/damaged/draw_armed.rs
+@@ -73,6 +73,12 @@ impl Renderer {
+             d.drawn = Some(Err("clear"));
+             return false;
+         }
++        // A blur that reads the window through moving layers reads beyond any rectangle.
++        if !self.layers.see_through.roots.is_empty() {
++            d.armed.clear(); d.loop_armed = false;
++            d.drawn = Some(Err("see-through"));
++            return false;
++        }
+         #[cfg(not(target_arch = "wasm32"))]
+         if slots && d.retained.target_size() == Some((dst.width(), dst.height())) {
+             d.present_baseline.mark_hooked();
+diff --git a/crates/rune-render/src/draw/frame.rs b/crates/rune-render/src/draw/frame.rs
+index 5875e37a5..c126fc6a5 100644
+--- a/crates/rune-render/src/draw/frame.rs
++++ b/crates/rune-render/src/draw/frame.rs
+@@ -139,6 +139,7 @@ impl Renderer {
+                 }
+             }
+         }
++        self.layers.see_through.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+         let layers_wrote_begin = self.encode_layers_timed_inner(encoder, ts.as_ref(), hook);
+         let pass_ts = ts.and_then(|mut t| {
+             if layers_wrote_begin {
+@@ -283,6 +284,7 @@ impl Renderer {
+         rune_staging::track_encoder(encoder);
+         #[cfg(feature = "media")]
+         let timestamps = timestamps.or_else(|| self.surfaces.as_ref().and_then(|s| s.timestamp_writes()));
++        self.layers.see_through.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+         let layers_wrote_begin = self.encode_layers_timed_inner(encoder, timestamps.as_ref(), &mut |_, _| {});
+         let timestamps = timestamps.and_then(|mut t| {
+             if layers_wrote_begin { t.beginning_of_pass_write_index = None; }
+diff --git a/crates/rune-render/src/layers.rs b/crates/rune-render/src/layers.rs
+index 5d2d4f9dd..315856f9b 100644
+--- a/crates/rune-render/src/layers.rs
++++ b/crates/rune-render/src/layers.rs
+@@ -18,6 +18,7 @@ pub mod policy;
+ mod prepare;
+ pub mod rest;
+ pub mod scan;
++pub mod see_through;
+ pub mod slab;
+ pub mod tiles;
+ pub use hooks::register_layer_effects;
+@@ -107,6 +108,9 @@ pub struct Layers {
+     /// Snapshot of renderer/stream inputs `plan` was built against (`None` if empty or unclosed).
+     pub plan_guard: Option<PlanGuard>,
+     pub descriptor_commit: DescriptorCommit,
++    /// Backdrop blurs inside layers that only move, turn or fade, drawn over the window behind
++    /// them ([`see_through`]).
++    pub see_through: see_through::SeeThrough,
+     /// Per-renderer `rune.render.layers_cpu` heap-breakdown lease (auto-released on `Drop`).
+     pub(crate) layers_cpu_gauge: procwatch::Lease,
+     /// Per-renderer `rune.render.staging_cpu` heap-breakdown lease (`Mutex` allows `&self` resync).
+@@ -534,6 +538,7 @@ impl Default for Layers {
+             top_scopes: Vec::new(),
+             plan_guard: None,
+             descriptor_commit: DescriptorCommit::default(),
++            see_through: see_through::SeeThrough::default(),
+             layers_cpu_gauge: procwatch::Lease::empty(&rest::LAYERS_CPU_GAUGE),
+             staging_cpu_gauge: std::sync::Mutex::new(procwatch::Lease::empty(&rest::STAGING_CPU_GAUGE)),
+             #[cfg(any(test, feature = "test-hooks"))]
+diff --git a/crates/rune-render/src/layers/encode.rs b/crates/rune-render/src/layers/encode.rs
+index 0778a919a..3dd76e868 100644
+--- a/crates/rune-render/src/layers/encode.rs
++++ b/crates/rune-render/src/layers/encode.rs
+@@ -214,13 +214,28 @@ impl Renderer {
+         #[cfg(any(test, feature = "test-hooks"))]
+         self.layers.tiled.drawn_instances.store(0, std::sync::atomic::Ordering::Relaxed);
+         self.flush_uploads(encoder);
++        #[cfg(any(test, feature = "test-hooks"))]
++        self.layers.blur_atlas.reset_encode_counters();
++        // An entry point whose frame pass is the renderer's own leaves the subtrees of layers
++        // with see-through blurs for that pass to draw, at their place (`see_through`).
++        let st = &self.layers.see_through;
++        st.live.store(st.armed.swap(false, std::sync::atomic::Ordering::Relaxed) && !st.roots.is_empty(), std::sync::atomic::Ordering::Relaxed);
++        self.encode_layers_loop(encoder, timestamps, hook, damage_rects, None)
++    }
++
++    /// The layer passes, deepest first: every layer but the see-through subtrees the frame's pass
++    /// draws (`only: None`), or just the subtree `only` names (its first index and one past its last).
++    pub(crate) fn encode_layers_loop(&self, encoder: &mut wgpu::CommandEncoder, timestamps: Option<&wgpu::RenderPassTimestampWrites<'_>>, hook: &mut EffectBackdropHook<'_>, damage_rects: Option<&[[u32; 4]]>, only: Option<(usize, usize)>) -> bool {
+         // Layer passes only carry `beginning_of_pass_write_index`: never pass an empty
+         // `RenderPassTimestampWrites { beginning: None, end: None }` on continuation draws.
+         let begin_ts = timestamps.filter(|t| t.beginning_of_pass_write_index.is_some());
+         let mut first = true;
+         let mut recorded_targets: Vec<(Arc<TargetEncodeSync>, u64)> = Vec::new();
+-        #[cfg(any(test, feature = "test-hooks"))]
+-        self.layers.blur_atlas.reset_encode_counters();
++        let include = |index: usize| match only {
++            Some((begin, end)) => index >= begin && index < end,
++            None => !self.is_deferred(index),
++        };
++        let chain = |index: usize| only.is_some() && self.layers.see_through.chain.get(index).copied().unwrap_or(false);
+ 
+         let encode_mask = damage_rects.filter(|_| !self.layers.plan.is_empty()).map(|rects| {
+             layer_encode_mask(
+@@ -280,7 +295,7 @@ impl Renderer {
+ 
+         for depth in (0..=max_depth).rev() {
+         for (index, l) in self.layers.plan.iter().enumerate().rev() {
+-            if node_depth[index] != depth { continue; }
++            if node_depth[index] != depth || !include(index) { continue; }
+             let disposition = self.layers.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
+             if matches!(disposition, Disposition::ScrollFadeBlur { .. }) {
+                 if encode_mask.as_ref().is_none_or(|m| m[index]) {
+@@ -322,7 +337,8 @@ impl Renderer {
+             if !matches!(disposition, Disposition::Render { .. }) { continue; }
+             if encode_mask.as_ref().is_some_and(|m| !m[index]) { continue; }
+             let Some(target) = &self.layers.targets[index] else { continue };
+-            if target.skip_render { continue; }
++            // A see-through layer shows the window behind it, which moves under it.
++            if target.skip_render && !chain(index) { continue; }
+             let rect = disposition.rect();
+             let draw_view = target.shader.as_ref().filter(|s| s.active()).map_or(&target.view, |s| &s.view);
+             self.layer_encode_passes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+@@ -377,7 +393,9 @@ impl Renderer {
+             target.encode_sync.on_record(seq);
+             recorded_targets.push((Arc::clone(&target.encode_sync), seq));
+         }
+-        self.encode_blur_atlas_depth(encoder, depth, &mut first, begin_ts, &mut recorded_targets);
++        if only.is_none() {
++            self.encode_blur_atlas_depth(encoder, depth, &mut first, begin_ts, &mut recorded_targets);
++        }
+         }
+         if !recorded_targets.is_empty() {
+             self.layers.encode_tracker.record_encoder(encoder, recorded_targets);
+@@ -434,6 +452,9 @@ impl Renderer {
+             }
+             assert!(l.end < range.end, "draw_range must not split a layer scope");
+             self.draw_plain(pass, format, cursor..l.begin, target, true, hook);
++            if target.is_none() && self.layers.see_through.deferred.get(index).copied().unwrap_or(false) {
++                self.draw_see_through_root(pass, format, index, hook);
++            }
+             let disposition = self.layers.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
+             if let (Disposition::Render { .. } | Disposition::Cached { .. }, Some(t)) = (disposition, &self.layers.targets[index]) {
+                 let blend_mode = if !l.blend_mode.is_normal() {
+diff --git a/crates/rune-render/src/layers/rest.rs b/crates/rune-render/src/layers/rest.rs
+index b9c3eb06d..5c8d4ae28 100644
+--- a/crates/rune-render/src/layers/rest.rs
++++ b/crates/rune-render/src/layers/rest.rs
+@@ -268,6 +268,12 @@ impl Renderer {
+                 None => rect,
+             });
+         }
++        if let Some(r) = self.see_through_reads() {
++            reads = Some(match reads {
++                Some(b) => [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])],
++                None => r,
++            });
++        }
+         let b = reads.unwrap_or([0, 0, 1, 1]);
+         let need = [b[2].saturating_sub(b[0]), b[3].saturating_sub(b[1])]
+             .map(|v| v.max(1).next_multiple_of(pass::BACKDROP_STEP));
+@@ -298,12 +304,14 @@ impl Renderer {
+     /// left it in `self.extra`. Unused copies age out via [`pass::BackdropRetention`], unbinding
+     /// their `BackdropBlur` source bind groups so `wgpu` releases the GPU textures.
+     pub fn prepare_backdrops(&mut self, device: &wgpu::Device, viewport: (u32, u32), cull_root_blurs: bool) {
++        self.plan_see_through(viewport);
+         if self.effects.is_empty() && self.backdrops.is_empty() {
+             self.backdrop_used = false;
+             return;
+         }
+         let bb_hooked = backdrop_blur::hooks::get().is_some();
+-        let mut main_used = false;
++        // A blur reading the window behind its layers needs the frame's own copy too.
++        let mut main_used = !self.layers.see_through.roots.is_empty();
+         let mut layer_used = false;
+         for &(at, ref i) in &self.effects {
+             let is_blur = i.kind() == Some(Kind::BackdropBlur);
+diff --git a/crates/rune-render/src/layers/see_through.rs b/crates/rune-render/src/layers/see_through.rs
+new file mode 100644
+index 000000000..9eb4aeedc
+--- /dev/null
++++ b/crates/rune-render/src/layers/see_through.rs
+@@ -0,0 +1,679 @@
++//! Backdrop blurs inside layers that only move, turn or fade.
++//!
++//! A layer is drawn into a target of its own before the frame's pass, so a `KIND_BACKDROP_BLUR`
++//! inside one used to see only what that layer had drawn so far (CSS's Backdrop Root). For a
++//! layer that exists only to fade its contents as one (opacity below 1, a fade transition) or to
++//! turn them (`El::rotate_x`, a scale along one axis, `El::perspective`), that leaves a frosted
++//! surface showing its tint over the sharp window behind it while it animates, and blurred again
++//! once it rests: a window opening or closing loses its material for exactly as long as it moves.
++//!
++//! Here such a blur reads the window behind its outermost layer instead, as the surface would if
++//! it were not in a layer: when the frame's pass reaches that outermost layer, it ends, the part
++//! of the window the blurs will read is copied out ([`Renderer::draw_see_through_root`]), and the
++//! layer and the layers inside it are drawn then rather than before the pass. At each blur, the
++//! copy is drawn into the blur's backdrop under what the layer has drawn so far, through the
++//! layers' transforms ([`Renderer::underlay_see_through`]): the backdrop texel at a point of the
++//! layer holds the window's pixel that point lands on once the layers composite. So the blur
++//! follows the turned shape, and an opacity fades the blurred surface with the rest of the
++//! window, as a window fades as one.
++//!
++//! Layers that filter or blend what is behind them stay Backdrop Roots, as in CSS: a blur
++//! (`El::blur`), an element shader, a mask, a motion or scroll-fade blur, a cache, a cutout hole,
++//! a blend mode or a dissolve. So do layers drawn only when the frame's pass is the renderer's
++//! own: a caller's pass ([`Renderer::draw_range`]) can't be split, and keeps the old behaviour.
++//! Frames with such a blur are drawn whole (the partial-damage path declines them).
++use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
++
++use super::plan::Disposition;
++use super::*;
++
++/// Uniform slot stride: the largest `min_uniform_buffer_offset_alignment` WebGPU allows.
++const SLOT: u64 = 256;
++/// Bytes of the underlay's uniform block (six `vec4<f32>`).
++const UNDER_BYTES: u64 = 96;
++/// Bytes of the copy's uniform block (one `vec4<f32>`).
++const COPY_BYTES: u64 = 16;
++/// The copy of the window is sized in these steps, so a region that moves makes no texture.
++const STEP: u32 = 64;
++
++/// A layer with a backdrop blur that reads the window through its own and its ancestors'
++/// transforms.
++#[derive(Clone, Copy, Debug)]
++pub struct SeenLayer {
++    pub layer: usize,
++    /// The outermost layer it composites through, the one drawn at its place in the frame.
++    pub root: usize,
++    /// Row-major 3×3 homography from the layer's device pixels to the window's.
++    pub h: [f32; 9],
++    pub slot: u32,
++}
++
++/// An outermost layer drawn at its place in the frame's pass, after a copy of the window behind it.
++#[derive(Clone, Copy, Debug)]
++pub struct SeenRoot {
++    pub layer: usize,
++    /// One past its last descendant in the plan.
++    pub end: usize,
++    /// The part of the window its blurs read, `[x0, y0, x1, y1]` in device pixels.
++    pub read: [u32; 4],
++    pub slot: u32,
++}
++
++/// The root whose window copy is current, or none.
++pub struct Active(AtomicUsize);
++
++impl Default for Active {
++    fn default() -> Self { Self(AtomicUsize::new(usize::MAX)) }
++}
++
++impl Active {
++    pub fn get(&self) -> Option<usize> {
++        let v = self.0.load(Ordering::Relaxed);
++        (v != usize::MAX).then_some(v)
++    }
++    pub fn set(&self, v: Option<usize>) { self.0.store(v.unwrap_or(usize::MAX), Ordering::Relaxed); }
++}
++
++#[derive(Default)]
++pub struct SeeThrough {
++    pub layers: Vec<SeenLayer>,
++    pub roots: Vec<SeenRoot>,
++    /// Per plan index: inside a root's subtree (drawn at the root's place, not before the pass).
++    pub deferred: Vec<bool>,
++    /// Per plan index: on a blurred layer's way to its root (drawn even when its contents are
++    /// unchanged, since what it shows of the window behind it moves).
++    pub chain: Vec<bool>,
++    /// Set by an entry point whose frame pass is the renderer's own, just before it encodes the
++    /// layers; taken by the encode.
++    pub armed: AtomicBool,
++    /// The encode left the roots' subtrees for the frame's pass to draw.
++    pub live: AtomicBool,
++    /// The root whose window copy the texture holds while its subtree is drawn.
++    pub active: Active,
++    pub gpu: Option<Gpu>,
++}
++
++pub struct Gpu {
++    device: wgpu::Device,
++    copy_layout: wgpu::BindGroupLayout,
++    copy_pipeline: wgpu::RenderPipeline,
++    under_layout: wgpu::BindGroupLayout,
++    under: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
++    sampler: wgpu::Sampler,
++    uniforms: wgpu::Buffer,
++    slots: usize,
++    ext: Option<(wgpu::Texture, wgpu::TextureView)>,
++    under_bind: Option<wgpu::BindGroup>,
++    scratch: Vec<u8>,
++}
++
++const EXT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
++
++const COPY_WGSL: &str = r#"
++@group(0) @binding(0) var source: texture_2d<f32>;
++@group(0) @binding(1) var<uniform> offset: vec4<f32>;
++
++@vertex fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
++    let points = array(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
++    return vec4(points[index], 0.0, 1.0);
++}
++
++@fragment fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
++    let size = vec2<i32>(textureDimensions(source));
++    let p = clamp(vec2<i32>(floor(pos.xy)) + vec2<i32>(offset.xy), vec2(0), size - vec2(1));
++    return textureLoad(source, p, 0);
++}
++"#;
++
++const UNDER_WGSL: &str = r#"
++struct Under {
++    h0: vec4<f32>,
++    h1: vec4<f32>,
++    h2: vec4<f32>,
++    // The copy's corner in the window, then its texture's size.
++    ext: vec4<f32>,
++    // The backdrop's corner in the window, then the colour conversion (0 none, 1 encode to sRGB,
++    // 2 decode from it).
++    bd: vec4<f32>,
++    // The copy's size in the window.
++    read: vec4<f32>,
++}
++@group(0) @binding(0) var ext: texture_2d<f32>;
++@group(0) @binding(1) var samp: sampler;
++@group(0) @binding(2) var<uniform> u: Under;
++
++@vertex fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
++    let points = array(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
++    return vec4(points[index], 0.0, 1.0);
++}
++
++fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
++fn dec(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
++
++@fragment fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
++    let p = vec3(pos.xy + u.bd.xy, 1.0);
++    let w = dot(u.h2.xyz, p);
++    if (w <= 1e-6) { return vec4(0.0); }
++    var s = vec2(dot(u.h0.xyz, p), dot(u.h1.xyz, p)) / w;
++    // Past the copy (the window's edge), its edge repeats, as a blur at the window's edge does.
++    s = clamp(s, u.ext.xy + vec2(0.5), u.ext.xy + u.read.xy - vec2(0.5));
++    var c = textureSampleLevel(ext, samp, (s - u.ext.xy) / u.ext.zw, 0.0);
++    if (u.bd.z > 0.5 && c.a > 0.0) {
++        var rgb = c.rgb / c.a;
++        if (u.bd.z < 1.5) {
++            rgb = vec3(enc(rgb.r), enc(rgb.g), enc(rgb.b));
++        } else {
++            rgb = vec3(dec(rgb.r), dec(rgb.g), dec(rgb.b));
++        }
++        c = vec4(rgb * c.a, c.a);
++    }
++    return c;
++}
++"#;
++
++/// Row-major 3×3 product `a · b` (`b` applied first).
++fn mul(a: [f32; 9], b: [f32; 9]) -> [f32; 9] {
++    let mut out = [0.0f32; 9];
++    for r in 0..3 {
++        for c in 0..3 {
++            out[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
++        }
++    }
++    out
++}
++
++const IDENTITY: [f32; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
++
++/// The bounds of `r` (`[x0, y0, x1, y1]`) through `h`, or `None` if a corner goes behind the eye.
++fn mapped_bounds(h: [f32; 9], r: [f32; 4]) -> Option<[f32; 4]> {
++    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
++    for (x, y) in [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])] {
++        let w = h[6] * x + h[7] * y + h[8];
++        if !(w > 1e-6) { return None; }
++        let (sx, sy) = ((h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w);
++        if !(sx.is_finite() && sy.is_finite()) { return None; }
++        b = [b[0].min(sx), b[1].min(sy), b[2].max(sx), b[3].max(sy)];
++    }
++    Some(b)
++}
++
++/// Whether a layer that renders into a target of its own only moves, turns or fades its contents
++/// (so a blur inside it may read the window behind it).
++fn see_through_layer(l: &Layer) -> bool {
++    l.blur <= 0.0
++        && !l.blur_atlas
++        && l.shader.is_none()
++        && l.mask.is_none()
++        && l.motion_blur.is_none()
++        && l.scroll_fade_blur.is_none()
++        && l.cache.is_none()
++        && l.blend == Blend::SourceOver
++        && l.blend_mode.is_normal()
++        && l.hole == [0.0; 4]
++        && l.turn.is_none_or(|t| t.is_finite() && !t.is_singular())
++}
++
++fn is_unorm8(f: wgpu::TextureFormat) -> bool {
++    matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm)
++}
++
++impl Renderer {
++    /// The outermost layer a blur in `layer` reads the window through, and the homography from
++    /// `layer`'s pixels to the window's; `None` when a layer on the way is a Backdrop Root or is
++    /// not drawn into a target of its own.
++    fn see_through_chain(&self, layer: usize) -> Option<(usize, [f32; 9])> {
++        let plan = &self.layers.plan;
++        let mut h = IDENTITY;
++        let mut index = layer;
++        let mut root = layer;
++        loop {
++            let l = plan.get(index)?;
++            match self.layers.planner.dispositions.get(index).copied() {
++                Some(Disposition::Render { .. }) if self.layers.targets.get(index).is_some_and(Option::is_some) => {
++                    if !see_through_layer(l) { return None; }
++                    if let Some(t) = l.turn { h = mul(t.to_homography(), h); }
++                    root = index;
++                }
++                Some(Disposition::Inline) if l.turn.is_none() => {}
++                _ => return None,
++            }
++            match l.parent {
++                Some(p) => index = p,
++                None => break,
++            }
++        }
++        h.iter().all(|v| v.is_finite()).then_some((root, h))
++    }
++
++    /// Finds this frame's blurs inside layers that only move, turn or fade (after the layers are
++    /// planned, before the backdrops are sized).
++    pub(crate) fn plan_see_through(&mut self, (vw, vh): (u32, u32)) {
++        let mut layers: Vec<SeenLayer> = std::mem::take(&mut self.layers.see_through.layers);
++        let mut roots: Vec<SeenRoot> = std::mem::take(&mut self.layers.see_through.roots);
++        layers.clear();
++        roots.clear();
++        let mut reads: Vec<(usize, [f32; 4])> = Vec::new();
++        if vw > 0 && vh > 0 && backdrop_blur::hooks::get().is_some() {
++            for (at, i) in &self.effects {
++                if i.kind() != Some(Kind::BackdropBlur) { continue; }
++                let Some((Some(layer), _)) = self.effect_target(*at) else { continue };
++                let Some(plan) = backdrop_blur::plan_region(i, (vw, vh)) else { continue };
++                let seen = match layers.iter().find(|s| s.layer == layer) {
++                    Some(s) => *s,
++                    None => {
++                        let Some((root, h)) = self.see_through_chain(layer) else { continue };
++                        let s = SeenLayer { layer, root, h, slot: 0 };
++                        layers.push(s);
++                        s
++                    }
++                };
++                let Some(b) = mapped_bounds(seen.h, plan.region) else {
++                    layers.retain(|s| s.layer != layer);
++                    continue;
++                };
++                reads.push((seen.root, b));
++            }
++        }
++        // A layer whose blur region turned out unusable is gone from `layers`; its reads go too.
++        reads.retain(|(root, _)| layers.iter().any(|s| s.root == *root));
++        for &(root, b) in &reads {
++            let edge = |v: f32, max: u32| v.clamp(0.0, max as f32);
++            let r = [
++                edge((b[0] - 2.0).floor(), vw) as u32,
++                edge((b[1] - 2.0).floor(), vh) as u32,
++                edge((b[2] + 2.0).ceil(), vw) as u32,
++                edge((b[3] + 2.0).ceil(), vh) as u32,
++            ];
++            match roots.iter_mut().find(|s| s.layer == root) {
++                Some(s) => s.read = [s.read[0].min(r[0]), s.read[1].min(r[1]), s.read[2].max(r[2]), s.read[3].max(r[3])],
++                None => {
++                    let begin_end = self.layers.plan[root].end;
++                    let end = root + 1 + self.layers.plan[root + 1..].partition_point(|l| l.begin < begin_end);
++                    roots.push(SeenRoot { layer: root, end, read: r, slot: 0 });
++                }
++            }
++        }
++        roots.retain(|r| r.read[2] > r.read[0] && r.read[3] > r.read[1]);
++        layers.retain(|s| roots.iter().any(|r| r.layer == s.root));
++        let n = self.layers.plan.len();
++        let st = &mut self.layers.see_through;
++        st.deferred.clear();
++        st.chain.clear();
++        if !roots.is_empty() {
++            st.deferred.resize(n, false);
++            st.chain.resize(n, false);
++            for (k, r) in roots.iter_mut().enumerate() {
++                r.slot = k as u32;
++                for d in &mut st.deferred[r.layer..r.end] { *d = true; }
++            }
++            for (k, s) in layers.iter_mut().enumerate() {
++                s.slot = (roots.len() + k) as u32;
++                let mut index = s.layer;
++                loop {
++                    st.chain[index] = true;
++                    if index == s.root { break; }
++                    match self.layers.plan[index].parent {
++                        Some(p) => index = p,
++                        None => break,
++                    }
++                }
++            }
++        }
++        // The window copy is kept only while such a blur is drawn: an animation's frames reuse it,
++        // and a window at rest gives it back.
++        if roots.is_empty() && let Some(gpu) = st.gpu.as_mut() {
++            gpu.ext = None;
++            gpu.under_bind = None;
++        }
++        st.layers = layers;
++        st.roots = roots;
++    }
++
++    /// The window region the frame's backdrop copies must also hold, for the roots' reads.
++    pub(crate) fn see_through_reads(&self) -> Option<[u32; 4]> {
++        self.layers.see_through.roots.iter().map(|r| r.read).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
++    }
++
++    /// Makes the pipelines, the window copy's texture and this frame's uniforms (after the
++    /// backdrops are sized).
++    pub(crate) fn prepare_see_through_gpu(&mut self, device: &wgpu::Device, staging: &rune_staging::Staging) {
++        if self.layers.see_through.roots.is_empty() { return; }
++        let layer_fmt = self.layer_format();
++        let main_format = self.format;
++        let main_bd = self.backdrops.iter().find(|b| b.format == main_format).map(|b| b.origin);
++        let layer_bd = self.backdrops.iter().find(|b| b.format == layer_fmt).map(|b| b.origin);
++        let st = &mut self.layers.see_through;
++        let (Some(main_bd), Some(layer_bd)) = (main_bd, layer_bd) else {
++            st.roots.clear();
++            st.layers.clear();
++            st.deferred.clear();
++            st.chain.clear();
++            return;
++        };
++        let gpu = st.gpu.get_or_insert_with(|| Gpu::new(device));
++        gpu.ensure_under(layer_fmt);
++        let need = st.roots.iter().fold([1u32, 1u32], |a, r| [a[0].max(r.read[2] - r.read[0]), a[1].max(r.read[3] - r.read[1])]);
++        let need = need.map(|v| v.next_multiple_of(STEP));
++        let have = gpu.ext.as_ref().map(|(t, _)| [t.width(), t.height()]);
++        let fits = have.is_some_and(|h| h[0] >= need[0] && h[1] >= need[1] && (h[0] as u64 * h[1] as u64) <= (need[0] as u64 * need[1] as u64) * 4);
++        if !fits {
++            let texture = device.create_texture(&wgpu::TextureDescriptor {
++                label: Some("see-through window copy"),
++                size: wgpu::Extent3d { width: need[0], height: need[1], depth_or_array_layers: 1 },
++                mip_level_count: 1,
++                sample_count: 1,
++                dimension: wgpu::TextureDimension::D2,
++                format: EXT_FORMAT,
++                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
++                view_formats: &[],
++            });
++            let view = texture.create_view(&Default::default());
++            gpu.ext = Some((texture, view));
++            gpu.under_bind = None;
++        }
++        let slots = st.roots.len() + st.layers.len();
++        if gpu.slots < slots {
++            gpu.slots = slots.next_power_of_two().max(4);
++            gpu.uniforms = Gpu::uniforms(device, gpu.slots);
++            gpu.under_bind = None;
++        }
++        let ext_size = gpu.ext.as_ref().map_or([1, 1], |(t, _)| [t.width(), t.height()]);
++        if gpu.under_bind.is_none() {
++            let (_, ext_view) = gpu.ext.as_ref().unwrap();
++            gpu.under_bind = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
++                label: Some("see-through underlay"),
++                layout: &gpu.under_layout,
++                entries: &[
++                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(ext_view) },
++                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&gpu.sampler) },
++                    wgpu::BindGroupEntry {
++                        binding: 2,
++                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
++                            buffer: &gpu.uniforms,
++                            offset: 0,
++                            size: std::num::NonZeroU64::new(UNDER_BYTES),
++                        }),
++                    },
++                ],
++            }));
++        }
++        // What the copy holds (a texel of the main backdrop's format as sampled) and what the
++        // layer's backdrop holds: sRGB-encoded values in an 8-bit `Unorm` target, linear otherwise.
++        let mode = match (is_unorm8(main_format), is_unorm8(layer_fmt)) {
++            (false, true) => 1.0f32,
++            (true, false) => 2.0,
++            _ => 0.0,
++        };
++        gpu.scratch.clear();
++        gpu.scratch.resize(slots * SLOT as usize, 0);
++        for r in &st.roots {
++            let at = r.slot as usize * SLOT as usize;
++            let v = [r.read[0] as f32 - main_bd[0] as f32, r.read[1] as f32 - main_bd[1] as f32, 0.0, 0.0];
++            gpu.scratch[at..at + COPY_BYTES as usize].copy_from_slice(bytemuck::cast_slice(&v));
++        }
++        for s in &st.layers {
++            let Some(r) = st.roots.iter().find(|r| r.layer == s.root) else { continue };
++            let h = s.h;
++            let v: [f32; 24] = [
++                h[0], h[1], h[2], 0.0,
++                h[3], h[4], h[5], 0.0,
++                h[6], h[7], h[8], 0.0,
++                r.read[0] as f32, r.read[1] as f32, ext_size[0] as f32, ext_size[1] as f32,
++                layer_bd[0] as f32, layer_bd[1] as f32, mode, 0.0,
++                (r.read[2] - r.read[0]) as f32, (r.read[3] - r.read[1]) as f32, 0.0, 0.0,
++            ];
++            let at = s.slot as usize * SLOT as usize;
++            gpu.scratch[at..at + UNDER_BYTES as usize].copy_from_slice(bytemuck::cast_slice(&v));
++        }
++        staging.write_buffer(&gpu.uniforms, 0, &gpu.scratch);
++    }
++
++    /// Whether the layer at `index` is a root drawn at its place in the frame's pass this frame.
++    #[inline]
++    pub(crate) fn is_deferred(&self, index: usize) -> bool {
++        self.layers.see_through.live.load(Ordering::Relaxed) && self.layers.see_through.deferred.get(index).copied().unwrap_or(false)
++    }
++
++    /// In the frame's pass, at a root's place: ends the pass, copies the window its blurs read and
++    /// draws the root's subtree into its targets, then re-opens the pass for its composite.
++    pub(crate) fn draw_see_through_root(
++        &self,
++        pass: &mut ActivePass<'_, '_>,
++        format: wgpu::TextureFormat,
++        index: usize,
++        hook: &mut EffectBackdropHook<'_>,
++    ) {
++        let st = &self.layers.see_through;
++        let Some(root) = st.roots.iter().find(|r| r.layer == index).copied() else { return };
++        let Some(gpu) = st.gpu.as_ref() else { return };
++        let (origin, size) = self.target_frame(None);
++        let read = [[root.read[0] as f32, root.read[1] as f32, root.read[2] as f32, root.read[3] as f32]];
++        let done = pass.split_raw(self, format, origin, size, false, Some(&read), |encoder, bd| {
++            if gpu.copy(encoder, bd, root) {
++                st.active.set(Some(index));
++            }
++            self.frame_draw_counters.add_pass();
++            self.encode_layers_loop(encoder, None, hook, None, Some((root.layer, root.end)));
++            st.active.set(None);
++        });
++        if done.is_none() && st.live.load(Ordering::Relaxed) && crate::gpu_log_enabled() {
++            eprintln!("[rune gpu] see-through: the frame's pass could not split at layer {index}; its subtree is not drawn");
++        }
++    }
++
++    /// At a blur inside a layer whose root's window copy is current: draws the window, through
++    /// the layers' transforms, into the blur's backdrop under what the layer has drawn so far.
++    pub(crate) fn underlay_see_through(&self, encoder: &mut wgpu::CommandEncoder, bd: &Backdrop, layer: usize, regions: &[[f32; 4]]) {
++        let st = &self.layers.see_through;
++        let Some(root) = st.active.get() else { return };
++        let Some(seen) = st.layers.iter().find(|s| s.layer == layer && s.root == root) else { return };
++        let Some(gpu) = st.gpu.as_ref() else { return };
++        let Some((_, pipeline)) = gpu.under.iter().find(|(f, _)| *f == bd.format) else { return };
++        let Some(bind) = gpu.under_bind.as_ref() else { return };
++        let (w, h) = (bd.texture.width(), bd.texture.height());
++        let o = [bd.origin[0] as f32, bd.origin[1] as f32];
++        self.frame_draw_counters.add_pass();
++        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++            label: Some("see-through underlay"),
++            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                view: &bd.view,
++                depth_slice: None,
++                resolve_target: None,
++                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
++            })],
++            depth_stencil_attachment: None,
++            timestamp_writes: None,
++            occlusion_query_set: None,
++            multiview_mask: None,
++        });
++        pass.set_pipeline(pipeline);
++        pass.set_bind_group(0, bind, &[(seen.slot as u64 * SLOT) as u32]);
++        for r in regions {
++            let x0 = (r[0].floor() - o[0]).clamp(0.0, w as f32) as u32;
++            let y0 = (r[1].floor() - o[1]).clamp(0.0, h as f32) as u32;
++            let x1 = (r[2].ceil() - o[0]).clamp(0.0, w as f32) as u32;
++            let y1 = (r[3].ceil() - o[1]).clamp(0.0, h as f32) as u32;
++            if x1 <= x0 || y1 <= y0 { continue; }
++            pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
++            self.frame_draw_counters.add_draws(1);
++            pass.draw(0..3, 0..1);
++        }
++    }
++}
++
++impl Gpu {
++    fn uniforms(device: &wgpu::Device, slots: usize) -> wgpu::Buffer {
++        device.create_buffer(&wgpu::BufferDescriptor {
++            label: Some("see-through uniforms"),
++            size: slots as u64 * SLOT,
++            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
++            mapped_at_creation: false,
++        })
++    }
++
++    fn new(device: &wgpu::Device) -> Self {
++        let uniform = |binding: u32, size: u64| wgpu::BindGroupLayoutEntry {
++            binding,
++            visibility: wgpu::ShaderStages::FRAGMENT,
++            ty: wgpu::BindingType::Buffer {
++                ty: wgpu::BufferBindingType::Uniform,
++                has_dynamic_offset: true,
++                min_binding_size: std::num::NonZeroU64::new(size),
++            },
++            count: None,
++        };
++        let texture = |binding: u32, filterable: bool| wgpu::BindGroupLayoutEntry {
++            binding,
++            visibility: wgpu::ShaderStages::FRAGMENT,
++            ty: wgpu::BindingType::Texture {
++                sample_type: wgpu::TextureSampleType::Float { filterable },
++                view_dimension: wgpu::TextureViewDimension::D2,
++                multisampled: false,
++            },
++            count: None,
++        };
++        let copy_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
++            label: Some("see-through copy"),
++            entries: &[texture(0, false), uniform(1, COPY_BYTES)],
++        });
++        let under_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
++            label: Some("see-through underlay"),
++            entries: &[
++                texture(0, true),
++                wgpu::BindGroupLayoutEntry {
++                    binding: 1,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
++                    count: None,
++                },
++                uniform(2, UNDER_BYTES),
++            ],
++        });
++        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
++            label: Some("see-through copy"),
++            source: wgpu::ShaderSource::Wgsl(COPY_WGSL.into()),
++        });
++        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
++            label: Some("see-through copy"),
++            bind_group_layouts: &[Some(&copy_layout)],
++            immediate_size: 0,
++        });
++        let copy_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
++            label: Some("see-through copy"),
++            layout: Some(&layout),
++            vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
++            fragment: Some(wgpu::FragmentState {
++                module: &module,
++                entry_point: Some("fs"),
++                compilation_options: Default::default(),
++                targets: &[Some(wgpu::ColorTargetState { format: EXT_FORMAT, blend: None, write_mask: wgpu::ColorWrites::ALL })],
++            }),
++            primitive: wgpu::PrimitiveState::default(),
++            depth_stencil: None,
++            multisample: wgpu::MultisampleState::default(),
++            multiview_mask: None,
++            cache: None,
++        });
++        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
++            label: Some("see-through"),
++            address_mode_u: wgpu::AddressMode::ClampToEdge,
++            address_mode_v: wgpu::AddressMode::ClampToEdge,
++            mag_filter: wgpu::FilterMode::Linear,
++            min_filter: wgpu::FilterMode::Linear,
++            ..Default::default()
++        });
++        Self {
++            device: device.clone(),
++            copy_layout,
++            copy_pipeline,
++            under_layout,
++            under: Vec::new(),
++            sampler,
++            uniforms: Self::uniforms(device, 4),
++            slots: 4,
++            ext: None,
++            under_bind: None,
++            scratch: Vec::new(),
++        }
++    }
++
++    fn ensure_under(&mut self, format: wgpu::TextureFormat) {
++        if self.under.iter().any(|(f, _)| *f == format) { return; }
++        let device = &self.device;
++        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
++            label: Some("see-through underlay"),
++            source: wgpu::ShaderSource::Wgsl(UNDER_WGSL.into()),
++        });
++        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
++            label: Some("see-through underlay"),
++            bind_group_layouts: &[Some(&self.under_layout)],
++            immediate_size: 0,
++        });
++        // Under what the layer has drawn so far: `src · (1 − dst.a) + dst`.
++        let under = wgpu::BlendComponent {
++            src_factor: wgpu::BlendFactor::OneMinusDstAlpha,
++            dst_factor: wgpu::BlendFactor::One,
++            operation: wgpu::BlendOperation::Add,
++        };
++        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
++            label: Some("see-through underlay"),
++            layout: Some(&layout),
++            vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
++            fragment: Some(wgpu::FragmentState {
++                module: &module,
++                entry_point: Some("fs"),
++                compilation_options: Default::default(),
++                targets: &[Some(wgpu::ColorTargetState {
++                    format,
++                    blend: Some(wgpu::BlendState { color: under, alpha: under }),
++                    write_mask: wgpu::ColorWrites::ALL,
++                })],
++            }),
++            primitive: wgpu::PrimitiveState::default(),
++            depth_stencil: None,
++            multisample: wgpu::MultisampleState::default(),
++            multiview_mask: None,
++            cache: None,
++        });
++        self.under.push((format, pipeline));
++    }
++
++    /// Copies the window region `root` reads out of the frame's backdrop copy `bd` into the
++    /// texture its blurs sample.
++    fn copy(&self, encoder: &mut wgpu::CommandEncoder, bd: &Backdrop, root: SeenRoot) -> bool {
++        let Some((_, ext_view)) = self.ext.as_ref() else { return false };
++        let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
++            label: Some("see-through copy"),
++            layout: &self.copy_layout,
++            entries: &[
++                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&bd.view) },
++                wgpu::BindGroupEntry {
++                    binding: 1,
++                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
++                        buffer: &self.uniforms,
++                        offset: 0,
++                        size: std::num::NonZeroU64::new(COPY_BYTES),
++                    }),
++                },
++            ],
++        });
++        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
++            label: Some("see-through copy"),
++            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
++                view: ext_view,
++                depth_slice: None,
++                resolve_target: None,
++                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
++            })],
++            depth_stencil_attachment: None,
++            timestamp_writes: None,
++            occlusion_query_set: None,
++            multiview_mask: None,
++        });
++        pass.set_pipeline(&self.copy_pipeline);
++        pass.set_bind_group(0, &bind, &[(root.slot as u64 * SLOT) as u32]);
++        pass.set_scissor_rect(0, 0, root.read[2] - root.read[0], root.read[3] - root.read[1]);
++        pass.draw(0..3, 0..1);
++        true
++    }
++}
+diff --git a/crates/rune-render/src/scaled.rs b/crates/rune-render/src/scaled.rs
+index 8ac559f0e..2de7effcb 100644
+--- a/crates/rune-render/src/scaled.rs
++++ b/crates/rune-render/src/scaled.rs
+@@ -470,6 +470,7 @@ impl Renderer {
+         if self.layer_stats().targets > 0 {
+             self.add_format(device, format);
+         }
++        self.layers.see_through.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+         self.encode_layers_with_backdrop(encoder, hook);
+         self.draw_target_range_with(encoder, view, format, load, range, hook);
+ 
+@@ -612,6 +613,7 @@ impl Renderer {
+         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+             label: Some("subtree capture"),
+         });
++        self.layers.see_through.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+         self.encode_layers(&mut encoder);
+         self.draw_target_range_with(
+             &mut encoder,
+diff --git a/crates/rune/src/el/backdrop.rs b/crates/rune/src/el/backdrop.rs
+index 9361ed1fa..ccedac4c2 100644
+--- a/crates/rune/src/el/backdrop.rs
++++ b/crates/rune/src/el/backdrop.rs
+@@ -236,10 +236,14 @@ impl El {
+     /// default enter and exit fade) fades the blur with it while still blurring what sits behind
+     /// the element, and its outer shadows leave the blurred interior clear. Blurs drawn into a
+     /// target that can't be copied (no `COPY_SRC`, or a caller's own `wgpu::RenderPass` via
+-    /// `Renderer::draw_range`) draw only their fill. Inside an ancestor drawn as one layer (an
+-    /// ancestor with opacity below 1 — including one playing a fade transition — `El::group_opacity`,
+-    /// `El::blur`, `El::cache` or a rotation) the backdrop is what that layer has drawn so far,
+-    /// matching CSS's Backdrop Root. While [`Cx::system_reduced_transparency`](crate::Cx::system_reduced_transparency)
++    /// `Renderer::draw_range`) draw only their fill. Inside ancestors drawn as layers only because
++    /// they fade or move (opacity below 1, including a fade transition, `El::group_opacity`, a
++    /// rotation, a 3D turn or a scale along one axis), the blur still reads the window behind
++    /// them, mapped through their transforms, at every frame, as a window that opens or closes
++    /// with its chrome blurred needs; the frame is then drawn whole. Inside an ancestor that
++    /// filters or composites what it holds (`El::blur`, `El::cache`, a mask, a shader, a blend
++    /// mode, a cut-out) the backdrop is what that layer has drawn so far, matching CSS's Backdrop
++    /// Root. The CPU painter does the same for opacity; it draws no turn. While [`Cx::system_reduced_transparency`](crate::Cx::system_reduced_transparency)
+     /// is true, the blur is skipped and the element draws only its fill, border and children.
+     /// Inspection tools read the presented sigma via
+     /// [`ElementInfo::backdrop_blur`](crate::ElementInfo::backdrop_blur) (and `backdropBlur` in
+diff --git a/crates/rune/src/render/cpu_boot/painter.rs b/crates/rune/src/render/cpu_boot/painter.rs
+index 1afd2706a..245f523fb 100644
+--- a/crates/rune/src/render/cpu_boot/painter.rs
++++ b/crates/rune/src/render/cpu_boot/painter.rs
+@@ -437,7 +437,7 @@ impl CpuPainter {
+         self.image_stamps.observe_scene(scene);
+         let hashed = crate::time::now();
+         let extra = raster_extra_threads(self.pool.threads(), &self.dirty, bins);
+-        let ctx = raster::RunScratch { cached: Some(&self.layer_cache), blur: Some(&mut self.blur_scratch) };
++        let ctx = raster::RunScratch { cached: Some(&self.layer_cache), blur: Some(&mut self.blur_scratch), under: None };
+         let mut report = raster::run_with_cache(scene, bins, target, &self.dirty, &Threads { pool: &self.pool, extra }, &Threads { pool: &self.pool, extra: self.pool.threads() - 1 }, ctx);
+         let done = crate::time::now();
+         report.bin_ns = super::ns(binned - start);
+diff --git a/crates/rune/src/render/cpu_boot/painter/patch.rs b/crates/rune/src/render/cpu_boot/painter/patch.rs
+index b1a8c8138..411dd9019 100644
+--- a/crates/rune/src/render/cpu_boot/painter/patch.rs
++++ b/crates/rune/src/render/cpu_boot/painter/patch.rs
+@@ -483,6 +483,7 @@ impl CpuPainter {
+         let ctx = raster::RunScratch {
+             cached: Some(&self.layer_cache),
+             blur: Some(&mut self.blur_scratch),
++            under: None,
+         };
+         let mut report = if self.dirty.is_empty() {
+             Report::default()
+diff --git a/crates/rune/src/render/cpu_boot/raster.rs b/crates/rune/src/render/cpu_boot/raster.rs
+index d9cb2704b..11a198325 100644
+--- a/crates/rune/src/render/cpu_boot/raster.rs
++++ b/crates/rune/src/render/cpu_boot/raster.rs
+@@ -51,6 +51,9 @@ const TILE_PX: usize = (TILE_W * TILE_H) as usize;
+ pub(super) struct RunScratch<'a> {
+     pub cached: Option<&'a LayerCache>,
+     pub blur: Option<&'a mut backdrop::BlurScratch>,
++    /// The window's pixels under the target (a see-through layer's, `turn::prerender`): its
++    /// backdrop blurs read the target's pixels over them.
++    pub under: Option<&'a [u8]>,
+ }
+ 
+ /// Paints tiles on exec's threads; backdrop blurs, taken between phases, go on wide's.
+@@ -69,7 +72,8 @@ pub(super) fn run_with_cache(
+     wide: &dyn Exec,
+     ctx: RunScratch<'_>,
+ ) -> Report {
+-    let RunScratch { cached, blur } = ctx;
++    let RunScratch { cached, blur, under } = ctx;
++    let mut over: Vec<u8> = Vec::new();
+     let surface = Surface { base: target.pixels.as_mut_ptr(), len: target.pixels.len(), stride: target.stride };
+     let clear = scene.clear.map(|c| c.clamp(0.0, 1.0) * 255.0);
+     let clear = [q(clear[2]), q(clear[1]), q(clear[0]), q(clear[3])];
+@@ -211,6 +215,10 @@ pub(super) fn run_with_cache(
+             });
+             let began = crate::time::now();
+             if shown {
++                let px = match under {
++                    Some(under) => { over_under(&mut over, px, under); &over[..] }
++                    None => px,
++                };
+                 blur.compute_or_keep(*n, rec, scene.size, wide, backdrop::Window { px, stride });
+             } else {
+                 blur.clear_current();
+@@ -505,6 +513,15 @@ impl Painter<'_, '_> {
+ 
+ }
+ 
++/// `out` = premultiplied `top` over `under`, byte by byte (both B, G, R, A rows alike).
++fn over_under(out: &mut Vec<u8>, top: &[u8], under: &[u8]) {
++    out.clear();
++    out.extend(top.chunks_exact(4).zip(under.chunks_exact(4)).flat_map(|(t, u)| {
++        let keep = 255 - t[3] as u32;
++        std::array::from_fn::<u8, 4, _>(|k| (t[k] as u32 + (u[k] as u32 * keep + 127) / 255).min(255) as u8)
++    }));
++}
++
+ /// `hole_alpha`: a layer composite's round hole (`El::cutout_circle`).
+ fn hole_alpha(p: [f32; 2], h: [f32; 4]) -> f32 {
+     if h[3] <= 0.0 { return 1.0; }
+diff --git a/crates/rune/src/render/cpu_boot/raster/turn.rs b/crates/rune/src/render/cpu_boot/raster/turn.rs
+index 4aff53831..d43695d64 100644
+--- a/crates/rune/src/render/cpu_boot/raster/turn.rs
++++ b/crates/rune/src/render/cpu_boot/raster/turn.rs
+@@ -41,7 +41,12 @@ pub(super) fn prerender(scene: &Scene<'_>, bins: &Bins, tiles: &[u32], exec: &dy
+         let part_bins = Bins::of(&part);
+         let mut px = vec![0u8; w as usize * h as usize * 4];
+         let all: Vec<u32> = (0..part_bins.tile_count() as u32).collect();
+-        super::run(&part, &part_bins, &mut Target::new(&mut px, w, h), &all, exec, wide);
++        // A layer drawn apart only to fade (or clip) what it holds lets the backdrop blurs in it
++        // see the window behind it, as the GPU's see-through layers do: they read the layer's
++        // pixels over what the window shows under it.
++        let behind = (see_through(l, turn) && !part_bins.blurs.is_empty()).then(|| behind(scene, bins, l, d, (w, h), &part_bins, exec, wide));
++        let ctx = super::RunScratch { under: behind.as_deref(), ..Default::default() };
++        super::run_with_cache(&part, &part_bins, &mut Target::new(&mut px, w, h), &all, exec, wide, ctx);
+         if turn.blur > 0.0 { super::super::backdrop::blur_buffer(&mut px, w, h, turn.blur, wide); }
+         if out.is_empty() { out.resize_with(bins.layers.len(), || None); }
+         out[p] = Some(Turned { target: t, px });
+@@ -49,6 +54,33 @@ pub(super) fn prerender(scene: &Scene<'_>, bins: &Bins, tiles: &[u32], exec: &dy
+     out
+ }
+ 
++/// Whether layer `l` paints apart only because it is a backdrop root (`bin::plan_layers`): not
++/// turned, blurred, cached, plus-lighter, blended or holed.
++fn see_through(l: &super::super::bin::Layer, turn: super::super::bin::Turn) -> bool {
++    turn.cs == [1.0, 0.0] && turn.blur == 0.0 && l.cache.is_none() && !l.additive && l.blend_mode.is_normal() && l.hole[3] <= 0.0
++}
++
++/// What the window shows under layer `l`, in its target's pixels (moved by `d`, `size`): every
++/// instance before it, with the scopes it sits in closed where it begins, so their contents so
++/// far composite as those scopes composite them. Only the tiles the layer's blurs (`blurs`, the
++/// layer's own bins) sample are painted.
++fn behind(scene: &Scene<'_>, bins: &Bins, l: &super::super::bin::Layer, d: [f32; 2], size: (u32, u32), blurs: &Bins, exec: &dyn Exec, wide: &dyn Exec) -> Vec<u8> {
++    let mut moved: Vec<Instance> = scene.instances[..l.begin as usize].iter().map(|i| shifted(i, d)).collect();
++    let mut open: Vec<&super::super::bin::Layer> = bins.layers.iter().filter(|o| o.begin < l.begin && l.end < o.end).collect();
++    open.sort_unstable_by_key(|o| std::cmp::Reverse(o.begin));
++    moved.extend(open.iter().map(|o| shifted(&scene.instances[o.end as usize], d)));
++    let part = scene.part(&moved, size, 0);
++    let part_bins = Bins::of(&part);
++    let mut px = vec![0u8; size.0 as usize * size.1 as usize * 4];
++    let mut sampled = vec![false; part_bins.tile_count()];
++    for (_, rec) in &blurs.blurs {
++        for t in super::super::bin::region_tiles(rec.region, part_bins.cols, part_bins.rows) { sampled[t] = true; }
++    }
++    let tiles: Vec<u32> = (0..sampled.len() as u32).filter(|&t| sampled[t as usize]).collect();
++    super::run(&part, &part_bins, &mut Target::new(&mut px, size.0, size.1), &tiles, exec, wide);
++    px
++}
++
+ /// `i` moved by `d` (whole pixels): every position it holds (`Instance::translate`).
+ fn shifted(i: &Instance, d: [f32; 2]) -> Instance {
+     let mut m = *i;
+-- 
+2.56.1
+
