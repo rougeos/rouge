@@ -10,7 +10,8 @@ use crate::emit;
 use crate::view::Host;
 
 /// Adds a node's range value, its adjust keys and its pointer tracking, when it asks for them.
-pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
+/// `follower`: the element around it that follows its drags (follow.rs), when one does.
+pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props, follower: Option<NodeId>) -> El {
     if let Some(r) = p.range {
         e = e.range_value(r.v, r.min, r.max);
         if let Some(s) = r.step {
@@ -36,6 +37,7 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
             });
     }
     if p.listens(listen::TRACK) && !p.disabled {
+        let key = p.id.clone();
         e = e.on_drag_any(move |d: &mut Drag, tx: &mut Tx| {
             let phase = match d.phase {
                 Phase::Down => "down",
@@ -49,6 +51,8 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
             let dx = if d.direction() == rune::Direction::Rtl { -d.dx } else { d.dx };
             // Numbered, so the commit the app makes for it can be matched to it (drags.rs).
             let input = crate::drags::input(id, phase, d.time());
+            // What follows this drag is drawn where the app will put it, in this frame.
+            crate::follow::input(id, key.as_deref(), follower, input, d);
             emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input });
             tx.live_only();
         });

@@ -114,13 +114,16 @@ pub struct Batch {
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
-/// milliseconds: when the app's thread received it, when its handler returned, and when the
-/// commit it led to was sent.
+/// milliseconds, read from the native module's clock (`now`) so that they compare with the
+/// backend's: when the app's thread received it, when its handler returned, when the commit it
+/// led to started (React's render done; 0 when no commit followed), and when that commit was
+/// sent.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct InputAnswer {
     pub n: u64,
     pub received: f64,
     pub handled: f64,
+    pub committing: f64,
     pub sent: f64,
 }
 
@@ -194,7 +197,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
-        Some(InputAnswer { n: i.get("n")?.as_u64()?, received: f("received"), handled: f("handled"), sent: f("sent") })
+        Some(InputAnswer { n: i.get("n")?.as_u64()?, received: f("received"), handled: f("handled"), committing: f("committing"), sent: f("sent") })
     });
     let Some(list) = v.get("ops").and_then(Value::as_array) else { return Err("no ops".into()) };
     let mut ops = Vec::with_capacity(list.len());
@@ -278,7 +281,7 @@ pub fn encode_batch(b: &Batch) -> String {
         v["trace"] = t.clone();
     }
     if let Some(i) = &b.input {
-        v["input"] = json!({"n": i.n, "received": i.received, "handled": i.handled, "sent": i.sent});
+        v["input"] = json!({"n": i.n, "received": i.received, "handled": i.handled, "committing": i.committing, "sent": i.sent});
     }
     v.to_string()
 }

@@ -924,9 +924,14 @@ def materials_checks(a):
     stages = g.get("stages") or {}
     check("materials.drag-recorded",
           g.get("inputs", 0) >= 12 and g.get("inputs") - 2 <= g.get("shown", 0) <= g.get("inputs") and (g.get("delay") or {}).get("median", 0) > 0
-          and all(stages.get(k) for k in ("input-ui", "ui-received", "received-handled", "handled-sent", "sent-submitted",
-                                          "submitted-applied", "applied-encoded", "encoded-presented")),
-          {"inputs": g.get("inputs"), "shown": g.get("shown"), "delay": g.get("delay"), "stages": sorted(k for k, v in stages.items() if v)})
+          and all(stages.get(k) for k in ("input-ui", "ui-received", "received-handled", "handled-committing", "committing-sent",
+                                          "sent-submitted", "submitted-applied", "applied-encoded", "encoded-presented"))
+          # One clock for every stage: the app's are not ahead of the backend's.
+          and stages["sent-submitted"]["worst"] >= 0 and stages["ui-received"]["median"] >= 0
+          # Each frame's own parts on the interface thread.
+          and all((rec.get("frames") or {}).get(k) for k in ("interval", "busy", "update", "encode")) and (rec.get("frames") or {}).get("slowest"),
+          {"inputs": g.get("inputs"), "shown": g.get("shown"), "delay": g.get("delay"), "stages": sorted(k for k, v in stages.items() if v),
+           "sent-submitted": stages.get("sent-submitted"), "frames": sorted(k for k, v in (rec.get("frames") or {}).items() if v)})
     # The app answering each move 40 ms late: the window still lands where the pointer is, and
     # never past it (a drag placed from where it was last drawn would overshoot here).
     a.action("test-slow")
@@ -989,6 +994,83 @@ def materials_checks(a):
         time.sleep(0.1)
         end = place("messages")
     check("materials.slow-cancel-restores", end[:2] == start[:2], [start, end])
+    # Following the pointer (T135, docs/drags.md), still answering 40 ms late: each frame shows
+    # the window at every move the interface thread had handled before the frame started, not
+    # where the app had got to. Moves 4 pt right at 60 a second; the times are the window's own
+    # (its record of the drag, `drags`, and of its frames, `lists`), so the input's trip to the
+    # window is not counted.
+    settle()
+    start = place("messages")
+    x, y = bar_point("messages")
+    pointer("move", x, y)
+    raw("down")
+    time.sleep(0.1)
+    a.inspect.call("lists", record=True)
+    # At 30 moves a second, so that a slow runner still draws several frames meanwhile.
+    for i in range(1, 31):
+        raw("move", x + 4 * i, y)
+        time.sleep(1 / 30)
+    time.sleep(0.1)
+    frames = a.inspect.call("lists", record=False)
+    raw("up")
+    time.sleep(0.2)
+    rec = a.inspect.call("drags")
+    moves = [m for m in rec.get("inputs", []) if m.get("phase") == "move"][-30:]
+    # Each move's travel, in order, and when the interface thread handled it.
+    handled = [(m["input"] + m["ui"], 4 * (k + 1)) for k, m in enumerate(moves)]
+    behind, shown = [], 0
+    for f in frames.get("drawn", []):
+        r = f.get("nodes", {}).get("mat-desk-messages", {}).get("rect")
+        # `at`: the frame has been built (its handlers, view and layout done); an input handled
+        # more than 5 ms before (the update's time and more) was handled before it began.
+        began = f.get("at", 0) - 5
+        if not r:
+            continue
+        shown += 1
+        due = [t for (w, t) in handled if w < began]
+        if due and r[0] - start[0] < due[-1] - 0.01:
+            behind.append([round(r[0] - start[0], 1), due[-1]])
+    check("materials.follow-first-frame", len(moves) == 30 and shown >= 4 and not behind, [len(moves), shown, behind[:6]])
+    # The record says the same. What this guards: that the moves of a followed drag go through
+    # the interface thread's own placement (`followed`), not only through the app, and that this
+    # is the shorter way to the screen. Judged in proportions, so that a runner several times
+    # slower still clears it: most of the gesture's moves (three in four of those the window
+    # numbered; the slowest runner seen counted 29 of 30, where a fixed count of 30 failed) were
+    # drawn by following, and their delay is at most three quarters of the trip through the app
+    # (here the app answers 40 ms late, so following is about half: 230 against 467 ms on the
+    # slowest runner seen, 53 against 101 on a quick one).
+    last = rec.get("last") or {}
+    st = last.get("stages") or {}
+    fol, delay = st.get("input-followed") or {}, last.get("delay") or {}
+    numbered = len(moves)
+    check("materials.follow-recorded",
+          numbered > 0 and fol.get("n", 0) >= 0.75 * numbered and fol.get("median", 1e9) <= 0.75 * delay.get("median", 0),
+          {"moves numbered": numbered, "followed": fol, "delay": delay})
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until and end[0] != start[0] + 120:
+        time.sleep(0.1)
+        end = place("messages")
+    check("materials.follow-lands", end[0] == start[0] + 120 and end[1] == start[1], [start, end])
+    # An app that places the window elsewhere than the declaration said: `test-loose` drops the
+    # declared limit below the menu bar, which the app still keeps. Dragged up past the bar, the
+    # window ends where the app put it, and no frame shows it going back along x.
+    a.action("test-loose")
+    settle()
+    start = place("messages")
+    by = (120, -(start[1] + 100))
+    drawn = drag("messages", by, steps=20, pause=0.016)
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until:
+        time.sleep(0.25)
+        now = place("messages")
+        if now == end:
+            break
+        end = now
+    xs = [f["nodes"]["mat-desk-messages"]["rect"][0] for f in drawn if "mat-desk-messages" in f.get("nodes", {})]
+    back = [(p, q) for p, q in zip(xs, xs[1:]) if q < p - 0.01]
+    check("materials.follow-app-decides", end[0] == start[0] + 120 and end[1] == 28 and xs and not back,
+          {"start": start, "end": end, "frames": len(xs), "back": back[:5]})
+    a.action("test-loose")
     a.action("test-slow")
     settle()
     looks_checks(a, settle, bar_point)
@@ -1188,7 +1270,8 @@ def corners_checks(a):
     # chosen, stay chosen through a new corner, the two newer top bars (the black bar moves the
     # window material's control off the band) and a new case, which draw the desktop again from
     # scratch; then everything back as it was.
-    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent")
+    # The Dragging switch (T135) is held with them.
+    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
     for id in picked:
         a.action(id)
     a.action("corners-radius-r16")
@@ -1208,6 +1291,7 @@ def corners_checks(a):
     a.action("mat-desk-chrome-a")
     a.action("mat-desk-looks-list-today")
     a.action("mat-desk-looks-sidebar-today")
+    a.action("desk-dragging-follows")
     settle()
     check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
           {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})

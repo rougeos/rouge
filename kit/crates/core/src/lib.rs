@@ -12,6 +12,7 @@
 pub mod backend;
 pub mod bindings;
 pub mod describe;
+pub mod follow;
 pub mod inspect;
 pub mod motion;
 pub mod overlay;

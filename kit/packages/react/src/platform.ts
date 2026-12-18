@@ -32,6 +32,8 @@ export interface NativeHost {
   quit(): void;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
   pong?(seq: number): void;
+  /** The backend's wall clock in milliseconds (absent from older modules). */
+  now?(): number;
 }
 
 export function loadHost(): NativeHost {

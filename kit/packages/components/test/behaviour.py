@@ -382,6 +382,72 @@ def slider_checks(a):
     check("slider.disabled", "disabled" in (d.get("states") or []) and "slider-off-knob" not in focused(a), [d.get("states"), focused(a)])
 
 
+def follow_slider_checks(a):
+    """A slider that follows the pointer (`follow`, T135, docs/drags.md), its app answering each
+    change 40 ms late: in every frame the knob is where the pointer was when the frame began, and
+    the fill ends at the knob's center in the same frame; the release ends where the app put it,
+    with no frame going back; Escape gives the value and the place back."""
+    o = window_rect(a.p.pid)
+    root, kb = bounds(a, "fs"), bounds(a, "fs-knob")
+    # 0 to 100, 218 pt wide, an 18 pt knob: 200 pt of travel, 2 pt a unit; it starts at 50.
+    x0, y0 = int(o["x"] + kb[0] + kb[2] / 2), int(o["y"] + kb[1] + kb[3] / 2)
+    from kitapp import SESSION
+
+    def raw(*c):
+        with open(os.path.join(SESSION, "vinput"), "w") as f:
+            f.write(" ".join(str(x) for x in c) + "\n")
+
+    def frames():
+        return [(f["at"], f["nodes"]["fs-knob"]["rect"], (f["nodes"].get("fs-fill") or {}).get("rect"))
+                for f in a.inspect.call("lists", record=False).get("drawn", []) if "fs-knob" in f.get("nodes", {})]
+    pointer("move", x0, y0)
+    raw("down")
+    time.sleep(0.15)
+    a.inspect.call("lists", record=True)
+    for i in range(1, 21):
+        raw("move", x0 + 3 * i, y0)
+        time.sleep(1 / 60)
+    time.sleep(0.15)
+    fr = frames()
+    rec = a.inspect.call("drags")
+    moves = [m for m in rec.get("inputs", []) if m.get("phase") == "move"][-20:]
+    handled = [(m["input"] + m["ui"], 3 * (k + 1)) for k, m in enumerate(moves)]
+    behind, apart = [], []
+    for at, k, f in fr:
+        due = [t for (w, t) in handled if w < at - 5]
+        if due and k[0] - kb[0] < due[-1] - 0.01:
+            behind.append([round(k[0] - kb[0], 1), due[-1]])
+        # The fill runs from the knob's center at value 0 (root + 9) to the knob's center.
+        if f and abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51:
+            apart.append([round(f[0] + f[2], 1), round(k[0] + k[2] / 2, 1)])
+    check("follow-slider.first-frame", len(moves) == 20 and len(fr) > 5 and not behind, [len(moves), len(fr), behind[:6]])
+    check("follow-slider.knob-and-fill", len(fr) > 5 and not apart, [len(fr), apart[:6]])
+    a.inspect.call("lists", record=True)
+    ends = out(a, "fs-end")
+    raw("up")
+    time.sleep(0.5)
+    fr = frames()
+    xs = [k[0] for _, k, _ in fr]
+    back = [(p, q) for p, q in zip(xs, xs[1:]) if q < p - 0.01]
+    kb2 = bounds(a, "fs-knob")
+    check("follow-slider.release", out(a, "fs") == "80" and out(a, "fs-end") == str(int(ends) + 1) and abs(kb2[0] - (kb[0] + 60)) < 0.51 and not back,
+          [out(a, "fs"), ends, out(a, "fs-end"), kb[0], kb2[0], back[:4]])
+    # Escape gives the value back, and the knob to its place.
+    x1 = int(o["x"] + kb2[0] + kb2[2] / 2)
+    pointer("move", x1, y0)
+    raw("down")
+    for i in range(1, 11):
+        raw("move", x1 - 6 * i, y0)
+        time.sleep(1 / 60)
+    time.sleep(0.3)
+    moved = out(a, "fs")
+    key("Escape")
+    raw("up")
+    time.sleep(0.5)
+    kb3 = bounds(a, "fs-knob")
+    check("follow-slider.cancel", moved == "50" and out(a, "fs") == "80" and abs(kb3[0] - kb2[0]) < 0.51, [moved, out(a, "fs"), kb2[0], kb3[0]])
+
+
 def submenu_checks(a):
     """Submenus: the open delay, closing on another item, the safe triangle, the keys, the edge."""
     o = window_rect(a.p.pid)
@@ -1191,7 +1257,7 @@ def menus_checks(a):
 
 def desktop():
     """The desktop pieces (test/app/desktop.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560", env={"KIT_WATCH_DRAWN": "sb"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560", env={"KIT_WATCH_DRAWN": "sb,fs-knob,fs-fill"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -1204,6 +1270,7 @@ def desktop():
         rings.keyboard_after_click(a, check, "sb-home", "Down", "sb")
         rings.ring_on_row(a, check, "sb", "sidebar")
         chevron.chevron_checks(a, check, out)
+        follow_slider_checks(a)
     finally:
         a.stop()
 

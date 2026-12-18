@@ -100,6 +100,15 @@ pub fn connect(env: Env, on_event: Function<String, ()>) -> Result<()> {
     backend().wait_ready(Duration::from_secs(10)).map_err(Error::from_reason)
 }
 
+/// Any thread: the wall clock in milliseconds, the same one the backend stamps with, so that the
+/// app's times for a drag's input compare with the backend's (docs/protocol.md, "Drag delay").
+/// JavaScript's own wall clock (`performance.timeOrigin + performance.now()`) runs apart from it
+/// by a few milliseconds, which once made a stage come out negative.
+#[napi]
+pub fn now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
+}
+
 /// JavaScript thread: the app has reached the `ping` numbered `seq` (docs/threads.md, "Busy
 /// state").
 #[napi]
