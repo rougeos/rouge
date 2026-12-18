@@ -322,6 +322,7 @@ const Live: FC<LiveProps> = props => {
         text={launcher.text}
         answer={launcher.answer}
         selectedId={launcher.selectedId}
+        shouldAutoFocus
         testID="launcher"
         onChangeText={launcher.setText}
         onKey={launcher.onKey}
@@ -331,6 +332,9 @@ const Live: FC<LiveProps> = props => {
   );
 };
 
+// The desktop behind shows the Files window alone: with the Messages window there, the launcher's
+// field taking the focus in the first frame made the Messages thread lay out again a few frames
+// later (found by the first-frame check, T143; the Messages prototype's to look at).
 const Compare: FC = () => {
   const [design, setDesign] = useState<LauncherDesign>("center");
   const [emptyShows, setEmptyShows] = useState<EmptyShows>("nothing");
@@ -366,7 +370,7 @@ const Compare: FC = () => {
           </Control>
         </Controls>
         <Screen>
-          <Desktop layout="bar-and-dock" statusEnd={design === "menu" ? <SearchItem isOpen={isOpen} onPress={() => setIsOpen(!isOpen)} /> : undefined} testID="launcher-desktop" />
+          <Desktop layout="bar-and-dock" initialFocus="files" showsFocusedOnly statusEnd={design === "menu" ? <SearchItem isOpen={isOpen} onPress={() => setIsOpen(!isOpen)} /> : undefined} testID="launcher-desktop" />
           {isOpen ? <Live key={design} design={design} emptyShows={emptyShows} late={late} onOpen={open} onClose={() => setIsOpen(false)} /> : null}
         </Screen>
       </Main>
