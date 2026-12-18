@@ -26,6 +26,7 @@ mod overlay;
 mod paint;
 mod paragraph;
 mod platform;
+mod present;
 mod pointer;
 mod range;
 mod scroll_bar;
@@ -212,6 +213,9 @@ fn run_loop(w: WindowSpec) {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
         drags::frame_encoded(f);
+        if f.outcome() == rune::FrameOutcome::Drawn {
+            present::frame_drawn(f.seq());
+        }
     });
     let _ = HANDLE.set(app.handle());
     if let Some(path) = &w.inspect
@@ -307,6 +311,7 @@ impl Backend for RuneBackend {
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
             rows::applied(seq);
+            present::applied(seq);
             rows::watch(host, seq);
             if let Some(n) = input {
                 drags::applied(n);
