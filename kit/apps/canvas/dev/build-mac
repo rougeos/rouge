@@ -25,11 +25,6 @@ if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]]; then
   echo "$want" > "$stamp"
 fi
 
-if [[ ! -f fonts/files/.complete ]]; then
-  mlog "fetching the fonts"
-  fonts/fetch.sh >/dev/null || mlog "fonts not fetched; the canvas falls back to the renderer's default fonts"
-fi
-
 t0=$(date +%s)
 mlog "building the native module (cargo skips it when nothing changed)"
 if [[ -n ${KIT_RUNE_PATCH:-} ]]; then

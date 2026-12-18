@@ -63,7 +63,7 @@ Dependencies point down. A part may depend only on parts below it.
 | `docs` | Reference, how-to, records and proposals, indexed in [docs/README.md](docs/README.md). | |
 | `design` | The design language: tokens (`theme.css`, read by both resolvers and the core), components, inventory, gaps; the icons' sources and research; the cursors' research ([design/README.md](design/README.md)). | |
 | `patches/rune` | A note for each patch we carry on our fork of Rune, and how the fork is moved to a newer upstream. | |
-| `fonts` | `fetch.sh` downloads Inter and Fira Code into the gitignored `fonts/files/`; the launcher uses them when present. | |
+| `fonts` | Inter and Fira Code, committed in `fonts/files/` with their licences ([fonts/README.md](fonts/README.md)); the launcher uses them. | |
 
 The Cargo workspace (`Cargo.toml`) holds the crates above plus `tests/tools/vinput` and
 `tests/tools/web-probe`; the npm workspace (`package.json`) holds the packages and the apps but
@@ -118,7 +118,6 @@ When the checkout lives on another machine and the build machine sees it as a sh
 crates/node-host/build-addon.sh        # the native module: target/addon/kit_node_host.node
 cargo build --release -p vinput        # the virtual pointer, for the checks
 npm ci                                 # the JavaScript workspace
-fonts/fetch.sh                         # the interface and code fonts
 ```
 
 The renderer comes from our fork with the patches we carry (`patches/rune/README.md`).

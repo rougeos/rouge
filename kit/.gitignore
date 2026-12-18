@@ -13,5 +13,3 @@ __pycache__/
 *.db-shm
 *.db-wal
 
-# Fonts fetched by fonts/fetch.sh (never committed)
-/fonts/files/

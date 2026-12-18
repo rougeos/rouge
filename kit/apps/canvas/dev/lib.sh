@@ -31,7 +31,7 @@ guest_path_for() {
 sync_kit() {
   guest_ssh "mkdir -p $GUEST_KIT"
   rsync -a --delete --exclude node_modules --exclude /target/ --exclude dist/ --exclude /tests/results/ \
-    --exclude /tests/run/ --exclude '*.db' --exclude '*.db-*' --exclude /.ext/ --exclude /fonts/files/ \
+    --exclude /tests/run/ --exclude '*.db' --exclude '*.db-*' --exclude /.ext/ \
     --exclude __pycache__ --exclude .vite/ \
     -e "$(ssh_e)" "$KIT/" "$GUEST_USER@127.0.0.1:$GUEST_KIT/"
 }
