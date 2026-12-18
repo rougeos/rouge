@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T13:26Z
+updated: 2026-12-18T22:38Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -29,7 +29,7 @@ Lean: 1
 - [x] Plan reviewed by the coordinator
 - [x] Flatpak is in the image as elements, on x86_64 and aarch64
 - [x] A signed-in user installs an app from Flathub into their own folder and runs it; nothing is written outside the folder; a second user does not see it; tested in a VM in every build
-- [ ] A graphical app from Flathub draws on the lab desktop under the test compositor
+- [x] A graphical app from Flathub draws on the lab desktop under the test compositor
 - [x] Spec 03 says what was built and what is left
 
 ## Log
@@ -85,3 +85,5 @@ Lean: 1
 - 2026-12-18T12:38Z Correction by the coordinator: the item about a graphical app on the lab desktop was ticked by mistake a moment ago (a wrong item number) and is open again; it has not been done
 - 2026-12-18T13:25Z Main's run on the round-three merge (50296912616, 0a15c55d): every build and test job green, F5 with busctl included. Its housekeeping job failed, for a reason of the tool's own: the sweep tried to delete a cache entry of the merged branch that the coordinator had just deleted by hand; the tool now treats an entry already gone as done
 - 2026-12-18T13:26Z asked: Flatpak apps: our policy today covers files only (an app reaches ~/user and its own data, whatever it asks for). For everything else an app still gets what its manifest declares, as on any Linux. Measured on our image (table in spec 03 section 5): an app that declares the whole session bus, or the name org.freedesktop.Flatpak, can run any command as the user outside its sandbox, and so read and write everything the user can, ~/config and other apps' data included (VS Code and other developer tools on Flathub declare the second, to open a host terminal). 'All devices' gives every node in /dev, /dev/kvm included. The ssh and gpg agent sockets let an app sign with the user's keys. The system bus gave no way out in the test. What should the default be for these? My lean is the first: the two that undo the sandbox are removed for every app with no way to grant them (the app runs without them; it fits 'no host terminal'), and the others are off until the user says yes in the permission dialog we already plan (Q141). (1: Remove the two that give the whole user (session bus as a whole, host commands) for every app; ask the user for all devices and the key agents; 2: Ask the user for each of them, the two that give the whole user included, with a plain warning; 3: Leave stock behaviour for now: apps get what they declare, and we revisit with the permission dialog)
+- 2026-12-18T22:38Z checked: A graphical app from Flathub draws on the lab desktop under the test compositor
+- 2026-12-18T22:38Z A graphical app from Flathub on the lab desktop (the coordinator, lab image of main e9240cf7, Nvidia driver 620.85.02): a test account created and signed in; 'flatpak install --user flathub io.mpv.Mpv' took 27 s and brought the runtime and, by itself, the Nvidia GL extension matching the host's driver (2.4 GB in the user's config/flatpak; the folder's root still holds apps, config and user only); the app, started as the user in its own app scope, drew a moving test picture in a window on the test compositor (picture taken through the KVM), with Nvidia's EGL library loaded inside the sandbox. One step by hand, for the test only: the test compositor runs in root's session, so its socket was opened to the test account; in the product the compositor is the user's own

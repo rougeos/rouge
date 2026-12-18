@@ -5,7 +5,8 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T21:00Z
+updated: 2026-12-18T22:41Z
+blocked: parked: the owner's direction of 2026-12-18; may move to the desktop layer (specs/os-plan.md)
 ---
 
 ## Goal
@@ -60,3 +61,8 @@ Lean: 1
 - 2026-12-18T13:09Z Round three: 45 unit tests pass in the build machine. The new benchmark of queries during a catch-up (100k changes applied in 2 ms slices under the write lock) found a real fault: the writer took the lock again at once and starved readers (a query waited 226 ms). Fixed with a 0.5 ms pause between slices; now p99 3.4 ms, max 3.7 ms during the burst; the ordinary p99 4.1 ms against 25 ms.
 - 2026-12-18T13:25Z Round three committed and pushed (5d36befa on top of the merge of main, 88a6b6f1): every must-fix of both reviews with a test; 45 unit tests; speed check worst p99 4.1 ms, queries during a 100k burst p99 2.7 ms; end-to-end on a btrfs mapping named home-<user>: catch-up of 100k changes 0.26 s and equal to a fresh walk (239,999 entries), nested subvolume found by name only, Open after a rename Gone, helper refusals one message, helper seccomp on. The end-to-end found two faults the unit tests could not (RestrictSUIDSGID blocks openat2; a nested subvolume's listing inode collides with a real folder's) and both are fixed. Waiting on the base run.
 - 2026-12-18T21:00Z Stall found by the coordinator at 21:00Z: the round-three run (50304712241 on 5d36befa) had ended in failure at about 14:25Z (every job green but accounts O: FI1, FI5 and FI7 fail; FI7 with a traceback in the test's own subvolume-create call), and the agent was still waiting for a notification that never came, six and a half hours. Agent stopped and restarted with the failure and the job's log. A watch on the tasks that have agents at work now wakes the coordinator when one has no log entry for 100 minutes
+- 2026-12-18T21:01Z Run 50304712241 (5d36befa): every job green but accounts O, where FI1, FI5 and FI7 failed, all three faults of the test, not the service: FI1 read the status before the first catch-up had set how changes are followed; FI5 found a file path in the user's journal, from systemd-run logging the new rename test's command line; FI7's subvolume ioctl failed in Python (bytes over 1024 refused), so the folder was an ordinary one. Merged origin/main, fixed the guest script ([skip ci]), started the accounts O job against that run's image: 50387463551.
+- 2026-12-18T21:43Z Accounts O job 50387463551 (round three image, fixed test scripts): FI1 to FI7 all pass. Its one failure, O29, is main's new T188 test meeting the older image (the merge of main brought the test, not the image): not this branch's. Started a base run on the head commit c35ecbd9 (main merged, test fixes): 50394461206.
+- 2026-12-18T22:40Z Base run 50394461206 on c35ecbd9 (main merged, test fixes) green in every job, FI1 to FI7 included. Spec 33's status line now says built, tested and parked, in the owner's words (may move to the desktop layer); committed with [skip ci] (text only). Round three finished; nothing further started, as directed.
+- 2026-12-18T22:41Z Round three finished (run 50394461206 on c35ecbd9 green in every job, FI1 to FI7 pass; every must-fix of both outside reviews closed, each with a test). Parked by the coordinator on the owner's direction of 2026-12-18 ('Things like the search index can wait, and can even be part of the DE layer rather than the core OS layer'): kept on branch base/file-index, not merged, nothing new started; see specs/os-plan.md
+- 2026-12-18T22:41Z blocked: parked: the owner's direction of 2026-12-18; may move to the desktop layer (specs/os-plan.md)

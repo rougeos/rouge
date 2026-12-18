@@ -4,6 +4,7 @@ One file per area. Each spec separates decisions from open questions.
 
 | Spec | Area | Status |
 | --- | --- | --- |
+| [os-plan.md](os-plan.md) | The OS part's plan, in order: the bricks others build on, what is parked | Working plan |
 | [00-vision.md](00-vision.md) | Product vision, the seven pillars, the owner's refinements | Draft |
 | [open-questions.md](open-questions.md) | Every open question and every decision | Maintained by the orchestrator |
 | [01-base-system.md](01-base-system.md) | Comparative analysis of bases | Superseded by D18; kept as the record of alternatives |
