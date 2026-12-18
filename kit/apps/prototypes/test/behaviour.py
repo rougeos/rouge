@@ -1761,7 +1761,7 @@ def launcher_checks(a):
     key("Escape")
     check("launcher.escape-closes", wait_for(lambda: out(a, "open") == "no" and not node(a, "launcher")), [out(a, "open")])
 
-    # The files 150 ms late: the rows shown first keep their places and the selection, and
+    # The files late (1.5 s in the test app, so that the keys land first): the rows shown first keep their places and the selection, and
     # Return opens the row that was on screen.
     a.inspect.act("launcher-late-toggle")
     a.inspect.act("launcher-reopen")
@@ -1770,8 +1770,9 @@ def launcher_checks(a):
     key("Down")
     key("Down")
     early = wait_for(lambda: selected() == "Spreadsheets" and options())
-    time.sleep(0.4)
+    time.sleep(1.6)
     late = options()
+    check("launcher.late-apps-first", early and len(early) == 6 and all("." not in o[1] for o in early), [o[1] for o in early or []])
     check("launcher.late-appends-below", early and len(late) > len(early) and [o[1] for o in late[:len(early)]] == [o[1] for o in early]
           and selected() == "Spreadsheets", [len(early or []), len(late), selected()])
     key("Return")

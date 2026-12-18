@@ -1,6 +1,7 @@
 // The quick launcher under test (test/behaviour.py, launcher_checks): candidate A's panel, live,
-// with a button that opens it again after it closed, a switch for the late files (150 ms after the
-// apps), and the row last opened written out as "title|answer|row".
+// with a button that opens it again after it closed, a switch for the late files (1.5 s after the
+// apps here, so that the check's keys land before them; the canvas's knob is 150 ms), and the row
+// last opened written out as "title|answer|row|action".
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -41,7 +42,7 @@ const Buttons = tiwi(Row)`
 
 const Live: FC<LiveProps> = props => {
   const { isLate, onOpen, onClose } = props;
-  const l = useLauncher({ emptyShows: "nothing", fileDelayMs: isLate ? 150 : 0, onOpen, onClose });
+  const l = useLauncher({ emptyShows: "nothing", fileDelayMs: isLate ? 1500 : 0, onOpen, onClose });
 
   return (
     <LauncherPanel
