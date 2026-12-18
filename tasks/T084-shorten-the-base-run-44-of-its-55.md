@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T02:35Z
+updated: 2026-12-18T03:07Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-18T01:35Z The corrected lookup is proven on main (run 50195713198, fff26a6): both image jobs restored the cumulative entry (fdsdk-<arch>-...-run-50174420668-1), built 0 freedesktop-sdk elements and saved no new copy. Build step 16.1 min on x86_64 and 13.4 min on aarch64, against 49 and 41 min in the run before; image job 32 and 23 min, against 67 and 52
 - 2026-12-18T01:48Z Run 50188942226 test jobs (green): cut 5 rejected, seals side by side were slower on 4-processor runners (tamper-2 two seals 5.1 min vs 4.2, product 5.5 vs 3.9, updates F three seals 11.4 vs 6.9); reverted to one after another. Split artifact kept: test jobs' downloads 0.6-1.9 min this run (5.0 in lint, which takes all three). Run 3 pushed (50204125586) with main merged (fff26a6: fdsdk restore by the -run- prefix), housekeeping of superseded entries, restored key and built count as a notice in every run.
 - 2026-12-18T02:35Z Run 50204125586 (batch 1 + kept batch-2 parts, main merged) green in 43.8 min: image x86_64 17.1 (Build 8.3: fdsdk entry restored by -run- prefix, 0 freedesktop-sdk elements built, Pull Queue 0 thanks to the fdsdk-all entry, layerkeep restored not built), lint 6.4 / 4.2, slowest test tamper-2 26.3 (tests 17.3). Rebalanced SL1/SL2 to boot; os/tools/own-elements is now the one list for base.yml and repro.yml; merged origin/main with base/graphics (graphics check moved with the lint job, graphics elements in the list, group kept). Final run 50210484107.
+- 2026-12-18T03:07Z Run 50210484107 failed: x86_64 Build stopped after 1.8 min on a crates.io download in test/gfx-client.bst (cargo2 plugin: TypeError, a failed download returned None; upstream plugin bug, not this branch's change), and the summary step then exited 2 because a file was missing. Fixed the summary step; merged origin/main (base/image-diet: rouge/firmware.bst added to os/tools/own-elements); layers-series restore-keys now FDSDK_KEY-run-. aarch64 image 25.0 min (Build 16.4: new graphics deps), lint aarch64 5.3. Rerun 50214723060.

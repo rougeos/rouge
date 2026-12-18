@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:58Z
+updated: 2026-12-18T03:24Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The owner, 2026-12-18: "The general visuals, even with the transparency, is too 
 - 2026-12-18T02:38Z Committed d69922c on kit/t127 and pushed; prototypes behaviour passed on the build machine (looks.defaults, looks.material-switches, looks.selection-switches, looks.sidebar-switches, and every existing check); the workflow run is next. Pictures under build/t127/ (after/, before/, shots/, proposals/).
 - 2026-12-18T02:42Z Frame cost of the dark shadow (window_drag.py --dark, CPU painter, build machine loaded by other agents, load 4.4 to 9.6): frame encode median per run, new shadow 133, 175, 178, 165, 105, 119 ms; old shadow 129, 132, 132, 133, 109, 109 ms (the last three pairs interleaved: 165/133, 105/109, 119/109). Update 2.8 to 4.9 ms either way. Not settled under this load: at most about 10 to 15% more per frame while dragging in dark, possibly nothing; worth a rerun on a quiet machine. Light is unchanged by construction (same classes).
 - 2026-12-18T02:58Z Run 50211000255 (d69922c): 15 of 17 jobs passed (build, unit, behaviour 1-3, conformance, macOS, both arches); pictures failed on both: the table selection compare overflowed its stage, and (seen locally after) a sidebar row action on the Tint fill read as an uneven ring by checks.mjs, the tint being within its colour tolerance of the ring. Fixed in 8351567 (stage size; checks.mjs skips the ring measure on a control whose inside is the ring's colour) and pushed.
+- 2026-12-18T03:24Z Run 50213546554 on 8351567 passed: all 17 jobs green (build, unit, pictures, conformance, behaviour 1-3 on arm64 and x86_64, the shard check, macOS). arm64 build took 13m02s against 5m02s in the run before (x86_64 6m13s): worth a look by the coordinator. Work finished from my side; nothing marked done. Ranking and open points in the report.

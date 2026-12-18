@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:02Z
+updated: 2026-12-18T03:18Z
 parent: T115
 ---
 
@@ -24,3 +24,5 @@ The owner, 2026-12-18, on the desktop example in the canvas: "There's a fairly b
 
 - 2026-12-18T02:43Z started
 - 2026-12-18T03:02Z Step 1 on kit/t135-1. Changes kit-core (protocol: track event gains 'input', Batch gains 'input', Request::Drags; inspect op 'drags') and the backend (new drags.rs, range.rs, lib.rs, inspect.rs): the coordinator needs to type-check macOS, rebuild and restart the canvas when landing. JS: reconciler names the handled input in the next batch; canvas control op and 'kit-canvas drags'. First version asked the renderer for presentation feedback per commit and made the app fall behind (40 ms answers: 69 -> 475 ms); dropped, the display time comes from the frame's pacing (macOS) or its encoding. Recorded vs window_drag.py on Linux: plain 26 vs 29 ms, material 100 vs 104 ms, 40 ms answers 76-80 vs 71-83 ms. Cost: 40 ms answers 69.6-70.9 ms with the record vs 69.0-70.3 on main; plain 30.8-31.8 vs 28.0-31.8.
+- 2026-12-18T03:18Z Step 2: design in kit/docs/proposals/interface-thread-drags.md on kit/t135-2 (docs only, no run). Not built.
+- 2026-12-18T03:18Z Step 3 (Linux, CPU painter, window_drag bench, a window moving over the still wallpaper; median encode per frame, scale 1 / 2; remote runs 20261218-030859-a8be and 20261218-031350-88ef). Plain 9.7/17 ms, material A 42/100. Radius 8: 34.6/90, radius 48: 47/112. Saturation 1 and a fully opaque fill: no change (the blur is computed under an opaque fill). No shadow: about 2 ms less. Only the moving window in material: 26.4/74.6 (its own blur +17/+57, in proportion to its area: a quarter of the area 14.1/39.7). Only the still window in material, the plain one moving over it: 25.4/44.8 (it is blurred again whole, its backdrop unchanged); apart: 11.5/16.5. No profiler on the remote (no perf, not root).
