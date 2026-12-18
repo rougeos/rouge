@@ -5,7 +5,7 @@ status: in-progress
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:51Z
+updated: 2026-12-18T03:57Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18: "On desktop with the top bar, we still have drop downs th
 - 2026-12-18T03:11Z The snapshot's tree has no overlays, so the shadow rule could not see the menu; checks.mjs now leaves out the collapsed popup triggers beside an expanded one (measured closed in the entries where none is open). Pushed.
 - 2026-12-18T03:51Z Workflow run 50215182481 on 3e6c3beb44: passed, all 16 jobs, both architectures. Behaviour arm64: 221 + 111 + 248 PASS, 0 FAIL, 0 KNOWN (shard 1's suite 211 s; its job's 22m37s was spent outside the tests). Pictures before (main run 50200771421) and after (this run) under build/t125/ in the main checkout. Done on my side; for the coordinator to review and land.
 - 2026-12-18T03:51Z checked: Each point made, with a check or a picture that holds it
+- 2026-12-18T03:57Z Coordinator: read run 50215182481 on kit/t125 (16 of 16) and the report; looked at the menu bar and the open select in its pictures. Stacked with T126 and the reorganization's launcher package on kit/land38 on current main (one import line in the prototypes' checks kept from both sides; the menus build line moved to the launcher's new path); the stack rendered off-screen on the Mac's renderer from the landing worktree: 103 entries, 0 failed; the desktop with Files' File menu open and the Files window looked at. Lands when the stack's run is read. Shortcuts in the tertiary tone measure 2.1:1 in light and 2.7:1 in dark (they were about 5:1): told to the owner, with the option of a tone between the two. Press, drag and release in one gesture is its own task. D62's record gets a refinement for the 24 pt rows when this lands.
