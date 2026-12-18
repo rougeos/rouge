@@ -123,9 +123,11 @@ it runs, so they are not checked; x86_64 Macs are not built for. A patched rende
 
 It needs no other job, so it runs beside the Linux builds and does not delay them. Measured on
 2026-12-17: 9m17s cold (the build 8m24s, the renderer's main crate included; packing the
-renderer 10 s, its upload 21 s) and 3m27s warm (the renderer's download 12 s and unpacking 9 s,
-the toolchain 9 s, our three crates 2m43s), while a run's last arm64 Linux job ends about 14
-minutes after the push. Hosted macOS minutes are not billed for a public repository.
+renderer 10 s, its upload 21 s) and 3m27s to 4m28s warm (the renderer's download 12 s and
+unpacking 9 s, the toolchain 9 s, our three crates 2m43s), while a run's last arm64 Linux job
+ends about 14 minutes after the push. A deliberate macOS-only type error in the backend failed
+it with the compiler's error as FAIL lines while the Linux jobs of the same commit passed (run
+50182099566). Hosted macOS minutes are not billed for a public repository.
 
 ## The renderer's compile on a 16 GB runner
 
