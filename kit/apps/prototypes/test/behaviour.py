@@ -1798,6 +1798,19 @@ def app_grid_checks(a):
     a.inspect.idle(5)
     check("app-grid.escape-leaves", out(a, "ag-open") == "false", out(a, "ag-open"))
 
+    # The pointer: a press on an app opens it; a press on the empty space around the grid leaves.
+    reopen()
+    click(a, "ag-grid-maps")
+    a.inspect.idle(5)
+    check("app-grid.press-opens", out(a, "ag-opened") == "Maps" and out(a, "ag-open") == "false", [out(a, "ag-opened"), out(a, "ag-open")])
+    reopen()
+    o = window_rect(a.p.pid)
+    pointer("move", int(o["x"] + 24), int(o["y"] + 800))
+    pointer("click")
+    time.sleep(0.3)
+    a.inspect.idle(5)
+    check("app-grid.press-outside-leaves", out(a, "ag-open") == "false" and out(a, "ag-opened") == "Maps", [out(a, "ag-open"), out(a, "ag-opened")])
+
 
 def app_grid():
     a = App(bundle=os.path.join(HERE, "app", "dist", "appGrid.mjs"), size="1200x860")
