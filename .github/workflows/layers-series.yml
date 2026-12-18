@@ -4,14 +4,10 @@
 # cuts each image with layerkeep (and, as a baseline, chunkah) and measures
 # the layers each step would fetch (os/tests/layer-series.py). One extra
 # state builds the last commit on the previous freedesktop-sdk release, for
-# a freedesktop-sdk bump. x86_64, kernel rouge. By hand, or on a push to
-# the work branch that changes it (with the defaults).
+# a freedesktop-sdk bump. x86_64, kernel rouge. Started by hand.
 name: layers-series
 
 on:
-  push:
-    branches: [base/layers]
-    paths: [.github/workflows/layers-series.yml]
   workflow_dispatch:
     inputs:
       chain:

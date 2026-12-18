@@ -40,9 +40,6 @@ on:
         description: Also measure the bytes of an update (M tests)
         type: boolean
         default: true
-  push:
-    branches: [base/layers]
-    paths: [.github/workflows/updates.yml, os/tests/updates.py, os/tests/oci-registry.py, os/tests/make-variant.py, lab/update.sh]
 
 permissions:
   contents: read
