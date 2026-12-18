@@ -5,7 +5,7 @@ status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:13Z
+updated: 2026-12-18T08:40Z
 parent: T161
 ---
 
@@ -32,3 +32,5 @@ The code examples (T148) show the structure of D94: each TSX example is a compon
 - 2026-12-18T07:53Z Merged origin/main (the new branch workflow, T152, and the component structure test). The example files leave the structure test's not-converted list, all but editMenus.tsx (renamed from menus.tsx; its one spread is the menu's render prop, open for the owner); structure test 4/4 on the remote machine (run 20261218-075214-994d). Workflow run 50250419566 (before the merge) cancelled; run 50251866854 dispatched on the merged head 4689a890.
 - 2026-12-18T08:10Z Workflow run 50251866854 on 4689a890 (merged with main) passed: build, macOS, unit and pictures, conformance, both behaviour shards (arm64; x86_64 not asked for by the change). Ready for the coordinator: the 'How a component is written' item is left unticked because SettingRow is an app component written in the library's style (the library itself is still being converted in T161), not a library component.
 - 2026-12-18T08:13Z Coordinator: the branch's run 50251866854 read (green on arm64, and macOS where it ran). Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together. Run 50254704658.
+- 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green; unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again. The Mac module is being rebuilt for the owner's canvas.
+- 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the new page 'How a component is written': live result, TSX and Rust side by side with the three sections.

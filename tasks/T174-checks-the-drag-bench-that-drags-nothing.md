@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:26Z
+updated: 2026-12-18T08:38Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ Two small faults in the checks, found by agents on 2026-12-18. (1) tests/bench/w
 - 2026-12-18T07:51Z The bench's loud failure on zero frames is in main since b9b31acd (window_drag.py exits with an error when no frame showed the window moved). The control-sizes flake is taken with T173 on kit/t173.
 - 2026-12-18T08:00Z Cause found: textPart (checks.mjs) treats leading ink as an icon only from 10 pt wide, counting whole device columns above an ink threshold of 40. The search icon is just under 10 pt; at a fractional x (B small at 570.6, scale 2) its edge column reads 42 in light and 37 in dark, so the icon is skipped in one mode and measured as text in the other (0.21 vs 0.03 pt on main's own pictures). The failing entry, 'Control sizes: compare', left main with T145. Fix: the icon's width by coverage (each column's ink against the run's peak, the edge columns counted in part). On main's CI pictures, every folder at both scales: no new failure, the not-held lists unchanged, 37 rows measured differently (icon-and-label buttons and fields now measured without their icon in both modes; Search B small light 0.21 -> 0.04).
 - 2026-12-18T08:26Z control-sizes cause: an icon edge column at a fractional position reads 42 light / 37 dark against ink threshold 40, so the icon measured 20 vs 19 device columns and was taken for text in one appearance only (0.21 vs 0.03 pt). textPart now measures icon width by coverage. Old vs new on main's CI pictures: no new failures, measured-not-held counts unchanged. On kit/t173, run 50256637469.
+- 2026-12-18T08:38Z Seen once, 2026-12-18 08:21Z, run 50254966313, unit-pictures on arm64: 'node packages/components/test/inline-text.mjs' printed its nine checks as PASS within 0.1 s and then did not exit for 60 s (stopped by the time limit); the same script ended at once at scale 1 in the same job, in the branch's own run, and in the re-run of the job. Node 26 in the box. If it shows again on another script: a process that hangs on exit, to look at as its own fault (the picture checks end with process.exit after synchronous work).

@@ -5,7 +5,7 @@ status: in-progress
 owner: buttons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:13Z
+updated: 2026-12-18T08:40Z
 ---
 
 ## Goal
@@ -35,3 +35,5 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
 - 2026-12-18T07:29Z Rim removed, TSX only: a member draws its pressed fill 1 pt past its box on each side with a column (PressEdge, group-active:), and a column goes transparent while either neighbour is pressed (adjacent-active:bg-transparent); two on, nobody pressed, keeps the on fill. Paint order and clipping allow it: the edges are only on inner sides, so the shape's rounded ends are untouched; a press on a column presses nothing (new check joined.sep.column-takes-no-press). New checks joined.sep.{light,dark}.on-pressed-no-rim (column at the pressed member's level); joined.press-clipped-to-its-part now expects the column under the pressed fill. Remote: desktop 20261218-072744-f2c1 0 failures, pictures 20261218-072259-4e52 passed. Pushed f5029474: workflow run 50248455749.
 - 2026-12-18T07:50Z Merged origin/main (renderer pin 94b58ee9, the scroll fade's style.rs change, the gradients fix) into kit/t157 cleanly: bd940c37. Remote at the merge: unit 20261218-074523-ce8d passed (core and style-resolve tests, conformance, typecheck, npm tests); desktop 20261218-074521-8f9e 0 failures with all joined.sep.* checks, backend group_press test and component-structure.test.mjs passing. The merge commit went out marked [skip ci], so the workflow was started by hand on the same head: run 50251324706.
 - 2026-12-18T08:13Z Coordinator: the branch's run 50251324706 read (green on arm64, and macOS where it ran). Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together. Run 50254704658.
+- 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green; unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again. The Mac module is being rebuilt for the owner's canvas.
+- 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the joined buttons entry, every state at both sizes: no separator beside a pressed or an on member, neighbors that are both on read as one fill.

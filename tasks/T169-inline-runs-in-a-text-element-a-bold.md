@@ -5,7 +5,7 @@ status: in-progress
 owner: inline text agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:31Z
+updated: 2026-12-18T08:40Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ A text element today holds one string. Localization (D95) needs a sentence with 
 - 2026-12-18T08:10Z Workflow run 50251863825 passed (arm64: build, unit-pictures, conformance, behaviour 1 and 2; macOS compile). Step 2 is complete on kit/t169 at 6f597e16; it is the coordinator's to review and land.
 - 2026-12-18T08:13Z Coordinator: the branch's run 50251863825 read (green on arm64, and macOS where it ran). Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together. Run 50254704658.
 - 2026-12-18T08:31Z Coordinator: the combined run 50254966313 failed one job, unit-pictures: 'did not end within 60 s: node packages/components/test/inline-text.mjs … scale-2 2'. Read in the log: the script printed all nine of its checks as PASS within 0.1 s, then the process did not exit for 60 s and was stopped by the time limit. The same script, byte for byte, ended at once at scale 1 in the same job and at both scales in the branch's own run (50251863825). Nothing in it is asynchronous. Treated as a process that hung on exit until shown otherwise: the failed job is run again, once.
+- 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green; unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again. The Mac module is being rebuilt for the owner's canvas.
+- 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the entry: wrapping at three widths, truncation, the clamp, the ring around each line of a wrapped link, pressed and disabled. Seen: in the clamped case the underline runs under the space after 'read' at the line's end (to check against what a browser draws).

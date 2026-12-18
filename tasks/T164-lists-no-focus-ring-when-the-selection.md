@@ -5,7 +5,7 @@ status: queued
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:14Z
+updated: 2026-12-18T08:40Z
 ---
 
 ## Goal
@@ -31,3 +31,5 @@ The owner, 2026-12-18: "For item lists that have a very clear keyboard focus sta
 - 2026-12-18T08:13Z checked: It follows from the selection look the list uses, not from a prop set by hand per list; the case of a focused list with no selected row is shown and stated (what tells the user where the focus is)
 - 2026-12-18T08:13Z checked: A behaviour or picture check holds both cases, light and dark; the design notes say the rule with the owner's words; the canvas's compare entry about the focus ring in lists is answered and removed or updated
 - 2026-12-18T08:14Z Coordinator: run 50252330875 read (green). Added as the sixth commit of the combined landing branch kit/land46 (conflicts with the window animation's and the inline text's fields in the core's style merge and its describe list, resolved keeping every field); the combination's run replaces 50254704658.
+- 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green; unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again. The Mac module is being rebuilt for the owner's canvas.
+- 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the entry: the ring on the gray selection's row, none on the accent selection, none drawn in the still for the nothing-selected case (it shows only from the keyboard).
