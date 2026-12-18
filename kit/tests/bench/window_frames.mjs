@@ -11,9 +11,8 @@
 //
 //   node tests/bench/window_frames.mjs [--scales 1,2] [--chromes material,opaque] [--kinds top,stretch,fade] [--seconds 4]
 import { resolve, join } from "node:path";
-import { canvas } from "@rouge-kit/canvas/control";
-import { inspectClient } from "../../packages/canvas/node/control/inspect-client.mjs";
-import { stopHeadless } from "../../packages/canvas/node/control/session.mjs";
+import { canvas, stopHeadless } from "@rouge-kit/canvas/control";
+import { inspectClient } from "@rouge-kit/inspect";
 import { loadavg } from "node:os";
 
 const kit = resolve(import.meta.dirname, "../..");

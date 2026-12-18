@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@rouge-kit/cli": "*",
+    "@rouge-kit/inspect": "*",
     "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
     "@rouge-kit/style": "*"

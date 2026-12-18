@@ -2,8 +2,10 @@
 
 How a tool talks to a running canvas to look at an entry, measure it and try changes. The
 agent's guide is [apps/canvas/AGENTS.md](../apps/canvas/AGENTS.md); this is the protocol under it.
-Code: `packages/canvas/node/control/` (server, client, command line), `apps/canvas/src/control.ts`
-and `Agent.tsx` (the app's side), and the core's review requests ([backend.md](backend.md)).
+Code: `packages/canvas/node/control/` (server, client, command line, headless sessions),
+`apps/canvas/src/control.ts` and `Agent.tsx` (the app's side), the core's review requests
+([backend.md](backend.md)), and `packages/inspect` (`@rouge-kit/inspect`: the client of the inspect
+socket and the picture operations the server uses).
 
 ## Sessions
 
@@ -110,6 +112,11 @@ const m = await c.measure("cell=Primary/Rest >> role=button", { scale: 2 });
 assert.ok(Math.abs(m.ink.offCenter.y) <= 0.25);
 c.close();
 ```
+
+A check that starts and stops its own headless canvas also takes `startHeadless`, `stopHeadless`
+and `runDir` (where each session keeps its log) from `@rouge-kit/canvas/control`; the inspect
+socket's client and the PNG tools come from `@rouge-kit/inspect` (`inspectClient`), `/png`
+(`readPng`, `writePng`, `Img`) and `/image`.
 
 The client's methods are the ops above (`try` for `override`, `compare` for a diff against a
 baseline). A request that fails rejects with the message (`err.kind === "build"` for a save that
