@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T12:39Z
+updated: 2026-12-18T12:53Z
 ---
 
 ## Goal
@@ -45,3 +45,5 @@ Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small dis
 - 2026-12-18T12:11Z Round 2: pushed 677275ec to base/shrink (ladder, root test and O29 closed-folder bound of used + 2 GiB, spec 26). Local: space::root 21/21; unit tests 38 fail here on main's code and this alike (the build machine now has uid 1000, which the record tests use); waiting on base run.
 - 2026-12-18T12:39Z Measured again on the lab machine by the coordinator (1 TB NVMe; lab image from main's run 50289261379 on the merge, green in every job): sign-in 1.38 s and 1.33 s, of which setting space aside 0.22 s (was 12.7 s and 11.3 s); right after sign-in the machine is at its reserve, not below it (4.296 GB free), and stays there through a 4 GiB write and delete, with no rebalance back and forth; sign-out 0.98 s (was 4.5 s), its shrink from 942 GiB to 1.3 GiB 0.80 s, the rebalance after it 0.07 s; the closed image 1344 MiB on disk with 1 GiB of data; the kept file identical after signing in again; trim still refused; account removed, 0 failed units. Open: round two, the shrink's fallback
 - 2026-12-18T12:39Z checked: Measured again on the lab machine by the coordinator
+- 2026-12-18T12:53Z Round 2: base run 50292653696 (677275ec) green, all jobs. O29 pass: second sign-out shrank to 1288 MiB (image 1344 MiB) for 135 MiB used, in 0.41 s (before: 127 GiB); first 256 MiB; sign-in 1.68/1.70 s; leak beyond the image +0.2 MiB. Pushed 43238d9b [skip ci]: E8 script and output in specs/experiments/31-disk-full, row in spec 31. Round 2 ready for review.
+- 2026-12-18T12:53Z Round two merged into main by the coordinator (eedc414e) after reading the diff and the run (50292653696, green in every job, O29 included): a refused shrink now climbs from the target by 256 MiB, doubling, instead of jumping an eighth of the way back; in the run a closed 1 TB folder holds 1344 MiB for 135 MiB used, where main's code held 127 GiB; the tests bound a closed folder at what it uses plus 2 GiB. Why the first size is refused (experiment E8): a 1 GiB data chunk that holds data is not moved into a size that cannot hold it whole. Left open, for the hardening pass (T178): a folder whose data sits in many partly used chunks keeps them all when closed, since only a balance would pack them
