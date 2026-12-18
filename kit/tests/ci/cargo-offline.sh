@@ -5,9 +5,10 @@
 # cargo there first fetched the renderer's git repository (about 17 s), then the crates.io index
 # and the crates the unit job's crates build with.
 #
-# The file holds, from the build job's cargo home: the git database of every git dependency, the
-# registry's index, and the downloaded crates that the unit job's crates (and their tests) build
-# with. The unit job unpacks it into its own cargo home and runs cargo with CARGO_NET_OFFLINE.
+# The file holds, from the build job's cargo home: the git database of every git dependency cut to
+# its locked commits, the registry's index, and the downloaded crates that the unit job's crates
+# (and their tests) build with. The unit job unpacks it into its own cargo home and runs cargo
+# with CARGO_NET_OFFLINE.
 # Run inside the CI container (tests/ci/suite.sh), where CARGO_HOME is set.
 #
 #   tests/ci/cargo-offline.sh pack FILE     # in the build job, after the build
@@ -21,11 +22,35 @@ case "${1:-}" in
 pack)
   t=$(date +%s)
   file=$(realpath -m "$2")
+  rm -f "$file"
   cd "$kit"
-  # Registry packages print as `name vX.Y.Z` (and `(*)` when seen before); path and git ones
-  # carry their source in parentheses.
+  # Every crate of the lock file for this machine: the build needs no more than it already has,
+  # but the unit job's tests need a few the build never downloads (trybuild's). Offline when the
+  # carried cargo home holds them; else fetched (about 1 s). If that fails, no file is made and
+  # the unit job fetches what it needs itself, as before: the build is not failed for it.
+  host=$(rustc -vV | sed -n 's/^host: //p')
+  if ! cargo fetch --locked --offline --target "$host" >/dev/null 2>&1 && ! cargo fetch --locked --target "$host"; then
+    echo "cargo-offline: the crates could not be fetched; no file made (the unit job fetches them itself)"
+    exit 0
+  fi
+  # Registry packages print as `name vX.Y.Z` (with `(*)` when seen before, `(proc-macro)` for a
+  # macro crate); path and git ones carry their source in parentheses.
   mapfile -t crates_used < <(cargo tree --offline --locked "${crates[@]}" -e normal,build,dev --prefix none --format '{p}' \
-    | awk '$3 == "" || $3 == "(*)" { print $1 "-" substr($2, 2) }' | sort -u)
+    | awk '$3 == "" || $3 == "(*)" || $3 == "(proc-macro)" { print $1 "-" substr($2, 2) }' | sort -u)
+  [ "${#crates_used[@]}" -gt 0 ] || { echo "cargo-offline: cargo tree listed no crate" >&2; exit 1; }
+  # Each git dependency's database, cut to the locked commits: the whole renderer history is 232
+  # MB, one commit about 107. Cargo offline needs a database that holds the locked commit.
+  revs=$(grep -oE '^source = "git\+[^"]+#[0-9a-f]{40}"' Cargo.lock | grep -oE '[0-9a-f]{40}' | sort -u)
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  for db in "$home"/git/db/*/; do
+    db=${db%/} n=$(basename "${db%/}")
+    for r in $revs; do
+      git -C "$db" cat-file -e "$r^{commit}" 2>/dev/null || continue
+      [ -d "$tmp/git/db/$n" ] || git init -q --bare "$tmp/git/db/$n"
+      git -C "$tmp/git/db/$n" fetch -q --depth 1 --upload-pack 'git -c uploadpack.allowAnySHA1InWant=true upload-pack' "file://$db" "$r"
+    done
+  done
   cd "$home"
   files=()
   for c in "${crates_used[@]}"; do
@@ -33,8 +58,8 @@ pack)
     [ -n "$f" ] || { echo "cargo-offline: $c is not in the build's cargo home" >&2; exit 1; }
     files+=("$f")
   done
-  tar -c registry/index git/db "${files[@]}" | zstd -q -T0 -3 -o "$file"
-  echo "cargo-offline: ${#files[@]} crates, the index and the git databases ($(du -sh registry/index git/db | awk '{print $2 " " $1}' | paste -sd, -)): $(du -h "$file" | cut -f1) in $(( $(date +%s) - t )) s"
+  tar -c registry/index "${files[@]}" -C "$tmp" git | zstd -q -T0 -3 -o "$file"
+  echo "cargo-offline: ${#files[@]} crates, the index ($(du -sh registry/index | cut -f1)) and the git databases cut to the locked commits ($(du -sh "$tmp/git" | cut -f1)): $(du -h "$file" | cut -f1) in $(( $(date +%s) - t )) s"
   ;;
 unpack)
   t=$(date +%s)

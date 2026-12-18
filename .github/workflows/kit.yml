@@ -126,6 +126,16 @@ jobs:
           kit/target/release/examples/scroll_trace
         retention-days: 7
         if-no-files-found: error
+    # What the unit job's cargo needs, so that it runs offline (kit/tests/ci/cargo-offline.sh; T202):
+    # for this run's jobs and a re-run the same day. Without it, the unit job fetches as before.
+    - name: Hand cargo's sources to the unit job
+      if: ${{ hashFiles('kit/target/cargo-offline.tar.zst') != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-cargo-${{ runner.arch }}
+        path: kit/target/cargo-offline.tar.zst
+        retention-days: 1
+        compression-level: 0
     - name: Keep the renderer build for later runs
       if: steps.renderer.outputs.run == ''
       run: kit/tests/ci/renderer.sh pack "$RUNNER_TEMP/renderer-out"
@@ -177,7 +187,7 @@ jobs:
           && n=$(head -1 <<<"$files") || n=error
         x86_64() {
           case "$1" in
-            kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh|kit/tests/ci/box.sh|kit/tests/ci/host-prepare.sh|\
+            kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh|kit/tests/ci/box.sh|kit/tests/ci/host-prepare.sh|kit/fonts/fetch.sh|\
             kit/tests/ci/renderer.sh|kit/rust-toolchain.toml|kit/Cargo.toml|kit/Cargo.lock|kit/.cargo/*|\
             kit/package.json|kit/package-lock.json|kit/crates/node-host/build-addon.sh|kit/crates/*/build.rs|\
             .github/workflows/kit.yml) return 0 ;;
@@ -243,6 +253,14 @@ jobs:
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: kit-bin-${{ runner.arch }}
+        path: kit/target
+    - name: Get cargo's sources
+      if: matrix.suite == 'unit-pictures'
+      continue-on-error: true
+      timeout-minutes: 5
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: kit-cargo-${{ runner.arch }}
         path: kit/target
     - name: Start the Fedora 44 container
       timeout-minutes: 25

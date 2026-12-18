@@ -96,7 +96,7 @@ The `plan` job in `kit.yml` decides, from one call that compares the branch with
 workflow's own token, not the agents' shared budget). Its lists:
 
 - **x86_64** (what differs between architectures): `tests/ci/box-base`, `setup-fedora.sh`,
-  `box.sh`, `host-prepare.sh` and `renderer.sh`; `rust-toolchain.toml`, `Cargo.toml`,
+  `box.sh`, `host-prepare.sh`, `renderer.sh` and `fonts/fetch.sh` (an input of the image); `rust-toolchain.toml`, `Cargo.toml`,
   `Cargo.lock` and `.cargo/`; `package.json` and `package-lock.json`;
   `crates/node-host/build-addon.sh` and every crate's `build.rs`; `.github/workflows/kit.yml`.
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
@@ -300,11 +300,13 @@ jobs now start from an image that already holds all of that.
   Linux test job fetched them: 8 jobs a run on `main`, 3 downloads and about 36 MB each (290 MB a
   run), under 1.2 s each, and one refused connection failed five jobs of a run.
 - **Cargo in the unit job, offline:** the build job packs what the unit job's cargo needs
-  (`tests/ci/cargo-offline.sh`: the git database of the renderer, the registry's index and the
-  crates that `kit-core`, `kit-style-resolve` and `kit-macros` build with, from its own cargo
-  home) into `target/cargo-offline.tar.zst`, handed over with the built files; the unit job
-  unpacks it and runs cargo with `CARGO_NET_OFFLINE=true`. Without it, cargo fetches as before:
-  about 17 s a job, nearly all of it the renderer's git repository.
+  (`tests/ci/cargo-offline.sh`, from its own cargo home: the renderer's git database cut to the
+  locked commit, the registry's index, and the crates that `kit-core`, `kit-style-resolve` and
+  `kit-macros` build and test with, fetched there first if the carried cargo home lacks them)
+  into the artifact `kit-cargo-<arch>`, kept 1 day (this run's jobs and a re-run the same day);
+  only the unit-and-pictures job downloads it, and runs cargo with `CARGO_NET_OFFLINE=true`.
+  Without it (no file made, the artifact expired or not downloaded), cargo fetches as before:
+  about 17 s a job, nearly all of it the renderer's git repository from github.com.
 - **Bounds on what still downloads:** the pulls, 4 minutes a try, twice for the prepared image and
   three times for the base; dnf (fall-back only) drops a mirror slower than 256 KB/s for 20 s and
   stops an attempt after 5 minutes, once more after that; the Node download, 20 s to connect, 2
