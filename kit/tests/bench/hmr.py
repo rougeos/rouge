@@ -15,18 +15,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from kitapp import App, DEMO, RESULTS, find, loadavg  # noqa: E402
 
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RESULTS, "hmr.json")
-BASICS = os.path.join(DEMO, "src/Basics.tsx")
-UI = os.path.join(DEMO, "src/ui.tsx")
+BASICS = os.path.join(DEMO, "src/basics.tsx")
+BUTTON = os.path.join(DEMO, "src/button.tsx")
 APP_CSS = os.path.join(DEMO, "src/app.css")
 
 EDITS = {
-    "class": (BASICS, "tiwi.text`text-xl font-semibold text-ink min-w-24`", "tiwi.text`text-2xl font-semibold text-ink min-w-24`"),
+    "class": (BASICS, "const CountText = tiwi.text`\n  text-xl\n", "const CountText = tiwi.text`\n  text-2xl\n"),
     "handler": (BASICS, 'onPress={() => setCount((c) => c + 1)}', 'onPress={() => setCount((c) => c + 2)}'),
     "new-state": (BASICS, "  const [count, setCount] = useState(0);\n  return (",
                   "  const [count, setCount] = useState(0);\n  const [step] = useState(5);\n  return ("),
-    "shared-component": (UI, "flex items-center justify-center h-8 px-3 rounded-lg", "flex items-center justify-center h-9 px-4 rounded-lg"),
+    "shared-component": (BUTTON, "  h-8\n  px-3\n", "  h-9\n  px-4\n"),
     # A variant of a component in another module (the + button is `primary`).
-    "variant": (UI, 'primary: "bg-accent active:bg-accent-active text-white"', 'primary: "bg-violet-500 active:bg-accent-active text-white"'),
+    "variant": (BUTTON, "primary: `\n        bg-accent\n", "primary: `\n        bg-violet-500\n"),
     # A token in the app's stylesheet (its theme): every module that uses it is compiled again.
     "theme-token": (APP_CSS, "--color-accent-soft: light-dark(#e6e2ff, #3a3366);", "--color-accent-soft: light-dark(#ff0000, #ff0000);"),
 }
