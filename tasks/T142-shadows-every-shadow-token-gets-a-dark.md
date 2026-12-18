@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:02Z
+updated: 2026-12-18T06:11Z
 parent: T127
 ---
 
@@ -31,3 +31,4 @@ The owner, 2026-12-18: "For the request I had to strengthen the window shadow in
 - 2026-12-18T05:43Z Frame cost on the CPU painter, measured as the Materials desktop's median encode per frame while a window is dragged (scratch copy of window_drag.py), before/after pairs, interleaved. Dark, scale 1: 82.8/83.1, 94.5/92.2, 136.4/135.8 ms. Dark, scale 2: 379/350, 387/365, 400/405 ms. Light, one run each: 169/139 ms at scale 1 and 631/570 ms at scale 2. No difference beyond noise, as expected: the window's dark values are T127's and a transparent layer is skipped. The build machine was loaded (load 3 to 7).
 - 2026-12-18T05:47Z Run 50233539576 (e87e49ee): every job green except unit, on both architectures, and conformance, still running when read. The unit failure was the kit-macros tiwi test, which counts shadow-md's layers: 2, now 5. Fixed in the next commit and checked locally with cargo test -p kit-core -p kit-style-resolve -p kit-macros. Pushed, and waiting on the new run.
 - 2026-12-18T06:02Z Run 50234921525 on 5ad6559d passed. Every arm64 job and macOS are green, and every x86_64 job had passed too except conformance (x86_64), which was still running and does not decide the run. Branch kit/t142 is main plus three commits: e87e49ee, a85326d2 and 5ad6559d. Pictures are in build/t142: after/ has the new entry and its measurements at both scales, menus/ has the real menus, popover and tooltip, grad/ has the gradient probe, and bench.txt has the frame cost. Finished on my side and ready for the coordinator; nothing is marked done.
+- 2026-12-18T06:11Z Landed on main as 77fef2d4 (signed); run 50234921525 on the branch read by the coordinator, 16 of 16; the landed files equal the tested ones apart from two comments the cleanup had changed on main. The Mac's module rebuilt (the backend skips a transparent shadow layer) and the canvas reopened; the shadow entries and the materials entries rendered from main with the Mac's renderer, 16 entries, none failed; the dark popup menu over an image looked at: the dark outline parts it from the picture. Found by the agent and not part of this task: the renderer draws linear gradients about 45 degrees off (a task follows), and the drag benchmark recorded no frames on main (fixed on kit/t135-4).

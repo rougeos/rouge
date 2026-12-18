@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:47Z
+updated: 2026-12-18T06:11Z
 ---
 
 ## Goal
@@ -44,3 +44,4 @@ The research could not find the iOS effect you describe (a subtle 3D arrival, to
 - 2026-12-18T05:32Z The owner's answer passed to the agent: the effect is the app opening and closing animation from the home screen, with a public thread as a reference (the link is in the answer above). The research is reopened on that: what the 3D part is, its pivot, tilt, timing and how closing differs, from that thread and other recordings; the page's top-first animation follows what is found, opening from the dock icon's position.
 - 2026-12-18T05:41Z Pushed a first cut to kit/t146 (8106b2b): style properties rotateX, rotateY, perspective, transformOrigin, scaleX, scaleY (core and backend; the renderer's rotate_x/rotate_y/perspective/origin/scale_xy), the page apps/prototypes/windows/, unit tests. Frame study of one public recording of the reference app launch (30 fps camera footage): the top edge reaches its place one to two frames before the bottom edge, about 90% done in 165 ms, settled by about 300 ms with a slight overshoot; closing about 130 ms to the icon. It cannot tell a tilt from a stretch, so both are on the page.
 - 2026-12-18T05:47Z Pushed 0e961f40 to kit/t146: behaviour part 'windows' (shard 1: apps/prototypes/test/window-motion.mjs), bench tests/bench/window_frames.mjs, docs (protocol.md 'Transforms', style README). The native module is building in a local Linux build machine for pictures and frame times.
+- 2026-12-18T06:11Z CI run 50234961738 on 0e961f4 failed: the page's panel reaches below the stage (pictures check), and a held-point check in window-motion assumed the top edge leads at 0.5 (on this desktop both edges rise and the top has further to go; it is home first only at about 0.68). Fixing both. Waiting since about 8 minutes for a slot of the shared lock in the local build machine (another agent's suites hold them).
