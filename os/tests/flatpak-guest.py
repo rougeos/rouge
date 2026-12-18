@@ -46,8 +46,14 @@ def as_user(user, cmd, timeout=600):
     uid = uid_of(user)
     env = {"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": f"/run/user/{uid}",
            "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus", "HOME": f"/home/{user}"}
-    return sh(["runuser", "-u", user, "--", "systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect",
-               "--", "sh", "-c", cmd], timeout=timeout, env=env)
+    return sh(drop(user) + ["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect",
+                            "--", "sh", "-c", cmd], timeout=timeout, env=env)
+
+
+def drop(user):
+    """The user's IDs and groups, without PAM (setpriv, util-linux)."""
+    uid = uid_of(user)
+    return ["setpriv", f"--reuid={uid}", f"--regid={pwd.getpwnam(user).pw_gid}", "--init-groups", "--"]
 
 
 def step(name, fn):
@@ -159,8 +165,9 @@ def make_repo():
 EXCLUDE = [
     # The folder itself, and the users' images (the folder as the partition sees it).
     "/home/{u}/apps", "/home/{u}/config", "/home/{u}/user", "/var/lib/rouge/homes",
-    # The test's own files, and the user's runtime directory (memory, gone at sign-out).
-    WORK, "/run/ag", "/run/user/{uid}",
+    # The test's own files, and the users' runtime directories (memory, gone
+    # at sign-out).
+    WORK, "/run/ag", "/run/user/*",
     # The system's own records of what happens: the journal, service and
     # login state, devices, the account service's request log.
     "/var/log/journal", "/run/log", "/run/systemd", "/var/lib/systemd", "/run/udev", "/run/rouge/accounts",
@@ -171,9 +178,9 @@ EXCLUDE = [
 def leaks(user, stamp):
     uid = uid_of(user)
     ex = [e.format(u=user, uid=uid) for e in EXCLUDE]
-    prune = " -o ".join(f"-path {p}" for p in ex)
-    rc, out = sh(f"find /etc /var /tmp /run /home -xdev \\( {prune} \\) -prune -o -newer {stamp} -print 2>/dev/null; "
-                 f"find /run/user -maxdepth 1 -newer {stamp} -print 2>/dev/null", timeout=300)
+    prune = " -o ".join(f"-path '{p}'" for p in ex)
+    rc, out = sh(f"find /etc /var /tmp /run /home -xdev \\( {prune} \\) -prune -o -newer {stamp} -print 2>/dev/null",
+                 timeout=300)
     paths = sorted(set(l for l in out.splitlines() if l and l not in ex))
     # A directory whose only change is an excluded entry inside it (its
     # modification time moves) is not a write of the test's.
@@ -202,8 +209,8 @@ def install(user):
 def other_user(other, user):
     res = {"list": as_user(other, "flatpak list --user --columns=application"),
            "info": as_user(other, f"flatpak info {APP}"),
-           "read_folder": sh(["runuser", "-u", other, "--", "ls", f"/home/{user}"]),
-           "read_installation": sh(["runuser", "-u", other, "--", "ls", f"/home/{user}/config/cache/flatpak/app"])}
+           "read_folder": sh(drop(other) + ["ls", f"/home/{user}"]),
+           "read_installation": sh(drop(other) + ["ls", f"/home/{user}/config/cache/flatpak/app"])}
     return res
 
 
