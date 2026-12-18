@@ -594,8 +594,14 @@ fn fetch(user: &str, id: u64) -> Option<Arc<Open>> {
 /// next tick). The folder's descriptors are borrowed for this one step and
 /// let go before it returns.
 fn with_folder<T>(user: &str, id: u64, f: impl FnOnce(&Open) -> T) -> Option<T> {
+    with_folder_within(user, id, Duration::ZERO, f)
+}
+
+/// The same, the folder's lock waited for at most `wait` (only by callers
+/// that hold no other lock).
+fn with_folder_within<T>(user: &str, id: u64, wait: Duration, f: impl FnOnce(&Open) -> T) -> Option<T> {
     let fl = folder_lock(user);
-    let _f = try_lock_for(&fl, Duration::ZERO)?;
+    let _f = try_lock_for(&fl, wait)?;
     let o = fetch(user, id)?;
     Some(f(&o))
 }
@@ -1188,8 +1194,11 @@ pub fn report() -> serde_json::Value {
     report_with(false)
 }
 
-/// With `check`, also the bytes of each open folder's file system that are
-/// not allocated in its image (`rule_gap`: 0 when the rule holds).
+/// With `check` (the `space` and `status` requests, which hold no lock),
+/// also the bytes of each open folder's file system that are not allocated
+/// in its image (`rule_gap`: 0 when the rule holds), and each folder's lock
+/// is waited for (at most `FOLDER_WAIT`) rather than tried, so that a step
+/// of the space manager under way does not leave the folder unreported.
 pub fn report_with(check: bool) -> serde_json::Value {
     use serde_json::json;
     let (psize, pfree) = partition().unwrap_or((0, 0));
@@ -1206,8 +1215,12 @@ pub fn report_with(check: bool) -> serde_json::Value {
         let Some(img) = image_of(u, *id) else { continue };
         let alloc = allocated_bytes(&img);
         held += alloc;
-        let Some((size, free)) = with_folder(u, *id, |o| (dev_info(&o.dir).unwrap_or((0, 0)).0, statfs(&o.dir).unwrap_or((0, 0)).1)) else {
-            users.insert(u.clone(), json!({"busy": true, "image_allocated": alloc}));
+        let wait = if check { FOLDER_WAIT } else { Duration::ZERO };
+        let Some((size, free)) = with_folder_within(u, *id, wait, |o| (dev_info(&o.dir).unwrap_or((0, 0)).0, statfs(&o.dir).unwrap_or((0, 0)).1)) else {
+            // Busy, or no longer watched once its lock was had (closed).
+            if is_registered(u) {
+                users.insert(u.clone(), json!({"busy": true, "image_allocated": alloc}));
+            }
             continue;
         };
         let can_add = (above / n).min(max_fs(&img).unwrap_or(0).saturating_sub(size));
@@ -1894,6 +1907,19 @@ mod root {
         let vk = create("ma", 3 << 30);
         sign_in("ma", &vk).unwrap();
         assert!(is_registered("ma"));
+        // The `space` report waits for a folder's step rather than leave it
+        // out (a step of 2 s here).
+        let (tx, rx) = std::sync::mpsc::channel();
+        let step = std::thread::spawn(move || {
+            let fl = folder_lock("ma");
+            let _f = fl.lock().unwrap();
+            tx.send(()).unwrap();
+            std::thread::sleep(Duration::from_secs(2));
+        });
+        rx.recv().unwrap();
+        let r = report_with(true);
+        step.join().unwrap();
+        assert_eq!(r["open"]["ma"]["rule_gap"], serde_json::json!(0), "{r}");
         let c = folder::close("ma").unwrap();
         assert!(!is_registered("ma"), "still watched after its close");
         plain(&c);
