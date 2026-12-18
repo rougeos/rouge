@@ -11,7 +11,12 @@
 #   rouge-test-graphics start [--scale S] [--software]
 #                                            start anvil (Smithay's example
 #                                            compositor, udev backend) on its
-#                                            own virtual terminal through seatd
+#                                            own virtual terminal, in a logind
+#                                            session of its own (seat0); logind
+#                                            hands it the screen and the input
+#                                            devices (no seatd)
+#   rouge-test-graphics session              anvil's logind session, as
+#                                            loginctl shows it
 #   rouge-test-graphics client MODE [ARGS]   run rouge-gfx-client (shm, egl,
 #                                            vulkan or wgpu) on anvil, in the
 #                                            foreground; ARGS go to the client
@@ -46,8 +51,10 @@ gl_dir() {
 }
 
 wl_env() {
-  export XDG_RUNTIME_DIR=$X
-  sock=$(ls "$X" 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -1)
+  # The session's own runtime folder (pam_systemd sets it), read from
+  # anvil's environment when it started; $X if PAM set none.
+  export XDG_RUNTIME_DIR=$(cat "$S/runtime-dir" 2>/dev/null || echo "$X")
+  sock=$(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -1)
   [ -n "$sock" ] || die "no compositor running (rouge-test-graphics start)"
   export WAYLAND_DISPLAY=$sock
 }
@@ -105,8 +112,10 @@ cmd_info() {
   done
   [ -r /sys/module/nvidia_drm/parameters/modeset ] && echo "nvidia_drm modeset=$(cat /sys/module/nvidia_drm/parameters/modeset) fbdev=$(cat /sys/module/nvidia_drm/parameters/fbdev 2>/dev/null)"
   [ -r /proc/driver/nvidia/version ] && head -1 /proc/driver/nvidia/version
-  echo "== seat"
-  echo "seatd: $(systemctl is-active seatd.service), socket: $(ls -l /run/seatd.sock 2>&1)"
+  echo "== seat (logind)"
+  loginctl list-seats --no-legend 2>&1
+  loginctl list-sessions --no-legend 2>&1
+  echo "seatd: $(systemctl is-active seatd.service 2>&1), socket: $(ls /run/seatd.sock 2>&1)"
   echo "active virtual terminal: $(cat /sys/class/tty/tty0/active 2>/dev/null)"
   gl=$(gl_dir)
   echo "== EGL vendors (glvnd)"; ls -lL "$gl/glvnd/egl_vendor.d/" /usr/share/glvnd/egl_vendor.d/ /etc/glvnd/egl_vendor.d/ 2>/dev/null
@@ -127,9 +136,19 @@ cmd_stop() {
     systemctl stop "$UNIT" 2>/dev/null
     systemctl reset-failed "$UNIT" 2>/dev/null
   fi
+  # anvil killed may leave its socket behind in the session's runtime folder.
+  if [ -f "$S/runtime-dir" ]; then rm -f "$(cat "$S/runtime-dir")"/wayland-*; fi
   sleep 0.5
   chvt 1 2>/dev/null
   [ "${1:-}" = quiet ] || echo "stopped; virtual terminal $(cat /sys/class/tty/tty0/active 2>/dev/null)"
+}
+
+# anvil_env NAME: a variable of anvil's own environment, if anvil runs.
+anvil_env() {
+  pid=$(systemctl show -P MainPID "$UNIT" 2>/dev/null)
+  [ -n "$pid" ] && [ "$pid" != 0 ] || return 0
+  [ "$(readlink "/proc/$pid/exe" 2>/dev/null)" = "$B/anvil" ] || return 0
+  tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n "s/^$1=//p"
 }
 
 anvil_summary() {
@@ -147,12 +166,18 @@ cmd_start() {
     esac
   done
   cmd_stop quiet
-  mkdir -p "$S"; mkdir -p -m 700 "$X"; rm -f "$X"/wayland-*
+  mkdir -p "$S"; mkdir -p -m 700 "$X"; rm -f "$X"/wayland-* "$S/runtime-dir"
   : > "$S/anvil.log"
-  # anvil gets the seat from seatd, which hands it the active virtual
-  # terminal: one with no login on it.
+  # anvil runs in a logind session of its own, opened by PAM (pam_systemd,
+  # through the "login" service) on virtual terminal $VT, so on seat0; its
+  # libseat asks logind for the screen and the input devices. logind lets
+  # the session use them while its terminal is the one on screen: switch
+  # to it first (one with no login on it).
   chvt "$VT" || die "cannot switch to virtual terminal $VT"
-  set -- --setenv=XDG_RUNTIME_DIR="$X" --setenv=LIBSEAT_BACKEND=seatd --setenv=NO_COLOR=1 \
+  set -- -p PAMName=login -p TTYPath=/dev/tty"$VT" -p StandardInput=tty-force \
+    -p TTYReset=yes -p TTYVHangup=yes -p TTYVTDisallocate=yes \
+    --setenv=XDG_SESSION_TYPE=wayland --setenv=XDG_SESSION_CLASS=user \
+    --setenv=XDG_RUNTIME_DIR="$X" --setenv=LIBSEAT_BACKEND=logind --setenv=NO_COLOR=1 \
     --setenv=RUST_LOG="${ANVIL_LOG:-info}"
   [ -n "$scale" ] && set -- "$@" --setenv=ANVIL_SCALE="$scale"
   # Stock anvil refuses a software EGL device; our patch lets it (VM test).
@@ -171,7 +196,12 @@ cmd_start() {
     if ! systemctl -q is-active "$UNIT"; then
       echo "anvil is not running; its log:"; tail -60 "$S/anvil.log"; return 1
     fi
-    if ls "$X" 2>/dev/null | grep -qE '^wayland-[0-9]+$' && grep -q 'GL Renderer' "$S/anvil.log"; then
+    # Where anvil makes its socket: the runtime folder PAM gave the session,
+    # read from anvil's environment once it runs (not while PAM still opens
+    # the session in the child systemd forked).
+    rt=$(anvil_env XDG_RUNTIME_DIR)
+    [ -n "$rt" ] && echo "$rt" > "$S/runtime-dir"
+    if [ -n "$rt" ] && ls "$rt" 2>/dev/null | grep -qE '^wayland-[0-9]+$' && grep -q 'GL Renderer' "$S/anvil.log"; then
       break
     fi
     sleep 0.5; i=$((i + 1))
@@ -182,6 +212,21 @@ cmd_start() {
   fi
   echo "anvil running on virtual terminal $(cat /sys/class/tty/tty0/active 2>/dev/null)${scale:+, output scale $scale}${soft:+, software rendering}"
   anvil_summary
+  cmd_session
+}
+
+# anvil's logind session: its ID from anvil's environment (pam_systemd sets
+# XDG_SESSION_ID), then what logind says of it.
+cmd_session() {
+  systemctl -q is-active "$UNIT" || die "anvil is not running"
+  pid=$(systemctl show -P MainPID "$UNIT")
+  sid=$(anvil_env XDG_SESSION_ID)
+  [ -n "$sid" ] || die "anvil has no logind session (no XDG_SESSION_ID)"
+  echo "anvil's session: $sid (runtime folder $(cat "$S/runtime-dir" 2>/dev/null))"
+  loginctl show-session "$sid" -p Id -p Name -p Service -p Type -p Class -p Seat -p TTY -p VTNr \
+    -p Remote -p Active -p State -p Leader -p Scope 2>&1
+  echo "anvil's cgroup: $(cut -d: -f3- "/proc/$pid/cgroup" 2>/dev/null)"
+  echo "seatd: $(systemctl is-active seatd.service 2>&1), socket: $(ls /run/seatd.sock 2>&1)"
 }
 
 cmd_client() {
@@ -225,6 +270,7 @@ case "${1:-}" in
   client) shift; cmd_client "$@" ;;
   probe) shift; cmd_probe "$@" ;;
   kmscube) shift; cmd_kmscube "$@" ;;
+  session) cmd_session ;;
   log) cat "$S/anvil.log" ;;
   stop) cmd_stop ;;
   driver) shift; cmd_driver "$@" ;;

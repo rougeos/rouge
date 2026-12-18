@@ -545,6 +545,18 @@ jobs:
         if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/bin/rouge-test-graphics /usr/lib/systemd/system/rouge-test-gpu-driver.service /usr/lib/systemd/system/sysinit.target.wants/rouge-test-gpu-driver.service 2>/dev/null' | grep .; then
           echo "the product image carries the graphics test tools" >&2; exit 1
         fi
+        # logind is the only owner of seats and devices, and gamemode's daemon
+        # is not shipped (T140): neither seatd (program, unit, preset, socket
+        # library) nor gamemoded (program, units, settings, polkit helpers) in
+        # a product image. The TEST image keeps libseat for anvil, with seatd
+        # never enabled: listed for the record.
+        for v in $products; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/bin/seatd /usr/bin/seatd-launch /usr/lib/*/libseat.so* /usr/lib/systemd/system/seatd.service /usr/lib/systemd/system-preset/40-seatd.preset /usr/lib/sysusers.d/rouge-seat.conf /etc/systemd/system/*.wants/seatd.service /usr/bin/gamemoded /usr/lib/systemd/user/gamemoded.service /usr/share/dbus-1/services/com.feralinteractive.GameMode.service /etc/gamemode.ini /usr/share/polkit-1/rules.d/gamemode.rules /usr/libexec/cpugovctl /usr/libexec/procsysctl /usr/libexec/gpuclockctl /etc/systemd/user/*.wants/gamemoded.service 2>/dev/null' | grep .; then
+            echo "the product image $v carries seatd or gamemode's daemon (T140)" >&2; exit 1
+          fi
+          echo "seatd_gamemoded_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'echo "seatd in rouge-test:"; ls -d /usr/bin/seatd /usr/lib/*/libseat.so.* /usr/lib/systemd/system/seatd.service /etc/systemd/system/*.wants/seatd.service 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
         # layerkeep's cut (spec 29): layers, components with a layer of their
         # own, and large components that had to share a bin for lack of
         # budget (big_but_shared), with every own layer listed for the record.

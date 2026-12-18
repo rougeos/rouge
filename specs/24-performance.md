@@ -132,7 +132,7 @@ From [CachyOS-Settings](https://github.com/CachyOS/CachyOS-Settings) at `984681c
 - **LTO:** on for every meson element (`-Db_lto=true`, `include/_private/meson-conf.yml`); Mesa turns it off (`meson-lto-flags: ''` in `elements/extensions/mesa/mesa.yml`); Python is built with `--with-lto` and `-O3` (sourced: `elements/components/python3.bst`). No PGO in Python's build options (sourced: same file); no BOLT anywhere (sourced: grep). The kernel is built with GCC (sourced: `elements/components/linux.bst`).
 - **Toolchain available to our elements:** GCC 16.2, LLVM and Clang 22.1.8 with lld and the BPF target, `perf`, `libbpf` 1.7, `bpftool`, `pahole` (sourced: `elements/include/llvm.yml`, `elements/components/llvm.bst`, `perf.bst`, `libbpf.bst`, `_private/bpf.bst`). BOLT is not built (`enabled-projects: clang;compiler-rt;lld;clang-tools-extra`).
 - **glibc 2.44** (sourced: `elements/bootstrap/include/glibc-source.yml`), which searches `glibc-hwcaps/x86-64-v4`, `v3` and `v2` directories on x86_64 (section 3.4).
-- **Power and priority tools:** no power-profiles-daemon, tuned, ananicy or irqbalance element; `gamemode` and `upower` are present (sourced: element names in `elements/components/`). This settles a point spec 22 section 5 left unverified.
+- **Power and priority tools:** no power-profiles-daemon, tuned, ananicy or irqbalance element; `gamemode` and `upower` are present (sourced: element names in `elements/components/`; our image no longer lists gamemode's daemon, section 12.10). This settles a point spec 22 section 5 left unverified.
 
 ### 2.2 The one supported switch: `x86_64_v3`
 
@@ -463,7 +463,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `udisks2.service` | udisks | Disks and removable media | 218 ms | needed (could start on demand over D-Bus) |
 | `upower.service` | upower | Battery and power | 220 ms | needed (as udisks) |
 | `rtkit-daemon.service` | rtkit | Real-time priority for PipeWire | 136 ms | needed (could start on demand over D-Bus) |
-| `seatd.service` | libseat, enabled by fdsdk's `vm/config/seatd` | Seat manager for compositors | – | unsure: logind does the same; depends on our compositor |
+| `seatd.service` | libseat, enabled by fdsdk's `vm/config/seatd` | Seat manager for compositors | – | removed from the product image (T140, section 12.10): logind is the only seat manager |
 | `systemd-imdsd.socket` | systemd | Cloud instance metadata, on demand | – | unsure: useful only for agent desktops in a cloud; enabled by preset-all |
 | `sshd-unix-local.socket` | systemd's ssh generator, openssh | `ssh` to the local machine over a Unix socket | 1 ms | unsure: whether the product ships an SSH server at all |
 | **Security, TPM, audit** | | | | |
@@ -496,7 +496,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | **User services (each session, not the boot)** | | | | |
 | `pipewire`, `pipewire-pulse` (+ sockets), `wireplumber` | pipewire, wireplumber | Sound | – | needed |
 | `filter-chain.service` | pipewire | PipeWire filter-chain daemon | – | unsure: no filter is configured |
-| `gamemoded.service` | gamemode | GameMode | – | unsure: overlaps with Q119's tuning |
+| `gamemoded.service` | gamemode | GameMode | – | removed (T140, section 12.10) |
 | `mpris-proxy.service` | bluez | Media keys from Bluetooth headsets | – | needed if Bluetooth audio is |
 | `xdg-user-dirs.service` | xdg-user-dirs | Creates `Desktop`, `Documents` and the like in the home folder | – | not needed, and against the home layout: each user's folder holds exactly `apps`, `config` and `user` (vision, D25) |
 | `xdg-desktop-portal-rewrite-launchers.service` | xdg-desktop-portal | Fixes Flatpak launchers | – | needed |
@@ -527,7 +527,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `flatpak` | The app system | needed | D21. |
 | `fscrypt` | ext4 and f2fs folder encryption tool | not needed | Users' folders are encrypted by homed (D120), not fscrypt. |
 | `fwupd` | Firmware updates | needed | Firmware updates are part of the product. |
-| `gamemode-daemon` | Feral's GameMode, enabled as a user service | unsure | A performance switch for games; it overlaps with our own tuning (Q119) and starts in every session. |
+| `gamemode-daemon` | Feral's GameMode, enabled as a user service | removed (T140, section 12.10) | A performance switch for games; it overlaps with our own tuning (Q119) and starts in every session. |
 | `gnupg`, `pinentry-ncurses` | GnuPG and its terminal prompt | unsure | Flatpak and podman verify signatures through `gpgme`, which they pull in themselves; the `gpg` tools and a terminal prompt are for a person at a shell. |
 | `hosts` | `/etc/hosts` | needed | |
 | `iio-sensor-proxy` | Accelerometer and light sensor service | needed | Laptops and tablets (rotation, brightness). |
@@ -561,7 +561,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `vm/config/networkd` | `20-wired.network` (DHCP on every wired card) and a preset enabling networkd | needed | The network comes up by itself. |
 | `vm/config/pipewire` | Enables PipeWire's user sockets | needed | Sound. |
 | `vm/config/resolved` | resolved settings and preset | needed | DNS. |
-| `vm/config/seatd` | Enables `seatd` | unsure | Which seat manager our compositor uses (seatd or logind) is not settled; logind is always there. |
+| `vm/config/seatd` | Enables `seatd` | removed (T140, section 12.10) | logind is the only owner of seats and devices (coordinator, 2026-12-18). |
 | `vm/config/systemd-homed-firstboot` | Disables homed's first-boot account prompt | needed | Accounts are created through our front end (D114). |
 | `vm/config/useradd-default` | Defaults for `useradd` | unsure | Accounts are homed's; only system users and the test image use `useradd`. |
 | `vm/mesa-default` | Mesa as the default GL and Vulkan driver | needed | Graphics. |
@@ -684,6 +684,28 @@ From the first weekly performance review (task T092), which found two large part
 - **Updates.** A routine update is unchanged: 62.5 MiB when only our files change, 143.1 MiB when the kernel changes. The one update that crosses this change is large (815 MiB received on the lab desktop).
 - **On the lab desktop** (updated through bootc to the cut image, run 50202733479): the kernel log's firmware and microcode lines are the same as on the uncut image (the wireless card's, Bluetooth's and the Intel NPU's firmware, the same microcode revision), the same network, Bluetooth and sound devices are present, Nvidia's driver loads, no unit fails, start-up is 15.3 s as before; the firmware tree went from 1,128 MB and 4,686 files to 658 MB and 4,099. Not compared: a wireless scan.
 - **Not verified:** that a real kernel update keeps the firmware layer's digest (the update test swaps only kernel files). A kernel that gains a driver gains its firmware at the same build, because the kept set is derived from the kernel each time.
+
+### 12.10 seatd and gamemode out of the product image (2026-12-18, task T140, on `main`)
+
+Two leftovers of the session layout ([32](32-guarantees-base-system.md) section 2.2.1, points C1 and C5).
+
+**seatd.** logind is the only owner of seats and devices in the product image (coordinator, 2026-12-18; C1). `vm/config/seatd` (its preset, `enable seatd.service`) is no longer listed by `rouge/system.bst`; nothing else in the product image depends on freedesktop-sdk's `components/libseat.bst`, so seatd's program, its unit and libseat leave the product image with it. Our `enable seatd.service` preset line and the `seat` group we created for it (`rouge-seat.sysusers`, spec [08](08-base-build.md) section 7.2) are gone too. The TEST image's compositor `anvil` links libseat, so the TEST image still carries seatd's program and unit, never enabled (our `disable *`). The graphics test tool now starts anvil in a logind session of its own, through libseat's logind backend (freedesktop-sdk builds libseat with `-Dlibseat-logind=systemd`):
+
+```
+systemd-run --unit=rouge-test-anvil --collect \
+  -p PAMName=login -p TTYPath=/dev/tty7 -p StandardInput=tty-force \
+  -p TTYReset=yes -p TTYVHangup=yes -p TTYVTDisallocate=yes \
+  --setenv=XDG_SESSION_TYPE=wayland --setenv=XDG_SESSION_CLASS=user \
+  --setenv=LIBSEAT_BACKEND=logind  .../anvil --tty-udev
+```
+
+The service's PAM stack (pam_systemd) opens a session on tty7, so on seat0 with VT 7; logind lets it take the screen and input devices while VT 7 is the one on screen, and gives it the runtime folder `/run/user/<uid>`. Started as root by the test tool; a desktop session has the same shape with `User=` set to the account and a PAM service of its own. Integrity test G1 checks the session (active, type `wayland`, seat0, its own VT, seatd not running), and the image job's lint step fails if a product image carries seatd or gamemode's daemon.
+
+**gamemode, what it did** (Feral's GameMode 1.8.2, freedesktop-sdk `components/gamemode-daemon.bst`, read in its source at the pinned commit; its configuration CHECKED in the image, spec 32 section 7). `gamemoded` was a user service enabled in every session by our user preset, and D-Bus-activated by any client: a game linked to libgamemode, `gamemoderun`, or a Flatpak app through the portal's GameMode interface. While a client asks, with freedesktop-sdk's `/etc/gamemode.ini`: the processor governor goes to `performance` (`desiredgov`), and `kernel.split_lock_mitigate` to 0 (`disable_splitlock=1`), both through pkexec helpers (`cpugovctl`, `procsysctl`) whose polkit actions refuse everyone but root and members of a `gamemode` group (created by its sysusers file; a polkit rule lets that group in without a password, and a limits file lets it renice to -10); the client's I/O priority goes to best-effort level 0 (`ioprio=0`, no privilege needed); the screen saver is inhibited (`inhibit_screensaver=1`); renice and soft real-time are off; GPU settings are off unless configured. For an ordinary account the governor and split-lock changes failed; anyone an administrator added to `gamemode` could change both machine-wide without a password.
+
+**gamemode, what changed.** `components/gamemode-daemon.bst` is no longer listed, and our `enable gamemoded.service` user preset line is gone. `libgamemode` and `gamemoderun` stay (freedesktop-sdk's `platform.bst` lists them); with no daemon a client is told that game mode is unavailable and runs on.
+
+**Settled by the OS coordinator on 2026-12-18** (a choice of what the image carries, undone by one line in `rouge/system.bst`; not one of the numbered decisions): gamemode is dropped rather than shipped with our own settings. Reasons: nothing of ours uses it; its two machine-wide effects (the governor and split-lock protection) work against D119 and our own power rules, and its per-app effects (I/O priority, screen-saver inhibition) are decisions the session should make from focus and from what is on screen ([32](32-guarantees-base-system.md) section 2, D86), not on an app's request; and a tamed version would still be a daemon in every session that does next to nothing. If games need a "game mode" later, it belongs in the session's own priority and power rules.
 
 ## Sources downloaded
 

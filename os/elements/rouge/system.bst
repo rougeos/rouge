@@ -3,7 +3,10 @@
 # Starts from freedesktop-sdk 26.08.6's example desktop (vm/desktop/deps.bst)
 # minus Weston and its config and open-iscsi (no network block storage on
 # a desktop; it enabled units that waited for the network at boot, spec 24
-# section 12), plus bootc. Every freedesktop-sdk element listed here is its
+# section 12), minus seatd (logind is the only owner of seats and devices,
+# T140) and gamemode's daemon (it changes the processor governor and the
+# split-lock protection behind our own power and priority rules, T140),
+# plus bootc. Every freedesktop-sdk element listed here is its
 # own and unmodified, so it comes from its public cache.
 kind: stack
 
@@ -25,7 +28,6 @@ depends:
 - freedesktop-sdk.bst:components/flatpak.bst
 - freedesktop-sdk.bst:components/fscrypt.bst
 - freedesktop-sdk.bst:components/fwupd.bst
-- freedesktop-sdk.bst:components/gamemode-daemon.bst
 - freedesktop-sdk.bst:components/gnupg.bst
 - freedesktop-sdk.bst:components/hosts.bst
 - freedesktop-sdk.bst:components/iio-sensor-proxy.bst
@@ -62,7 +64,6 @@ depends:
 - freedesktop-sdk.bst:vm/config/networkd.bst
 - freedesktop-sdk.bst:vm/config/pipewire.bst
 - freedesktop-sdk.bst:vm/config/resolved.bst
-- freedesktop-sdk.bst:vm/config/seatd.bst
 - freedesktop-sdk.bst:vm/config/sudo.bst
 - freedesktop-sdk.bst:vm/config/useradd-default.bst
 - freedesktop-sdk.bst:vm/mesa-default.bst
