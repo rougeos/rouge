@@ -1,7 +1,7 @@
 ---
 id: T123
 title: Reorganize kit: code, folders and interfaces reviewed as a whole and put in order
-status: queued
+status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
@@ -18,3 +18,7 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - [ ] Each stage landed on main on a workflow run the coordinator has read: same behaviour, same pictures, no check lost
 - [ ] kit's README and docs describe the layout as it is, and say where a new crate, package, component, test, tool or doc goes
 - [ ] Interface changes proposed, each decided, and the specs updated for those made
+
+## Log
+
+- 2026-12-18T01:49Z started
