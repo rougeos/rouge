@@ -34,7 +34,7 @@ The owner, 2026-12-17: "We will also need camera/microphone indicators like on m
 These are the coordinator's reading of what the requirement asks for, to be designed (task T110):
 
 - The desktop shows the indicator, not the app, and no app can cover or suppress it, including an app in full screen.
-- Every way an app can reach the microphone or the camera has to pass through something the system sees. Apps run in containers and reach devices through the system's services (the app model, ), which is what makes a guarantee possible; a path around those services would break it.
+- Every way an app can reach the microphone or the camera has to pass through something the system sees. Apps run in containers and reach devices through the system's services (the app model, `specs/03-app-model.md`), which is what makes a guarantee possible; a path around those services would break it.
 
 ## Open
 
