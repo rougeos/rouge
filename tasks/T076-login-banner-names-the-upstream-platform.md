@@ -1,11 +1,11 @@
 ---
 id: T076
 title: Login banner names the upstream platform, not Rouge
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T08:07Z
+updated: 2026-12-18T09:10Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ The text console's login banner says 'Freedesktop Platform 26.08': the image's /
 
 - [ ] The login banner names Rouge and its version in every image
 - [ ] A boot test checks it
+
+## Log
+
+- 2026-12-18T09:10Z started

@@ -5,7 +5,7 @@ status: in-progress
 owner: inventory agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:06Z
+updated: 2026-12-18T09:10Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The owner, 2026-12-18: "Do an inventory of standard SwiftUI controls, and tell m
 - 2026-12-18T09:04Z assigned: inventory agent
 - 2026-12-18T09:05Z Started: read the library's exports, inventory.md, components.md, gaps.md; Apple's SwiftUI topic pages being swept in parallel.
 - 2026-12-18T09:06Z Read our side: 30 exports in packages/components, the prototypes' own pieces (Files path and status bars, Messages bubbles and compose, Tasks' sectioned list and option rows, Desktop dock and taskbar), the core's style and motion (springs, tweens, enter and exit presets, loops, matched, bindings, blur, linear gradients, tabular figures) and, in the renderer, what the core does not expose yet (a roll transition, keyframes, stagger, radial gradients, effect layers).
+- 2026-12-18T09:10Z Apple's SwiftUI topic pages swept (SDK 27.3: controls, menus, lists, tables, navigation, modal presentations, toolbars, search, text, layout, scroll views, images, drawing, documents, styles, animations, Symbols effects, sensory feedback). Apple documents numericText's purpose and its need for an animation, not its look (per-digit offset and blur are observed behaviour, not documented). Writing the document.

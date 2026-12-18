@@ -1,0 +1,25 @@
+---
+id: T181
+title: Text selection: the highlight as tall as the caret
+status: in-progress
+owner: drag agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T09:11Z
+parent: T048
+---
+
+## Goal
+
+The owner, 2026-12-18: "I see that we've decreased the caret size, but not the text selection size. They should be the same size. Let me know if that's a problem for multi-line selection." Since T048 the caret stands from the font's ascender to its descender, hung from the baseline, as AppKit's does (about 15.7 pt for 13 pt text); the selection's highlight is still the whole line box (18 pt at that size), so in a field the highlight is taller than the caret beside it. Wanted: one height for both. The coordinator's answer on several lines, to be confirmed by measurement: a highlight only as tall as the caret on every line would leave an unpainted stripe between two selected lines (about 2 pt at 13 on 18); proposed instead: the highlight's top edge on the first selected line and its bottom edge on the last are the caret's, and between lines the highlight is continuous, so that a selection on one line is exactly as tall as the caret and a selection over several lines has no stripes.
+
+## Done when
+
+- [ ] Measured first: the caret's and the highlight's top and bottom in a text input and a text area at each control size, ours, and what macOS draws for a selection over one line and over several (the macOS test VM), in a field and in a text view
+- [ ] The highlight on one line is exactly as tall as the caret and at the same place, at every control size, in light and dark; a highlight over several lines has no stripe between lines, its first line's top and last line's bottom the caret's; a check holds both (the caret part's neighbors), and wrapped lines, an empty selected line and a selection ending at a line's start are shown
+- [ ] If the renderer needs a change, a patch file for the coordinator against the fork's tip, small, with what was built and measured; nothing renderer-specific outside the backend
+- [ ] The workflow run read by the coordinator; landed on main; looked at magnified from the Mac's GPU renderer
+
+## Log
+
+- 2026-12-18T09:11Z started
