@@ -7,7 +7,7 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import os, sys, time
+import math, os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -747,6 +747,99 @@ def materials_checks(a):
     a.action("test-slow")
 
 
+def corners_checks(a):
+    """The screen corners to try (T133, materials/corners.tsx): the switch is there and square by
+    default (the desktop drawn as before: its corner pixels are the menu bar's and the
+    wallpaper's); with a radius chosen, the four corner pixels are black and the top bar's first
+    and last items lie inside the corner's curve, clear of it by at least their own distance from
+    the screen's top edge (the floating strip's: by at least its gap to the edge). The curve is
+    the renderer's continuous corner: a quarter superellipse of 1.25 r, exponent 2^1.5."""
+    import tempfile
+    from PIL import Image
+    W, H = 1200, 760
+    n = 2 ** 1.5
+
+    def curve(r, steps=96):
+        e = 1.25 * r
+        pts = []
+        for k in range(steps + 1):
+            t = k / steps * math.pi / 2
+            pts.append((e - e * math.cos(t) ** (2 / n), e - e * math.sin(t) ** (2 / n)))
+        return pts
+
+    def inside(r, x, y):
+        e = 1.25 * r
+        if x < 0 or y < 0:
+            return False
+        if x >= e or y >= e:
+            return True
+        return ((e - x) / e) ** n + ((e - y) / e) ** n <= 1
+
+    def clear(r, x0, y0, x1, y1):
+        # The rect (corner frame) against the curve: -1 when its corner is outside the screen.
+        if not inside(r, x0, y0):
+            return -1
+        return min(math.hypot(max(x0 - px, 0, px - x1), max(y0 - py, 0, py - y1)) for px, py in curve(r))
+
+    def ends():
+        # The bar's first and last items, by their place in the bar (the inspect tree's children).
+        items = [c for c in node(a, "mat-menubar").get("children", []) if (c.get("bounds") or [0, 0, 0, 0])[3] > 0]
+        return items[0]["bounds"], items[-1]["bounds"]
+
+    def corner_pixels():
+        p = os.path.join(tempfile.mkdtemp(prefix="kit-corners-"), "screen.png")
+        a.inspect.call("snapshot", path=p, rect=[0, 0, W, H])
+        im = Image.open(p).convert("RGB")
+        sx = im.width / W
+        return [im.getpixel((x, y)) for x, y in ((0, 0), (im.width - 1, 0), (0, round(H * sx) - 1), (im.width - 1, round(H * sx) - 1))]
+
+    def settle():
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    black = lambda px: max(px) <= 8
+    states = lambda id: node(a, id).get("states") or []
+    check("corners.switch", node(a, "corners-radius").get("role") == "radiogroup" and node(a, "corners-radius").get("label") == "Screen corners"
+          and [c.get("label") for c in node(a, "corners-radius").get("children", [])] == ["Square", "10", "16", "22"],
+          [node(a, "corners-radius").get("label"), [c.get("label") for c in node(a, "corners-radius").get("children", [])]])
+    px = corner_pixels()
+    first, last = ends()
+    check("corners.default-square", "checked" in states("corners-radius-square") and not any(black(p) for p in px)
+          and bounds(a, "mat-menubar") == [0.0, 0.0, 1200.0, 28.0] and first[0] == 16.0 and abs(W - (last[0] + last[2]) - 16) < 0.01,
+          {"square": states("corners-radius-square"), "corners": px, "bar": bounds(a, "mat-menubar"), "first": first, "last": last})
+    for radius in (10, 16, 22):
+        a.action(f"corners-radius-r{radius}")
+        for fit in ("clear", "centre", "float"):
+            a.action(f"corners-bar-{fit}")
+            settle()
+            px = corner_pixels()
+            first, last = ends()
+            bar = bounds(a, "mat-menubar")
+            # Each end item in its own corner's frame (the end one mirrored).
+            f = (first[0], first[1], first[0] + first[2], first[1] + first[3])
+            l = (W - last[0] - last[2], last[1], W - last[0], last[1] + last[3])
+            need = (lambda rect: (bar[1] if fit == "float" else rect[1]) - 0.25)
+            cf, cl = clear(radius, *f), clear(radius, *l)
+            check(f"corners.r{radius}-{fit}", "checked" in states(f"corners-radius-r{radius}") and all(black(p) for p in px)
+                  and cf >= need(f) and cl >= need(l),
+                  {"corners": px, "bar": bar, "first": [round(v, 1) for v in f], "clear": round(cf, 2), "last": [round(v, 1) for v in l], "clear_last": round(cl, 2)})
+    a.action("corners-bar-clear")
+    a.action("corners-radius-square")
+    settle()
+
+
+def corners():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "corners.mjs"), size="1200x820")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        corners_checks(a)
+    finally:
+        a.stop()
+
+
 def materials():
     a = App(bundle=os.path.join(HERE, "app", "dist", "materials.mjs"), size="1200x760",
             env={"KIT_WATCH_DRAWN": "mat-desk-files,mat-desk-messages"})
@@ -765,6 +858,7 @@ def main():
     messages()
     desktop()
     materials()
+    corners()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
