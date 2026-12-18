@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T17:47Z
+updated: 2026-12-18T18:09Z
 ---
 
 ## Goal
@@ -90,3 +90,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T17:42Z Stage 12 run 50348777595 passed (build, unit-pictures, conformance, behaviour shards 1 and 2, all arm64). Ready for the coordinator.
 - 2026-12-18T17:43Z Stage 12 (the buttons and everything pressable) landed on main as c654da40 (run 50348777595 read: arm64 green; merged tree type-checked, structure test 4 of 4). The canvas and the Tasks app stayed up. On the Mac's renderer, 19 entries in light and dark (the Button entries, the Files windows, the menus, Messages: 38 pictures) rendered from main just before and just after the landing are byte-identical.
 - 2026-12-18T17:47Z Open points for the owner, added: (3) an exception to a rule exists only where a measurement requires it, named in the structure test (MEASURED) with its task and an exact count and listed in kit/docs/component-style.md. The first, a departure from 'no class strings in JSX': codeView.tsx's ten plain <text> elements with class strings (its token runs and lines), measured in T148 (a code page's first visit 131 ms with a styled component per run, 40 ms without) and T190 (304 elements instead of 1258 for the smallest example, its switch 29 ms instead of 38). Remaining stages, reordered by size, smallest risk first, as the coordinator asked: apps/web-demo (1 file), the remaining prototypes one folder at a time, apps/canvas/src and entries, apps/canvas/examples, apps/tasks, apps/demo, the library's canvas entries, the test apps and benches, then the last stage.
+- 2026-12-18T18:09Z Stage 13 checks on the build machine (before main's T123 merge): tsc clean, unit 31, examples 8; behaviour parts apart all passing: main 135 (143 s), menus 43 (116 s), desktop+tables 116 (120 s), prototypes+lists+fade 305 (448 s). Pictures 644/648: the 4 others are the icon button entry (light and dark at scales 1 and 2), the expected change from the 'Base, selected' fix (commit c0db6f67): that row now draws one rung up in every column, looked at; trees 320/324 (the icon button entry and the loops). Style conformance 700/700, 67 components. Conformance (scroll-bar, lists, list-place, first-frame, motion, one-pass, sidebar, switch, functional) 78 checks passing, 0 failed. After merging main (T123's style resolver split): tsc clean, components unit 31, style unit 26. Pushed kit/t161-13 (07a91d21, merged as fc3a1fb3).

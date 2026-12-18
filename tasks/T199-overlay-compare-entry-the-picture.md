@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T17:32Z
+updated: 2026-12-18T18:10Z
 parent: T194
 ---
 
@@ -30,3 +30,4 @@ The entry 'Desktop: system change overlay (compare)' sometimes changes after its
 - 2026-12-18T17:31Z Clean run 50347082433 on 2de39924: passed. Branch kit/t199 against main: docs/backend.md, tests/lib/first_frame.py, tests/lib/frames.py. Ready for the coordinator.
 - 2026-12-18T17:32Z Landed on main as ad98cdbe (run 50347082433 read: arm64 green; the diff read by the coordinator: three files, the verdict untouched). The agent's forced failure on a runner (run 50343447228) left the four files in the logs artifact and they were opened. The task stays open: its cause is still unknown, and the next failure of first-frame.entries on any run is to be read from the artifact kit-logs-conformance-<arch>, folder first-frame-failures.
 - 2026-12-18T17:32Z checked: The entry's first frame is its content: first-frame.entries passes for it 20 times in a row on a runner, and the other overlay entries with it
+- 2026-12-18T18:10Z The check's change is proven on main's run 50350465579 (on ad98cdbe): passed, both architectures.
