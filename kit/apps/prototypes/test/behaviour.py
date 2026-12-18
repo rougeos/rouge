@@ -701,16 +701,18 @@ def materials_checks(a):
     bad, n = within(drawn, "messages", start, by)
     check("materials.slow-lands", end[0] == start[0] + by[0] and end[1] == start[1] + by[1], [start, by, end])
     check("materials.slow-no-overshoot", n > 0 and not bad, [n, bad[:5]])
-    # Still answering 40 ms late, 60 moves in a second: the moves the app has not reached are
+    # Still answering 40 ms late, 120 moves in two seconds: the moves the app has not reached are
     # merged (T119), so after the release the window is where the pointer left it within a few
-    # answers, not after the whole queue (60 answers, 2.4 s).
+    # answers. Unmerged, the app would have answered at most 50 of them by the release and would
+    # still owe 70 (2.8 s): the bound, 1.2 s, leaves a loaded runner (whose frames and answers
+    # are slower; 0.5 to 0.7 s seen on CI, 0.12 s on an idle machine) room on both sides.
     start = place("messages")
     x, y = bar_point("messages")
     pointer("move", x, y)
     raw("down")
     time.sleep(0.05)
-    for i in range(1, 61):
-        raw("move", x - i * 3, y + (i % 2))
+    for i in range(1, 121):
+        raw("move", x - (i * 3) // 2, y + (i % 2))
         time.sleep(1 / 60)
     raw("move", x - 180, y + 40)
     time.sleep(0.02)
@@ -722,7 +724,7 @@ def materials_checks(a):
             break
         time.sleep(0.02)
     late = time.time() - t_up
-    check("materials.slow-keeps-up", end[0] == target[0] and end[1] == target[1] and late <= 0.4,
+    check("materials.slow-keeps-up", end[0] == target[0] and end[1] == target[1] and late <= 1.2,
           f"landed {end[:2]} (want {list(target)}) {late * 1000:.0f} ms after the release")
     # A cancel (Escape while pressed) is never merged away: the window goes back to its place.
     settle()
