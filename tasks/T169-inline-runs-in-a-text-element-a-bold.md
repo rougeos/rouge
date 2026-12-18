@@ -5,7 +5,7 @@ status: in-progress
 owner: inline text agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:39Z
+updated: 2026-12-18T07:48Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ A text element today holds one string. Localization (D95) needs a sentence with 
 - 2026-12-18T07:35Z checked: A short design, read by the coordinator before the wide build: what a developer writes in TSX and in Rust (a text element inside a text element is an inline run), which styles a run may carry, how a run is pressed and focused (a link), how an inline icon sits on the line, how it wraps, truncates and is selected, what the accessibility tree says, and what the protocol and the core carry; nothing specific to the renderer outside the backend crate
 - 2026-12-18T07:35Z Correction: the first Done-when item was ticked by mistake; it holds only once the coordinator has read the design (the tool has no untick).
 - 2026-12-18T07:39Z Core: paragraph.rs flattens a text with runs (stretches, pressable runs, icons), drops a run's box properties with a warning naming property and source, and builds from an arrangement of slots (reorder, a dropped slot, a slot with no run: its words drawn plainly). 12 unit tests pass in the build machine. underline/no-underline mapped in both resolvers (ul).
+- 2026-12-18T07:48Z Coordinator's answers taken in: no hover change on a link (compare knob linkHover in the entry), focus ring 2 pt off the glyphs recorded, Rust via t! noted. Built: backend paragraph (spans, links, inline icons), Link (link.tsx), entry 'Text: inline runs', behaviour part inline-text, picture check inline-text.mjs, docs. Local checks in the build machine: tsc clean, style and components unit tests (structure test included) pass, style conformance 695/695 lines match. Remote run 20261218-074529-35dc queued behind others; addon building locally meanwhile.

@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:32Z
+updated: 2026-12-18T07:49Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight ki
 
 ## Done when
 
-- [ ] Branch runs (kit/<name>) run arm64 and macOS only by default: 9 jobs instead of 16; x86_64 runs on main, on a branch when asked (a workflow input, and a word in the commit message or a path rule for changes that are architecture-specific, such as the native module's build files), and its result on main is read by the coordinator as now
-- [ ] ci status, wait and pictures and the task tool understand a run without x86_64 jobs; kit/docs/ci.md and the AGENTS.md pointer say what runs where and why, with the measurement
-- [ ] Looked at and stated: what else would cut job-minutes per run without losing a check (jobs that could share a runner, the build artifact's hand-off, the shard count against queueing), as a short ranked list with numbers from recent runs; nothing of it done without the coordinator's word
+- [x] Branch runs (kit/<name>) run arm64 and macOS only by default: 9 jobs instead of 16; x86_64 runs on main, on a branch when asked (a workflow input, and a word in the commit message or a path rule for changes that are architecture-specific, such as the native module's build files), and its result on main is read by the coordinator as now
+- [x] ci status, wait and pictures and the task tool understand a run without x86_64 jobs; kit/docs/ci.md and the AGENTS.md pointer say what runs where and why, with the measurement
+- [x] Looked at and stated: what else would cut job-minutes per run without losing a check (jobs that could share a runner, the build artifact's hand-off, the shard count against queueing), as a short ranked list with numbers from recent runs; nothing of it done without the coordinator's word
 - [ ] The OS coordinator told before the workflow change is pushed; the workflow run read by the coordinator; landed on main
 
 ## Log
@@ -31,3 +31,7 @@ Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight ki
 - 2026-12-18T07:01Z Run 50242687364 (two shards, cf8a2db1): the plan chose x86_64 by the path rule ('the branch changes .github/workflows/kit.yml'). arm64 green; the merged shard 1 took 9m30s against conformance's 8m21s, so the run's last arm64 result came 1.1 minutes after conformance's (14.2 against 13.1 minutes from the build's creation). Too long as it stands: trying one rebalance (desktop, caret and blur, about 85 s, moved to the lists shard) before dropping it.
 - 2026-12-18T07:16Z Run 50244709457 (two shards evened, e2d04d3e): arm64 green, shard guard passed. Shard 1 8.2 min, shard 2 6.0 min, conformance 7.8 min; the last arm64 result was conformance's (14.0 min from the build's creation, shard 1 ended at 13.5). Kept, at the margin: shard 1 is within a few seconds of conformance's usual 7.8 to 8.4 minutes. Pushed the unit-pictures commit (bda98822) next.
 - 2026-12-18T07:32Z Run 50246794034 (unit and pictures in one job, bda98822): arm64 green; unit-pictures 5.2 min against conformance 8.1, the last arm64 result was conformance's (14.4 min from the build's creation). PASS counts on arm64 unchanged across this branch's runs: unit 24 + pictures 444 = unit-pictures 468; behaviour 243+111+302 = 656 in three shards (run 50240650453) and 464+192 = 656 in two (50244709457, 50246794034); conformance 202 + 1 KNOWN in all. Pushing the macOS rule and the docs.
+- 2026-12-18T07:49Z Run 50248934686 (dd816022, the branch as it stands: macOS by path, plan job for both kinds, docs): arm64 and macOS green; the plan chose x86_64 and macOS by the path rule (kit.yml). Last arm64 result 14.7 min after the run was created; shard 1 8.5 min, conformance 8.5 min. Push-to-arm64-verdict on this branch's five runs: 13.6, 14.5, 14.0, 13.8 and 14.7 min. Not provable before landing: a branch run with neither kind (every branch differs from main in kit.yml until this lands); the first branch run after landing shows it. Ready for the coordinator.
+- 2026-12-18T07:49Z checked: Branch runs (kit/<name>) run arm64 and macOS only by default: 9 jobs instead of 16; x86_64 runs on main, on a branch when asked (a workflow input, and a word in the commit message or a path rule for changes that are architecture-specific, such as the native module's build files), and its result on main is read by the coordinator as now
+- 2026-12-18T07:49Z checked: ci status, wait and pictures and the task tool understand a run without x86_64 jobs; kit/docs/ci.md and the AGENTS.md pointer say what runs where and why, with the measurement
+- 2026-12-18T07:49Z checked: Looked at and stated: what else would cut job-minutes per run without losing a check (jobs that could share a runner, the build artifact's hand-off, the shard count against queueing), as a short ranked list with numbers from recent runs; nothing of it done without the coordinator's word

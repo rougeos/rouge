@@ -5,7 +5,7 @@ status: in-progress
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:44Z
+updated: 2026-12-18T07:46Z
 parent: T123
 ---
 
@@ -40,3 +40,4 @@ The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have du
 - 2026-12-18T07:29Z Stage 5's run 50244706369 failed canvas.sidebar-scroll on both arches (main passes it). Cause, reproduced on the remote: the regrouping put Foundations/Motion first, so a first start opened on 'Durations and curves', which plays on a timer, and its updates reached JavaScript during the sidebar flings. Fix (kit/t145-6 a single new commit): Foundations' groups in a set order, Type to Motion (SUBGROUPS in entries.ts; README says so). Remote, with the fix: sidebar-scroll passes twice, typecheck clean, entries unit tests 5 pass. Pushed once; run under way.
 - 2026-12-18T07:44Z Stage 5 run 50248536660 on kit/t145-6 (3b414478): passed (arm64 and macOS; x86_64 was still running and does not decide). All five branches merge cleanly with main. Ready to land in order: t145-2, -3, -4, -5, -6. Left: the held entries, when the coordinator says; then T123 stage 4d.
 - 2026-12-18T07:44Z Stage 5 run 50248536660 on kit/t145-6 (3b414478): passed (arm64 and macOS). t145-2 to -5 merge cleanly with main (0ace2611); t145-6 now conflicts in kit/apps/canvas/README.md only (main added "content" to the size row beside my edit of the group row; resolution: keep both). Not merged yet, to spend one run instead of two: once stages 2 to 5 have landed, I merge main into t145-6 once and push. Left after that: the held entries, when the coordinator says; then T123 stage 4d.
+- 2026-12-18T07:46Z Combined branch kit/t145-all (33d60798, local until checked): origin/main eed802d2 with kit/t145-6 merged (stages 2, 3, 4, the scale cleanup and 5); README conflict resolved keeping main's 'content' size and the group note; new entries placed: Gradients in Foundations/Color, macOS window shadows in Foundations/Shadows; sidebar fade already in Components/Sidebar. No entry file is moved, renamed or deleted against main, so component-structure.test.mjs needs no change. Behaviour parts and shards untouched. Remote check (pictures suite, structure test, first-frame, sidebar-scroll, canvas-control) under way.
