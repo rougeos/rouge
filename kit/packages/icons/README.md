@@ -21,8 +21,8 @@ Path data on a 24 unit grid, in SVG path syntax: `o`, the outline, stroked with 
 
 | Source | Where | What |
 |---|---|---|
-| Our overrides | `kit/design/icons/overrides/<name>.svg`, `<name>.filled.svg` | Our own drawings, replacing Lucide's icon of the same name. Today: `plus` and `x` (longer strokes), `message-circle` (the bubble raised to the grid's centre, outline and filled). |
-| Our filled twins | `kit/design/icons/lucide-filled/svg/`, built from `twins.mjs` | Filled forms of Lucide's shapes, constructed from Lucide's own geometry (92 today: the 36 of the first trial, then every shape among the icons the reference app uses; copy, share and calendar are the redraws of 2026-12-16 for small sizes, see the folder's README). Improve a twin by changing its construction in `twins.mjs`, not its output. |
+| Our overrides | `kit/design/icons/overrides/<name>.svg`, `<name>.filled.svg` | Our own drawings, replacing Lucide's icon of the same name. Today: `plus` and `x` (longer strokes), `message-circle` (the bubble raised to the grid's centre, outline and filled), `share` (our own drawing, outline and filled: a box with an arrow rising out of it, on the folder's top and bottom lines; its twin is constructed in `lucide-filled/twins.mjs`, `own`). |
+| Our filled twins | `kit/design/icons/lucide-filled/svg/`, built from `twins.mjs` | Filled forms of Lucide's shapes, constructed from Lucide's own geometry (92 today: the 36 of the first trial, then every shape among the icons the reference app uses; copy, share and calendar are the redraws of 2026-12-16 for small sizes, see the folder's README; the twin of Lucide's share is no longer shipped, our `share` override replaces it). Improve a twin by changing its construction in `twins.mjs`, not its output. |
 | Lucide | `lucide-static`, at the version pinned in `scripts/generate.mjs` | Every other outline. |
 
 The SVG files and the manifest are the source of truth; `src/index.ts` is derived from them and is not edited by hand. Other generators (the Rust interface's, later) read the same files.

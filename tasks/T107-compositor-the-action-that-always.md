@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T00:26Z
+updated: 2026-12-18T02:43Z
 ---
 
 ## Goal
@@ -21,3 +21,4 @@ D84 (owner, 2026-12-17): "I want a consistent way that users can use to always g
 ## Log
 
 - 2026-12-18T00:26Z The owner, 2026-12-17, of the guiding principles: "Actually yeah, all of these are meant more for the OS coordinator." The principle, its open question and the design put to the owner go to the OS coordinator (T114). This task is narrowed to what is built in the compositor, the shell and the app framework, following that design; its first Done-when item (the design or proposal put to the owner) moves to T114.
+- 2026-12-18T02:43Z From the OS coordinator (D173, the owner's answers on how the guarantees are kept, 2026-12-18): an app may open a device directly when it asked for that permission and the user allowed it. For this task: the way back to the desktop must hold while an app reads input devices itself (T107), and the indicator's list comes from a base-system monitor that also watches the devices, not only from PipeWire; screen recording and location get the same indicator (T110).

@@ -8,7 +8,8 @@
 // Baselines land on device pixels, so the tolerance is per scale: a quarter point at scale 2; at
 // scale 1, 0.3 pt, as a whole pixel allows no better for 13 pt Inter in 24 (0.27 low; 0.23 high
 // at scale 2). At scale 2 the session's output holds the row only up to about 960 pt: controls
-// beyond it are measured at scale 1 only.
+// beyond it are measured at scale 1 only. The workflow's pictures job runs it; each label prints a
+// PASS or FAIL line.
 import { Canvas, startHeadless, stopHeadless } from "../../canvas/node/control/client.mjs";
 import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
 import { describeFonts, requireFonts } from "../../react/node/fonts.mjs";
@@ -35,7 +36,7 @@ try {
         try { m = await c.measure(`#${id}`, { scale }); }
         catch (e) {
           if (scale === 2 && /outside the frame/.test(e.message)) continue;
-          failures++; console.log(`FAIL @${scale} ${id}: ${e.message}`); continue;
+          failures++; console.log(`FAIL cap-centring @${scale} ${id}: ${e.message}`); continue;
         }
         const [, y, , h] = m.bounds.points;
         // The label: the first text with a cap height (a field's placeholder; a segmented
@@ -44,14 +45,14 @@ try {
         const t = texts.find((x) => typeof x.capTop === "number");
         if (!t) {
           failures++;
-          console.log(`FAIL @${scale} ${id}: ${texts.length ? "the text has no cap top (no font metrics: are the fonts loaded?)" : "no text"}`);
+          console.log(`FAIL cap-centring @${scale} ${id}: ${texts.length ? "the text has no cap top (no font metrics: are the fonts loaded?)" : "no text"}`);
           continue;
         }
         measured++;
         const dy = Math.round(((t.capTop + t.baseline) / 2 - (y + h / 2)) * 100) / 100;
         const ok = Math.abs(dy) <= TOL[scale];
         if (!ok) failures++;
-        console.log(`${ok ? "ok  " : "FAIL"} @${scale} ${id}: cap centre ${dy > 0 ? "+" : ""}${dy} pt from the control's centre (baseline ${t.baseline}, cap top ${t.capTop}, ${t.font.size}/${t.font.line_height})`);
+        console.log(`${ok ? "PASS" : "FAIL"} cap-centring @${scale} ${id}: cap centre ${dy > 0 ? "+" : ""}${dy} pt from the control's centre (baseline ${t.baseline}, cap top ${t.capTop}, ${t.font.size}/${t.font.line_height})`);
       }
     }
   }

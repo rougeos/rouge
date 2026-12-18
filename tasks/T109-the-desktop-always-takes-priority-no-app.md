@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T00:26Z
+updated: 2026-12-18T02:43Z
 ---
 
 ## Goal
@@ -21,3 +21,4 @@ D86 (owner, 2026-12-17): "It's all about predictability. A single app should nev
 ## Log
 
 - 2026-12-18T00:26Z The owner, 2026-12-17, of the guiding principles: "Actually yeah, all of these are meant more for the OS coordinator." The principle, its open question and the design put to the owner go to the OS coordinator (T114). This task is narrowed to what is built in the compositor, the shell and the app framework, following that design; its first Done-when item (the design or proposal put to the owner) moves to T114.
+- 2026-12-18T02:43Z From the OS coordinator (D173, 2026-12-18): a desktop that stops answering is ended and restarted automatically after a deadline (the owner: "It is paramount that we build the desktop in a way that this doesn't happen"): the base system runs the watchdog and the compositor answers a heartbeat; the deadline and whether apps survive the restart are open. Out of memory: "We pause apps and open a dialog to ask the user what to kill, like on macOS." The dialog is the desktop's and must be drawable with apps frozen and no memory to spare; the base system pauses apps and keeps memory aside for the session.

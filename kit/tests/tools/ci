@@ -3,11 +3,13 @@
 
     kit/tests/tools/ci status [BRANCH]          the newest run: queued, running, passed or failed,
                                                 each job's result, and the FAIL lines of failed jobs
-    kit/tests/tools/ci wait [BRANCH]            waits for that run to end; exits 1 if it failed
+    kit/tests/tools/ci wait [--all] [BRANCH]    waits until the jobs that count (arm64 and macOS) have
+                                                ended, x86_64 or not; --all waits for the whole run;
+                                                exits 1 if a job that counts failed
     kit/tests/tools/ci pictures [BRANCH] DIR    downloads the pictures (arm64) of the newest finished
                                                 run to build/DIR
 
-BRANCH defaults to the current branch. Polls no faster than every 30 seconds (the API's rate
+BRANCH defaults to the current branch. Polls no faster than every two minutes (the API's rate
 limit is shared by every agent). x86_64 jobs are reported but do not fail the run (kit/docs/ci.md).
 """
 import json, os, re, subprocess, sys, time
@@ -91,6 +93,21 @@ def failed(jobs):
     return any(j["conclusion"] in ("failure", "timed_out") and "x86_64" not in j["name"] for j in jobs)
 
 
+# The jobs that decide a run (x86_64 reports without deciding it). The run's test jobs appear in the
+# list only once their build has ended, so "every listed arm64 job has ended" is not enough: these
+# must all be there and ended. `behaviour (arm64)` ends after the three behaviour shards.
+COUNTED = ["build (arm64)", "macos (arm64)", "unit (arm64)", "pictures (arm64)", "conformance (arm64)", "behaviour (arm64)"]
+
+
+def counted_done(jobs):
+    by = {j["name"]: j for j in jobs}
+    b = by.get("build (arm64)")
+    if b and b["status"] == "completed" and b["conclusion"] != "success":
+        m = by.get("macos (arm64)")
+        return bool(m) and m["status"] == "completed"  # nothing else on arm64 will run
+    return all(n in by and by[n]["status"] == "completed" for n in COUNTED)
+
+
 def main():
     a = sys.argv[1:]
     if not a or a[0] in ("-h", "--help"):
@@ -100,14 +117,17 @@ def main():
         st, jobs = report(newest(branch_of(rest)))
         return 1 if st in ("failed",) and failed(jobs) else 0
     if cmd == "wait":
+        whole = "--all" in rest
+        rest = [x for x in rest if x != "--all"]
         br = branch_of(rest)
         run = newest(br)
+        early = False
         while run["status"] != "completed":
             time.sleep(POLL)
             # One call per pass. A pass whose call fails (the hourly budget spent, the network)
             # is skipped: the wait goes on with what it last knew.
             p = subprocess.run(["gh", "run", "view", str(run["databaseId"]), "--json",
-                                "databaseId,status,conclusion,headSha,createdAt,url,event"],
+                                "databaseId,status,conclusion,headSha,createdAt,url,event,jobs"],
                                capture_output=True, text=True, cwd=ROOT or None)
             if p.returncode != 0:
                 continue
@@ -115,7 +135,16 @@ def main():
                 run = json.loads(p.stdout)
             except ValueError:
                 continue
+            # The x86_64 jobs do not decide a run and can end many minutes after the arm64 ones:
+            # nobody waits for them unless asked to.
+            if not whole and run["status"] != "completed" and counted_done(run.get("jobs", [])):
+                early = True
+                break
         st, jobs = report(run)
+        if early:
+            print("  the jobs that count have ended: " + ("FAILED" if failed(jobs) else "passed")
+                  + "; x86_64 is still running and does not decide the run (`wait --all` waits for it)")
+            return 1 if failed(jobs) else 0
         return 1 if st != "passed" and (failed(jobs) or st == "cancelled") else 0
     if cmd == "pictures":
         if len(rest) == 1:

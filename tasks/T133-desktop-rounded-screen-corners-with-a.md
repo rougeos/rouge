@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:28Z
+updated: 2026-12-18T02:40Z
 ---
 
 ## Goal
@@ -14,11 +14,15 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 
 ## Done when
 
-- [ ] A switch on the desktop entries: square (default) and rounded at two or three radii, light and dark, with the top bar adapted; pictures looked at
-- [ ] Notes for the compositor: where the corners are drawn, screenshots, per-display and laptop-only, full-screen apps
+- [x] A switch on the desktop entries: square (default) and rounded at two or three radii, light and dark, with the top bar adapted; pictures looked at
+- [x] Notes for the compositor: where the corners are drawn, screenshots, per-display and laptop-only, full-screen apps
 - [ ] The workflow run read by the coordinator; landed on main
 
 ## Log
 
 - 2026-12-18T02:25Z started
 - 2026-12-18T02:28Z Branch kit/t133 from origin/main (5bd4d9a). Read both desktop entries. The renderer's rounded clip already follows the continuous curve (a superellipse of 1.25 r, the windows' curve), so no Rust change. Plan: the switch below the Materials desktop (its picture unchanged at the default), the mask as a wrapper, two small props on the desktop (the bar's frame, the windows' places for the cases). Pictures from a headless canvas on a build machine, with the native module of main's workflow run (no local compile).
+- 2026-12-18T02:40Z Pushed kit/t133 (56c64b1): the switch under the Materials desktop (Screen corners: Square default, 10, 16, 22; Top bar: items clear the curve / on the corner's centre / floating strip; Case: windows, in the corners, filling with own or screen's corners), mask = clip with the continuous curve over black, no Rust change. Check corners.* in apps/prototypes/test/behaviour.py (part prototypes, shard 3): 11 PASS on a build machine. Pictures in build/t133 (light and dark, scale 1 and 2, every radius and bar fit, close-ups of both top corners, the cases). Notes for the compositor: kit/docs/screen-corners.md. Waiting on the workflow run.
+- 2026-12-18T02:40Z checked: A switch on the desktop entries: square (default) and rounded at two or three radii, light and dark, with the top bar adapted; pictures looked at
+- 2026-12-18T02:40Z checked: Notes for the compositor: where the corners are drawn, screenshots, per-display and laptop-only, full-screen apps
+- 2026-12-18T02:40Z Merged origin/main (T119's event merging, a materials check's bound; no conflict) and pushed 22cfac0; the first run was cancelled by that push.

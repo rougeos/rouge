@@ -5,9 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T02:19Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-18T02:33Z
 ---
 
 ## Goal
@@ -24,6 +22,10 @@ Eleven finished OS branches are still on GitHub, each fully merged (no commit th
 
 Lean: 1
 
+## Answer
+
+- 2026-12-18T02:32Z option 1: Yes, delete these eleven, and delete merged OS branches from now on without asking
+
 ## Done when
 
 - [ ] A ranked list of what is out of place, with a plan in small stages, read by the coordinator
@@ -39,3 +41,5 @@ Lean: 1
 - 2026-12-18T02:17Z Stage 2: os/README.md written on base/os-docs (map of os/, lab/, OS workflows; naming as the tree does it, with exceptions; where a new thing goes; test map from the suites, integrity_groups.py and the workflows; running one test, checked against integrity.yml). test_harness (27 OK) and integrity_groups plan run locally to confirm the commands.
 - 2026-12-18T02:18Z Stage 3 done on base/os-docs (235fc97, [skip ci], docs only, 13 .md files, links checked): specs/README rows 04, 08, 22, 23, 24, 26, 28, 29 and the row order; specs 04, 08, 21, 22, 23, 24, 25, 26, 28, 29 status or present-tense lines; reference/fedora-bootc/README (D109). Left for the coordinator: lab/kvm.sh usage line (shell), updates.yml header (workflow), boot-qemu in spec 08 section 3, spec 22 status on D165/D166, spec 21 T10 'no TPM-held secret'. No conflict with the spec lines touched by accounts-space, flatpak or memory.
 - 2026-12-18T02:19Z Stages 2 and 3 merged to main by the coordinator after reading the diff: os/README.md (a map of the folders, the tools, the workflows and the tests; conventions; where new things go; how to run one test) and factual corrections to the status lines of specs 04, 08, 21 to 26, 28, 29 and the index, with no decision changed. The coordinator added the one status line that touched decisions (spec 22: hibernation, D165 and D166). Left as follow-ups: the header comment of updates.yml, lab/kvm.sh's usage line, spec 08's mention of boot-qemu, spec 21's T10 note
+- 2026-12-18T02:32Z answered: option 1 (Yes, delete these eleven, and delete merged OS branches from now on without asking)
+- 2026-12-18T02:33Z Owner's answer handled: the eleven merged branches deleted on GitHub (each re-checked: no commit that main lacks), and base/os-docs with them; their cache entries deleted; the standing rule is in AGENTS.md (Coordinator responsibilities). Five OS branches remain, all in flight: accounts-space, ci-fast, flatpak, image-diet, memory

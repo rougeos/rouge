@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D173]
 specs:
   - specs/15-desktop-guarantees.md
 ---

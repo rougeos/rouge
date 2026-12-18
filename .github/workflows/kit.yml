@@ -15,7 +15,19 @@ name: kit
 on:
   push:
     branches: [main, 'kit/**']
-    paths: [kit/**, tools/**, .github/workflows/kit.yml]
+    # Everything under kit/ but its prose: docs, READMEs and the canvas's README pictures start
+    # no run (a docs-only push needs no [skip ci]). The Tasks app's fixtures are Markdown and are
+    # test data, so they count. Of tools/, only the task tool: the Tasks app runs it, and the unit
+    # job runs its tests. Later patterns win over earlier ones.
+    paths:
+      - kit/**
+      - '!kit/**/*.md'
+      - '!kit/docs/**'
+      - '!kit/apps/canvas/docs/**'
+      - kit/apps/tasks/fixture/**
+      - tools/task
+      - tools/task_test.py
+      - .github/workflows/kit.yml
   workflow_dispatch:
     inputs:
       fresh:
