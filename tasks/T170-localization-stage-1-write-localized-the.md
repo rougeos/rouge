@@ -1,0 +1,22 @@
+---
+id: T170
+title: Localization, stage 1: write localized (the package, the transform, the Tasks app)
+status: queued
+owner: queued
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T07:35Z
+parent: T165
+---
+
+## Goal
+
+Stage 1 of the localization build plan (kit/docs/proposals/localization.md, section 9.2; D95): from the day it lands, every new text is written as <Tr> or t. Waits on the owner's four choices (T165).
+
+## Done when
+
+- [ ] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
+- [ ] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
+- [ ] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
+- [ ] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
+- [ ] AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
