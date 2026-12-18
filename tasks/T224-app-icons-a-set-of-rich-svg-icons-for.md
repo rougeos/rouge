@@ -1,7 +1,7 @@
 ---
 id: T224
 title: App icons: a set of rich SVG icons for the core apps
-status: queued
+status: in-progress
 owner: app icons agent
 area: kit
 created: 2026-12-18
@@ -20,3 +20,7 @@ These are the apps' own icons (dock, app grid, launcher, window switcher), not t
 - [ ] The chosen style written down as rules (the base shape and its grid, light, depth, color per app, what is allowed in the SVG so that our renderer and a build-time rasterizer both draw it) in kit/design
 - [ ] The first set in that style: Files, Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Software, Terminal, Agents, Tasks, Calculator; each an SVG of our own drawing, legible at 16 and 32
 - [ ] The icons in the repository with a rule for where they live and how an app names its icon; the desktop prototype's dock, app grid and launcher use them; looked at by the coordinator on main
+
+## Log
+
+- 2026-12-18T23:43Z started
