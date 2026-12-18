@@ -2,7 +2,7 @@
 id: T187
 title: Selectable labels: text does not select under the pointer in a headless session
 status: queued
-owner: unassigned
+owner: kit coordinator
 area: kit
 created: 2026-12-18
 updated: 2026-12-18T09:51Z
@@ -16,3 +16,7 @@ Found during T181 (2026-12-18): a label with selectable text (the select-text cl
 
 - [ ] Said which it is, with evidence: a bug in selectable labels or in the test input; fixed
 - [ ] A check that a drag and a double click select text in a selectable label; a picture of a label's selection beside a field's at the same size, with both heights
+
+## Log
+
+- 2026-12-18T09:51Z assigned: kit coordinator
