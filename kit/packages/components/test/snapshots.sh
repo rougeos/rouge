@@ -25,8 +25,10 @@ for scale in 1 2; do
   limited 120 node packages/components/test/checks.mjs "$out/scale-$scale"
   limited 60 node packages/components/test/window-corner.mjs "$out/scale-$scale" "$scale"
   limited 60 node packages/components/test/toolbar-size.mjs "$out/scale-$scale" "$scale"
-  # The window's shadow in dark, against the old one (T127).
-  limited 60 node packages/components/test/shadows-window.mjs "$out/scale-$scale" "$scale"
+  # Every shadow token, in light and dark, against the values before T142.
+  limited 60 node packages/components/test/shadows-elevation.mjs "$out/scale-$scale" "$scale"
+  # The code view's syntax colors (T148), at scale 2 only (the check's header says why).
+  if [ "$scale" = 2 ]; then limited 60 node packages/components/test/code-view.mjs "$out/scale-$scale" "$scale"; fi
   if [ -n "${2:-}" ]; then limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/prototypes --out "$out/prototypes/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/prototypes/scale-$scale"
@@ -35,6 +37,9 @@ for scale in 1 2; do
   limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" dark
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"
+  limited 60 node apps/tasks/test/layout.mjs "$out/tasks/scale-$scale"
+  # The code examples' pages (apps/canvas/examples, T148): every page renders in light and dark.
+  limited 900 node packages/canvas/node/cli.mjs snapshot apps/canvas/examples --out "$out/examples/scale-$scale" --scale "$scale"
 done
 # A blur follows what scrolls under it, in the frame of the scroll (a headless canvas of its own).
 limited 300 node packages/components/test/blur-scroll.mjs "$out/blur-scroll"

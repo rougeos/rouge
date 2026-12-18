@@ -1,11 +1,11 @@
 ---
 id: T128
 title: Messages and Tasks: content to the top under a translucent header, the scroll bar's top, the Tasks app in the new style
-status: in-progress
+status: done
 owner: apps agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:06Z
+updated: 2026-12-18T06:15Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ The owner, 2026-12-18: "In the messages app, the scroll bar at the top is not al
 
 ## Done when
 
-- [ ] Each point made, with a check or a picture that holds it
-- [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+- [x] Each point made, with a check or a picture that holds it
+- [x] Shown in the canvas; the workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -30,3 +30,14 @@ The owner, 2026-12-18: "In the messages app, the scroll bar at the top is not al
 - 2026-12-18T05:01Z Merged origin/main (T126, T123 stage 4c, T125, T134 on it) into kit/t128 (a36cd59) and put the toolbar-height change on it (b0b67af); one conflict, an import line in the prototypes' behaviour.py, resolved to main's. T127's look line untouched. Pushed; the run on the merged tree follows. Rebuilding the native module on the Linux build machine to rerun Messages and Tasks there meanwhile.
 - 2026-12-18T05:05Z Run 50224734217 (74a7cff) was cancelled by the merge push, but its x86_64 pictures job had already reported blur.desktop.bar-shows-other-window: it compared Messages' bar over Files with Messages' bar over the wallpaper at the window's end, which is now the content header over the thread. Rewritten (6 lines in blur.mjs): Messages' bar over its side pane (over Files) against Files' bar over the wallpaper, the same material; passes before and after, light and dark, scales 1 and 2 (gap 19.5 light, 66 dark; an opaque chrome would give 0). Also seen, not mine: in the Materials desktop, Messages at 700 wide cuts a long bubble at the card's start edge, in the before pictures too. Pushed; the run on the merged tree follows.
 - 2026-12-18T05:06Z On the merged tree (main 47735a7 + T128, native module rebuilt at the new renderer pin), Linux build machine: typecheck clean; prototypes behaviour 132 PASS 0 FAIL; Tasks behaviour 90 PASS 0 FAIL. Waiting on the workflow run of 01228eb.
+- 2026-12-18T05:24Z Merged origin/main again with T127 on it (43c4646); one conflict, the Messages canvas entry: main's Looks switches and LOOKS_NOTE kept, the first note T128's (its tail identical to main's), the stage 990 tall (main's 960 plus the 30 for the longer note). Messages keeps main's look="accent". Pushed; the run of 01228eb is superseded.
+- 2026-12-18T05:29Z On the tree merged with T127 (43c4646), Linux build machine: prototypes behaviour 137 PASS 0 FAIL, Tasks behaviour 90 PASS 0 FAIL; snapshots of apps/tasks (8 entries) and apps/prototypes (27) at scales 1 and 2 with no failures; pictures under build/t128/final/ in the main checkout. Waiting on the run of 43c4646.
+- 2026-12-18T05:39Z Run 50231998631 on 43c4646 (kit/t128 merged with main after T126, T125, T123 4c, T134 and T127) passed: all 16 jobs on both architectures, including pictures and the macOS build of the native module (the Rust change in scroll_bar.rs). Shard 3 on arm64: components (prototypes part) 185 PASS 0 FAIL, tasks 90 PASS 0 FAIL, worker 11 PASS. Ready for the coordinator; not marked done.
+- 2026-12-18T05:42Z Landed on main as f2efa275; run 50231998631 on the branch with main merged read by the coordinator, all 16 jobs passed; the landed files equal the tested ones; the agent's pictures of the Messages header and of the Tasks app looked at. The scroll bar change is in the backend, so the Mac's native module is rebuilt and the canvas and the Tasks app restarted with the next landing that needs it (drag following, T135 step 2).
+- 2026-12-18T06:15Z checked: Each point made, with a check or a picture that holds it
+- 2026-12-18T06:15Z checked: Shown in the canvas; the workflow run read by the coordinator; landed on main
+- 2026-12-18T06:15Z done
+
+## Result
+
+On main as f2efa275; main's run 50234058768 on that commit passed in full; rendered from main with the Mac's renderer and looked at. The owner's feedback on the header's material, the name's place and the Tasks panels is T150.

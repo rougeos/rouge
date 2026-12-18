@@ -1,0 +1,13 @@
+use kit::components::{Checkbox, Column, ColumnAlign, ColumnGap, Switch};
+use kit::prelude::*;
+
+pub fn notifications() -> Element {
+    let sounds = use_state(|| true);
+    let badges = use_state(|| false);
+    Column::new()
+        .gap(ColumnGap::G2)
+        .align(ColumnAlign::Start)
+        .child(Switch::new("Play sounds").checked(sounds.get()).on_change(move |on| sounds.set(on)))
+        .child(Checkbox::new("Show badges").checked(badges.get()).on_change(move |on| badges.set(on)))
+        .into()
+}

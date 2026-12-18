@@ -90,6 +90,23 @@ The accent's hover and pressed shades are derived from the accent, so a differen
 
 Destructive tints: the danger icon button uses `danger` at 10% on hover and 15% pressed, with `danger` text.
 
+### Syntax (ours)
+
+Code's ink by kind of token, used by the code view (`CodeView`, T148) on `surface-3`, the code well. Ours: the reference app colours no code. Each reaches 4.5:1 on `surface-3` in its appearance (WCAG contrast ratio, computed from the solid values); none is yellow, which is the accent's.
+
+| Token | Light | On `#f5f5f5` | Dark | On `#2b2b2b` | For |
+| --- | --- | --- | --- | --- | --- |
+| `syntax-plain` | `#1a1a1a` | 16.0:1 | `#e7e7e7` | 11.5:1 | Names, JSX text, anything else |
+| `syntax-keyword` | `#a8216f` | 6.2:1 | `#f28cc4` | 6.3:1 | Keywords, `true`, `false`, `null`, `self` |
+| `syntax-string` | `#1f7034` | 5.6:1 | `#8fd19e` | 7.9:1 | Strings, template strings, characters |
+| `syntax-number` | `#9c4a00` | 5.7:1 | `#f2ad6b` | 7.4:1 | Numbers; names in capitals (constants) |
+| `syntax-comment` | `#6b6b6b` | 4.9:1 | `#9b9b9b` | 5.1:1 | Comments |
+| `syntax-type` | `#0b6878` | 5.9:1 | `#6fcfdb` | 7.8:1 | Capitalized names (types, components), Rust's primitive types and lifetimes |
+| `syntax-function` | `#2952b3` | 6.5:1 | `#93b6ff` | 7.0:1 | A name called or declared as a function; Rust macros |
+| `syntax-tag` | `#b02a1f` | 6.0:1 | `#ff9187` | 6.5:1 | JSX tag names |
+| `syntax-attribute` | `#7442b8` | 6.0:1 | `#c9a8ff` | 7.1:1 | JSX attributes; Rust attributes (`#[...]`) |
+| `syntax-punctuation` | `#5e5e5e` | 6.0:1 | `#b3b3b3` | 6.8:1 | Brackets, operators, separators |
+
 ## Type
 
 ### Families
@@ -124,7 +141,7 @@ The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 
 
 | What | Measure |
 | --- | --- |
-| Control scale (owner, 2026-12-15: the same sizes for every control) | One table for every row-height control (button, icon button, text input and area, select trigger, segmented control; checkbox and radio rows take its height, text and box): per size small, regular (the default) and large, the height, radius, text and line, side padding, icon, icon-to-label gap and box. It lives in `packages/components/src/scale.ts` (`SCALE`; switching scale is that one line). **B is in use** (owner, 2026-12-16: "the macOS sizes of 20/24/28, with the 20 controls at font 12px"): small 20 high, radius 7, 12 pt text on a 16 pt line, 6 pt sides, 12 pt icon, 4 pt gap; regular 24, radius 9, 13 / 18, 8 pt sides, 14 pt icon, 6 pt gap; large 28, radius 10, 14 / 20, 10 pt sides, 16 pt icon, 6 pt gap. Checkbox and radio boxes follow the text, not the platform (macOS 27 draws them at 14, 16 and 18 pt, measured, which the owner found too big at regular and large): 12 pt beside 12 pt text, 14 beside 13, 16 beside 14; the check mark is the box less 2 pt and the radio's dot 3/7 of it. The owner may still change the scale, so the other candidates stay in the code and in the canvas ("Control sizes: compare"), their boxes set by the same rule: **A** 22 / 26 / 32 (the review's proposal, nearest the reference); **C** 16 / 20 / 28 with 11 / 13 / 13 pt text (classic AppKit, macOS 11 to 15, measured). Replaces the reference's per-component sizes (button 24/26/28/32 with 14 px text at 24, icon button 20 to 32, fields 26/28/32) |
+| Control scale (owner, 2026-12-15: the same sizes for every control) | One table for every row-height control (button, icon button, text input and area, select trigger, segmented control; checkbox and radio rows take its height, text and box): per size small, regular (the default) and large, the height, radius, text and line, side padding, icon, icon-to-label gap and box. It lives in `packages/components/src/scale.ts` (`SCALE`; switching scale is that one line). **B is in use** (owner, 2026-12-16: "the macOS sizes of 20/24/28, with the 20 controls at font 12px"): small 20 high, radius 7, 12 pt text on a 16 pt line, 6 pt sides, 12 pt icon, 4 pt gap; regular 24, radius 9, 13 / 18, 8 pt sides, 14 pt icon, 6 pt gap; large 28, radius 10, 14 / 20, 10 pt sides, 16 pt icon, 6 pt gap. Checkbox and radio boxes follow the text, not the platform (macOS 27 draws them at 14, 16 and 18 pt, measured, which the owner found too big at regular and large): 12 pt beside 12 pt text, 14 beside 13, 16 beside 14; the check mark is the box less 2 pt and the radio's dot 3/7 of it. The owner kept this scale (T035); the other candidates stay in the code, though no longer in the canvas, their boxes set by the same rule: **A** 22 / 26 / 32 (the review's proposal, nearest the reference); **C** 16 / 20 / 28 with 11 / 13 / 13 pt text (classic AppKit, macOS 11 to 15, measured). Replaces the reference's per-component sizes (button 24/26/28/32 with 14 px text at 24, icon button 20 to 32, fields 26/28/32) |
 | Rounded (pill) button | radius half the height, same sides |
 | Icon button | a square of the control height, the icon centred; stroke 1.75 |
 | Text area frame | 6 px top and bottom, 8 px sides; grows from 1 to 16 lines by default |
@@ -180,18 +197,66 @@ Exactly, as `corner-continuous` draws it: at a nominal radius r, each corner is 
 
 ## Shadows and elevation
 
-| Level | Token | Value | Used by |
-| --- | --- | --- | --- |
-| 0 | none | | Everything in the content plane |
-| 1 | `shadow-xs` (Tailwind) | 0 1 2 black 5% | Tooltip |
-| 1 | `shadow-sm` (Tailwind) | 0 1 3 black 10%, 0 1 2 −1 black 10% | Switch thumb; small floating buttons |
-| 2 | `shadow-lg` (Tailwind) | 0 10 15 −3 black 10%, 0 4 6 −4 black 10% | Menus, selects |
-| 3 | `shadow-floating` | inset 0.5 px `line-2` hairline, 0 24 72 black 28%, 0 8 24 black 16% | Floating panels over content |
-| 4 | `shadow-dialog` | 0 24 80 black 32%, 0 8 24 black 18% | Dialogs; the active window in light |
-| 4 | `shadow-window-dark` | 1 px black 60% outline, 0 2 6 black 40%, 0 24 72 black 60% | The active window in dark (T127) |
-| 3 | `shadow-window-dark-inactive` | 1 px black 50% outline, 0 1 3 black 30%, 0 12 36 black 42% | An inactive window in dark (T127) |
+Every shadow token has a light value and a dark value (T142). The light values are Tailwind's defaults and our own, unchanged. Values are offset x, offset y, blur, spread and colour, in points.
 
-Shadows are the same in dark except the window's; on dark surfaces they mostly vanish and the hairline does the separating. A window in dark takes the stronger set, as a dark macOS window does: a dark outline just outside its edge (inside it, the window's own light hairline), a tight contact shadow, and a large soft one, the active window's twice as deep as an inactive one's (measured in `packages/components/test/shadows-window.mjs`). Elevation is carried by three things together: the hairline, the shadow, and (for popups) the frosted material.
+| Level | Token | Light | Dark | Used by |
+| --- | --- | --- | --- | --- |
+| 0 | none | | | Everything in the content plane |
+| 1 | `shadow-2xs` | 0 1 black 5% | 0.5 outline black 60%, 0 1 black 25% | (none yet) |
+| 1 | `shadow-xs` | 0 1 2 black 5% | 0.5 outline black 60%, 0 1 2 black 30% | Tooltip; the segmented control's selected segment |
+| 1 | `shadow-sm` | 0 1 3 black 10%, 0 1 2 −1 black 10% | 0.5 outline black 60%, 0 1 3 black 40% | Switch thumb; the slider's knob in dark |
+| 2 | `shadow-md` | 0 4 6 −1 black 10%, 0 2 4 −2 black 10% | 1 outline black 60%, 0 3 6 −1 black 40%, 0 1 3 −1 black 30% | (none yet) |
+| 2 | `shadow-menu` | 0 4 12 black 12%, 0 1 3 black 8% | 1 outline black 85%, 0 3 10 black 40%, 0 1 3 black 30% | Menus, selects' lists, popovers |
+| 2 | `shadow-lg` | 0 10 15 −3 black 10%, 0 4 6 −4 black 10% | 1 outline black 70%, 0 6 12 −2 black 45%, 0 2 4 −1 black 35% | Cards that lift |
+| 2 | `shadow-xl` | 0 20 25 −5 black 10%, 0 8 10 −6 black 10% | 1 outline black 70%, 0 12 20 −4 black 50%, 0 4 8 −3 black 35% | (none yet) |
+| 3 | `shadow-floating` | inset 0.5 hairline black 20%, 0 24 72 black 28%, 0 8 24 black 16% | inset 0.5 hairline white 20%, 1 outline black 85%, 0 16 48 black 50%, 0 4 12 black 35% | Floating panels over content |
+| 4 | `shadow-dialog` | 0 24 80 black 32%, 0 8 24 black 18% | 1 outline black 90%, 0 16 56 black 55%, 0 4 14 black 40% | Dialogs |
+| 4 | `shadow-window` | as `shadow-dialog` | 1 outline black 60%, 0 2 6 black 40%, 0 24 72 black 60% | The active window |
+| 3 | `shadow-window-inactive` | as `shadow-lg` | 1 outline black 50%, 0 1 3 black 30%, 0 12 36 black 42% | An inactive window |
+
+An "outline" is a `0 0 0 N` layer: a ring N points wide just outside the surface's edge.
+
+**Why dark is different.** In dark, a black shadow on a dark ground barely shows. macOS deals with this with a dark outline just outside the raised surface, a light rim just inside its edge, and a darker shadow. We measured this in the macOS test VM (macOS 27.0.1 at 1x, with a window's own capture and with a native menu over a mid-gray ground):
+
+- A key window's shadow, by opacity below its bottom edge:
+  - light: 42% at 1 px, 31% at 2, 28% at 8, 22% at 16, 10% at 32, gone by 64;
+  - dark: a near-opaque 1 px outline (98%), then 56% at 2, 49% at 8, 39% at 16, 18% at 32. This is the same extent as light, about 1.8 times as opaque.
+- A window that is not key, in dark: about twice its light shadow, and gone by 24 px.
+- A dark window's edge pixel is lighter than its inside: 70 against 43 at the bottom, 78 against 52 at the top. That is the light rim.
+- A native menu's shadow is short in both appearances (gone by about 20 pt). In dark it is only a little stronger than in light; a near-black 1 px outline does most of the separating.
+
+Our dark values follow that measurement:
+
+- **Outline.** Each token gets a dark outline outside the edge: 0.5 pt for the small ones, 1 pt from `md` up.
+- **Lift.** The lift is darker and tighter than in light.
+- **Rim.** The light rim is the surface's own hairline, which every raised surface already has in dark (`border-line-2` or `ring-line-2`).
+- **Window.** The window's dark values are T127's, which the owner had seen; they are now the tokens' dark values, with no special case in `Window.tsx`.
+
+**How a token switches.** Only a layer's colour can switch with the appearance (`light-dark()`); offsets and blurs cannot. So a token lists its light layers and its dark layers, each transparent in the other appearance. The backend skips a layer that is transparent in the appearance being drawn, so each appearance draws only its own layers, at the cost they had before. One consequence: a shadow colour utility (`shadow-red-200`) recolors every layer, the other appearance's included. Do not pair one with these tokens; write the shadow out instead.
+
+**Measured** with `packages/components/test/shadows-elevation.mjs`, on the canvas entry "Shadows: every elevation, before and after". It shows each token before T142 and after, on a dark ground (#1e1e1e), a wallpaper's mid blue (#5b7fae), and another window's surface. The numbers below are how many levels (0 to 255) darker the ground is right outside the surface's bottom edge, before → after, at scale 1:
+
+| Dark | dark ground | wallpaper | over a window |
+| --- | --- | --- | --- |
+| `shadow-xs` | 0 → 3 | 1.9 → 10.7 | 1 → 3 |
+| `shadow-sm` | 1 → 4 | 5.9 → 17.4 | 1 → 6 |
+| `shadow-menu` | 3 → 10 | 12.5 → 40.5 | 4 → 12 |
+| `shadow-lg` | 3 → 12 | 13.5 → 48.4 | 4 → 15 |
+| `shadow-floating` | 6 → 13.4 | 24.1 → 54.8 | 7.9 → 16.6 |
+| `shadow-dialog` | 6 → 13.8 | 25.6 → 55 | 7.9 → 16.8 |
+
+In light, every token draws the same pixels as before on all three grounds. The window's dark values are unchanged from T127. The dark ground has only about 30 levels to give, so the outline separates there mostly through the light rim inside it.
+
+**Cost.** A shadow costs about the same in both appearances. The geometries are no larger in dark, and the other appearance's layers are not drawn. On the Materials desktop, dragging a window on the CPU painter, the median encode per frame was the same before and after, interleaved runs in dark (T142):
+
+| Scale | before (ms) | after (ms) |
+| --- | --- | --- |
+| 1 | 82.8, 94.5, 136.4 | 83.1, 92.2, 135.8 |
+| 2 | 379, 387, 400 | 350, 365, 405 |
+
+The build machine was loaded during these runs (load 3 to 7), so read each before/after pair together rather than the absolute numbers.
+
+Elevation is carried by three things together: the hairline, the shadow, and (for popups) the frosted material.
 
 ## Blur and materials
 
@@ -260,5 +325,5 @@ Translucent icons are composited as one layer (the strokes are drawn opaque and 
 
 - **The font on our OS** (owner): candidates that can be shipped include Inter, Geist, IBM Plex Sans and Noto Sans (all under the SIL Open Font Licence), with a matching monospace (Geist Mono, JetBrains Mono, IBM Plex Mono). Metrics differ from San Francisco; the 13 / 18 scale should be checked against whichever is chosen.
 - **The accent** (owner): the reference's yellow, or another; and whether users can choose it (the derivation of hover and pressed shades then belongs in the core).
-- **Contrast:** tertiary text (30%) and the disabled fade fall below common contrast guidance for text; acceptable for decoration, not for anything that must be read. Placeholders use the solid `placeholder` ink. Edges the review found faint are shown before and after in the canvas ("Edges: before and after") for the owner to choose.
+- **Contrast:** tertiary text (30%) and the disabled fade fall below common contrast guidance for text; acceptable for decoration, not for anything that must be read. Placeholders use the solid `placeholder` ink. Of the edges the review found faint, the owner took the stronger edge on the window lights only (T124); the others stay as they are.
 - **High contrast and increased-contrast modes** are not covered by the reference.

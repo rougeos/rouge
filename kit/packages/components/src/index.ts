@@ -23,3 +23,4 @@ export { List, type ListProps, type ListItem } from "./List.tsx";
 export { type SelectionMode } from "./selection.ts";
 export { SelectionLookContext, useSelectionLook, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
 export { accentInk, contrast, luminance, over } from "./accent-ink.ts";
+export { CodeView, COPIED_MS, drawnRuns, tokenize, type CodeViewProps, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./CodeView.tsx";

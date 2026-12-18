@@ -1,0 +1,20 @@
+use kit::components::{Column, ColumnGap, Text, TextInput, TextTone, TextWeight};
+use kit::prelude::*;
+
+pub fn email_field() -> Element {
+    let email = use_state(String::new);
+    let invalid = email.with(|e| !e.is_empty() && !e.contains('@'));
+    Column::new()
+        .gap(ColumnGap::G1_5)
+        .class(tw!("w-72"))
+        .child(Text::new("Email").weight(TextWeight::Medium))
+        .child(
+            TextInput::new("Email")
+                .placeholder("name@example.com")
+                .value(email.get())
+                .on_change(move |text| email.set(text))
+                .invalid(invalid),
+        )
+        .child(invalid.then(|| Text::new("An email address needs an @.").tone(TextTone::Danger)))
+        .into()
+}

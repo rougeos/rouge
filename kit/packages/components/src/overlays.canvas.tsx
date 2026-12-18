@@ -60,7 +60,7 @@ const ARRANGE: MenuEntry[] = [
   { value: "group", label: "Group", shortcut: "Mod+G" },
 ];
 
-const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it opens 1 pt past the menu's edge, so the two surfaces have a point of space between them (AppKit lays it 5 pt over the edge, measured; the owner asked for the space); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items: each move inside the triangle toward the submenu keeps it open for 450 ms (AppKit: 420 to 500 ms); a move away closes it at once. Left gives the keys back; Escape closes every level.";
+const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it opens 1 pt past the menu's edge, so the two surfaces have a point of space between them (AppKit lays it 5 pt over the edge, measured; the owner asked for the space); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items (the safe triangle): while it heads into the triangle between where it is and the submenu's near corners, the rows it crosses do not light and the submenu stays; a move out of the triangle (straight down the menu, say) hands the highlight to the row under the pointer at once, and stopping over a row on the way hands it over after 450 ms (AppKit: 420 to 500 ms). To try: open Align with the pointer, then go diagonally to Bottom Edges across Distribute and Lock; then the same but stop over Distribute (after 450 ms it takes over and its own submenu opens); then go straight down from Align. Left gives the keys back; Escape closes every level.";
 
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
@@ -71,7 +71,7 @@ export const MenuSubmenu = entry("Menu: submenu", () => (
     </Row>
     <view className="h-[250px]" />
   </Stage>
-), { group: "Components/Menu", size: [640, 600] });
+), { group: "Components/Menu", size: [640, 700] });
 
 const BAR: { title: string; entries: MenuEntry[] }[] = [
   { title: "File", entries: FILE },

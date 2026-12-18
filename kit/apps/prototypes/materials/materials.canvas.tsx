@@ -77,7 +77,7 @@ const MenuSeparator = tiwi.view`h-[0.5px] mx-3.5 my-1 bg-line-1`;
 /** A menu's surface and rows (as the Menu component draws them), with a given material. */
 export function MenuSurface({ paint, testID }: { paint: Record<string, unknown>; testID?: string }) {
   return (
-    <view testID={testID} className="flex flex-col py-1 w-52 rounded-xl corner-continuous border-hairline border-line-1 dark:border-line-2 shadow-[0_4px_12px_rgb(0_0_0/0.12),0_1px_3px_rgb(0_0_0/0.08)]" style={paint}>
+    <view testID={testID} className="flex flex-col py-1 w-52 rounded-xl corner-continuous border-hairline border-line-1 dark:border-line-2 shadow-menu" style={paint}>
       {MENU.map((m, i) => m === "-" ? <MenuSeparator key={i} /> : (
         <MenuRow key={i} className={i === 1 ? "bg-fill-2" : undefined}><text className="text-[13px] text-primary">{m}</text></MenuRow>
       ))}

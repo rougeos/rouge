@@ -24,6 +24,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | List | `List.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFrame, WindowContent | `Window.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
 | Shortcut | `Shortcut.tsx` | Key caps or text, in the platform's notation (`shortcut-notation.ts`) |
+| CodeView | `CodeView.tsx` | Source text in the monospace font, colored by our own tokenizer for TSX and Rust (`syntax.ts`) with the `syntax-*` tokens; a header with a badge, a note and a Copy button when the caller gives `onCopy`; long lines scroll sideways. Its text is not selectable (a colored line is several text elements) |
 
 Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes and
 their metrics), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
@@ -54,7 +55,8 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
 - **Unit tests** (`npm test -w @rouge-kit/components`): `test/shortcut.test.mjs` (shortcut
   notation), `test/selection.test.mjs` (the selection against sequences measured on AppKit),
   `test/spelling.test.mjs` (American spelling in every exported name), `test/style-rules.test.mjs`
-  (static rules over the components' and apps' styles).
+  (static rules over the components' and apps' styles), `test/syntax.test.mjs` (the code view's
+  tokenizer).
 - **Behaviour** (`test/behaviour.sh`, Linux, headless; `--list` names its parts, `--only` picks
   some): real pointer and keyboard input, read back through the inspect interface. The parts:
   `main`, `menus24`, `desktop`, `tables` (`test/behaviour.py`, with `interrupted.py`,
@@ -66,7 +68,8 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
 - **Pictures** (`test/snapshots.sh`, in a session): every entry of this package, the prototypes
   and the Tasks app at scales 1 and 2, then the checks on the pictures: `checks.mjs` (optical
   centering of labels and icons, focus rings; its library is `picture.mjs`),
-  `window-corner.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, and
+  `window-corner.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, `code-view.mjs` (the
+  code view's syntax colors, at scale 2), and
   `blur-scroll.mjs` (a blur follows what scrolls under it). `cap-centring.mjs` (labels centered
   by their cap height) runs in the same job.
 - **Run by hand**, for measurements and comparisons: `icons-vs-resvg.mjs` (our icons against

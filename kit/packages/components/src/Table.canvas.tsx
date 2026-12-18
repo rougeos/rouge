@@ -1,5 +1,5 @@
 // List and table: the components, their states, a 10,000-row table, and the choices put to the
-// owner (row height, alternating rows, the selection's look).
+// owner (the selection's look, where the focus ring goes).
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { fileText, folder, image, music, video } from "@rouge-kit/icons";
@@ -149,34 +149,6 @@ export const TableStates = entry("Table: states", () => (
 export const TableLong = entry("Table: 10,000 rows", () => (
   <Pane className="w-[620px] h-[420px]"><FilesTable count={10000} defaultSelected={["f3"]} testID="table-long" /></Pane>
 ), { group: "Components/List and Table", size: [660, 460] });
-
-export const TableRowHeights = entry("Table: row height (compare)", () => (
-  <view className="flex flex-col gap-3">
-    <Note className="w-[820px]">For the owner to choose; 24 is the default. 24 is AppKit's inset table at every size (measured) and our regular control height; 28 is the sidebar's row (the reference app's).</Note>
-    <view className="flex flex-row gap-4">
-      {[24, 28].map((h) => (
-        <view key={h} className="flex flex-col gap-2">
-          <Caption>{`${h} pt`}</Caption>
-          <Pane className="w-[480px] h-[260px]"><FilesTable data={SOME} rowHeight={h} defaultSelected={["f2"]} testID={`th-${h}`} /></Pane>
-        </view>
-      ))}
-    </view>
-  </view>
-), { group: "Components/List and Table", size: [1020, 340] });
-
-export const TableAlternating = entry("Table: alternating rows (compare)", () => (
-  <view className="flex flex-col gap-3">
-    <Note className="w-[820px]">For the owner to choose; off is the default, as AppKit's. On: every other row on a fill-1 band (black 3% in light, white 5% in dark; AppKit measures black 3.5% and white 5%), inset and rounded as the selection.</Note>
-    <view className="flex flex-row gap-4">
-      {[false, true].map((alt) => (
-        <view key={String(alt)} className="flex flex-col gap-2">
-          <Caption>{alt ? "Alternating" : "Plain"}</Caption>
-          <Pane className="w-[480px] h-[260px]"><FilesTable data={SOME} alternating={alt} defaultSelected={["f2"]} testID={`ta-${alt}`} /></Pane>
-        </view>
-      ))}
-    </view>
-  </view>
-), { group: "Components/List and Table", size: [1020, 340] });
 
 export const TableLooks = entry("Table: selection look (compare)", () => (
   <Preview>

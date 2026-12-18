@@ -5,7 +5,7 @@
 //
 // For each window, light and dark:
 // - the content card is inset 8 pt from the window's right and bottom edges (unified), or meets
-//   them (divided);
+//   them (divided); Messages' unified card runs to the window's top, inset 8 pt there too (T128);
 // - unified, there is no line under the toolbar (the column over the sidebar is one colour across
 //   the bar's bottom edge) and none beside the sidebar (the strip just left of the card is the
 //   window's background), and the toolbar, the sidebar and the gap round the card are one
@@ -56,8 +56,14 @@ for (const file of files) {
       const scan = (from, dx, dy) => { let d = first; while (d < 40 && dist(px(from[0] + dx * d, from[1] + dy * d), bg) <= NEAR) d += step; return d; };
       const midY = wy + BAR + (wh - BAR) / 2;
       const right = scan([wx + ww, midY], -1, 0);
-      const cx = side.bounds[0] + side.bounds[2], cy = wy + BAR;
+      const cx = side.bounds[0] + side.bounds[2];
       const bottom = scan([(cx + wx + ww) / 2, wy + wh], 0, -1);
+      // The card's top: under the bar, or (Messages, unified) at the window's top, under nothing
+      // but the bar's empty part, so found on the pixels down its middle (T128).
+      const toTop = app === "messages" && layout === "unified";
+      const top = toTop ? scan([(cx + wx + ww) / 2, wy], 0, 1) : null;
+      const cy = toTop ? wy + top : wy + BAR;
+      if (toTop) check(`${name}.content-to-the-top`, Math.abs(top - INSET) <= step, `the card's first pixel ${top} down from the window's top edge; wanted ${INSET}`);
       const cw = wx + ww - right - cx, ch = wy + wh - bottom - cy;
       const want = layout === "unified" ? INSET : first;
       check(`${name}.inset`, Math.abs(right - want) <= step && Math.abs(bottom - want) <= step,

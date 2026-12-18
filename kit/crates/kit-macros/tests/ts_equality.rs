@@ -37,8 +37,19 @@ tiwi! {
     Label = text "text-sm font-medium text-primary truncate" { code: "font-mono text-xs" }
 }
 
+// The canvas's styling example (apps/canvas/examples, "Code examples/Styling"), as the page shows
+// it: the same file the example binary is built from.
+mod styling_example {
+    include!("../examples/styling.rs");
+}
+
 fn cases() -> Vec<(&'static str, Style)> {
+    let [example_card, example_card_compact_warning, example_card_title, example_card_body] = styling_example::styles();
     vec![
+        ("example_card", example_card),
+        ("example_card_compact_warning", example_card_compact_warning),
+        ("example_card_title", example_card_title),
+        ("example_card_body", example_card_body),
         ("card", Card::new().style()),
         ("card_urgent", Card::new().is_urgent(true).style()),
         ("card_large", Card::new().size(CardSize::Large).style()),

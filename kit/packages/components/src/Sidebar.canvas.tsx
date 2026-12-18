@@ -1,5 +1,5 @@
-// Sidebar: a typical source list, its states, and the choices put to the owner (the row height,
-// the selection look and where the chevron shows).
+// Sidebar: a typical source list, its states, and the choices put to the owner (the selection
+// look and where the chevron shows).
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import {
@@ -74,20 +74,6 @@ export const SidebarStates = entry("Sidebar: states", () => (
     </view>
   </Preview>
 ), { group: "Components/Sidebar", size: [960, 500] });
-
-export const SidebarRowHeights = entry("Sidebar: row height (compare)", () => (
-  <view className="flex flex-col gap-3">
-    <Note className="w-[700px]">For the owner to choose; 28 is the default until then. 24 is AppKit's small sidebar, 32 its medium (the default, and Finder's); 28 is the reference app's. The label stays 13 pt at every height (AppKit uses 11, 13 and 15 pt); the icon stays 16 pt.</Note>
-    <view className="flex flex-row gap-4">
-      {([24, 28, 32] as const).map((h) => (
-        <view key={h} className="flex flex-col gap-2">
-          <Caption>{`${h} pt`}</Caption>
-          <Pane className="h-[440px]"><Sidebar label={`${h} pt`} {...base} rowHeight={h} testID={`sb-${h}`} /></Pane>
-        </view>
-      ))}
-    </view>
-  </view>
-), { group: "Components/Sidebar", size: [740, 600] });
 
 export const SidebarLooks = entry("Sidebar: selection look (compare)", () => (
   <Preview>

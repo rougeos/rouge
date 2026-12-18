@@ -1,5 +1,6 @@
 // Slider: continuous and with tick marks, every state and size.
-import { entry, variants } from "@rouge-kit/canvas";
+import { useState, type ReactNode } from "react";
+import { entry, knob, useKnobs, variants } from "@rouge-kit/canvas";
 import { Slider } from "./Slider.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 import { CONTROL_SIZES } from "./scale.ts";
@@ -52,3 +53,25 @@ export const SliderBehaviour = entry("Slider: behavior", () => (
     <Slider label="Off" testID="slider-d" defaultValue={0.3} disabled />
   </view>
 ), { group: "Components/Slider", size: "content" });
+
+/** The knob and the fill following the pointer on the interface thread (T135, docs/drags.md),
+ *  against today's slider, which moves them when the app's commit comes back. A trial: not the
+ *  component's default until the owner decides (D70). `Answer` holds the app's thread that long
+ *  on each change, as a busy app would, to show the difference. */
+export const SliderFollow = entry("Slider: follows the pointer / today", () => {
+  const k = useKnobs({ answer: knob<number>(0, [0, 20, 40, 80]) });
+  const busy = () => { const end = Date.now() + k.answer; while (Date.now() < end) { /* busy */ } };
+  const [a, setA] = useState(0.4), [b, setB] = useState(0.4), [c, setC] = useState(50), [d, setD] = useState(50);
+  const row = (label: string, el: ReactNode) => (
+    <view className="flex flex-row items-center gap-3"><text className="text-xs text-secondary w-[150px]">{label}</text><view className="w-[260px]">{el}</view></view>
+  );
+  return (
+    <view className="flex flex-col gap-4 p-4">
+      {row("Follows the pointer", <Slider label="Follows" testID="slider-follow" follow value={a} onChange={(v) => { busy(); setA(v); }} />)}
+      {row("Today", <Slider label="Today" testID="slider-today" value={b} onChange={(v) => { busy(); setB(v); }} />)}
+      {row("Follows, steps of 10", <Slider label="Follows, steps" testID="slider-follow-step" follow min={0} max={100} step={10} value={c} onChange={(v) => { busy(); setC(v); }} />)}
+      {row("Today, steps of 10", <Slider label="Today, steps" testID="slider-today-step" min={0} max={100} step={10} value={d} onChange={(v) => { busy(); setD(v); }} />)}
+      <text className="text-xs text-tertiary whitespace-normal w-[440px]">The first slider of each pair draws its knob and fill where the pointer is, in the frame of each move; the app still sets the value, and where it disagrees its value wins. Answer adds that many milliseconds to each change, as a busy app would.</text>
+    </view>
+  );
+}, { group: "Components/Slider", size: "content" });

@@ -1,11 +1,11 @@
 ---
 id: T133
 title: Desktop: rounded screen corners with a top bar that follows them, as a switch to try
-status: in-progress
+status: done
 owner: desktop look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:20Z
+updated: 2026-12-18T06:15Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 
 - [x] A switch on the desktop entries: square (default) and rounded at two or three radii, light and dark, with the top bar adapted; pictures looked at
 - [x] Notes for the compositor: where the corners are drawn, screenshots, per-display and laptop-only, full-screen apps
-- [ ] The workflow run read by the coordinator; landed on main
+- [x] The workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -33,3 +33,13 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 - 2026-12-18T04:52Z Waited about 8 minutes for land39's workflow build to have the native module for pictures (no local compile).
 - 2026-12-18T04:57Z Pushed kit/t133b (2291cf44, on kit/land39): Top bar gains Capsule (radius half the height, the pill controls' continuous curve; gap 6, or concentric at 22 with gap 8) and Black bar (band in the dark appearance's inks, the wallpaper, windows and dock in an area with the screen's radius at all four corners); both strips' hairline line-2. The corners, mask and fits moved to desktop/screen-corners.tsx, shared by the Desktop prototype's entry (its switch under the note; default unchanged). Case row gains 'Up at the bar'. corners.* checks: 17 PASS on a build machine. Pictures in build/t133b. Docs: the owner's direction, the new options, a panel's own corners as an open question.
 - 2026-12-18T05:20Z Workflow run 50228547403 on kit/t133b (2291cf44) passed, 16 of 16 jobs green (the two box-image jobs skipped); shard behaviour-3 arm64: 277 PASS, 0 FAIL, the 17 corners.* among them. T127 is not on main yet: the merge of main (and the check that the new options keep the other rows' choices, corners.switches-kept) is still to do once it lands.
+- 2026-12-18T05:25Z Merged origin/main (T127, and land39 as landed) into kit/t133b: 0b7382d0. Black bar: the window-material control moves off the band into T127's switches panel at the top end (the control has no ink for a black band in light). corners.switches-kept extended through the capsule and the black bar. Locally the 18 corners.* checks pass.
+- 2026-12-18T05:39Z Run 50232124558 on kit/t133b (0b7382d0, main merged) passed: 16 of 16 jobs green, box-image jobs skipped. The Desktop entry's picture at Square compared with main's (run 50228891487, 47735a7b): the screen (above the note and the new switches) is identical pixel for pixel, light and dark, scale 1 and 2. Ready for the coordinator.
+- 2026-12-18T05:42Z The two further top-bar options (a capsule; a black bar with the wallpaper and windows clipped to a rounded area) and the switch on the Desktop prototype's entry landed on main as 070136a6; run 50232124558 on the branch with main merged read by the coordinator, all 16 jobs passed; the landed files equal the tested ones. The owner's canvas reloaded them without a restart (145 entries, none failed).
+- 2026-12-18T05:43Z checked: A switch on the desktop entries: square (default) and rounded at two or three radii, light and dark, with the top bar adapted; pictures looked at
+- 2026-12-18T06:15Z checked: The workflow run read by the coordinator; landed on main
+- 2026-12-18T06:15Z done
+
+## Result
+
+Five top-bar fits for rounded screen corners are in the canvas, on the materials desktop and on the Desktop prototype (070136a6); main's run 50234058768, which covers it, passed in full. Left with the owner: which fit, whether it is the default on some laptops, and which corners to round on a panel that is itself rounded only at the top.

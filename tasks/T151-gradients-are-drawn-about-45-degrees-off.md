@@ -1,0 +1,27 @@
+---
+id: T151
+title: Gradients are drawn about 45 degrees off
+status: in-progress
+owner: look agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T06:29Z
+---
+
+## Goal
+
+Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees off. bg-linear-to-b runs from the top end corner to the bottom start corner, bg-linear-to-br runs straight down, bg-linear-to-r leans. The style compiler hands over the right angle (180 for to-b), and no conformance case covers gradients, which is how it went unseen. Probe pictures are under build/t142/grad/ in the main checkout.
+
+## Done when
+
+- [ ] The cause found (the backend's conversion of the angle, or the renderer), with file and line
+- [ ] Every direction (to-t, to-tr, to-r, to-br, to-b, to-bl, to-l, to-tl, and an arbitrary angle) draws as CSS defines it, in both painters, in left-to-right and right-to-left where the class is logical
+- [ ] Conformance cases for gradients against the reference browser, and a picture check; existing uses of gradients in the components and prototypes looked at before and after, and any that had been tuned by eye to the wrong angle corrected
+- [ ] The workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T06:11Z assigned: look agent
+- 2026-12-18T06:11Z started
+- 2026-12-18T06:21Z Cause: ours. kit/crates/backend-rune/src/paint.rs:286 handed the core's angle, in degrees, to rune's El::linear_gradient, which takes radians (rune crates/rune/src/el/visuals/paint.rs:166-171). So 180 drew as 180 rad = 233 degrees, and 135 as 175 degrees, which is why to-br went straight down. Fixed with to_radians(). The compilers also gain: rad and grad units, negative angles (-bg-linear-45 was an error), arbitrary directions, and the corner of a to-corner gradient. CSS takes a corner's angle from the box's proportions, which the renderer cannot do yet, so a patch is proposed. New entry 'Gradients: every direction' and test/gradients.mjs, against headless Chromium 159's drawing (fixture; Chromium is within 2 levels of CSS's formula). Before: 4/48 swatches match. After: 40/48, and the remaining 8 are the 4 corners on the 2:1 box, in light and dark, KNOWN until the renderer takes a corner.
+- 2026-12-18T06:29Z Proposed renderer patch kit/patches/rune/proposed/linear-gradient-to-corner.patch, written against the fork's tip 4ea5572 (not pushed, pin not moved). It adds GradientGeometry::LinearToCorner and El::linear_gradient_to_corner, and resolves the angle as atan2(x*h, -y*w) in the paint build, where the box's size is known. Proven on the build machine only: the diff applies unchanged on the pinned 5132c7e, and with kit's backend calling it, 'Gradients: every direction' matches Chromium on all 48 swatches at scale 1 and 2, the 8 KNOWN corner swatches included.

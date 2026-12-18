@@ -1,0 +1,56 @@
+use kit::components::{SelectionMode, SortDirection, Table, TableColumn, TableSort};
+use kit::icons;
+use kit::prelude::*;
+
+#[derive(Clone, PartialEq)]
+struct Doc {
+    id: &'static str,
+    name: &'static str,
+    folder: bool,
+    size: u32,
+}
+
+const DOCS: [Doc; 4] = [
+    Doc { id: "1", name: "Invoices", folder: true, size: 0 },
+    Doc { id: "2", name: "Budget.numbers", folder: false, size: 182 },
+    Doc { id: "3", name: "Notes.txt", folder: false, size: 4 },
+    Doc { id: "4", name: "Report.pdf", folder: false, size: 2310 },
+];
+
+fn columns() -> Vec<TableColumn<Doc>> {
+    vec![
+        TableColumn::new("name", "Name", |d: &Doc| d.name.to_string())
+            .icon(|d: &Doc| if d.folder { icons::FOLDER } else { icons::FILE_TEXT })
+            .sortable(true),
+        TableColumn::new("size", "Size", |d: &Doc| if d.folder { "--".into() } else { format!("{} KB", d.size) })
+            .width(90.0)
+            .numeric(true)
+            .sortable(true),
+    ]
+}
+
+pub fn documents() -> Element {
+    let sort = use_state(|| TableSort::new("name", SortDirection::Ascending));
+    let selected = use_state(Vec::<String>::new);
+    let rows = use_memo(move || {
+        let sort = sort.get();
+        let mut rows = DOCS.to_vec();
+        rows.sort_by(|a, b| if sort.column == "size" { a.size.cmp(&b.size) } else { a.name.cmp(b.name) });
+        if sort.direction == SortDirection::Descending {
+            rows.reverse();
+        }
+        rows
+    });
+    view()
+        .class(tw!("w-96 h-44"))
+        .child(
+            Table::new("Documents", rows, |d: &Doc| d.id.to_string(), columns())
+                .sort(sort.get())
+                .on_sort(move |s| sort.set(s))
+                .selection_mode(SelectionMode::Multiple)
+                .selected(selected.get())
+                .on_selection_change(move |keys| selected.set(keys))
+                .framed(true),
+        )
+        .into()
+}

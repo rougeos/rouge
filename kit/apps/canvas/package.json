@@ -7,7 +7,8 @@
   "description": "The canvas: components and prototypes shown with fake data and hot reload, for review (specs/13-app-framework.md, section 8.1)",
   "scripts": {
     "dev": "kit-canvas dev ../..",
-    "snapshot": "kit-canvas snapshot ../.. --out ../../tests/results/canvas"
+    "snapshot": "kit-canvas snapshot ../.. --out ../../tests/results/canvas",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@rouge-kit/canvas": "*",
