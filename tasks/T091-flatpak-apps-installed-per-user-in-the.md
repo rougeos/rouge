@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T09:01Z
+updated: 2026-12-18T09:45Z
 ---
 
 ## Goal
@@ -57,3 +57,4 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T09:00Z Main's run on the merge (50251995036, a7def784) read by the coordinator: every job green, 57.4 min (the x86_64 image job 31.9 min: Flatpak's elements built on main for the first time, and three main runs overlapped, each building them)
 - 2026-12-18T09:01Z Round 3 started from a fresh worktree on base/flatpak2 (origin/main): second patch (GNUPGHOME and history variables), the install proof (every build, local repo) plus F4 against Flathub (reported, not failing), and the table of what an app gets per non-file permission.
 - 2026-12-18T09:01Z Next round handed to the agent (branch base/flatpak2): the small patch that stops passing GNUPGHOME and the history variables into the sandbox; the install proof in every build against the local test repository, with a second user who sees nothing of it, and the real Flathub install as a test that reports without failing a run on a network fault; and a measured table of what an app gets when it asks for the session bus, host commands, the system bus, all devices, X11, the agent sockets and PipeWire's socket, for the owner's choice
+- 2026-12-18T09:45Z Round 3 in progress: patch 0002 (GNUPGHOME, HISTFILE, PYTHON_HISTORY, SQLITE_HISTORY cleared in the sandbox's default exports, documented) applies after 0001 and builds; F3 checks them unset and --env still honoured. F2 extended (every path written since the marker inside the folder; the second user's remotes and installation). F4 added as part F4 (real Flathub install of io.mpv.Mpv, UNJUDGED when a probe or the install error says network or Flathub). F8 (recorded): one test app per kind (session bus, org.freedesktop.Flatpak, system bus, devices, X11, ssh, gpg, PipeWire) probing what it reaches. Merged origin/main (account storage); local aarch64 run of FP and F4 started.
