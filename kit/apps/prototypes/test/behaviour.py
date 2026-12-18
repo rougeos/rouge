@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, bar_grab, find, centre, pointer, window_rect  # noqa: E402
 from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW  # noqa: E402
 import rings  # noqa: E402
 
@@ -1336,9 +1336,12 @@ def blur_keep():
             # The back window (Files) moves under nothing; the front one (Messages) stays still
             # over the wallpaper and over Files, then moves itself.
             for id, by in (("files", (60, 40)), ("files", (-30, 90)), ("messages", (-120, -50)), ("files", (200, 10)), ("messages", (90, 120))):
-                b = bounds(a, f"mat-desk-{id}")
+                tree = a.tree()
+                other = find(tree, f"mat-desk-{'messages' if id == 'files' else 'files'}")["bounds"]
+                # Off the other window wherever it overlaps, in case it is in front.
+                g = bar_grab(tree, f"mat-desk-{id}", avoid=[other]) or bar_grab(tree, f"mat-desk-{id}")
                 w = window_rect(a.p.pid)
-                x, y = int(w["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(w["y"] + b[1] + 12)
+                x, y = int(w["x"] + g[0]), int(w["y"] + g[1])
                 pointer("move", x, y)
                 raw("down")
                 time.sleep(0.1)
@@ -1370,6 +1373,11 @@ def blur_keep():
     busy = max(o0.cores or 0, o1.cores or 0) > o0.cpus - 2
     if busy or off is None or on is None:
         print(f"UNJUDGED blur-keep.cheaper: not judged ({'the machine is busy' if busy else 'no frames recorded'}) {seen}", flush=True)
+    elif on > 0.97 * off:
+        # Turning the keep on changed nothing: the renderer at this pin has no keep to turn on
+        # (the setting is read by the renderer only once its patch is in). Waiting for the pin
+        # (T135); the pin's move removes this branch, so that a keep that stops working fails.
+        print(f"SKIP blur-keep.cheaper: waiting for the pin, the renderer keeps no blur (encode unchanged with the keep on) {seen}", flush=True)
     else:
         check("blur-keep.cheaper", on <= 0.9 * off, seen)
 

@@ -205,6 +205,43 @@ class App:
 # ---------------------------------------------------------------------------------------------
 # The inspect tree
 
+def bar_grab(tree, id, avoid=()):
+    """Where to press to drag the window `id` by its title bar: a point of the bar (the window's
+    first child, its top band) that no control, title or text of the bar covers, in the middle of
+    the widest such stretch along the bar's middle line, in window points; `avoid`: rects
+    ([x, y, w, h], window points) also to stay off, such as a window in front. None when the bar
+    has no free stretch 8 pt wide. Found from the tree, so that a toolbar that changes its
+    controls does not leave a test pressing one of them (T126 put the view control in the middle
+    of the Files window's bar, and a fixed offset pressed it)."""
+    win = find(tree, id)
+    if not win or not win.get("children"):
+        return None
+    bar = win["children"][0]
+    bx, by, bw, bh = bar["bounds"]
+    y = by + bh / 2
+    taken = []
+
+    def walk(n):
+        for c in n.get("children", []):
+            if c.get("role") not in (None, "group", "toolbar"):
+                r = c.get("bounds") or [0, 0, 0, 0]
+                if r[1] <= y <= r[1] + r[3]:
+                    taken.append((r[0], r[0] + r[2]))
+                continue
+            walk(c)
+    walk(bar)
+    for r in avoid:
+        if r[1] <= y <= r[1] + r[3]:
+            taken.append((r[0], r[0] + r[2]))
+    taken.sort()
+    best, at = (0, None), bx + 4
+    for lo, hi in taken + [(bx + bw - 4, bx + bw)]:
+        if lo - at > best[0]:
+            best = (lo - at, (at + lo) / 2)
+        at = max(at, hi)
+    return (best[1], y) if best[0] >= 8 else None
+
+
 def find(node, id):
     if isinstance(node, dict):
         if node.get("id") == id:
