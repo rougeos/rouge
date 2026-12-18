@@ -161,12 +161,12 @@ export const ButtonsOnMaterial: FC = () => {
                     {STATES.map(state => (
                       <Cell key={state.name}>
                         <Controls>
-                          <Button variant="light" size={size} disabled={state.isDisabled} forceState={state.force}>Edit</Button>
-                          <IconButton icon={folderPlus} label={`New Folder, ${state.name}`} size={size} checked={state.isOn} disabled={state.isDisabled} forceState={state.force} />
-                          <IconButton icon={share} label={`Share, ${state.name}`} size={size} bare checked={state.isOn} disabled={state.isDisabled} forceState={state.force} />
+                          <Button variant="light" size={size} isDisabled={state.isDisabled} forceState={state.force}>Edit</Button>
+                          <IconButton icon={folderPlus} label={`New Folder, ${state.name}`} size={size} isChecked={state.isOn} isDisabled={state.isDisabled} forceState={state.force} />
+                          <IconButton icon={share} label={`Share, ${state.name}`} size={size} isBare isChecked={state.isOn} isDisabled={state.isDisabled} forceState={state.force} />
                           <JoinedButtons label={`Back and Forward, ${state.name}`} size={size}>
-                            <IconButton icon={chevronLeft} label="Back" checked={state.isOn} disabled={state.isDisabled} forceState={state.force} />
-                            <IconButton icon={chevronRight} label="Forward" disabled={state.isDisabled} />
+                            <IconButton icon={chevronLeft} label="Back" isChecked={state.isOn} isDisabled={state.isDisabled} forceState={state.force} />
+                            <IconButton icon={chevronRight} label="Forward" isDisabled={state.isDisabled} />
                           </JoinedButtons>
                         </Controls>
                         <Caption>{state.name}</Caption>

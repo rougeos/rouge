@@ -1,0 +1,174 @@
+// A button with a text label (components.md, section 1; tokens.md, "Spacing").
+//
+// The owner's decisions shape the states (kit/design/README.md): no change on hover; a press
+// changes the fill, and the ink where stated, never the size or position, instantly; keyboard
+// focus shows a 2 px ring that follows the control's corners; open looks pressed; disabled fades
+// to 40% and stays legible. The press fills keep the reference's pressed rung (one rung above
+// its hover, which we do not show).
+import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
+import { tiwi } from "@rouge-kit/style";
+import { useContext, type FC, type ReactNode } from "react";
+import { ButtonSurfaceContext } from "./button-surface.ts";
+import { Icon, IconContext } from "./icon.tsx";
+import { JoinedContext, joinedCorners } from "./joined-context.ts";
+import { JoinedMember } from "./joinedMember.tsx";
+import { pressable, type PressableInput, type PressableProps } from "./pressable.ts";
+import { useForced } from "./preview.tsx";
+import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
+
+//
+// Types.
+//
+
+export type ButtonVariant = "light" | "base" | "primary";
+
+//
+// Props.
+//
+
+export interface ButtonProps extends PressableProps {
+  readonly variant?: ButtonVariant;
+  readonly size?: ControlSize;
+  /** A pill instead of the rounded rectangle. */
+  readonly isPill?: boolean;
+  /** A leading icon (14 px). */
+  readonly icon?: IconData;
+  /** Draw the icon's filled twin. */
+  readonly isIconFilled?: boolean;
+  /** The accessible name when the label is not plain text. */
+  readonly label?: string;
+  /** The light variant without its resting fill (the second style, kept until apps show which
+   *  one they need). */
+  readonly isBare?: boolean;
+  readonly children: ReactNode;
+}
+
+//
+// Style.
+//
+
+const ButtonFrame = tiwi.view`
+  flex
+  flex-row
+  items-center
+  justify-center
+  min-w-0
+  corner-continuous
+  focus-visible:ring-2
+  ring-focus-ring
+  disabled:opacity-disabled
+
+  ${{
+    variant: {
+      light: `
+        text-secondary
+        active:text-primary
+        open:text-primary
+      `,
+      base: `
+        text-primary
+        bg-fill-2
+        active:bg-fill-4
+        open:bg-fill-4
+      `,
+      primary: `
+        text-on-inverse
+        bg-inverse
+        active:bg-inverse/70
+        open:bg-inverse/70
+      `,
+    },
+    // The light (borderless) button at rest (owner, 2026-12-15): the standard button's fill, as
+    // pre-Liquid Glass macOS gave toolbar buttons a shape; \`bare\` keeps the fill-less style.
+    fill: {
+      yes: `
+        bg-fill-2
+        active:bg-fill-4
+        open:bg-fill-4
+      `,
+      bare: `
+        active:bg-fill-3
+        open:bg-fill-3
+      `,
+      none: "",
+    },
+    // On a material (ButtonSurfaceContext): opaque fills, declared last so that they win, and the
+    // label in the primary ink (the secondary is under 3 to 1 on the dark fill).
+    solid: {
+      rest: `
+        text-primary
+        bg-white
+        active:bg-[#e6e6e6]
+        open:bg-[#e6e6e6]
+        dark:bg-[#6a6a6a]
+        dark:active:bg-[#7b7b7b]
+        dark:open:bg-[#7b7b7b]
+      `,
+      on: `
+        bg-[#e6e6e6]
+        active:bg-[#d9d9d9]
+        open:bg-[#d9d9d9]
+        dark:bg-[#7b7b7b]
+        dark:active:bg-[#8c8c8c]
+        dark:open:bg-[#8c8c8c]
+      `,
+      none: "",
+    },
+    raised: "shadow-xs",
+    $defaultVariants: { variant: "base", fill: "none", solid: "none" },
+  }}
+`;
+
+const Label = tiwi.text`
+  truncate
+`;
+
+//
+// Component.
+//
+
+/** A button with a text label, and an icon before it if given. */
+export const Button: FC<ButtonProps> = props => {
+  const {
+    variant, size, isPill, icon, isIconFilled, label, isBare, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState,
+    testID, children, onPress, onTrack,
+  } = props;
+  const forced = useForced(forceState);
+  const joined = useContext(JoinedContext);
+  const surface = useContext(ButtonSurfaceContext);
+  const m = useMetrics(useControlSize(size ?? joined?.size));
+  const press: PressableInput = {
+    isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack,
+    label: label ?? (typeof children === "string" ? children : undefined),
+  };
+  const content = (
+    <>
+      {icon ? (
+        <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
+          {isIconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
+        </IconContext.Provider>
+      ) : undefined}
+      <Label style={labelStyle(m)}>{children}</Label>
+    </>
+  );
+  if (joined) {
+    return (
+      <JoinedMember at={joined.at} isDim={joined.isDim} style={{ ...controlStyle(m), ...joinedCorners(joined.at, m.radius) }} press={press}>
+        {content}
+      </JoinedMember>
+    );
+  }
+  const host = pressable(press, forced);
+  return (
+    <ButtonFrame
+      $variant={variant ?? (isDefault ? "primary" : undefined)}
+      $fill={variant === "light" ? (isBare ? "bare" : "yes") : "none"}
+      $solid={surface !== "today" && (variant ?? (isDefault ? "primary" : "base")) !== "primary" ? "rest" : "none"}
+      $raised={surface === "raised" && (variant ?? (isDefault ? "primary" : "base")) !== "primary"}
+      style={controlStyle(m, { pill: isPill })}
+      {...host}
+    >
+      {content}
+    </ButtonFrame>
+  );
+};

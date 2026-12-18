@@ -7,7 +7,8 @@ import { Row } from "./row.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Icon } from "./icon.tsx";
-import { IconButton, ToolbarGroup } from "./Button.tsx";
+import { IconButton } from "./iconButton.tsx";
+import { ToolbarGroup } from "./toolbarGroup.tsx";
 import { Preview } from "./preview.tsx";
 
 export const TextLadder = entry("Text", () => (
@@ -104,7 +105,7 @@ export const IconTwins = entry("Icon twins", () => (
         (row, col) => (
           <ToolbarGroup label="Toolbar">
             {Object.entries(IN_TOOLBAR).map(([n, i]) => (
-              <IconButton key={n} icon={i} label={n} {...row} checked={col.checked} iconFilled={col.checked} />
+              <IconButton key={n} icon={i} label={n} {...row} isChecked={col.checked} isIconFilled={col.checked} />
             ))}
           </ToolbarGroup>
         ),

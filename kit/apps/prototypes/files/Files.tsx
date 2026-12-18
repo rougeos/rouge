@@ -279,8 +279,8 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   const toolbar = (
     <Toolbar label={title} testID={`${testID}-toolbar`}>
       <JoinedButtons label={strings.navigation} testID={`${testID}-navigation`}>
-        <IconButton icon={chevronLeft} label={strings.back} disabled={history.at === 0} onPress={() => step(-1)} testID={`${testID}-back`} />
-        <IconButton icon={chevronRight} label={strings.forward} disabled={history.at >= history.stack.length - 1} onPress={() => step(1)} testID={`${testID}-forward`} />
+        <IconButton icon={chevronLeft} label={strings.back} isDisabled={history.at === 0} onPress={() => step(-1)} testID={`${testID}-back`} />
+        <IconButton icon={chevronRight} label={strings.forward} isDisabled={history.at >= history.stack.length - 1} onPress={() => step(1)} testID={`${testID}-forward`} />
       </JoinedButtons>
       <ToolbarTitle title={title} subtitle={formatCount(total, shownSelected.length)} testID={`${testID}-title`} />
       <ToolbarSpace />
@@ -306,7 +306,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
         ]}
         onAction={() => {}}
         testID={`${testID}-share`}
-        trigger={(t) => <IconButton icon={share} label={strings.share} disabled={shownSelected.length === 0} {...t} />}
+        trigger={(t) => <IconButton icon={share} label={strings.share} isDisabled={shownSelected.length === 0} {...t} />}
       />
       <view className="w-[180px] shrink"><SearchField variant="light" value={search} onChange={setSearch} testID={`${testID}-search`} /></view>
     </Toolbar>

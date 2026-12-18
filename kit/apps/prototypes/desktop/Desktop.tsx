@@ -69,7 +69,7 @@ function MenuTitle({ label, bold, t }: { label: string; bold?: boolean; t: MenuT
   const forced = useForced(undefined);
   const black = useContext(OnBlack);
   return (
-    <MenuTitleBox {...pressable({ ...t, label }, forced)} $look={`${black ? "black" : "plain"}${t.open ? "-open" : ""}`}>
+    <MenuTitleBox {...pressable({ ...t, label }, forced)} $look={`${black ? "black" : "plain"}${t.isOpen ? "-open" : ""}`}>
       <Text $weight={bold ? "semibold" : "normal"} $tone={black ? "inherit" : undefined}>{label}</Text>
     </MenuTitleBox>
   );

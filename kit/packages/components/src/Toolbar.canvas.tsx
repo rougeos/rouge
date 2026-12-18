@@ -4,7 +4,8 @@ import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, folderPlus, layoutGrid, layoutList, galleryVertical, panelLeft, share } from "@rouge-kit/icons";
 import { WindowFrame } from "./windowFrame.tsx";
-import { IconButton, ToolbarGroup } from "./Button.tsx";
+import { IconButton } from "./iconButton.tsx";
+import { ToolbarGroup } from "./toolbarGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { SearchField, type SearchFieldProps } from "./SearchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
@@ -29,7 +30,7 @@ export function FilesToolbar({ search, size }: { search?: string; size?: Control
       <ToolbarGroup label="Navigation">
         <IconButton icon={panelLeft} label="Sidebar" size={size} />
         <IconButton icon={chevronLeft} label="Back" size={size} />
-        <IconButton icon={chevronRight} label="Forward" size={size} disabled />
+        <IconButton icon={chevronRight} label="Forward" size={size} isDisabled />
       </ToolbarGroup>
       <ToolbarTitle title="Documents" subtitle="12 Items" />
       <ToolbarSpace />

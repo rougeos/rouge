@@ -2,7 +2,11 @@
 import { entry, variants } from "@rouge-kit/canvas";
 import { folder, plus, search, settings, trash2, star, ellipsis, panelLeft, share, chevronDown, chevronLeft, chevronRight, x, italic, underline, strikethrough, link, list, textAlignStart, textAlignCenter, textAlignEnd } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons } from "./Button.tsx";
+import { Button } from "./button.tsx";
+import { ButtonGroup } from "./buttonGroup.tsx";
+import { IconButton } from "./iconButton.tsx";
+import { JoinedButtons } from "./joinedButtons.tsx";
+import { ToolbarGroup } from "./toolbarGroup.tsx";
 import { WindowFrame } from "./windowFrame.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
 import type { ControlSize } from "./scale.ts";
@@ -11,12 +15,12 @@ import { Row } from "./row.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 
-const states: Record<string, { forceState?: ForcedState[]; disabled?: boolean; open?: boolean }> = {
+const states: Record<string, { forceState?: ForcedState[]; isDisabled?: boolean; isOpen?: boolean }> = {
   Rest: {},
   Pressed: { forceState: ["press"] },
-  Open: { open: true },
+  Open: { isOpen: true },
   Focus: { forceState: ["focus"] },
-  Disabled: { disabled: true },
+  Disabled: { isDisabled: true },
 };
 
 export const Buttons = entry("Button", () => (
@@ -27,8 +31,8 @@ export const Buttons = entry("Button", () => (
         "Base": { variant: "base" as const },
         "Primary": { variant: "primary" as const },
         "Base, icon": { variant: "base" as const, icon: folder },
-        "Base, pill": { variant: "base" as const, pill: true },
-        "Primary, pill": { variant: "primary" as const, pill: true },
+        "Base, pill": { variant: "base" as const, isPill: true },
+        "Primary, pill": { variant: "primary" as const, isPill: true },
       },
       states,
       (row, col) => <Button {...row} {...col}>Save</Button>,
@@ -41,7 +45,7 @@ export const ButtonSizes = entry("Button sizes", () => (
   <Preview>
     {variants(
       { Small: "small" as const, Regular: "regular" as const, Large: "large" as const },
-      { Base: { variant: "base" as const }, Primary: { variant: "primary" as const }, Icon: { variant: "base" as const, icon: plus }, Pill: { variant: "base" as const, pill: true } },
+      { Base: { variant: "base" as const }, Primary: { variant: "primary" as const }, Icon: { variant: "base" as const, icon: plus }, Pill: { variant: "base" as const, isPill: true } },
       (size, col) => <Button size={size} {...col}>Continue</Button>,
       { columnWidth: 120 },
     )}
@@ -57,7 +61,7 @@ export const IconButtons = entry("Icon button", () => (
         "Base, selected": { variant: "base" as const, selected: true },
         Primary: { variant: "primary" as const },
         Danger: { variant: "danger" as const, icon: trash2 },
-        Round: { variant: "base" as const, round: true },
+        Round: { variant: "base" as const, isRound: true },
       },
       states,
       (row, col) => <IconButton icon={settings} label="Settings" {...row} {...col} />,
@@ -70,7 +74,7 @@ export const IconButtonSizes = entry("Icon button sizes", () => (
   <Preview>
     {variants(
       { Small: "small" as const, Regular: "regular" as const, Large: "large" as const },
-      { Base: {}, Pressed: { forceState: ["press"] as ForcedState[] }, Primary: { variant: "primary" as const }, Round: { round: true } },
+      { Base: {}, Pressed: { forceState: ["press"] as ForcedState[] }, Primary: { variant: "primary" as const }, Round: { isRound: true } },
       (size, col) => <IconButton icon={plus} label="Add" size={size} {...col} />,
       { columnWidth: 72 },
     )}
@@ -83,8 +87,8 @@ export const IconButtonStyles = entry("Icon button: filled and bare", () => (
   <Preview>
     {variants(
       {
-        "Filled (default)": { bare: false },
-        Bare: { bare: true },
+        "Filled (default)": { isBare: false },
+        Bare: { isBare: true },
       },
       { Toolbar: {}, Pressed: { forceState: ["press"] as ForcedState[] } },
       (row, col) => (
@@ -92,7 +96,7 @@ export const IconButtonStyles = entry("Icon button: filled and bare", () => (
           <IconButton icon={panelLeft} label="Sidebar" {...row} {...col} />
           <IconButton icon={search} label="Search" {...row} />
           <IconButton icon={share} label="Share" {...row} />
-          <IconButton icon={star} label="Favorite" {...row} checked iconFilled />
+          <IconButton icon={star} label="Favorite" {...row} isChecked isIconFilled />
           <IconButton icon={ellipsis} label="More" {...row} />
         </ToolbarGroup>
       ),
@@ -170,7 +174,7 @@ function JoinedSet({ kind, size, s, id }: { kind: "two" | "three" | "five"; size
     return (
       <JoinedButtons label="Navigation" size={size} testID={id}>
         {[chevronLeft, chevronRight].map((icon, i) => (
-          <IconButton key={i} icon={icon} label={i === 0 ? "Back" : "Forward"} checked={checkedAt(i, 2, s)} forceState={force(i, 2, s)} disabled={at(i, 2, s.disabled)} testID={id && `${id}-${i}`} />
+          <IconButton key={i} icon={icon} label={i === 0 ? "Back" : "Forward"} isChecked={checkedAt(i, 2, s)} forceState={force(i, 2, s)} isDisabled={at(i, 2, s.disabled)} testID={id && `${id}-${i}`} />
         ))}
       </JoinedButtons>
     );
@@ -179,7 +183,7 @@ function JoinedSet({ kind, size, s, id }: { kind: "two" | "three" | "five"; size
     return (
       <JoinedButtons label="Zoom" size={size} testID={id}>
         {["Zoom Out", "Actual Size", "Zoom In"].map((t, i) => (
-          <Button key={t} forceState={force(i, 3, s)} disabled={at(i, 3, s.disabled)} testID={id && `${id}-${i}`}>{t}</Button>
+          <Button key={t} forceState={force(i, 3, s)} isDisabled={at(i, 3, s.disabled)} testID={id && `${id}-${i}`}>{t}</Button>
         ))}
       </JoinedButtons>
     );
@@ -189,7 +193,7 @@ function JoinedSet({ kind, size, s, id }: { kind: "two" | "three" | "five"; size
   return (
     <JoinedButtons label="Format" size={size} testID={id}>
       {icons.map((icon, i) => (
-        <IconButton key={i} icon={icon} label={labels[i]!} checked={i === 1 || checkedAt(i, 5, s)} forceState={force(i, 5, s)} disabled={at(i, 5, s.disabled)} testID={id && `${id}-${i}`} />
+        <IconButton key={i} icon={icon} label={labels[i]!} isChecked={i === 1 || checkedAt(i, 5, s)} forceState={force(i, 5, s)} isDisabled={at(i, 5, s.disabled)} testID={id && `${id}-${i}`} />
       ))}
     </JoinedButtons>
   );
@@ -219,12 +223,12 @@ export const Joined = entry("Joined buttons", () => (
             <Toolbar label="Documents">
               <JoinedButtons label="Navigation" testID={`j-tb-${size ?? "large"}`}>
                 <IconButton icon={chevronLeft} label="Back" />
-                <IconButton icon={chevronRight} label="Forward" disabled />
+                <IconButton icon={chevronRight} label="Forward" isDisabled />
               </JoinedButtons>
               <ToolbarTitle title="Documents" subtitle={size ? "Regular toolbar" : "Large toolbar (default)"} />
               <ToolbarSpace />
               <JoinedButtons label="Align">
-                <IconButton icon={textAlignStart} label="Align Left" checked />
+                <IconButton icon={textAlignStart} label="Align Left" isChecked />
                 <IconButton icon={textAlignCenter} label="Center" />
                 <IconButton icon={textAlignEnd} label="Align Right" />
               </JoinedButtons>
@@ -253,15 +257,15 @@ export const LightRest = entry("Borderless button: filled and bare", () => (
       <Row key={name} className="items-center gap-6">
         <BorderlessHead><Column className="gap-0"><Text $weight="medium">{name}</Text><Text $tone="secondary">{spec}</Text></Column></BorderlessHead>
         <ToolbarGroup label={`Toolbar, ${name}`}>
-          <Button variant="light" bare={bare} icon={share}>Share</Button>
-          <Button variant="light" bare={bare} icon={plus}>New Folder</Button>
-          <IconButton bare={bare} icon={settings} label="Settings" />
+          <Button variant="light" isBare={bare} icon={share}>Share</Button>
+          <Button variant="light" isBare={bare} icon={plus}>New Folder</Button>
+          <IconButton isBare={bare} icon={settings} label="Settings" />
         </ToolbarGroup>
         <ButtonGroup>
-          <Button variant="light" bare={bare} isCancel>Cancel</Button>
+          <Button variant="light" isBare={bare} isCancel>Cancel</Button>
           <Button isDefault>Save</Button>
         </ButtonGroup>
-        <Button variant="light" bare={bare} forceState={["press"]}>Pressed</Button>
+        <Button variant="light" isBare={bare} forceState={["press"]}>Pressed</Button>
       </Row>
     ))}
   </BorderlessStage></Preview>

@@ -73,7 +73,6 @@ const NOT_CONVERTED = new Set([
   "packages/canvas/src/Variants.tsx",
   "packages/components/src/Button.canvas.tsx",
   // Also the pressable() helper and its spread, open for the owner (component-style.md).
-  "packages/components/src/Button.tsx",
   "packages/components/src/Choices.canvas.tsx",
   "packages/components/src/CodeView.canvas.tsx",
   "packages/components/src/CodeView.tsx",
@@ -91,8 +90,6 @@ const NOT_CONVERTED = new Set([
   "packages/components/src/Toolbar.canvas.tsx",
   "packages/components/src/Window.canvas.tsx",
   "packages/components/src/fields.canvas.tsx",
-  // Its MenuTriggerProps keeps Button's PressableProps names (`open`) until stage 12 renames them.
-  "packages/components/src/menu.tsx",
   "packages/components/src/overlays.canvas.tsx",
   "packages/components/src/toggles.canvas.tsx",
   "packages/components/test/app/caret.tsx",

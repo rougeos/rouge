@@ -6,7 +6,7 @@
 // A row is the pressable (its label is part of the target), so it is a group and the circle
 // inside it shows the row's press (`group-active:`).
 import { tiwi } from "@rouge-kit/style";
-import { pressable } from "./Button.tsx";
+import { pressable } from "./pressable.ts";
 import { useForced } from "./preview.tsx";
 import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
@@ -126,7 +126,7 @@ function RadioRow<V extends string>(props: RadioRowProps<V>) {
   const dot = Math.round((m.box * 3) / 7 * 2) / 2;
 
   return (
-    <OptionRow style={controlStyle(m, { pad: false })} {...pressable({ label: option.label, role: "radio", disabled: isDisabled, onPress: onPick, testID }, forced)} forceState={undefined} aria-checked={isChecked}>
+    <OptionRow style={controlStyle(m, { pad: false })} {...pressable({ label: option.label, role: "radio", isDisabled, onPress: onPick, testID }, forced)} forceState={undefined} aria-checked={isChecked}>
       <RadioCircle style={{ w: m.box, h: m.box }} aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-circle`}>
         {isChecked ? <RadioDot style={{ w: dot, h: dot }} /> : undefined}
       </RadioCircle>

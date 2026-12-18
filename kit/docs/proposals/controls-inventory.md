@@ -40,7 +40,7 @@ they matter on a desktop with a pointer and a keyboard.
 | --- | --- | --- | --- | --- |
 | Button, bordered (`.bordered`) | A labelled action with a shape | HAVE `Button` (`base`) | | Title case; a verb |
 | Button, prominent (`.borderedProminent`) | The emphasized action | HAVE `Button variant="primary"`, `isDefault` | | Only the default button is prominent; Return presses it |
-| Button, borderless and plain | An action with no shape at rest | HAVE `Button variant="light"` (`bare`), `IconButton` | | |
+| Button, borderless and plain | An action with no shape at rest | HAVE `Button variant="light"` (`isBare`), `IconButton` | | |
 | Button, link style (`.link`) | An action that reads as a link | HAVE `Link` (a run inside text) | | |
 | Button roles: destructive, cancel | Red text for a destructive action; Escape for cancel | PART: `isCancel` and `IconButton variant="danger"`; no destructive text `Button` | S: one variant | A destructive button is never the default |
 | Button sizes (`.controlSize`: mini to extra large) | Five sizes | PART: `small`, `regular`, `large` (scale.ts) | S: extra large exists in the reference's sizes | |
@@ -58,7 +58,7 @@ they matter on a desktop with a pointer and a keyboard.
 | Picker, menu (pop-up button) | One value from a list, shown on a button | PART `Select`: options are text only (no icons) | S | Opens over the trigger with the chosen row on the label (built) |
 | Picker, segmented | One value from a few segments | HAVE `SegmentedControl` | | Selection does not follow focus |
 | Picker, radio group (macOS) | One value from a column of radio buttons | PART `RadioGroup`: vertical only; no horizontal layout | S | |
-| Picker, inline | The options in place: radio buttons in a form, checked items in a menu | HAVE `RadioGroup`, `Menu` entries with `checked` | | |
+| Picker, inline | The options in place: radio buttons in a form, checked items in a menu | HAVE `RadioGroup`, `Menu` entries with `isChecked` | | |
 | Picker, palette | A row of swatches or symbols, one chosen (in a menu or toolbar) | MISSING | M: a grid row inside the popup | |
 | Picker, tabs (new in macOS 27) | Segments drawn as tabs | MISSING | S, after the tab view | |
 | Picker, pop-up button style | AppKit's pop-up named as a style | HAVE `Select` | | |
