@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T01:19Z
+updated: 2026-12-18T01:35Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-18T00:49Z The cumulative freedesktop-sdk entry was saved but never restored: the lookup used the plain key as its prefix, and GitHub returned the first entry ever saved, whose name is exactly that key (1.8 GB, 2026-12-16), in every run. Read in the log of the first image job to finish after the save (base/ci-fast, aarch64: 'Cache restored from key: fdsdk-aarch64-d80a...', 68 elements built again, Build 27 min). Fixed on main: the prefix now ends in '-run-', and a run that built none saves no new copy (the condition let a count of 0 through, so each run would have saved 2.8 GB per architecture)
 - 2026-12-18T01:15Z Cache at its 50 GB limit (52.4 GB in 50 entries at 01:14 UTC): the five branch runs that started before the lookup fix each saved a 2.8 GB copy of the cumulative entry per architecture. The coordinator deleted the ten branch copies, the two first entries with the plain key (superseded), and eight superseded entries of our own elements on base/accounts-space and main: 20 entries. Main's two cumulative entries were restored by main's run with the fix (last used 01:00 and 01:01 UTC)
 - 2026-12-18T01:19Z Run 50188942226 (batch 2), image jobs: cut 2 rejected. On x86_64 the three images composed side by side took 16.8 to 18.0 min each (1107 s for the phase, against ~10.5 min one after another); on aarch64 two took 5.4-5.6 min against ~7. Reverted (f-commit on base/ci-fast). The run restored the plain fdsdk entry (the restore-keys trap) and built 71/68 freedesktop-sdk elements again. fdsdk-all entries saved: 8.2 GB raw, 3.72 (aarch64) and 3.78 GB (x86_64) compressed, export 65-130 s. Saves above 10 GB succeeded ('Cache saved', checked by gh-cache); usage reached 51.2 GB at 01:11 UTC and GitHub then evicted entries down to 20.6 GB (both plain fdsdk entries on main and the branches' -run- copies are gone; main's cumulative entries remain).
+- 2026-12-18T01:35Z The corrected lookup is proven on main (run 50195713198, fff26a6): both image jobs restored the cumulative entry (fdsdk-<arch>-...-run-50174420668-1), built 0 freedesktop-sdk elements and saved no new copy. Build step 16.1 min on x86_64 and 13.4 min on aarch64, against 49 and 41 min in the run before; image job 32 and 23 min, against 67 and 52
