@@ -5,7 +5,7 @@ status: in-progress
 owner: window fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:22Z
+updated: 2026-12-18T10:29Z
 parent: T146
 ---
 
@@ -33,3 +33,5 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 - 2026-12-18T10:03Z Pictures of the panels and plots in build/t183/shots (remote run 20261218-100246-11da). Pushed caccf0a8 without the skip mark: the workflow run to land on.
 - 2026-12-18T10:05Z Workflow run 50272114982 on caccf0a8 started (arm64, 7 jobs).
 - 2026-12-18T10:22Z Workflow run 50272114982 on caccf0a8: green (arm64, every job). But shard 2 took 12m47s against 9m05s on main's last green run, now longer than conformance (9m31s): the new window checks lengthen the run by about 3.5 minutes. Measuring the windows part on the remote machine and trimming it before asking for landing.
+- 2026-12-18T10:27Z Trimmed (remote timing): the labels checked once, with every opacity row shown (29 rows, light and dark); untouched frames at two held points of each kind and side (20; the unit tests hold all four); three held points per curve; the plot's level stretches drawn as one element. The new checks went from about 112 s to 59 s on the remote machine. Pushed 5c3d3d57 without the skip mark for a new workflow run.
+- 2026-12-18T10:29Z What the framework lacks for an app to express these fades without stepping (for the report): (1) the core already plays any cubic curve exactly for a change (Curve::Ease in crates/core/src/motion.rs), but the style compiler gives it only to curves that overshoot; ease-out and ease-in-out become springs and linear and ease-in are refused (springForEase and timedEase in packages/style/src/resolve.mjs). (2) No delay anywhere: transition-delay is refused and a curve has no delay field. (3) No prop for a curve computed at run time: the element prop takes only a spring [duration, bounce], and a class cannot be built from pieces.

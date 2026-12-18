@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T09:35Z
+updated: 2026-12-18T10:28Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ From the kit coordinator, for the OS coordinator. D88 (owner, 2026-12-17): "We s
 - 2026-12-18T09:01Z started
 - 2026-12-18T09:16Z Started steps 2 and 3 of spec 32 section 8 on branch base/who: crate os/who (rule, Identify, caller check, Holders walk, sock_diag, Varlink server, client, who-holds) being written; unit tests next, then element and a VM part in the accounts suite
 - 2026-12-18T09:35Z Pushed base/who (464d7552): crate os/who (13 unit tests pass in a Fedora build machine; smoke-tested by hand there), element rouge/who.bst, socket enabled by preset, VM part W (W1-W9) in accounts.yml as its own job. Base run 50267516791 started
+- 2026-12-18T10:28Z Run 50267516791: build, lint, integrity (S1 with the new preset line), accounts O/short and updates all pass; part W failed W1-W7: the liveness check used pidfd_send_signal(0), which gives EPERM without CAP_KILL for another user's process (fixed: only ESRCH means ended); our kernel has no inet_diag handler (ENOENT), so ports now fall back to /proc/net; the test app's Python was run with -I, which ignores PYTHONHOME. W8 (inhibitor) and W9 (cost: service median 8 ms, max 41 ms over 61 calls, 239 processes) passed. Pushed the fixes

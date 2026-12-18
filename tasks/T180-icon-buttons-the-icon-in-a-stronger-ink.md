@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:18Z
+updated: 2026-12-18T10:34Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ The owner, 2026-12-18: "I'm thinking the icons in iconButtons could be darker (l
 - 2026-12-18T10:06Z The owner chose, 2026-12-18: "I still want the icon of icon buttons at rest to be darker. Maybe the same color as the selected icon." So the primary ink at rest becomes the default (branch kit/t180-2); pressed, open and on are shown by the fill alone. Nothing else is brought along: the light text button and the segmented control's unselected labels stay a question for the owner.
 - 2026-12-18T10:07Z Owner, 2026-12-18 (through the coordinator): "I still want the icon of icon buttons at rest to be darker. Maybe the same color as the selected icon." The Primary side becomes the default (kit/t180-2). Still a question for the owner, not changed: other secondary inks that sit beside icon buttons: the light text button's label, the segmented control's unselected labels, sidebar rows at rest, the search field's glass and placeholder, the table's sort mark and headers, the toolbar subtitle.
 - 2026-12-18T10:18Z kit/t180-2 at c6758e60 (from origin/main): IconButton's base variant and joined members in text-primary at every state; IconButtonInkContext, the 'strong' variant, the Member ink variant and the compare entry removed (the before/after now lives in components.md); folderAndShareIcons' mock icon button follows. Docs: design/components.md (icon button base variant, disabled), design/tokens.md (roles). Disabled: the whole control fades (40% light, 65% dark), so a disabled icon button now equals a disabled text button (primary faded); a disabled segment is tertiary with no fade: light icon 150 vs segment 155 (before 179), dark icon 166 vs segment 122 (before 122). That is the opacity on a different base ink; not adjusted. Pictures, all entries at scale 2, main vs branch: 84 of 236 differ (82 changed plus the removed entry's 2); every differing pixel lies in an icon button or joined group, except in entries where a tree box was not found (Messages' compose button) or a material's blur sees the changed icons (Materials selection and menu-bar entries, the windows try), each checked by eye: icon ink only. Remote: typecheck clean, structure 4/4. Run 50274644610 (started by hand).
+- 2026-12-18T10:34Z Run 50274644610 passed on c6758e60 (kit/t180-2).

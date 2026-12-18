@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:06Z
+updated: 2026-12-18T10:29Z
 ---
 
 ## Goal
@@ -40,3 +40,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T10:03Z Stage 3 landed on main as da9cfbef (run 50268956335 read: 7 arm64 jobs green; merged cleanly onto main after the cleanup, the corner fix, the icons and the Files toolbar; no text field on the merged tree uses an old prop name; structure test 4 of 4). The labelled switch bug is fixed with it.
 - 2026-12-18T10:03Z Stage 4 (Slider, Icon, Shortcut) started on kit/t161-4 from origin/main da9cfbef.
 - 2026-12-18T10:06Z Stage 4: remote build machine still unreachable ('the machine cannot be reached' from kit/tests/tools/remote status); checks run on the local build machine through the lock. Converted slider.tsx, icon.tsx, shortcut.tsx (renamed from Slider/Icon/Shortcut.tsx). Renamed props: Slider ticksOnly->shouldSnapToTicks, disabled->isDisabled, follow->shouldFollowPointer; Icon filled->isFilled. formatShortcut, shortcutKeys, currentPlatform are exported from shortcut-notation.ts directly. Shortcut keeps plain tiwi.view arranging elements (Row gains min-w-0 and changes in stage 5).
+- 2026-12-18T10:29Z Stage 4 pushed: kit/t161-4 at bfc01cf5 (bf686d01 plus a merge of origin/main). Local build machine: pictures 632/632, 626 identical; the differences are the icon example's code text (filled -> isFilled) and two motion entries (loops, popup in and out) that also differ between two renders of main. Trees 316, the same 5 differ. tsc clean, components unit 31/31 (structure check now allows a component's own className forwarded whole), canvas examples 8/8, behaviour main and desktop pass; switch part passes on main and on the branch (a first run under load failed three timing checks). Run 50276349806.
