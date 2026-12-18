@@ -99,10 +99,6 @@ if (browser && write) {
 }
 
 const fixture = JSON.parse(readFileSync(FIXTURE, "utf8")).levels;
-// A corner on a box that is not square needs the renderer to know the box's proportions: until
-// the renderer takes a corner (kit/patches/rune/proposed/linear-gradient-to-corner.patch), it is
-// drawn at the square's angle. KNOWN while it fails, FIXED once it passes (then remove the mark).
-const KNOWN = Object.fromEntries(["to-tr", "to-br", "to-bl", "to-tl"].map((d) => [`grad-wide-${d}`, "T151: a corner's angle on a box that is not square waits for the renderer's linear_gradient_to_corner"]));
 for (const appearance of ["light", "dark"]) {
   const pic = readPng(join(dir, `${slug}.${appearance}.png`), scale);
   for (const s of swatches) {
@@ -114,8 +110,7 @@ for (const appearance of ["light", "dark"]) {
     const ok = worst <= 6;
     const detail = `worst ${worst.toFixed(1)} levels from the browser over 25 points; corners of the grid (browser / ours): ${[0, 4, 20, 24].map((i) => `${ref[i].toFixed(0)}/${got[i].toFixed(0)}`).join(" ")}`;
     const name = `gradients.${appearance}.${s.id}`;
-    if (KNOWN[s.id] && !ok) console.log(`KNOWN ${name}: ${KNOWN[s.id]}; ${detail}`);
-    else { if (KNOWN[s.id]) console.log(`FIXED ${name}: passes; remove its known mark`); check(name, ok, detail); }
+    check(name, ok, detail);
   }
 }
 process.exitCode = failed;

@@ -9,7 +9,7 @@ followed element shows, for one trip to the app and back, a place the app has no
 yet. Whether that is acceptable under D70, and so whether components declare `follow` by
 default, is the owner's decision. Until it is made, nothing declares `follow` by default but the
 Materials desktop example, which has a switch to turn it off. The slider declares it only with
-its `follow` prop, which is shown beside today's slider in the canvas ("Slider: follows the
+its `shouldFollowPointer` prop, which is shown beside today's slider in the canvas ("Slider: follows the
 pointer / today").
 
 ## The problem
@@ -105,7 +105,7 @@ left:
 - steps count from the right edge.
 
 The tests are `right_to_left_limits_steps_and_stops_count_from_the_right` in
-`crates/core/tests/follow.rs`. The slider itself is not yet mirrored as a whole (Q86, Slider.tsx).
+`crates/core/tests/follow.rs`. The slider itself is not yet mirrored as a whole (Q86, slider.tsx).
 
 ## How it stands with D70 and D76
 
@@ -147,11 +147,11 @@ An element whose dependents cannot follow does not declare `follow`.
 - **The Materials desktop example** (`apps/prototypes/materials/desktop.tsx`). Each window
   follows the drag of its title bar, kept below the menu bar. The entry's "Dragging" switch has
   two settings: follows the pointer (the default) and through the app.
-- **The slider** (`packages/components/src/Slider.tsx`), with `follow`. The knob follows the
+- **The slider** (`packages/components/src/slider.tsx`), with `shouldFollowPointer`. The knob follows the
   catcher's drag:
   - along x within the control;
   - grabbed at its center when pressed on the track;
-  - in steps, with `step` or `ticksOnly`, once the control's width is known from its first drag.
+  - in steps, with `step` or `shouldSnapToTicks`, once the control's width is known from its first drag.
 
   The fill's width follows the knob's value. Not the component's default (D70 above).
 - **Not yet:** the split view, drag and drop, reordering.

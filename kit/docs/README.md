@@ -39,6 +39,7 @@ on the renderer, and how the fork is rebased).
 | [ci.md](ci.md) | Pushing a branch and reading the workflow's checks (D79); what each job runs; the behaviour shards |
 | [remote.md](remote.md) | Builds and targeted checks on the remote build machine |
 | [../apps/canvas/README.md](../apps/canvas/README.md) | Running the canvas: in the Linux VM, natively on the Mac, headless; writing entries |
+| [linux-vm.md](linux-vm.md) | Opening the canvas in the Linux guest in UTM, and what it can and cannot tell about how Linux feels |
 | [../apps/canvas/AGENTS.md](../apps/canvas/AGENTS.md) | Agents: looking at, measuring and adjusting any part of a canvas entry |
 | [../README.md](../README.md) | Setting up, building, running the demo, running the checks; where things go |
 
@@ -64,6 +65,7 @@ reference; the parts dated in their text are records.
 | [proposals/inline-text.md](proposals/inline-text.md) | Runs inside a text element: styled words, links and inline icons in one paragraph; what the renderer offers, the styles a run may carry, the core's paragraph and its arrangements for localization (T169, 2026-12-18) |
 | [proposals/developer-experience-notes.md](proposals/developer-experience-notes.md) | Where writing an app is awkward today, in TSX and in Rust, found while writing the canvas's code examples; and the choices spec 13 leaves open for the Rust interface (T148, 2026-12-18) |
 | [proposals/window-animations.md](proposals/window-animations.md) | Which opening and closing animation windows get (T146): the reference (the phone's app launch), other desktops' numbers, the readings tried on the canvas page, the 3D style properties and what they cost. |
+| [proposals/controls-inventory.md](proposals/controls-inventory.md) | Which controls to build next: SwiftUI's standard controls and its fancier pieces (the animated number, symbol effects, gauges) against the library and the renderer, in six groups for the owner to choose from (T177, 2026-12-18) |
 
 ## The design language
 

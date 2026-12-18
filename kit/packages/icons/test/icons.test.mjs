@@ -23,8 +23,8 @@ test("every icon in the manifest is exported, typed by whether it has a filled t
 });
 
 test("overrides replace Lucide's drawing", () => {
-  for (const name of ["plus", "x", "message-circle", "share"]) assert.equal(manifest.icons[name].outline.from, "override", name);
-  for (const name of ["message-circle", "share"]) assert.equal(manifest.icons[name].filled.from, "override", name);
+  for (const name of ["plus", "x", "message-circle", "share", "folder", "folder-plus"]) assert.equal(manifest.icons[name].outline.from, "override", name);
+  for (const name of ["message-circle", "share", "folder", "folder-plus"]) assert.equal(manifest.icons[name].filled.from, "override", name);
   const plus = readFileSync(join(here, "..", "..", "..", "design", "icons", "overrides", "plus.svg"), "utf8");
   assert.equal(exported.get("plus").o, svgToPath(plus, "plus.svg"));
 });
@@ -109,7 +109,7 @@ test("the ink box measure", () => {
   near(inkBox("M3 3h18v18h-18Z", 2), [2, 2, 22, 22]);
 });
 
-// Our share (T132, T139) follows the owner's rule for a box with something rising out of it
+// Our share (T132, T139, T179) follows the owner's rule for a box with something rising out of it
 // (2026-12-18: "The box can be a little taller, it's okay if the arrow ends a little higher than
 // the folder. It's the when the main box shape is off that it looks bad."): the box is held to the
 // folder's lines, the arrow is not. Measured on the outline, in ink (the path grown by 1, half of
@@ -122,8 +122,9 @@ test("the ink box measure", () => {
 test("share's box is on the folder's lines, and its twin matches its outline", () => {
   const icon = (n) => exported.get(n);
   const folderO = icon("folder").o;
-  // The folder's body top is the horizontal line at y 6 after the corner at (22, 8).
-  assert.ok(folderO.startsWith("M20 20a2 2 0 0 0 2 -2V8a2 2 0 0 0 -2 -2h-7.9"), "the folder's drawing changed: check FOLDER_BODY_TOP");
+  // The folder's body top is the horizontal line at y 6 after the corner at (22, 8) (the folder is
+  // ours since T179, after the reference app's taller folder: its bottom at 21).
+  assert.ok(folderO.startsWith("M20 21a2 2 0 0 0 2 -2V8a2 2 0 0 0 -2 -2h-7.9"), "the folder's drawing changed: check FOLDER_BODY_TOP");
   const FOLDER_BODY_TOP = 5;
   const folder = inkBox(folderO, 2), folderF = inkBox(icon("folder").f);
   const o = icon("share").o, subs = o.split(/(?=M)/).map((d) => d.trim());
@@ -135,4 +136,21 @@ test("share's box is on the folder's lines, and its twin matches its outline", (
   assert.ok(share[1] >= 0, `share's arrow leaves the grid: ${share[1]}`);
   assert.ok(Math.abs(shareF[3] - folderF[3]) <= 0.5, `share filled bottom ${shareF[3]}, folder ${folderF[3]}`);
   share.forEach((v, k) => assert.ok(Math.abs(v - shareF[k]) <= 0.05, `share filled ${shareF} against outline ${share}`));
+});
+
+// The folder (T179), after the reference app's taller folder: Lucide's folder with its body one
+// unit taller. Its ink runs from 2 to 22 (center lines 3 to 21), as wide as Lucide's (1 to 23),
+// and its filled twin covers the outline's footprint.
+// The new folder (folder-plus) takes the same taller body, so that it stands on the folder's and
+// the share's bottom line in a toolbar; its plus is centered in the taller body (13.5).
+test("the folder and the new folder are one unit taller than Lucide's, and their twins match them", () => {
+  for (const name of ["folder", "folder-plus"]) {
+    const o = inkBox(exported.get(name).o, 2), f = inkBox(exported.get(name).f);
+    [1, 2, 23, 22].forEach((v, k) => assert.ok(Math.abs(o[k] - v) <= 0.01, `${name} outline ink ${o}`));
+    o.forEach((v, k) => assert.ok(Math.abs(v - f[k]) <= 0.05, `${name} filled ${f} against outline ${o}`));
+  }
+  const plus = exported.get("folder-plus").o, body = exported.get("folder").o;
+  assert.ok(plus.endsWith(body), "folder-plus is drawn on the folder's body");
+  const cross = inkBox(plus.slice(0, plus.length - body.length).trim(), 2);
+  assert.ok(Math.abs((cross[1] + cross[3]) / 2 - 13.5) <= 0.01 && Math.abs((cross[0] + cross[2]) / 2 - 12) <= 0.01, `folder-plus plus ink ${cross}`);
 });

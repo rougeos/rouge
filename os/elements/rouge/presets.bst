@@ -15,7 +15,12 @@
 # (systemd-networkd enables it with itself through Also=, which no preset can
 # stop); one lets systemd-boot-update.service run only in an image that holds
 # a signed loader; one keeps systemd-nsresourced's socket out of the user
-# database directory, so user lookups do not start it.
+# database directory, so user lookups do not start it; one keeps the main
+# system's half of systemd's TPM setup from running (T096).
+#
+# And a setting of PID 1: a higher limit on how often it reads the mount
+# table, which held the ESP's mount back for about a second at every boot
+# (T096, spec 24 section 12.11).
 kind: manual
 
 sources:
@@ -36,3 +41,5 @@ config:
   - install -Dm644 50-rouge-no-network-generator.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-network-generator.service.d/50-rouge-no-network-generator.conf"
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
   - install -Dm644 50-rouge-nsresourced-not-in-userdb.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-nsresourced.socket.d/50-rouge-nsresourced-not-in-userdb.conf"
+  - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
+  - install -Dm644 50-rouge-mount-rate-limit.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-mount-rate-limit.conf"

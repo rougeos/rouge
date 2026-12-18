@@ -245,9 +245,9 @@ export function List({
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown != null ? { row: shown } : undefined}
-            /* The rows start 3 pt in from the list's ends (a content inset, py-[3px]): the scroll
-               bar's own gap from the ends (--scroll-bar-inset), so its knob at rest is level
-               with the first row and the last (the bar follows a list's content inset; T128). */
+            /* The rows start 3 pt in from the list's ends (a content inset, py-[3px]), and the
+               scroll bar's knob at rest is level with the first row and the last (the bar
+               follows a list's content inset; T128). */
             className={bounce ? "grow min-h-0 w-full py-[3px] bounce-always-y" : "grow min-h-0 w-full py-[3px]"}
             testID={`${testID}-list`}
             row={(r) => (

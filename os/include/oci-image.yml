@@ -58,6 +58,18 @@ config:
     DEFAULT_HOSTNAME=rouge
     OSRELEASE
     ln -s ../usr/lib/os-release /layer/etc/os-release
+  # The console's login banner (T076). freedesktop-sdk's os-release element
+  # installs /etc/issue and /etc/issue.net naming its own platform. Ours
+  # replaces /etc/issue: it must stay in /etc, because when /etc/issue is
+  # missing at boot systemd's tmpfiles rule (etc.conf, `C! /etc/issue`) copies
+  # in its own from /usr/share/factory/etc ("Kernel \r on an \m"), and agetty
+  # (util-linux 2.42) reads /etc/issue before /run/issue and /usr/lib/issue.
+  # \S is os-release's PRETTY_NAME (name, version and variant, read when the
+  # prompt is shown), \n the host name, \l the terminal. issue.net (telnet)
+  # goes: nothing here reads it.
+  - |
+    rm -f /layer/etc/issue.net
+    printf '%s\n' '\S \n \l' > /layer/etc/issue
   # The console is on the kernel command line, which a sealed image signs
   # into its kernel image, so it is part of the image. The last console
   # listed gets systemd's status output.

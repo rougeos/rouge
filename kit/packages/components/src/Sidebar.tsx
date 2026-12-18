@@ -108,10 +108,12 @@ export interface SidebarProps {
   /** The rows fade toward the list's top and bottom instead of meeting a hard edge: small at rest
    *  at an end, growing as the list scrolls away from it (`scroll-fade`, the tokens'
    *  --scroll-fade-* sizes; packages/style/README.md, "Scroll fade"). `true` for the tokens' sizes,
-   *  or the sizes to use. Off by default: put to the owner to try (T149). With it, the list's
-   *  edges are the content panel's (T167, design/components.md, "Sidebar"): its rows start 4
-   *  points in from its top (a content inset; the pane gives it no padding of its own), and in the
-   *  unified layout it ends the toolbar inset above the pane's bottom, as the card does. */
+   *  or the sizes to use. Off by default: put to the owner to try (T149). With it, the list
+   *  meets the content panel's lines (T167, T176; design/components.md, "Scroll edge
+   *  treatments"): its rows start 4 points in from its top (a content inset; the pane gives it no
+   *  padding of its own) and its bar's thumb starts on its top edge; in the unified layout it runs
+   *  to the pane's bottom, its last row resting the toolbar inset above it (a content inset) and
+   *  its bar ending there, on the card's bottom line. */
   scrollFade?: boolean | ScrollFadeSizes;
   /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
    *  read once. */
@@ -348,12 +350,13 @@ export function Sidebar({
   };
 
   const fadeKey = JSON.stringify(scrollFade ?? false);
-  // A faded list's edges on the content panel's lines (T167): the rows' 4 points at the top
-  // become a content inset (the fades and the bar's track then start on the line), and in the
-  // unified layout the list stops where the card does (its mb-2, the toolbar inset).
+  // A faded list on the content panel's lines (T167, T176): the rows' 4 points at the top are a
+  // content inset and the thumb starts on the list's top edge (no inset there); in the unified
+  // layout the list runs to the pane's bottom, the fade touching it, with the toolbar inset (the
+  // card's mb-2) inside it as a content inset and as the bar's room at that end.
   const unified = useWindowLayout() === "unified";
   const fadeStyle = useMemo(
-    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: 4, ...(unified ? { mb: TOOLBAR_INSET } : {}) } : undefined),
+    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: 4, bar_top: 0, ...(unified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET } : {}) } : undefined),
     [fadeKey, unified],
   );
 
@@ -381,7 +384,7 @@ export function Sidebar({
         rowHeight={rowHeight}
         listRef={listRef}
         // Its bar clears the list's rounded corners (rounded-lg, 10 points; kit/docs/scrolling.md).
-        className={bounce ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]"}
+        className={bounce ? "grow min-h-0 w-full scroll-bar-inset-y-[4.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-y-[4.5px]"}
         style={fadeStyle}
         initialScroll={initialScroll}
         testID={`${testID}-list`}

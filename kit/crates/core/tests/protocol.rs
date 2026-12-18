@@ -49,6 +49,7 @@ fn round_trips_through_the_encoder() {
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Row("k".into()) },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::End },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Visible("k".into()) },
+            Op::SetValue { name: "table-1:name".into(), value: -12.5 },
             Op::Blur,
         ],
         ..Default::default()
@@ -62,6 +63,24 @@ fn round_trips_through_the_encoder() {
         ..Default::default()
     };
     assert_eq!(decode_batch(&encode_batch(&answered)).unwrap(), answered);
+}
+
+#[test]
+fn a_shared_value_set_by_the_interface_reaches_the_backend() {
+    let mut t = kit_core::tree::Tree::default();
+    let b = decode_batch(r#"{"seq": 1, "ops": [["sv", "table-1:size", 40]]}"#).unwrap();
+    for op in b.ops {
+        assert!(!t.apply(op).unwrap(), "a value changes no node");
+    }
+    assert_eq!(t.take_effects(), vec![kit_core::tree::Effect::Value("table-1:size".into(), 40.0)]);
+}
+
+#[test]
+fn an_elements_cursor_is_named_as_in_css() {
+    let p: kit_core::props::Props = serde_json::from_value(json!({"cursor": "col-resize"})).unwrap();
+    assert_eq!(p.cursor, Some(kit_core::surface::Cursor::ColResize));
+    let p: kit_core::props::Props = serde_json::from_value(json!({"cursor": "no-such-shape"})).unwrap();
+    assert_eq!(p.cursor, Some(kit_core::surface::Cursor::Default));
 }
 
 #[test]

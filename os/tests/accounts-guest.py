@@ -11,6 +11,7 @@ one command at a time:
     ag.py pwcheck USER OLD NEW EXPECT after an interrupted password change: which opens
     ag.py pam USER PASSWORD           sign in through PAM (the service rouge-signin)
     ag.py diskuse USER                what a folder takes on the partition, and gives back
+    ag.py largedisk USER              the partition grown to its (larger) disk; sign-in and out timed
     ag.py prep USER in|out            sign USER in or out
     ag.py calibrate                   time each request kind
     ag.py partA ROUNDS | partC [META_ROUNDS] | partD PAIRS | partE N
@@ -1743,6 +1744,124 @@ def cmd_diskuse(user):
     return res
 
 
+def _grow_root_partition():
+    """The users' partition grown to the end of its disk, which the host has
+    made larger (a sparse 1 TB overlay): the backup GPT moved to the end,
+    the partition's end moved there (sfdisk), the kernel told of its new
+    length (BLKPG, the disk being in use), then btrfs grown to it."""
+    import ctypes
+    import fcntl
+    src = subprocess.run(["findmnt", "-rno", "SOURCE", "-T", IMAGES], capture_output=True, text=True).stdout.strip()
+    part = re.sub(r"\[.*", "", src)
+    name = os.path.basename(part)
+    pno = int(open(f"/sys/class/block/{name}/partition").read())
+    disk = "/dev/" + os.path.basename(os.path.dirname(os.path.realpath(f"/sys/class/block/{name}")))
+    out = {"partition": part, "disk": disk, "number": pno}
+    for cmd, inp in ((["sfdisk", "--quiet", "--no-reread", "--no-tell-kernel", "--relocate", "gpt-bak-std", disk], None),
+                     (["sfdisk", "--quiet", "--no-reread", "--no-tell-kernel", "-N", str(pno), disk], ", +\n")):
+        r = subprocess.run(cmd, input=inp, capture_output=True, text=True)
+        if r.returncode != 0:
+            out["error"] = f"{' '.join(cmd)}: {r.stderr.strip()[-300:]}"
+            return out
+    table = json.loads(subprocess.run(["sfdisk", "--json", disk], capture_output=True, text=True, check=True).stdout)
+    p = next(x for x in table["partitiontable"]["partitions"] if x["node"].endswith(str(pno)))
+    sector = int(table["partitiontable"].get("sectorsize", 512))
+
+    class Part(ctypes.Structure):
+        _fields_ = [("start", ctypes.c_longlong), ("length", ctypes.c_longlong), ("pno", ctypes.c_int),
+                    ("devname", ctypes.c_char * 64), ("volname", ctypes.c_char * 64)]
+
+    class Arg(ctypes.Structure):
+        _fields_ = [("op", ctypes.c_int), ("flags", ctypes.c_int), ("datalen", ctypes.c_int), ("data", ctypes.c_void_p)]
+
+    bp = Part(p["start"] * sector, p["size"] * sector, pno, b"", b"")
+    arg = Arg(3, 0, ctypes.sizeof(bp), ctypes.cast(ctypes.pointer(bp), ctypes.c_void_p))  # BLKPG_RESIZE_PARTITION
+    fd = os.open(disk, os.O_RDONLY)
+    try:
+        fcntl.ioctl(fd, 0x1269, bytes(arg))  # BLKPG
+    finally:
+        os.close(fd)
+    r = subprocess.run(["btrfs", "filesystem", "resize", "max", IMAGES], capture_output=True, text=True)
+    if r.returncode != 0:
+        out["error"] = f"btrfs resize: {r.stderr.strip()[-300:]}"
+    st = os.statvfs(IMAGES)
+    out["partition_bytes"] = st.f_blocks * st.f_frsize
+    return out
+
+
+def _ops_since(t0, event_kind):
+    """The service's operations-log lines of one kind written after `t0`."""
+    found = []
+    try:
+        with open(OPS_LOG) as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("event") == event_kind and int(e.get("t", "0")) / 1e9 >= t0:
+                    found.append(e)
+    except OSError:
+        pass
+    return found
+
+
+def cmd_largedisk(user):
+    """T188: sign-in and sign-out on a large partition. The users' partition
+    is grown to its disk (1 TB, sparse), then USER is created there with the
+    default size (the whole partition: an image's capacity is fixed when it
+    is made) and signs in and out twice: the replies' times, the machine's
+    level right after the sign-in, the rebalances of the next 12 s (more
+    than two of the service's ticks), and what the partition holds beyond
+    the image after each sign-out."""
+    res = {"grow": _grow_root_partition(), "rounds": []}
+    if "error" in res["grow"]:
+        event("harness-largedisk-grow-failed", **res["grow"])
+        return res
+    pw = f"{user}-first-{random.getrandbits(32):08x}"
+    ok, reply, secs = fe("create", user, env={"NEWPASSWORD": pw})
+    res["create"] = {"ok": ok, "error": reply.get("error"), "seconds": reply.get("seconds"), "client_seconds": round(secs, 2)}
+    if not ok:
+        event("largedisk-create-failed", user=user, reply=res["create"])
+        return res
+    S["users"][user] = {"pw": pw, "alt": [], "rk": reply.get("recovery_key"), "uid": reply["uid"],
+                        "admin": False, "files": {}, "n": 0}
+    img = f"{IMAGES}/{user}.home"
+    res["image_apparent"] = os.stat(img).st_size
+    for i in range(2):
+        r = {}
+        t0 = time.time()
+        ok, _, reply = signin(user, passwords_of(user))
+        r["signin"] = {k: reply.get(k) for k in ("ok", "error", "seconds", "activate_seconds", "space_seconds", "fs_found", "fs_size",
+                                                  "allocated_bytes")}
+        if not ok:
+            event("largedisk-signin-failed", user=user, reply=r["signin"])
+            res["rounds"].append(r)
+            break
+        sp = svc_space()
+        r["space_after_signin"] = {k: sp.get(k) for k in ("machine_level", "partition_size", "partition_free", "reserve", "free_above_reserve")}
+        r["folder_after_signin"] = (sp.get("open") or {}).get(user)
+        time.sleep(12)
+        r["rebalances"] = [e.get("result") for e in _ops_since(t0, "rebalance")]
+        with open(f"/home/{user}/user/ag-large-{i}", "wb") as f:
+            f.write(os.urandom(8 << 20))
+            os.fsync(f.fileno())
+        ok, reply, secs = signout(user)
+        r["signout"] = {k: reply.get(k) for k in ("ok", "error", "seconds", "end_programs_seconds", "space_seconds", "deactivate_seconds",
+                                                   "rebalance_seconds", "shrink", "outcome")}
+        r["signout"]["client_seconds"] = round(secs, 2)
+        if not ok:
+            event("largedisk-signout-failed", user=user, reply=r["signout"])
+            res["rounds"].append(r)
+            break
+        subprocess.run(["btrfs", "filesystem", "sync", IMAGES], capture_output=True)
+        st = os.statvfs(IMAGES)
+        r["partition_used"] = (st.f_blocks - st.f_bfree) * st.f_frsize
+        r["image_allocated"] = allocated(img)
+        res["rounds"].append(r)
+    return res
+
+
 def _churn_free(user, mib=128):
     """Write then delete `mib` MiB in the folder, so its sign-out has free
     space to shrink."""
@@ -2977,6 +3096,8 @@ def main():
         res = cmd_signoutfail(args[0])
     elif cmd == "diskuse":
         res = cmd_diskuse(args[0])
+    elif cmd == "largedisk":
+        res = cmd_largedisk(args[0])
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "crossuser":

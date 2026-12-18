@@ -29,6 +29,46 @@ pub struct WindowSpec {
     /// pop-up menus), and the physics of its scrolling. Our OS's behaviour by default, on every
     /// platform.
     pub platform: PlatformBehavior,
+    /// Whether the window keeps the platform's title bar or the app draws its own bar there.
+    pub title_bar: TitleBar,
+}
+
+/// The window's title bar (docs/protocol.md, "The window's title bar").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TitleBar {
+    /// The platform's own title bar, above the app's content: the default.
+    #[default]
+    Shown,
+    /// No title bar: the app's content fills the window and the app draws its own bar at the
+    /// top, which it marks as moving the window (`moves_window`). The window's own controls stay
+    /// where the platform keeps them over the content (macOS's three buttons), placed where the
+    /// app asks (`window_controls`). On a platform that has no such window yet (Linux, until our
+    /// compositor draws the frame of a window that asks for this, D93), nothing changes.
+    Hidden,
+}
+
+impl TitleBar {
+    /// `shown` or `hidden`.
+    pub fn parse(v: &str) -> Option<TitleBar> {
+        match v.trim() {
+            "shown" => Some(TitleBar::Shown),
+            "hidden" => Some(TitleBar::Hidden),
+            _ => None,
+        }
+    }
+
+    /// From `KIT_TITLE_BAR` (`shown`, the default, or `hidden`), which the launcher sets from
+    /// its `titleBar` option.
+    pub fn from_env() -> TitleBar {
+        match std::env::var("KIT_TITLE_BAR") {
+            Err(_) => TitleBar::Shown,
+            Ok(v) if v.is_empty() => TitleBar::Shown,
+            Ok(v) => TitleBar::parse(&v).unwrap_or_else(|| {
+                eprintln!("kit: KIT_TITLE_BAR={v}: expected `shown` or `hidden`; using `shown`");
+                TitleBar::Shown
+            }),
+        }
+    }
 }
 
 /// Whose behaviour a window follows for one aspect: ours (what the framework does on our OS,

@@ -13,10 +13,15 @@ case "$1" in
   type) shift; wtype -d 15 "$*" ;;
   key)
     shift
+    # A key with any modifiers before it, joined by "+": "ctrl+a", "shift+ctrl+Home".
     for k in "$@"; do
-      if [[ $k == shift+* ]]; then wtype -M shift -k "${k#shift+}" -m shift
-      elif [[ $k == ctrl+* ]]; then wtype -M ctrl -k "${k#ctrl+}" -m ctrl
-      else wtype -k "$k"; fi
+      mods=()
+      while [[ $k == *+?* ]]; do mods+=("${k%%+*}"); k=${k#*+}; done
+      args=()
+      for m in "${mods[@]}"; do args+=(-M "$m"); done
+      args+=(-k "$k")
+      for m in "${mods[@]}"; do args+=(-m "$m"); done
+      wtype "${args[@]}"
       sleep 0.03
     done ;;
   *) echo "unknown command $1" >&2; exit 2 ;;

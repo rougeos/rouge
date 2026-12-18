@@ -143,7 +143,11 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 
 The same three parts in the same order: the props (a struct, booleans as predicates), the style
 (one `tiwi!` block declaring the same named elements with the same class strings and variants as
-the TypeScript would), the component (a function). `tiwi!` is the only part of the Rust interface
+the TypeScript would), the component (a function). One block for the whole style section, not one macro
+per element: the owner weighed the two on 2026-12-18 ("Isn't it a little overkill to have the tiwi
+expression be the entire block, instead of each variable using a tiwi macro?") and, shown both
+forms, kept this one ("let's keep the single macro then"). A declaration generates a type, so its
+name stays inside the macro either way. `tiwi!` is the only part of the Rust interface
 that exists today (`crates/kit-macros`); the rest is designed in spec 13, section 5, and the code
 examples show it as proposed. When it is built, it is built to this structure.
 

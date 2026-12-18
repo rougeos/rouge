@@ -9,6 +9,11 @@
 // - an opening closed halfway through (in slow motion) moves on from where it was drawn: no
 //   sample jumps;
 // - with reduced motion, a close only fades: no scale and no move;
+// - the opacity's controls (T183): with nothing touched, every kind's held frames draw today's
+//   opacity and scale (window-motion-today.json, taken before the controls); held at points of a
+//   fade on a linear, an eased and a custom curve with a delay, opening and closing, the drawn
+//   opacity is the curve's; in slow motion a delayed fade waits, then rises on its curve; an
+//   opening on stepped fades closed halfway through does not jump; the opacity panels' labels fit;
 // - held part-way through an opening and a closing, the chrome's backdrop is still blurred,
 //   light and dark (T182).
 //
@@ -22,7 +27,8 @@ import { join, resolve } from "node:path";
 import { canvas } from "@rouge-kit/canvas/control";
 import { stopHeadless } from "../../../packages/canvas/node/control/session.mjs";
 import { readPng, at } from "../../../packages/components/test/picture.mjs";
-import { defaultSettings, edges, scrubPose } from "../windows/motion.ts";
+import { readFileSync } from "node:fs";
+import { bezierAt, defaultFade, defaultSettings, edges, plan, scrubPose, scrubSpan } from "../windows/motion.ts";
 import { DOCK, GEOMETRY, MENU_H, PLAIN, WIN } from "../windows/layout.ts";
 
 const kit = resolve(import.meta.dirname, "../../..");
@@ -56,6 +62,7 @@ const checkOrGap = (name, ok, detail) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ENTRY = "Prototypes/Windows/Windows: opening and closing (try)";
 const plain = [1, 3, 5].map((i) => parseInt(PLAIN.slice(i, i + 2), 16));
+const TODAY = JSON.parse(readFileSync(new URL("./window-motion-today.json", import.meta.url), "utf8"));
 
 /** The window's silhouette in a picture of the desktop: for each row, the first and last pixel
  *  that is far from the plain wallpaper (the window's light chrome and content), in points. */
@@ -113,25 +120,34 @@ try {
     // No label in the panel runs under its control. A row's label has a fixed width (the panel's
     // first column), so its own box never overlaps; its text's natural width is read by letting the
     // label size to its text for a moment (an override), against where the control was drawn.
-    for (const appearance of ["light", "dark"]) {
-      await c.stage({ appearance, scale: 1 });
-      const rows = [];
-      (function walk(n) {
-        const [label, cell] = n.children ?? [];
-        const control = (function first(x) { if (x?.id?.startsWith("wa-")) return x; for (const k of x?.children ?? []) { const f = first(k); if (f) return f; } return null; })(cell);
-        if (n.kind === "view" && label?.kind === "text" && cell?.kind === "view" && control) rows.push({ label: label.id, name: label.text ?? label.id, control: control.id });
-        else for (const k of n.children ?? []) walk(k);
-      })({ children: await c.tree() });
-      const box = async (id) => (await c.measure(`#${id}`, { ink: false })).bounds.points;
-      for (const r of rows) { r.box = await box(r.label); r.at = (await box(r.control))[0]; }
-      // Rows only: a label above its control (a radio group's) is not in a column beside it.
-      rows.splice(0, rows.length, ...rows.filter((r) => r.at >= r.box[0] + r.box[2] - 0.5));
-      for (const r of rows) await c.try(`#${r.label}`, "w-auto");
-      for (const r of rows) r.natural = (await box(r.label))[2];
-      await c.reset();
-      const over = rows.filter((r) => r.box[0] + r.natural > r.at - 2);
-      check(`labels-${appearance}`, rows.length >= 10 && over.length === 0,
-        `${rows.length} rows; ${over.length ? over.map((r) => `"${r.name}" is ${r.natural.toFixed(1)} pt wide in a ${r.box[2]} pt column, its control at +${(r.at - r.box[0]).toFixed(1)}`).join("; ") : "every label ends before its control"}`);
+    // With both opacity panels on a custom curve, which shows every row the page has (T183).
+    const labelsFit = async (name, least) => {
+      for (const appearance of ["light", "dark"]) {
+        await c.stage({ appearance, scale: 1 });
+        const rows = [];
+        (function walk(n) {
+          const [label, cell] = n.children ?? [];
+          const control = (function first(x) { if (x?.id?.startsWith("wa-")) return x; for (const k of x?.children ?? []) { const f = first(k); if (f) return f; } return null; })(cell);
+          if (n.kind === "view" && label?.kind === "text" && cell?.kind === "view" && control) rows.push({ label: label.id, name: label.text ?? label.id, control: control.id });
+          else for (const k of n.children ?? []) walk(k);
+        })({ children: await c.tree() });
+        const box = async (id) => (await c.measure(`#${id}`, { ink: false })).bounds.points;
+        for (const r of rows) { r.box = await box(r.label); r.at = (await box(r.control))[0]; }
+        // Rows only: a label above its control (a radio group's) is not in a column beside it.
+        rows.splice(0, rows.length, ...rows.filter((r) => r.at >= r.box[0] + r.box[2] - 0.5));
+        for (const r of rows) await c.try(`#${r.label}`, "w-auto");
+        for (const r of rows) r.natural = (await box(r.label))[2];
+        await c.reset();
+        const over = rows.filter((r) => r.box[0] + r.natural > r.at - 2);
+        check(`${name}-${appearance}`, rows.length >= least && over.length === 0,
+          `${rows.length} rows; ${over.length ? over.map((r) => `"${r.name}" is ${r.natural.toFixed(1)} pt wide in a ${r.box[2]} pt column, its control at +${(r.at - r.box[0]).toFixed(1)}`).join("; ") : "every label ends before its control"}`);
+      }
+    };
+    {
+      const t = defaultSettings("top");
+      await c.knobs({ openFade: { ...defaultFade(t, "open", GEOMETRY), curve: "custom" }, closeFade: { ...defaultFade(t, "close", GEOMETRY), curve: "custom" } });
+      await labelsFit("labels", 29);
+      await c.knobs({ openFade: null, closeFade: null });
     }
     await c.stage({ appearance: "light", scale: 1 });
 
@@ -316,6 +332,92 @@ try {
     check("reduce-motion", scales.length > 3 && scales.every((k) => Math.abs(k - 1) < 1e-3) && new Set(boxes).size <= 1 && between > 0,
       `scales seen ${[...new Set(scales.map((k) => k.toFixed(3)))].join(", ")}; places seen ${new Set(boxes).size}; ${between} samples part-way through the fade`);
     await c.knobs({ reduce: false, shown: true });
+
+    // The opacity's controls (T183). With nothing touched, every kind's held frames draw the
+    // opacity and the scale they drew before the controls (at two of the four held points of
+    // window-motion-today.json, early and halfway, where the opacity moves most; the unit tests
+    // hold all four against motion.ts).
+    {
+      const off = [];
+      let n = 0;
+      for (const [name, poses] of Object.entries(TODAY.poses)) {
+        const [kind, side] = name.split(" ");
+        for (const [i, hold] of TODAY.holds.entries()) {
+          if (hold !== 0.15 && hold !== 0.5) continue;
+          await c.knobs({ kind, from: "dock", open: null, close: null, openFade: null, closeFade: null, holdSide: side, hold });
+          const fade = await c.drawn("#wa-fade"), zoom = await c.drawn("#wa-zoom");
+          const [opacity, , , scale] = poses[i];
+          n++;
+          if (!(Math.abs(fade.opacity - opacity) <= 0.002 && Math.abs(zoom.scale - scale) <= 0.002)) off.push(`${name} at ${hold}: opacity ${fade.opacity} (today ${opacity}), scale ${zoom.scale} (today ${scale})`);
+        }
+      }
+      check("opacity-untouched", n === 20 && off.length === 0, off.length ? off.join("; ") : `${n} held frames of every kind, opening and closing, draw today's opacity and scale`);
+    }
+
+    // Held points of a fade on a chosen curve: the drawn opacity is the curve's. The expectation
+    // is worked out here from the curve's definition (linear, CSS's ease-out, a custom cubic), the
+    // delay and the duration; motion.ts gives only the span the scrubber's 0 to 1 covers.
+    {
+      const CASES = [
+        { name: "linear", fade: { hidden: 0.2, delay: 0.06, duration: 0.15, curve: "linear", points: [0.25, 0.1, 0.25, 1] }, at: (x) => x },
+        { name: "ease-out", fade: { hidden: 0, delay: 0.03, duration: 0.12, curve: "easeOut", points: [0.25, 0.1, 0.25, 1] }, at: (x) => bezierAt([0, 0, 0.58, 1], x) },
+        { name: "custom", fade: { hidden: 0.1, delay: 0.04, duration: 0.2, curve: "custom", points: [0.7, 0.1, 0.2, 0.9] }, at: (x) => bezierAt([0.7, 0.1, 0.2, 0.9], x) },
+      ];
+      for (const side of ["open", "close"]) for (const k of CASES) {
+        const key = side === "open" ? "openFade" : "closeFade";
+        const s = { ...defaultSettings("top"), [key]: k.fade };
+        const span = scrubSpan(plan(s, side, GEOMETRY));
+        const off = [];
+        for (const hold of [0.2, 0.45, 0.8]) {
+          await c.knobs({ kind: "top", from: "dock", open: null, close: null, openFade: null, closeFade: null, [key]: k.fade, holdSide: side, hold });
+          const x = Math.min(1, Math.max(0, (hold * span - k.fade.delay) / k.fade.duration));
+          const shown = k.fade.hidden + (1 - k.fade.hidden) * k.at(x);
+          const want = side === "open" ? shown : 1 - (1 - k.fade.hidden) * k.at(x);
+          const got = (await c.drawn("#wa-fade")).opacity;
+          if (!(Math.abs(got - want) <= 0.01)) off.push(`at ${hold} (${Math.round(hold * span * 1000)} ms): ${got}, the curve ${want.toFixed(3)}`);
+        }
+        check(`opacity-held-${side}-${k.name}`, off.length === 0, off.length ? off.join("; ") : `3 held points of the ${k.name} fade after ${k.fade.delay * 1000} ms, over ${k.fade.duration * 1000} ms, from ${k.fade.hidden}: the drawn opacity is the curve's`);
+      }
+      await c.knobs({ hold: null, openFade: null, closeFade: null });
+    }
+
+    // Played, ten times slower: a linear fade 100 ms late waits at its start, then is halfway
+    // 100 + 100 ms in (2 s at 10×), as the page steps it.
+    {
+      const fade = { hidden: 0.2, delay: 0.1, duration: 0.2, curve: "linear", points: [0.25, 0.1, 0.25, 1] };
+      // Held at the opening's start (drawn, so that it is sampled), then let go.
+      await c.knobs({ kind: "fade", from: "dock", open: null, close: null, openFade: fade, closeFade: null, slow: 10, shown: true, holdSide: "open", hold: 0 });
+      const run = await c.drawn("#wa-fade", { for: 3600, during: { op: "knobs", set: { hold: null } } });
+      const seen = run.samples.filter((x) => x.opacity != null);
+      const t0 = seen[0]?.t ?? 0;
+      const early = seen.filter((x) => x.t - t0 < 800);
+      const half = seen.find((x) => x.opacity >= 0.6);
+      const at = half ? half.t - t0 : null;
+      await c.knobs({ slow: 1, openFade: null, kind: "top", shown: true });
+      check("opacity-slow-delay", seen.length > 20 && early.length > 3 && early.every((x) => x.opacity <= 0.22) && at !== null && Math.abs(at - 2000) <= 300 && seen.at(-1).opacity >= 0.99,
+        `${seen.length} samples; the first 800 ms at ${[...new Set(early.map((x) => x.opacity))].join(", ")}; halfway at ${at} ms (2000 expected); ${seen.at(-1)?.opacity} at the end`);
+    }
+
+    // An opening on a stepped fade closed halfway through, ten times slower, on a stepped close:
+    // the opacity moves on from where it is drawn, with no sample jumping.
+    {
+      const openFade = { hidden: 0, delay: 0.05, duration: 0.3, curve: "linear", points: [0.25, 0.1, 0.25, 1] };
+      const closeFade = { hidden: 0, delay: 0, duration: 0.25, curve: "easeIn", points: [0.25, 0.1, 0.25, 1] };
+      await c.knobs({ kind: "top", open: null, close: null, openFade, closeFade, slow: 10, turnBack: true, shown: true, holdSide: "open", hold: 0 });
+      const turn = await c.drawn("#wa-fade", { for: 4500, during: { op: "knobs", set: { hold: null } } });
+      const seen = turn.samples.filter((x) => x.opacity != null);
+      let rate = 0, peak = 0;
+      for (let i = 0, j = 0; i < seen.length; i++) {
+        peak = Math.max(peak, seen[i].opacity);
+        while (j < seen.length && seen[j].t - seen[i].t < 50) j++;
+        if (j < seen.length) rate = Math.max(rate, Math.abs(seen[j].opacity - seen[i].opacity) / (seen[j].t - seen[i].t));
+      }
+      // At ten times slower the opening's fade changes about 0.0003 a millisecond, the close's at
+      // most about 0.0008; a jump to either end is many times that.
+      check("opacity-turn-back", seen.length > 20 && rate < 0.002 && peak > 0.2 && peak < 0.95 && seen.at(-1).opacity < peak - 0.1,
+        `${seen.length} samples; fastest change ${(rate * 1000).toFixed(2)} a second; it rose to ${peak} and was at ${seen.at(-1)?.opacity} at the end of sampling`);
+      await c.knobs({ slow: 1, turnBack: false, openFade: null, closeFade: null, shown: true });
+    }
   }
 } finally {
   const rec = c.record ?? null;

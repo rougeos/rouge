@@ -21,7 +21,13 @@ The coordinator has the values. Without them the command says what to set and ex
 
 ## Using it
 
-The machine works on what is pushed: push your `kit/<name>` branch first.
+The machine works on what is pushed: push your `kit/<name>` branch first. Work in progress goes there too: a push whose head commit's message holds `[skip ci]` starts no
+workflow run, so push as often as the checks need and keep the unmarked push, the one that starts
+the run to land on, for when they pass. ("Push once" in a brief means one workflow run, not one
+push. Found 2026-12-18: five agents were queued for the laptop's three build slots, holding their
+single push, while this machine ran one job.) One trap: the workflow's path filter compares a push with the
+branch's previous push, so an unmarked push that adds only docs or task files on top of marked
+pushes starts no run. Start it by hand then: `gh workflow run kit.yml --ref kit/<name>`.
 
 ```sh
 kit/tests/tools/remote run kit/t061-menu-keys -- crates/node-host/build-addon.sh

@@ -6,6 +6,12 @@
 // header sorts; the search field filters the folder as you type; the toolbar's subtitle follows
 // the selection; New Folder inserts a row and the table follows the database.
 //
+// The toolbar: Back and Forward joined in one shape with a short separator between them
+// (JoinedButtons; the owner, 2026-12-18, T184: "Let's used joined buttons in the file app for the
+// back forward"), and every other item spaced by the toolbar's own gap, New Folder and Share
+// included (the owner, the same day: "there's no reason new folder and share to be spaced
+// closer").
+//
 // What is fake: the disk is the fixture database; the time is the entry's fixed "now"; opening a
 // file does nothing (there are no apps behind it); the share menu's targets do nothing; the free
 // space is a constant; the Icons, Columns and Gallery views are not built (their segments are
@@ -21,7 +27,7 @@ import {
   link, mail, messageCircle, monitor, music, share, type Icon as IconData,
 } from "@rouge-kit/icons";
 import {
-  Icon, IconButton, JoinedButtons, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame,
+  Icon, IconButton, JoinedButtons, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame,
   type SidebarSection, type TableColumn, type TableSort, type WindowChromePreview, type WindowLayout,
 } from "@rouge-kit/components";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -41,16 +47,10 @@ export interface FileItem {
 /** What shows at the window's bottom: nothing (Finder's default), the status bar, the path bar, or both. */
 export type FilesBars = "none" | "status" | "path" | "both";
 
-/** Back and Forward in the toolbar: two buttons side by side (as before), or joined in one shape
- *  with a separator between them (JoinedButtons; the canvas's switch, T126). */
-export type FilesNavigation = "separate" | "joined";
-
 export interface FilesProps {
   /** The folder shown first. Default: Documents. */
   start?: number;
   bars?: FilesBars;
-  /** Back and Forward: `separate` (the default) or `joined`. */
-  navigation?: FilesNavigation;
   width?: number;
   height?: number;
   active?: boolean;
@@ -158,7 +158,7 @@ interface History {
   kept: (string[] | undefined)[];
 }
 
-export function Files({ start = PLACES.documents, bars = "none", navigation = "separate", width = 980, height = 600, active = true, initialSelection, initialSearch = "", layout = "unified", chromePreview, controls, menuBar, menuRef, testID = "files" }: FilesProps) {
+export function Files({ start = PLACES.documents, bars = "none", width = 980, height = 600, active = true, initialSelection, initialSearch = "", layout = "unified", chromePreview, controls, menuBar, menuRef, testID = "files" }: FilesProps) {
   const db = useFakeDb();
   const now = useNow();
   const [history, setHistory] = useState<History>({ stack: [start], at: 0, kept: [undefined] });
@@ -190,9 +190,10 @@ export function Files({ start = PLACES.documents, bars = "none", navigation = "s
 
   const columns = useMemo<TableColumn<FileItem>[]>(() => [
     { id: "name", title: strings.name, value: (f) => f.name, sortable: true, icon: iconFor },
-    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, sortable: true },
-    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, numeric: true, sortable: true },
-    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, sortable: true },
+    // The columns beside the name in a lighter ink (owner, T191).
+    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, sortable: true, tone: "secondary" },
+    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, numeric: true, sortable: true, tone: "secondary" },
+    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, sortable: true, tone: "secondary" },
   ], [now]);
 
   // ---------------------------------------------------------------- navigation
@@ -275,15 +276,12 @@ export function Files({ start = PLACES.documents, bars = "none", navigation = "s
   const showPath = bars === "path" || bars === "both";
   const showStatus = bars === "status" || bars === "both";
 
-  const back = <IconButton icon={chevronLeft} label={strings.back} disabled={history.at === 0} onPress={() => step(-1)} testID={`${testID}-back`} />;
-  const forward = <IconButton icon={chevronRight} label={strings.forward} disabled={history.at >= history.stack.length - 1} onPress={() => step(1)} testID={`${testID}-forward`} />;
   const toolbar = (
     <Toolbar label={title} testID={`${testID}-toolbar`}>
-      {navigation === "joined" ? (
-        <JoinedButtons label={strings.navigation} testID={`${testID}-navigation`}>{back}{forward}</JoinedButtons>
-      ) : (
-        <ToolbarGroup label={strings.navigation}>{back}{forward}</ToolbarGroup>
-      )}
+      <JoinedButtons label={strings.navigation} testID={`${testID}-navigation`}>
+        <IconButton icon={chevronLeft} label={strings.back} disabled={history.at === 0} onPress={() => step(-1)} testID={`${testID}-back`} />
+        <IconButton icon={chevronRight} label={strings.forward} disabled={history.at >= history.stack.length - 1} onPress={() => step(1)} testID={`${testID}-forward`} />
+      </JoinedButtons>
       <ToolbarTitle title={title} subtitle={formatCount(total, shownSelected.length)} testID={`${testID}-title`} />
       <ToolbarSpace />
       <SegmentedControl
@@ -297,21 +295,19 @@ export function Files({ start = PLACES.documents, bars = "none", navigation = "s
         ]}
         testID={`${testID}-view`}
       />
-      <ToolbarGroup label={strings.actions}>
-        <IconButton icon={folderPlus} label={strings.newFolder} onPress={newFolder} testID={`${testID}-new-folder`} />
-        <Menu
-          label={strings.shareTo}
-          entries={[
-            { value: "messages", label: strings.messages, icon: messageCircle },
-            { value: "mail", label: strings.mail, icon: mail },
-            { separator: true },
-            { value: "link", label: strings.copyLink, icon: link },
-          ]}
-          onAction={() => {}}
-          testID={`${testID}-share`}
-          trigger={(t) => <IconButton icon={share} label={strings.share} disabled={shownSelected.length === 0} {...t} />}
-        />
-      </ToolbarGroup>
+      <IconButton icon={folderPlus} label={strings.newFolder} onPress={newFolder} testID={`${testID}-new-folder`} />
+      <Menu
+        label={strings.shareTo}
+        entries={[
+          { value: "messages", label: strings.messages, icon: messageCircle },
+          { value: "mail", label: strings.mail, icon: mail },
+          { separator: true },
+          { value: "link", label: strings.copyLink, icon: link },
+        ]}
+        onAction={() => {}}
+        testID={`${testID}-share`}
+        trigger={(t) => <IconButton icon={share} label={strings.share} disabled={shownSelected.length === 0} {...t} />}
+      />
       <view className="w-[180px] shrink"><SearchField variant="light" value={search} onChange={setSearch} testID={`${testID}-search`} /></view>
     </Toolbar>
   );

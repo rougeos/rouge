@@ -67,7 +67,7 @@ export const Colours = entry("Colors", () => (
       <Swatch name="scrim" className="bg-scrim" />
     </Row>
   </view>
-), { group: "Design/Tokens", size: "1280x800", padding: 32 });
+), { group: "Foundations/Color", size: "1280x800", padding: 32 });
 
 function Ink({ name, className, solid }: { name: string; className?: string; solid?: boolean }) {
   return (
@@ -78,7 +78,7 @@ function Ink({ name, className, solid }: { name: string; className?: string; sol
   );
 }
 
-export const TextLadder = entry("Text ladder", () => (
+export const TextLadder = entry("Text colors", () => (
   <view className="flex flex-row gap-8">
     <view className="flex flex-col p-4 rounded-xl bg-surface-1">
       <text className="text-xs font-medium text-secondary mb-2">Translucent, over any surface</text>
@@ -93,30 +93,7 @@ export const TextLadder = entry("Text ladder", () => (
       <Ink name="tertiary-solid" className="text-sm text-tertiary-solid" solid />
     </view>
   </view>
-), { group: "Design/Tokens", background: "sunken" });
-
-export const TypeScale = entry("Type scale", () => (
-  <view className="flex flex-col gap-3">
-    <text className="text-xs text-tertiary">Sizes and line heights in px; line heights are lengths, so boxes land on whole pixels</text>
-    <view className="h-px bg-line-0" />
-    <view className="flex flex-col gap-1">
-      <text className="text-xs text-primary">text-xs: Rename the file, then press Return</text>
-      <text className="text-sm text-primary">text-sm: Rename the file, then press Return</text>
-      <text className="text-base text-primary">text-base: Rename the file, then press Return</text>
-      <text className="text-lg text-primary">text-lg: Rename the file, then press Return</text>
-      <text className="text-xl text-primary">text-xl: Rename the file, then press Return</text>
-      <text className="text-xl font-semibold text-primary">text-xl semibold: a dialog title</text>
-      <text className="font-mono text-code-xs text-primary">text-code-xs: const total = items.length; // 12 / 18</text>
-      <text className="font-mono text-code-sm text-primary">text-code-sm: const total = items.length; // 13 / 20</text>
-    </view>
-    <view className="h-px bg-line-0" />
-    <view className="flex flex-row gap-6">
-      <text className="text-sm font-normal text-primary">Regular 400</text>
-      <text className="text-sm font-medium text-primary">Medium 500</text>
-      <text className="text-sm font-semibold text-primary">Semibold 600</text>
-    </view>
-  </view>
-), { group: "Design/Type", size: "800x600", padding: 32 });
+), { group: "Foundations/Color", background: "sunken" });
 
 export const Specimen = entry("Specimen: Inter and Fira Code", () => (
   <view className="flex flex-col gap-5">
@@ -134,7 +111,7 @@ export const Specimen = entry("Specimen: Inter and Fira Code", () => (
       <text className="font-mono text-code-sm text-primary">{"0O Il1| {} [] () ~ @ # $ % ^ & * _ + = \\ ; : ' \" , . ? /"}</text>
     </view>
   </view>
-), { group: "Design/Type", size: "800x600", padding: 32 });
+), { group: "Foundations/Type", size: "800x600", padding: 32 });
 
 const SPACES = [["0.5", "w-0.5"], ["1", "w-1"], ["1.5", "w-1.5"], ["2", "w-2"], ["3", "w-3"], ["4", "w-4"], ["5", "w-5"], ["6", "w-6"], ["8", "w-8"], ["10", "w-10"], ["12", "w-12"], ["16", "w-16"], ["24", "w-24"]] as const;
 
@@ -155,7 +132,7 @@ export const Spacing = entry("Spacing", () => (
     <SpaceBar label="24 · 96 px" className="h-3 w-24 bg-accent" />
     <text className="text-xs text-tertiary mt-2">{`${SPACES.length} steps of the 4 px unit, quarter steps where optics need them`}</text>
   </view>
-), { group: "Design/Tokens", size: "popup", background: "window", center: false });
+), { group: "Foundations/Layout", size: "popup", background: "window", center: false });
 
 function SpaceBar({ label, className }: { label: string; className?: string }) {
   return (
@@ -165,31 +142,6 @@ function SpaceBar({ label, className }: { label: string; className?: string }) {
     </view>
   );
 }
-
-function Corner({ name, className }: { name: string; className?: string }) {
-  return (
-    <view className="flex flex-col items-center gap-2 w-24">
-      <view className={className} />
-      <text className="text-xs text-secondary">{name}</text>
-    </view>
-  );
-}
-
-export const Radii = entry("Radii", () => (
-  <view className="flex flex-col gap-4">
-    <view className="flex flex-row flex-wrap gap-4">
-      <Corner name="rounded · 6" className="size-16 rounded bg-fill-3" />
-      <Corner name="md · 8" className="size-16 rounded-md bg-fill-3" />
-      <Corner name="lg · 10" className="size-16 rounded-lg bg-fill-3" />
-      <Corner name="xl · 12" className="size-16 rounded-xl bg-fill-3" />
-      <Corner name="2xl · 14" className="size-16 rounded-2xl bg-fill-3" />
-      <Corner name="3xl · 16" className="size-16 rounded-3xl bg-fill-3" />
-      <Corner name="4xl · 20" className="size-16 rounded-4xl bg-fill-3" />
-      <Corner name="full" className="h-8 w-16 rounded-full bg-fill-3" />
-    </view>
-    <text className="text-xs text-tertiary">Plain arcs: continuous (superellipse) corners have no class yet (kit/design/gaps.md, addition 11).</text>
-  </view>
-), { group: "Design/Tokens", size: "800x600", padding: 32 });
 
 function Lift({ name, className }: { name: string; className?: string }) {
   return (
@@ -213,4 +165,4 @@ export const Shadows = entry("Shadows", () => (
     </view>
     <text className="text-xs text-tertiary">Two-part shadows draw their larger part only; shadow-floating's inset hairline is drawn as a 0.5 px border here.</text>
   </view>
-), { group: "Design/Tokens", size: "800x600", background: "sunken", padding: 40 });
+), { group: "Foundations/Shadows", size: "800x600", background: "sunken", padding: 40 });

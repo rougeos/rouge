@@ -75,7 +75,7 @@ function App() {
       <RadioGroup testID="radios" label="Size" value={radio} onChange={setRadio} options={[{ value: "a", label: "Small" }, { value: "b", label: "Medium" }, { value: "c", label: "Large" }]} />
       <SegmentedControl testID="segments" label="View" value={seg} onChange={setSeg} options={[{ value: "one", label: "One" }, { value: "two", label: "Two" }, { value: "three", label: "Three" }]} />
       <view className="w-64"><TextInput testID="field" label="Name" placeholder="Name" value={text} onChange={setText} onSubmit={setSubmitted} onCancel={() => setCancelled((n) => n + 1)} /></view>
-      <view className="w-64"><TextInput testID="search" label="Search" clearable value={search2} onChange={setSearch2} /></view>
+      <view className="w-64"><TextInput testID="search" label="Search" isClearable value={search2} onChange={setSearch2} /></view>
       <view className="w-64"><TextArea testID="area" label="Notes" value={area} onChange={setArea} /></view>
       <view className="flex flex-row gap-3 items-center">
         <Menu testID="menu" label="Actions" entries={MENU} onAction={setMenu} trigger={(t) => <Button {...t}>Actions</Button>} />
@@ -89,8 +89,8 @@ function App() {
       </view>
       <view className="flex flex-row gap-6 items-center">
         <view className="w-[218px]"><Slider testID="slider" label="Volume" min={0} max={100} step={1} value={sl} onChange={setSl} onChangeEnd={() => setSlEnd((n) => n + 1)} /></view>
-        <view className="w-[218px]"><Slider testID="ticks" label="Level" min={0} max={4} ticks={5} ticksOnly value={tk} onChange={setTk} /></view>
-        <view className="w-24"><Slider testID="slider-off" label="Off" disabled defaultValue={0.5} /></view>
+        <view className="w-[218px]"><Slider testID="ticks" label="Level" min={0} max={4} ticks={5} shouldSnapToTicks value={tk} onChange={setTk} /></view>
+        <view className="w-24"><Slider testID="slider-off" label="Off" isDisabled defaultValue={0.5} /></view>
       </view>
       <view className="flex flex-row items-center justify-between">
         <Menu testID="arr" label="Arrange" entries={ARRANGE} onAction={setArr} trigger={(t) => <Button {...t}>Arrange</Button>} />
@@ -126,6 +126,14 @@ function App() {
         <Out id="out-slider-end" v={slEnd} />
         <Out id="out-ticks" v={tk} />
         <Out id="out-arr" v={arr} />
+      </view>
+      <view className="flex flex-col items-start">
+        <Switch testID="switch-c">Play sounds</Switch>
+      </view>
+      <view className="flex flex-row">
+        <view className="flex flex-col">
+          <TextInput testID="field-c" label="Report" placeholder="Untitled report" />
+        </view>
       </view>
     </view>
   );

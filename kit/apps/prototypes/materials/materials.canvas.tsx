@@ -19,7 +19,7 @@ import { Looks, LOOKS_NOTE, type LookChoice } from "./looks.tsx";
 import { Files } from "../files/Files.tsx";
 import { Messages } from "../messages/Messages.tsx";
 
-const GROUP = "Materials";
+const GROUP = "Lab/Materials";
 const RADII = [0, 8, 20, 30, 60] as const;
 const OPACITIES = [0.3, 0.5, 0.6, 0.7, 0.8, 0.9] as const;
 const SATURATIONS = [1, 1.5, 1.8, 2] as const;
@@ -52,7 +52,9 @@ export const BarOverScrolling = entry("Materials: a bar over scrolling content",
   const k = useMaterialKnobs();
   return (
     <view testID="mat-bar-window" className="relative rounded-xl overflow-hidden bg-surface-1 border-hairline border-line-1" style={{ w: 720, h: 480 }}>
-      <scroll testID="mat-bar-scroller" style={{ abs: [0, 0], w: 720, h: 480 }}>
+      {/* The window's 12 pt corners clip the list at both ends of its bar: the bar keeps clear
+          of them (12 - 5.5; kit/docs/scrolling.md, "The corner's clearance"). */}
+      <scroll testID="mat-bar-scroller" className="scroll-bar-inset-y-[6.5px]" style={{ abs: [0, 0], w: 720, h: 480 }}>
         <view className="flex flex-row flex-wrap gap-4 p-4" style={{ w: 720 }}>
           {CARDS.map((i) => <Card key={i} i={i} />)}
         </view>
@@ -288,4 +290,4 @@ export const FrameCost = entry("Blur test: frame cost", () => {
       )}
     </view>
   );
-}, { group: `${GROUP}/Blur test` });
+}, { group: "Lab/Blur test" });

@@ -1,14 +1,12 @@
-// Choices the review put to the owner, each exactly specified:
-//   A. The ink of marks on the accent (a check, a radio dot, an accented icon button's glyph).
-//   B. The borderless button's two kept styles, filled and bare.
-// (The small control text, 12 against 13 pt, is compared in the Control sizes entry.)
+// A choice put to the owner, exactly specified: the ink of marks on the accent (a check, a radio
+// dot, an accented icon button's glyph). Still open (D62).
 import { entry } from "@rouge-kit/canvas";
 import { Preview } from "./preview.tsx";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Column, Row, Text } from "./layout.tsx";
-import { Icon } from "./Icon.tsx";
-import { Button, IconButton, ButtonGroup, ToolbarGroup } from "./Button.tsx";
+import { Icon } from "./icon.tsx";
+import { IconButton } from "./Button.tsx";
 
 const Stage = tiwi.view`flex flex-col gap-8 p-6`;
 const Head = tiwi.view`w-[440px] shrink-0`;
@@ -27,7 +25,7 @@ const MARKS = [
   ["Automatic", "the ink of the two with the higher contrast on the configured accent: dark on this yellow, white on a dark accent", "dark"],
 ] as const;
 
-export const Marks = entry("Marks on the accent: choose", () => (
+export const Marks = entry("Marks on the accent (compare)", () => (
   <Preview><Stage>
     {MARKS.map(([name, spec, ink]) => (
       <Row key={name} $gap="6">
@@ -40,32 +38,4 @@ export const Marks = entry("Marks on the accent: choose", () => (
     ))}
     <Text $tone="tertiary">Automatic is a rule, not a color: with the default yellow it draws as dark ink.</Text>
   </Stage></Preview>
-), { group: "Components/Choices", size: "content" });
-
-// ---------------------------------------------------------------- B: borderless buttons, both styles
-
-// Kept both (owner, 2026-12-15), decided later: the borderless button with the standard fill at
-// rest (the default), and bare; in a toolbar and in a dialog's button row.
-export const LightRest = entry("Borderless button: filled and bare", () => (
-  <Preview><Stage>
-    {([
-      ["Filled (default)", "secondary ink on fill-2; fill-4 and primary ink while pressed", false],
-      ["Bare", "secondary ink, no fill; fill-3 and primary ink while pressed", true],
-    ] as const).map(([name, spec, bare]) => (
-      <Row key={name} $gap="6">
-        <Head><Column $gap="0"><Text $weight="medium">{name}</Text><Text $tone="secondary">{spec}</Text></Column></Head>
-        <ToolbarGroup label={`Toolbar, ${name}`}>
-          <Button variant="light" bare={bare} icon={icons.share}>Share</Button>
-          <Button variant="light" bare={bare} icon={icons.plus}>New Folder</Button>
-          <IconButton bare={bare} icon={icons.settings} label="Settings" />
-        </ToolbarGroup>
-        <ButtonGroup>
-          <Button variant="light" bare={bare} isCancel>Cancel</Button>
-          <Button isDefault>Save</Button>
-        </ButtonGroup>
-        <Button variant="light" bare={bare} forceState={["press"]}>Pressed</Button>
-      </Row>
-    ))}
-  </Stage></Preview>
-), { group: "Components/Button", size: "content" });
-
+), { group: "Foundations/Color", size: "content" });

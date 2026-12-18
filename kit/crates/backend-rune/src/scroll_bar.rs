@@ -33,7 +33,8 @@ pub fn style(dark: bool, horizontal: bool) -> ScrollBarStyle {
         .width(t.width)
         .hover_width(t.width_hover)
         .edge(t.edge)
-        .track_inset(t.inset)
+        // No gap of its own at the ends: an end's room is all [`insets`]'s (T176).
+        .track_inset(0.0)
         .min_thumb(t.min_length)
         .hold(Duration::from_secs_f32(t.hold))
         // The hold counts from the fingers lifting, and is its own after a glide and after the
@@ -95,16 +96,19 @@ pub fn attach_xy(viewport: El, dark: bool, st: &kit_core::style::Style) -> El {
 /// half a point from 10 to 28 points (circular corners need a little less).
 const CORNER_CLEAR: f32 = 5.5;
 
-/// The room the bar's track leaves at its start and its end beyond its own gap (the token
-/// `--scroll-bar-inset`), and how much further in from its edge it runs, for an element styled
-/// `st`: what its `scroll-bar-inset-*` and `scroll-bar-edge-*` say; at an end with a rounded
-/// corner on the bar's side, at least enough to keep the thumb clear of the corner
-/// ([`CORNER_CLEAR`]), unless it says not to (`scroll-bar-corners-none`); and at least the
-/// element's content inset at that end (its padding, which the content scrolls through), so
-/// that at rest at that end the thumb's tip is level with the content's first or last row, as
-/// an AppKit scroller follows its view's content insets (T128): the inset takes the bar's own
-/// gap in, so a list whose rows start 3 points down has its thumb start with them, 3 points
-/// from the edge. A vertical bar runs down the right side, a horizontal one along the bottom.
+/// The room the bar's track leaves at its start and its end, from the scrolling element's own
+/// edge, and how much further in from its edge it runs, for an element styled `st` (T176; the
+/// owner, 2026-12-18: "When there are no rounded corners, the scrollbar insets should be 0."):
+/// - an end the element says (`scroll-bar-inset-*`): that, exactly, from the end (at least the
+///   corner's clearance below, unless `scroll-bar-corners-none`);
+/// - otherwise, at an end with a rounded corner of the element's own on the bar's side: the
+///   track's gap (the token `--scroll-bar-inset`) or the corner's clearance ([`CORNER_CLEAR`]),
+///   the larger, and at least its content inset;
+/// - otherwise its content inset at that end (its padding, which the content scrolls through),
+///   so that at rest at that end the thumb's tip is level with the content's first or last row,
+///   as an AppKit scroller follows its view's content insets (T128); and with none, 0: the thumb
+///   reaches the end.
+/// A vertical bar runs down the right side, a horizontal one along the bottom.
 pub fn insets(st: &kit_core::style::Style, horizontal: bool) -> ([f32; 2], f32) {
     let t = kit_core::theme::scroll_bar();
     // Top left, top right, bottom right, bottom left.
@@ -114,9 +118,11 @@ pub fn insets(st: &kit_core::style::Style, horizontal: bool) -> ([f32; 2], f32) 
     } else {
         ([st.bar_top, st.bar_bottom], [corners[1], corners[2]], [st.pt, st.pb])
     };
-    let clear = |r: f32| if st.bar_corners == Some(false) { 0.0 } else { (r - CORNER_CLEAR - t.inset).max(0.0) };
-    let content = |i: usize| (pad[i].unwrap_or(0.0) - t.inset).max(0.0);
-    let end = |i: usize| given[i].unwrap_or(0.0).max(0.0).max(clear(near[i])).max(content(i));
+    let corner = |r: f32| if st.bar_corners == Some(false) || r <= 0.0 { 0.0 } else { t.inset.max(r - CORNER_CLEAR) };
+    let end = |i: usize| match given[i] {
+        Some(v) => v.max(0.0).max(corner(near[i])),
+        None => corner(near[i]).max(pad[i].unwrap_or(0.0).max(0.0)),
+    };
     ([end(0), end(1)], st.bar_edge.unwrap_or(0.0).max(0.0))
 }
 
@@ -127,34 +133,43 @@ mod tests {
 
     #[test]
     fn a_rounded_list_clears_its_corners_and_a_given_inset_wins_when_larger() {
-        // A 16 point corner: AppKit's knob tip 10.5 from the end, the track's own 3 included.
+        // A 16 point corner: AppKit's knob tip 10.5 from the end.
         let st = Style { radius: Some(16.0), ..Default::default() };
-        assert_eq!(insets(&st, false), ([7.5, 7.5], 0.0));
-        // Under a bar 52 points tall, the start's inset is the bar's; the end still clears.
-        let st = Style { radius: Some(16.0), bar_top: Some(52.0), bar_edge: Some(2.0), ..Default::default() };
-        assert_eq!(insets(&st, false), ([52.0, 7.5], 2.0));
-        // Small corners need nothing; only the corners on the bar's side count.
-        assert_eq!(insets(&Style { radius: Some(6.0), ..Default::default() }, false), ([0.0, 0.0], 0.0));
+        assert_eq!(insets(&st, false), ([10.5, 10.5], 0.0));
+        // Under a bar 52 points tall, the start's inset is what is written; the end still clears.
+        let st = Style { radius: Some(16.0), bar_top: Some(55.0), bar_edge: Some(2.0), ..Default::default() };
+        assert_eq!(insets(&st, false), ([55.0, 10.5], 2.0));
+        // Small corners keep the track's own 3; only the corners on the bar's side count.
+        assert_eq!(insets(&Style { radius: Some(6.0), ..Default::default() }, false), ([3.0, 3.0], 0.0));
         let st = Style { corners: Some([20.0, 0.0, 12.0, 20.0]), ..Default::default() };
-        assert_eq!(insets(&st, false), ([0.0, 3.5], 0.0));
-        assert_eq!(insets(&st, true), ([11.5, 3.5], 0.0));
+        assert_eq!(insets(&st, false), ([0.0, 6.5], 0.0));
+        assert_eq!(insets(&st, true), ([14.5, 6.5], 0.0));
         // Turned off: only what is written.
-        let st = Style { radius: Some(16.0), bar_corners: Some(false), bar_bottom: Some(2.0), ..Default::default() };
-        assert_eq!(insets(&st, false), ([0.0, 2.0], 0.0));
+        let st = Style { radius: Some(16.0), bar_corners: Some(false), bar_bottom: Some(5.0), ..Default::default() };
+        assert_eq!(insets(&st, false), ([0.0, 5.0], 0.0));
+    }
+
+    #[test]
+    fn without_rounded_corners_the_thumb_reaches_the_ends() {
+        // Nothing at either end: 0, the thumb's end on the element's edge (T176).
+        assert_eq!(insets(&Style::default(), false), ([0.0, 0.0], 0.0));
+        assert_eq!(insets(&Style::default(), true), ([0.0, 0.0], 0.0));
+        // A written 0 wins over a content inset; a written end over its padding.
+        let st = Style { pt: Some(4.0), pb: Some(8.0), bar_top: Some(0.0), bar_bottom: Some(8.0), ..Default::default() };
+        assert_eq!(insets(&st, false), ([0.0, 8.0], 0.0));
     }
 
     #[test]
     fn the_track_follows_the_content_inset() {
         // Rows 44 points down (content under a header) and 12 up from the bottom: the thumb's
-        // tip is level with them, the bar's own 3 points taken in.
+        // tip is level with them.
         let st = Style { pt: Some(44.0), pb: Some(12.0), ..Default::default() };
-        assert_eq!(insets(&st, false), ([41.0, 9.0], 0.0));
-        // An inset no larger than the bar's gap needs no more room; the larger of the inset,
-        // the corner's clearance and what is written wins.
-        let st = Style { pt: Some(3.0), pb: Some(2.0), radius: Some(16.0), bar_top: Some(50.0), ..Default::default() };
-        assert_eq!(insets(&st, false), ([50.0, 7.5], 0.0));
+        assert_eq!(insets(&st, false), ([44.0, 12.0], 0.0));
+        // The larger of the inset and the corner's clearance; what is written wins.
+        let st = Style { pt: Some(3.0), pb: Some(2.0), radius: Some(16.0), bar_top: Some(53.0), ..Default::default() };
+        assert_eq!(insets(&st, false), ([53.0, 10.5], 0.0));
         // A horizontal bar follows the start and end insets, not the top's.
         let st = Style { pl: Some(13.0), pt: Some(40.0), ..Default::default() };
-        assert_eq!(insets(&st, true), ([10.0, 0.0], 0.0));
+        assert_eq!(insets(&st, true), ([13.0, 0.0], 0.0));
     }
 }

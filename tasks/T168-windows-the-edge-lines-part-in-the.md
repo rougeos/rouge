@@ -1,11 +1,11 @@
 ---
 id: T168
 title: Windows: the edge lines part in the middle of a rounded corner
-status: in-progress
+status: done
 owner: corners agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:07Z
+updated: 2026-12-18T11:41Z
 ---
 
 ## Goal
@@ -27,3 +27,11 @@ The owner, 2026-12-18: "Windows have a rounded corner problem. Zoom on one and t
 - 2026-12-18T08:47Z Coordinator: the patch read against the fork's code (push_shadow's crisp branch; the ring goes through bands::push_ring, which takes its extent from the same radii) and applied to the fork as da7da3d45; with it the CPU painter's presentation feedback from T173 as 950b7f0a4. Fork tip 950b7f0a4c… pushed to patched (fast-forward). Not compiled at that tip by the coordinator: each patch was built by its agent on the pinned commit, and they touch different files (paint, window). The branch kit/t168 moves the pin to it.
 - 2026-12-18T08:49Z Fork tip 950b7f0a pinned on kit/t168 (4aeff410: pin, lock, check window-edge.mjs in the picture suite, both patch notes moved to the README; f19f80b3: the gradients' kit side, backend calls linear_gradient_to_corner, KNOWN marks gone). origin/main merged (53857119). Check on the software painter with 94b58ee9+patch: all 18 PASS; at 94b58ee9 the 6 outline checks FAIL (0.59/1.06/1.37 px against 1/2/3 in the corner's middle), hairlines PASS both. Waiting for T173 on main; snapshots before/after of components and prototypes running for the survey.
 - 2026-12-18T09:07Z Targeted runs at the new pin (module built from this branch at 950b7f0a, build machine): picture suite clean, window-edge 18/18, gradients 96/96 (48 swatches at scale 1 and 2, the 8 former KNOWN included); behaviour parts desktop, prototypes, prototypes-settled 231 PASS, 0 FAIL (blur-keep same pixels 10 of 10, cheaper). One picture check (a taskbar button's label centring, measured on ink over the wallpaper gradient) flipped by a one-level change of the gradient toward a corner: put in NOT_HELD with the reason. Survey: dark menus, context menu, submenu, menu bar, popover, select, dialog, tooltip, segmented control, switch thumb, focus ring, toolbar, joined buttons, window frames, Files and Messages windows change by tens to hundreds of pixels at their corners' outline (dark only; in light the slider knob's 0.5 px ring); magnified before/after in build/t168/survey. Waiting for T173 on main before the push.
+- 2026-12-18T09:32Z Merged origin/main with T173 (45e0bad4); T173's patch note moved to the README's list (proposed/ holds only the Vulkan fix). Targeted at 950b7f0a with the module rebuilt from this tree: pictures clean (window-edge 18/18, gradients 96/96); behaviour desktop, prototypes, prototypes-settled: present answered display on 77 of 77 calls, blur-keep same pixels 10 of 10 (shown display). blur-keep.cheaper and settled.files.new-folder failed once on a machine at load 16 and passed on re-run (cheaper 114.9 against 158.3 ms). Pushed 45e0bad4 (unmarked by mistake; it is the whole branch): run 50265376461.
+- 2026-12-18T09:44Z Landed on main as a451ef62, with the canvas cleanup before it (7342c06e); one conflict between the two in the picture checks' not-held list, resolved by the coordinator (the taskbar line kept, the removed candidates line dropped). Branch run 50265376461 read: every arm64 job and macOS green. The fork's commit 950b7f0a is tagged pin-2026-12-18b. The Mac module is rebuilding; the coordinator looks at a window corner, a menu and the segmented control magnified on the GPU renderer before the task is marked done, and reads main's run for the combination.
+- 2026-12-18T10:12Z Main's run 50269128083 on the landing commit: every job green on both architectures and macOS except arm64 conformance, which failed on canvas.switch alone (a code example entry late on its first switch, T190; x86_64 passed that check this time). Nothing of the corner fix or the pin move failed: the picture suite with window-edge and gradients, both behaviour shards and the macOS compile passed. Looked at on the Mac's GPU renderer at scale 3 by the coordinator: the window's outline and inner hairline keep an even thickness through the corner; a menu and the segmented control's selected segment too.
+- 2026-12-18T11:41Z done
+
+## Result
+
+Landed as a451ef62: a window's outline follows its continuous corners; looked at on the Mac's renderer at scale 3. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

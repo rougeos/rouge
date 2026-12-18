@@ -237,7 +237,11 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
       const host = tag && /^[a-z]/.test(tag);
       const v = n.value?.type === "JSXExpressionContainer" ? n.value.expression : n.value;
       const plain = v?.type === "Literal" && typeof v.value === "string" ? v.value : v?.type === "TemplateLiteral" && !v.expressions.length ? v.quasis[0].value.cooked : undefined;
+      // A component's own `className` prop, passed on whole to the element it styles, is how a
+      // caller's single adjustment reaches it (`<Icon className="text-accent" />`).
+      const forwarded = v?.type === "Identifier" && v.name === "className";
       if (host) { counts.classStrings++; flag("class strings", n.start, `className on <${tag}>`); }
+      else if (forwarded) { /* allowed */ }
       else if (plain === undefined || classCount(plain) > 1) { counts.classStrings++; flag("class strings", n.start, plain === undefined ? "a computed className" : `${classCount(plain)} classes in className`); }
     }
     if (n.type === "JSXSpreadAttribute" || n.type === "JSXSpreadChild") {

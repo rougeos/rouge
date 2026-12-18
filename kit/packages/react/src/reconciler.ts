@@ -227,6 +227,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.forceState?.length) w.force = p.forceState;
   if (p.overlay) w.overlay = p.overlay;
   if (p.range) w.range = p.range;
+  if (p.movesWindow) w.moves_window = true;
+  if (p.windowControls) w.window_controls = p.windowControls;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -249,7 +251,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "cursor"]) if (p[k] != null) w[k] = p[k];
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
@@ -736,6 +738,10 @@ export const native = {
   rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
   scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
   value: (name: string) => request<number | null>({ op: "value", name }),
+  /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
+   *  draws this update, with no element rendered again (a table's column widths, bound by its
+   *  rows). Called from a layout effect, it travels with the commit. */
+  setValue: (name: string, value: number) => { ops.push(["sv", name, value]); scheduleFlush(); },
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
   /** Shows a place in a list or scroll area at once, in the frame that draws this update: its

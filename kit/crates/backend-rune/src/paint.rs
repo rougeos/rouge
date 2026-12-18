@@ -24,11 +24,14 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     let secs = std::time::Duration::from_secs_f32;
     let b = c.blink;
     let line = t.line_height.unwrap_or(t.size * kit_core::style::NORMAL_LEADING).max(1.0);
+    // The selection's highlight spans what the caret spans on each line, joined between lines
+    // (kit/docs/caret.md, "Selection").
     let style = rune::CaretStyle::new()
         .width(c.width)
         .radius(c.radius)
         .extent(c.extent.height(t.size, line) / line)
-        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps));
+        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps))
+        .selection_follows();
     // The font the renderer draws `t` with: its ascender and descender per em.
     let around = rune::text::primary_extents(text_style(t)).and_then(|(asc, desc)| c.extent.around_baseline(t.size, asc, desc));
     match around {
@@ -284,10 +287,12 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(g) = s.grad.as_ref().filter(|g| !g.stops.is_empty()) {
         let stops: Vec<(f32, rune::Color)> = g.stops.iter().map(|(p, c)| (*p, cv(c, dark))).collect();
         // The core gives the angle in degrees (CSS: 0 points up, 90 right); the renderer takes
-        // radians. A corner (`to bottom right`) is drawn at a square's angle: CSS takes it from the
-        // box's proportions, which needs the renderer's linear_gradient_to_corner
-        // (patches/rune/proposed/linear-gradient-to-corner.patch; T151).
-        e = e.linear_gradient(g.angle.to_radians(), stops);
+        // radians. A corner (`to bottom right`) takes its angle from the box's proportions, as
+        // CSS's does, which only the renderer knows when it paints (T151).
+        e = match g.corner {
+            Some([x, y]) => e.linear_gradient_to_corner(x, y, stops),
+            None => e.linear_gradient(g.angle.to_radians(), stops),
+        };
     }
     if let Some(c) = s.corners {
         e = e.corners(c)

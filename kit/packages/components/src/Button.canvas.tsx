@@ -1,12 +1,13 @@
 // Buttons, icon buttons and groups in every variant, size and state.
 import { entry, variants } from "@rouge-kit/canvas";
-import { folder, plus, search, settings, trash2, star, ellipsis, panelLeft, share, calendar, copy, chevronDown, chevronLeft, chevronRight, x, italic, underline, strikethrough, link, list, textAlignStart, textAlignCenter, textAlignEnd } from "@rouge-kit/icons";
+import { folder, plus, search, settings, trash2, star, ellipsis, panelLeft, share, chevronDown, chevronLeft, chevronRight, x, italic, underline, strikethrough, link, list, textAlignStart, textAlignCenter, textAlignEnd } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons } from "./Button.tsx";
 import { WindowFrame } from "./Window.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
 import type { ControlSize } from "./scale.ts";
 import { Preview, type ForcedState } from "./preview.tsx";
+import { Column, Row, Text } from "./layout.tsx";
 
 const states: Record<string, { forceState?: ForcedState[]; disabled?: boolean; open?: boolean }> = {
   Rest: {},
@@ -98,32 +99,6 @@ export const IconButtonStyles = entry("Icon button: filled and bare", () => (
     <view className="flex flex-col gap-1 mt-5 w-[520px]">
       <text className="text-xs text-secondary whitespace-normal">Filled: fill-2 at rest, fill-4 pressed, as the standard button. Bare: no fill at rest, fill-3 pressed. A checked toggle (the star) is fill-4 with primary ink and its filled twin in both.</text>
     </view>
-  </Preview>
-), { group: "Components/Icon button", size: "content" });
-
-// Three filled twins redrawn for small sizes (share, calendar, copy), in place: a toolbar at 14 px
-// (regular) and 16 px (large), outline at rest and the twin while checked, filled and bare,
-// beside two other twins (folder, star) for comparison. Look at it at scale 1 and 2.
-const TWINS = { share, calendar, copy, folder, star } as const;
-export const IconTwinsInToolbar = entry("Icon twins in a toolbar", () => (
-  <Preview>
-    {variants(
-      {
-        "14 px, filled": { size: "regular" as const, bare: false },
-        "14 px, bare": { size: "regular" as const, bare: true },
-        "16 px, filled": { size: "large" as const, bare: false },
-        "16 px, bare": { size: "large" as const, bare: true },
-      },
-      { Outline: { checked: false }, "Twin (checked)": { checked: true } },
-      (row, col) => (
-        <ToolbarGroup label="Toolbar">
-          {Object.entries(TWINS).map(([n, i]) => (
-            <IconButton key={n} icon={i} label={n} {...row} checked={col.checked} iconFilled={col.checked} />
-          ))}
-        </ToolbarGroup>
-      ),
-      { columnWidth: 200, labelWidth: 110 },
-    )}
   </Preview>
 ), { group: "Components/Icon button", size: "content" });
 
@@ -260,3 +235,33 @@ export const Joined = entry("Joined buttons", () => (
     </view>
   </Preview>
 ), { group: "Components/Button", size: "content" });
+
+const BorderlessStage = tiwi.view`flex flex-col gap-8 p-6`;
+const BorderlessHead = tiwi.view`w-[440px] shrink-0`;
+
+// The borderless button's two styles, both kept (owner, 2026-12-15; D62) until apps show which is
+// needed: the standard fill at rest (the default), and bare; in a toolbar and in a dialog's
+// button row.
+export const LightRest = entry("Borderless button: filled and bare", () => (
+  <Preview><BorderlessStage>
+    {([
+      ["Filled (default)", "secondary ink on fill-2; fill-4 and primary ink while pressed", false],
+      ["Bare", "secondary ink, no fill; fill-3 and primary ink while pressed", true],
+    ] as const).map(([name, spec, bare]) => (
+      <Row key={name} $gap="6">
+        <BorderlessHead><Column $gap="0"><Text $weight="medium">{name}</Text><Text $tone="secondary">{spec}</Text></Column></BorderlessHead>
+        <ToolbarGroup label={`Toolbar, ${name}`}>
+          <Button variant="light" bare={bare} icon={share}>Share</Button>
+          <Button variant="light" bare={bare} icon={plus}>New Folder</Button>
+          <IconButton bare={bare} icon={settings} label="Settings" />
+        </ToolbarGroup>
+        <ButtonGroup>
+          <Button variant="light" bare={bare} isCancel>Cancel</Button>
+          <Button isDefault>Save</Button>
+        </ButtonGroup>
+        <Button variant="light" bare={bare} forceState={["press"]}>Pressed</Button>
+      </Row>
+    ))}
+  </BorderlessStage></Preview>
+), { group: "Components/Button", size: "content" });
+

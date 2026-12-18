@@ -29,7 +29,7 @@ The first run builds the native module, which takes about 6 minutes. After that 
 
 Options:
 
-- `--painter cpu|gpu|gl|auto` (default `cpu`): see "Rendering in the VM".
+- `--painter cpu|gpu|gl|auto` (default `gl` since 2026-12-18): see "Rendering in the VM" and [docs/linux-vm.md](../../docs/linux-vm.md).
 - `--scale N`: the display scale; by default 2 when the VM is in UTM's Retina mode (as `create` makes it), otherwise 2 on an output 2400 pixels wide or more, otherwise 1.
 - `--no-natural-scroll`: scroll the traditional way (natural scrolling is on by default).
 
@@ -65,7 +65,7 @@ Logs:
 
 ### Rendering in the VM
 
-The canvas uses the renderer's CPU painter by default, and sway composites and presents on the GPU (virgl, GLES). The GPU paths, as of 2026-12-15:
+Since 2026-12-18 the canvas uses the renderer's OpenGL painter by default, the only one fast enough there on every page; it draws blurred materials without their blur. The numbers for each painter are in [docs/linux-vm.md](../../docs/linux-vm.md). sway composites and presents on the GPU (virgl, GLES). The GPU paths, as of 2026-12-15:
 
 - **OpenGL through virgl (`--painter gl`) works.** It drew correctly and held 60 fps on the spinner and 59 to 60 fps scrolling at 5120×2740, across output mode changes and with its window hidden, in every run. The panic seen earlier ("Could not lock adapter context", wgpu-hal giving up after 6 s waiting for the EGL context) did not happen again; its cause is not known. A likely one is the VM stalling while the Mac's display sleeps (gpu-vm README), which holds the context past the timeout.
 - **Vulkan through Venus (`--painter gpu`) works with a renderer patch** not yet on our fork (`kit/patches/rune/proposed/`). Without it, the device is lost at the first frame: MoltenVK's bounds checks, which wgpu turns on through robustBufferAccess, produce Metal that does not compile for a struct read, the pipeline is missing on the host, and binding it kills the host context. With the patch and `WGPU_VK_NO_ROBUST_BUFFER_ACCESS` (which `--painter gpu` sets), it draws correctly with exact colours: spinner 60 fps, scrolling 59.5 fps on an 800×600 stage and 46 fps on the free stage at 5120×2740, at about 5 % of a core (the CPU painter needs about 31 % for 58 fps). The Vulkan validation layers still report invalid SPIR-V from naga (`VUID-StandaloneSpirv-None-10684`, layout decorations on function variables), harmless here.
@@ -74,8 +74,8 @@ Neither GPU path is faster than the CPU painter in this VM for the canvas's cont
 
 Measured at 1280×800, scale 1 (before the Retina mode):
 
-- An entry animated by the renderer (Design/Motion/Loops, a spinner) runs at 60 frames per second.
-- The other Design/Motion entries (durations and curves, springs, a popup in and out, a panel's size under Layout) play by themselves: a timer in the entry changes its state, and the classes decide what moves, as in an app (`docs/protocol.md`, "Motion"). Replay (or Space) starts again from rest; Pause holds still. A reload of an entry file lands at once and does not replay entrances.
+- An entry animated by the renderer (Foundations/Motion/Loops, a spinner) runs at 60 frames per second.
+- The other Foundations/Motion entries (durations and curves, springs, a popup in and out, a panel's size under Layout) play by themselves: a timer in the entry changes its state, and the classes decide what moves, as in an app (`docs/protocol.md`, "Motion"). Replay (or Space) starts again from rest; Pause holds still. A reload of an entry file lands at once and does not replay entrances.
 - Lists are not animated for now: rows added, removed or moved land in one frame (the owner, 2026-12-16). The rows that Layout showed entering, leaving and moving return with the design of list motion (T045).
 - From a save on the Mac to the change in the canvas, for an edit to an entry file: 60 to 150 ms. This was read from the canvas's tree in the guest; the two clocks agree within about 20 ms.
 - The copy to the guest takes 20 to 80 ms of that.
@@ -84,7 +84,7 @@ Measured in Retina mode, scale 2 (frames counted through the inspect interface; 
 
 | | 2560×1440 pixels | 5120×2740 pixels (the 5K display's visible area) |
 | --- | --- | --- |
-| Spinner (Design/Motion/Loops) | 60 fps | 60 fps |
+| Spinner (Foundations/Motion/Loops) | 60 fps | 60 fps |
 | Scrolling the 10,000 rows, 800×600 stage | 60 fps | 84 frames per second counted (not capped at the display's 60) |
 | Scrolling the 10,000 rows, free stage | | 58 to 60 fps, the renderer at about 31 % of one core |
 
@@ -92,7 +92,7 @@ The CPU painter repaints only what changed, so these are not full-screen repaint
 
 ### Using the canvas
 
-- **Sidebar:** the entries by group, with a filter field. ↑ and ↓ move through the entries shown.
+- **Sidebar:** the entries by group, with a filter field. ↑ and ↓ move through the entries shown. Hidden entries (fixtures for checks) are listed only while **Show hidden**, at the sidebar's foot, is on; it shows when there are any.
 - **Toolbar:** the selected entry's title, group, file, stage size and zoom.
 - **D:** switches between light and dark.
 
@@ -137,15 +137,39 @@ export const States = entry("Button", () =>
 
 | Setting | Meaning | Default |
 | --- | --- | --- |
-| `group` | Where the entry sits in the sidebar, for example `Components/Button` | the file's name |
+| `group` | Where the entry sits in the sidebar, for example `Components/Button` (see "Where an entry goes") | the file's name |
 | `size` | The preferred stage size: `[w, h]`, or `"free"`, `"content"`, `"popup"`, `"phone"`, `"800x600"`, `"1280x800"`, `"1920x1080"` | `"free"` |
 | `background` | `"window"`, `"sunken"`, `"checker"` or `"image"` | `"window"` |
 | `padding` | Space around the entry inside the frame | 24, or 0 from 800 wide |
 | `center` | Centre the entry in the frame | on for free and popup |
 | `db` | A fixture: a SQL string or a function `(db) => void`; gives the entry a throwaway in-memory SQLite database | none |
 | `now` | The fixed "now" the entry reads through `useNow()` | `2026-01-15T09:30:00Z` |
+| `moving` | What moves on purpose while the entry is otherwise still (ids, or `true`): the first-frame check leaves it out | nothing |
+| `hidden` | A fixture that a check opens, not a page: left out of the sidebar and its filter unless **Show hidden** (at the sidebar's foot) is on. The control API lists and opens it, and `snapshot` draws it | off |
 
 Entries keep the order in which they are declared. Groups are sorted by where they first appear.
+The top-level groups are the exception: they always come in the order below (`TOP_GROUPS` in
+`src/entries.ts`), and a group outside them comes last. Foundations' groups come in the order
+the table gives them, from type to motion (`SUBGROUPS`), so that a first start opens on a page
+that holds still.
+
+#### Where an entry goes
+
+An entry goes in the first top-level group that fits, as `Group/Subgroup`:
+
+| Group | What goes there | For example |
+| --- | --- | --- |
+| `Foundations` | Tokens and primitives that more than one component uses: type, color, layout and the control sizes, corners, shadows, focus, icons, motion | `Foundations/Icons` |
+| `Components` | One subgroup per component, named after it | `Components/Text input` |
+| `Code examples` | The pages that show a component's code beside what it draws | |
+| `Patterns` | Components put together the way apps put them: a toolbar, windows on a desktop | `Patterns/Toolbar` |
+| `Prototypes` | Whole apps and screens | `Prototypes/Files` |
+| `Lab` | Measurements, trials, and the fixtures that checks open (those are `hidden`) | `Lab/Fixtures` |
+
+Titles are in sentence case. An entry that sets choices side by side for the owner to pick from
+ends in "(compare)", and only while that question is open: once it is answered, the entry
+becomes the answer or goes. An entry's pictures are named after its group and title, so a check
+that reads them changes with them.
 
 The variants grid has two forms:
 
@@ -241,7 +265,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 
 **What the preview does not tell you about our OS:**
 
-- **Window management:** the title bar and window behaviour are macOS's, and the Dock shows "node".
+- **Window management:** the title bar and window behaviour are macOS's, and the Dock shows "node". The canvas keeps macOS's title bar; the Tasks app opens without it, its own bar under macOS's three buttons (docs/protocol.md, "The window's title bar").
 - **Keyboard:** key repeat rate, the Command-key shortcuts and the input-method bridge are macOS's. The renderer's AppKit input bridge is known to drop some Japanese input (specs/02-desktop-environment.md, 10.28).
 - **Pointer and trackpad:**
   - Pointer acceleration and the trackpad's raw deltas come from macOS, so the same physics is fed a different input than on Linux.

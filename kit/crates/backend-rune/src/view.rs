@@ -128,6 +128,9 @@ impl Host {
             Effect::InputRemoved(id) => {
                 self.editors.remove(&id);
             }
+            // What is bound to the value follows in this frame, laid out again with no view run
+            // (a table's column widths during a resize, bound by every row).
+            Effect::Value(name, v) => shared().set_value(&name, v, true),
         }
     }
 }
@@ -195,6 +198,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
                 ver = mix(ver, h.tree.nodes[&s].props.forced().press as u64 + 1);
             }
         }
+        // What the window's own controls take, for the element that holds them (window.rs).
+        ver = mix(ver, crate::window::version());
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
         if h.tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
@@ -406,6 +411,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
         None => e = paint::apply(e, &st, dark),
     }
+    // A window's own bar (window.rs): what moves the window, and where its controls go.
+    if p.moves_window {
+        e = crate::window::mover(e)
+    }
+    if let Some(c) = p.window_controls {
+        e = crate::window::holder(e, id, c.start)
+    }
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
@@ -582,6 +594,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if let Some(f) = p.focusable {
         e = e.focusable(f)
+    }
+    // The pointer's shape over the element and while a press on it is held (the renderer keeps
+    // the pressed element's shape for the whole drag): the platform's own on macOS.
+    if let Some(c) = p.cursor {
+        e = e.cursor(crate::surface::cursor(c))
     }
     if p.listens(listen::PRESS) {
         // Classic macOS: Return belongs to the window's default button whatever has focus, and
@@ -789,6 +806,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
+    crate::window::before_build(cx);
     let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE)
@@ -803,6 +821,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     if crate::busy::shown() {
         root = root.child(crate::busy::layer(env.dark));
     }
+    crate::window::after_build(h, cx);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
     s.views += 1;

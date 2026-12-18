@@ -23,7 +23,7 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PA
 
 const c = await canvas({ folders: [join(kit, "apps/prototypes")], start: true });
 try {
-  await c.open("Materials/Blur test/Blur test: scroller, popup, clip, fractions, nesting");
+  await c.open("Lab/Blur test/Blur test: scroller, popup, clip, fractions, nesting");
   await c.stage({ appearance: "light", scale: 1 });
   const means = [];
   for (const y of [0, 20, 40, 120, 300, -1, 0]) {

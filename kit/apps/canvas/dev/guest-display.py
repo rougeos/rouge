@@ -136,7 +136,9 @@ def main():
                 want = None
             if want:
                 log(f"UTM asks for {want[0]}x{want[1]} (now {current[0]}x{current[1]})")
-                subprocess.run(["swaymsg", f"output {name} mode --custom {want[0]}x{want[1]}"],
+                # At 60 Hz: without a rate the output runs at "0 Hz" and frames come about 10 %
+                # slower (T186).
+                subprocess.run(["swaymsg", f"output {name} mode --custom {want[0]}x{want[1]}@60Hz"],
                                capture_output=True, timeout=5)
                 if scale:
                     subprocess.run(["swaymsg", f"output {name} scale {scale}"], capture_output=True, timeout=5)

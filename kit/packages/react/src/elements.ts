@@ -16,6 +16,12 @@ export type Role =
   | "radio" | "option" | "listbox" | "group" | "none" | "radiogroup" | "slider" | "menu" | "menuitem" | "tooltip"
   | "tree" | "treeitem" | "grid" | "row" | "columnheader" | "gridcell";
 
+/** A pointer shape, by CSS's name (crates/core/src/surface.rs, `Cursor`). */
+export type Cursor =
+  | "default" | "pointer" | "text" | "vertical-text" | "wait" | "progress" | "help" | "crosshair" | "move" | "grab"
+  | "grabbing" | "not-allowed" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize"
+  | "zoom-in" | "zoom-out" | "copy" | "alias" | "context-menu" | "cell" | "none";
+
 /** A property evaluated on the drawing thread every frame from a named shared value (Q74). */
 export interface Binding {
   /** The bound property; `rotate` is in degrees, `x`, `y` and `blur` in points; `w` and `h`
@@ -122,6 +128,9 @@ export interface BaseProps {
   follow?: Follow;
   /** Publish the drawn rect so `native.rect(ref)` can read it synchronously. */
   measure?: boolean;
+  /** The pointer's shape over the element and while a press on it is held (CSS's names): a
+   *  column's resize handle. Absent: what the role gives. */
+  cursor?: Cursor;
   /** Row index inside a <vlist> (set by <VirtualList>). */
   index?: number;
   /** `shift`, `cmd` (Command on macOS, Control elsewhere) and `alt`: the modifiers held for a
@@ -153,6 +162,17 @@ export interface BaseProps {
   onTrack?: (e: TrackEvent) => void;
   /** The pointer moved over the element, to a point in the window (window points). */
   onPointerMove?: (at: { x: number; y: number }) => void;
+  /** In a window opened without its title bar (`titleBar: "hidden"`, docs/protocol.md, "The
+   *  window's title bar"): pressing and dragging this element moves the window, as a title bar
+   *  does (an app's own bar); the controls and fields inside it keep their presses, and a double
+   *  press does what the platform does on a title bar. Elsewhere it does nothing. */
+  movesWindow?: boolean;
+  /** In a window opened without its title bar: the window's own controls (macOS's three
+   *  buttons) go here, the first one's start edge at `start` and their vertical center at
+   *  `center`, in window points from the window's top and start edge. The element is as wide as
+   *  they are, and takes no room when the window has none over its content (a title bar of the
+   *  platform's, full screen, a platform where the request changes nothing). */
+  windowControls?: { start: number; center: number };
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */

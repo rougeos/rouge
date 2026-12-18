@@ -1,6 +1,5 @@
 //! Where the host platform would substitute its own behaviour for ours
-//! (kit_core::backend::PlatformBehavior), mapped onto the renderer's switches, and the window
-//! frame on macOS.
+//! (kit_core::backend::PlatformBehavior), mapped onto the renderer's switches.
 //!
 //! On Linux the renderer's defaults are already ours, so `Own` changes nothing there; the calls
 //! are made on every platform so the choice is explicit. On macOS, `Own` gives what the window
@@ -18,14 +17,13 @@
 //! - menus: menus the renderer would open by itself (a text field's context menu) are routed to
 //!   a hook that dismisses them, as on Linux, where the renderer opens none.
 //!
-//! The window is an ordinary titled macOS window. The renderer's macOS default is a full-size
-//! content view under a transparent title bar with the traffic lights over our content; that
-//! waits for a frame of our own (`Chrome`, `.window_drag()` and borderless windows exist for it).
+//! The window's frame (an ordinary titled window, or one without its title bar that the app asked
+//! for) is window.rs's.
 
 use kit_core::backend::{Behavior, GlideLaunch, PlatformBehavior, ScrollPhysics};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{App, Chrome, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
+use rune::{App, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
 #[cfg(target_os = "macos")]
 use rune::{GesturePhase, WheelDelta};
 
@@ -66,7 +64,7 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     if p.menus == Behavior::Own {
         app = app.in_window_popup_menus(true).on_popup_menu(dismiss_menu);
     }
-    app.chrome(Chrome { full_size_content: false, ..Chrome::DEFAULT })
+    app
 }
 
 /// No drawn menus yet: dismiss, as the renderer does on Linux, where it has no native menus.

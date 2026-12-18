@@ -68,6 +68,8 @@ fn our_role(rune: &str) -> String {
         "radiobutton" => "radio".into(),
         "menuitemcheckbox" | "menuitemradio" => "menuitem".into(),
         "listboxoption" | "menulistoption" => "option".into(),
+        // A separator that can be moved (a table column's resize handle) is AccessKit's splitter.
+        "splitter" => "separator".into(),
         other => {
             let r = Role::parse(other);
             r.name().into()
@@ -240,6 +242,17 @@ impl Inspector for RuneInspector {
 
     fn present(&self, timeout_s: f64) -> Result<Value, String> {
         crate::present::request(timeout_s)
+    }
+
+    fn window(&self) -> Result<Value, String> {
+        // Read on the drawing thread (macOS's main thread, where AppKit is).
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let (tx_r, rx) = std::sync::mpsc::channel();
+        h.update_if(move |_s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let _ = tx_r.send(crate::window::report());
+            false
+        });
+        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())
     }
 
     fn frames(&self) -> Result<u64, String> {

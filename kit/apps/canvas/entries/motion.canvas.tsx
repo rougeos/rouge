@@ -91,7 +91,7 @@ export const Durations = entry("Durations and curves", () => {
       <text className="text-xs text-tertiary mt-2">Changes move on a spring of the curve's duration, except an overshooting curve, which plays exactly; entrances and exits play the exact curve.</text>
     </view>
   );
-}, { group: "Design/Motion", size: [640, 400], center: true });
+}, { group: "Foundations/Motion", size: [640, 400], center: true });
 
 export const Springs = entry("Springs", () => {
   const cycle = useCycle(1800);
@@ -114,7 +114,7 @@ export const Springs = entry("Springs", () => {
       </Track>
     </view>
   );
-}, { group: "Design/Motion", size: [640, 360], center: true });
+}, { group: "Foundations/Motion", size: [640, 360], center: true });
 
 // A popup that fades and scales in, and fades out: `enter-scale exit-fade` with no motion of its
 // own plays on the default enter and exit curves (150 ms ease-out in, 120 ms ease-in out).
@@ -139,7 +139,7 @@ export const Popup = entry("Popup in and out", () => {
       </view>
     </view>
   );
-}, { group: "Design/Motion", size: [420, 280], center: true });
+}, { group: "Foundations/Motion", size: [420, 280], center: true });
 
 // Layout animation: a panel changes size on a spring. Rows that enter, leave and move in a list
 // are not animated for now (the owner, 2026-12-16: no list animation until it can be done right,
@@ -154,7 +154,7 @@ export const Layout = entry("Layout", () => {
       </view>
     </view>
   );
-}, { group: "Design/Motion", size: [560, 280], center: true });
+}, { group: "Foundations/Motion", size: [560, 280], center: true });
 
 export const Loops = entry("Loops", () => (
   <view className="flex flex-row items-center gap-10">
@@ -169,4 +169,4 @@ export const Loops = entry("Loops", () => (
       <text className="text-xs text-secondary">pulse</text>
     </view>
   </view>
-), { group: "Design/Motion", size: "popup" });
+), { group: "Foundations/Motion", size: "popup" });

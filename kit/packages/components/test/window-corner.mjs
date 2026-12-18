@@ -1,5 +1,5 @@
 // The window's corner on drawn pixels (T014; design/tokens.md, "Corners"), from the snapshot of
-// "Window corners: compare":
+// "Window corners":
 //
 //   node test/window-corner.mjs <snapshot folder> [scale]
 //
@@ -25,8 +25,8 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PA
 // scale 1), rows 1 to 23; row 0 is left out (a lighter hairline), rows from 24 on are 0.
 const MACOS = [10.05, 7.90, 6.42, 5.26, 4.28, 3.47, 2.73, 2.14, 1.73, 1.37, 0.95, 0.85, 0.72, 0.59, 0.47, 0.37, 0.30, 0.23, 0.18, 0.14, 0.10, 0.06, 0.03];
 
-const file = readdirSync(dir).find((f) => /window-corners-compare\.tree\.json$/.test(f));
-if (!file) { console.log(`FAIL no "Window corners: compare" entry in ${dir}`); process.exit(1); }
+const file = readdirSync(dir).find((f) => /window-corners\.tree\.json$/.test(f));
+if (!file) { console.log(`FAIL no "Window corners" entry in ${dir}`); process.exit(1); }
 const slug = file.replace(/\.tree\.json$/, "");
 const tree = JSON.parse(readFileSync(join(dir, file), "utf8"));
 const pic = readPng(join(dir, `${slug}.light.png`), scale);

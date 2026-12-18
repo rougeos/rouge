@@ -1,0 +1,94 @@
+// macpointer: a window's frame on screen, and real pointer and keyboard input through the system
+// (CGEvent, HID tap), for mac_window.py. macOS only; screen points from the main display's
+// top-left.
+//   macpointer win PID              the process's first on-screen window: X Y WIDTH HEIGHT
+//   macpointer top X Y              the pid owning the frontmost window at X Y
+//   macpointer move X Y             the pointer to X Y
+//   macpointer click X Y [COUNT]    COUNT presses in a row (2: a double press)
+//   macpointer drag X0 Y0 X1 Y1     press, move in steps, release
+//   macpointer type TEXT            types TEXT
+//   macpointer key CODE             a key by its virtual key code (no modifiers: a modifier posted
+//                                   to the HID state can stay down for the whole session)
+import AppKit
+
+let a = Array(CommandLine.arguments.dropFirst())
+let src = CGEventSource(stateID: .hidSystemState)
+func post(_ e: CGEvent?) { e?.post(tap: .cghidEventTap) }
+func mouse(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1) {
+    let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: .left)
+    e?.setIntegerValueField(.mouseEventClickState, value: clicks)
+    post(e)
+}
+func num(_ i: Int) -> Double { Double(a[i])! }
+
+switch a.first ?? "" {
+case "win":
+    let pid = Int32(a[1])!
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    for w in list where (w[kCGWindowOwnerPID as String] as? Int32) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
+        if let b = w[kCGWindowBounds as String] as? [String: Any] {
+            print("\(b["X"]!) \(b["Y"]!) \(b["Width"]!) \(b["Height"]!)")
+            exit(0)
+        }
+    }
+    exit(1)
+case "top":
+    let p = CGPoint(x: num(1), y: num(2))
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    for w in list where (w[kCGWindowLayer as String] as? Int) == 0 {
+        if let b = w[kCGWindowBounds as String] as? [String: Any],
+           let r = CGRect(dictionaryRepresentation: b as CFDictionary), r.contains(p) {
+            print(w[kCGWindowOwnerPID as String] as? Int32 ?? 0)
+            exit(0)
+        }
+    }
+    exit(1)
+case "move":
+    mouse(.mouseMoved, CGPoint(x: num(1), y: num(2)))
+case "click":
+    let p = CGPoint(x: num(1), y: num(2))
+    let count = a.count > 3 ? Int(a[3])! : 1
+    mouse(.mouseMoved, p)
+    usleep(80_000)
+    for i in 1...count {
+        mouse(.leftMouseDown, p, clicks: Int64(i))
+        usleep(30_000)
+        mouse(.leftMouseUp, p, clicks: Int64(i))
+        usleep(60_000)
+    }
+case "drag":
+    let p0 = CGPoint(x: num(1), y: num(2)), p1 = CGPoint(x: num(3), y: num(4))
+    mouse(.mouseMoved, p0)
+    usleep(100_000)
+    mouse(.leftMouseDown, p0)
+    usleep(100_000)
+    let steps = 30
+    for i in 1...steps {
+        let t = Double(i) / Double(steps)
+        mouse(.leftMouseDragged, CGPoint(x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t))
+        usleep(16_000)
+    }
+    usleep(150_000)
+    mouse(.leftMouseUp, p1)
+case "type":
+    for ch in a[1].utf16 {
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down)
+            var c = ch
+            e?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &c)
+            post(e)
+            usleep(20_000)
+        }
+    }
+case "key":
+    let code = CGKeyCode(a[1])!
+    for down in [true, false] {
+        let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)
+        e?.flags = []
+        post(e)
+        usleep(30_000)
+    }
+default:
+    print("usage: macpointer win PID | top X Y | move X Y | click X Y [COUNT] | drag X0 Y0 X1 Y1 | type TEXT | key CODE")
+    exit(2)
+}

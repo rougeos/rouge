@@ -155,7 +155,7 @@ its special rows in React at the old cost, for those rows only. The component pr
 
 Files: `packages/react/src/template.ts` (the walk), `packages/react/src/TemplateList.tsx`,
 `crates/core/src/template.rs` (expressions and formats), `crates/backend-rune/src/template.rs`
-(building rows), the demo's "Template rows" tab and the canvas's "Lists" group
+(building rows), the demo's "Template rows" tab and the canvas's "Lab/Template lists" group
 (`apps/canvas/entries/lists.canvas.tsx`: a file row, a message row with an avatar, two lines
 and an unread dot, and a task row with a checkbox and a delete button shown on hover).
 

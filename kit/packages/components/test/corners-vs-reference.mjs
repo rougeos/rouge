@@ -25,7 +25,7 @@ const arcsAt = args.indexOf("--arcs-unchanged");
 const arcsAgainst = arcsAt >= 0 ? args.splice(arcsAt, 2)[1] : null;
 const [dir, resvg, scaleArg = "2"] = args;
 const scale = Number(scaleArg);
-const slug = "components-foundations--corner-outlines";
+const slug = "lab-fixtures--corner-outlines";
 const tree = JSON.parse(readFileSync(join(dir, `${slug}.tree.json`), "utf8"));
 const pic = readPng(join(dir, `${slug}.light.png`), scale);
 const [ox, oy] = tree.bounds;

@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), a linear gradient toward a corner whose angle follows the box's proportions, as CSS's (T151), presentation feedback from the compositor for frames the CPU painter draws on Wayland, so that the inspect interface's `present` can say a frame is on screen (T173; the patch's message holds its notes), and backdrop blurs that keep reading the window behind layers that only fade or move, so that a window's chrome stays blurred while it opens and closes (T182, `see-through-backdrop-blur.patch`, against the fork's `950b7f0a`; the patch's message holds its notes, and `apps/prototypes/test/window-motion.mjs` lists its checks as gaps until the pin carries it).
+This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and backdrop blurs that keep reading the window behind layers that only fade or move, so that a window's chrome stays blurred while it opens and closes (T182, `see-through-backdrop-blur.patch`, against the fork's `30d8d9a9`; the patch's message holds its notes, and `apps/prototypes/test/window-motion.mjs` lists its checks as gaps until the pin carries it).
 
 ## Moving to a newer upstream
 
@@ -522,3 +522,103 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   0, a clear inset, nothing drawn at rest, the scroll bar unfaded, keyboard reveal. The GPU painter
   was not run.
 - **In the pin since** 2026-12-17: on the fork it is `94b58ee9`, one commit on `4ea55727`.
+
+### Gradients: a linear gradient toward a corner
+
+- **What**: `El::linear_gradient_to_corner(x, y, stops)` (x 1 right or -1 left, y 1 bottom or -1
+  top), a new geometry `GradientGeometry::LinearToCorner`. The angle is resolved in the paint
+  build, where the box's size is known, as `atan2(x * h, -y * w)` (CSS's: the gradient line points
+  into the corner's quadrant, perpendicular to the line through the two neighbouring corners;
+  for a box twice as wide as tall, `to bottom right` is 153.4 degrees), then drawn as a linear
+  gradient. A right-to-left container mirrors it as it mirrors a linear one; the CSS export writes
+  `linear-gradient(to bottom right, ...)`. Five files under `crates/rune/src/` (`el/direction.rs`,
+  `el/visuals/mod.rs` and `paint.rs`, `runtime/paint/build/primitives.rs` and
+  `snapshot/node.rs`) and `runtime/web/export/css.rs`.
+- **Why**: Tailwind's `bg-linear-to-br` and the other corners are CSS `to <corner>` gradients,
+  whose angle depends on the box's proportions; `El::linear_gradient` takes a fixed angle, and the
+  backend does not know the laid-out size when it builds the element (T151: on a 192 x 96 box each
+  corner was off by up to 34 levels of 255 against Chromium).
+- **Defaults**: unchanged; `linear_gradient` is untouched.
+- **Who uses it**: `kit-backend-rune` (`src/paint.rs`), when the core's gradient names a corner
+  (`kit_core::Gradient::corner`).
+- **Tests**: none in the renderer. "Gradients: every direction" against Chromium's drawing
+  (`packages/components/test/gradients.mjs`, in the picture suite): all 48 swatches, the four
+  corners on the 2:1 box included, at scale 1 and 2.
+- **In the pin since** 2026-12-18: on the fork it is `f3484354`, one commit on `94b58ee9`.
+
+### Rendering: a crisp shadow follows the box's continuous corners
+
+- **What**: an outer shadow with no blur (a ring from a spread, or an offset copy) on a box with
+  continuous corners takes the box's own corners, grown by the spread (radius r + spread,
+  continuous) instead of circular ones. Around the grown box such a corner lies within 3 percent
+  of the spread from a true offset of the box's curve at every point, and a ring's inner edge
+  within 0.03 pt of the box's edge for a 1 pt spread. About 15 lines in
+  `crates/rune/src/runtime/paint/shadow.rs`. Blurred shadows keep circular corners: the shader's
+  analytic Gaussian has no superellipse form, and under them the two curves differ by at most
+  0.54 pt at r = 18 (0.03 r, in the corner's middle), against blurs of 2 pt or more in kit's
+  tokens.
+- **Why**: the window's dark outline (a 1 pt spread in the window shadow tokens) lay on circles
+  while the window's fill, clip and hairline follow the continuous curve: it thinned to 0.46 pt in
+  the middle of the corner and stood up to 0.13 pt off the window near its ends (T168, the owner:
+  "The multiple borders collapse in the middle of the circle"). The same on both painters.
+- **Defaults**: circular corners are unchanged.
+- **Who uses it**: every shadow token with a spread and no blur on a continuous corner: in dark,
+  the outlines of `shadow-xs` to `shadow-xl`, `shadow-menu`, `shadow-floating`,
+  `shadow-dialog`, `shadow-window` and `shadow-window-inactive`; `shadow-2xs`'s crisp 1 pt drop.
+- **Tests**: one unit test in the renderer (`crisp_shadows_take_continuous_corners_grown_by_the_spread`,
+  `runtime/paint/shadow_tests.rs`; not compiled on our side, as the renderer's suite is not).
+  `packages/components/test/window-edge.mjs` (in the picture suite) measures the width of the
+  frame's hairline, a 1 pt spread outline and the content card's hairline at seven points of the
+  corner against the straight edges, at scale 1, 2 and 3, light and dark: all within 0.2 device
+  px; at the previous pin the outline fell to 0.59, 1.06 and 1.37 px against 1, 2 and 3.
+- **In the pin since** 2026-12-18: on the fork it is `da7da3d4`, on `f3484354`.
+
+### Rendering: the CPU painter on Wayland reports a frame's presentation
+
+- **What**: when something waits for a frame's presentation (`Tx::after_presented`,
+  `App::on_frame_presented`, a pending confirmation), the CPU painter's Linux frame asks the
+  compositor for `wp_presentation_feedback` on the commit it is about to make (the GPU path's
+  condition), and the frame's `after_presented` callbacks wait for that feedback instead of the
+  next event-loop turn after the commit. A newer commit carries callbacks still waiting on an
+  earlier one, and a frame waited on that changed nothing is sent whole, so that there is a commit
+  to report on. Without a waiter nothing changes. X11 and other platforms are unchanged. About 50
+  lines in `crates/rune/src/window/cpu_first/frame_host.rs` and `window/linux/cpu_frame.rs`.
+- **Why**: a test that captures the screen after `Tx::after_presented` could see an older frame:
+  on the CPU path the callback ran on the next loop turn after the commit, before the compositor
+  had shown it (T173, a picture check that compared frames from before the state the tree
+  reported, on a slow runner).
+- **Defaults**: unchanged without a waiter.
+- **Who uses it**: `kit-backend-rune`'s `present` request (the inspector), which the test
+  library's screenshot goes through.
+- **Tests**: none in the renderer. Measured on Linux (sway, the CPU painter): the callback for a
+  forced frame reports `Presented(Some(at))` from the compositor, 13 to 22 ms after it was asked
+  for; before, `Presented(None)` on the next turn, about 1.5 ms.
+- **In the pin since** 2026-12-18: on the fork it is `950b7f0a`, on `da7da3d4`.
+
+### Text selection: a field's highlight as tall as its caret
+
+- **What**: `CaretStyle::selection_follows()`, an opt-in setting beside the caret's span. With it,
+  a field's selection highlight spans, on each line, what the caret spans there (its `baseline`
+  span, or its share of the line box with its inset), computed by the same function as the caret
+  (`caret_line_span` in `runtime/paint/helpers.rs`) so each end lands on the caret's device
+  pixel. Lines are told apart by their baseline (every box of a line carries the line's); from the
+  second selected line on, a line's highlight reaches up to the bottom of the line above's, so a
+  selection over several lines has no stripe between lines. About 75 lines in
+  `el/selection_style.rs`, `runtime/paint/helpers.rs`, `runtime/paint/content/text/field.rs` and
+  `runtime/selection/selectable/runs.rs`, and a changelog entry.
+- **Why**: the owner asked for the selection to be the caret's size (T181: "They should be the
+  same size"). The caret hangs from the baseline (above), shorter than the line box, so the
+  highlight beside it was taller (18 pt against 16 for 13 pt text). AppKit draws both the same,
+  and continuous over several lines (kit/docs/caret.md, "Selection").
+- **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text input.
+- **Defaults**: `selection_follows: false`, the highlight on the line box, unchanged. Selectable
+  text that is not a field (no caret) keeps the line box.
+- **Tests**: none in the renderer (type-checked by building; its test literals use
+  `..CaretStyle::DEFAULT`). Checked on drawn pixels in the framework:
+  `packages/components/test/caret_height.py` at scale 1 and 2, light and dark: the highlight's
+  top and bottom are the caret's in every field size and the text area, and over several lines
+  (a wrapped paragraph, a blank line, a selection ending at a line's start, a line holding two
+  boxes of mixed direction) no row is unpainted between the first line's caret top and the last
+  line's caret bottom.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+- **In the pin since** 2026-12-18: on the fork it is `30d8d9a9`, on `950b7f0a`.

@@ -93,7 +93,7 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
             />
           ) : null}
           <TextArea label={words.text} placeholder={words.hint} value={text} onChange={setText}
-            minLines={2} maxLines={8} disabled={sending} testID={`${testID}-text`} />
+            minLines={2} maxLines={8} isDisabled={sending} testID={`${testID}-text`} />
           {error != null ? (
             <Problem role="status" testID={`${testID}-error`}>
               <Icon icon={triangleExclamationPoint} size={14} />

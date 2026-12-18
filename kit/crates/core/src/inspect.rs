@@ -172,6 +172,15 @@ pub trait Inspector: Send + Sync {
     fn unsettled(&self) -> Result<Value, String> {
         Err("this backend cannot report what is moving".into())
     }
+    /// The window itself, as the platform has it: `titleBar` (`shown` or `hidden`, as the app
+    /// asked), `frameless` (the window has no title bar of the platform's: the request changed
+    /// it here), `controls`, the frames of the window's own controls that are over the app's
+    /// content (`[x, y, width, height]` in window points, from the start: macOS's three buttons
+    /// in a window without its title bar; none in full screen, under a title bar of the
+    /// platform's, or where the platform has none), and `fullScreen`.
+    fn window(&self) -> Result<Value, String> {
+        Err("this backend cannot report its window".into())
+    }
 }
 
 /// Answers one request line.
@@ -253,6 +262,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 Ok(json!(true))
             }
             "unsettled" => ins.unsettled(),
+            "window" => ins.window(),
             o => crate::review::handle(ins, o, &v).unwrap_or_else(|| Err(format!("unknown inspect op {o:?}"))),
         }
     })();
