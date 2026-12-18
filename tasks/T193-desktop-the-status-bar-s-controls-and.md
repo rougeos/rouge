@@ -5,7 +5,7 @@ status: in-progress
 owner: status items agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:21Z
+updated: 2026-12-18T12:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -43,3 +43,4 @@ The menu bar's status items: how should they work? The inventory is kit/design/s
 - 2026-12-18T12:20Z checked: An inventory of the status items with, for each, what macOS shows and what we show, put to the owner to choose from, as the controls inventory was
 - 2026-12-18T12:20Z Correction: the first item was checked too early. The inventory is written, but it has not yet been put to the owner: that happens when the coordinator asks the question. The tool has no uncheck command, so this note stands in for one.
 - 2026-12-18T12:21Z asked: The menu bar's status items: how should they work? The inventory is kit/design/status-items.md (20 candidates, each with what macOS, Windows and GNOME show and what we would show). In every option the camera, microphone, screen and location indicator, the background-apps indicator and the clock are always there, and nothing changes on hover. (1: Classic Mac (recommended): each item opens its own menu. By default network, sound, battery, Bluetooth and the clock, plus the input source when you have two. The clock opens the calendar, notifications and Do Not Disturb. Brightness, accessibility and the like are items you add in Settings. Lock, sleep, restart and shut down go in a system menu at the bar's start, like the Apple menu.; 2: Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.; 3: One gathered panel, as Windows 11 and GNOME: network, sound and battery are one button that opens a panel of toggles and sliders, with the power commands in it. The clock opens the calendar and notifications.; 4: Build the first two in the canvas with made-up state, and choose by looking.)
+- 2026-12-18T12:59Z The base system's part of the status items is the OS coordinator's T197.
