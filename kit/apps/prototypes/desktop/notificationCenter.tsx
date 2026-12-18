@@ -190,7 +190,10 @@ const ControlName = tiwi.text`
   text-xs
 `;
 
-const ControlValue = tiwi.text`
+// A row's value beside its name, before the switch at the end.
+const RowValue = tiwi.text`
+  grow
+  ps-2
   text-xs
   text-secondary
 `;
@@ -339,7 +342,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
 
   const list = (
     <ListSide role="none" $design={design}>
-      <Heading role="none">
+      <Heading role="group" aria-label={S.notifications}>
         <HeadingText role="heading">{S.notifications}</HeadingText>
         {notices.length ? <Button size="small" variant="light" testID={`${testID}-clear-all`} onPress={onClearAll}>{S.clearAll}</Button> : null}
       </Heading>
@@ -370,7 +373,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
           </Items>
         </Scroller>
       )}
-      <Footer role="none">
+      <Footer role="group" aria-label={S.settings}>
         {design === "controls" ? <Quiet>{isDoNotDisturb ? S.doNotDisturbOn : ""}</Quiet> : (
           <Switch isChecked={isDoNotDisturb} size="small" testID={`${testID}-dnd`} onChange={onDoNotDisturb}>{S.doNotDisturb}</Switch>
         )}
@@ -385,10 +388,8 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
         <Stack role="none">
           <Controls role="group" aria-label={strings.status}>
             <ControlRow role="none">
-              <Column>
-                <ControlName>{S.wifi}</ControlName>
-                <ControlValue>{S.wifiNetwork}</ControlValue>
-              </Column>
+              <ControlName>{S.wifi}</ControlName>
+              <RowValue>{S.wifiNetwork}</RowValue>
               <Switch label={S.wifi} isInitiallyChecked size="small" testID={`${testID}-wifi`} />
             </ControlRow>
             <ControlRow role="none">
@@ -414,7 +415,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
       {design === "middle" ? (
         <Calendar role="group" aria-label={S.today}>
           <DateLine role="heading">{S.today}</DateLine>
-          <MonthRow role="none">
+          <MonthRow role="toolbar" aria-label={S.month}>
             <MonthName>{S.month}</MonthName>
             <MonthButtons role="none">
               <IconButton label={S.previousMonth} icon={chevronLeft} size="small" variant="light" testID={`${testID}-previous`} />

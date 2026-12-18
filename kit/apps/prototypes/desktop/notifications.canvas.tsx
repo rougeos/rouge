@@ -2,7 +2,7 @@
 // screen of the desktop prototype, live: the knobs post notices, a banner leaves after its time,
 // a press on it opens it, its close control dismisses it, the clock opens and closes the center
 // (and Escape and a press outside close it), and clearing works. The others lay the cases side
-// by side over a bright wallpaper: the banners one by one and three at once, then the center's
+// by side over the desktop's wallpaper: the banners one by one and three at once, then the center's
 // three candidates empty, with a few, with many, grouped (a group open and closed) and with Do
 // Not Disturb on. Research and reasons: kit/design/notifications.md. Every notice is made up.
 import { useEffect, useRef, useState, type FC, type RefObject } from "react";
@@ -15,7 +15,6 @@ import { NotificationCard, type NotificationCardClose } from "./notificationCard
 import { NotificationCenter, type NotificationCenterDesign } from "./notificationCenter.tsx";
 import { IN_CENTER, MANY, NOTICES, SOURCES, type Notice, type NoticeKind, type NoticeSource } from "./notifications.ts";
 import { strings } from "./strings.ts";
-import { Poster } from "../materials/poster.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
@@ -213,11 +212,16 @@ const Caption = tiwi.text`
   text-secondary
 `;
 
+// The desktop prototype's wallpaper (desktop.tsx), under the cases.
 const Wall = tiwi.view`
   relative
   overflow-hidden
   rounded-xl
   corner-continuous
+  bg-linear-to-br
+  from-[#3d4a5c]
+  via-[#5b4a6b]
+  to-[#8a6a52]
 `;
 
 const Cards = tiwi(Row)`
@@ -442,9 +446,8 @@ const BannerCases: FC = () => {
 
   return (
     <Cases>
-      <CasesNote>Every kind of banner, 360 pt wide, on the popup material over the wallpaper: a message with Reply (answered in place) and Mark as Read; a calendar event; a finished download; a system notice; a critical one, the desktop's own (a red tile and edge, an alert for assistive technology, no time limit); one with a picture; a long title and body, cut to one and two lines; and two without actions. Each close control is shown here (in the first entry it shows only under the pointer, the proposal). The same card is the center's row, with four lines of body.</CasesNote>
+      <CasesNote>Every kind of banner, 360 pt wide, on the popup material over the desktop's wallpaper: a message with Reply (answered in place) and Mark as Read; a calendar event; a finished download; a system notice; a critical one, the desktop's own (a red tile and edge, an alert for assistive technology, no time limit); one with a picture; a long title and body, cut to one and two lines; and two without actions. Each close control is shown here (in the first entry it shows only under the pointer, the proposal). The same card is the center's row, with four lines of body.</CasesNote>
       <Wall style={{ w, h }}>
-        <Poster w={w} h={h} seed={8} label="" />
         <Cards style={{ abs: [0, 0], w, h }}>
           {singles.map(s => (
             <NotificationCard key={s.notice.id} notice={s.notice} place="banner" close={s.close} isAnnounced testID={`case-banner-${s.notice.id}`} onOpen={noop} onClose={noop} onAction={noop} />
@@ -464,7 +467,6 @@ const StackCases: FC = () => {
     <Cases>
       <Caption>Three at once in each place (newest nearest the bar; in C nearest the bottom, growing upward). Listed, each whole and with its own time, not stacked into a pile.</Caption>
       <Wall style={{ w, h }}>
-        <Poster w={w} h={h} seed={6} label="" />
         <Stacks style={{ abs: [0, 0], w, h }}>
           <Stack place="top-end" notices={[NOTICES.burst3, NOTICES.burst2, NOTICES.burst1]} close="hover" />
           <Stack place="top-middle" notices={[NOTICES.event, NOTICES.download, NOTICES.message]} close="hover" />
@@ -480,7 +482,7 @@ const Stack: FC<StackProps> = props => {
   const label = BANNER_PLACES.find(p => p.value === place)?.label ?? place;
   const shown = place === "bottom-end" ? [...notices].reverse() : notices;
   return (
-    <StackBox role="none">
+    <StackBox role="group" aria-label={label}>
       <OnWall>{label}</OnWall>
       <StackCards role="group" aria-label={S.banners}>
         {shown.map(n => <NotificationCard key={n.id} notice={n} place="banner" close={close} isAnnounced testID={`case-stack-${place}-${n.id}`} onOpen={noop} onClose={noop} onAction={noop} />)}
@@ -492,7 +494,7 @@ const Stack: FC<StackProps> = props => {
 const CenterCase: FC<CenterCaseProps> = props => {
   const { caption, design, notices, openSources, isDoNotDisturb, testID } = props;
   return (
-    <CenterBox role="none">
+    <CenterBox role="group" aria-label={caption}>
       <OnWall>{caption}</OnWall>
       <NotificationCenter
         design={design}
@@ -519,7 +521,6 @@ const SideCases: FC = () => {
   const h = 940;
   return (
     <Wall style={{ w, h }}>
-      <Poster w={w} h={h} seed={8} label="" />
       <CenterRow style={{ abs: [0, 0], w, h }}>
         <CenterCase caption="A: a few, groups closed" design="side" notices={IN_CENTER} openSources={[]} isDoNotDisturb={false} testID="case-center-few" />
         <CenterCase caption="A: the Messages group open" design="side" notices={IN_CENTER} openSources={["messages"]} isDoNotDisturb={false} testID="case-center-open" />
@@ -535,7 +536,6 @@ const OtherCases: FC = () => {
   const h = 940;
   return (
     <Wall style={{ w, h }}>
-      <Poster w={w} h={h} seed={6} label="" />
       <CenterRow style={{ abs: [0, 0], w, h }}>
         <CenterCase caption="B: under the middle of the bar, with the month and today's events" design="middle" notices={IN_CENTER} openSources={[]} isDoNotDisturb={false} testID="case-center-middle" />
         <CenterCase caption="C: the side panel with the quick controls, Do Not Disturb on" design="controls" notices={IN_CENTER} openSources={[]} isDoNotDisturb testID="case-center-controls" />
