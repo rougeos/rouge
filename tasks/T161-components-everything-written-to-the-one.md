@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T18:28Z
+updated: 2026-12-18T18:30Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 
 - [ ] An audit: every component file against every rule, as a table of counts, and a plan in small stages ordered so that files other branches have in flight come last
 - [ ] A check in the unit job fails on a file that breaks a rule a machine can judge (the three sections in order, class strings in JSX, bare-adjective booleans in a props interface, spread props, static-property parts, more than one exported component in a file), with a list of files not converted yet that only shrinks
-- [ ] The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props; every caller updated in the same stage
+- [x] The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props; every caller updated in the same stage
 - [ ] The apps, the prototypes and the canvas's own code converted; the list of files not converted yet is empty and the section 'Not converted yet' is removed from the rules
 - [ ] Each stage proven: the pictures of every entry identical before and after, the behaviour checks unchanged and passing; each workflow run read by the coordinator; landed on main
 
@@ -93,3 +93,5 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T18:09Z Stage 13 checks on the build machine (before main's T123 merge): tsc clean, unit 31, examples 8; behaviour parts apart all passing: main 135 (143 s), menus 43 (116 s), desktop+tables 116 (120 s), prototypes+lists+fade 305 (448 s). Pictures 644/648: the 4 others are the icon button entry (light and dark at scales 1 and 2), the expected change from the 'Base, selected' fix (commit c0db6f67): that row now draws one rung up in every column, looked at; trees 320/324 (the icon button entry and the loops). Style conformance 700/700, 67 components. Conformance (scroll-bar, lists, list-place, first-frame, motion, one-pass, sidebar, switch, functional) 78 checks passing, 0 failed. After merging main (T123's style resolver split): tsc clean, components unit 31, style unit 26. Pushed kit/t161-13 (07a91d21, merged as fc3a1fb3).
 - 2026-12-18T18:24Z Stage 12 is proven on main's run 50354205714 (on 31e8d666, which holds it): passed, both architectures and the macOS compile.
 - 2026-12-18T18:28Z Stage 13 run 50357354738 (fc3a1fb3) passed (build, unit-pictures, conformance, behaviour shards 1 and 2, all arm64). Ready for the coordinator; the one expected picture change is the icon button entry (components-icon-button--icon-button, light and dark, scales 1 and 2).
+- 2026-12-18T18:30Z Stage 13 (sidebar, search field, code view) landed on main as 78909c4f (run 50357354738 read: arm64 green; merged tree type-checked, structure test 4 of 4). With it every component of the library is converted; what remains is the entries, the apps, the prototypes, the test apps and the canvas's own code (80 files in the agent's plan). The canvas and the Tasks app stayed up. On the Mac's renderer, 39 entries in light and dark and the Tasks app's window, rendered from main just before and just after: 77 pictures byte-identical; the 2 that differ are the icon button entry, read by the coordinator: its 'Base, selected' row now draws the checked fill in every column, the other rows are unchanged.
+- 2026-12-18T18:30Z checked: The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props; every caller updated in the same stage
