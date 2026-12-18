@@ -5,7 +5,7 @@ status: queued
 owner: canvas agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:19Z
+updated: 2026-12-18T12:12Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ Found by the coordinator on 2026-12-18 in the owner's running canvas: three entr
 
 - [ ] The cause found; an entry file created while the canvas runs stays listed across every later hot update; a check: add a file, change another twice, the new file's entries are still listed
 - [ ] The health request compares the listed files with the entry files in the folders and reports a file that is on disk and not listed
+
+## Log
+
+- 2026-12-18T12:12Z assigned: canvas agent

@@ -5,7 +5,7 @@ status: in-progress
 owner: canvas agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:11Z
+updated: 2026-12-18T12:12Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Main's run 50269128083 (a451ef62, 2026-12-18) failed its arm64 conformance job o
 - 2026-12-18T11:36Z Proof run 50281190487 (db3b9a8b): ordinary conformance passed on both (canvas.switch worst 3.86 frames arm64). Twenty switch runs: x86_64 20 of 20 passed; arm64 19 of 20, and my loop cut the verdict lines off, so which check failed in the one run is not known; every arm64 run's slowest first visit was 3.6 to 4.3 frames. Pushed a loop that prints each verdict (to come in the next run).
 - 2026-12-18T12:11Z Proof run 50287225641 (kit/t190 at 9a63d3b0), all jobs green: canvas.switch passed 21 times in a row on each architecture (the conformance job's own run, then twenty more), no late switch in any. Worst switch per run: arm64 3.92 to 4.94 frames, median at most 1.54; x86_64 3.22 to 4.52 frames, median at most 1.24; at least 3.9 of 4 cores free throughout. In the run before (50281190487) one of arm64's twenty runs failed and the loop of that run hid its verdict, so its cause is not known; x86_64 had passed twenty of twenty there too. The temporary stage is out again (bdde9a17, [skip ci]); the branch against main is now CodeView.tsx, the switch check's report (run.py, switch.py, reconciler.ts behind KIT_TRACE_NATIVE) and its line in docs/environment.md, and it merges main cleanly. The limit was not touched. Done on my side; ready for the coordinator to read and land.
 - 2026-12-18T12:11Z checked: Measured: what the first switch to a code example entry spends its time on (the script's work, the commit, layout, text shaping, the first frame), on arm64 and x86_64, against an ordinary entry
+- 2026-12-18T12:12Z Landed on main as 61820d9a (run 50287225641 read: all green, the switch check 21 of 21 on both architectures; merged tree type-checked).
