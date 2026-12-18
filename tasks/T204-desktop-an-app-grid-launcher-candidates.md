@@ -5,7 +5,7 @@ status: in-progress
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:46Z
+updated: 2026-12-18T23:04Z
 ---
 
 ## Goal
@@ -14,7 +14,7 @@ The owner, 2026-12-18: "In the same way that you started explorations for system
 
 ## Done when
 
-- [ ] A written comparison of how the main systems do it, in kit/design, with what each gets right and wrong and what the candidates take from them
+- [x] A written comparison of how the main systems do it, in kit/design, with what each gets right and wrong and what the candidates take from them
 - [ ] Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up apps (a few, about 40, about 150): at least a full-screen grid, a panel from the dock, and an overview where the grid and the search field are one surface; folders or groups shown; light and dark; one inbox question for the owner
 - [ ] The chosen design built as a shell piece in the desktop prototype, opened and left by the keyboard and the pointer; what it needs from the base system listed for the OS coordinator
 
@@ -28,3 +28,6 @@ The owner, 2026-12-18: "In the same way that you started explorations for system
 - 2026-12-18T22:28Z First draft pushed on kit/t204 (f4a371d9): four candidates (A full screen, B panel over the dock, C overview, D list) in kit/apps/prototypes/app-grid/, a live entry and 21 case entries under Prototypes/Desktop, app_grid_checks in the prototypes' behaviour test, a unit test of the data and the keys. Remote: type check, structure test and the unit test pass. Workflow run started; behaviour check running on the remote machine.
 - 2026-12-18T22:35Z Behaviour check app_grid_checks: 12 of 12 pass on the remote machine at 661474cd (keyboard place at opening, arrows across rows and columns matched against the drawn bounds, Down stops at the last row, Return opens, typing filters, Escape clears then leaves, a group opens and Escape closes it first, roles: a dialog named Apps, a grid named Apps of 5 rows of buttons named by their apps); pointer checks added at 7e?; research written in kit/design/app-grid.md. Waiting for workflow run 50401807388's pictures (its jobs queued about 10 minutes for runners).
 - 2026-12-18T22:46Z Pictures of run 50401807388 (at f4a371d9) read, light and dark: A, B and D lay out as intended; fixed from them: C's names unreadable on the scrim in the light appearance (C now on A's material), D's sidebar cut a category name (wider). The run's unit job failed on the hover allow-list (the tile's Pointer knob): added there with its reason. Pointer checks pass on the remote machine (14 of 14 app_grid checks). New run started on the fixes.
+- 2026-12-18T23:04Z checked: A written comparison of how the main systems do it, in kit/design, with what each gets right and wrong and what the candidates take from them
+- 2026-12-18T23:04Z Workflow run 50404493049 at 60b23e58 passed (arm64: build, unit and pictures, conformance, both behaviour shards, the shard guard; x86_64 and macOS not asked for). The 14 app_grid checks pass there. Its pictures of the 22 entries were read, light and dark, after two fixes found in the earlier run's (C's material, D's sidebar) and one more (B's and D's plates 8 pt clear of the dock). Correction to an earlier line: the pointer checks were added at 7a? read: at the commit after 661474cd. Item 2 is ready for the coordinator's look; the inbox question's text is in the report. Recommendation: C, the overview with the quick launcher's field, if T143 takes the GNOME form; A if Spotlight. Done here; branch kit/t204 for review.
+- 2026-12-18T23:04Z Correction to the two earlier lines that name the pointer checks' commit: they landed in the commit after 661474cd on kit/t204 and are in every run since.
