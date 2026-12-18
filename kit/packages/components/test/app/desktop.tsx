@@ -91,7 +91,7 @@ function App() {
     </view>
     {/* A row of its own, below everything else, so that it moves nothing above it. */}
     <view className="flex flex-row items-center gap-3">
-      <view className="w-[218px]"><Slider testID="fs" label="Follows" follow min={0} max={100} value={fs}
+      <view className="w-[218px]"><Slider testID="fs" label="Follows" shouldFollowPointer min={0} max={100} value={fs}
         onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></view>
       <Out id="out-fs" v={fs} />
       <Out id="out-fs-end" v={fsEnd} />

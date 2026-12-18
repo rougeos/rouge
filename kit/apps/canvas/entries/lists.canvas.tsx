@@ -37,7 +37,7 @@ const FileRow = tiwi.view`flex flex-row items-center gap-2 h-6 px-2.5`;
 // The icon chosen by the record's kind: the component runs once per kind, and the template binds
 // the glyph and its fill to the field.
 const KindIcon = ({ kind }: { kind: "folder" | "file" }) =>
-  kind === "folder" ? <Icon icon={folder} filled className="text-accent" /> : <Icon icon={file} className="text-tertiary" />;
+  kind === "folder" ? <Icon icon={folder} isFilled className="text-accent" /> : <Icon icon={file} className="text-tertiary" />;
 const Name = tiwi.text`text-xs text-primary grow truncate`;
 const Meta = tiwi.text`text-xs text-secondary w-20`;
 

@@ -8,7 +8,8 @@
 #
 # The folder defaults to the tasks/ folder of the main checkout (the first entry of
 # `git worktree list`, as tools/task finds it). --background opens the window without taking
-# focus. Builds what is stale first with the canvas's dev/build-mac (npm, the fonts, the native
+# focus. The window opens without its title bar: the app draws its own bar, with macOS's three
+# buttons where its drawn lights would be (WindowFrame's `isAppWindow`). Builds what is stale first with the canvas's dev/build-mac (npm, the fonts, the native
 # module); that build installs packages again when the lock file changed, which it refuses to do
 # under a running canvas. Everything it writes is under the main checkout's build/kit-mac/
 # (apps/canvas/dev/mac-env.sh): tasks.pid and the inspect socket in run/, the log tasks.log, the
@@ -65,7 +66,7 @@ export TASKS_DIR=$dir KIT_TITLE=Tasks KIT_INSPECT=$MAC_RUN/tasks-inspect.sock
 (( ${#KIT_INSPECT} < 100 )) || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
 rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer"
 log=$KIT_MAC_BUILD/tasks$MAC_KEY.log
-nohup node packages/cli/node/cli.mjs start --bundle "$out/app.mjs" --size "$size" > "$log" 2>&1 < /dev/null &
+nohup node packages/cli/node/cli.mjs start --bundle "$out/app.mjs" --size "$size" --title-bar hidden > "$log" 2>&1 < /dev/null &
 echo $! > "$pidfile"
 for _ in $(seq 150); do
   grep -q '\[tasks\] showing' "$log" 2>/dev/null && [[ -S $KIT_INSPECT ]] && break

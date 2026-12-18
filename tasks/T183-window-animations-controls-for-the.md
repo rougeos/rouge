@@ -5,7 +5,7 @@ status: in-progress
 owner: window fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:22Z
+updated: 2026-12-18T10:44Z
 parent: T146
 ---
 
@@ -15,10 +15,10 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 
 ## Done when
 
-- [ ] Opening and closing each have opacity controls: the start value (the end value when closing), a delay before the fade starts, the fade's own duration, and its curve (today's spring, linear, ease in, ease out, ease in and out, and a custom curve with two control points); untouched, every kind looks exactly as today
-- [ ] A small plot of opacity against time beside the movement's progress, for the current settings; slow motion, the scrubber, the turn back midway and reduced motion all honor the new settings
-- [ ] A line of text with the current settings in full, which the owner can select and send, and which the coordinator can read from the running canvas; a way to set them back to the kind's defaults
-- [ ] Checks: at held points the opacity is the curve's value; the defaults unchanged; the page's labels fit; what the framework lacks to express these curves outside this page said in the report
+- [x] Opening and closing each have opacity controls: the start value (the end value when closing), a delay before the fade starts, the fade's own duration, and its curve (today's spring, linear, ease in, ease out, ease in and out, and a custom curve with two control points); untouched, every kind looks exactly as today
+- [x] A small plot of opacity against time beside the movement's progress, for the current settings; slow motion, the scrubber, the turn back midway and reduced motion all honor the new settings
+- [x] A line of text with the current settings in full, which the owner can select and send, and which the coordinator can read from the running canvas; a way to set them back to the kind's defaults
+- [x] Checks: at held points the opacity is the curve's value; the defaults unchanged; the page's labels fit; what the framework lacks to express these curves outside this page said in the report
 - [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 
 ## Log
@@ -33,3 +33,11 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 - 2026-12-18T10:03Z Pictures of the panels and plots in build/t183/shots (remote run 20261218-100246-11da). Pushed caccf0a8 without the skip mark: the workflow run to land on.
 - 2026-12-18T10:05Z Workflow run 50272114982 on caccf0a8 started (arm64, 7 jobs).
 - 2026-12-18T10:22Z Workflow run 50272114982 on caccf0a8: green (arm64, every job). But shard 2 took 12m47s against 9m05s on main's last green run, now longer than conformance (9m31s): the new window checks lengthen the run by about 3.5 minutes. Measuring the windows part on the remote machine and trimming it before asking for landing.
+- 2026-12-18T10:27Z Trimmed (remote timing): the labels checked once, with every opacity row shown (29 rows, light and dark); untouched frames at two held points of each kind and side (20; the unit tests hold all four); three held points per curve; the plot's level stretches drawn as one element. The new checks went from about 112 s to 59 s on the remote machine. Pushed 5c3d3d57 without the skip mark for a new workflow run.
+- 2026-12-18T10:29Z What the framework lacks for an app to express these fades without stepping (for the report): (1) the core already plays any cubic curve exactly for a change (Curve::Ease in crates/core/src/motion.rs), but the style compiler gives it only to curves that overshoot; ease-out and ease-in-out become springs and linear and ease-in are refused (springForEase and timedEase in packages/style/src/resolve.mjs). (2) No delay anywhere: transition-delay is refused and a curve has no delay field. (3) No prop for a curve computed at run time: the element prop takes only a spring [duration, bounce], and a class cannot be built from pieces.
+- 2026-12-18T10:42Z Workflow run 50276073467 on 5c3d3d57: passed, every arm64 job (behaviour-2 10m18s, behaviour-1 10m19s, conformance 9m37s; shard 2 was 12m47s before the trim, 9m05s on main's last green run). Ready for the coordinator: branch kit/t183. Pictures of the panels and plots were made on the remote machine (build/t183/shots in the agent's worktree). Not judged: how the motion feels; nothing was run on the Mac.
+- 2026-12-18T10:42Z checked: Opening and closing each have opacity controls: the start value (the end value when closing), a delay before the fade starts, the fade's own duration, and its curve (today's spring, linear, ease in, ease out, ease in and out, and a custom curve with two control points); untouched, every kind looks exactly as today
+- 2026-12-18T10:43Z checked: A small plot of opacity against time beside the movement's progress, for the current settings; slow motion, the scrubber, the turn back midway and reduced motion all honor the new settings
+- 2026-12-18T10:43Z checked: A line of text with the current settings in full, which the owner can select and send, and which the coordinator can read from the running canvas; a way to set them back to the kind's defaults
+- 2026-12-18T10:43Z checked: Checks: at held points the opacity is the curve's value; the defaults unchanged; the page's labels fit; what the framework lacks to express these curves outside this page said in the report
+- 2026-12-18T10:44Z Landed on main as ce497170 (run 50276073467 read: arm64 green; the merged tree type-checks). Looked at on the Mac's renderer by the coordinator: the two opacity panels with their plots under the desktop, the settings line under them; the plots picture with a linear delayed opening and a custom closing curve read. The motion itself is the owner's to judge. For the core, from the agent: exact curves and a delay for a change are refused by the style compiler today; an app would need them to do this without stepping.

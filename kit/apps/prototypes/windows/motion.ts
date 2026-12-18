@@ -17,6 +17,9 @@
 // follows the slower spring by a vertical stretch about the top edge, with no perspective.
 // The renderer springs everything but the stretch, a scale along one axis, which it sets at once;
 // the page steps that one itself, frame by frame (windows.canvas.tsx).
+// The opacity can be set from the page (T183): its value at the hidden end, a delay, its own
+// duration and its curve. On the kind's spring with no delay the renderer still moves it; on any
+// other curve, or after a delay, the page steps it like the stretch (Plan.fade).
 
 export type Kind = "none" | "fade" | "top" | "stretch" | "glide" | "dock";
 export type Direction = "open" | "close";
@@ -58,10 +61,52 @@ export interface Side {
   curve: Curve;
 }
 
+/** The opacity's curves (T183). The spring is what every kind uses by default (no bounce); the
+ *  others are CSS's timing functions, and Custom a cubic curve of its own (CSS's cubic-bezier). */
+export type FadeCurve = "spring" | "linear" | "easeIn" | "easeOut" | "easeInOut" | "custom";
+/** A cubic curve's two control points, x1, y1, x2, y2, as CSS's `cubic-bezier()`. */
+export type Bezier = [number, number, number, number];
+export const FADE_CURVES: { value: FadeCurve; label: string; points: Bezier | null }[] = [
+  { value: "spring", label: "Spring", points: null },
+  { value: "linear", label: "Linear", points: [0, 0, 1, 1] },
+  { value: "easeIn", label: "Ease in", points: [0.42, 0, 1, 1] },
+  { value: "easeOut", label: "Ease out", points: [0, 0, 0.58, 1] },
+  { value: "easeInOut", label: "Ease in and out", points: [0.42, 0, 0.58, 1] },
+  { value: "custom", label: "Custom", points: null },
+];
+/** Custom's points until they are moved: CSS's `ease`. */
+export const CUSTOM_POINTS: Bezier = [0.25, 0.1, 0.25, 1];
+
+/** One direction's opacity, set from the page (T183); a kind's own is defaultFade's. Times in
+ *  seconds, at 1×. */
+export interface Fade {
+  /** The opacity at the hidden end: where an opening starts, where a closing ends. */
+  hidden: number;
+  /** How long after the movement starts the fade starts. */
+  delay: number;
+  /** The fade's own duration (the spring's perceptual duration). */
+  duration: number;
+  curve: FadeCurve;
+  /** Custom's control points (kept while another curve is chosen). */
+  points: Bezier;
+}
+
+/** A fade the page steps itself, frame by frame (a curve other than the spring, or a delay: the
+ *  renderer moves a change only on a spring, and at once). Times in seconds, slow motion applied. */
+export interface FadeTiming {
+  delay: number;
+  duration: number;
+  curve: FadeCurve;
+  points: Bezier;
+}
+
 export interface Settings {
   kind: Kind;
   open: Side;
   close: Side;
+  /** Each direction's opacity, when set from the page; the kind's own if not given. */
+  openFade?: Fade;
+  closeFade?: Fade;
   /** The perspective distance, in points. */
   perspective: number;
   /** Slow motion: 1, 5 or 10 times slower. */
@@ -132,6 +177,22 @@ export function defaultSettings(kind: Kind = "top"): Settings {
   return { kind, open: { ...DEFAULTS[kind].open }, close: { ...DEFAULTS[kind].close }, perspective: PERSPECTIVE, slow: 1, reduce: false };
 }
 
+/** Every setting of the page in one line, to copy and send (T183): the kind, where it opens from,
+ *  the perspective, and each side's movement and opacity. */
+export function describe(s: Settings, g: Geometry): string {
+  if (s.kind === "none") return "none";
+  const ms = (x: number) => `${Math.round(x * 1000)} ms`;
+  const n = (x: number) => `${+x.toFixed(2)}`;
+  const side = (dir: Direction) => {
+    const m = dir === "open" ? s.open : s.close;
+    const f = (dir === "open" ? s.openFade : s.closeFade) ?? defaultFade(s, dir, g);
+    const curve = f.curve === "custom" ? `custom(${f.points.map(n).join(", ")})` : FADE_CURVES.find((c) => c.value === f.curve)?.label.toLowerCase();
+    const opacity = dir === "open" ? `${n(f.hidden)} to 1` : `1 to ${n(f.hidden)}`;
+    return `${dir === "open" ? "opening" : "closing"} ${ms(m.duration)}, tilt ${n(m.tilt)}°, lag ${n(m.lag)}×, scale ${n(m.scale)}, ${dir === "open" ? "rise" : "drop"} ${n(m.rise)} pt, ${m.curve}; opacity ${opacity}, delay ${ms(f.delay)}, ${ms(f.duration)}, ${curve}`;
+  };
+  return [`${s.kind}, from ${s.from ?? "dock"}, perspective ${s.perspective} pt${s.reduce ? ", reduced motion" : ""}`, side("open"), side("close")].join(" | ");
+}
+
 /** What a window draws: the four elements' values. */
 export interface Pose {
   opacity: number;
@@ -172,11 +233,37 @@ export interface Plan {
   springs: Springs;
   /** The stretch reading: the vertical scale is worked out each frame (movePose). */
   stretch?: boolean;
+  /** The opacity on a curve or a delay the renderer does not draw (springs.fade is then null):
+   *  stepped by the page (poseAt). */
+  fade?: FadeTiming;
 }
 
 const bounceOf = (c: Curve) => CURVES.find((x) => x.value === c)?.bounce ?? 0;
 
+/** A side's animation: the kind's movement, with the opacity set from the page if it is. */
 export function plan(s: Settings, dir: Direction, g: Geometry): Plan {
+  const p = movementPlan(s, dir, g);
+  const f = dir === "open" ? s.openFade : s.closeFade;
+  if (!f || s.kind === "none") return p;
+  // Reduced motion keeps the curve and the hidden end's opacity, and stays a short fade.
+  const duration = s.reduce ? REDUCED_FADE : f.duration;
+  const delay = s.reduce ? 0 : f.delay;
+  const hidden = { ...p.hidden, opacity: f.hidden };
+  if (f.curve === "spring" && delay === 0) {
+    return { ...p, hidden, springs: { ...p.springs, fade: duration > 0 ? [duration * s.slow, 0] : null } };
+  }
+  const points = FADE_CURVES.find((c) => c.value === f.curve)?.points ?? f.points;
+  return { ...p, hidden, springs: { ...p.springs, fade: null }, fade: { delay: delay * s.slow, duration: duration * s.slow, curve: f.curve, points } };
+}
+
+/** A kind's own opacity for a side: what the page shows before its opacity is touched, and what
+ *  "Reset opacity" puts back. */
+export function defaultFade(s: Settings, dir: Direction, g: Geometry): Fade {
+  const p = movementPlan({ ...s, reduce: false, slow: 1 }, dir, g);
+  return { hidden: p.hidden.opacity, delay: 0, duration: p.springs.fade?.[0] ?? 0, curve: "spring", points: CUSTOM_POINTS };
+}
+
+function movementPlan(s: Settings, dir: Direction, g: Geometry): Plan {
   const side = dir === "open" ? s.open : s.close;
   const k = s.slow;
   const b = bounceOf(side.curve);
@@ -213,7 +300,7 @@ export function plan(s: Settings, dir: Direction, g: Geometry): Plan {
     case "stretch": {
       // The same start, timings and pivot, with no tilt: the far edge follows the slower spring
       // by a vertical stretch about the pivot edge (movePose), with no perspective.
-      const tilted = plan({ ...s, kind: "top" }, dir, g);
+      const tilted = movementPlan({ ...s, kind: "top" }, dir, g);
       return { hidden: fromDock(g, { ...tilted.hidden, dx: 0, dy: side.rise, rotx: 0, sy: 1 }), springs: tilted.springs, stretch: true };
     }
     case "glide":
@@ -242,10 +329,11 @@ function fromOrigin(g: Geometry, from: Origin, p: Pose): Pose {
   return { ...p, dx: o[0] + p.dx, dy: o[1] - center + p.dy };
 }
 
-/** Where a window turned back during its opening goes: the opening's start, invisible (Glide
- *  starts at 0.4), with the same pivot, so the turn back does not jump. */
-export function turnedBack(p: Plan): Pose {
-  return { ...p.hidden, opacity: 0 };
+/** Where a window turned back during its opening goes: the opening's start, with the same pivot,
+ *  so the turn back does not jump, at the closing's end opacity (invisible by default: Glide
+ *  starts at 0.4). */
+export function turnedBack(p: Plan, opacity = 0): Pose {
+  return { ...p.hidden, opacity };
 }
 
 // ------------------------------------------------------------------ springs
@@ -275,27 +363,58 @@ export function settleTime(s: Spring | null): number {
   return last + step;
 }
 
-const springsOf = (p: Plan) => [p.springs.fade, p.springs.travel, p.springs.zoom, p.springs.tilt];
-
-/** The longest settle of a plan's springs: when its animation is over. */
-export function planSettle(p: Plan): number {
-  return Math.max(...springsOf(p).map(settleTime));
+/** A cubic curve from (0, 0) to (1, 1) through CSS's control points: its y where its x is `x`. */
+export function bezierAt([x1, y1, x2, y2]: Bezier, x: number): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const along = (a: number, b: number, u: number) => 3 * a * u * (1 - u) ** 2 + 3 * b * u * u * (1 - u) + u ** 3;
+  // x grows with u (x1 and x2 are within 0 and 1): halve the interval until it is exact enough.
+  let lo = 0, hi = 1, u = x;
+  for (let i = 0; i < 40; i++) {
+    u = (lo + hi) / 2;
+    if (along(x1, x2, u) < x) lo = u; else hi = u;
+  }
+  return along(y1, y2, u);
 }
 
-/** How long the scrubber's 0 to 1 spans: the longest spring's (perceptual) duration. */
+/** How far a stepped fade has gone (0 to 1, more for a custom curve that overshoots) `t`
+ *  seconds into its move. */
+export function fadeAt(f: FadeTiming, t: number): number {
+  const u = t - f.delay;
+  if (u <= 0) return 0;
+  if (f.curve === "spring") return f.duration > 0 ? springAt([f.duration, 0], u) : 1;
+  if (u >= f.duration) return 1;
+  return bezierAt(f.points, u / f.duration);
+}
+
+/** When a stepped fade is over. */
+function fadeEnd(f: FadeTiming): number {
+  return f.delay + (f.curve === "spring" && f.duration > 0 ? settleTime([f.duration, 0]) : f.duration);
+}
+
+const springsOf = (p: Plan) => [p.springs.fade, p.springs.travel, p.springs.zoom, p.springs.tilt];
+
+/** The longest settle of a plan's springs (and of its stepped fade): when its animation is over. */
+export function planSettle(p: Plan): number {
+  return Math.max(...springsOf(p).map(settleTime), p.fade ? fadeEnd(p.fade) : 0);
+}
+
+/** How long the scrubber's 0 to 1 spans: the longest spring's (perceptual) duration, or the end
+ *  of a stepped fade's duration if that is later. */
 export function scrubSpan(p: Plan): number {
-  return Math.max(0, ...springsOf(p).map((s) => s?.[0] ?? 0));
+  return Math.max(0, ...springsOf(p).map((s) => s?.[0] ?? 0), p.fade ? p.fade.delay + p.fade.duration : 0);
 }
 
 const mix = (a: number, b: number, x: number) => a + (b - a) * x;
 
-/** The pose `t` seconds into a move from `from` to `to` on the plan's springs. The pivot is the
- *  tilted end's (the other is at rest, where the pivot does not show). */
-export function poseAt(from: Pose, to: Pose, springs: Springs, t: number): Pose {
+/** The pose `t` seconds into a move from `from` to `to` on the plan's springs, and its stepped
+ *  fade if it has one. The pivot is the tilted end's (the other is at rest, where the pivot does
+ *  not show). */
+export function poseAt(from: Pose, to: Pose, springs: Springs, t: number, fade?: FadeTiming): Pose {
   const at = (s: Spring | null) => (s ? springAt(s, t) : t > 0 ? 1 : 0);
-  const f = at(springs.fade), m = at(springs.travel), z = at(springs.zoom), r = at(springs.tilt);
+  const f = fade ? fadeAt(fade, t) : at(springs.fade), m = at(springs.travel), z = at(springs.zoom), r = at(springs.tilt);
   return {
-    opacity: mix(from.opacity, to.opacity, f),
+    opacity: fade ? Math.min(1, Math.max(0, mix(from.opacity, to.opacity, f))) : mix(from.opacity, to.opacity, f),
     dx: mix(from.dx, to.dx, m),
     dy: mix(from.dy, to.dy, m),
     scale: mix(from.scale, to.scale, z),
@@ -311,7 +430,7 @@ const pivotY = (p: Pose, h: number) => (p.pivot === "top" ? 0 : p.pivot === "bot
  *  puts the far edge (the bottom edge for a top pivot) where the tilt's spring says: the near
  *  edge moves with the travel and the zoom, the far edge on its own, slower or quicker, spring. */
 export function movePose(pl: Plan, from: Pose, to: Pose, t: number, g: Geometry, perspective: number): Pose {
-  const p = poseAt(from, to, pl.springs, t);
+  const p = poseAt(from, to, pl.springs, t, pl.fade);
   if (!pl.stretch) return p;
   const far = p.pivot === "bottom" ? "top" : "bottom";
   const x = pl.springs.tilt ? springAt(pl.springs.tilt, t) : t > 0 ? 1 : 0;

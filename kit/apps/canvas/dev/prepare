@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Copies kit/ onto the GPU VM's own disk and builds what is stale there (npm ci, the native
-# module, the fonts). `open` runs this; it can also be run alone to warm the VM up.
+# module, the fonts; the renderer through the shared build lock). `open` runs this; it can also
+# be run alone to warm the VM up.
 #   prepare
 source "$(dirname "$0")/lib.sh"
 [[ $(vm_status) == started ]] || die "the VM is not running (open starts it)"
 t0=$(date +%s)
 sync_kit
 clog "kit/ copied to the guest in $(( $(date +%s) - t0 )) s"
-guest_ssh "bash -s -- $GUEST_KIT" < "$CANVAS_DEV/guest-build.sh"
+guest_build

@@ -14,12 +14,13 @@
 //! thread-safe function.
 //!
 //! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH;
-//! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts).
+//! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts);
+//! `KIT_TITLE_BAR=hidden` opens the window without its title bar (kit_core::backend::TitleBar).
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use kit_core::backend::{Backend, Fonts, PlatformBehavior, WindowSpec};
+use kit_core::backend::{Backend, Fonts, PlatformBehavior, TitleBar, WindowSpec};
 use kit_core::protocol::{Event, Request, decode_batch_with};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
@@ -43,6 +44,7 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         fonts: Fonts::from_env(),
         backend_args: args,
         platform: PlatformBehavior::from_env(),
+        title_bar: TitleBar::from_env(),
     }
 }
 

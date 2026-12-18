@@ -9,7 +9,7 @@ import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, folder, folderOpen, folderPlus, panelLeft, search, share, type Icon as IconData } from "@rouge-kit/icons";
-import { Icon } from "./Icon.tsx";
+import { Icon } from "./icon.tsx";
 import { Column, Row } from "./layout.tsx";
 
 //
@@ -103,13 +103,13 @@ const Caption = tiwi.text`
   text-secondary
 `;
 
-/** A toolbar icon button's look (IconButton: the standard fill and secondary ink, or bare), at any icon size. */
+/** A toolbar icon button's look (IconButton: the standard fill and primary ink, or bare), at any icon size. */
 const Cell = tiwi(Row)`
   items-center
   justify-center
   shrink-0
   corner-continuous
-  text-secondary
+  text-primary
 
   ${{
     fill: {
@@ -145,7 +145,7 @@ export const FolderAndShareIconsStrip: FC<FolderAndShareIconsStripProps> = props
       <Buttons>
         {icons.map((icon, k) => (
           <Cell key={k} $fill={isBare ? "bare" : "yes"} style={{ w: side, h: side, radius: 10 }}>
-            {isFilled && icon.f ? <Icon icon={icon as IconData & { f: string }} filled size={size} /> : <Icon icon={icon} size={size} stroke={1.75} />}
+            {isFilled && icon.f ? <Icon icon={icon as IconData & { f: string }} isFilled size={size} /> : <Icon icon={icon} size={size} stroke={1.75} />}
           </Cell>
         ))}
         <Guide $tone="edge" style={{ abs: [-4, at(2) - 0.5, -4, undefined] }} />

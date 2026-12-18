@@ -195,11 +195,42 @@ Props are defined by what they mean, not by any renderer's types.
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
 | `follow` | The node follows a drag on the interface thread, where the app will place it: `{"handle", "axes", "within", "step", "stops", "grab", "value"}` ([drags.md](drags.md)). |
 | `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f": filled twin}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |
+| `moves_window` | In a window opened without its title bar: pressing and dragging the node moves the window, as a title bar does; the controls and fields inside it keep their presses, and a double press does what the platform does on a title bar (on macOS, what System Settings says: zoom, minimize or nothing). Elsewhere it does nothing ("The window's title bar", below). |
+| `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
 A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder's colour) and
 `sel` (the selection's colour), from the classes `caret-*`, `placeholder:text-*` and
 `selection:bg-*`.
+
+### The window's title bar
+
+A window opens with the platform's title bar unless the app asks for it hidden, where the window
+is opened: `titleBar: "hidden"` (`kit-react start --title-bar hidden`, `launch({ titleBar })`,
+`KIT_TITLE_BAR=hidden`; `kit_core::backend::WindowSpec::title_bar`). It is asked for there, and
+not from the app's tree, because the window exists before the app's script has run, and some
+platforms choose a window's frame only when they create it. The app then draws its own bar at
+the top of its content, marks what moves the window (`moves_window`), and says where the
+window's own controls go (`window_controls`); the components do all three in a frame that is the
+app's own window (WindowFrame's `isAppWindow`, `packages/components/src/Window.tsx`).
+
+- **macOS:** the content fills the window under a transparent title bar with no title. The
+  window's three buttons are the system's, at the system's size and spacing (on macOS 27 each a
+  frame 14 points wide and 16 tall round a light of about 12, on a 20-point pitch: 54 points
+  from the first's start to the last's end), placed with their centers on `center` and the close
+  button's start edge at `start`; they stay there across a move and a resize. Only `moves_window`
+  nodes move the window; a double press there does what System Settings says. In full screen the system takes
+  the buttons away with the title bar: the `window_controls` node leaves the layout, so the bar
+  starts where it would with none.
+- **Linux, and elsewhere for now:** nothing changes. The window keeps its frame, nothing moves it
+  from the content, and the `window_controls` node takes no room. On our OS the compositor draws
+  the frame of every window that accepts it (D93); a window that asks for no title bar will be one
+  whose bar the app draws, with the compositor's controls placed as asked and its draggable
+  region from `moves_window` (Q211), when that is built.
+
+The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
+window spec's `title_bar` and the element builders `.moves_window()` and
+`.window_controls(start, center)`.
 
 ### Style objects
 

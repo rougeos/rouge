@@ -9,7 +9,7 @@ import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Column, Row } from "./layout.tsx";
-import { Icon } from "./Icon.tsx";
+import { Icon } from "./icon.tsx";
 import { Link } from "./link.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 

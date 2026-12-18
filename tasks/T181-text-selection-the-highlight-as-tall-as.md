@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:26Z
+updated: 2026-12-18T10:51Z
 parent: T048
 ---
 
@@ -31,3 +31,6 @@ The owner, 2026-12-18: "I see that we've decreased the caret size, but not the t
 - 2026-12-18T10:05Z Run 50269893914 read (arm64 and macOS green, at today's pin). The renderer patch, read by the coordinator against the fork's tip, is committed to the fork as 30d8d9a9 and pushed. The agent now moves kit's pin to it on the branch, drops the stand-in, and pushes for the run to land on. The corner notches between joined lines are today's and are left; squaring them is offered to the owner.
 - 2026-12-18T10:06Z Merged origin/main (new field file names; caret.tsx needed no change: it uses TextInput and TextArea by their exports and no boolean props). Pin moved to the fork's 30d8d9a9 (9 revs in kit/Cargo.toml, 34 lock entries). Stand-in trait and the inspect features request removed (nothing else used it); caret_height.py holds the new highlight outright. Patch note moved out of proposed/ in kit/patches/rune/README.md, the .patch file removed. Building with the new pin on the local build machine, then caret, main, inline-text and the picture suite.
 - 2026-12-18T10:26Z With the pin at 30d8d9a9 (local build machine, kit built in 10m13s): kit-core inspect test passes; behaviour parts main, caret, inline-text 191 pass, 1 fail: switch.interrupted.hold-200 (a fade step of 74 against 51 allowed at 671 ms, a switch's timing check on the loaded laptop build machine, not touched by this change); caret_height at scale 2 44 pass 0 fail; picture suite (snapshots.sh) exit 0, every entry rendered and every picture check passed at scales 1 and 2. Workflow run 50275792312 started by hand on 0c3c5a4b with the x86_64 and macOS jobs.
+- 2026-12-18T10:27Z Correction to the previous entry: the picture suite's last step (blur-scroll.mjs) failed once with 'the canvas closed the connection' after every snapshot entry and picture check had passed; run again alone with the same build it passed 8 of 8. Everything before it in the suite passed.
+- 2026-12-18T10:43Z Workflow run 50275792312 (pin at 30d8d9a9): arm64 and macOS passed (build, unit-pictures, conformance, behaviour-1 and -2, the shard check, macOS); x86_64 build and unit-pictures passed, its behaviour and conformance still running at the time.
+- 2026-12-18T10:51Z Landed on main as 82e97140 (run 50275792312 read: arm64 and the macOS job green at the pin 30d8d9a9). The fork's commit is tagged pin-2026-12-18c. The Mac module rebuilt (5 minutes), the canvas reopened: healthy. The check's pictures read by the coordinator (the test renderer on Linux): a single field's highlight is the caret's height; a selection over four lines, a blank one included, is joined with no unpainted row. Not seen by the coordinator on the Mac's own renderer: no entry shows a selection without input, and none is sent on the owner's Mac. Open for the owner: squaring the facing corners where two lines' highlights meet; highlighting past a line's end to the text area's edge.

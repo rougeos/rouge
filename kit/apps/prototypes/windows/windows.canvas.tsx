@@ -12,8 +12,14 @@
 // a closing at any point from 0 to 1 (the longest spring's duration): those commits land at once.
 //
 // Knobs (for agents and checks; the controls on the page set the same ones): kind, shown, loop,
-// turnBack (an opening closes at half its span), hold (null, or 0 to 1), holdSide, slow, reduce, chrome, wallpaper, dim, perspective, and open
-// and close (a side's settings, null for the kind's defaults).
+// turnBack (an opening closes at half its span), hold (null, or 0 to 1), holdSide, slow, reduce, chrome, wallpaper, dim, perspective, open
+// and close (a side's settings, null for the kind's defaults), and openFade and closeFade (a side's
+// opacity, motion.ts's Fade, null for the kind's own; T183).
+//
+// The opacity (T183): on the kind's spring the renderer moves it, as before; on another curve, or
+// after a delay, the page steps it itself like the stretch (the renderer moves a change only on a
+// spring, and at once), from the value it last set. The line under the opacity panels holds every
+// setting (`#wa-settings`, its text readable from the inspect interface).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { addKeyListener, instantly, notifyOnNextCommit } from "@rouge-kit/react";
@@ -24,13 +30,16 @@ import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { Poster, POPUP, material } from "../materials/material.tsx";
 import { chromeMaterial } from "../materials/desktop.tsx";
 import {
-  CURVES, DEFAULTS, KINDS, ORIGINS, PERSPECTIVE, REST, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
-  type Curve, type Direction, type Kind, type Origin, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
+  CURVES, DEFAULTS, KINDS, ORIGINS, PERSPECTIVE, REST, defaultFade, describe, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
+  type Curve, type Direction, type Fade, type Kind, type Origin, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
 } from "./motion.ts";
+import { OpacityControls } from "./opacityControls.tsx";
 import { DESK_H, DESK_W, DOCK, GEOMETRY, MENU_H, PLAIN, WIN } from "./layout.ts";
 
 const GROUP = "Prototypes/Windows";
 const PANEL_W = 380;
+/** The opacity panels' plots (T183): two panels side by side under the desktop, less their padding. */
+const OPACITY_PLOT_W = (DESK_W - 16) / 2 - 32;
 
 const SLOWS = [{ value: "1", label: "1×" }, { value: "5", label: "5× slower" }, { value: "10", label: "10× slower" }];
 const SIDES: { value: Direction; label: string }[] = [{ value: "open", label: "Opening" }, { value: "close", label: "Closing" }];
@@ -41,6 +50,8 @@ const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl c
 const Panel = tiwi.view`flex flex-col gap-2.5 p-4 rounded-xl corner-continuous border-hairline border-line-1`;
 const Heading = tiwi.text`text-xs font-semibold text-primary`;
 const Note = tiwi.text`text-xs text-secondary whitespace-normal`;
+const SettingsLine = tiwi.text`text-xs text-primary whitespace-normal select-text`;
+const OpacityPanels = tiwi.view`flex flex-row gap-4`;
 const RowBox = tiwi.view`flex flex-row items-center gap-2 h-6`;
 const RowLabel = tiwi.text`text-xs text-secondary w-24 shrink-0`;
 const RowValue = tiwi.text`text-xs text-primary tabular-nums text-end w-14 shrink-0`;
@@ -90,11 +101,11 @@ function SideControls({ dir, side, kind, onChange }: { dir: Direction; side: Sid
 const clampSpring = (s: Spring | null) => (s ? ([s[0], s[1]] as [number, number]) : undefined);
 
 /** The window, through its four elements (motion.ts). */
-function AnimatedWindow({ pose, sy, springs, perspective, paint }: { pose: Pose; sy: number; springs: Springs; perspective: number; paint: Record<string, unknown> | undefined }) {
+function AnimatedWindow({ pose, sy, opacity, springs, perspective, paint }: { pose: Pose; sy: number; opacity: number; springs: Springs; perspective: number; paint: Record<string, unknown> | undefined }) {
   const pivot = pose.pivot;
   return (
     <view testID="wa-window" style={{ abs: [WIN.x, WIN.y], w: WIN.w, h: WIN.h }}>
-      <view testID="wa-fade" style={{ opacity: pose.opacity }} spring={clampSpring(springs.fade)}>
+      <view testID="wa-fade" style={{ opacity }} spring={clampSpring(springs.fade)}>
         <view testID="wa-travel" style={{ off: [pose.dx, pose.dy] }} spring={clampSpring(springs.travel)}>
           <view testID="wa-zoom" style={{ scale: pose.scale, transformOrigin: pivot }} spring={clampSpring(springs.zoom)}>
             <view testID="wa-tilt" style={{ rotateX: pose.rotx, perspective, transformOrigin: pivot, scaleY: sy }} spring={clampSpring(springs.tilt)}>
@@ -128,10 +139,13 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     perspective: PERSPECTIVE,
     open: null as Side | null,
     close: null as Side | null,
+    openFade: null as Fade | null,
+    closeFade: null as Fade | null,
   });
   const settings: Settings = {
     kind: k.kind, open: k.open ?? DEFAULTS[k.kind].open, close: k.close ?? DEFAULTS[k.kind].close,
     perspective: k.perspective, slow: k.slow, reduce: k.reduce, from: k.from,
+    openFade: k.openFade ?? undefined, closeFade: k.closeFade ?? undefined,
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -143,6 +157,8 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
   const [pose, setPose] = useState<Pose>(REST);
   const [springs, setSprings] = useState<Springs>({ fade: null, travel: null, zoom: null, tilt: null });
   const [sy, setSy] = useState(1);
+  // The opacity while the page steps it (a stepped fade, motion.ts), else none: the pose's.
+  const [stepped, setStepped] = useState<number | null>(null);
   const [phase, setPhase] = useState<Phase>(k.shown ? "open" : "hidden");
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -163,17 +179,21 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     const m = move.current;
     return m ? movePose(m.pl, m.from, m.to, (Date.now() - m.t0) / 1000, GEOMETRY, settingsRef.current.perspective) : null;
   };
+  // A stepped fade starts from where the opacity is drawn, in the caller's commit (the pose's
+  // opacity would land at once), and is stepped like the stretch.
   const follow = (pl: Plan, from: Pose, to: Pose) => {
     stop();
     move.current = { pl, from, to, t0: Date.now() };
-    if (!pl.stretch) { if (syNow.current !== 1) { syNow.current = 1; instantly(() => setSy(1)); } return; }
+    setStepped(pl.fade ? from.opacity : null);
+    if (!pl.stretch && syNow.current !== 1) { syNow.current = 1; instantly(() => setSy(1)); }
+    if (!pl.stretch && !pl.fade) return;
     const end = planSettle(pl);
     stepper.current = setInterval(() => {
       const m = move.current!;
       const t = (Date.now() - m.t0) / 1000;
-      const v = t >= end ? to.sy : movePose(pl, from, to, t, GEOMETRY, settingsRef.current.perspective).sy;
-      syNow.current = v;
-      instantly(() => setSy(v));
+      const p = t >= end ? to : movePose(pl, from, to, t, GEOMETRY, settingsRef.current.perspective);
+      if (pl.stretch) syNow.current = p.sy;
+      instantly(() => { if (pl.stretch) setSy(p.sy); if (pl.fade) setStepped(p.opacity); });
       if (t >= end) stop();
     }, 8);
   };
@@ -192,14 +212,14 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     const wasHidden = phaseRef.current === "hidden";
     if (wasHidden) {
       if (settle === 0) {
-        instantly(() => { setSprings(pl.springs); setPose(rest); setMounted(true); setPhase("open"); });
+        instantly(() => { setSprings(pl.springs); setPose(rest); setStepped(null); setMounted(true); setPhase("open"); });
         return;
       }
       // Drawn first at the opening's start, then moved to rest from there.
       const drawn = Promise.race([notifyOnNextCommit(), new Promise((r) => setTimeout(r, 100))]);
       gen.current++;
       syNow.current = pl.hidden.sy;
-      instantly(() => { setSprings(pl.springs); setPose(pl.hidden); setSy(pl.hidden.sy); setMounted(true); setPhase("opening"); });
+      instantly(() => { setSprings(pl.springs); setPose(pl.hidden); setSy(pl.hidden.sy); setStepped(null); setMounted(true); setPhase("opening"); });
       await drawn;
     }
     opening.current = pl;
@@ -226,14 +246,14 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
       return;
     }
     // Turned back during its opening: back the way it came (same pivot), on the closing's springs.
-    const to = phaseRef.current === "opening" && opening.current ? turnedBack(opening.current) : pl.hidden;
+    const to = phaseRef.current === "opening" && opening.current ? turnedBack(opening.current, pl.hidden.opacity) : pl.hidden;
     const from = current() ?? { ...REST, pivot: to.pivot };
     setSprings(pl.springs);
     setPose(to);
     follow({ ...pl, hidden: to }, from, to);
     setPhase("closing");
     opening.current = null;
-    after(settle + 50, () => { stop(); move.current = null; syNow.current = 1; instantly(() => { setMounted(false); setPose(REST); setSy(1); setPhase("hidden"); }); });
+    after(settle + 50, () => { stop(); move.current = null; syNow.current = 1; instantly(() => { setMounted(false); setPose(REST); setSy(1); setStepped(null); setPhase("hidden"); }); });
   };
 
   // `shown` drives it: the buttons, the key, the loop and the checks set it.
@@ -269,7 +289,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     move.current = { pl, from: held, to: held, t0: Date.now() };
     opening.current = k.holdSide === "open" ? pl : null;
     syNow.current = held.sy;
-    instantly(() => { setSprings({ fade: null, travel: null, zoom: null, tilt: null }); setPose(held); setSy(held.sy); setMounted(true); setPhase(k.holdSide === "open" ? "opening" : "closing"); });
+    instantly(() => { setSprings({ fade: null, travel: null, zoom: null, tilt: null }); setPose(held); setSy(held.sy); setStepped(null); setMounted(true); setPhase(k.holdSide === "open" ? "opening" : "closing"); });
   }, [k.hold, k.holdSide, JSON.stringify(settings)]);
   // Let go: an opening held while the window is to be shown plays on from the held point, and so
   // does a closing held while it is to be hidden; otherwise it lands at rest, or hidden, at once.
@@ -284,7 +304,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     move.current = null;
     opening.current = null;
     syNow.current = 1;
-    instantly(() => { setPose(REST); setSy(1); setMounted(k.shown); setPhase(k.shown ? "open" : "hidden"); });
+    instantly(() => { setPose(REST); setSy(1); setStepped(null); setMounted(k.shown); setPhase(k.shown ? "open" : "hidden"); });
   }, [k.hold]);
 
   const paint = k.chrome === "material" ? chromeMaterial("a") : undefined;
@@ -301,8 +321,8 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
       <view className="flex flex-col gap-2" style={{ w: DESK_W }}>
         <view testID="wa-desktop" className="relative overflow-hidden rounded-lg" style={{ w: DESK_W, h: DESK_H }}>
           {k.wallpaper === "picture" ? <Poster w={DESK_W} h={DESK_H} seed={8} label="" /> : <view style={{ abs: [0, 0], w: DESK_W, h: DESK_H, fill: PLAIN }} />}
-          {k.dim ? <view className="bg-black" style={{ abs: [0, 0], w: DESK_W, h: DESK_H, opacity: showing && mounted ? 0.18 : 0 }} spring={clampSpring(springs.fade)} /> : null}
-          {mounted ? <AnimatedWindow pose={pose} sy={sy} springs={springs} perspective={settings.perspective} paint={paint} /> : null}
+          {k.dim ? <view className="bg-black" style={{ abs: [0, 0], w: DESK_W, h: DESK_H, opacity: showing && mounted ? 0.18 : 0 }} spring={clampSpring(springs.fade ?? springs.travel ?? springs.zoom)} /> : null}
+          {mounted ? <AnimatedWindow pose={pose} sy={sy} opacity={stepped ?? pose.opacity} springs={springs} perspective={settings.perspective} paint={paint} /> : null}
           <view className="flex flex-row items-center gap-4 px-4 border-b-hairline border-line-1" style={{ abs: [0, 0], w: DESK_W, h: MENU_H, ...bar }}>
             <text className="text-[13px] font-semibold text-primary">Files</text>
             {["File", "Edit", "View", "Window", "Help"].map((m) => <text key={m} className="text-[13px] text-primary">{m}</text>)}
@@ -314,6 +334,21 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
         <Note testID="wa-geometry" style={{ w: DESK_W }}>{geometryLine}</Note>
         <Note style={{ w: DESK_W }}>{kindNote}</Note>
         {k.kind === "top" || k.kind === "stretch" ? <Note style={{ w: DESK_W }}>{ORIGIN_NOTE}</Note> : null}
+        {settings.kind === "none" ? null : (
+          <OpacityPanels testID="wa-opacity" style={{ w: DESK_W }}>
+            {SIDES.map(({ value: dir }) => {
+              const fade = (dir === "open" ? settings.openFade : settings.closeFade) ?? defaultFade(settings, dir, GEOMETRY);
+              const atOne = plan({ ...settings, slow: 1 }, dir, GEOMETRY);
+              const key = dir === "open" ? "openFade" : "closeFade";
+              return (
+                <OpacityControls key={dir} direction={dir} fade={fade} plan={atOne} movement={(dir === "open" ? settings.open : settings.close).duration}
+                  width={OPACITY_PLOT_W} heldAt={k.hold !== null && k.holdSide === dir ? k.hold * scrubSpan(atOne) : undefined}
+                  onChange={(f) => setKnobs({ [key]: f })} onReset={() => setKnobs({ [key]: null })} />
+              );
+            })}
+          </OpacityPanels>
+        )}
+        <SettingsLine testID="wa-settings" style={{ w: DESK_W }}>{describe(settings, GEOMETRY)}</SettingsLine>
       </view>
       <Panel style={{ w: PANEL_W }}>
         <view className="flex flex-row items-center gap-2">
@@ -325,7 +360,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
         <Row label="Opens from">
           <SegmentedControl options={ORIGINS} value={k.from} onChange={(v) => setKnobs({ from: v })} label="Opens from" size="small" hasEqualSegments testID="wa-from" isDisabled={!(k.kind === "top" || k.kind === "stretch" || k.kind === "dock")} />
         </Row>
-        <RadioGroup options={KINDS} value={k.kind} onChange={(v) => setKnobs({ kind: v, open: null, close: null })} label="Animation" size="small" testID="wa-kind" />
+        <RadioGroup options={KINDS} value={k.kind} onChange={(v) => setKnobs({ kind: v, open: null, close: null, openFade: null, closeFade: null })} label="Animation" size="small" testID="wa-kind" />
         <Row label="Slow motion">
           <SegmentedControl options={SLOWS} value={String(k.slow)} onChange={(v) => setKnobs({ slow: Number(v) })} label="Slow motion" size="small" hasEqualSegments testID="wa-slow" />
         </Row>
@@ -361,7 +396,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
       </Panel>
     </view>
   );
-}, { group: GROUP, size: [24 + DESK_W + 16 + PANEL_W + 24, 980], padding: 24, db: FILES, now: NOW });
+}, { group: GROUP, size: [24 + DESK_W + 16 + PANEL_W + 24, 1180], padding: 24, db: FILES, now: NOW });
 
 const KIND_NOTES: Record<Kind, string> = {
   none: "None: the window appears whole and is gone at once, as today.",

@@ -2,10 +2,10 @@
 id: T194
 title: Desktop: overlays for a system change (volume, brightness and the like)
 status: queued
-owner: unassigned
+owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:26Z
+updated: 2026-12-18T11:11Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 
 - [ ] The list of overlays and one design for all of them (where on the screen, the size, the material, how long it stays, how it updates while a key repeats; no entrance animation unless the owner asks), compared with macOS's old centered square and its newer small one, shown in a canvas entry for the owner to choose
 - [ ] The chosen design built as a shell piece with made-up values in the canvas's desktop prototype; it never takes the focus or a click; what it needs from the base system listed for the OS coordinator
+
+## Log
+
+- 2026-12-18T11:11Z assigned: kit coordinator

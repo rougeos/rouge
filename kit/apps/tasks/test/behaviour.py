@@ -31,8 +31,8 @@ def tool(folder, *args):
     return r.stdout
 
 
-def open_app(folder, n):
-    a = App(bundle=BUNDLE, size="1100x640", n=n, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL)})
+def open_app(folder, n, env=None):
+    a = App(bundle=BUNDLE, size="1100x640", n=n, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), **(env or {})})
     a.wait_first_frame()
     for _ in range(200):
         if os.path.exists(a.insp_path):
@@ -217,6 +217,34 @@ def layout_checks(a):
     check("tasks.two-panels", lp is not None and ct is not None and abs(lp[1] - ct[1]) < 0.5 and abs(lp[3] - ct[3]) < 0.5
           and abs(ct[0] - (lp[0] + lp[2]) - 8) < 0.5 and abs(lp[2] - 300) < 0.5 and radii == [10.0, 10.0],
           {"list panel": lp, "details panel": ct, "radii": radii})
+
+
+def boxes(a):
+    """Every element with an id, and where it is."""
+    return {n["id"]: n["bounds"] for n in walk(a.tree()) if n.get("id")}
+
+
+def title_bar_checks(folder):
+    """The window asked for without its title bar (as dev/open and open-mac ask): on Linux that
+    changes nothing yet (docs/protocol.md, "The window's title bar"). Every element is where it is
+    in a window that did not ask; the window reports no controls over the content; the toolbar
+    starts 12 in, as a bar with no controls at its start does."""
+    a = open_app(folder, 0)
+    try:
+        shown, shown_window = boxes(a), a.inspect.call("window")
+    finally:
+        a.stop()
+    a = open_app(folder, 1, {"KIT_TITLE_BAR": "hidden"})
+    try:
+        hidden, hidden_window = boxes(a), a.inspect.call("window")
+    finally:
+        a.stop()
+    moved = {k: (shown.get(k), hidden.get(k)) for k in set(shown) | set(hidden) if shown.get(k) != hidden.get(k)}
+    check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
+    check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", "frameless": False, "controls": [], "fullScreen": False}
+          and hidden_window == {"titleBar": "hidden", "frameless": False, "controls": [], "fullScreen": False}, [shown_window, hidden_window])
+    bar = hidden.get("tasks-toolbar")
+    check("tasks.title-bar-toolbar-start", bar is not None and abs(bar[0] - 12) < 0.5 and "tasks-controls" not in hidden, {"toolbar": bar})
 
 
 def fixture_checks(folder):
@@ -687,6 +715,7 @@ def main():
         a = os.path.join(work, "fixture")
         shutil.copytree(FIXTURE, a)
         fixture_checks(a)
+        title_bar_checks(a)
         b = os.path.join(work, "watched")
         shutil.copytree(FIXTURE, b)
         # No broken file here, so a frame that draws one is the watch's doing.

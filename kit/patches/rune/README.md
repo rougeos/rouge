@@ -594,3 +594,31 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   forced frame reports `Presented(Some(at))` from the compositor, 13 to 22 ms after it was asked
   for; before, `Presented(None)` on the next turn, about 1.5 ms.
 - **In the pin since** 2026-12-18: on the fork it is `950b7f0a`, on `da7da3d4`.
+
+### Text selection: a field's highlight as tall as its caret
+
+- **What**: `CaretStyle::selection_follows()`, an opt-in setting beside the caret's span. With it,
+  a field's selection highlight spans, on each line, what the caret spans there (its `baseline`
+  span, or its share of the line box with its inset), computed by the same function as the caret
+  (`caret_line_span` in `runtime/paint/helpers.rs`) so each end lands on the caret's device
+  pixel. Lines are told apart by their baseline (every box of a line carries the line's); from the
+  second selected line on, a line's highlight reaches up to the bottom of the line above's, so a
+  selection over several lines has no stripe between lines. About 75 lines in
+  `el/selection_style.rs`, `runtime/paint/helpers.rs`, `runtime/paint/content/text/field.rs` and
+  `runtime/selection/selectable/runs.rs`, and a changelog entry.
+- **Why**: the owner asked for the selection to be the caret's size (T181: "They should be the
+  same size"). The caret hangs from the baseline (above), shorter than the line box, so the
+  highlight beside it was taller (18 pt against 16 for 13 pt text). AppKit draws both the same,
+  and continuous over several lines (kit/docs/caret.md, "Selection").
+- **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text input.
+- **Defaults**: `selection_follows: false`, the highlight on the line box, unchanged. Selectable
+  text that is not a field (no caret) keeps the line box.
+- **Tests**: none in the renderer (type-checked by building; its test literals use
+  `..CaretStyle::DEFAULT`). Checked on drawn pixels in the framework:
+  `packages/components/test/caret_height.py` at scale 1 and 2, light and dark: the highlight's
+  top and bottom are the caret's in every field size and the text area, and over several lines
+  (a wrapped paragraph, a blank line, a selection ending at a line's start, a line holding two
+  boxes of mixed direction) no row is unpainted between the first line's caret top and the last
+  line's caret bottom.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+- **In the pin since** 2026-12-18: on the fork it is `30d8d9a9`, on `950b7f0a`.

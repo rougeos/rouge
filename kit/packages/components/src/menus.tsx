@@ -46,7 +46,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { native, type KeyDownEvent, type OverlaySpec, type TrackEvent } from "@rouge-kit/react";
 import { check, chevronRight, chevronsUpDown, type Icon as IconData } from "@rouge-kit/icons";
-import { Icon, IconContext } from "./Icon.tsx";
+import { Icon, IconContext } from "./icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced, useInPreview } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlMetrics, type ControlSize } from "./scale.ts";

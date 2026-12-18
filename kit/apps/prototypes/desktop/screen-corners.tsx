@@ -29,7 +29,7 @@ export const CORNER_CHOICES: { value: CornerChoice; label: string }[] = [
   { value: "square", label: "Square" }, { value: "r10", label: "10" }, { value: "r16", label: "16" }, { value: "r22", label: "22" },
 ];
 export const BAR_FITS: { value: BarFit; label: string }[] = [
-  { value: "clear", label: "Items clear the curve" }, { value: "centre", label: "On the corner's centre" }, { value: "float", label: "Floating strip" },
+  { value: "clear", label: "Items clear the curve" }, { value: "centre", label: "On the corner's center" }, { value: "float", label: "Floating strip" },
   { value: "capsule", label: "Capsule" }, { value: "black", label: "Black bar" },
 ];
 
