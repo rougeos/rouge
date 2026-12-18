@@ -1,16 +1,17 @@
 // The canvas's line heights, ours and macOS's (T212; design/tokens.md, "macOS's line heights"),
 // in a headless canvas of its own on the whole of kit/. Inside the build machine, from kit/:
-//   node apps/canvas/test/line-scale.mjs [PICTURES]
+//   node apps/canvas/test/line-scale.mjs [--measure] [PICTURES]
 //
 // 1. The switch: one text's line height in each setting, flipped live and back (PASS or FAIL).
-// 2. Fixed-height controls (buttons, fields, menu items, rows, options, tooltips, boxes): for every
-//    entry, at scales 1 and 2, each control's text baseline from the control's top, in device
-//    pixels, in both settings, and whether it is on the pixel grid. A control whose height is the
-//    same in both and whose text moved or left the grid is a REPORT line with the numbers.
+// With --measure (every entry; about 15 minutes, so not in the workflow):
+// 2. Fixed-height controls (buttons, fields, menu items, rows, options, tooltips, boxes) of the
+//    component, pattern and prototype entries: each drawn in both settings at scales 1 and 2,
+//    compared pixel for pixel. A control as high in both and drawn differently (its text moved,
+//    or went soft) is a REPORT line.
 // 3. What changes height: for every entry, how many texts take another line, and how far up the
 //    lowest text's baseline moves (REPORT lines).
 // 4. With PICTURES, a picture of each entry with flowing text in both settings, light and dark,
-//    at scale 2, in PICTURES/line-scale/.
+//    at scale 2, in PICTURES/line-scale/ (the workflow's pictures job: kit-pictures-<arch>).
 import { Canvas, startHeadless, stopHeadless } from "../../../packages/canvas/node/control/client.mjs";
 import { describeFonts, requireFonts } from "@rouge-kit/cli/fonts";
 import { fileURLToPath } from "node:url";
@@ -20,10 +21,19 @@ import { mkdirSync } from "node:fs";
 requireFonts("the line-scale check");
 console.log(describeFonts());
 const kit = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const pictures = process.argv[2] ? join(process.argv[2], "line-scale") : null;
+const args = process.argv.slice(2);
+const doMeasure = args.includes("--measure");
+const folder = args.find((a) => !a.startsWith("--"));
+const pictures = folder ? join(folder, "line-scale") : null;
+// The entries whose controls are compared, the first few of each role, and where their pictures go.
+const CONTROLS = /^(Foundations\/Layout|Components|Patterns|Prototypes)\//;
+const PER_ROLE = 4;
+const tmp = join(kit, "tests/results/line-scale");
+mkdirSync(tmp, { recursive: true });
 const FIXED = ["button", "textbox", "menuitem", "row", "option", "treeitem", "tooltip", "checkbox", "radio", "switch", "columnheader", "tab"];
-// Entries with flowing text, for pictures: dialogs, the prototypes, lists, tooltips, the code view.
-const FLOWING = /dialog|alert|messages|files|desktop|notes|tasks|list|tooltip|code|text|table|sidebar|menu|popover|sheet|banner|card|empty/i;
+// Entries with flowing text, for pictures: dialogs, the prototypes (Messages, Files, the desktop,
+// Tasks), lists, tooltips, the code view, menus, popovers, the type pages.
+const FLOWING = /^(Components\/(Dialog|Tooltip|Code view|Popover|Text|List and Table|Menu)|Prototypes\/(Messages|Files|Desktop|Tasks)|Foundations\/Type) \//;
 const r2 = (x) => Math.round(x * 100) / 100;
 const slug = (s) => s.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
 let failures = 0;
@@ -52,48 +62,41 @@ try {
   console.log(`line-scale: ${shown.length} entries`);
   const heights = [];
   for (const e of shown) {
-    for (const scale of [1, 2]) {
+    for (const scale of doMeasure ? [1, 2] : []) {
       const seen = {};
       for (const lines of ["ours", "macos"]) {
         try {
           await c.open(e.id, { scale, lines, appearance: "light" });
         } catch (err) { console.log(`REPORT line-scale.entry ${e.title}: could not open (${err.message})`); break; }
         const all = (await c.measure("entry", { ink: false }).catch(() => null))?.text ?? [];
-        // Each text's innermost fixed control, from the tree; the control's box from `find`.
-        const owner = new Map();
-        const walk = (ns, ctl) => {
-          for (const n of ns ?? []) {
-            const here = FIXED.includes(n.role) ? { id: n.id, role: n.role } : ctl;
-            if (here) owner.set(n.id, here);
-            walk(n.children, here);
+        // Fixed-height controls (the first few of each role), each a picture of its own.
+        const shots = new Map();
+        if (CONTROLS.test(`${e.group} / ${e.title}`)) {
+          for (const role of FIXED) {
+            const f = await c.find(`role=${role}`).catch(() => null);
+            for (const a of (f?.all ?? []).slice(0, PER_ROLE)) {
+              const out = join(tmp, `${slug(e.id)}-${slug(a.id)}-${scale}-${lines}.png`);
+              const r = await c.shot(`#${a.id}`, { scale, pad: 0, out }).catch(() => null);
+              if (r) shots.set(a.id, { role, path: r.path, h: a.points[3] });
+            }
           }
-        };
-        walk(await c.tree());
-        const boxes = new Map();
-        for (const role of FIXED) {
-          const f = await c.find(`role=${role}`).catch(() => null);
-          for (const a of f?.all ?? []) boxes.set(a.id, a.points);
         }
-        seen[lines] = { texts: new Map(all.map((t) => [t.id, t])), owner, boxes };
+        seen[lines] = { texts: new Map(all.map((t) => [t.id, t])), shots };
       }
       if (!seen.ours || !seen.macos) continue;
-      // 2. Each control's own text, against the control's top.
-      let checked = 0, moved = 0, offGrid = 0;
-      for (const [id, t] of seen.ours.texts) {
-        const k = seen.ours.owner.get(id);
-        const box = k && seen.ours.boxes.get(k.id), boxMac = k && seen.macos.boxes.get(k.id);
-        const tm = seen.macos.texts.get(id);
-        if (!k || !box || !boxMac || !tm || box[3] !== boxMac[3]) continue;
+      // 2. Each control drawn the same, pixel for pixel, in both settings.
+      let checked = 0, differ = 0;
+      for (const [id, a] of seen.ours.shots) {
+        const b = seen.macos.shots.get(id);
+        if (!b || a.h !== b.h) continue;
         checked++;
-        const dOurs = (t.baseline - box[1]) * scale, dMac = (tm.baseline - boxMac[1]) * scale;
-        const lost = t.baselineOnPixelGrid && !tm.baselineOnPixelGrid;
-        if (Math.abs(dOurs - dMac) > 0.01 || lost) {
-          if (Math.abs(dOurs - dMac) > 0.01) moved++;
-          if (lost) offGrid++;
-          console.log(`REPORT line-scale.control @${scale} ${e.title} ${k.role}#${k.id} text#${id}: baseline ${r2(dOurs)} px from the top in ours, ${r2(dMac)} in macOS's (${t.font?.line_height} -> ${tm.font?.line_height} pt line, ${box[3]} pt high)${lost ? ", off the pixel grid" : ""}`);
+        const d = await c.diff(a.path, b.path).catch((err) => ({ error: err.message }));
+        if (!d.same) {
+          differ++;
+          console.log(`REPORT line-scale.control @${scale} ${e.group} / ${e.title} ${a.role}#${id} (${a.h} pt high): ${d.error ?? `${d.pixels} pixels differ, box ${JSON.stringify(d.box)}, at most ${d.maxDifference}`}`);
         }
       }
-      console.log(`${moved || offGrid ? "REPORT" : "PASS"} line-scale.controls @${scale} ${e.title}: ${checked} control texts, ${moved} moved, ${offGrid} left the pixel grid`);
+      if (checked) console.log(`${differ ? "REPORT" : "PASS"} line-scale.controls @${scale} ${e.group} / ${e.title}: ${checked} controls, ${differ} drawn differently under macOS's line heights`);
       // 3. What changes height (in points, so once).
       if (scale === 1) {
         let changed = 0, lowOurs = -Infinity, lowMac = -Infinity;
@@ -110,7 +113,7 @@ try {
       }
     }
     // 4. Pictures.
-    if (pictures && FLOWING.test(`${e.group} ${e.title}`)) {
+    if (pictures && FLOWING.test(`${e.group} / ${e.title}`)) {
       mkdirSync(pictures, { recursive: true });
       for (const lines of ["ours", "macos"]) {
         await c.open(e.id, { scale: 2, lines });
@@ -119,7 +122,7 @@ try {
     }
   }
   heights.sort((a, b) => b.up - a.up);
-  console.log("line-scale: entries by how much higher their lowest text sits under macOS's line heights:");
+  if (doMeasure) console.log("line-scale: entries by how much higher their lowest text sits under macOS's line heights:");
   for (const h of heights) if (h.changed) console.log(`  ${h.up} pt  ${h.title} (${h.changed} of ${h.texts} texts)`);
   await c.stage({ lines: "ours" });
 } finally {

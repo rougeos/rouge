@@ -101,8 +101,21 @@ export function macosLineHeight(size: number, mono = false): number {
   return Math.round(size * asc) + Math.round(size * desc);
 }
 
+/**
+ * The scale under macOS's line heights: each size's line is macOS's for its text. Its glyphs stay
+ * on the pixel they had: a single line centred in a control puts its baseline where it was
+ * whatever its height, but an odd line (15, 17) in an even control starts on a half point, and
+ * the renderer rounds a text's box to the device pixel half up, so at scale 1 the text would stand
+ * a pixel lower. Such a size's label is raised an eighth of a point (`lower`), which rounds to the
+ * pixel it had at scales 1 and 2: the rule of T207's `fieldInset` for a field's line, the same
+ * number for the same reason.
+ */
 const MACOS_SIZES = Object.fromEntries(
-  Object.entries(SCALE.sizes).map(([k, m]) => [k, { ...m, line: macosLineHeight(m.text) }]),
+  Object.entries(SCALE.sizes).map(([k, m]) => {
+    const line = macosLineHeight(m.text), lower = m.lower ?? 0;
+    const nudge = ((m.height - line) / 2 + lower) % 1 === 0.5 ? 0.125 : 0;
+    return [k, { ...m, line, ...(lower - nudge ? { lower: lower - nudge } : {}) }];
+  }),
 ) as Record<ControlSize, ControlMetrics>;
 
 /** The metrics of a control of `size` under the scale in effect, its line under the line scale
@@ -121,7 +134,8 @@ export function controlStyle(m: ControlMetrics, opts: { pill?: boolean; pad?: bo
   return s;
 }
 
-/** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred. */
+/** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred (raised, where `lower` is below zero: grown at the bottom). */
 export function labelStyle(m: ControlMetrics): Record<string, number> | undefined {
-  return m.lower ? { pt: m.lower * 2 } : undefined;
+  if (!m.lower) return undefined;
+  return m.lower > 0 ? { pt: m.lower * 2 } : { pb: -m.lower * 2 };
 }
