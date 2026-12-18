@@ -904,7 +904,7 @@ fn empty_chunks(dir: &File, until: Instant, stop: &dyn Fn() -> bool) {
 
 /// Shrink the open folder toward `to`, within `budget`, then give back
 /// what lies beyond its new end once that end is committed. The caller
-/// holds the folder's lock. Tries larger targets, never below `to` and
+/// holds the folder's lock. Starts at `to` and climbs by `CLIMB`, doubling,
 /// always below the current size, when btrfs cannot fit its chunks
 /// (ENOSPC). The punch (review 5, C3) comes only after a try of this call
 /// that succeeded, then the commit, then the size read back, and only
@@ -921,19 +921,22 @@ pub fn shrink_open(user: &str, image: &File, dir: &File, to: u64, budget: Durati
     if to >= size {
         return Ok(size);
     }
-    // The target, then an eighth, a quarter, half and three quarters of
-    // the way back up.
-    let gap = size - to;
-    let mut tries: Vec<u64> = [0, gap / 8, gap / 4, gap / 2, gap / 4 * 3].iter().map(|d| round_up(to + d)).filter(|t| *t < size).collect();
-    tries.dedup();
+    // The target, then the target plus CLIMB, twice that, four times, and so
+    // on, always below the current size (T188, round two: the old second
+    // try, an eighth of the way back, kept 127 GiB of a 1 TB partition for
+    // a folder that used 30 MiB). Not the bytes the device's chunks take:
+    // btrfs moves a nearly empty chunk into a smaller one and goes below
+    // them (the 1 TB root test: 1152 MiB in chunks, 119 MiB used, shrunk
+    // to 256 MiB).
     let until = t0 + budget;
     let left = || until.saturating_duration_since(Instant::now());
     // The target of the try that succeeded: the only size this call may
     // punch beyond (review 6, item 5).
     let mut done: Option<u64> = None;
     let mut emptied = false;
-    for t in tries {
-        if left() < Duration::from_millis(100) || stop() {
+    for k in 0..64 {
+        let t = if k == 0 { to } else { round_up(to.saturating_add(CLIMB << (k - 1).min(40))) };
+        if t >= size || left() < Duration::from_millis(100) || stop() {
             break;
         }
         match resize(user, dir, t, left(), stop) {
@@ -1329,6 +1332,12 @@ pub fn sign_out(user: &str, budget: Duration, before_unmount: impl FnOnce() -> R
 
 /// Kept free in a folder shrunk at sign-out, above what it uses.
 pub const SIGNOUT_MARGIN: u64 = 128 << 20;
+
+/// The shrink's first step up after a refusal; each later step is twice the
+/// one before (the tries are the first, +256 MiB, +512 MiB, +1 GiB, ...).
+/// A refused try costs about 0.05 s (T188, E8), so the 12 tries that reach
+/// a 1 TB folder's size fit in the budget many times over.
+pub const CLIMB: u64 = 256 << 20;
 
 /// The folder's `user` directory, opened beneath its verified home with no
 /// link followed (review 5, F6), and checked to be this image's: the file
@@ -2763,6 +2772,9 @@ mod root {
         assert_eq!(hole_bytes(&f, 0, 8 * STEP).unwrap(), 5 * STEP);
     }
 
+    /// What a closed folder may hold beyond what it uses (spec 26 section 10).
+    const CLOSED_MARGIN: u64 = 2 << 30;
+
     // T188: sign-in and sign-out on a 1 TB partition (a sparse file: only
     // metadata is written). Measurement, with bounds that a return to one
     // call per MiB (11 s on the lab machine, 7 s here) would break.
@@ -2793,7 +2805,17 @@ mod root {
                        machine {}, partition free {} MiB, reserve {} MiB; rebalances after: {flaps:?}",
                       p.seconds, size >> 20, allocated_bytes(&img) >> 20, out(&format!("filefrag {}/lg.home", folder::IMAGES)).trim(),
                       rep["machine_level"], rep["partition_free"].as_u64().unwrap_or(0) >> 20, rep["reserve"].as_u64().unwrap_or(0) >> 20);
-            std::fs::write(format!("{}/user/f{round}", folder::home_of("lg")), vec![round as u8; 8 << 20]).unwrap();
+            // Data that does not compress, as a user's would (the folder is
+            // compressed): 8 MiB in the first round, 32 MiB in the second.
+            let mut x = 0x9E37_79B9_7F4A_7C15u64 ^ round as u64;
+            let data: Vec<u8> = (0..(8u64 << 20) << (2 * round)).map(|_| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x as u8 }).collect();
+            std::fs::write(format!("{}/user/f{round}", folder::home_of("lg")), data).unwrap();
+            assert!(sh("sync"));
+            let used = {
+                let o = opened("lg");
+                let (fs, free) = statfs(&o.dir).unwrap();
+                fs - free
+            };
             let t1 = Instant::now();
             let (v, c) = super::sign_out("lg", Duration::from_secs(10), || Ok(()));
             let close = t1.elapsed().as_secs_f64();
@@ -2801,8 +2823,14 @@ mod root {
             let t2 = Instant::now();
             let after = rebalance();
             let reb = t2.elapsed().as_secs_f64();
-            eprintln!("MEASURE round {round}: sign-out {close:.2} s ({v}), then the rebalance {reb:.2} s ({after:?}); image {} MiB",
-                      allocated_bytes(&img) >> 20);
+            let closed = allocated_bytes(&img);
+            eprintln!("MEASURE round {round}: sign-out {close:.2} s ({v}), then the rebalance {reb:.2} s ({after:?}); \
+                       used {} MiB, closed image {} MiB", used >> 20, closed >> 20);
+            // What a closed folder holds (T188, round two): its data, plus a
+            // data chunk btrfs made while the folder was large (1 GiB) that
+            // it cannot move, plus the climb's steps; not an eighth of the
+            // disk.
+            assert!(closed <= used + CLOSED_MARGIN, "the closed folder holds {} MiB for {} MiB used", closed >> 20, used >> 20);
             assert_eq!(rep["machine_level"], "ok", "below the reserve right after the sign-in: {rep}");
             assert!(flaps.is_empty(), "the folder was resized again with nothing changed: {flaps:?}");
             assert!(p.seconds < 2.0 && took < 5.0, "the sign-in took {took:.2} s, its space step {:.2} s", p.seconds);
