@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:32Z
+updated: 2026-12-18T05:41Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ The research could not find the iOS effect you describe (a subtle 3D arrival, to
 - 2026-12-18T05:30Z asked: The research could not find the iOS effect you describe (a subtle 3D arrival, top first) in any documentation or write-up, so the page is being built from your words: a small tilt about the window's top edge with perspective, the top landing first. Can you point at the exact transition so it can be matched? (1: It is the app-open animation from the home screen; 2: It is a sheet or card presentation inside an app; 3: It is a window or scene opening on iPad; 4: Build from my description; I will tune it on the page)
 - 2026-12-18T05:31Z answered: option 1 (It is the app-open animation from the home screen); here's a reference: https://www.reddit.com/r/iOSBeta/comments/1mnjizh/ios_26_db6_new_app_openingclosing_animation/ But I'm sure you can find plenty others online.
 - 2026-12-18T05:32Z The owner's answer passed to the agent: the effect is the app opening and closing animation from the home screen, with a public thread as a reference (the link is in the answer above). The research is reopened on that: what the 3D part is, its pivot, tilt, timing and how closing differs, from that thread and other recordings; the page's top-first animation follows what is found, opening from the dock icon's position.
+- 2026-12-18T05:41Z Pushed a first cut to kit/t146 (8106b2b): style properties rotateX, rotateY, perspective, transformOrigin, scaleX, scaleY (core and backend; the renderer's rotate_x/rotate_y/perspective/origin/scale_xy), the page apps/prototypes/windows/, unit tests. Frame study of one public recording of the reference app launch (30 fps camera footage): the top edge reaches its place one to two frames before the bottom edge, about 90% done in 165 ms, settled by about 300 ms with a slight overshoot; closing about 130 ms to the icon. It cannot tell a tilt from a stretch, so both are on the page.

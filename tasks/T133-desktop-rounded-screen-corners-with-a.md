@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:39Z
+updated: 2026-12-18T05:42Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 - 2026-12-18T05:20Z Workflow run 50228547403 on kit/t133b (2291cf44) passed, 16 of 16 jobs green (the two box-image jobs skipped); shard behaviour-3 arm64: 277 PASS, 0 FAIL, the 17 corners.* among them. T127 is not on main yet: the merge of main (and the check that the new options keep the other rows' choices, corners.switches-kept) is still to do once it lands.
 - 2026-12-18T05:25Z Merged origin/main (T127, and land39 as landed) into kit/t133b: 0b7382d0. Black bar: the window-material control moves off the band into T127's switches panel at the top end (the control has no ink for a black band in light). corners.switches-kept extended through the capsule and the black bar. Locally the 18 corners.* checks pass.
 - 2026-12-18T05:39Z Run 50232124558 on kit/t133b (0b7382d0, main merged) passed: 16 of 16 jobs green, box-image jobs skipped. The Desktop entry's picture at Square compared with main's (run 50228891487, 47735a7b): the screen (above the note and the new switches) is identical pixel for pixel, light and dark, scale 1 and 2. Ready for the coordinator.
+- 2026-12-18T05:42Z The two further top-bar options (a capsule; a black bar with the wallpaper and windows clipped to a rounded area) and the switch on the Desktop prototype's entry landed on main as 070136a6; run 50232124558 on the branch with main merged read by the coordinator, all 16 jobs passed; the landed files equal the tested ones. The owner's canvas reloaded them without a restart (145 entries, none failed).
