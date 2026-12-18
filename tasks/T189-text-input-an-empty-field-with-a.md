@@ -25,3 +25,4 @@ Found by the coordinator on 2026-12-18 in the entry Components, Text input (the 
 - 2026-12-18T11:10Z checked: Said why: what an empty field measures as when its width comes from its content, and whether the placeholder should give it its width (what macOS and the web do)
 - 2026-12-18T11:10Z checked: An empty field with a placeholder is at least as wide as its placeholder, or a stated minimum; a check holds it; the entry shows whole placeholders
 - 2026-12-18T11:27Z Run 50282800365 on kit/t189 (9d1a0dbd) passed, arm64, all 7 jobs. Ready for the coordinator to land.
+- 2026-12-18T11:27Z Landed on main as 87cd60f8 (run 50282800365 read: arm64 green; merged tree type-checked). The entry's Empty column read by the coordinator: whole placeholders in all five rows.

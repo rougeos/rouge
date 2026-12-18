@@ -1,11 +1,11 @@
 ---
 id: T145
 title: Canvas: clean up the entries (duplicates, outdated pages, organization)
-status: in-progress
+status: done
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:44Z
+updated: 2026-12-18T11:41Z
 parent: T123
 ---
 
@@ -49,3 +49,8 @@ The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have du
 - 2026-12-18T09:25Z Main moved after run 50261911132 (T161's toggles): kit/t145-all conflicted in Scale.canvas.tsx (props renamed). Merged main f8dd5d57; kept my lines with isInitiallyChecked; the canvas's Show hidden checkbox now takes isChecked. Remote over f8dd5d57: typecheck clean, structure test 4 pass, npm test pass, snapshots.sh exit 0, first-frame.entries 107 passed. Pushed 4d35f8cc; run 50265819592.
 - 2026-12-18T09:42Z kit/t145-all run 50265819592 (4d35f8cc): passed, all 7 jobs. Ready to land as one commit.
 - 2026-12-18T09:44Z Landed on main as 7342c06e (run 50265819592 read, 7 jobs green; the merged tree differed from the tested one in docs and task files only). The canvas was restarted with it.
+- 2026-12-18T11:41Z done
+
+## Result
+
+Landed as 7342c06e: the canvas's entries cleaned up and regrouped in six groups; the rule is in the canvas's README. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

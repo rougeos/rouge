@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:47Z
+updated: 2026-12-18T11:41Z
 ---
 
 ## Goal
@@ -43,3 +43,7 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T10:29Z Stage 4 pushed: kit/t161-4 at bfc01cf5 (bf686d01 plus a merge of origin/main). Local build machine: pictures 632/632, 626 identical; the differences are the icon example's code text (filled -> isFilled) and two motion entries (loops, popup in and out) that also differ between two renders of main. Trees 316, the same 5 differ. tsc clean, components unit 31/31 (structure check now allows a component's own className forwarded whole), canvas examples 8/8, behaviour main and desktop pass; switch part passes on main and on the branch (a first run under load failed three timing checks). Run 50276349806.
 - 2026-12-18T10:46Z Stage 4: run 50276349806 on kit/t161-4 (bfc01cf5) passed, arm64, all 7 jobs. Ready for the coordinator to land. Next: stage 5 (layout) once this lands.
 - 2026-12-18T10:47Z Stage 4 landed on main as 7287593d (run 50276349806 read: arm64 green; main had four landings since, so the coordinator type-checked the merged tree and ran the structure test: clean, 4 of 4; no import by the old file names, no old prop name left). Stage 5 (Row and Column) is next, from main as it is now.
+- 2026-12-18T11:27Z Stage 5 (layout) started on kit/t161-5 from origin/main.
+- 2026-12-18T11:31Z Stage 5: layout.tsx split into row.tsx, column.tsx, text.tsx; Row and Column are flex, a direction and min-w-0. In files not converted yet (the canvas entries, stage 14) each <Row > became the same classes on the element (className, with items-center written out where Row's default was relied on), a one-line edit per site so that T145's moves merge; their named components come with stage 14. tiwi(Row) declarations without an alignment gained items-center (focusring Cases, folderAndShareIcons Buttons, buttonsOnMaterial Scenes, opacityControls Header, Line, Legend). The examples' generator reads row.tsx and column.tsx; the Rust stand-in Row and Column of the Styling example lose their variants; the generated halves are rewritten. Table.tsx, Table.canvas.tsx, Files.tsx, Sidebar.tsx, List.tsx, Window.tsx are not touched; Window.canvas.tsx only its import.
+- 2026-12-18T11:41Z Stage 4 is proven on main's run 50282002598.
+- 2026-12-18T11:41Z Stage 5 pushed: kit/t161-5 at 21322f74 (11825f2a plus a merge of origin/main). Local build machine: pictures 632/632, 623 identical; differs only in code shown as text (Styling example's Rust stand-in, the code view entry's own source) and loops. Trees with generated ids set aside: the same but those and the overview's note. tsc clean, components unit 31/31, canvas examples 8/8, behaviour main, desktop, prototypes pass, style conformance classes 700/700 and components 67 cases equal. Run 50287854322.

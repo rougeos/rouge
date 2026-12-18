@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T11:29Z
+updated: 2026-12-18T11:40Z
 ---
 
 ## Goal
@@ -63,3 +63,4 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T10:17Z Local aarch64 run (FP and F4, the CI image with this round's Flatpak laid over it): F1-F3, F6, F7 pass; F8 recorded; F4 passed against Flathub (io.mpv.Mpv 0.42.0 on Platform 26.08, 47 s, 855 MB, all 18 written paths inside the folder; the second user sees nothing). F8's table is in spec 03 section 5: session bus and org.freedesktop.Flatpak each run a host process as the user that read both hidden markers; system bus refused by polkit; devices=all gives 151 nodes, not the disk or TPM. Pushed 0ffcb5d4 (merged with main's account storage); base run 50274433225.
 - 2026-12-18T11:02Z Main's run with the test change (50275257860, 9c1f7ae8): accounts O green, F5 passed with the calling app kept alive until its sub-sandbox had written. One run, after two failures in two attempts without the change: evidence, not proof, that a start is lost when its caller leaves at once. Why the portal loses it, and whether that is stock Flatpak behaviour, stays with the agent's round. The same run's lab job failed publishing to the registry (a connection closed during an upload; no retry in that step): started again, and a retry is to be added
 - 2026-12-18T11:29Z Portal --cwd=0, experiment 1 (local aarch64, portal verbose, 60 spawns per variant): caller exits right after the call: 2 of 60 started with --cwd=0; caller stays until its file exists (main's 9c1f7ae8): 1 of 60; one app instance making 60 calls in a row with no exit at all: 3 of 60. So the caller's exit is not the cause and keeping it alive does not fix it (main's F5 passed by chance). Next: capture the session bus to see whether the wrong cwd is on the wire or made in the portal.
+- 2026-12-18T11:40Z Portal --cwd=0, bus capture (busctl monitor on the session bus, 180 Spawn calls): the wrong value is on the wire. The cwd argument the caller sent was [47,0] ('/') 169 times, [48,0] ('0') 7 times (exactly the 7 starts the portal logged with --cwd=0), and twice each [255,255] and [101,100] (no terminating NUL, which the portal reads as no cwd). So the portal passes on what it is given; the caller, the test's own gdbus call inside the sandbox, sends garbage. This round: caller exit made no difference (2/60 leave, 0-1/60 stay, 3-7/60 one instance without exits). Next: whether a typed byte array instead of the b'/' literal avoids it.

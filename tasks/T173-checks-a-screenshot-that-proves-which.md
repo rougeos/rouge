@@ -1,11 +1,11 @@
 ---
 id: T173
 title: Checks: a screenshot that proves which frame it shows
-status: in-progress
+status: done
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:08Z
+updated: 2026-12-18T11:41Z
 ---
 
 ## Goal
@@ -28,3 +28,8 @@ Found on 2026-12-18 while a blur check failed in the workflow (T135): a screensh
 - 2026-12-18T08:46Z Merged origin/main (f62202a8). Remote on the merged kit tree (run 20261218-084056-556f): build, unit suite, and behaviour parts prototypes, prototypes-settled and blur passed, 187 PASS, 0 FAIL, blur-keep 10 of 10 judged. Pushed; workflow run 50259716177.
 - 2026-12-18T08:47Z Coordinator: the fork patch read (it mirrors the GPU path's condition in render/submit.rs; every function it calls exists at the fork's tip) and applied to the fork as 950b7f0a4 on top of the shadow corner fix. The pin moves with T168's branch.
 - 2026-12-18T09:08Z Landed on main as e01c094f (signed) on run 50259716177, read by the coordinator (7 jobs and the macOS compile, green). The Mac module is not rebuilt for it: the owner's canvas does not use the request; the next restart (T168's pin move) builds it in.
+- 2026-12-18T11:41Z done
+
+## Result
+
+Landed with T168 (a451ef62): the pin moved to 950b7f0a, since moved again to 30d8d9a9. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.
