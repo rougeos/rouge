@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T17:41Z
+updated: 2026-12-18T17:51Z
 ---
 
 ## Goal
@@ -68,3 +68,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T17:29Z 7a Rust: first remote compile failed on a textual macro scope (merge_fields, defined in style.rs and used in text.rs) and warned on an unused import in variants.rs; fixed by 'use merge_fields;' after the macro and dropping the import. Then on the remote machine: kit-style-resolve, kit-core and kit-macros tests all ok, no warning from those crates; check of backend-rune and node-host clean (only their old warnings); style conformance components 67 cases equal. Pushed kit/t123-7a-rust (192c9f33), run 50349674579 (Rust changed, so the macOS compile runs). Meanwhile starting the JS part locally on kit/t123-7a-js.
 - 2026-12-18T17:33Z 7a JavaScript pushed on kit/t123-7a-js (0853a201, from origin/main 0efa8c80), run 50350600674: resolve.mjs 1044 -> 282 + resolve/variants.mjs 66 + resolve/values.mjs 282 + resolve/properties.mjs 425; tiwi-transform.mjs 407 -> 241 + tiwi-syntax.mjs 54 + tiwi-modules.mjs 126. Remote machine: the export lists of @rouge-kit/style/resolve and /tiwi-transform are identical to main's; typecheck clean; every workspace's unit tests 0 failed; style conformance classes 700 of 700 and components 67 equal. Held: the canvas control server.mjs. It is one function, startControl (lines 39 to 1005), whose ~70 inner functions share its closure (vite, ins, the app, seen files, overrides); no part moves whole without turning closure variables into parameters, which is an edit, not a move. Proposal: a later stage that gives the sections (pictures, measuring, comparing, adjusting, motion) a context object and moves each to its own file, proven by the canvas-control group; it is the coordinator's call. Rust part's run 50349674579 still being read.
 - 2026-12-18T17:41Z Stage 6a is proven on main's run 50348351643 (on 2a1136f1): passed, both architectures.
+- 2026-12-18T17:51Z 7a runs read. Rust: run 50349674579 (kit/t123-7a-rust, 192c9f33) passed, 8 arm64 jobs and the macOS compile (3m25s, green). JavaScript: run 50350600674 (kit/t123-7a-js, 0853a201) passed, 7 arm64 jobs. Pictures: 586 of 586 byte-identical to main's run 50348351643 on both branches (shasum of every PNG). Both merge current main cleanly. Ready for the coordinator to read and land, each on its own. server.mjs held as logged (not a pure move).
