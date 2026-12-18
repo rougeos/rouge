@@ -251,6 +251,11 @@ const CenterRow = tiwi(Row)`
   p-6
 `;
 
+const OtherRow = tiwi(Row)`
+  items-start
+  gap-6
+`;
+
 const CenterBox = tiwi(Column)`
   gap-2
 `;
@@ -531,16 +536,20 @@ const SideCases: FC = () => {
   );
 };
 
+// C stands on the canvas's own ground rather than on the wallpaper: the picture checks read a
+// slider's track against the entry's background, and on the wallpaper they cannot see it.
 const OtherCases: FC = () => {
-  const w = 1600;
+  const w = 840;
   const h = 940;
   return (
-    <Wall style={{ w, h }}>
-      <CenterRow style={{ abs: [0, 0], w, h }}>
-        <CenterCase caption="B: under the middle of the bar, with the month and today's events" design="middle" notices={IN_CENTER} openSources={[]} isDoNotDisturb={false} testID="case-center-middle" />
-        <CenterCase caption="C: the side panel with the quick controls, Do Not Disturb on" design="controls" notices={IN_CENTER} openSources={[]} isDoNotDisturb testID="case-center-controls" />
-      </CenterRow>
-    </Wall>
+    <OtherRow>
+      <Wall style={{ w, h }}>
+        <CenterRow style={{ abs: [0, 0], w, h }}>
+          <CenterCase caption="B: under the middle of the bar, with the month and today's events" design="middle" notices={IN_CENTER} openSources={[]} isDoNotDisturb={false} testID="case-center-middle" />
+        </CenterRow>
+      </Wall>
+      <CenterCase caption="C: the side panel with the quick controls, Do Not Disturb on" design="controls" notices={IN_CENTER} openSources={[]} isDoNotDisturb testID="case-center-controls" />
+    </OtherRow>
   );
 };
 
@@ -557,4 +566,4 @@ export const NotificationCenterSides = entry("Desktop: notification center A, ev
   { group: GROUP, size: [1748, 988], padding: 24, background: "sunken" });
 
 export const NotificationCenterOthers = entry("Desktop: notification center B and C (compare)", () => <OtherCases />,
-  { group: GROUP, size: [1648, 988], padding: 24, background: "sunken" });
+  { group: GROUP, size: [1300, 988], padding: 24, background: "sunken" });
