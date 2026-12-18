@@ -14,7 +14,10 @@ failed=0
 set_up=
 setup() {
   [ -n "$set_up" ] && return 0
-  stage setup "npm ci --no-audit --no-fund && fonts/fetch.sh >/dev/null && echo fonts fetched" || exit 1
+  # The fonts come with the container's set-up (tests/ci/setup-fedora.sh, so with the prepared
+  # image, which then fetches nothing); without them (a set-up made before T202), they are fetched.
+  stage setup "npm ci --no-audit --no-fund && if [ -f /opt/kit-fonts/.complete ]; then mkdir -p fonts/files \\
+    && cp -R /opt/kit-fonts/. fonts/files/ && echo 'fonts from the set-up (/opt/kit-fonts)'; else fonts/fetch.sh >/dev/null && echo fonts fetched; fi" || exit 1
   set_up=1
 }
 suite() {
@@ -26,14 +29,22 @@ build)
   stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt crates/node-host/build-addon.sh \
     && cargo build --release -p vinput && cargo build --release -p kit-backend-rune --example scroll_trace \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
+  # What the unit job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
+  stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
 unit)
   setup
   stage typecheck "npm run typecheck" || failed=1
-  stage cargo-test "cargo test -p kit-core -p kit-style-resolve -p kit-macros" || failed=1
+  # Offline with what the build job handed over (tests/ci/cargo-offline.sh); without it (a run
+  # whose build job made none), cargo fetches what it needs, as before.
+  offline=
+  if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
+    stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
+  fi
+  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros" || failed=1
   stage npm-test "npm test" || failed=1
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
-  stage style-conformance "bash tests/style-conformance/run.sh" || failed=1
+  stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
   stage cargo-lock "git diff --exit-code -- Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }" || failed=1
   ;;

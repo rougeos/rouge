@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Fetches the framework's fonts into kit/fonts/files/ (gitignored; font files are never
-# committed). Both are under the SIL Open Font License 1.1, whose text is kept next to them.
+# committed), or into the folder given (the CI's prepared image keeps them in /opt/kit-fonts;
+# tests/ci/setup-fedora.sh). Both are under the SIL Open Font License 1.1, whose text is kept next to them.
+#
+#   fonts/fetch.sh [FOLDER]
 #
 #   Inter 4.1        the interface font (D62)    InterVariable.ttf, InterVariable-Italic.ttf
 #   Fira Code 6.2    the code font (D62)         FiraCode-VF.ttf; ligatures are turned off
@@ -11,7 +14,7 @@
 # launcher (packages/cli/node/launch.mjs) sets to these files when they exist.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-out=$here/files
+out=${1:-$here/files}
 mkdir -p "$out"
 tmp=$(mktemp -d "$out/.dl.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
