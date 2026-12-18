@@ -20,7 +20,7 @@ const EDIT: MenuEntry[] = [
     ],
   },
   { separator: true },
-  { value: "delete", label: "Delete", icon: trash, shortcut: "Mod+Backspace", destructive: true },
+  { value: "delete", label: "Delete", icon: trash, shortcut: "Mod+Backspace", isDestructive: true },
 ];
 
 //
