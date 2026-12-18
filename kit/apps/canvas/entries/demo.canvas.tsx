@@ -7,8 +7,8 @@ import { Button, Field } from "../../demo/src/ui";
 export const Buttons = entry("Demo button", () =>
   variants(
     { Plain: { variant: "plain" as const }, Primary: { variant: "primary" as const }, Danger: { variant: "danger" as const } },
-    { Rest: {}, Disabled: { disabled: true } },
-    (row, column) => <Button label="Save" {...row} {...column} onPress={() => {}} />,
+    { Rest: {} as { disabled?: boolean }, Disabled: { disabled: true } },
+    (row, column) => <Button label="Save" variant={row.variant} disabled={column.disabled} onPress={() => {}} />,
     { columnWidth: 120 },
   ), { group: "Lab/Fixtures", size: [480, 240], hidden: true });
 

@@ -64,7 +64,15 @@ def age(c):
 def delete(c, dry):
     print(f"{'would delete' if dry else 'delete'}: {c['key']} ({c['ref']}, {c['size_in_bytes'] / 1e9:.2f} GB, created {c['created_at']})")
     if not dry:
-        api(f"repos/{REPO}/actions/caches/{c['id']}", "DELETE")
+        # An entry that someone else deleted meanwhile (the coordinator
+        # deletes a merged branch's entries by hand) is gone, which is what
+        # was wanted: not a fault (main's run 50296912616 failed on it).
+        r = api(f"repos/{REPO}/actions/caches/{c['id']}", "DELETE", check=False)
+        if r.returncode != 0:
+            if "404" in r.stderr or "Not Found" in r.stderr:
+                print("  already gone")
+            else:
+                raise RuntimeError(f"gh api DELETE cache {c['id']}: {r.stderr.strip()}")
 
 
 def usage():

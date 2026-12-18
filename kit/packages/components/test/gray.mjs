@@ -1,5 +1,5 @@
 // Where the gray is (T127): a measurement, not a check. Reads a snapshot of the Materials desktop
-// example (apps/prototypes/materials/desktop.tsx) and, for each large surface of its two windows,
+// example (apps/prototypes/materials/materialsDesktop.tsx) and, for each large surface of its two windows,
 // prints the share of the picture it covers, its mean color, its lightness and chroma in Oklch,
 // its HSL saturation, and the share of its pixels that are gray (Oklch chroma under 0.02: no
 // visible hue). Surfaces are found by the snapshot's tree (test ids), the front window's area

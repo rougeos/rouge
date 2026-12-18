@@ -726,18 +726,18 @@ Scope:
 
 **The canvas's own interface** (`kit/apps/canvas/src`). Its localization is owner choice 10, so these are listed only:
 
-- `Canvas.tsx:34-36`: the stage-size names "Entry's", "Free", "Content", "Popup", "Phone" and the background names "Window", "Sunken", "Checker", "Image".
-- `Canvas.tsx:163`: "Filter entries", "Filter".
-- `Canvas.tsx:166`: "Loading entries…", "{n} of {m} entries".
-- `Canvas.tsx:168`: "Entries".
-- `Canvas.tsx:180-183`: "Appearance", "Light", "Dark", "Stage size", "Background", "Scale · …".
-- `Canvas.tsx:184-185`: the two keyboard hints.
-- `Canvas.tsx:280`: "No entries".
-- `Canvas.tsx:282`: "free", " at ".
-- `Canvas.tsx:303`: "… failed to load".
-- `Canvas.tsx:305`: "Loading entries…", "No entries found. Add a file named *.canvas.tsx."
-- `Stage.tsx:40`: "This entry failed".
-- `Stage.tsx`: "This entry's fixture failed" (the fixture is made synchronously; there is no "Preparing the fixture…" text any more).
+- `canvasToolbar.tsx`: the stage-size names "Entry's", "Free", "Content", "Popup", "Phone" and the background names "Window", "Sunken", "Checker", "Image".
+- `canvasSidebar.tsx`: "Filter entries", "Filter".
+- `canvasSidebar.tsx`: "Loading entries…", "{n} of {m} entries".
+- `canvasSidebar.tsx`: "Entries".
+- `canvasToolbar.tsx`: "Appearance", "Light", "Dark", "Stage size", "Background", "Scale · …".
+- `canvasToolbar.tsx`: the two keyboard hints.
+- `canvasToolbar.tsx`: "No entries".
+- `canvas.tsx`: "free", " at ".
+- `canvas.tsx`: "… failed to load".
+- `canvas.tsx`: "Loading entries…", "No entries found. Add a file named *.canvas.tsx."
+- `errorView.tsx`: "This entry failed".
+- `entryHost.tsx`: "This entry's fixture failed" (the fixture is made synchronously; there is no "Preparing the fixture…" text any more).
 
 About 35 strings in all.
 
@@ -758,9 +758,9 @@ About 35 strings in all.
 | `packages/components/src/fields.tsx:111` | `pr-2` (after `px-2`, redundant) | Text area padding | Remove; `px-2` is symmetric | n/a |
 | `packages/components/src/toggles.tsx:45` | `left-0.5` | Switch thumb, off position | `inset-s-0.5` | Build error |
 | `packages/components/src/toggles.tsx:46` | `left-3.5` (variant `on`) | Switch thumb, on position | `inset-s-3.5` | Build error |
-| `apps/canvas/src/Canvas.tsx:135` | `pl-5 pr-2` (twice, in a ternary) | Entry row indent in the sidebar | `ps-5 pe-2` | Compiles, physical |
-| `apps/canvas/src/Stage.tsx:161, 171` | Inline style `pt pr pb pl` (equal values) | Stage padding | Symmetric; no change | n/a |
-| `apps/canvas/src/Stage.tsx:112, 128-132` | Inline `abs: [x, y]` | Checker and backdrop pictures | Decorative, physical by intent | n/a |
+| `apps/canvas/src/entryRow.tsx` | `pl-5 pr-2` (twice, in a ternary) | Entry row indent in the sidebar | `ps-5 pe-2` | Compiles, physical |
+| `apps/canvas/src/frame.tsx` | Inline style `pt pr pb pl` (equal values) | Stage padding | Symmetric; no change | n/a |
+| `apps/canvas/src/checker.tsx`, `backdrop.tsx` | Inline `abs: [x, y]` | Checker and backdrop pictures | Decorative, physical by intent | n/a |
 
 Not physical, and correct once the core passes the direction:
 

@@ -8,13 +8,14 @@ import * as icons from "@rouge-kit/icons";
 import { Row } from "./row.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
-import { Button, IconButton } from "./Button.tsx";
+import { Button } from "./button.tsx";
+import { IconButton } from "./iconButton.tsx";
 import { Checkbox } from "./checkbox.tsx";
 import { RadioGroup } from "./radioGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { Switch } from "./switch.tsx";
 import { TextInput } from "./textInput.tsx";
-import { Select } from "./menus.tsx";
+import { Select } from "./select.tsx";
 import { CONTROL_SIZES, SCALE } from "./scale.ts";
 
 const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];

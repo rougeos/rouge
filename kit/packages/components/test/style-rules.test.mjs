@@ -99,7 +99,7 @@ const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegT
 // No ring of its own (focus.ts, NO_FOCUS_RING) only on a list, a table or a sidebar whose selection
 // shows the focus by itself: anything else that takes the focus keeps its ring.
 test("no element turns its focus ring off but the lists", () => {
-  const allowed = new Set(["List.tsx", "Table.tsx", "Sidebar.tsx"]);
+  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx"]);
   const bad = [];
   for (const f of files(components)) {
     if (f.endsWith(".canvas.tsx")) continue;

@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T12:21Z
+updated: 2026-12-18T12:59Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ From the kit coordinator's inventory of the menu bar's status items (kit/design/
 - [ ] Each of the four findings confirmed or corrected on a running image, and spec 04 brought in line with what the image runs or the image with the spec
 - [ ] For each status panel, what the base system must provide, what exists upstream, and what would be an element of ours, with its size
 - [ ] The choices that are the owner's (which network stack, which of these services ship first) put to the owner
+
+## Log
+
+- 2026-12-18T12:59Z Added from the kit coordinator's overlays for a system change (T194; the owner's choice of overlay is open): the shell will also need, from the base system, the sound server's volume, mute state and default output device with a notice when they change, and the microphone's mute; the screen's and the keyboard's brightness levels with the right to set them from the session (logind's SetBrightness for the session's seat is the candidate: to check on our image); and the image must ship what delivers the volume, mute, brightness, keyboard-light, microphone-mute and eject keys as key events (kernel and udev key maps: to check on the lab machine and a laptop). The key events' delivery to the shell while a full-screen app has the focus, the caps lock state, and the shell layer above every window with an empty input region are the compositor's, not the base system's

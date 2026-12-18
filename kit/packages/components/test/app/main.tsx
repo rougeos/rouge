@@ -8,11 +8,11 @@ import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, Tex
 
 const MENU: MenuEntry[] = [
   { value: "new", label: "New Folder" },
-  { value: "off", label: "Offline", disabled: true },
+  { value: "off", label: "Offline", isDisabled: true },
   { value: "rename", label: "Rename" },
   { separator: true },
   { value: "duplicate", label: "Duplicate" },
-  { value: "delete", label: "Delete", destructive: true },
+  { value: "delete", label: "Delete", isDestructive: true },
 ];
 const ARRANGE: MenuEntry[] = [
   { value: "front", label: "Bring to Front" },
@@ -62,7 +62,7 @@ function App() {
       <view className="flex flex-row gap-2 items-center">
         <Button testID="btn" onPress={() => setPresses((n) => n + 1)}>Press Me</Button>
         <Button testID="btn-default" variant="primary" isDefault onPress={() => setDefaults((n) => n + 1)}>Default</Button>
-        <Button testID="btn-disabled" disabled onPress={() => setDisabled((n) => n + 1)}>Disabled</Button>
+        <Button testID="btn-disabled" isDisabled onPress={() => setDisabled((n) => n + 1)}>Disabled</Button>
         <IconButton testID="icon-btn" icon={search} label="Search" onPress={() => setIcon((n) => n + 1)} />
         <Button testID="btn-cancel" variant="light" isCancel onPress={() => setCancels((n) => n + 1)}>Cancel</Button>
       </view>

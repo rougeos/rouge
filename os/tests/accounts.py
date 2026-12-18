@@ -341,7 +341,7 @@ def std_counts(evs, crashes):
 # 9.0 s; after: 0.39, 1.5 and 0.2 to 0.45 s (spec 26 section 10, "Pieces").
 # The bounds are about eight times the fixed code's, for a loaded runner.
 LARGE_DISK = 1 << 40
-LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64}
+LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64, "closed_mib": 2048}
 
 
 def large_ok(ld):
@@ -361,6 +361,11 @@ def large_ok(ld):
         if (r.get("space_after_signin") or {}).get("machine_level") != "ok" or r.get("rebalances"):
             return False
         if not (num(so, "seconds") < LARGE_BOUNDS["signout"] and num(so, "rebalance_seconds") < LARGE_BOUNDS["rebalance"]):
+            return False
+        # What the closed folder holds: what it used, plus a margin (spec 26
+        # section 10, "What a closed folder holds"); not an eighth of the disk.
+        if not (isinstance(r.get("used_before_signout"), int) and isinstance(r.get("image_allocated"), int)
+                and r["image_allocated"] <= r["used_before_signout"] + (LARGE_BOUNDS["closed_mib"] << 20)):
             return False
     beyond = [r["partition_used"] - r["image_allocated"] for r in rounds]
     return beyond[1] - beyond[0] < LARGE_BOUNDS["leak_mib"] << 20
@@ -711,6 +716,7 @@ def part_o():
            f"the sign-in's space step under {LARGE_BOUNDS['space']} s and the whole sign-in under {LARGE_BOUNDS['signin']} s; "
            f"the machine not below its reserve right after it; no rebalance in the next 12 s (nothing changed); "
            f"the sign-out under {LARGE_BOUNDS['signout']} s, the rebalance after it under {LARGE_BOUNDS['rebalance']} s; "
+           f"the closed image at most what the folder used before the sign-out plus {LARGE_BOUNDS['closed_mib']} MiB; "
            f"what the partition holds beyond the image grows by less than {LARGE_BOUNDS['leak_mib']} MiB from the first "
            f"sign-out to the second (no leak)",
            large_ok(ld), json.dumps(ld, indent=1))

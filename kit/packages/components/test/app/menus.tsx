@@ -14,7 +14,7 @@ const FILE: MenuEntry[] = [
 ];
 const EDIT: MenuEntry[] = [
   { value: "undo", label: "Undo", shortcut: "Mod+Z" },
-  { value: "redo", label: "Redo", disabled: true },
+  { value: "redo", label: "Redo", isDisabled: true },
   { separator: true },
   { value: "copy", label: "Copy", shortcut: "Mod+C" },
   { value: "find", label: "Find", submenu: [{ value: "find-next", label: "Find Next" }, { value: "find-prev", label: "Find Previous" }, { value: "find-sel", label: "Use Selection for Find" }] },
@@ -22,8 +22,8 @@ const EDIT: MenuEntry[] = [
 ];
 const VIEW: MenuEntry[] = [
   { group: "Show" },
-  { value: "list", label: "As List", checked: true },
-  { value: "icons", label: "As Icons", checked: false },
+  { value: "list", label: "As List", isChecked: true },
+  { value: "icons", label: "As Icons", isChecked: false },
 ];
 const BAR = [{ title: "File", entries: FILE }, { title: "Edit", entries: EDIT }, { title: "View", entries: VIEW }];
 const CTX: MenuEntry[] = [
@@ -45,7 +45,7 @@ const TRI: MenuEntry[] = [
     { value: "top", label: "Top Edges" }, { value: "bottom", label: "Bottom Edges" },
   ] },
   { value: "distribute", label: "Distribute", submenu: [{ value: "h", label: "Horizontally" }, { value: "v", label: "Vertically" }] },
-  { value: "off", label: "Offline", disabled: true },
+  { value: "off", label: "Offline", isDisabled: true },
   { value: "group", label: "Group" },
   { value: "lock", label: "Lock" },
   { value: "hide", label: "Hide" },

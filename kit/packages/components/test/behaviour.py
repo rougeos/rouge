@@ -570,7 +570,7 @@ def submenu_checks(a):
 
 
 def sidebar_checks(a):
-    """The sidebar (src/Sidebar.tsx): selection, keys, disclosure, actions, accessibility."""
+    """The sidebar (src/sidebar.tsx): selection, keys, disclosure, actions, accessibility."""
     states = lambda id: node(a, id).get("states") or []
     sb, home = node(a, "sb"), node(a, "sb-home")
     check("sidebar.a11y", sb.get("role") == "tree" and sb.get("label") == "Places" and home.get("role") == "treeitem"
@@ -629,7 +629,7 @@ def sidebar_checks(a):
 
 
 def toolbar_checks(a):
-    """The toolbar and the search field (src/Toolbar.tsx, src/SearchField.tsx)."""
+    """The toolbar and the search field (src/toolbar.tsx, src/searchField.tsx)."""
     tb, find_ = node(a, "tb"), node(a, "find")
     heads = [n.get("label") for n in walk(node(a, "tb")) if n.get("role") == "heading"]
     check("toolbar.a11y", tb.get("role") == "toolbar" and tb.get("label") == "Files" and find_.get("role") == "textbox"
@@ -1037,7 +1037,7 @@ def press_shows_inside(a):
         time.sleep(0.4)
 
 
-MENU_ROW = 24  # a menu row: the regular control's height (scale.ts; menus.tsx MENU_SIZE)
+MENU_ROW = 24  # a menu row: the regular control's height (scale.ts; menu-entry.ts MENU_SIZE)
 
 
 def item_rows(a):
@@ -1075,7 +1075,7 @@ def menus():
 
 
 def triangle_checks(a):
-    """The safe triangle toward an open submenu (menus.tsx, T141), with real pointer moves in
+    """The safe triangle toward an open submenu (menuList.tsx, T141), with real pointer moves in
     small steps (the pointer's own path, not jumps), read from the tree and the drawn frames."""
     import math
     o = window_rect(a.p.pid)
@@ -1194,7 +1194,7 @@ def triangle_checks(a):
 
 
 def gesture_checks(a, titles, bar_open):
-    """Menus in one gesture (menus.tsx, useHold; T137): press a trigger, drag into its menu with
+    """Menus in one gesture (menu-hold.ts, useHold; T137): press a trigger, drag into its menu with
     the button held, release on an item. Real pointer input in small steps."""
     import math
     o = window_rect(a.p.pid)

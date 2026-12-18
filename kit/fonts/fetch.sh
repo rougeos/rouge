@@ -17,7 +17,10 @@ tmp=$(mktemp -d "$out/.dl.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 fetch() { # url sha256 file
-  curl -sSLf --retry 3 -o "$3" "$1"
+  # Every error is retried, a refused connection included (plain --retry gives up on one: a run
+  # on main lost five jobs to a single refusal, 2026-12-18). Bounded: two minutes an attempt, five
+  # more attempts.
+  curl -sSLf --connect-timeout 20 --max-time 120 --retry 5 --retry-delay 4 --retry-all-errors -o "$3" "$1"
   echo "$2  $3" | sha256sum -c --quiet - 2>/dev/null || echo "$2  $3" | shasum -a 256 -c --quiet - \
     || { echo "checksum mismatch for $1" >&2; exit 1; }
 }

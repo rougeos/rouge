@@ -5,6 +5,9 @@
 //
 // The rules judged here, exactly:
 //
+// - class strings, in the renderer's own components (`packages/react`): a caller's `className`
+//   passed on whole to the host element, `className={className}`, is allowed, since that element
+//   is where a caller's classes land; elsewhere a look goes through a named style.
 // - sections: the separators `//`, `// Name.`, `//` (Name one of Types, Constants, Props, Style,
 //   Component) appear at most once each and in that order. A file that declares a `…Props`
 //   interface or type has `// Props.` and declares them all in it; a file that declares Tiwi
@@ -19,9 +22,17 @@
 //   parameter of a function type there, is a predicate: its name begins with one of PREDICATE's
 //   verbs followed by a capital. Inherited fields are judged where they are declared, when that
 //   declaration is a `…Props` too.
+// - variant keys: a key of a Tiwi template's variants object is a style word (`selected`,
+//   `framed`), not a predicate: its name does not begin with one of PREDICATE's verbs followed by
+//   a capital. The prop that drives it carries the predicate (`$selected={isSelected}`).
 // - spreads: no `{...x}` in JSX and no `...rest` in an object pattern of a function's parameter or
-//   of a declaration from `props`. One exception, open for the owner: the result of the
-//   `pressable()` helper may be spread (`{...pressable(…)}`, or a const holding it).
+//   of a declaration from `props`. Two exceptions, one question open for the owner: the result
+//   of the `pressable()` helper may be spread (`{...pressable(…)}`, or a const holding it), and so
+//   may a menu's trigger props: the parameter of the function given as `trigger` or `title`,
+//   spread once onto one element inside it (`trigger={(t) => <Button {...t}>…}`), while the
+//   menu's trigger interface hands them over as one object. The question is with the owner, with
+//   a proposal (a `useMenuTrigger()` hook, docs/component-style.md); the exception goes when the
+//   interface changes.
 // - static parts: no `Name.Part = …` and no `Object.assign(Name, …)`.
 // - exports: the exported components of a file are one component named after the file (in lower
 //   camel case: `iconButton.tsx` exports `IconButton`; `.canvas` in the name is left out of the
@@ -32,7 +43,9 @@
 //   canvas `entry(…)` is not one.
 // - shape: a function component is `const Name: FC<…> = props => { const { … } = props; … }`
 //   (`FC` without props and no parameter when it takes none), or a function declaration with
-//   type parameters.
+//   type parameters. A generic component that is memoised is exactly
+//   `const Name = memo(NameBody) as typeof NameBody`, with `NameBody` such a declaration in the
+//   same file.
 //
 // Counted for the audit only, not judged by the check: `null` written for an absent value, and
 // optional props (booleans and `children` aside) that every call site in kit/ passes.
@@ -86,6 +99,17 @@ function kindOf(init) {
   if (n.type === "TaggedTemplateExpression" && isTiwiTag(n.tag)) return "tiwi";
   if (n.type === "CallExpression" && ["memo", "forwardRef"].includes(calleeName(n.callee))) return "function";
   return undefined;
+}
+
+/** `const Name = memo(NameBody) as typeof NameBody`: a memoised generic component, whose body
+ *  is a generic function declaration of the file (checked as a component of its own). */
+function isMemoOfBody(d, name) {
+  const init = d.init;
+  if (init?.type !== "TSAsExpression") return false;
+  const call = init.expression, t = init.typeAnnotation, body = `${name}Body`;
+  return call.type === "CallExpression" && calleeName(call.callee) === "memo" && call.arguments.length === 1
+    && call.arguments[0].type === "Identifier" && call.arguments[0].name === body
+    && t.type === "TSTypeQuery" && t.exprName.type === "Identifier" && t.exprName.name === body;
 }
 
 const isBooleanType = (t) => {
@@ -144,6 +168,7 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
   const propsTypes = []; // { name, optional: [field names] }
   const exportedNames = new Set();
   const pressableHolders = new Set();
+  const triggerScopes = []; // { name, start, end }: a menu's trigger props, spread where they are given
   for (const raw of program.body) {
     const exported = raw.type === "ExportNamedDeclaration" || raw.type === "ExportDefaultDeclaration";
     const st = exported ? raw.declaration : raw;
@@ -188,6 +213,7 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
     const n = c.node;
     let ok;
     if (n.type === "FunctionDeclaration") ok = !!n.typeParameters;
+    else if (isMemoOfBody(n, c.name)) ok = true;
     else {
       const ann = n.id.typeAnnotation?.typeAnnotation;
       const fn = unwrap(n.init);
@@ -230,6 +256,13 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
         if (v.type === "TemplateLiteral") crowded += v.quasis.reduce((s, q) => s + crowdedLines(q.value.cooked ?? q.value.raw), 0);
       });
       if (crowded) { counts.crowded += crowded; flag("one utility a line", n.start, `${crowded} line(s) with more than one class`); }
+      for (const e of tpl.expressions) {
+        if (e.type !== "ObjectExpression") continue;
+        for (const p of e.properties) {
+          const key = p.type === "Property" ? (p.key.name ?? p.key.value) : undefined;
+          if (typeof key === "string" && PREDICATE.test(key)) flag("variant keys", p.start, `\`${key}\` is a predicate: name the look (\`$selected={isSelected}\`)`);
+        }
+      }
     }
     if (n.type === "JSXAttribute" && n.name.type === "JSXIdentifier" && n.name.name === "className") {
       const el = parent;
@@ -240,14 +273,27 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
       // A component's own `className` prop, passed on whole to the element it styles, is how a
       // caller's single adjustment reaches it (`<Icon className="text-accent" />`).
       const forwarded = v?.type === "Identifier" && v.name === "className";
-      if (host) { counts.classStrings++; flag("class strings", n.start, `className on <${tag}>`); }
+      // The renderer's own components are where a caller's classes land: they pass it on whole to
+      // their host element (in packages/react only; elsewhere a look goes through a named style).
+      if (host && forwarded && path.startsWith("packages/react/")) { /* allowed */ }
+      else if (host) { counts.classStrings++; flag("class strings", n.start, `className on <${tag}>${forwarded ? " (a forwarded className reaches a host element only in packages/react)" : ""}`); }
       else if (forwarded) { /* allowed */ }
       else if (plain === undefined || classCount(plain) > 1) { counts.classStrings++; flag("class strings", n.start, plain === undefined ? "a computed className" : `${classCount(plain)} classes in className`); }
+    }
+    // A menu's trigger props: the parameters of a function given as `trigger` or `title` (the walk
+    // visits the attribute before what it holds).
+    if (n.type === "JSXAttribute" && n.name.type === "JSXIdentifier" && ["trigger", "title"].includes(n.name.name)) {
+      const f = n.value?.type === "JSXExpressionContainer" ? n.value.expression : undefined;
+      if (f?.type === "ArrowFunctionExpression") for (const p of f.params) if (p.type === "Identifier") triggerScopes.push({ name: p.name, start: f.start, end: f.end, used: false });
     }
     if (n.type === "JSXSpreadAttribute" || n.type === "JSXSpreadChild") {
       const a = unwrap(n.expression ?? n.argument);
       const fromPressable = (a.type === "CallExpression" && calleeName(a.callee) === "pressable") || (a.type === "Identifier" && pressableHolders.has(a.name));
-      if (!fromPressable) { counts.spreads++; flag("spreads", n.start, "a spread in JSX"); }
+      // A menu's trigger props, spread the first time in their function (accepted while the menu's
+      // trigger interface hands them over as one object; open for the owner).
+      const scope = a.type === "Identifier" ? triggerScopes.find((sc) => sc.name === a.name && n.start >= sc.start && n.end <= sc.end && !sc.used) : undefined;
+      if (scope) scope.used = true;
+      if (!fromPressable && !scope) { counts.spreads++; flag("spreads", n.start, "a spread in JSX"); }
     }
     if (n.type === "ObjectPattern" && n.properties.some((p) => p.type === "RestElement")) {
       const isParam = parent && /Function/.test(parent.type) && parent.params?.includes(n);

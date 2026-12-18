@@ -12,7 +12,7 @@ Status: a prototype. It works on macOS (Apple Silicon); Linux is not wired yet (
 ## Layers
 
 ```
-React            <WebView src=…>  (packages/react/src/WebView.tsx)
+React            <WebView src=…>  (packages/react/src/webView.tsx)
                    └─ <surface source=NAME>  an element of ours, plus calls to the engine
 node-host        webOpen / webNavigate / webCommand / webClose  (crates/node-host/src/web.rs,
                    feature `web`; the one line that chooses the engine)
@@ -61,6 +61,22 @@ drawing thread. Our scrolling physics are not applied: wheel deltas go to the pa
 scrolls itself. Tab is the page's while it has focus; when the page gives focus up
 (`focus_next`), focus moves to our next or previous element. The page's cursor is shown over the
 element. The caret rectangle for input methods is placed where the page says.
+
+## In React
+
+`<WebView>` (`packages/react/src/webView.tsx`) takes these props and no others:
+
+| Prop | What it is |
+| --- | --- |
+| `src` | The first address. Changing it navigates. |
+| `isTransparent` | The page's own background shows through where it is transparent. |
+| `label` | The accessible name. Default "Web page". |
+| `className`, `style` | Its look. By default it fills its parent (`w-full h-full`): put it in a box of the size wanted. |
+| `testID` | |
+| `ref` | A `WebViewHandle`: `navigate`, `back`, `forward`, `reload`, `stop`, `eval`. |
+| `onStateChange` | The address, title, whether it is loading, and whether it can go back or forward (`WebViewState`). |
+| `onFirstFrame` | The milliseconds to the page's first frame. |
+| `onLoadError` | An address that failed to load, and why. |
 
 ## Threads and processes
 

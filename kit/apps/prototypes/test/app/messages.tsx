@@ -4,24 +4,47 @@
 // pressed through the inspect interface, makes the window 40 points shorter and back, as a
 // resize does (the thread follows the window's height).
 import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDbSync, toDate } from "@rouge-kit/canvas";
-import { useState } from "react";
-import { Messages } from "../../messages/Messages.tsx";
+import { useState, type FC } from "react";
+import { Messages } from "../../messages/messages.tsx";
 import { FIXTURE, NOW } from "../../messages/fixture.ts";
 
 const db = fixtureDbSync(FIXTURE);
 setDb(db);
 
-function App() {
-  const [short, setShort] = useState(false);
+//
+// Style.
+//
+
+const Stage = tiwi.view`
+  flex
+  w-full
+  h-full
+  p-3
+  bg-surface-3
+`;
+
+// A switch the test presses through the inspect interface: it takes no room.
+const TestSwitch = tiwi.view`
+  w-0
+  h-0
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
+  const [isShort, setShort] = useState(false);
   return (
-    <view className="flex w-full h-full p-3 bg-surface-3">
-      <Messages width={976} height={short ? 536 : 576} replyAfterMs={1500} />
-      <view role="button" aria-label="Resize" className="w-0 h-0" onPress={() => setShort((s) => !s)} testID="test-resize" />
-    </view>
+    <Stage>
+      <Messages width={976} height={isShort ? 536 : 576} replyAfterMs={1500} />
+      <TestSwitch role="button" aria-label="Resize" onPress={() => setShort((s) => !s)} testID="test-resize" />
+    </Stage>
   );
-}
+};
 
 render(
   <StageContext.Provider value={{ now: toDate(NOW), db }}>

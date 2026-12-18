@@ -144,7 +144,7 @@ An element whose dependents cannot follow does not declare `follow`.
 
 ## Where it is used
 
-- **The Materials desktop example** (`apps/prototypes/materials/desktop.tsx`). Each window
+- **The Materials desktop example** (`apps/prototypes/materials/materialsDesktop.tsx`). Each window
   follows the drag of its title bar, kept below the menu bar. The entry's "Dragging" switch has
   two settings: follows the pointer (the default) and through the app.
 - **The slider** (`packages/components/src/slider.tsx`), with `shouldFollowPointer`. The knob follows the

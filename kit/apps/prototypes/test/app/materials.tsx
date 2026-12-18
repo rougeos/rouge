@@ -4,25 +4,48 @@
 // MAT_PLAIN_CHROME=1 the windows keep their opaque chrome (the drag bench's baseline); with
 // MAT_FOLLOW=0 they move only through the app, as before T135 (docs/drags.md). `test-loose` leaves
 // out the windows' declared limit below the menu bar, which the app still keeps (a disagreement).
-import { useState } from "react";
+import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDb, toDate } from "@rouge-kit/canvas";
-import { MaterialsDesktop } from "../../materials/desktop.tsx";
+import { MaterialsDesktop } from "../../materials/materialsDesktop.tsx";
 import { FIXTURE as FILES, NOW } from "../../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../../messages/fixture.ts";
 
-function App() {
-  const [slow, setSlow] = useState(false);
-  const [loose, setLoose] = useState(false);
+//
+// Style.
+//
+
+const Stage = tiwi.view`
+  relative
+  w-full
+  h-full
+`;
+
+// A switch the test presses through the inspect interface: it takes no room.
+const TestSwitch = tiwi.view`
+  absolute
+  left-0
+  top-0
+  size-0
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
+  const [isSlow, setSlow] = useState(false);
+  const [isLoose, setLoose] = useState(false);
   return (
-    <view className="relative w-full h-full">
-      <MaterialsDesktop answerMs={slow ? 40 : 0} plainChrome={process.env.MAT_PLAIN_CHROME === "1"} follow={process.env.MAT_FOLLOW !== "0"} followLimits={!loose} />
-      <view role="button" aria-label="Loose Follow" className="absolute left-0 top-0 size-0" testID="test-loose" onPress={() => setLoose((s) => !s)} />
-      <view role="button" aria-label="Slow Answers" className="absolute left-0 top-0 size-0" testID="test-slow" onPress={() => setSlow((s) => !s)} />
-    </view>
+    <Stage>
+      <MaterialsDesktop answerMs={isSlow ? 40 : 0} hasPlainChrome={process.env.MAT_PLAIN_CHROME === "1"} shouldFollow={process.env.MAT_FOLLOW !== "0"} hasFollowLimits={!isLoose} />
+      <TestSwitch role="button" aria-label="Loose Follow" testID="test-loose" onPress={() => setLoose((s) => !s)} />
+      <TestSwitch role="button" aria-label="Slow Answers" testID="test-slow" onPress={() => setSlow((s) => !s)} />
+    </Stage>
   );
-}
+};
 
 fixtureDb(`${FILES}\n${MESSAGES}`).then((db) => {
   setDb(db);

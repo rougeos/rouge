@@ -3,12 +3,13 @@
 import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, folderPlus, layoutGrid, layoutList, galleryVertical, panelLeft, share } from "@rouge-kit/icons";
-import { WindowFrame } from "./Window.tsx";
-import { IconButton, ToolbarGroup } from "./Button.tsx";
+import { WindowFrame } from "./windowFrame.tsx";
+import { IconButton } from "./iconButton.tsx";
+import { ToolbarGroup } from "./toolbarGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
-import { SearchField, type SearchFieldProps } from "./SearchField.tsx";
-import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
-import { Sidebar } from "./Sidebar.tsx";
+import { SearchField, type SearchFieldProps } from "./searchField.tsx";
+import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
+import { Sidebar } from "./sidebar.tsx";
 import { SECTIONS } from "./Sidebar.canvas.tsx";
 import { Preview } from "./preview.tsx";
 import type { ControlSize } from "./scale.ts";
@@ -29,7 +30,7 @@ export function FilesToolbar({ search, size }: { search?: string; size?: Control
       <ToolbarGroup label="Navigation">
         <IconButton icon={panelLeft} label="Sidebar" size={size} />
         <IconButton icon={chevronLeft} label="Back" size={size} />
-        <IconButton icon={chevronRight} label="Forward" size={size} disabled />
+        <IconButton icon={chevronRight} label="Forward" size={size} isDisabled />
       </ToolbarGroup>
       <ToolbarTitle title="Documents" subtitle="12 Items" />
       <ToolbarSpace />
@@ -45,7 +46,7 @@ export function FilesToolbar({ search, size }: { search?: string; size?: Control
 
 function Window({ title, active = true, search, size }: { title: string; active?: boolean; search?: string; size?: ControlSize }) {
   return (
-    <WindowFrame title={title} active={active} width={860} height={300} toolbarSize={size} toolbar={<FilesToolbar search={search} />}>
+    <WindowFrame title={title} isActive={active} width={860} height={300} toolbarSize={size} toolbar={<FilesToolbar search={search} />}>
       <view className="flex flex-row h-full">
         <view className="flex flex-col w-[200px] h-full bg-surface-2 border-r border-line-0">
           <Sidebar label="Places" sections={SECTIONS.slice(0, 1)} defaultSelected="documents" defaultExpanded={["documents"]} />
@@ -79,7 +80,7 @@ const fieldStates: Record<string, Partial<SearchFieldProps>> = {
   "With Text": { defaultValue: "Reports" },
   Focused: { forceState: ["focus"] },
   "Focused, With Text": { forceState: ["focus"], defaultValue: "Reports" },
-  Disabled: { disabled: true },
+  Disabled: { isDisabled: true },
 };
 
 export const SearchFields = entry("Search field", () => (

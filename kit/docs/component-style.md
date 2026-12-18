@@ -78,6 +78,14 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   single adjustment at the call site of a component from another module (`<Table
   className="grow" />`); if the same adjustment is written twice, it becomes a Tiwi component or
   a variant.
+- **An exception to a rule** exists only where a measurement requires it. It is named in the
+  structure check (`MEASURED` in `packages/components/test/component-structure.test.mjs`) with
+  the task that measured it and an exact count, so that it cannot grow, and listed here. The
+  first: the code view's token runs and lines are plain `<text>` elements with whole class
+  strings (`codeView.tsx`, ten of them), because a page of code is a thousand runs or more. With
+  a styled component per run, the first visit of a code page took 131 ms against a budget of 6
+  frames, and 40 ms with plain elements (T148); with a paragraph per line, the smallest example
+  is 304 elements instead of 1258, and its switch 29 ms instead of 38 (T190).
 - **One utility per line** in the template, related ones grouped by a blank line. Variants come
   last, in a `${{ … }}` block.
 - **Variants are `$` props.** A group (`size: { small: …, large: … }`) is set with `$size="small"`;
@@ -114,8 +122,12 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 - `undefined`, not `null`, for an absent value.
 - **No spreading.** `{...props}` and `{...rest}` are not written: a spread is an untyped hole in
   a component's interface. A helper that returns a set of host props for a behaviour (the
-  pressable's role, name and activation) is the one existing case; it is listed under "Not
-  converted yet" until the owner has said whether it stays.
+  pressable's role, name and activation) is one existing case; it is listed under "Not
+  converted yet" until the owner has said whether it stays. The other is a menu's trigger: the
+  menu hands its button its props as one object (`trigger={(t) => <Button {...t}>…}`), so a
+  caller has no other way to write it; the check accepts that one spread, once, onto one element
+  inside the function given as `trigger` or `title`, and nothing wider, while the menu's trigger
+  interface is as it is.
 - A component that wraps another one names its own props and maps them; it does not re-export
   the wrapped component's props.
 
@@ -159,6 +171,10 @@ examples show it as proposed. When it is built, it is built to this structure.
   above a file would declare its own text elements with `tiwi.text` instead. Kept for now.
 - **Class order inside a template** is not enforced by a tool yet.
 - **The pressable helper's spread** (see Props).
+- **A menu's trigger props, spread** (see Props). Accepted by the check while the menu's trigger
+  interface hands them over as one object. The proposal (T161's log): the menu gives its trigger
+  through a context and a `useMenuTrigger()` hook, and the button reads it, so nothing is spread;
+  the exception goes when the interface changes.
 
 ## Not converted yet
 

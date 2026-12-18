@@ -2,8 +2,10 @@
 
 How a tool talks to a running canvas to look at an entry, measure it and try changes. The
 agent's guide is [apps/canvas/AGENTS.md](../apps/canvas/AGENTS.md); this is the protocol under it.
-Code: `packages/canvas/node/control/` (server, client, command line), `apps/canvas/src/control.ts`
-and `Agent.tsx` (the app's side), and the core's review requests ([backend.md](backend.md)).
+Code: `packages/canvas/node/control/` (server, client, command line, headless sessions),
+`apps/canvas/src/control.ts` and `agentCanvas.tsx` (the app's side), the core's review requests
+([backend.md](backend.md)), and `packages/inspect` (`@rouge-kit/inspect`: the client of the inspect
+socket and the picture operations the server uses).
 
 ## Sessions
 
@@ -42,7 +44,7 @@ override and forced state. `entryError` is set when the shown entry threw.
 | `op` | Arguments | Result |
 | --- | --- | --- |
 | `status` | | `name`, `mode`, `folders`, `current`, `settings`, `frameSize`, `scale`, `window`, `overrides`, `stats` |
-| `health` | | `loading` (true until the first entry list has arrived: answered at once, and 0 entries then is not a result), `ok`, `entries` (how many are listed), `files` (entry files found), `failed` (`file`, `message`: each entry file that failed to load). `assistive`: whether an assistive client (a screen reader, an automation or window tool) is reading the window's accessibility tree; the window then keeps that tree up to date in every frame, which is part of what a frame costs. `build` when a saved file does not compile. `kit-canvas health` exits 1 when one failed, 2 while still loading; `--wait S` asks again until loading has finished (up to S seconds); each new failure is also written to the canvas's log as `{"event":"entry-error","file":…,"message":…}`. `dev/open` and `dev/open-mac` ask for it after the first frame. |
+| `health` | | `loading` (true until the first entry list has arrived: answered at once, and 0 entries then is not a result), `ok`, `entries` (how many are listed), `files` (entry files found), `failed` (`file`, `message`: each entry file that failed to load), `unlisted` (entry files found on disk that the list does not hold; `ok` is false while there is one). `assistive`: whether an assistive client (a screen reader, an automation or window tool) is reading the window's accessibility tree; the window then keeps that tree up to date in every frame, which is part of what a frame costs. `build` when a saved file does not compile. `kit-canvas health` exits 1 when one failed, 2 while still loading; `--wait S` asks again until loading has finished (up to S seconds); each new failure is also written to the canvas's log as `{"event":"entry-error","file":…,"message":…}`. `dev/open` and `dev/open-mac` ask for it after the first frame. |
 | `sync` | | (just the sync) |
 | `drags` | | The window's record of the recent drags: the delay from each pointer input to the frame that showed it, with its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay"). Read only, answered at once (no sync). `kit-canvas drags` prints the last gesture's spread and the median of each stage. |
 | `entries` | | `entries` (`id`, `title`, `group`, `size`, `background`, `moving`, `hidden`, `current`), `fileErrors`. Hidden entries (fixtures for checks) are listed and opened like the others; only the sidebar leaves them out. |
@@ -110,6 +112,11 @@ const m = await c.measure("cell=Primary/Rest >> role=button", { scale: 2 });
 assert.ok(Math.abs(m.ink.offCenter.y) <= 0.25);
 c.close();
 ```
+
+A check that starts and stops its own headless canvas also takes `startHeadless`, `stopHeadless`
+and `runDir` (where each session keeps its log) from `@rouge-kit/canvas/control`; the inspect
+socket's client and the PNG tools come from `@rouge-kit/inspect` (`inspectClient`), `/png`
+(`readPng`, `writePng`, `Img`) and `/image`.
 
 The client's methods are the ops above (`try` for `override`, `compare` for a diff against a
 baseline). A request that fails rejects with the message (`err.kind === "build"` for a save that

@@ -119,3 +119,6 @@ export function splitChoice(body: string): { body: string; choice: Choice | null
 export function lastAnswer(c: Choice): ChoiceAnswer | null {
   return c.answers[c.answers.length - 1] ?? null;
 }
+
+/** Writes an answer for a task; rejects with a one-line reason. */
+export type Answerer = (tid: string, answer: { option?: number; text?: string }) => Promise<void>;

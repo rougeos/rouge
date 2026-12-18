@@ -33,9 +33,6 @@ covered whole draws nothing, so records nothing; its `vis` lines say when.
 
 - `akref.swift`: a plain `NSScrollView` with the overlay scroller, recording every scroll event
   it receives and, at every display-link frame where something changed, its offset and scroller.
-- `gplay.swift`: posts a scripted gesture through the system (CGEvent at the HID tap), with
-  scroll and momentum phases.
-- `gestures.py`: the acceptance gestures, as gplay files.
 
 `tests/bench/scroll_fixture.py` turns an `akref` recording into a fixture in `tests/data/scroll/`:
 the events AppKit received and the offsets it drew. The `scroll-replay` conformance check feeds
@@ -110,7 +107,9 @@ Frame by frame, a live run differs more than a replay: the system coalesces even
 for each window, so the per-frame columns below take out AppKit's drawing lag (the best shift
 of 0 to 50 ms) and round ours to whole points as AppKit draws. Latency is from an event's
 system timestamp to the first frame drawn after it (AppKit: the frame whose display-link time
-follows it).
+follows it). The reference app and the gesture tools (`tests/bench/scrollref`,
+`tests/bench/appkit/gplay.swift` and `gestures.py`) were deleted in T123 once the comparison
+was done; they are in the history before that commit.
 
 | Gesture | Momentum | Resting place, ours / AppKit | Worst frame, ours minus AppKit | Glide after lift, ours / AppKit | Stretch, ours / AppKit | Latency, ours / AppKit | Frames drawn / due while moving |
 |---|---|---|---|---|---|---|---|
@@ -222,7 +221,7 @@ A native list stops its glide when the system's momentum events end, which in al
 before its own curve's end (at 0.6 to 0.9 of T); ours runs to T. What that leaves is the curve's
 tail, under a thousandth of the distance.
 
-**Checks.** `--only mac-list` (tests/lib/mac_list.py): headless, through scroll_trace at 1000
+**Checks.** `--only mac-list` (tests/conformance/mac_list.py): headless, through scroll_trace at 1000
 frames a second, against the formulas: 15 flicks from the owner's recording (300 to 4,700 pt/s
 of launch) and one past the speed limit, every frame within half a point of the cubic from the
 launch the average gives for the same events, and at rest within half a point of `v0 T / 4`;
@@ -450,7 +449,8 @@ ends is all of it). Details:
   pan recognizer begins wins); AppKit has no such option and was not compared.
 - A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
 - The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
-  List, Table and Sidebar take a `bounce` prop that puts it on their rows (off by default).
+  List and Table take a `shouldBounce` prop that puts it on their rows, Sidebar a `bounce` prop
+  (off by default).
 - AppKit: an `NSScrollView` whose content fits stretches under a two-finger drag by default.
   Its `verticalScrollElasticity` is `automatic` unless set, and that behaves as `allowed`; only
   `none` stops it. In the test VM, a five-row list in a 600-point view, pulled 150 points,
@@ -461,7 +461,7 @@ The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers
 over a five-row list with `bounce-always-y`, the same list without it, and a 100 row list at its
 top, down and then up. The first stretches as far as the long list at its top, within 15%, both
 ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
-the same on "Bounce when it fits: lists": a five-row List with `bounce` and a five-row template
+the same on "Bounce when it fits: lists": a five-row List with `shouldBounce` and a five-row template
 list with `bounce-always-y`, each beside the same list without it.
 
 ## Both ways

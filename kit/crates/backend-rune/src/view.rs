@@ -1,18 +1,15 @@
-//! The Rune app state (the core's tree plus what only Rune keeps) and the view that turns the
-//! tree into Rune elements.
+//! The view that turns the core's tree into Rune elements. The app state it reads is in host.rs.
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::HashMap;
 use std::time::Instant;
 
 use kit_core::NodeId;
 use kit_core::props::{Axis, BindTarget};
-use kit_core::protocol::{Batch, Event, Kind, listen};
+use kit_core::protocol::{Event, Kind, listen};
 use kit_core::role::Role;
 use kit_core::style::{Direction, Env, Inherited, Length, Style, single_line_input_padding};
 use kit_core::theme;
-use kit_core::tree::{Effect, Tree};
 use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, text, text_input};
 
 use crate::icons;
@@ -21,119 +18,12 @@ use crate::motion;
 use crate::overlay;
 use kit_core::motion::Curve;
 use crate::paint::{self, color, spring};
-use crate::{STATS, emit, now_ms};
+use crate::{STATS, emit};
 
-#[derive(Default)]
-pub struct Host {
-    pub tree: Tree,
-    /// Rune's editor for each text input: the text, caret, selection and composition.
-    pub editors: HashMap<NodeId, TextEdit>,
-    built: Cell<u64>,
-    /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
-    pub dark_override: Option<bool>,
-    /// The window is not the active one (the platform's window activation), for `inactive:`.
-    pub window_inactive: bool,
-    /// States and styles a review tool forces on elements (kit_core::overrides).
-    pub overrides: kit_core::overrides::Overrides,
-    /// The environment of the last view run, for the review requests.
-    pub env: Cell<Option<Env>>,
-}
-
-impl Host {
-    pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
-        let t0 = Instant::now();
-        let n = b.ops.len() as u64;
-        let mut changed = false;
-        for op in b.ops {
-            match self.tree.apply(op) {
-                Ok(c) => changed |= c,
-                Err(message) => emit(Event::Error { message }),
-            }
-        }
-        for message in self.tree.take_warnings() {
-            eprintln!("kit: {message}");
-        }
-        for fx in self.tree.take_effects() {
-            self.effect(fx, tx);
-        }
-        // Rune animates a commit only when input in the window caused it, or when asked; a
-        // batch from the interface is neither, so it says. What then moves is each element's
-        // own choice (motion.rs). Unmarked batches stay instant, as Rune treats them.
-        if b.animate {
-            tx.animated();
-        }
-        if b.notify {
-            let seq = b.seq;
-            tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
-        }
-        let us = t0.elapsed().as_secs_f64() * 1e6;
-        let mut s = STATS.lock().unwrap();
-        s.batches += 1;
-        s.ops += n;
-        s.apply_us += us;
-        s.last_apply_us = us;
-        s.last_ops = n;
-        changed
-    }
-
-    fn effect(&mut self, fx: Effect, tx: &mut Tx) {
-        match fx {
-            // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
-            // its ring only when the keyboard was the last input, as focus a key moved does: a
-            // dialog opened by a click shows none, one opened by Return or Space does (the
-            // owner, 2026-12-16: rings come from the keyboard only).
-            Effect::Focus(key) => {
-                let ring = tx.focus_visible();
-                tx.focus(key, ring)
-            }
-            Effect::Blur => tx.blur(),
-            // A scroll asked for by the app jumps, as it did before batches could be animated
-            // (`tx.scroll_to` glides in an animated commit).
-            Effect::ScrollTo(key, x, y) => tx.scroll_to_with(key, x, y, Spring::NONE),
-            // A list that follows its end and was there stays there, at once (no glide).
-            Effect::Follow(key, id) => {
-                if shared().at_end.get(&id).copied().unwrap_or(true) {
-                    tx.scroll_to_bottom_instant(key);
-                }
-            }
-            // A place shown at once, in the frame that draws this batch (a list built already
-            // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
-            // unless it is already in view.
-            Effect::Show(key, id, place) => match place {
-                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(key, 0.0),
-                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(key),
-                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
-                // The smallest move, at once (the renderer's reveal is not animated).
-                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
-            },
-            Effect::InputCreated(id) => {
-                if let Some(i) = self.tree.inputs.get(&id) {
-                    let mut edit = TextEdit::new(&i.value);
-                    edit.set_single_line(!i.multiline);
-                    edit.set_secure(i.secure);
-                    self.editors.insert(id, edit);
-                }
-            }
-            Effect::InputReplaced(id) => {
-                if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
-                    e.replace_text(&i.value);
-                }
-            }
-            Effect::InputConfigured(id) => {
-                if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
-                    e.set_secure(i.secure);
-                    e.set_single_line(!i.multiline);
-                }
-            }
-            Effect::InputRemoved(id) => {
-                self.editors.remove(&id);
-            }
-            // What is bound to the value follows in this frame, laid out again with no view run
-            // (a table's column widths during a resize, bound by every row).
-            Effect::Value(name, v) => shared().set_value(&name, v, true),
-        }
-    }
-}
+pub use crate::host::Host;
+pub use crate::keys::on_key;
+use crate::keys::key_name;
+use crate::multiline::{multiline_box, multiline_split};
 
 fn role(r: Role) -> &'static str {
     // Rune's role names are ARIA's, as ours are; `image` is `image` there too.
@@ -742,52 +632,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     e
 }
 
-/// A multi-line field's style, split between its box and the field inside it. The box keeps
-/// the frame (size and its bounds, place, margins), the paint (fill, corners, border, shadow,
-/// opacity) and the interaction states; the field takes the padding, with the border's widths
-/// added since the box's border takes no room (`multiline_box`), and the box's least height, so
-/// that at its fewest lines the field fills the box: the field's bounds are the box's, as a
-/// single-line field's are.
-fn multiline_split(st: &Style) -> (Style, Style) {
-    let mut outer = st.clone();
-    let bw = st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4]);
-    let inner = Style {
-        pt: Some(st.pt.unwrap_or(0.0) + bw[0]),
-        pr: Some(st.pr.unwrap_or(0.0) + bw[1]),
-        pb: Some(st.pb.unwrap_or(0.0) + bw[2]),
-        pl: Some(st.pl.unwrap_or(0.0) + bw[3]),
-        min_h: st.min_h,
-        ..Style::default()
-    };
-    (outer.pt, outer.pr, outer.pb, outer.pl) = (None, None, None, None);
-    (outer, inner)
-}
-
-/// The box a multi-line field is drawn in: a scroll viewport as tall as the field's text,
-/// between its least and greatest heights, clipping the text to the box and scrolling it inside
-/// once the text is taller. The renderer keeps the caret's line in view in this viewport in the
-/// frame of each edit; a text input alone neither clips nor scrolls its lines.
-///
-/// The border is drawn over the box's edge without taking room (`paint::apply_border`), so the
-/// field inside spans the whole box and reports the box's bounds; the field's padding includes
-/// the border's width. The ring of `focus:` and `focus-visible:` shows while the field inside
-/// has focus.
-fn multiline_box(field: El, key: &str, st: &Style, forced_ring: Option<kit_core::style::Ring>, plan: &kit_core::motion::Plan, matched: bool, dark: bool) -> El {
-    let mut st = st.clone();
-    let focus_ring = st.focus.as_mut().and_then(|f| f.ring.take());
-    let visible_ring = st.focus_visible.as_mut().and_then(|f| f.ring.take());
-    let mut b = col().key(format!("{key}/box")).scroll(ScrollSpec::default());
-    b = paint::apply_border(b, &st, dark, false);
-    if let Some(r) = focus_ring {
-        b = b.focus_within_ring(r.0, r.1, paint::cv(&r.2, dark))
-    } else if let Some(r) = visible_ring {
-        b = b.focus_visible_within_ring(r.0, r.1, paint::cv(&r.2, dark))
-    }
-    if let Some(r) = forced_ring {
-        b = b.outline(r.0, r.1, paint::cv(&r.2, dark))
-    }
-    motion::apply(b, plan, matched).child(field)
-}
 
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
@@ -832,37 +676,6 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     root
 }
 
-/// Keys no focused element used go to the client as window-level shortcuts (`Event::Key`).
-/// The key is not consumed, so the renderer's own default (scrolling on Page Down) still runs.
-pub fn on_key(_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
-    let Some(key) = key_name(&k.key) else { return false };
-    emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
-    tx.live_only();
-    false
-}
-
-/// Our name for a key (docs/protocol.md, `key`), or `None` for keys we do not name.
-fn key_name(k: &rune::Key) -> Option<String> {
-    use rune::Key;
-    Some(match k {
-        Key::Text(t) => t.clone(),
-        Key::Command(c) => c.to_string(),
-        Key::Up => "ArrowUp".into(),
-        Key::Down => "ArrowDown".into(),
-        Key::Left => "ArrowLeft".into(),
-        Key::Right => "ArrowRight".into(),
-        Key::Enter => "Enter".into(),
-        Key::Escape => "Escape".into(),
-        Key::Tab => "Tab".into(),
-        Key::Backspace => "Backspace".into(),
-        Key::Delete => "Delete".into(),
-        Key::Home => "Home".into(),
-        Key::End => "End".into(),
-        Key::PageUp => "PageUp".into(),
-        Key::PageDown => "PageDown".into(),
-        _ => return None,
-    })
-}
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     false

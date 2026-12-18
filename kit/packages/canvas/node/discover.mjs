@@ -82,6 +82,8 @@ export function entriesModule(folders, { hot = true } = {}) {
   const files = findEntryFiles(folders).map((f) => describeFile(f, folders));
   const lines = files.map((f) => `  { file: ${JSON.stringify(f.file)}, rel: ${JSON.stringify(f.rel)}, group: ${JSON.stringify(f.group)}, load: () => import(${JSON.stringify(f.file)}) },`);
   let code = `export const roots = ${JSON.stringify(folders.map((f) => resolve(f)))};\nexport const files = [\n${lines.join("\n")}\n];\n`;
-  if (hot) code += `if (import.meta.hot) import.meta.hot.accept((m) => { if (m) globalThis.__canvasFiles?.(m.files); });\n`;
+  // The list as last read is kept where the canvas finds it when it mounts again (a hot update
+  // of its own components remounts it): the list it was first given may be out of date (T192).
+  if (hot) code += `if (import.meta.hot) { globalThis.__canvasFileList = files; import.meta.hot.accept((m) => { if (m) globalThis.__canvasFiles?.(m.files); }); }\n`;
   return code;
 }

@@ -1,7 +1,7 @@
 // The Markdown a task's body uses, and only that (specs/14-task-board.md): headings, paragraphs,
 // bullet and numbered lists, checklists, fenced code blocks, inline code, bold, italic, and links,
 // which are shown as plain text with their address. Anything else is shown as the text it is.
-// The result is a flat list of blocks for the details pane (Markdown.tsx) to draw. No JSX: runs
+// The result is a flat list of blocks for the details pane (markdown.tsx) to draw. No JSX: runs
 // under plain Node for the unit tests.
 import { stampSeconds } from "./parse.ts";
 

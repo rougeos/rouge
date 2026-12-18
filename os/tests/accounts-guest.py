@@ -1812,8 +1812,8 @@ def cmd_largedisk(user):
     default size (the whole partition: an image's capacity is fixed when it
     is made) and signs in and out twice: the replies' times, the machine's
     level right after the sign-in, the rebalances of the next 12 s (more
-    than two of the service's ticks), and what the partition holds beyond
-    the image after each sign-out."""
+    than two of the service's ticks), what the folder uses before each
+    sign-out, and what the image and the partition hold after it."""
     res = {"grow": _grow_root_partition(), "rounds": []}
     if "error" in res["grow"]:
         event("harness-largedisk-grow-failed", **res["grow"])
@@ -1846,6 +1846,8 @@ def cmd_largedisk(user):
         with open(f"/home/{user}/user/ag-large-{i}", "wb") as f:
             f.write(os.urandom(8 << 20))
             os.fsync(f.fileno())
+        st = os.statvfs(f"/home/{user}")
+        r["used_before_signout"] = (st.f_blocks - st.f_bavail) * st.f_frsize
         ok, reply, secs = signout(user)
         r["signout"] = {k: reply.get(k) for k in ("ok", "error", "seconds", "end_programs_seconds", "space_seconds", "deactivate_seconds",
                                                    "rebalance_seconds", "shrink", "outcome")}
@@ -2814,11 +2816,17 @@ def churn(user, seed):
             if e.errno != errno.ENOSPC:
                 r["failed"] = f"fill: {e}"
             r["full_at"] = n
+        # A folder already full refuses the creation itself (ENOSPC from
+        # creat(), allowed above): then there is no file to remove, and that
+        # is not a failure (the full run 50307769052 failed its round 12 on
+        # this, with nothing wrong in the folder).
         try:
             os.unlink(f"{base}/fill{seed}")
-            os.sync()
+        except FileNotFoundError:
+            r["fill_not_created"] = True
         except OSError as e:
-            r["failed"] = f"unlink: {e}"
+            r["failed"] = r["failed"] or f"unlink: {e}"
+        os.sync()
         return r
     a = as_user(user, f)
     return a.get("res") if a.get("ok") else {"failed": a.get("error")}

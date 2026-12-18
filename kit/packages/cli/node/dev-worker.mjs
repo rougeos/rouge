@@ -40,9 +40,11 @@ const JSX_SOURCE = "@rouge-kit/react";
 // - bubble: a RegExp source; matching modules do not accept their own updates, so an update
 //   reaches the module that imports them (the canvas's list of entries);
 // - plugins: a module whose default export returns more Vite plugins, given workerData;
-// - watch: more folders to watch (folders outside the workspace).
+// - watch: more folders to watch (folders outside the workspace, or under crates/, which is not).
 const refreshDirs = (workerData.refreshDirs ?? [appDir]).map((d) => resolve(d) + "/");
 const bubble = workerData.bubble ? new RegExp(workerData.bubble) : null;
+const watchDirs = (workerData.watch ?? []).map((d) => resolve(d));
+const inIgnoredCrates = (p) => p.includes("/crates/") && !watchDirs.some((d) => p === d || p.startsWith(d + "/") || d.startsWith(p + "/"));
 const extraPlugins = workerData.plugins ? await (await import(workerData.plugins)).default(workerData) : [];
 
 let pendingSave = null;
@@ -129,7 +131,9 @@ const server = await createServer({
   appType: "custom",
   logLevel: "warn",
   // The root is the workspace, so watch only sources: not the Rust build output or test state.
-  server: { middlewareMode: true, ws: false, watch: { ignored: ["**/target/**", "**/tests/**", "**/dist/**", "**/crates/**"] } },
+  // Under crates/, only the folders a host asks to watch (the canvas: the Rust code examples its
+  // pages read as text, T196), and the folders on the way to them.
+  server: { middlewareMode: true, ws: false, watch: { ignored: ["**/target/**", "**/tests/**", "**/dist/**", inIgnoredCrates] } },
   oxc: { jsx: { runtime: "automatic", importSource: JSX_SOURCE, development: true } },
   plugins: [...extraPlugins, styleCompiler({ css: workerData.css }), reactRefreshForRunner()],
   ssr: { external: ["react", "react-reconciler", "react-refresh", "clsx"], noExternal: [/^@rouge-kit\//] },

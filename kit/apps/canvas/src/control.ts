@@ -1,22 +1,22 @@
 // The canvas app's side of the control API (packages/canvas/node/control/server.mjs): the
 // server, in the same thread, reads the entries and the stage settings and changes them through
-// this bridge, `globalThis.__kitCanvasApp`. Both the window the owner uses (Canvas.tsx) and the
-// headless agent stage (Agent.tsx) register it.
+// this bridge, `globalThis.__kitCanvasApp`. Both the window the owner uses (canvas.tsx) and the
+// headless agent stage (agentCanvas.tsx) register it.
 import { useEffect, useRef } from "react";
 import { instantly, native, stats } from "@rouge-kit/react";
 import { knobStore, setKnobs } from "@rouge-kit/canvas";
-import type { EntryFile, Loaded, Item } from "./entries.ts";
+import type { Loaded, Item } from "./entries.ts";
 import type { Settings } from "./state.ts";
 
 export interface Bridge {
-  files: EntryFile[];
+  /** What the entries were loaded from, the entry files with them (`loaded.files`). */
   loaded: Loaded;
   version: number;
   settings: Settings;
   current: Item | undefined;
   frameSize: readonly [number, number] | null;
   set: (p: Partial<Settings>) => void;
-  /** The canvas's own zoom, about the stage's centre (Canvas.tsx); without it, the setting. */
+  /** The canvas's own zoom, about the stage's centre (canvas.tsx); without it, the setting. */
   zoomTo?: (s: number) => void;
 }
 
@@ -45,7 +45,7 @@ export function useControl(b: Bridge) {
         return {
           loaded: c.version > 0,
           version: c.version,
-          files: c.files.map((f) => ({ file: f.file, rel: f.rel })),
+          files: c.loaded.files.map((f) => ({ file: f.file, rel: f.rel })),
           items: c.loaded.items.map((i) => ({ id: i.id, title: i.title, group: i.group, file: i.rel, size: i.entry.size ?? "free", background: i.entry.background ?? "window", moving: i.entry.moving ?? [], hidden: i.entry.hidden ?? false })),
           errors: c.loaded.errors.map((e) => ({ file: e.rel, message: e.message })),
           settings: c.settings,

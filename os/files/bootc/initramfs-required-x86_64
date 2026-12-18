@@ -1,0 +1,63 @@
+# Kernel modules the x86_64 initramfs must hold: every driver for a disk or
+# a disk controller that dracut put in before the initramfs was cut (lab
+# image of main at 6d2e68d, task T195), and the root's file systems. The
+# image is one for every machine, and a machine whose disk is not found does
+# not start at all (spec 24 section 12.12). os/tools/initramfs-check fails
+# the sealing if one is missing. Drivers built into our kernel are not
+# modules and are not listed: AHCI and ata_piix, sd_mod and sr_mod,
+# virtio-blk and virtio-scsi, xHCI, USB storage, Hyper-V's storvsc, Xen's
+# blkfront, loop, vfat, device-mapper.
+
+# The root: btrfs, and the composefs image on it.
+btrfs
+erofs
+overlay
+
+# NVMe, and Intel VMD, behind which NVMe disks sit on many laptops.
+nvme
+nvme_core
+vmd
+
+# MMC, SD and card readers.
+mmc_core
+mmc_block
+sdhci
+sdhci_pci
+sdhci_acpi
+sdhci_uhs2
+cqhci
+rtsx_pci
+rtsx_pci_sdmmc
+rtsx_usb
+rtsx_usb_sdmmc
+cb710
+cb710_mmc
+tifm_core
+tifm_sd
+toshsd
+ushc
+via_sdmmc
+vub300
+wbsd
+sdricoh_cs
+
+# Virtual machines' storage: VMware's paravirtual SCSI, Xen's SCSI, the
+# Hyper-V PCI bus (NVMe passed through), virtio over MMIO.
+vmw_pvscsi
+xen_scsifront
+pci_hyperv
+pci_hyperv_intf
+virtio_mmio
+
+# Persistent memory used as a disk (NVDIMM).
+libnvdimm
+nd_pmem
+nd_btt
+virtio_pmem
+
+# Disks on FireWire (SBP-2) and on Thunderbolt and USB4 (PCIe tunnels set
+# up by the kernel's connection manager).
+firewire_core
+firewire_ohci
+firewire_sbp2
+thunderbolt

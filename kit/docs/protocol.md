@@ -119,7 +119,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["s", id, x, y]` | Scroll a scroll view to an offset, in points. |
 | `["sh", id, place]` | Show a place in a list or scroll view at once, in the frame that draws this batch: `"start"`, `"end"`, `{"row": key}` (a template list's record, centred unless already in view), or `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection). Sent with the ops that change the rows, the new rows are first drawn at that place. |
 | `["rd", id, start, delete, records]` | Splice a `tlist`'s records: remove `delete` records from `start` and insert `records` (JSON objects) there. |
-| `["sv", name, value]` | Set the shared value `name` (a number), the source of `bind`s, as a scroll or a drag sets one: what is bound to it follows in the frame that draws this batch, with no element rebuilt (`native.setValue`). A table's resizable columns bind every cell's width to one (`Table.tsx`, T191). |
+| `["sv", name, value]` | Set the shared value `name` (a number), the source of `bind`s, as a scroll or a drag sets one: what is bound to it follows in the frame that draws this batch, with no element rebuilt (`native.setValue`). A table's resizable columns bind every cell's width to one (`table.tsx`, T191). |
 | `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
 | `["gl", id, glyph]` | Define shared glyph `id` (an icon's path data, as `glyph`), below. |
 
@@ -214,7 +214,7 @@ not from the app's tree, because the window exists before the app's script has r
 platforms choose a window's frame only when they create it. The app then draws its own bar at
 the top of its content, marks what moves the window (`moves_window`), and says where the
 window's own controls go (`window_controls`); the components do all three in a frame that is the
-app's own window (WindowFrame's `isAppWindow`, `packages/components/src/Window.tsx`).
+app's own window (WindowFrame's `isAppWindow`, `packages/components/src/windowFrame.tsx`).
 
 - **macOS:** the content fills the window under a transparent title bar with no title. The
   window's three buttons are the system's, at the system's size and spacing (on macOS 27 each a

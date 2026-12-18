@@ -1,4 +1,4 @@
-// Syntax coloring for the code view (CodeView.tsx): a small scanner of our own for TypeScript
+// Syntax coloring for the code view (codeView.tsx): a small scanner of our own for TypeScript
 // with JSX, and for Rust, good enough for examples. It splits source text into lines of tokens,
 // each with one of ten kinds; the theme gives each kind its ink (`syntax-*`, kit/design/tokens.md).
 //

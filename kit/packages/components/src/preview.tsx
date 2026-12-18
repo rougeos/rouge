@@ -11,22 +11,43 @@
 // core turns into the press or focus look; docs/protocol.md) plus `open`, which is the component
 // state the control already has (aria-expanded). A tool outside React can set the same host prop
 // on any element.
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, type FC, type ReactNode } from "react";
+
+//
+// Types.
+//
 
 /** A state a preview may force: pressed, keyboard focus (the ring shows), or open (a trigger whose popup is open). */
 export type ForcedState = "press" | "focus" | "open";
 
+//
+// Constants.
+//
+
 const PreviewContext = createContext(false);
 
-/** Marks a subtree as a preview: components inside honour `forceState`. */
-export function Preview({ children }: { children: ReactNode }) {
-  return <PreviewContext.Provider value={true}>{children}</PreviewContext.Provider>;
+//
+// Props.
+//
+
+export interface PreviewProps {
+  readonly children: ReactNode;
 }
+
+//
+// Component.
+//
+
+/** Marks a subtree as a preview: components inside honour `forceState`. */
+export const Preview: FC<PreviewProps> = props => {
+  const { children } = props;
+  return <PreviewContext.Provider value={true}>{children}</PreviewContext.Provider>;
+};
 
 /** The states to force on a control, or nothing outside a preview. */
 export function useForced(force: readonly ForcedState[] | undefined) {
-  const preview = useContext(PreviewContext);
-  const on = preview && force?.length ? force : undefined;
+  const isPreview = useContext(PreviewContext);
+  const on = isPreview && force?.length ? force : undefined;
   const host = on?.filter((s): s is "press" | "focus" => s !== "open");
   return {
     /** The host prop for the element that paints press and focus. */

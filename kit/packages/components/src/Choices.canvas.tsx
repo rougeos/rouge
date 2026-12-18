@@ -8,7 +8,7 @@ import { Row } from "./row.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Icon } from "./icon.tsx";
-import { IconButton } from "./Button.tsx";
+import { IconButton } from "./iconButton.tsx";
 
 const Stage = tiwi.view`flex flex-col gap-8 p-6`;
 const Head = tiwi.view`w-[440px] shrink-0`;

@@ -31,8 +31,6 @@ def run(tab, script, size, scale, mode):
     env = dict(os.environ, KIT_INSPECT=sock, DEMO_TAB=tab, DEMO_DB=os.path.join(tmp, "demo.db"), KIT_TRACE="1")
     if mode != "sync":
         env["KIT_ROWS_SYNC"] = "0"
-    if mode == "fixed":
-        env["KIT_VLIST_AHEAD"] = "fixed"
     cmd = ["node", os.path.join(ROOT, "packages/cli/node/cli.mjs"), "start",
            "--bundle", os.path.join(ROOT, "apps/demo/dist/app.mjs"), "--size", size, "--", "--realtime", "--scale", str(scale)]
     err = open(os.path.join(tmp, "app.err"), "w")
@@ -77,7 +75,7 @@ if __name__ == "__main__":
     args = ap.parse_args()
     out = []
     for _ in range(args.repeat):
-        for tab, mode in (("big", "fixed"), ("big", "sync"), ("template", "sync")):
+        for tab, mode in (("big", "sync"), ("template", "sync")):
             for script in ("jump", "glide"):
                 r = run(tab, script, args.size, args.scale, mode)
                 print(json.dumps({k: r.get(k) for k in ("tab", "mode", "script", "frames", "blank_frames", "most_empty_rows", "frame_work_ms", "frame_ms", "waits")}), flush=True)

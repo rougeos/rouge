@@ -36,7 +36,7 @@ def double_click(a, id):
 
 
 def files_checks(a):
-    """The Files prototype (files/Files.tsx)."""
+    """The Files prototype (files/files.tsx)."""
     states = lambda id: node(a, id).get("states") or []
 
     def record_frames(act):
@@ -247,7 +247,7 @@ def files_checks(a):
 
 
 def messages_checks(a):
-    """The Messages prototype (messages/Messages.tsx)."""
+    """The Messages prototype (messages/messages.tsx)."""
     states = lambda id: node(a, id).get("states") or []
 
     def thread():
@@ -856,7 +856,7 @@ def files_ink():
 
 
 def desktop_checks(a):
-    """The desktop shell prototype (desktop/Desktop.tsx), both layouts."""
+    """The desktop shell prototype (desktop/desktop.tsx), both layouts."""
     exists = lambda id: bool(node(a, id))
     D = "desktop"
 
@@ -1028,7 +1028,7 @@ def desktop():
 
 
 def materials_checks(a):
-    """The Materials desktop example (materials/desktop.tsx): windows move by their title bars,
+    """The Materials desktop example (materials/materialsDesktop.tsx): windows move by their title bars,
     with real pointer input; the window pressed comes to the front; a drag ends where the pointer
     took it, never past it, also when the app answers each move late (T115)."""
     from kitapp import window_rect, SESSION
@@ -1351,7 +1351,7 @@ def looks_checks(a, settle, bar_point):
 
 
 def corners_checks(a):
-    """The screen corners to try (T133, desktop/screen-corners.tsx, materials/corners.tsx): the
+    """The screen corners to try (T133, desktop/screen-corners.ts, materials/cornersDesktop.tsx): the
     switch is there and square by default (the desktop drawn as before: its corner pixels are the
     menu bar's and the wallpaper's). With a radius chosen, for each of the top bar's five fits:
     the four corner pixels are black; the bar's first and last items lie inside the screen's
@@ -1670,6 +1670,50 @@ def materials():
         a.stop()
 
 
+def overlay_checks(a):
+    """The system change overlay (desktop/systemOverlay.tsx, T194): each box is a status (a polite
+    live region) named with its value, nothing in it can take the focus or is exposed apart from
+    it, Tab goes past it, and a press on it takes nothing."""
+    want = {"overlay-pill": "Volume, 56%", "overlay-square": "Volume, 56%", "overlay-bar": "Output: Headphones, volume 44%"}
+    for id, label in want.items():
+        n = node(a, id)
+        inner = walk(n)[1:] if n else []
+        check(f"overlay.{id[8:]}.status", n.get("role") == "status" and n.get("label") == label and "live-polite" in (n.get("states") or []),
+              [n.get("role"), n.get("label"), n.get("states")])
+        check(f"overlay.{id[8:]}.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n))
+              and not any(x.get("role") not in ("none", "group", "text", "image") or x.get("label") for x in inner),
+              [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
+    # Tab from the first button reaches the second and comes back, never stopping in an overlay.
+    a.inspect.act("overlay-before", "focus")
+    time.sleep(0.2)
+    seen = [focused(a)]
+    for _ in range(4):
+        key("Tab")
+        time.sleep(0.2)
+        seen.append(focused(a))
+    flat = [i for f in seen for i in f]
+    check("overlay.tab-skips", "overlay-after" in flat and not any(str(i).startswith(("overlay-pill", "overlay-square", "overlay-bar")) for i in flat), seen)
+    # A press on it takes no focus and changes nothing in it.
+    before = node(a, "overlay-pill")
+    click(a, "overlay-pill")
+    time.sleep(0.2)
+    after = node(a, "overlay-pill")
+    check("overlay.press-takes-nothing", not any(str(i).startswith("overlay-") and i not in ("overlay-before", "overlay-after") for i in focused(a))
+          and before.get("states") == after.get("states") and after.get("label") == want["overlay-pill"], [focused(a), before.get("states"), after.get("states")])
+
+
+def overlay():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "overlay.mjs"), size="1000x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        overlay_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     files_ink()
@@ -1678,6 +1722,7 @@ def main():
     materials()
     blur_keep()
     corners()
+    overlay()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
