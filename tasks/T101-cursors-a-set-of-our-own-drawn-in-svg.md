@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T01:40Z
+updated: 2026-12-18T01:50Z
 parent: T093
 ---
 
@@ -45,3 +45,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T01:23Z Resize cursors (ew, ns, nwse, nesw) wired in from the hand-drawn set; generated resizes dropped. build/t093-page rebuilt (69 sprites, 4.1 MB, headless clean); sheets build/t101/resize-r4-*.png. Smaller than the Mac's (16x8 vs 22x14 at 1x); diagonals read as a cut square at 1x, as two heads at 2x. Pushed to kit/t101; CI not read yet.
 - 2026-12-18T01:25Z Diagonal resizes replaced by the ew pair turned 45 degrees; build/t093-page rebuilt (headless clean); sheets build/t101/resize-r5-*.png. They read as two heads at 1x and 2x; 1x softer than the straight pair, white edge grey on dark. Pushed to kit/t101; CI not read yet.
 - 2026-12-18T01:40Z The owner on round 4 (2026-12-18): much better than before, the resize arrows are good for now. What remains: one consistent way to show a small sign next to the pointer (today the plus and the spinner do it in two ways): try the pointer without its tail and a circle in that place, the same for every cursor of that kind; and the plus and the 'minus' (read as the not-allowed sign) redrawn, with some color, perhaps the accent on the plus alone. Round 5 started on exactly that: copy, not-allowed and progress from one head and one disc.
+- 2026-12-18T01:50Z Round 5 drawn and looked at by the coordinator: copy, not-allowed, progress, alias, help and context-menu from one tailless head and one disc in the tail's place, all 15 x 18 at 1x with the same hot spot; the plus on an accent disc, not-allowed red (a neutral one kept beside it), the spinner inside the disc. Weak at 1x: the progress ring inside the disc and the question mark; white on the yellow accent is low in contrast. Being put into the set and the review page.

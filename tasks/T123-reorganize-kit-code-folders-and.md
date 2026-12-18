@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T01:49Z
+updated: 2026-12-18T01:50Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 ## Log
 
 - 2026-12-18T01:49Z started
+- 2026-12-18T01:50Z Started as a background agent: phase 1 is read, map and plan only (kit/docs/layout-review.md on kit/t123), because three branches are in flight; the stages follow one at a time after the coordinator has read the plan. The weekly review of the repository's organization is now a coordinator responsibility in AGENTS.md (owner, 2026-12-18).
