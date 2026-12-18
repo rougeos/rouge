@@ -5,7 +5,7 @@ import { Preview } from "./preview.tsx";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Column, Row, Text } from "./layout.tsx";
-import { Icon } from "./Icon.tsx";
+import { Icon } from "./icon.tsx";
 import { IconButton } from "./Button.tsx";
 
 const Stage = tiwi.view`flex flex-col gap-8 p-6`;

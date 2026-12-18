@@ -60,7 +60,7 @@ Text is translucent by default (`text-primary`, `-secondary`, `-tertiary`) and h
 | `tertiary-solid` | `#b3b3b3` | `#595959` |
 | `placeholder` | `#767676` | `#8c8c8c` | A field's placeholder: solid, about 4.5:1 on surface-2 (review, ours; the reference used tertiary at 30%) |
 
-Roles: primary for labels and content; secondary for supporting text, resting icons, check marks; tertiary for placeholders, group labels, shortcuts in menus (since T125: the owner asked for them lighter), empty states, the lightest icon buttons.
+Roles: primary for labels and content; secondary for supporting text, resting icons (but not an icon button's, primary since T180), check marks; tertiary for placeholders, group labels, shortcuts in menus (since T125: the owner asked for them lighter), empty states, the lightest icon buttons.
 
 ### Accent, inverse, status
 

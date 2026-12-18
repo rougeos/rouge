@@ -28,14 +28,14 @@ Every component of the library: whether it is in the first set or later, whether
 | Component | Set | Uses | Core primitives | In reference | Built |
 | --- | --- | --- | --- | --- | --- |
 | Row and Column | first | about 145 (extended) | none | yes | `layout.tsx` |
-| Icon | first | everywhere | icon | yes (an external icon set) | `Icon.tsx` |
+| Icon | first | everywhere | icon | yes (an external icon set) | `icon.tsx` |
 | Button | first | 40, plus 3 bound to commands | states, focus | yes | `Button.tsx` |
 | Button group, toolbar group | first | 7 | none | yes | `Button.tsx` |
 | Icon button | first | 35, plus 14 bound to commands | states, focus, icon | yes | `Button.tsx` |
 | Copy button (icon button pattern) | first | 4 | clipboard (a platform service) | yes | no |
 | Tooltip | first | 9 direct; every icon button, select and command button | popup, overlay | yes | `overlays.tsx` |
 | Overflow label with tooltip | first | 3 | popup, overlay, text measurement | yes | no |
-| Keyboard shortcut (text and key caps) | first | inside every command control and menu item | commands | yes | `Shortcut.tsx` |
+| Keyboard shortcut (text and key caps) | first | inside every command control and menu item | commands | yes | `shortcut.tsx` |
 | Command button, command icon button | first | 17 | commands, popup | yes | no |
 | Text input | first | 9, plus 1 with a validation tooltip | text, focus | yes | `textInput.tsx` |
 | Text area | first | 3 | text, scroll | yes | `textArea.tsx` |
@@ -80,7 +80,7 @@ Not in the reference, needed by a desktop platform's library:
 | Menu bar and app menu | later | window, commands | no (native) | no |
 | Checkbox | later; high | states, focus | no | `checkbox.tsx` |
 | Radio group | later; high | states, focus | no | `radioGroup.tsx` |
-| Slider | later | states, focus, dnd (dragging) | no | `Slider.tsx` |
+| Slider | later | states, focus, dnd (dragging) | no | `slider.tsx` |
 | Segmented control | later | states, focus | no | `segmentedControl.tsx` |
 | Tabs | later | focus, states | no (only a tab bar) | no |
 | List (selectable rows) | later; high | vlist, focus, states, dnd | no (built ad hoc) | `List.tsx` |

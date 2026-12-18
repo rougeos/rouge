@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:07Z
+updated: 2026-12-18T10:36Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The owner, 2026-12-18: "Let's do a test of a new style of button just for when u
 - 2026-12-18T09:50Z Done on kit/t185 at e970af9a (branched from kit/t180). Dark fill changed to #6a6a6a (the selected segment's fill-4 over its track's fill-2 over the window tone, made opaque): #565656 was 1.06:1 against the dark material over a light wallpaper. Solid buttons take the primary ink: secondary on the dark fill is 2.97:1. Fill against material, today's vs solid: light appearance 1.18 -> 1.46 (light wallpaper), 1.16 -> 1.81 (dark wallpaper); dark appearance 1.21 -> 1.44, 1.40 -> 2.33. Remote checks: typecheck clean, structure test 4/4, entry snapshots in all three states. Workflow run started by hand (the WIP pushes were [skip ci]): 50270068346.
 - 2026-12-18T10:06Z Run 50270068346 passed on e970af9a (arm64). Ready for the coordinator.
 - 2026-12-18T10:07Z Landed on main as 125e359a (run 50270068346 read: arm64 green; two hunks in the button file resolved by the coordinator to the branch's side, which is main's lines plus the surface condition; the entry's group set to Lab/Materials, where the cleanup put the other materials entries). The raised side's picture in light read: the solid buttons stand clearly on the material over both wallpaper parts. The entry is a new file: it appears in the owner's canvas at the next restart.
+- 2026-12-18T10:36Z T180's choice landed: an icon button is the primary ink at rest everywhere, so the try's own ink rule for icon buttons is gone from Button.tsx (the text button's label rule stays).

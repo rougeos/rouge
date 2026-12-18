@@ -1360,7 +1360,7 @@ def corners_checks(a):
     states = lambda id: node(a, id).get("states") or []
     check("corners.switch", node(a, "corners-radius").get("role") == "radiogroup" and node(a, "corners-radius").get("label") == "Screen corners"
           and [c.get("label") for c in node(a, "corners-radius").get("children", [])] == ["Square", "10", "16", "22"]
-          and [c.get("label") for c in node(a, "corners-bar").get("children", [])] == ["Items clear the curve", "On the corner's centre", "Floating strip", "Capsule", "Black bar"],
+          and [c.get("label") for c in node(a, "corners-bar").get("children", [])] == ["Items clear the curve", "On the corner's center", "Floating strip", "Capsule", "Black bar"],
           [node(a, "corners-radius").get("label"), [c.get("label") for c in node(a, "corners-radius").get("children", [])],
            [c.get("label") for c in node(a, "corners-bar").get("children", [])]])
     px = corner_pixels(picture())

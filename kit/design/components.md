@@ -63,7 +63,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Anatomy:** one icon; the label is required, names the control and is its default tooltip.
 - **Variants:**
   - `light`: tertiary icon, secondary on hover.
-  - `base` (default): secondary icon, primary on hover.
+  - `base` (default): the primary icon at every state, as a text button's label; the fill alone marks pressed, open and on (owner, 2026-12-18, T180: "I still want the icon of icon buttons at rest to be darker. Maybe the same color as the selected icon."). Until then it was secondary at rest, primary while pressed, open or on. Joined buttons' icon members follow. Disabled fades the whole control (40% in light, 65% in dark), so a disabled icon button now matches a disabled text button (both the primary ink faded), and differs from a disabled segment, whose ink turns tertiary with no fade (in a toolbar, light: icon 150, segment 155; dark: icon 166, segment 122).
   - `primary`: `accent` fill, white icon; `accent-hover`, `accent-active`; disabled turns `fill-4` with a secondary icon.
   - `danger`: `danger` icon; `danger` at 10% fill on hover, 15% pressed.
   - All: `fill-2` hover, `fill-3` pressed and open; primary icon colour when open.

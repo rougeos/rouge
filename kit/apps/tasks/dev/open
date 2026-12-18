@@ -8,6 +8,7 @@
 # The folder defaults to the tasks/ folder of the main checkout of the repository this is run from
 # (the first entry of `git worktree list`, as tools/task finds it). Builds the app's bundle first;
 # the native module must be built (crates/node-host/build-addon.sh) and `npm ci` run in kit/.
+# The window is asked for without its title bar, as on the Mac; on Linux that changes nothing yet.
 # Its pid file and log are in TASKS_STATE (default: build/tasks-app beside kit/).
 set -euo pipefail
 app=$(cd "$(dirname "$0")/.." && pwd)
@@ -45,7 +46,7 @@ cd "$kit"
 node packages/cli/node/cli.mjs build --entry apps/tasks/src/main.tsx --css apps/tasks/src/app.css --out "$state/app.mjs" >&2
 rm -f "$state/inspect.sock"
 TASKS_DIR=$dir KIT_TITLE=Tasks KIT_INSPECT=$state/inspect.sock \
-  nohup node packages/cli/node/cli.mjs start --bundle "$state/app.mjs" --size "$size" > "$state/tasks.log" 2>&1 < /dev/null &
+  nohup node packages/cli/node/cli.mjs start --bundle "$state/app.mjs" --size "$size" --title-bar hidden > "$state/tasks.log" 2>&1 < /dev/null &
 echo $! > "$pidfile"
 for _ in $(seq 100); do
   grep -q '\[tasks\] showing' "$state/tasks.log" 2>/dev/null && [[ -S $state/inspect.sock ]] && break

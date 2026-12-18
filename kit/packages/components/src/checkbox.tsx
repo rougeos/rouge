@@ -12,7 +12,7 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";
-import { Icon } from "./Icon.tsx";
+import { Icon } from "./icon.tsx";
 import { pressable } from "./Button.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";

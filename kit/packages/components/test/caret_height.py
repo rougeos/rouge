@@ -13,10 +13,19 @@ of it through the inspect interface while the caret is solid, and reads from the
 It prints the caret's top above and bottom below the baseline, in points, and fails a field
 where either is more than half a point from AppKit's. An empty field must put its caret on the
 same rows as a field of its size with text, and a text area's caret on a blank line on the same
-rows as on a line with text (where no glyph gives the baseline). Linux, in the headless session
-(tests/lib/session.sh), at the session's scale; run it at scale 1 and at scale 2.
+rows as on a line with text (where no glyph gives the baseline).
+
+The selection's highlight (T181; kit/docs/caret.md, "Selection"): selecting a field's text, the
+highlight's top and bottom must be the caret's within a quarter point, in every field size and
+the text area, light and dark; over several lines (a paragraph that wraps, a blank line, a
+selection ending at a line's start, a line of two boxes in mixed directions) the highlight must
+have no unpainted row between lines, its top the first line's caret top and its bottom the last
+selected line's caret bottom. The pictures go to tests/results/caret-height, and beside the CI
+logs.
+Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
+and at scale 2.
   python3 caret_height.py"""
-import os, sys, time, json
+import os, sys, time, json, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -111,14 +120,6 @@ def measure(rows, scale):
     return out
 
 
-# The selection highlight's top above and bottom below the baseline, in points, per field, as
-# drawn before the caret hung from the baseline (the highlight is not the caret's: it spans the
-# line box). Read with the centred caret (--caret-extent: 1.21em) on 2026-12-17, at scale 1; at
-# scale 2 the regular field and the text areas read half a point lower (13.5, 4.5), as the
-# baseline snaps.
-SELECTION = {"f-small": (12.0, 4.0), "f-regular": (14.0, 4.0), "f-large": (15.0, 5.0), "f-area": (14.0, 4.0), "f-area2": (32.0, 4.0)}
-
-
 def selection_rows(rows, scale, base_px):
     """The selection highlight's top above and bottom below the baseline (`base_px`), in points,
     in a picture of a field whose text is selected: the run of rows, holding the baseline, whose
@@ -147,9 +148,9 @@ def selection_rows(rows, scale, base_px):
     return [round((base_px - top) / scale, 2), round((bot - base_px) / scale, 2)]
 
 
-def selection_check(a, fid, tag, size, base_px, scale, shots):
-    """Selects the field's text and checks the highlight's rows (`selection_rows`) against where
-    they were before the caret hung from the baseline."""
+def selection_check(a, fid, tag, base_px, caret_px, scale, shots):
+    """Selects the field's text and checks the highlight's rows (`selection_rows`): the caret's
+    (`caret_px`, its top and bottom rows) within a quarter point."""
     key("ctrl+a")
     time.sleep(0.25)
     p = os.path.join(shots, f"{tag}.selected.png")
@@ -160,10 +161,103 @@ def selection_check(a, fid, tag, size, base_px, scale, shots):
     if got is None:
         check(f"selection.{tag}", False, "no selection in the picture")
         return None
-    want = SELECTION.get(fid)
-    ok = want is None or (abs(got[0] - want[0]) <= 0.5 and abs(got[1] - want[1]) <= 0.5)
-    check(f"selection.{tag}", ok, {"above, below the baseline": got, "before": want, "scale": round(scale, 3)})
+    caret = [round((base_px - caret_px[0]) / scale, 2), round((caret_px[1] - base_px) / scale, 2)]
+    # f-area2's selection runs over two lines (its caret is on the second): its bottom is the
+    # caret's, its top the first line's (multi_check judges tops over several lines).
+    ok = (fid == "f-area2" or abs(got[0] - caret[0]) <= 0.25) and abs(got[1] - caret[1]) <= 0.25
+    check(f"selection.{tag}", ok, {"above, below the baseline": got, "caret": caret, "scale": round(scale, 3)})
     return got
+
+
+def warm_rows(rows, scale):
+    """Each row's strongest warm tint inside the field (`selection_rows`'s measure), and the
+    level above which a row is highlighted."""
+    h, w = len(rows), len(rows[0])
+    edge = int(4 * scale)
+    bg = rows[h // 2][w - edge - 2]
+    warm = [max(max(0, (px[0] - px[2]) - (bg[0] - bg[2])) for px in r[edge:w - edge]) for r in rows]
+    return warm, 0.5 * (max(warm) or 1)
+
+
+def caret_rows(a, fid, keys, scale):
+    """The caret's top and bottom rows, in device pixels, after `keys`."""
+    for k in keys:
+        key(k)
+    time.sleep(0.25)
+    p = os.path.join(KIT, "tests", "results", "caret-height", f"{fid}.caret.png")
+    a.inspect.call("snapshot", path=p, id=fid)
+    _, _, rows = C.read_png(p)
+    m = measure(rows, scale)
+    return m and m["caret px"]
+
+
+# Selections over several lines in the text area f-multi ("H the first line wraps onto a
+# second", a blank line, "H last"): the keys that make the selection, and the keys that put the
+# caret on its first line and on its last selected line, whose caret's top and bottom the
+# highlight's must be.
+MULTI = {
+    "all": (["ctrl+a"], ["ctrl+Home"], ["ctrl+End"]),
+    # Ending at the last line's start: the blank line's line break is the last selected.
+    "to-line-start": (["ctrl+End", "Home", "shift+ctrl+Home"], ["ctrl+Home"], ["ctrl+End", "Up", "Home"]),
+    # From the blank line to the end.
+    "from-blank": (["ctrl+End", "Up", "Home", "shift+ctrl+End"], ["ctrl+End", "Up", "Home"], ["ctrl+End"]),
+}
+
+
+# A first line that mixes directions ("H ab", Hebrew, "cd ..."), so the line holds several
+# boxes, wrapping onto a second.
+# From the second Hebrew letter to the end: the first line's selection is two boxes, the Hebrew
+# letters left of the unselected first one, and what follows it on the right.
+SIX = ["ctrl+Home"] + ["Right"] * 6
+BIDI = {"all": (["ctrl+a"], ["ctrl+Home"], ["ctrl+End"]),
+        "from-hebrew": ([*SIX, "shift+ctrl+End"], SIX, ["ctrl+End"])}
+
+
+def multi_check(a, tag, scale, shots, fid="f-multi", cases=MULTI):
+    """Selections over several lines: one run of highlighted rows from the first line's caret top
+    to the last line's caret bottom, no unpainted row between lines."""
+    x, y = centre(a, fid)
+    pointer("move", int(x), int(y))
+    pointer("click")
+    time.sleep(0.25)
+    out = {}
+    for name, (select, first, last) in cases.items():
+        top = caret_rows(a, fid, first, scale)
+        bottom = caret_rows(a, fid, last, scale)
+        for k in select:
+            key(k)
+        time.sleep(0.25)
+        p = os.path.join(shots, f"{fid}.{name}{'.dark' if '.dark' in tag else ''}.png")
+        a.inspect.call("snapshot", path=p, id=fid)
+        key("ctrl+End")
+        _, _, rows = C.read_png(p)
+        if not top or not bottom:
+            check(f"selection-lines.{fid}.{name}{tag}", False, "no caret in the picture")
+            continue
+        warm, level = warm_rows(rows, scale)
+        lit = [yy for yy in range(len(rows)) if warm[yy] > level]
+        # The highlighted rows between the expected top and bottom, and any row not highlighted.
+        t, b = round(top[0]), round(bottom[1])
+        gaps = [yy for yy in range(t, b) if warm[yy] <= level]
+        inside = [yy for yy in lit if t - 3 * scale <= yy < b + 3 * scale]
+        got = [inside[0], inside[-1] + 1] if inside else None
+        # The highlighted runs across a row in the first line: two for a line of two boxes.
+        h, w = len(rows), len(rows[0])
+        edge = int(4 * scale)
+        bg = rows[h // 2][w - edge - 2]
+        ry = min(h - 1, int(top[0] + 2 * scale))
+        lit_x = [max(0, (px[0] - px[2]) - (bg[0] - bg[2])) > level for px in rows[ry][edge:w - edge]]
+        # Glyph strokes cross the row: a gap narrower than 3 pt is a glyph, not between boxes.
+        xs = [i for i, v in enumerate(lit_x) if v]
+        boxes = (1 + sum(1 for p_, q_ in zip(xs, xs[1:]) if q_ - p_ > 3 * scale)) if xs else 0
+        seen = {"rows": got, "caret top, bottom": [round(top[0], 2), round(bottom[1], 2)], "unpainted rows": gaps[:12],
+                "boxes on the first line": boxes, "scale": round(scale, 3)}
+        out[name] = seen
+        ok = got is not None and not gaps and abs(got[0] - top[0]) / scale <= 0.25 and abs(got[1] - bottom[1]) / scale <= 0.25
+        # The mixed-direction case must hold two boxes on its first line, or it proves nothing.
+        ok = ok and (name != "from-hebrew" or boxes >= 2)
+        check(f"selection-lines.{fid}.{name}{tag}", ok, seen)
+    return out
 
 
 def main():
@@ -207,18 +301,25 @@ def main():
                 m.update(scale=round(scale, 3), size=size, appkit=[top, bottom], cap_expected=round(CAP * size, 2))
                 ok = abs(m["caret top"] - top) <= 0.5 and abs(m["caret bottom"] - bottom) <= 0.5
                 check(f"caret-height.{tag}", ok, m)
-                # Only the caret's height and place change: its width is still the token's, and
-                # the selection highlight still spans the line box, top and bottom where they
-                # were before the caret hung from the baseline.
+                # The caret's width is still the token's, and the selection is as tall as the caret.
                 width = C.tokens()["width"]
                 check(f"caret-width.{tag}", abs(m["caret width"] - width) <= 0.35, {"drawn": m["caret width"], "token": width})
-                if not dark:
-                    m["selection"] = selection_check(a, fid, tag, size, m["baseline px"], scale, shots)
+                m["selection"] = selection_check(a, fid, tag, m["baseline px"], m["caret px"], scale, shots)
+            seen["f-multi"] = multi_check(a, ".dark" if dark else "", scale, shots)
+            seen["f-bidi"] = multi_check(a, ".dark" if dark else "", scale, shots, "f-bidi", BIDI)
     finally:
         a.stop()
     # Every reading, to compare two builds (the caret's x and the selection must not move).
     with open(os.path.join(shots, "measured.json"), "w") as f:
         json.dump(measured, f, indent=1)
+    # The selection's pictures beside the CI logs, to be looked at (magnified) without a run.
+    logs = os.path.join(KIT, "..", "build", "ci-logs")
+    if os.path.isdir(logs):
+        keep = os.path.join(logs, "caret-selection")
+        os.makedirs(keep, exist_ok=True)
+        for f in os.listdir(shots):
+            if ".selected" in f or f.startswith(("f-multi.", "f-bidi.")) and ".caret" not in f:
+                shutil.copy(os.path.join(shots, f), keep)
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 

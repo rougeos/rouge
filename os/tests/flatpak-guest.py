@@ -378,6 +378,17 @@ case "$1" in
   clear) gdbus call --session $P "b'/'" "[b'bash', b'-c', b'$W\"$app_dir/data/fg-spawn-clear\"']" '{}' '{}' 1 '{}' ;;
   sandbox) gdbus call --session $P "b'/'" "[b'bash', b'-c', b'$W\"$app_dir/sandbox/sub/fg-spawn-sandbox\"']" '{}' '{}' 2 "{'sandbox-expose': <['sub']>}" ;;
 esac
+# The calling app stays until its sub-sandbox has written (15 s at most):
+# on main's run 50263194855 the caller left right after the call, and one
+# or two of the three files were never written. The runtime has no sleep.
+case "$1" in
+  plain) f="$XDG_DATA_HOME/fg-spawn-plain" ;;
+  clear) f="$app_dir/data/fg-spawn-clear" ;;
+  sandbox) f="$app_dir/sandbox/sub/fg-spawn-sandbox" ;;
+esac
+SECONDS=0
+while [ ! -e "$f" ] && [ "$SECONDS" -lt 15 ]; do :; done
+[ -e "$f" ] && echo "written after about ${SECONDS}s" || echo "not written after ${SECONDS}s"
 """
 
 # Values of FLATPAK_APP_DATA_DIR that must be refused (review 1, item D):
@@ -450,6 +461,11 @@ def greedy(user):
                 continue
             break
     rc, res["spawned"] = sh(" ; ".join(f"echo {w}: $(cat {w} 2>&1)" for w in want.values()))
+    # What each call returned, and the portal's own log, when a file is
+    # missing: without them a failure says nothing about its cause.
+    if not all(os.path.exists(w) for w in want.values()):
+        res["spawn_log"] = as_user(user, "journalctl --user -b --no-pager -n 80 -u flatpak-portal.service 2>&1; "
+                                         "systemctl --user --no-pager status flatpak-portal.service 2>&1 | head -12")[1][-6000:]
     for path in markers:
         sh(["rm", "-f", path])
     sh(f"rm -f {home}/user/fg-greedy")
