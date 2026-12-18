@@ -1,17 +1,38 @@
 # @rouge-kit/components
 
-The component library (specs/13-app-framework.md, step 5): native controls in our look
-(`kit/design/`), written with Tiwi-style components on the kit's elements. Every component has a
-`*.canvas.tsx` file next to it showing each variant, size and state, in light and dark.
+The component library (specs/13-app-framework.md, section 8): native controls in our look
+(`kit/design/`), written with Tiwi-style components on the kit's elements, behaving as the classic
+macOS guidelines say (D63). Every component has a `*.canvas.tsx` file next to it showing each
+variant, size and state, in light and dark. Everything is exported from `src/index.ts`.
+
+## Components
 
 | Component | File | Notes |
 | --- | --- | --- |
 | Row, Column, Text | `layout.tsx` | Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
 | Icon | `Icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `filled` only for icons with a twin (a type error otherwise) |
-| Button, IconButton, ButtonGroup, ToolbarGroup | `Button.tsx` | The shared pressable behaviour is `pressable()` |
+| Button, IconButton, ButtonGroup, ToolbarGroup | `Button.tsx` | The shared pressable behavior is `pressable()` |
 | Switch, Checkbox, RadioGroup, SegmentedControl | `toggles.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
 | TextInput, TextArea | `fields.tsx` | Focus shown by the border; Escape stops at the field |
-| Shortcut | `Shortcut.tsx` | Key caps or text, in the platform's notation |
+| SearchField | `SearchField.tsx` | A text input with the magnifier and a clear button; Escape clears |
+| Menu, ContextMenu, Select | `menus.tsx` | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select |
+| Tooltip, Popover, Dialog | `overlays.tsx` | On the core's overlay layer (`kit/docs/overlays.md`) |
+| Slider | `Slider.tsx` | A range control: the core's adjust and track events |
+| Toolbar, ToolbarTitle, ToolbarSpace | `Toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
+| Sidebar | `Sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
+| Table | `Table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
+| List | `List.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
+| WindowFrame, WindowContent | `Window.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
+| Shortcut | `Shortcut.tsx` | Key caps or text, in the platform's notation (`shortcut-notation.ts`) |
+
+Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes and
+their metrics), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
+keys and type-select a list and a table share), `strings.ts` (the library's text, for
+localization, D75). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
+(T041), not a control.
+
+Some entry files measure or compare rather than show a component: `Contrast`, `Focus`,
+`Foundations`, `Perf`, `Scale`, `Shadows`, `IconsAt1x` (`*.canvas.tsx`).
 
 ## States
 
@@ -23,15 +44,32 @@ corners; open looks pressed; disabled fades to 40%.
 
 Pressed, keyboard focus and open come from input. A preview may force them: wrap it in
 `<Preview>` and pass `forceState={["press"]}` (or `"focus"`, `"open"`) to a control. Outside a
-`<Preview>` the prop is ignored. Underneath, it is one host prop, `force` (`docs/protocol.md`),
+`<Preview>` the prop is ignored. Underneath, it is one host prop, `force` (`kit/docs/protocol.md`),
 which any tool can set on an element.
 
 ## Tests
 
-- `npm test -w @rouge-kit/components`: unit tests of the pure parts (shortcut notation).
-- `test/behaviour.sh` (Linux, headless): activation, keyboard, focus movement, selection,
-  toggling, field editing and the accessibility tree, with real pointer and keyboard input.
-- `test/checks.mjs <snapshot folder>`: optical centring of labels and icons and the evenness of
-  focus rings, measured in `kit-canvas snapshot packages/components --scale 2` pictures.
-- `test/icons-vs-resvg.mjs <snapshot folder> <resvg>`: our icon rendering against resvg's.
-- `test/perf.sh`: mount time and memory of 500 buttons and 500 switches against plain boxes.
+Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
+
+- **Unit tests** (`npm test -w @rouge-kit/components`): `test/shortcut.test.mjs` (shortcut
+  notation), `test/selection.test.mjs` (the selection against sequences measured on AppKit),
+  `test/spelling.test.mjs` (American spelling in every exported name), `test/style-rules.test.mjs`
+  (static rules over the components' and apps' styles).
+- **Behaviour** (`test/behaviour.sh`, Linux, headless; `--list` names its parts, `--only` picks
+  some): real pointer and keyboard input, read back through the inspect interface. The parts:
+  `main`, `menus24`, `desktop`, `tables` (`test/behaviour.py`, with `interrupted.py`,
+  `rings.py`, `chevron.py`, `spacepress.py`), `settled` (`settled.py`: popups open and close with
+  no frame between), `lists` (`lists.py`: lists change in one frame), `caret`
+  (`caret_height.py`), `blur` (`blur.py`), and the prototypes' `prototypes` and
+  `prototypes-settled` (`kit/apps/prototypes/test`). The test apps are in `test/app/`. In the
+  workflow the parts are spread over shards (`kit/tests/ci/behaviour-shards`).
+- **Pictures** (`test/snapshots.sh`, in a session): every entry of this package, the prototypes
+  and the Tasks app at scales 1 and 2, then the checks on the pictures: `checks.mjs` (optical
+  centering of labels and icons, focus rings; its library is `picture.mjs`),
+  `window-corner.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, and
+  `blur-scroll.mjs` (a blur follows what scrolls under it). `cap-centring.mjs` (labels centered
+  by their cap height) runs in the same job.
+- **Run by hand**, for measurements and comparisons: `icons-vs-resvg.mjs` (our icons against
+  resvg's; given a resvg binary, `snapshots.sh` runs it), `corners-vs-reference.mjs`,
+  `shadows-vs-browser.mjs`, `icons-at-1x-drawn.mjs` and `icons-at-1x.ts` (T041), `perf.sh`
+  (mount time and memory of 500 buttons and 500 switches against plain boxes; `test/perf/`).
