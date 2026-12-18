@@ -27,7 +27,7 @@ BUNDLE = os.path.join(RUN, "threads.mjs")
 
 
 def build():
-    subprocess.run([NODE, os.path.join(KIT, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
+    subprocess.run([NODE, os.path.join(KIT, "packages", "cli", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
                     "--out", BUNDLE, "--css", "tests/bench/threads/app.css"], cwd=KIT, check=True, capture_output=True, timeout=120)
 
 

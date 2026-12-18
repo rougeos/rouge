@@ -37,7 +37,7 @@ def socket_path(path):
     return path
 os.makedirs(RESULTS, exist_ok=True)
 NODE = os.environ.get("KIT_NODE") or shutil.which("node") or "node"
-CLI = os.path.join(ROOT, "packages", "react", "node", "cli.mjs")
+CLI = os.path.join(ROOT, "packages", "cli", "node", "cli.mjs")
 DEMO = os.path.join(ROOT, "apps", "demo")
 BUNDLE = os.path.join(DEMO, "dist", "app.mjs")
 SESSION = os.environ.get("SESS_STATE", os.path.expanduser("~/kit/sess"))

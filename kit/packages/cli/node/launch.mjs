@@ -25,7 +25,7 @@ import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { addonPath } from "./addon.mjs";
+import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));

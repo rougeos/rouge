@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { findEntryFiles, isInside } from "./discover.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -71,7 +71,7 @@ switch (cmd) {
     for (const f of findEntryFiles(folders)) console.log(f);
     break;
   case "dev": {
-    const { launch } = await import(pathToFileURL(join(KIT, "packages/react/node/launch.mjs")).href);
+    const { launch } = await import("@rouge-kit/cli/launch");
     process.env.KIT_TITLE ??= "Canvas";
     process.env.KIT_CANVAS_STATE = stateFile(folders);
     switchLog();
@@ -96,7 +96,7 @@ switch (cmd) {
   case "snapshot": {
     if (!opts.out) usage(2);
     const { snapshot } = await import("./snapshot.mjs");
-    const { fontsProblem } = await import("../../react/node/fonts.mjs");
+    const { fontsProblem } = await import("@rouge-kit/cli/fonts");
     const problem = fontsProblem("kit-canvas snapshot");
     if (problem) { process.stderr.write(problem + "\n"); process.exit(1); }
     const r = await snapshot({ folders, out: resolve(opts.out), only: opts.only, scale: Number(opts.scale ?? 1), timeout: Number(opts.timeout ?? 20), keep: !!opts.keep });
