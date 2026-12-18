@@ -5,7 +5,7 @@ status: in-progress
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:26Z
+updated: 2026-12-18T23:33Z
 parent: T204
 ---
 
@@ -27,3 +27,6 @@ A new candidate beside the existing ones, built from their parts: nothing the ow
 - 2026-12-18T23:24Z started
 - 2026-12-18T23:24Z Started on branch kit/t219 from origin/main (12fd1fba). Reading the quick launcher's parts (launcherField, launcherResults, useLauncher) to reuse them in a new panel.
 - 2026-12-18T23:26Z Plan: a new component app-grid/combinedLauncher.tsx that hosts useLauncher (the launcher's state, keys and search) with the launcher's large field (LauncherField, center) and its results list (LauncherResults), and B's grid parts (AppGrid, PageDots, FolderPanel). Small additive props on shared parts, each defaulting to today's behavior: appSection and useLauncher take the apps to search (default the launcher's catalog), LauncherField takes its key list, LauncherResults a fixed height, Desktop a hasDock flag. Keyboard: the field keeps the focus; nothing selected on open (a switch for 'first app selected'); Down from the field enters the grid, Up from its top row returns to the field; with text, Up and Down are the results', Left and Right the caret's.
+- 2026-12-18T23:32Z Built app-grid/combinedLauncher.tsx (with combinedApps.ts, combinedScreen.tsx, combinedLauncher.canvas.tsx: a live entry and 11 cases) and the check combined_checks. On the remote machine: type check passes, structure, style-rule, appGrid and launcher unit tests pass, combined 19 of 19, app_grid 14 of 14 and launcher 18 of 18 behaviour checks pass. Writing the doc section next, then a workflow run.
+- 2026-12-18T23:32Z Pushed 7b71d513 without [skip ci] for a workflow run; the doc's section 9 in kit/design/app-grid.md and a pointer from launcher.md written.
+- 2026-12-18T23:33Z Workflow run on 7b71d513 started; waiting for it (about 15 minutes). Baseline pictures of main downloaded to compare the entries already seen.

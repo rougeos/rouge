@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:15Z
+updated: 2026-12-18T23:33Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ The owner, 2026-12-18, adding to the explorations started the same day (notifica
 - 2026-12-18T22:51Z Pushed f306519a to kit/t205 without [skip ci] for the workflow run. Remote checks before it: type check, structure and components unit tests pass; snapshots of the six entries render in light and dark; the behaviour part passed all but the press-then-type step, fixed in this push (the people's buttons take no keyboard focus, so a press leaves the keys in the field). Shared files touched, additively: TextInput gains onEmptyArrow; checks.mjs gains one not-held line for the scaled lock screens.
 - 2026-12-18T22:58Z Behaviour part lock_checks: 13 of 13 pass on the remote machine at ce29d044 (choose by arrow and by press, secure field named for its person through a group, refusal announced, Escape back, accepted, background hidden and takes no press). A press on a person takes the keys from the field (framework rule today); recorded in the doc for the kit coordinator, not worked around. Waiting on the workflow run for ce29d044.
 - 2026-12-18T23:15Z Workflow run 50405957033 (ce29d044): build, conformance, both behaviour shards and the shard check pass; unit-pictures failed only on the keyboard layout button drawn at 34% in the people entry (label 0.37 pt off centre at 4 pt). Added to the same not-held line; pushed for a new run.
+- 2026-12-18T23:33Z Workflow run 50408642603 on ce1ce2a1 passed (arm64: build, unit-pictures, conformance, behaviour shards 1 and 2, shard check). Pictures of run 50405957033 downloaded and read: legible in light and dark over every background. Work on items 1 and 2 finished; handed back to the coordinator for review.
