@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:43Z
+updated: 2026-12-18T03:02Z
 parent: T115
 ---
 
@@ -23,3 +23,4 @@ The owner, 2026-12-18, on the desktop example in the canvas: "There's a fairly b
 ## Log
 
 - 2026-12-18T02:43Z started
+- 2026-12-18T03:02Z Step 1 on kit/t135-1. Changes kit-core (protocol: track event gains 'input', Batch gains 'input', Request::Drags; inspect op 'drags') and the backend (new drags.rs, range.rs, lib.rs, inspect.rs): the coordinator needs to type-check macOS, rebuild and restart the canvas when landing. JS: reconciler names the handled input in the next batch; canvas control op and 'kit-canvas drags'. First version asked the renderer for presentation feedback per commit and made the app fall behind (40 ms answers: 69 -> 475 ms); dropped, the display time comes from the frame's pacing (macOS) or its encoding. Recorded vs window_drag.py on Linux: plain 26 vs 29 ms, material 100 vs 104 ms, 40 ms answers 76-80 vs 71-83 ms. Cost: 40 ms answers 69.6-70.9 ms with the record vs 69.0-70.3 on main; plain 30.8-31.8 vs 28.0-31.8.

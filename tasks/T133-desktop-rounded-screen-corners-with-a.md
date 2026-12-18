@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:00Z
+updated: 2026-12-18T03:02Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 - 2026-12-18T02:40Z checked: Notes for the compositor: where the corners are drawn, screenshots, per-display and laptop-only, full-screen apps
 - 2026-12-18T02:40Z Merged origin/main (T119's event merging, a materials check's bound; no conflict) and pushed 22cfac0; the first run was cancelled by that push.
 - 2026-12-18T03:00Z Workflow run 50211297599 on 22cfac0 passed: all 16 jobs green (arm64 and x86_64). Shard behaviour-3 (arm64) ran the 11 corners.* checks, all PASS. Ready for the coordinator to look at; nothing marked done.
+- 2026-12-18T03:02Z Landed on main (c8b9028) on run 50211297599, read by the coordinator (16 of 16). No Rust change. The owner's canvas reloaded it (136 entries, healthy); the entry rendered from main on the Mac's renderer at its default and looked at: the desktop is as before with the three switches under it (Screen corners: Square, 10, 16, 22; Top bar: items clear the curve, on the corner's centre, floating strip; Case: windows, in the corners, filling with own corners, filling with the screen's). The rounded states looked at in the agent's pictures from the Linux renderer (16 pt with the bar's items clearing the curve; the 22 pt corner magnified: a continuous curve, the first item clear of it). Open questions for the compositor are in kit/docs/screen-corners.md. The global-menu-bar entry does not have the switch yet (T125 is in that bar). Main's run is read before this is marked done.

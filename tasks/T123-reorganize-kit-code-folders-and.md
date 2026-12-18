@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:00Z
+updated: 2026-12-18T03:02Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T02:34Z Stage 4a/4b started (coordinator): corrections to docs/backend.md, docs/protocol.md, docs/macos-scrolling-values.md on kit/t123-4a (docs only); node-host lib.rs module comment on kit/t123-4b. kit/t119 (Merged events in protocol.md) not on main yet: protocol.md edits avoid its section and main is merged in once it lands.
 - 2026-12-18T02:36Z Stage 4a pushed on kit/t123-4a (1726689, docs only, starts no run): backend.md (crate list, the trait's real reach, node-host's three calls past the trait, inspect table gains appearance, lists, busy, scroll; launch is a protocol request; worker default), protocol.md (scope instead of 'whole boundary'; run is the default; answers and trace; tlist, surface, rd; template, key, no_scroll_bar, reveal, source; rows, row, key events; launch request), macos-scrolling-values.md (the comparison table marked as against the removed first fit, numbers kept). Merges cleanly with kit/t119 (git merge-tree). Stage 4b on kit/t123-4b (8b66d02): node-host lib.rs and here.rs module comments; its run is being waited on.
 - 2026-12-18T03:00Z Stage 4b run 50210445770 on kit/t123-4b (8b66d02, comments only): all 16 jobs green; arm64 PASS counts equal to stage 1's run per stage. 124 pictures differ from main's 50200771421, all windows with traffic lights (and the edges entry): main's 333ab45 (lights' hairline) landed in between; a comment cannot change a picture. Bottleneck note: this run's arm64 build took 13m06s against 3 to 5 min in the three runs before it. Stage 4a/4b done; holding for the coordinator's word on stage 4.
+- 2026-12-18T03:02Z Stages 4a (docs: backend.md and protocol.md brought in line with the code, the scrolling values' table marked as comparing against the earlier fit) and 4b (two module comments in node-host: the worker thread is the default) landed on main with c8b9028; 4b on run 50210445770 (16 of 16, read by the coordinator; comment lines only, checked in the diff), 4a docs only. Protocol.md keeps the Merged events section.
