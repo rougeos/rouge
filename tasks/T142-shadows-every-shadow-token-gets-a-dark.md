@@ -1,11 +1,11 @@
 ---
 id: T142
 title: Shadows: every shadow token gets a dark-mode value
-status: queued
+status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:09Z
+updated: 2026-12-18T05:10Z
 parent: T127
 ---
 
@@ -19,3 +19,7 @@ The owner, 2026-12-18: "For the request I had to strengthen the window shadow in
 - [ ] The window's shadow in dark mode comes from its token, not from a special case; whatever T127 added for the window alone is folded into the tokens
 - [ ] A canvas entry shows every elevation, before and after, light and dark, on a plain dark ground, a wallpaper and over another window; pictures viewed by the coordinator
 - [ ] kit/design/tokens.md updated; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T05:10Z started
