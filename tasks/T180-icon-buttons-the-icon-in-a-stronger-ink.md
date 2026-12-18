@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:53Z
+updated: 2026-12-18T10:06Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The owner, 2026-12-18: "I'm thinking the icons in iconButtons could be darker (l
 - 2026-12-18T09:37Z The push at 3933fc1c started no run: the workflow's path filter compares with the branch's previous push, which already held the code, so only docs and tasks differed. Started the run by hand on kit/t180: 50267987019.
 - 2026-12-18T09:52Z Run 50267987019 passed on 3933fc1c (arm64: build, unit and pictures, conformance, behaviour 1 and 2). Ready for the coordinator.
 - 2026-12-18T09:53Z Landed on main as 858d0583 (run 50267987019 read: arm64 green; the merged tree is the tested one plus docs and task files). The entry's picture read by the coordinator (light, primary side). The new entry file needs a canvas restart to appear; it comes with the next one. Gray counts in the toolbar's strip, today's then primary: Files 9 to 7 light, 8 to 8 dark; Tasks 7 to 7 and 6 to 6; Messages 6 to 6 and 5 to 5. Open for the owner's choice.
+- 2026-12-18T10:06Z The owner chose, 2026-12-18: "I still want the icon of icon buttons at rest to be darker. Maybe the same color as the selected icon." So the primary ink at rest becomes the default (branch kit/t180-2); pressed, open and on are shown by the fill alone. Nothing else is brought along: the light text button and the segmented control's unselected labels stay a question for the owner.

@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:05Z
+updated: 2026-12-18T10:06Z
 parent: T048
 ---
 
@@ -29,3 +29,4 @@ The owner, 2026-12-18: "I see that we've decreased the caret size, but not the t
 - 2026-12-18T09:50Z Patched renderer, local: behaviour parts main, caret, inline-text 191 pass 0 fail. Today's pin, remote (run 20261218-094011-c858): core inspect test, behaviour parts caret and main at scale 1 and caret_height at scale 2, 191 pass 0 fail, highlight held on the line box. Workflow run 50269893914 on kit/t181 at 03a21af1 (started by hand with the macOS job, as the head commit is marked [skip ci]).
 - 2026-12-18T10:04Z Workflow run 50269893914 on kit/t181 (03a21af1) passed: build, unit-pictures, conformance, behaviour-1 and -2, the shard check, macOS. Notches where two lines' rounded rectangles meet are today's (same radius, touching line boxes), left as they are; squaring the facing corners estimated at about 20 lines, offered to the owner as a follow-up.
 - 2026-12-18T10:05Z Run 50269893914 read (arm64 and macOS green, at today's pin). The renderer patch, read by the coordinator against the fork's tip, is committed to the fork as 30d8d9a9 and pushed. The agent now moves kit's pin to it on the branch, drops the stand-in, and pushes for the run to land on. The corner notches between joined lines are today's and are left; squaring them is offered to the owner.
+- 2026-12-18T10:06Z Merged origin/main (new field file names; caret.tsx needed no change: it uses TextInput and TextArea by their exports and no boolean props). Pin moved to the fork's 30d8d9a9 (9 revs in kit/Cargo.toml, 34 lock entries). Stand-in trait and the inspect features request removed (nothing else used it); caret_height.py holds the new highlight outright. Patch note moved out of proposed/ in kit/patches/rune/README.md, the .patch file removed. Building with the new pin on the local build machine, then caret, main, inline-text and the picture suite.

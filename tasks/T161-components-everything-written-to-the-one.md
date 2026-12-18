@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:03Z
+updated: 2026-12-18T10:06Z
 ---
 
 ## Goal
@@ -39,3 +39,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T10:02Z Stage 3: run 50268956335 on kit/t161-3 (daf1a411) passed, arm64, all 7 jobs. Ready for the coordinator to land.
 - 2026-12-18T10:03Z Stage 3 landed on main as da9cfbef (run 50268956335 read: 7 arm64 jobs green; merged cleanly onto main after the cleanup, the corner fix, the icons and the Files toolbar; no text field on the merged tree uses an old prop name; structure test 4 of 4). The labelled switch bug is fixed with it.
 - 2026-12-18T10:03Z Stage 4 (Slider, Icon, Shortcut) started on kit/t161-4 from origin/main da9cfbef.
+- 2026-12-18T10:06Z Stage 4: remote build machine still unreachable ('the machine cannot be reached' from kit/tests/tools/remote status); checks run on the local build machine through the lock. Converted slider.tsx, icon.tsx, shortcut.tsx (renamed from Slider/Icon/Shortcut.tsx). Renamed props: Slider ticksOnly->shouldSnapToTicks, disabled->isDisabled, follow->shouldFollowPointer; Icon filled->isFilled. formatShortcut, shortcutKeys, currentPlatform are exported from shortcut-notation.ts directly. Shortcut keeps plain tiwi.view arranging elements (Row gains min-w-0 and changes in stage 5).
