@@ -1,0 +1,57 @@
+# The OS on GitHub Actions: working notes
+
+How to get a run of the OS workflows, how to wait for one without spending the shared API budget, and what GitHub's cache holds. The rules behind these notes are in [AGENTS.md](../../AGENTS.md) (CI concurrency, the Actions cache, the API budget); the run itself, and what was cut from it, is in [spec 08](../../specs/08-base-build.md) section 4.4. The workflows are listed in [os/README.md](../README.md).
+
+## Waiting for a run: `os/tools/ci-wait`
+
+```sh
+os/tools/ci-wait latest [BRANCH] [WORKFLOW]    # the newest run (default base.yml, current branch)
+os/tools/ci-wait status RUN_ID                 # its state; once ended, one line per job, result and minutes
+os/tools/ci-wait wait RUN_ID [--max-minutes N] # waits, then prints as status does
+```
+
+It keeps the shared API rule: one call per pass, no sooner than every two minutes, and one more call for the jobs at the end. A call that fails prints `not known` and is never read as finished or failed. Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
+
+## Getting a run on a work branch
+
+`base.yml` runs on pushes to `main` and on pull requests. A work branch (`base/<name>`) that needs builds adds its own name to `on.push.branches` in `base.yml`, **on that branch only**:
+
+```yaml
+  push:
+    branches: [main, base/<name>]
+```
+
+The line is taken out again when the branch is merged. A new push to the branch cancels the branch's run in progress, tests included, so push once per round, or mark a commit that needs no build `[skip ci]`. A cancelled run can leave an empty or partial cache entry behind: check the branch's entries after one (`gh api 'repos/rougeos/rouge/actions/caches?ref=refs/heads/base/<name>'`). On `main` a run is never cancelled.
+
+A branch's runs restore `main`'s cache entries and save their own (below); a branch never saves a second copy of the freedesktop-sdk artifacts that `main` already holds.
+
+## By hand, with a lab image
+
+The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package) runs on `main`, or when `base.yml` is started by hand with `lab-disk`:
+
+```sh
+gh workflow run base.yml --ref base/<name> -f lab-disk=true
+```
+
+The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>`; the moving tag `lab` follows `main` only, so a lab machine is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
+
+## GitHub's cache: the families
+
+Each image job restores, then saves when needed, these entries (`ARCH` is `x86_64` or `aarch64`; sizes compressed):
+
+| Family | Key | Holds | Saved |
+| --- | --- | --- | --- |
+| Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>` | the artifacts of `os/tools/own-elements`, about 0.4 GB | when the key missed; the two newest per ref are kept |
+| Our kernel | `own-ARCH-kernel-<hash of what builds it>` | the kernel and its relink kit, about 0.1 GB | when the key missed |
+| freedesktop-sdk's missing artifacts | `fdsdk-ARCH-<pin>-run-<run>-<attempt>` | what the public cache lists but cannot serve, built here; cumulative, about 2.9 GB | when a run built any freedesktop-sdk element |
+| Every freedesktop-sdk artifact used | `fdsdk-all-ARCH-<pin>-run-<run>-<attempt>` (the first, plain `fdsdk-all-ARCH-<pin>`) | every other freedesktop-sdk artifact the build used, about 3.75 GB | when nothing for this pin was restored; and on `main` again when a run pulled at least `FDSDK_ALL_RESAVE_MIN` (10) elements the entry lacked |
+
+`<pin>` is a hash of the freedesktop-sdk junction, the plugin junctions and `project.conf`. Entries named after their run are restored by the `...-run-` prefix, never by the plain key as a prefix: GitHub matches a plain key exactly first, and so returned the first entry ever saved instead of the newest (spec 08 section 4.3).
+
+Every save is checked (`os/tools/gh-cache check`): a refused save shows as a "Cache not saved" warning and in the job's `cache-ARCH.txt`. After the saves, each image job prunes the older entries of each family on its own ref (`gh-cache prune`), and on `main` the `cache housekeeping` job deletes the entries of merged and deleted branches and closed pull requests, and superseded ones (`gh-cache sweep`; on a branch it only lists what it would delete). Nothing younger than two hours is deleted. Each image job records the cache's size (`gh-cache usage`). The first 10 GB of the repository's cache are free; the limit is 50 GB (AGENTS.md).
+
+The `fdsdk-all` decision is printed in every run (step "Decide whether to save freedesktop-sdk's artifacts again", and `fdsdk_all_save=` in `cache-ARCH.txt`): `first`, `resave`, or `none`; on a branch that pulled enough to justify a save, a notice says what a run on `main` would do.
+
+## Fetch failures
+
+The build runs through `os/tools/bst-fetch-retry`: when BuildStream's summary shows a failed fetch and no failed build, the build is run again, up to three attempts in all, 20 seconds apart. BuildStream's own `network-retries` (four, in `os/tools/buildstream.conf`) retry a download in the same second and do not retry a fetch that ends in a plugin error; run 50210484107 failed so on one crate.
