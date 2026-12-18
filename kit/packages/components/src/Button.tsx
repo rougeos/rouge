@@ -32,7 +32,7 @@ export interface PressableProps {
   /** The kind of popup this control opens. */
   popup?: "menu" | "listbox" | "dialog";
   /** The pointer pressed on the control, followed until it is released (a menu's trigger opens
-   *  its menu on the press and follows the held pointer into it: menus.tsx). */
+   *  its menu on the press and follows the held pointer into it: menu-hold.ts). */
   onTrack?: (e: TrackEvent) => void;
   /** A command's shortcut, shown in its tooltip (tranche 2) and reported to assistive technology. */
   shortcut?: string;
