@@ -302,7 +302,7 @@ fn op_signin(req: &Value) -> R {
             // Left open and unwatched (a sign-out that failed after its
             // shrink and trim): its holes allocated and watched again, or
             // it is not handed over (review 2, finding 2).
-            let adopted = if space::is_registered(name) { None } else { Some(adopt(name)?) };
+            let adopted = if space::is_registered(name) { None } else { Some(adopt(name, None)?) };
             return Ok(json!({"already": true, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
         }
         let cleared = folder::clear_stale(name)?;
@@ -318,19 +318,18 @@ fn op_signin(req: &Value) -> R {
             slot
         };
         let activated = t0.elapsed().as_secs_f64();
-        // The space lock for the plan and the allocation only; the folder's
-        // own lock (no one else resizes it) until it is watched. Neither is
-        // held while a failed sign-in closes the folder.
+        // The folder's own lock first (at most 30 s; no one else resizes it)
+        // until it is watched, then the space lock for the plan and the
+        // allocation only (spec 26 section 10, "The locks"). Neither is held
+        // while a failed sign-in closes the folder.
         let fl = space::folder_lock(name);
         let r = (|| -> Res<(Option<String>, space::Plan, u64, std::sync::MutexGuard<'_, ()>)> {
-            let plan;
-            let held = {
+            let held = space::try_lock_for(&fl, space::FOLDER_WAIT)
+                .ok_or_else(|| format!("Busy: the folder of {name} is still being resized; try again"))?;
+            let plan = {
                 let _space = space::lock();
-                let held = space::try_lock_for(&fl, FOLDER_WAIT)
-                    .ok_or_else(|| format!("Busy: the folder of {name} is still being resized by its last sign-out; try again"))?;
                 let node = crate::dm::node(&folder::dm_name(name)?)?;
-                plan = space::before_mount(name, dev.image(), &node).map_err(maybe_full)?;
-                held
+                space::before_mount(name, dev.image(), &node).map_err(maybe_full)?
             };
             let top = folder::mount_top(name).map_err(maybe_full)?;
             let sized = space::after_mount(name, &plan, dev.image(), &top.to_string_lossy());
@@ -352,7 +351,7 @@ fn op_signin(req: &Value) -> R {
         };
         let user_dir = format!("{home}/user");
         match (dev.image().try_clone(), std::fs::File::open(&user_dir)) {
-            (Ok(image), Ok(dir)) => space::register(name, space::Open { image, dir, path: user_dir }),
+            (Ok(image), Ok(dir)) => space::register(name, image, dir),
             (a, b) => eprintln!("{name}: not watched for space: {:?} {:?}", a.err(), b.err()),
         }
         drop(held);
@@ -399,38 +398,16 @@ fn signout_locked(name: &str) -> R {
     let rec = record(name)?;
     let signalled = procs::end_programs(rec.uid)?;
     let ended = t0.elapsed().as_secs_f64();
-    // No longer watched for space (the state mutex only: a sign-out never
-    // waits for the space lock), then, under the folder's own lock, shrunk
-    // to what it uses and trimmed (D155). That step runs in a thread of its
-    // own, given up when nothing moves under the folder for 20 s or at
-    // `SIGNOUT_SPACE_CEILING`; the time it took comes out of the flush's
-    // ceiling below, so the key leaves within the same bound as without it
-    // (spec 26 section 6.6).
-    let watched = space::forget(name);
+    // Space and close, in the order of `space::sign_out` (spec 26 sections
+    // 6.6 and 10): forgotten; the folder's lock; the flush; the shrink and
+    // trim only if all that was clean; the service's descriptor dropped;
+    // then the unmount. If that fails with the folder still mounted here
+    // and no close begun, it is given its space again and watched before
+    // the error is returned (review 2, finding 2).
     let ts = Instant::now();
-    let home = folder::home_of(name);
-    let shrink = if mounts::is_mounted(&home) {
-        let (n, budget) = (name.to_string(), space::settings().shrink_budget);
-        match folder::bounded(name, ts + SIGNOUT_SPACE_CEILING, move || space::leave(&n, watched.as_deref(), SIGNOUT_MARGIN, budget)) {
-            Ok(Ok(v)) => v,
-            Ok(Err(e)) | Err(e) => {
-                eprintln!("{name}: shrink at sign-out: {e}");
-                json!({"error": e, "seconds": ts.elapsed().as_secs_f64()})
-            }
-        }
-    } else {
-        Value::Null
-    };
-    let spent = ts.elapsed();
+    let (shrink, closed) = space::sign_out(name, space::settings().shrink_budget, || HOOK.at("signout-space", name, 1));
     let t1 = Instant::now();
-    // Flushed and shut down, unmounted, the mapping removed or, if another
-    // namespace still holds a copy of the mounts, retired: either way the
-    // volume key is out of the kernel and nothing reads the folder (spec 26
-    // section 6.6, Q144). If that fails with the folder still mounted here,
-    // it was forgotten, perhaps shrunk and trimmed (holes in its free
-    // space): it is given its space again and watched before the error is
-    // returned (review 2, finding 2).
-    let closed = HOOK.at("signout-space", name, 1).and_then(|_| folder::close_within(name, spent)).and_then(|c| match folder::is_open(name) {
+    let closed = closed.and_then(|c| match folder::is_open(name) {
         Ok(false) => Ok(c),
         Ok(true) => Err(format!("{name} is still open after sign-out")),
         Err(e) => Err(e),
@@ -459,29 +436,23 @@ fn signout_locked(name: &str) -> R {
     });
     let outcome = if c.data_may_be_lost { "closed_data_may_be_lost" } else { "closed" };
     Ok(json!({"already": false, "outcome": outcome, "end_programs_seconds": ended, "processes_signalled": signalled, "trimmed_bytes": shrink.get("trimmed").cloned(),
-              "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
+              "space_seconds": (t1 - ts).as_secs_f64(), "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
               "shrink": shrink, "image_allocated": image_allocated, "rebalanced": given,
               "shut_down": c.shut_down, "flushed": c.flushed, "data_may_be_lost": c.data_may_be_lost, "warning": warning,
               "flush_error": c.flush_error, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
 }
 
-/// Kept free in a folder shrunk at sign-out, above what it uses.
-const SIGNOUT_MARGIN: u64 = 128 << 20;
-/// The most a sign-out spends on its shrink and trim: half the flush's
-/// ceiling, so the flush keeps at least the other half.
-const SIGNOUT_SPACE_CEILING: std::time::Duration = std::time::Duration::from_secs(folder::FLUSH_CEILING.as_secs() / 2);
-/// How long a sign-in waits for its folder's lock before it is refused.
-const FOLDER_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
-
 /// A failed sign-out's error, after the folder, if it is still mounted
-/// here and no longer watched, was given its space again and watched; if
+/// here, no longer watched and no close of it has begun (no closing mark:
+/// a close cut short is finished by the next sign-in or the start-up, never
+/// re-adopted, review 3, F3), was given its space again and watched; if
 /// that could not be done, said in the error (the next sign-in refuses to
-/// hand it over until it can be, spec 26 section 6.6).
+/// hand it over until it can be, spec 26 section 10).
 fn readopt_after(name: &str, e: String) -> String {
-    if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) {
+    if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) || folder::is_closing(name).unwrap_or(true) {
         return e;
     }
-    match HOOK.at("signout-space", name, 2).and_then(|_| adopt_within(name, FOLDER_WAIT)) {
+    match HOOK.at("signout-space", name, 2).and_then(|_| adopt(name, Some(space::FOLDER_WAIT))) {
         Ok(n) => {
             eprintln!("{name}: the sign-out failed ({e}); the folder stays open, given its space again ({} MiB) and watched", n >> 20);
             e
@@ -494,23 +465,12 @@ fn readopt_after(name: &str, e: String) -> String {
 }
 
 /// The open folder of `name`, if it is not watched: every block of its file
-/// system allocated again, then watched (`space::adopt`), with the space
-/// lock waited for at most `wait` (None: for as long as it takes).
-fn adopt_with(name: &str, wait: Option<std::time::Duration>) -> Res<u64> {
+/// system allocated again, then watched (`space::adopt`: the folder's lock,
+/// then the space lock, waited for at most `space_wait`, or for as long as
+/// it takes).
+fn adopt(name: &str, space_wait: Option<std::time::Duration>) -> Res<u64> {
     let image = svc().disk.image(name)?;
-    let _g = match wait {
-        None => space::lock(),
-        Some(w) => space::lock_within(w).ok_or("the space lock is busy")?,
-    };
-    space::adopt(name, image, &format!("{}/user", folder::home_of(name)))
-}
-
-fn adopt(name: &str) -> Res<u64> {
-    adopt_with(name, None)
-}
-
-fn adopt_within(name: &str, wait: std::time::Duration) -> Res<u64> {
-    adopt_with(name, Some(wait))
+    space::adopt(name, image, &format!("{}/user", folder::home_of(name)), space_wait)
 }
 
 fn op_signout(req: &Value) -> R {
@@ -735,7 +695,7 @@ fn reconcile() -> R {
         // every block of its file system allocated (a sign-out cut after
         // its trim leaves holes in an open folder).
         if mounts::is_mounted(&home) && !space::is_registered(name) {
-            match adopt(name) {
+            match adopt(name, None) {
                 Ok(n) => done.push(format!("{name}: open, watched for space ({} MiB allocated)", n >> 20)),
                 Err(e) => done.push(format!("{name}: open, not watched for space: {e}")),
             }

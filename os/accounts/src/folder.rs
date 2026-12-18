@@ -291,15 +291,25 @@ pub struct Closed {
 /// Every step is repeatable, so a close cut short anywhere is finished by
 /// the next (the start-up pass, or the next sign-in or sign-out).
 pub fn close(user: &str) -> Res<Closed> {
-    close_within(user, Duration::ZERO)
+    close_within(user, Duration::ZERO, |_, _| Ok(()))
 }
 
-/// The same, when `spent` of the flush's ceiling has already gone (a shrink
-/// at sign-out): the flush before the unmount is given up `spent` sooner, so
-/// the key leaves within the same bound as without the shrink.
-pub fn close_within(user: &str, spent: Duration) -> Res<Closed> {
+/// The same, for a sign-out: `spent` of the flush's ceiling has already
+/// gone (its wait for the folder's lock), so the flush is given up that much
+/// sooner; and `between` runs after the flush and before the unmount, told
+/// whether the flush completed and when the ceiling ends (the shrink and
+/// trim at sign-out, spec 26 section 10). Whatever `between` does counts
+/// against the same ceiling, so the key leaves within the same bound. If
+/// `between` fails (only the test hook makes it), the close stops there,
+/// before anything is unmounted, and its closing mark is taken back. The
+/// folder is no longer watched by the space manager from the start of any
+/// close (review 3, F3).
+pub fn close_within(user: &str, spent: Duration, between: impl FnOnce(bool, Instant) -> Res<()>) -> Res<Closed> {
+    drop(crate::space::forget(user));
     let home = home_of(user);
     let mut out = Closed::default();
+    let deadline = Instant::now() + FLUSH_CEILING.saturating_sub(spent);
+    let mut flushed = false;
     std::fs::create_dir_all(CLOSING).map_err(|e| io(CLOSING, e))?;
     std::fs::write(closing_mark(user), b"").map_err(|e| io(&closing_mark(user), e))?;
     // 1. First, through a mount of it here, flush it and ask whether its
@@ -310,12 +320,19 @@ pub fn close_within(user: &str, spent: Duration) -> Res<Closed> {
     // write and the unmount return 0, `syncfs` returns ENOSPC or EIO, and
     // the file is gone at the next mount. So that is reported, not hidden.
     if let Some(at) = [format!("{home}/user"), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p)) {
-        if let Err(e) = flush_check(user, &at, FLUSH_CEILING.saturating_sub(spent)) {
-            eprintln!("{user}: the folder's last writes did not reach the disk: {e}");
-            out.flushed = Some(false);
-            out.data_may_be_lost = true;
-            out.flush_error = Some(e);
+        match flush_check(user, &at, deadline) {
+            Ok(done) => flushed = done,
+            Err(e) => {
+                eprintln!("{user}: the folder's last writes did not reach the disk: {e}");
+                out.flushed = Some(false);
+                out.data_may_be_lost = true;
+                out.flush_error = Some(e);
+            }
         }
+    }
+    if let Err(e) = between(flushed, deadline) {
+        let _ = std::fs::remove_file(closing_mark(user));
+        return Err(e);
     }
     // (and any shutdown point a close cut short left mounted)
     let mut points = vec![format!("{home}/user"), format!("{home}/config"), format!("{home}/apps"), home.clone(), stage_of(user)];
@@ -394,16 +411,14 @@ pub fn close_within(user: &str, spent: Duration) -> Res<Closed> {
     Ok(out)
 }
 
-/// Run `f`, work on the open folder of `user`, in a thread of its own, and
-/// give it up as a flush is given up: once nothing has moved under the
-/// folder's mapping for `STALL_LIMIT`, or at `deadline` (spec 26 section
-/// 6.6: the sign-out's shrink). A thread given up on runs to its end and
-/// counts against `LEFT_MAX` until then. An error when given up, or when no
-/// thread could be had.
-pub fn bounded<T: Send + 'static>(user: &str, deadline: Instant, f: impl FnOnce() -> T + Send + 'static) -> Res<T> {
-    let minor = crate::dm::state(&dm_name(user)?)?.map(|st| st.minor);
-    let job = worker(f, |_| ()).ok_or("no thread for it")?;
-    job.wait(|| minor.and_then(activity), STALL_LIMIT, deadline)
+/// The flush of step 1 again, given up at `deadline` (the commit of the
+/// shrink at sign-out, inside the same ceiling): whether it completed.
+pub fn flush_until(user: &str, deadline: Instant) -> Res<bool> {
+    let home = home_of(user);
+    match [format!("{home}/user"), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p)) {
+        Some(at) => flush_check(user, &at, deadline),
+        None => Ok(false),
+    }
 }
 
 /// Where a held file system is mounted for its shutdown: under the stage,
@@ -632,22 +647,27 @@ fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
 /// Step 1's check: `syncfs` on the mount at `at`, then whether its file
 /// system has turned read-only (a commit aborted earlier, by the kernel's
 /// own writeback, makes `syncfs` fail too, measured). Given up when
-/// nothing moves under the mapping for 20 s, or after 120 s of its own (so
-/// that a holder that keeps writing cannot keep the key in past a bound);
-/// then the unmount does the commit and nothing is known (not reported as
-/// a loss).
-fn flush_check(user: &str, at: &str, ceiling: Duration) -> Res<()> {
-    let Some(st) = crate::dm::state(&dm_name(user)?)? else { return Ok(()) };
+/// nothing moves under the mapping for 20 s, or at `deadline` (120 s from
+/// the close's start, so that a holder that keeps writing cannot keep the
+/// key in past a bound); then the unmount does the commit and nothing is
+/// known (not reported as a loss). Ok(true) when the flush completed.
+fn flush_check(user: &str, at: &str, deadline: Instant) -> Res<bool> {
+    // No time left (the sign-out spent its ceiling waiting): not tried, so
+    // no thread is left on the mount for nothing.
+    if Instant::now() >= deadline {
+        return Ok(false);
+    }
+    let Some(st) = crate::dm::state(&dm_name(user)?)? else { return Ok(false) };
     let fd = sys::open_dir_read(at)?;
     let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
-    let Some(job) = worker(move || sys::syncfs(flush_fd.as_raw_fd()), |_| ()) else { return Ok(()) };
+    let Some(job) = worker(move || sys::syncfs(flush_fd.as_raw_fd()), |_| ()) else { return Ok(false) };
     let minor = st.minor;
-    match job.wait(|| activity(minor), STALL_LIMIT, Instant::now() + ceiling) {
+    match job.wait(|| activity(minor), STALL_LIMIT, deadline) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(format!("syncfs {at}: {e}")),
         Err(e) => {
             eprintln!("{user}: syncfs {at}: {e}; the unmount commits instead");
-            return Ok(());
+            return Ok(false);
         }
     }
     // SAFETY: a valid descriptor and a zeroed struct for the kernel to fill.
@@ -658,7 +678,7 @@ fn flush_check(user: &str, at: &str, ceiling: Duration) -> Res<()> {
     if v.f_flag & libc::ST_RDONLY != 0 {
         return Err(format!("{at}: the file system has turned read-only (a commit failed)"));
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Flush the file system mounted at `at` (on mapping `minor`), given up as
@@ -743,6 +763,19 @@ pub fn trim(user: &str) -> Res<u64> {
 }
 
 fn trim_at(home: &str) -> Res<u64> {
+    let p = format!("{home}/user");
+    // A directory, or nothing: a FIFO put there offline is not waited on.
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(&p)
+        .map_err(|e| format!("{p}: {e}"))?;
+    trim_fd(&f).map_err(|e| format!("{p}: {e}"))
+}
+
+/// FITRIM on the file system `f` is on (the open folder's own descriptor
+/// at sign-out, review 3, F7). Returns the bytes trimmed.
+pub fn trim_fd(f: &std::fs::File) -> Res<u64> {
     use std::os::unix::io::AsRawFd;
     #[repr(C)]
     struct Range {
@@ -751,17 +784,10 @@ fn trim_at(home: &str) -> Res<u64> {
         minlen: u64,
     }
     const FITRIM: libc::c_ulong = 0xC018_5879;
-    let p = format!("{home}/user");
-    // A directory, or nothing: a FIFO put there offline is not waited on.
-    let f = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(&p)
-        .map_err(|e| format!("{p}: {e}"))?;
     let mut r = Range { start: 0, len: u64::MAX, minlen: 0 };
     // SAFETY: FITRIM reads and writes one fstrim_range.
     if unsafe { libc::ioctl(f.as_raw_fd(), FITRIM, &mut r) } != 0 {
-        return Err(format!("trim {p}: {}", std::io::Error::last_os_error()));
+        return Err(format!("trim: {}", std::io::Error::last_os_error()));
     }
     Ok(r.len)
 }
