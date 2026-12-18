@@ -781,8 +781,10 @@ def materials_checks(a):
     behind, shown = [], 0
     for f in frames.get("drawn", []):
         r = f.get("nodes", {}).get("mat-desk-messages", {}).get("rect")
-        began = f.get("started")
-        if not r or began is None:
+        # `at`: the frame has been built (its handlers, view and layout done); an input handled
+        # more than 5 ms before (the update's time and more) was handled before it began.
+        began = f.get("at", 0) - 5
+        if not r:
             continue
         shown += 1
         due = [t for (w, t) in handled if w < began]
