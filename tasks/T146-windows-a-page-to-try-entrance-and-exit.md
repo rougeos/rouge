@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:40Z
+updated: 2026-12-18T08:57Z
 ---
 
 ## Goal
@@ -55,3 +55,5 @@ The research could not find the iOS effect you describe (a subtle 3D arrival, to
 - 2026-12-18T08:13Z Coordinator: the branch's run 50250445783 read (green on arm64, and macOS where it ran). Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together. Run 50254704658.
 - 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green; unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again. The Mac module is being rebuilt for the owner's canvas.
 - 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the page with its panel. One fault seen: the label 'Close halfway through' runs under its switch in the panel (the label is longer than its column). Sent back to the agent as a small fix. The animation itself is for the owner to try; the coordinator sends no input on the owner's Mac.
+- 2026-12-18T08:46Z kit/t146-2 (827ce942): the panel's "Close halfway through" label (138 pt of text in the 96 pt column) is now "Close midway"; new check window-motion.labels-light/dark (each row label's natural width, read through a w-auto override, against its control's x) failed on the old label and passes on the new one, 11 rows; page texts and comments in American spelling (center, color). Local build machine: part windows all pass (two GAPs, T156), unit, spelling and structure tests pass. Pushed once; run 50259759387.
+- 2026-12-18T08:57Z Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. The page stays open for the owner to try; the label fix is on kit/t146-2 (run 50259759387).

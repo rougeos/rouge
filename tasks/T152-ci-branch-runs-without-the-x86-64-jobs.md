@@ -1,11 +1,11 @@
 ---
 id: T152
 title: CI: branch runs without the x86_64 jobs, so that runs stop queueing on the job limit
-status: in-progress
+status: done
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:16Z
+updated: 2026-12-18T08:57Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight ki
 - [x] Branch runs (kit/<name>) run arm64 and macOS only by default: 9 jobs instead of 16; x86_64 runs on main, on a branch when asked (a workflow input, and a word in the commit message or a path rule for changes that are architecture-specific, such as the native module's build files), and its result on main is read by the coordinator as now
 - [x] ci status, wait and pictures and the task tool understand a run without x86_64 jobs; kit/docs/ci.md and the AGENTS.md pointer say what runs where and why, with the measurement
 - [x] Looked at and stated: what else would cut job-minutes per run without losing a check (jobs that could share a runner, the build artifact's hand-off, the shard count against queueing), as a short ranked list with numbers from recent runs; nothing of it done without the coordinator's word
-- [ ] The OS coordinator told before the workflow change is pushed; the workflow run read by the coordinator; landed on main
+- [x] The OS coordinator told before the workflow change is pushed; the workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -38,3 +38,12 @@ Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight ki
 - 2026-12-18T07:50Z Landed on main as b14f2b6f (signed) on run 50248934686, read by the coordinator through the agent's report and the status tool (arm64, macOS and x86_64 green). Two conflicts resolved by the coordinator: the shard list (the parts added on main since, switch, fade and canvas-pan, go in the second shard; the shard guard passes on the merged tree: 15 parts in 2 shards) and the docs' table. AGENTS.md's pointer rewritten in the same commit. To prove after landing: the first branch run that merges main is 7 jobs.
 - 2026-12-18T08:13Z Proof after landing: the first branch run under the new workflow, 50252013181 on kit/t166, was 7 jobs (plan, build, unit-pictures, conformance, two shards, the shard guard), x86_64 and macOS skipped with the reason printed; green 16 minutes after it was started.
 - 2026-12-18T08:16Z Found by the coordinator reading main's first run under the new workflow (50251534595, green): the x86_64 build ran and passed, but the four x86_64 test jobs were skipped. On main the planning job is skipped, the x86_64 build needs it, and GitHub skips a job downstream of a skipped one unless its condition holds a status function; the two x86_64 test jobs' conditions have none. So main ran 8 jobs, not 12, and nothing tested x86_64 there. Fix: '!cancelled() &&' in those two conditions; it goes to main with the next landing, and that run is the proof.
+- 2026-12-18T08:57Z checked: Branch runs (kit/<name>) run arm64 and macOS only by default: 9 jobs instead of 16; x86_64 runs on main, on a branch when asked (a workflow input, and a word in the commit message or a path rule for changes that are architecture-specific, such as the native module's build files), and its result on main is read by the coordinator as now
+- 2026-12-18T08:57Z checked: ci status, wait and pictures and the task tool understand a run without x86_64 jobs; kit/docs/ci.md and the AGENTS.md pointer say what runs where and why, with the measurement
+- 2026-12-18T08:57Z checked: Looked at and stated: what else would cut job-minutes per run without losing a check (jobs that could share a runner, the build artifact's hand-off, the shard count against queueing), as a short ranked list with numbers from recent runs; nothing of it done without the coordinator's word
+- 2026-12-18T08:57Z checked: The OS coordinator told before the workflow change is pushed; the workflow run read by the coordinator; landed on main
+- 2026-12-18T08:57Z done
+
+## Result
+
+On main (b14f2b6f, and c8580417 for the x86_64 test jobs on main). A branch run is 7 jobs (proven on kit/t166, run 50252013181, and every branch run since), a run on main 12 (proven on run 50258584269). Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Follow-ups: shard 1 is as long as the conformance job, so new parts go in shard 2; the x86_64 timing failure above to watch.

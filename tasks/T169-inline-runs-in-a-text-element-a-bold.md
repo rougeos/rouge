@@ -1,11 +1,11 @@
 ---
 id: T169
 title: Inline runs in a text element: a bold word, a link, an icon inside a sentence
-status: in-progress
+status: done
 owner: inline text agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:40Z
+updated: 2026-12-18T08:57Z
 ---
 
 ## Goal
@@ -15,10 +15,10 @@ A text element today holds one string. Localization (D95) needs a sentence with 
 ## Done when
 
 - [x] A short design, read by the coordinator before the wide build: what a developer writes in TSX and in Rust (a text element inside a text element is an inline run), which styles a run may carry, how a run is pressed and focused (a link), how an inline icon sits on the line, how it wraps, truncates and is selected, what the accessibility tree says, and what the protocol and the core carry; nothing specific to the renderer outside the backend crate
-- [ ] Built: styled runs (weight, color, size, underline, italic) inside one paragraph that wraps and truncates as one text; a pressable run with the keyboard and a focus ring; an inline icon; in light and dark, at scale 1 and 2, on the software painter and the GPU painter
-- [ ] Shaped so that localization can use it: the runs of a sentence can be given as slots whose words are filled in and reordered without a new render from React (the proposal's section 6.5), or it is said plainly why not and what the fallback costs
-- [ ] A canvas entry that shows it, checks for layout, pictures, pressing and the accessibility tree, the docs updated; written to kit/docs/component-style.md
-- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer
+- [x] Built: styled runs (weight, color, size, underline, italic) inside one paragraph that wraps and truncates as one text; a pressable run with the keyboard and a focus ring; an inline icon; in light and dark, at scale 1 and 2, on the software painter and the GPU painter
+- [x] Shaped so that localization can use it: the runs of a sentence can be given as slots whose words are filled in and reordered without a new render from React (the proposal's section 6.5), or it is said plainly why not and what the fallback costs
+- [x] A canvas entry that shows it, checks for layout, pictures, pressing and the accessibility tree, the docs updated; written to kit/docs/component-style.md
+- [x] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer
 
 ## Log
 
@@ -34,3 +34,13 @@ A text element today holds one string. Localization (D95) needs a sentence with 
 - 2026-12-18T08:31Z Coordinator: the combined run 50254966313 failed one job, unit-pictures: 'did not end within 60 s: node packages/components/test/inline-text.mjs … scale-2 2'. Read in the log: the script printed all nine of its checks as PASS within 0.1 s, then the process did not exit for 60 s and was stopped by the time limit. The same script, byte for byte, ended at once at scale 1 in the same job and at both scales in the branch's own run (50251863825). Nothing in it is asynchronous. Treated as a process that hung on exit until shown otherwise: the failed job is run again, once.
 - 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green; unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again. The Mac module is being rebuilt for the owner's canvas.
 - 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the entry: wrapping at three widths, truncation, the clamp, the ring around each line of a wrapped link, pressed and disabled. Seen: in the clamped case the underline runs under the space after 'read' at the line's end (to check against what a browser draws).
+- 2026-12-18T08:57Z checked: A short design, read by the coordinator before the wide build: what a developer writes in TSX and in Rust (a text element inside a text element is an inline run), which styles a run may carry, how a run is pressed and focused (a link), how an inline icon sits on the line, how it wraps, truncates and is selected, what the accessibility tree says, and what the protocol and the core carry; nothing specific to the renderer outside the backend crate
+- 2026-12-18T08:57Z checked: Built: styled runs (weight, color, size, underline, italic) inside one paragraph that wraps and truncates as one text; a pressable run with the keyboard and a focus ring; an inline icon; in light and dark, at scale 1 and 2, on the software painter and the GPU painter
+- 2026-12-18T08:57Z checked: Shaped so that localization can use it: the runs of a sentence can be given as slots whose words are filled in and reordered without a new render from React (the proposal's section 6.5), or it is said plainly why not and what the fallback costs
+- 2026-12-18T08:57Z checked: A canvas entry that shows it, checks for layout, pictures, pressing and the accessibility tree, the docs updated; written to kit/docs/component-style.md
+- 2026-12-18T08:57Z checked: The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer
+- 2026-12-18T08:57Z done
+
+## Result
+
+On main (f9c24145). Runs inside a text, slots the core can rearrange for localization, and the Link component with no hover look. Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Looked at on the Mac's GPU renderer in dark. Open: the owner's choice on a hover look (knob in the entry); a background behind words (inline code) needs a renderer change; the underline under a line's trailing space to check; a build-time check for styles a run cannot take.

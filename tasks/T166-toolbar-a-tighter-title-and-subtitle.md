@@ -1,11 +1,11 @@
 ---
 id: T166
 title: Toolbar: a tighter title and subtitle pair
-status: in-progress
+status: done
 owner: toolbar title agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:40Z
+updated: 2026-12-18T08:57Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ The owner, 2026-12-18: "The title/subtitle pair for windows doesn't really work 
 - [x] Measured first: the title and subtitle of a toolbar today (sizes, line boxes, the gap between the two inks, the space above and below the pair in the bar) beside macOS's own window title with a subtitle, as numbers
 - [x] The gap between the title and the subtitle is smaller, so that the pair sits in the bar with room above and below; the default changes for the gap only
 - [x] A smaller subtitle is shown as a choice in a compare entry (today's size and one or two smaller ones, each with the new gap), not made the default, since the owner said maybe; the pair stays centered on the line of the bar's controls
-- [ ] Nothing else in the toolbar changes; a check holds the gap and the centering; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- [x] Nothing else in the toolbar changes; a check holds the gap and the centering; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 
 ## Log
 
@@ -33,3 +33,12 @@ The owner, 2026-12-18: "The title/subtitle pair for windows doesn't really work 
 - 2026-12-18T08:13Z Coordinator: the branch's run 50252013181 read (green on arm64, and macOS where it ran). Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together. Run 50254704658.
 - 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green; unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again. The Mac module is being rebuilt for the owner's canvas.
 - 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the compare entry: title and subtitle close together, the pair centered on the controls, active and inactive. The entry's text says 'centred' twice (American spelling is the rule): to fix in the canvas cleanup.
+- 2026-12-18T08:57Z checked: Measured first: the title and subtitle of a toolbar today (sizes, line boxes, the gap between the two inks, the space above and below the pair in the bar) beside macOS's own window title with a subtitle, as numbers
+- 2026-12-18T08:57Z checked: The gap between the title and the subtitle is smaller, so that the pair sits in the bar with room above and below; the default changes for the gap only
+- 2026-12-18T08:57Z checked: A smaller subtitle is shown as a choice in a compare entry (today's size and one or two smaller ones, each with the new gap), not made the default, since the owner said maybe; the pair stays centered on the line of the bar's controls
+- 2026-12-18T08:57Z checked: Nothing else in the toolbar changes; a check holds the gap and the centering; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- 2026-12-18T08:57Z done
+
+## Result
+
+On main (23689948). The title and its subtitle sit 4 pt apart; the subtitle's size is unchanged, and the entry 'Toolbar title: subtitle size (compare)' puts 13, 12 and 11 pt to the owner. Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Looked at on the Mac's GPU renderer in dark. Open for the owner: the size.

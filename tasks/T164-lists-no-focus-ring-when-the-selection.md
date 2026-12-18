@@ -1,11 +1,11 @@
 ---
 id: T164
 title: Lists: no focus ring when the selection itself shows the keyboard focus
-status: queued
+status: done
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:40Z
+updated: 2026-12-18T08:57Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ The owner, 2026-12-18: "For item lists that have a very clear keyboard focus sta
 - [x] A list, table or sidebar whose selected row turns to the accent while the list has the keyboard focus draws no focus ring around the list on keyboard focus; one whose selection looks the same with and without the focus keeps its ring
 - [x] It follows from the selection look the list uses, not from a prop set by hand per list; the case of a focused list with no selected row is shown and stated (what tells the user where the focus is)
 - [x] A behaviour or picture check holds both cases, light and dark; the design notes say the rule with the owner's words; the canvas's compare entry about the focus ring in lists is answered and removed or updated
-- [ ] Nothing else about lists or focus rings changes; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- [x] Nothing else about lists or focus rings changes; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 
 ## Log
 
@@ -33,3 +33,12 @@ The owner, 2026-12-18: "For item lists that have a very clear keyboard focus sta
 - 2026-12-18T08:14Z Coordinator: run 50252330875 read (green). Added as the sixth commit of the combined landing branch kit/land46 (conflicts with the window animation's and the inline text's fields in the core's style merge and its describe list, resolved keeping every field); the combination's run replaces 50254704658.
 - 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green; unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again. The Mac module is being rebuilt for the owner's canvas.
 - 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the entry: the ring on the gray selection's row, none on the accent selection, none drawn in the still for the nothing-selected case (it shows only from the keyboard).
+- 2026-12-18T08:57Z checked: A list, table or sidebar whose selected row turns to the accent while the list has the keyboard focus draws no focus ring around the list on keyboard focus; one whose selection looks the same with and without the focus keeps its ring
+- 2026-12-18T08:57Z checked: It follows from the selection look the list uses, not from a prop set by hand per list; the case of a focused list with no selected row is shown and stated (what tells the user where the focus is)
+- 2026-12-18T08:57Z checked: A behaviour or picture check holds both cases, light and dark; the design notes say the rule with the owner's words; the canvas's compare entry about the focus ring in lists is answered and removed or updated
+- 2026-12-18T08:57Z checked: Nothing else about lists or focus rings changes; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- 2026-12-18T08:57Z done
+
+## Result
+
+On main (cd32787a). No focus ring on a list, table or sidebar whose accent selection shows the focus; gray and tint keep the ring on the keyboard's row. Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Looked at on the Mac's GPU renderer in dark. Open for the owner: a focused list with nothing selected keeps the renderer's default ring around itself (keep, use our token, or drop).

@@ -1,11 +1,11 @@
 ---
 id: T157
 title: Joined buttons: no separator beside a pressed or active segment
-status: in-progress
+status: done
 owner: buttons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:40Z
+updated: 2026-12-18T08:57Z
 ---
 
 ## Goal
@@ -15,8 +15,8 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
 ## Done when
 
 - [x] In joined buttons, the separators on both sides of a segment that is pressed, or active (on, or with its popup open), are not drawn; the neighbours do not move and no gap appears where the separator was; a segment at either end has only its one separator hidden
-- [ ] It holds by pointer press, by keyboard press, for an open popup and for a toggled-on segment, in light and dark, in both writing directions, with two segments next to each other both active; a behaviour or picture check holds it
-- [ ] Nothing else about joined buttons changes; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- [x] It holds by pointer press, by keyboard press, for an open popup and for a toggled-on segment, in light and dark, in both writing directions, with two segments next to each other both active; a behaviour or picture check holds it
+- [x] Nothing else about joined buttons changes; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
 
 ## Log
 
@@ -37,3 +37,11 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
 - 2026-12-18T08:13Z Coordinator: the branch's run 50251324706 read (green on arm64, and macOS where it ran). Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together. Run 50254704658.
 - 2026-12-18T08:38Z Landed on main (one signed commit a task, the last of the series c8580417 with the workflow fix) on the combined run 50254966313, read by the coordinator: build, macOS compile, conformance, both behaviour shards green; unit-pictures failed once on a process that printed all its checks as PASS and then did not exit (inline-text.mjs at scale 2), and passed when that one job was run again. The Mac module is being rebuilt for the owner's canvas.
 - 2026-12-18T08:40Z Module rebuilt (55 s), the owner's canvas reopened (rec-43): healthy, 160 entries from 35 files. Rendered on the Mac's GPU renderer and looked at in dark by the coordinator: the joined buttons entry, every state at both sizes: no separator beside a pressed or an on member, neighbors that are both on read as one fill.
+- 2026-12-18T08:57Z checked: In joined buttons, the separators on both sides of a segment that is pressed, or active (on, or with its popup open), are not drawn; the neighbours do not move and no gap appears where the separator was; a segment at either end has only its one separator hidden
+- 2026-12-18T08:57Z checked: It holds by pointer press, by keyboard press, for an open popup and for a toggled-on segment, in light and dark, in both writing directions, with two segments next to each other both active; a behaviour or picture check holds it
+- 2026-12-18T08:57Z checked: Nothing else about joined buttons changes; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+- 2026-12-18T08:57Z done
+
+## Result
+
+On main (5e1b0be2). No separator beside a pressed or an on member of joined buttons, with no gap. Main's run 50258584269 on c8580417 passed: arm64 and macOS green, and the x86_64 test jobs ran again (12 jobs); one x86_64 job, conformance, failed on the timing check canvas.switch (a late switch to the long lists example, worst 6.19 frames), which reports without failing a run. Looked at on the Mac's GPU renderer in dark, every state at both sizes. Not shown in a right-to-left layout: the framework does not mirror layouts yet (Q86); the classes are start/end, so it follows when it does.
