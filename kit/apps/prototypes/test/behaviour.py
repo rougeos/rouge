@@ -1670,6 +1670,50 @@ def materials():
         a.stop()
 
 
+def overlay_checks(a):
+    """The system change overlay (desktop/systemOverlay.tsx, T194): each box is a status (a polite
+    live region) named with its value, nothing in it can take the focus or is exposed apart from
+    it, Tab goes past it, and a press on it takes nothing."""
+    want = {"overlay-pill": "Volume, 56%", "overlay-square": "Volume, 56%", "overlay-bar": "Output: Headphones, volume 44%"}
+    for id, label in want.items():
+        n = node(a, id)
+        inner = walk(n)[1:] if n else []
+        check(f"overlay.{id[8:]}.status", n.get("role") == "status" and n.get("label") == label and "live-polite" in (n.get("states") or []),
+              [n.get("role"), n.get("label"), n.get("states")])
+        check(f"overlay.{id[8:]}.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n))
+              and not any(x.get("role") not in ("none", "group", "text", "image") or x.get("label") for x in inner),
+              [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
+    # Tab from the first button reaches the second and comes back, never stopping in an overlay.
+    a.inspect.act("overlay-before", "focus")
+    time.sleep(0.2)
+    seen = [focused(a)]
+    for _ in range(4):
+        key("Tab")
+        time.sleep(0.2)
+        seen.append(focused(a))
+    flat = [i for f in seen for i in f]
+    check("overlay.tab-skips", "overlay-after" in flat and not any(str(i).startswith(("overlay-pill", "overlay-square", "overlay-bar")) for i in flat), seen)
+    # A press on it takes no focus and changes nothing in it.
+    before = node(a, "overlay-pill")
+    click(a, "overlay-pill")
+    time.sleep(0.2)
+    after = node(a, "overlay-pill")
+    check("overlay.press-takes-nothing", not any(str(i).startswith("overlay-") and i not in ("overlay-before", "overlay-after") for i in focused(a))
+          and before.get("states") == after.get("states") and after.get("label") == want["overlay-pill"], [focused(a), before.get("states"), after.get("states")])
+
+
+def overlay():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "overlay.mjs"), size="1000x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        overlay_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     files_ink()
@@ -1678,6 +1722,7 @@ def main():
     materials()
     blur_keep()
     corners()
+    overlay()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
