@@ -397,6 +397,37 @@ NEEDS_UPDATE_CMD = ("for u in " + " ".join(NEEDS_UPDATE) + "; do "
                     "echo \"catalog $(journalctl --list-catalog --no-pager 2>/dev/null | grep -c .)\"")
 
 
+# T096: the units that touch the ESP at boot, and the TPM setup, with their
+# monotonic timestamps (microseconds) and their own messages.
+ESP_UNITS = ("boot.automount boot.mount systemd-boot-update.service systemd-boot-random-seed.service "
+             "systemd-tpm2-setup.service systemd-random-seed.service local-fs.target sysinit.target "
+             "systemd-journal-flush.service systemd-tmpfiles-setup.service")
+ESP_TIMELINE = (
+    "for u in " + ESP_UNITS + " $(systemctl list-units --all --no-legend --plain 'systemd-fsck@*' | awk '{print $1}'); do "
+    "echo \"$u $(systemctl show -P ActiveState $u) cond=$(systemctl show -P ConditionResult $u) "
+    "left=$(systemctl show -P InactiveExitTimestampMonotonic $u) active=$(systemctl show -P ActiveEnterTimestampMonotonic $u) "
+    "exec=$(systemctl show -P ExecMainStartTimestampMonotonic $u)-$(systemctl show -P ExecMainExitTimestampMonotonic $u)\"; done; "
+    "echo '[boot.mount after]'; systemctl show -P After boot.mount; "
+    "echo '[journal]'; journalctl -b -o short-monotonic --no-pager -u boot.automount -u boot.mount -u 'systemd-fsck@*' "
+    "-u systemd-boot-update.service -u systemd-boot-random-seed.service -u systemd-tpm2-setup.service 2>&1 | head -60; "
+    "echo '[tpm2 setup state]'; ls -l /run/systemd/tpm2-srk-public-key.* /var/lib/systemd/tpm2-srk-public-key.* "
+    "/run/systemd/nvpcr /var/lib/systemd/nvpcr /boot/loader/credentials /usr/lib/nvpcr 2>&1; "
+    "tpm2_getcap handles-persistent 2>&1 | tr '\\n' ' '; echo")
+# The same on the running system: the ESP unmounted (its automount stays),
+# then each step timed by itself.
+ESP_EXPERIMENT = (
+    "t() { s=$(date +%s%N); \"$@\" >/dev/null 2>&1; r=$?; echo \"$(( ($(date +%s%N) - s) / 1000000 )) ms rc=$r $*\"; }; "
+    "umount /boot 2>&1; t stat /boot/EFI; t stat /boot/EFI; "
+    "umount /boot 2>&1; t bootctl --variables=no --graceful update; t bootctl --variables=no --graceful update; "
+    "umount /boot 2>&1; t bootctl --graceful random-seed; t bootctl --graceful random-seed; "
+    "t /usr/lib/systemd/systemd-tpm2-setup --graceful; "
+    "journalctl -b -o short-monotonic --no-pager -u boot.mount -u 'systemd-fsck@*' 2>&1 | tail -12")
+# Where the switch from the initramfs goes: PID 1's messages from the last
+# initrd unit to the first units of the real root.
+SWITCH_TIMELINE = ("journalctl -b -o short-monotonic --no-pager _PID=1 2>&1 "
+                   "| sed -n '/Starting.*Switch Root/,/Reached target.*Local File Systems/p' | head -40")
+
+
 # Restarts after the first boot in S1, for the spread of start-up times.
 STARTUP_REBOOTS = 3
 
@@ -513,6 +544,13 @@ def t_startup():
                             "for u in systemd-nsresourced.socket systemd-nsresourced.service systemd-userdbd.service rouge-accounts.service; do "
                             "echo \"$u $(systemctl show -P ActiveState $u) active-at $(systemctl show -P ActiveEnterTimestampMonotonic $u)\"; done; "
                             "journalctl -b -o short-monotonic --no-pager -u systemd-nsresourced.service 2>&1 | head -5"),
+            # T096: when each unit that touches the ESP (/boot, an automount of
+            # systemd-gpt-auto-generator) and the TPM setup left the inactive
+            # state and became active, and their own messages; then the same
+            # trigger and the same programs again on the running system.
+            ("esp timeline", ESP_TIMELINE),
+            ("esp experiment", ESP_EXPERIMENT),
+            ("switch-root timeline", SWITCH_TIMELINE),
             ("counts", "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
                        "echo \"units active $(systemctl list-units --state=active --no-legend --plain | wc -l)\"; "
                        "echo \"enable links $(find /etc/systemd/system /etc/systemd/user -type l | wc -l)\""),
