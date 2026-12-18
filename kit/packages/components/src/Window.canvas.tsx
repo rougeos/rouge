@@ -118,3 +118,27 @@ export const Corners = entry("Window corners", () => (
     </view>
   </view>
 ), { group: "Components/Window frame", size: "content", background: "sunken" });
+
+// The lines along a window's edge where it turns the continuous corner (T168): the frame's
+// hairline, the outline outside it (the window's shadow draws one in dark: a spread with no
+// blur) and the content card's hairline, each as wide all round the corner as on the straight
+// edges. A box with the frame's corner, hairline and fill, an outline of the same spread and the
+// card inside it, on a flat middle gray, with no blurred shadow so that the lines can be
+// measured alone (test/window-edge.mjs); its outline opaque, black and white, so that one is
+// the opposite of the hairline in either appearance and both stand out from the gray, and
+// none, for the hairline alone.
+const EdgeFrame = tiwi.view`
+  flex flex-row justify-end items-end w-[200px] h-[110px] pe-2 pb-2
+  rounded-window corner-continuous bg-chrome ring-[0.5px] ring-line-2
+  ${{ outline: { none: "", black: "shadow-[0_0_0_1px_rgb(0_0_0/1)]", white: "shadow-[0_0_0_1px_rgb(255_255_255/1)]" } }}
+`;
+const EdgeCard = tiwi.view`w-[150px] h-[70px] rounded-window-card corner-continuous bg-surface-1 ring-[0.5px] ring-line-1`;
+const EdgePlate = tiwi.view`p-4 bg-[#808080]`;
+
+export const EdgeLines = entry("Window corners: edge lines", () => (
+  <view className="flex flex-row gap-6 p-4">
+    <EdgePlate><EdgeFrame $outline="black" testID="edge-lines-black"><EdgeCard testID="edge-lines-black-card" /></EdgeFrame></EdgePlate>
+    <EdgePlate><EdgeFrame $outline="white" testID="edge-lines-white"><EdgeCard testID="edge-lines-white-card" /></EdgeFrame></EdgePlate>
+    <EdgePlate><EdgeFrame $outline="none" testID="edge-lines-none"><EdgeCard testID="edge-lines-none-card" /></EdgeFrame></EdgePlate>
+  </view>
+), { group: "Components/Window frame", size: "content", background: "sunken" });

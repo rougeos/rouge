@@ -48,3 +48,6 @@ for scale in 1 2; do
 done
 # A blur follows what scrolls under it, in the frame of the scroll (a headless canvas of its own).
 limited 300 node packages/components/test/blur-scroll.mjs "$out/blur-scroll"
+# The lines along a window's edge keep their width round its continuous corner, at scale 1, 2 and 3
+# (T168; a headless canvas of its own).
+limited 300 node packages/components/test/window-edge.mjs "$out/window-edge"
