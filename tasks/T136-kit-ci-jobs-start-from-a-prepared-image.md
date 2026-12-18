@@ -1,0 +1,21 @@
+---
+id: T136
+title: Kit CI: jobs start from a prepared image instead of installing Fedora packages each time
+status: queued
+owner: ci agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T03:04Z
+---
+
+## Goal
+
+Found by reading step times on 2026-12-18: every one of a run's 16 jobs pulls a bare Fedora image and installs its packages, Node and (for two of them) Rust from the network before doing anything: 33 to 84 seconds per job, about two and a half minutes of a 15-minute run because the build and the test jobs each pay it in turn; and when a mirror stalls it costs much more (one arm64 build spent exactly 10 minutes in that step, run 50210445770; an x86_64 build ran past 18 minutes the same night). The jobs should start from an image that already holds everything, and a stalled download should cost seconds, not minutes.
+
+## Done when
+
+- [ ] The step times of the container set-up measured over several recent runs (median and worst, per job kind), in the log
+- [ ] The test image is built once per version of its set-up script and pulled by every job; a branch that changes the set-up script still works without anyone doing anything (it falls back to installing, as today)
+- [ ] A stalled download in the set-up fails or retries within a bounded time, stated
+- [ ] A green run read by the coordinator, with the new step times beside the old ones and the run's total against the 15-minute median
+- [ ] kit/docs/ci.md and the remote machine's path (tests/tools/remote reads the set-up script at each branch's commit) still correct
