@@ -1,6 +1,6 @@
-From f888e23ac12a8d9012250b7540cf8dbe878bd273 Mon Sep 17 00:00:00 2001
+From 1f4990a5e58f9f77dc4ccadb05a4dd4c211066b2 Mon Sep 17 00:00:00 2001
 From: kit <kit@localhost>
-Date: Thu, 17 Dec 2026 20:40:44 -0800
+Date: Thu, 17 Dec 2026 20:42:19 -0800
 Subject: [PATCH] rune: the CPU painter keeps a backdrop blur's result across
  frames, and reuses it while the record's geometry and the window pixels it
  samples are unchanged (compared exactly): bit-identical, the pyramid being a
@@ -103,7 +103,7 @@ index 183c9941e..4b5a9eaa3 100644
      fn sync_gauge(&mut self) {
 diff --git a/crates/rune/src/render/cpu_boot/backdrop/keep.rs b/crates/rune/src/render/cpu_boot/backdrop/keep.rs
 new file mode 100644
-index 000000000..ccc4bb4e7
+index 000000000..37bc7fdeb
 --- /dev/null
 +++ b/crates/rune/src/render/cpu_boot/backdrop/keep.rs
 @@ -0,0 +1,201 @@
@@ -158,9 +158,9 @@ index 000000000..ccc4bb4e7
 +
 +/// The window's 4-byte pixels, `stride` bytes a row.
 +#[derive(Clone, Copy)]
-+pub(super) struct Window<'a> {
-+    pub px: &'a [u8],
-+    pub stride: usize,
++pub(crate) struct Window<'a> {
++    pub(crate) px: &'a [u8],
++    pub(crate) stride: usize,
 +}
 +
 +impl Window<'_> {
