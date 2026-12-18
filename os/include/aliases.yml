@@ -2,6 +2,8 @@ aliases:
   crates: https://static.crates.io/
   github: https://github.com/
   gitlab: https://gitlab.com/
+  # Same alias name and URL as freedesktop-sdk (kmscube, task T069).
+  freedesktop: https://gitlab.freedesktop.org/
   pypi: https://files.pythonhosted.org/packages/
   # Same alias name and URL as freedesktop-sdk, so that sources it already
   # caches (the kernel) have the same source key.

@@ -30,6 +30,8 @@ cache_elements() {
   printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst \
     rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst \
     test/autologin.bst test/sleep-evidence.bst
+  # The graphics test tools (task T069), TEST image only.
+  printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
 }
 

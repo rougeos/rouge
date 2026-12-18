@@ -33,6 +33,7 @@ GROUPS = {
     "product": ["P0", "PN"],                                 # the product images only, no TEST disk; 157 s, job 793 s
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
     "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
+    "graphics": ["G1"],                                      # anvil and the test clients on a virtual screen; records G1 and G2
 }
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it

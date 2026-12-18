@@ -112,5 +112,5 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"chosen"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Chosen });
     assert!(Request::decode(r#"{"op":"launch","launch":"0.2"}"#).is_err());
-    assert_eq!(GlideLaunch::default(), GlideLaunch::Chosen);
+    assert_eq!(GlideLaunch::default(), GlideLaunch::Native);
 }

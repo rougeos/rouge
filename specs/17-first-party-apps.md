@@ -15,6 +15,7 @@ The apps of our own that the operating system starts with, built on the app fram
 | Notes | "Same: ability to have multiple libraries with different adapters." | |
 | Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
+| App store | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
 
 Across the apps:
 

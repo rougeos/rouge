@@ -6,9 +6,9 @@
   "license": "MIT",
   "description": "The web view's proof: a small browser built from plain framework elements, with web pages drawn as elements of our scene",
   "scripts": {
-    "dev": "node ../../packages/react/node/cli.mjs dev --entry src/main.tsx --css src/app.css",
-    "build": "node ../../packages/react/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
-    "start": "node ../../packages/react/node/cli.mjs start --bundle dist/app.mjs"
+    "dev": "kit-react dev --entry src/main.tsx --css src/app.css",
+    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
     "@rouge-kit/react": "*",

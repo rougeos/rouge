@@ -4,8 +4,8 @@ headless: each gesture goes through crates/backend-rune/examples/scroll_trace.rs
 second, and every frame is compared with what the formulas give for the same finger events.
 
 - Flicks (tests/data/scroll-mac-list, the finger events of real flicks, 300 to 11,000 pt/s, and
-  one far past the speed limit): the launch (the default one, as the owner chose it; T080) is the
-  0.8-weighted average of the finger's speed
+  one far past the speed limit): the launch (the default one, fitted on a native list; T080) is
+  the 0.2-weighted average of the finger's speed
   over the movements the renderer saw (movements under 2 ms apart counted with the next, a pause
   over 0.2 s starting over, at most 20,000 pt/s); from there the glide is
   v0 (1 - t/T)^3 with T = 0.063 v0^(1/3). Every frame from the lift to T and a little after
@@ -27,7 +27,7 @@ import tempfile
 
 K = 0.063
 C = 0.075
-W, MIN_GAP, RESET = 0.8, 0.002, 0.2  # the default launch (GlideLaunch::Chosen)
+W, MIN_GAP, RESET = 0.2, 0.002, 0.2  # the default launch (GlideLaunch::Native)
 MAX = 20000.0
 RATE, CARRY = 12.5, 0.31
 FPS = 1000

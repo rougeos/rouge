@@ -8,8 +8,11 @@ with its next piece of work, and reads the result when it is ready. The workflow
 ## Pushing a branch and reading its result
 
 1. Work on a branch named `kit/<task id>-<slug>` (for example `kit/t061-menu-keys`), in your own
-   worktree, and push it to `origin`. Only pushes that change `kit/**`, `tools/**` or the
-   workflow start a run. A new push cancels the run in progress on the same branch (never on
+   worktree, and push it to `origin`. Only pushes that change something under `kit/` other than
+   its prose, `tools/task` or its tests, or the workflow start a run: a push that changes only
+   Markdown under `kit/` (docs, READMEs, `AGENTS.md`) or the canvas README's pictures starts none,
+   so it needs no `[skip ci]`; the Tasks app's fixtures (`apps/tasks/fixture/*.md`) are test data
+   and do start one. A new push cancels the run in progress on the same branch (never on
    `main`).
 2. Read the result whenever it suits you, from the worktree:
 
@@ -44,10 +47,10 @@ toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid.
 | Job | What it runs |
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
-| unit | `npm ci`, fonts, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros`, `npm test`, Cargo.lock unchanged |
+| unit | `npm ci`, fonts, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros`, `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
 | behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
-| pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh` and `apps/canvas/test/switches.sh`; the snapshot folders are uploaded as `kit-pictures-<arch>` |
+| pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 | macos (arm64) | on a hosted macOS runner, from the start of the run: `crates/node-host/build-addon.sh`, the native module for macOS (below) |
 
@@ -58,7 +61,7 @@ that. The conformance group `assistive` turns it on for its own windows: the acc
 lines named `.assistive` (`canvas.switch.assistive`, `canvas.first-visit.<entry>.assistive`; the
 same first visits without the suffix come from `canvas.switch`). A REPORT line is a measurement
 kept for comparison and judged by nobody; the job's summary lists them. What the difference is
-made of: [accessibility-cost.md](accessibility-cost.md).
+made of: [records/accessibility-cost.md](records/accessibility-cost.md).
 
 The six test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`) is the
 reference. x86_64 (`ubuntu-24.04`) runs the same jobs and reports, but its failures do not fail

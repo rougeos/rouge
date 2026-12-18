@@ -55,6 +55,10 @@ Not weighed yet. What the list already asks for, as the coordinator reads it:
 - An adapter for a closed service (iCloud, Gmail, WhatsApp, iMessage, Apple ID, Google) depends on what that service allows; which are possible, and how, is not examined here.
 - One shared architecture for the apps with libraries and adapters has to be designed before the second such app is begun, or each will grow its own.
 
+## Refinement, 2026-12-18: an app store
+
+The owner added one app to the list: "Other app to add to the list: app store." Nothing more was said about it. What is already decided around it: apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model, its permissions and its updates are in `specs/03-app-model.md`. The store is the first-party app through which a user finds, installs, updates and removes apps.
+
 ## Open
 
 - Q207: music: one app with adapters, or ports of Spotify and Apple Music built on our framework. The owner: "I haven't decided yet".

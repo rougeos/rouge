@@ -1,0 +1,24 @@
+---
+id: T127
+title: Less gray: tinted and lighter materials, an accent selection, stronger window shadows in dark mode
+status: in-progress
+owner: look agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T02:22Z
+---
+
+## Goal
+
+The owner, 2026-12-18: "The general visuals, even with the transparency, is too gray. Everything is gray. We need to find solutions so the general look is less gray. So, I think the translucent options, we need another option that maybe adds a little bit of a tint or something. But right now, everything is gray, gray, gray. We need to find ways to make it look less gray, maybe with lighter transparency or something that's closer to white. But there's too much gray, and maybe we will change as well the selected state for items in a table so that there's less gray. Maybe we could try where the selected state in the table is the accent color with some white text or something like that." "In dark mode for the windows on the desktop, the shadows are not strong enough. Make sure to take some inspiration from the macOS windows in that case." The gray is found first (which surfaces, fills, lines and text tones make the picture gray, measured), then options are shown in the canvas as switches for the owner to choose; the shadow is a direct request.
+
+## Done when
+
+- [ ] Each point made, with a check or a picture that holds it
+- [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T02:04Z started
+- 2026-12-18T02:22Z Branch kit/t127 from origin/main (5acd627). Measured the gray on main's pictures (new tool kit/packages/components/test/gray.mjs, per surface: share, mean, Oklch L/C, share of mid-gray pixels). Light desktop, chrome A: Files chrome #ccd1d4 (L 0.86, C 0.017, 18% of the windows), Messages chrome #c9c8c5 (24%, 83% gray pixels); opaque prototypes: chrome #e7e7e7 (29-36% of the window), sidebar selection #cacaca, search field #dbdbdb, view control #dddddd, all C 0. Dark A: chrome #4d4b48-#596267 (L 0.41-0.49), a mid gray lighter than a dark macOS window. Building: material options D-G, selection looks (accent-ink, tint) through a context, dark window shadows.
+- 2026-12-18T02:22Z Waiting on a build-machine slot for snapshots (all three heavy slots held by other agents' builds, about 5 minutes so far).
