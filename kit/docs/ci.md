@@ -90,11 +90,17 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 Each of those times held 10 s per app started, the whole timeout of a wait for a socket that
 only the demo app opens (`tests/lib/kitapp.py`, `wait_sockets`): 140 s of the components suite.
 That wait now ends as soon as the app's own sockets are there. After the split, the shards'
-suites take 3m02s, 4m25s (lists alone is most of it) and 3m33s, and their jobs 3m49s to 5m12s
-with the container's setup; the guard 5 s.
+suites take 3m02s, 4m25s (lists alone is most of it) and 3m33s, and their jobs 3m46s to 6m04s
+with the container's setup (five runs); the check 5 to 11 s.
 
-Splitting further does not shorten a run today: the conformance job (9m16s to 10m16s) is the
-longest one. The run is bounded by the build plus conformance.
+Splitting further does not shorten a run today: the conformance job (9m15s to 10m16s) is the
+longest one, and a run is bounded by the build plus conformance. In conformance,
+`canvas.sidebar-scroll` alone takes about 83 s in nearly every run, most of it waiting up to a
+minute for the canvas to show its entry count; that is the next place to look.
+
+A run is 16 jobs and the organization runs 60 at once, shared with the OS workflows, so three
+or four runs in flight fill it: at a busy moment on 2026-12-17 test jobs waited up to 4 minutes
+for a runner after their build.
 
 ## The macOS job
 
@@ -137,9 +143,9 @@ instead of failing, and frees disk only if a runner image ever comes with less t
 | build, warm | 5m33s to 5m56s: artifact download 75 s, unpack 6 s, container 70 s, our own crates 2m45s |
 | unit | 1m33s to 2m48s |
 | pictures | 2m29s to 3m08s |
-| behaviour shards (before the split: one job, 14m20s to 16m07s) | 3m49s to 5m12s |
-| conformance | 9m16s to 10m16s |
-| whole run, push to the last arm64 result, warm | 14m49s (before the split: 19m12s to 22m56s, median 20m38s) |
+| behaviour shards (before the split: one job, 14m20s to 16m07s) | 3m46s to 6m04s |
+| conformance | 9m15s to 10m16s |
+| whole run, push to the last arm64 result, warm | 14m02s to 14m55s, median 14m47s (five runs); before the split 19m12s to 28m04s, median 20m48s (eleven runs, two on `main` that waited 4 and 9 minutes for the previous `main` run) |
 
 Only the build differs between a cold and a warm run; the test jobs do the same work either way.
 x86_64 is about the same (build 14m12s cold, 4m54s to 8m42s warm; conformance 8m43s to 9m43s).
