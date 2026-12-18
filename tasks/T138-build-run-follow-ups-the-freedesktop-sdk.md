@@ -1,11 +1,11 @@
 ---
 id: T138
 title: Build run follow-ups: the freedesktop-sdk entry saved again when it grows, a retry for crate downloads, a waiting helper
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T08:09Z
+updated: 2026-12-18T09:00Z
 ---
 
 ## Goal
@@ -36,3 +36,5 @@ Three things left by the build-run work (T084) so that a run stays at about 40 m
 - 2026-12-18T08:09Z checked: A crate download that fails is tried again before the build fails (run 50210484107 failed on one download in the graphics test client; the plugin returns nothing on a failed download)
 - 2026-12-18T08:09Z checked: A waiting helper in os/tools that keeps the shared API rule (one call per pass, no sooner than every two minutes, a failed call means not known), and a page of OS CI notes that names it
 - 2026-12-18T08:09Z Proof read by the coordinator and merged into main (6d2e68df). The forced save on the branch (run 50244675792) wrote entries equal to main's (782 and 774 ref files, 4.18 and 4.29 GB); the first restore test (50247625306) showed a real fault: with the plain key among the restore keys GitHub restored the first entry by exact match, so on main every later save would have been ignored; fixed, and run 50251237677 restored the new entries and pulled nothing on both architectures. The guard (no save under 90 % of what was restored) has not been seen to trip. Spec 08 section 4.4 and AGENTS.md updated. Branch, worktree and cache entries deleted. Done once main's own run with these changes is read
+- 2026-12-18T09:00Z Main's run with these changes (50254138052, 6d2e68df) read by the coordinator: every job green, 49.9 min; the build step ran through the retry tool with no retry needed
+- 2026-12-18T09:00Z done

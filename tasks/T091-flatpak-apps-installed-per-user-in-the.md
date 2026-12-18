@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T07:54Z
+updated: 2026-12-18T09:00Z
 ---
 
 ## Goal
@@ -54,3 +54,4 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T07:54Z checked: Flatpak is in the image as elements, on x86_64 and aarch64
 - 2026-12-18T07:54Z checked: Spec 03 says what was built and what is left
 - 2026-12-18T07:54Z Steps 1 to 4 merged into main (a7def784) by the coordinator on the green run 50244208188 (ae32cf54), after reading the last round: the subvolume is made by a short-lived thread with the user's file identity (no child process, joined with a bound), root removes nothing by name in a folder, uninstall --delete-data lists only valid app IDs with a real data directory, the remotes unit no longer holds the session's start. Specs 05, 09, 20 and D32 now name the installation's place, config/flatpak. Branch, worktree (9.7 GB) and cache entries deleted. Left for the next steps: a real install from Flathub in a VM in every build (F4) and a second user not seeing it; a graphical app on the lab desktop; the small patch that stops passing GNUPGHOME and the history variables into the sandbox. For the owner, with the first-launch dialog (Q141): the policy covers files only, and the reset drops direct access to PipeWire's socket and similar per-app sockets
+- 2026-12-18T09:00Z Main's run on the merge (50251995036, a7def784) read by the coordinator: every job green, 57.4 min (the x86_64 image job 31.9 min: Flatpak's elements built on main for the first time, and three main runs overlapped, each building them)
