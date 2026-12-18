@@ -1702,6 +1702,93 @@ def overlay_checks(a):
           and before.get("states") == after.get("states") and after.get("label") == want["overlay-pill"], [focused(a), before.get("states"), after.get("states")])
 
 
+def launcher_checks(a):
+    """The quick launcher (launcher/, T143): the field has the focus when the launcher opens; the
+    arrows and Return act on the rows shown; Escape clears, then closes; with the files 150 ms
+    late, the rows above the selection do not move and Return opens the row that was on screen;
+    the roles and names say a search field, a list of results and rows named by their text."""
+    def options():
+        r = node(a, "launcher-results")
+        return [(n.get("id"), n.get("label"), "selected" in (n.get("states") or [])) for n in walk(r) if n.get("role") == "option"] if r else []
+
+    def selected():
+        return next((o[1] for o in options() if o[2]), None)
+
+    def opened():
+        return out(a, "opened")
+
+    field = node(a, "launcher-field")
+    check("launcher.focus-on-open", "launcher-field" in focused(a), focused(a))
+    check("launcher.field-role", field.get("role") == "textbox" and field.get("label") == "Search", [field.get("role"), field.get("label")])
+    typed("re")
+    rows = wait_for(lambda: len(options()) > 4 and options())
+    names = [o[1] for o in rows or []]
+    lst = node(a, "launcher-results")
+    check("launcher.list-role", lst.get("role") == "listbox" and lst.get("label") == "Results", [lst.get("role"), lst.get("label")])
+    check("launcher.rows-named", names[:4] == ["Recorder", "Remote Desktop Connection Manager for Teams and Classrooms", "Spreadsheets", "Screenshot"]
+          and any(str(n).endswith(".pdf") or "." in str(n) for n in names[4:]), names[:8])
+    check("launcher.first-selected", selected() == "Recorder", [selected()])
+    key("Down")
+    key("Down")
+    check("launcher.arrows-move", wait_for(lambda: selected() == "Spreadsheets") and "launcher-field" in focused(a), [selected(), focused(a)])
+    key("Up")
+    check("launcher.up-moves", wait_for(lambda: selected() == "Remote Desktop Connection Manager for Teams and Classrooms"), [selected()])
+    key("Down")
+    key("Return")
+    got = wait_for(lambda: opened() != "none" and opened())
+    check("launcher.return-opens-shown", str(got).startswith("Spreadsheets|") and str(got).endswith("|3|open") and out(a, "open") == "no", [got, out(a, "open")])
+
+    # A calculation: its row is named with the answer and the expression, and Return copies it.
+    a.inspect.act("launcher-reopen")
+    check("launcher.focus-on-reopen", wait_for(lambda: "launcher-field" in focused(a)), focused(a))
+    typed("2+2*3")
+    calc = wait_for(lambda: options() and options()[0])
+    check("launcher.calculation-row", calc and calc[1] == "8, 2 + 2 × 3" and calc[2], calc)
+    key("Return")
+    got = wait_for(lambda: opened().startswith("8|") and opened())
+    check("launcher.calculation-copies", str(got).endswith("|1|copy"), [opened()])
+
+    # Escape clears the text and stays; a second Escape closes.
+    a.inspect.act("launcher-reopen")
+    wait_for(lambda: "launcher-field" in focused(a))
+    typed("zzqx")
+    check("launcher.no-results", wait_for(lambda: bool(node(a, "launcher-none"))), [options()])
+    key("Escape")
+    check("launcher.escape-clears", wait_for(lambda: node(a, "launcher-field").get("value", "") == "" and out(a, "open") == "yes")
+          and not node(a, "launcher-none"), [node(a, "launcher-field").get("value"), out(a, "open")])
+    key("Escape")
+    check("launcher.escape-closes", wait_for(lambda: out(a, "open") == "no" and not node(a, "launcher")), [out(a, "open")])
+
+    # The files 150 ms late: the rows shown first keep their places and the selection, and
+    # Return opens the row that was on screen.
+    a.inspect.act("launcher-late-toggle")
+    a.inspect.act("launcher-reopen")
+    wait_for(lambda: "launcher-field" in focused(a))
+    typed("re")
+    key("Down")
+    key("Down")
+    early = wait_for(lambda: selected() == "Spreadsheets" and options())
+    time.sleep(0.4)
+    late = options()
+    check("launcher.late-appends-below", early and len(late) > len(early) and [o[1] for o in late[:len(early)]] == [o[1] for o in early]
+          and selected() == "Spreadsheets", [len(early or []), len(late), selected()])
+    key("Return")
+    got = wait_for(lambda: opened().startswith("Spreadsheets|") and opened())
+    check("launcher.late-opens-shown", str(got).endswith("|3|open"), [opened()])
+
+
+def launcher():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "launcher.mjs"), size="1000x700")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        launcher_checks(a)
+    finally:
+        a.stop()
+
+
 def overlay():
     a = App(bundle=os.path.join(HERE, "app", "dist", "overlay.mjs"), size="1000x400")
     try:
@@ -1723,6 +1810,7 @@ def main():
     blur_keep()
     corners()
     overlay()
+    launcher()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
