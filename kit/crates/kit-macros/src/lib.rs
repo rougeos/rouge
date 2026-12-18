@@ -190,7 +190,7 @@ pub fn tiwi(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     }
     let mut chain = input.chain;
     for item in input.items {
-        let is_kind = matches!(item.base.to_string().as_str(), "view" | "text" | "input" | "scroll");
+        let is_kind = matches!(item.base.to_string().as_str(), "view" | "text" | "input" | "scroll" | "icon");
         let levels = match chain.take() {
             Some((kind, mut levels)) => {
                 levels.push(item.level.clone());
@@ -254,8 +254,8 @@ fn entry_classes(l: &Level) -> Vec<String> {
 fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenStream> {
     let name = &item.name;
     let kind_s = kind.to_string();
-    if !matches!(kind_s.as_str(), "view" | "text" | "input" | "scroll") {
-        return Err(syn::Error::new(kind.span(), "expected `view`, `text`, `input`, `scroll`, or a component declared with tiwi!"));
+    if !matches!(kind_s.as_str(), "view" | "text" | "input" | "scroll" | "icon") {
+        return Err(syn::Error::new(kind.span(), "expected `view`, `text`, `input`, `scroll`, `icon`, or a component declared with tiwi!"));
     }
     // Variant groups and booleans across the chain (an extension adds options to a group).
     let mut bools: Vec<Ident> = Vec::new();
