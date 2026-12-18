@@ -155,6 +155,13 @@ const AreaBefore = tiwi.input`
   selection:bg-selection
 `;
 
+const CompareRow = tiwi.view`
+  flex
+  flex-row
+  items-start
+  gap-4
+`;
+
 const CompareCell = tiwi(Column)`
   w-[240px]
   gap-2
@@ -281,7 +288,7 @@ export const TextAreaLine = entry("Text area: line height, before and now", () =
         const m = SCALE.sizes[s];
         const name = `${s[0].toUpperCase()}${s.slice(1)}`;
         return (
-          <GrowRow key={s}>
+          <CompareRow key={s}>
             <CompareCell>
               <Text $tone="secondary">{`${name}, Before: ${m.text} on ${m.line}`}</Text>
               <AreaBefore multiline role="textbox" aria-label="Before" defaultValue={COMPARED} style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, pt: 6, pb: 6, min_h: 4 * m.line + 14, max_h: 4 * m.line + 14 }} />
@@ -290,7 +297,7 @@ export const TextAreaLine = entry("Text area: line height, before and now", () =
               <Text $tone="secondary">{`${name}, Now: ${m.text} on ${m.fieldLine}`}</Text>
               <TextArea size={s} label="Now" defaultValue={COMPARED} minLines={4} maxLines={4} />
             </CompareCell>
-          </GrowRow>
+          </CompareRow>
         );
       })}
     </GrowStack>
