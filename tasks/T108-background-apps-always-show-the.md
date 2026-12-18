@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T00:19Z
+updated: 2026-12-18T00:26Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ D85 (owner, 2026-12-17): "Apps cannot run fully in the background without some i
 - [ ] A design put to the owner (Q200), agreed with the OS coordinator where it touches the app model.
 - [ ] In the shell: an app running with no window shows its indicator, and nothing starts at login without appearing in one place the user can see and change; a check holds both.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-18T00:26Z The owner, 2026-12-17, of the guiding principles: "Actually yeah, all of these are meant more for the OS coordinator." The principle, its open question and the design put to the owner go to the OS coordinator (T114). This task is narrowed to what is built in the compositor, the shell and the app framework, following that design; its first Done-when item (the design or proposal put to the owner) moves to T114.

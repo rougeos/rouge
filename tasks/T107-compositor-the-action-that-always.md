@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T00:17Z
+updated: 2026-12-18T00:26Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ D84 (owner, 2026-12-17): "I want a consistent way that users can use to always g
 - [ ] A proposal for the action on a keyboard, a touchpad and a touch screen, and what it shows, put to the owner (Q99).
 - [ ] In the compositor: the action works over a full-screen app with the pointer locked and hidden and the keyboard grabbed, and over an app that has stopped responding; a check holds each case.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-18T00:26Z The owner, 2026-12-17, of the guiding principles: "Actually yeah, all of these are meant more for the OS coordinator." The principle, its open question and the design put to the owner go to the OS coordinator (T114). This task is narrowed to what is built in the compositor, the shell and the app framework, following that design; its first Done-when item (the design or proposal put to the owner) moves to T114.

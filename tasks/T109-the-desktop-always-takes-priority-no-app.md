@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T00:19Z
+updated: 2026-12-18T00:26Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ D86 (owner, 2026-12-17): "It's all about predictability. A single app should nev
 - [ ] A design that lists the ways an app could crash, stall or take over the desktop, with what holds against each, put to the owner (Q201).
 - [ ] A check for each guarantee, run against a deliberately hostile app (spinning, leaking, flooding, grabbing, never answering).
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-18T00:26Z The owner, 2026-12-17, of the guiding principles: "Actually yeah, all of these are meant more for the OS coordinator." The principle, its open question and the design put to the owner go to the OS coordinator (T114). This task is narrowed to what is built in the compositor, the shell and the app framework, following that design; its first Done-when item (the design or proposal put to the owner) moves to T114.

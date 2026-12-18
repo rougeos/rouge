@@ -16,7 +16,7 @@ specs:
 
 There is one consistent action that always takes the user back to the desktop, whatever the app in front is doing. No app can take the whole screen, the pointer or the keyboard in a way that disables it, and an app that has stopped responding cannot block it.
 
-**Status:** decided on 2026-12-17 by the owner. What the action is (a key, a gesture, both) is open (Q99).
+**Status:** decided on 2026-12-17 by the owner. What the action is (a key, a gesture, both) is open (Q99). Refined the same day (below): it is a principle of the operating system, held by the OS coordinator.
 
 ## Context
 
@@ -37,6 +37,12 @@ The owner, 2026-12-17: "I want a consistent way that users can use to always go 
 - Every way an app can hold the user is released by it: full screen, a hidden pointer, a pointer locked or confined to a window, a keyboard grab.
 - It must not depend on the app: the compositor answers it in its own process even when the app in front is not responding, and the compositor's own input handling must stay responsive for that.
 - Remote desktops and virtual machines cannot pass this one action through to the far side; they need another way to send it.
+
+## Refinement, 2026-12-17: a principle of the operating system, with the OS coordinator
+
+The coordinator of the desktop recorded this among the desktop's guarantees, with a task in the app framework's area. The owner, the same day, first of [D88](D088-in-use-messages-name-the-responsible-app.md) ("I meant this more as an OS principle than a kit principle") and then of the guiding principles together: "Actually yeah, all of these are meant more for the OS coordinator."
+
+So the principle, its open question and its design belong to the OS coordinator (task T114), who decides where it sits in the OS specs. The desktop's coordinator keeps what is built in the compositor, the shell and the app framework (task T107), following that design. Counting this record among "all of these" is the desktop coordinator's reading: it was given shortly before the list of principles, as the first of them.
 
 ## Open
 

@@ -15,7 +15,7 @@ specs:
 
 Whenever an app is using the microphone or the camera, the desktop shows it, in the manner of macOS's indicators. No app can listen or watch without the user seeing it.
 
-**Status:** decided on 2026-12-17 by the owner, as a guiding principle of the desktop's user experience. What the indicator looks like, and whether screen recording and location are covered the same way, are open (Q202).
+**Status:** decided on 2026-12-17 by the owner, as a guiding principle of the desktop's user experience. What the indicator looks like, and whether screen recording and location are covered the same way, are open (Q202). Refined the same day (below): it is a principle of the operating system, held by the OS coordinator.
 
 ## Context
 
@@ -35,6 +35,12 @@ These are the coordinator's reading of what the requirement asks for, to be desi
 
 - The desktop shows the indicator, not the app, and no app can cover or suppress it, including an app in full screen.
 - Every way an app can reach the microphone or the camera has to pass through something the system sees. Apps run in containers and reach devices through the system's services (the app model, `specs/03-app-model.md`), which is what makes a guarantee possible; a path around those services would break it.
+
+## Refinement, 2026-12-17: a principle of the operating system, with the OS coordinator
+
+The coordinator of the desktop recorded this among the desktop's guarantees, with a task in the app framework's area. The owner, the same day, first of [D88](D088-in-use-messages-name-the-responsible-app.md) ("I meant this more as an OS principle than a kit principle") and then of the guiding principles together: "Actually yeah, all of these are meant more for the OS coordinator."
+
+So the principle, its open question and its design belong to the OS coordinator (task T114), who decides where it sits in the OS specs. The desktop's coordinator keeps what is built in the compositor, the shell and the app framework (task T110), following that design.
 
 ## Open
 

@@ -15,7 +15,7 @@ specs:
 
 The desktop is predictable: no single app can crash it, stall it or take it over, and when an app and the desktop compete, for input, for the screen or for the machine's resources, the desktop wins.
 
-**Status:** decided on 2026-12-17 by the owner, as a guiding principle of the desktop's user experience. How each part of it is held is to be designed (Q201).
+**Status:** decided on 2026-12-17 by the owner, as a guiding principle of the desktop's user experience. How each part of it is held is to be designed (Q201). Refined the same day (below): it is a principle of the operating system, held by the OS coordinator.
 
 ## Context
 
@@ -37,6 +37,12 @@ These are the coordinator's reading of what the principle asks for, to be design
 - The desktop never waits on an app: not to draw a frame, not to answer input, not to close a window.
 - The compositor and the shell come before apps for processor time, memory and graphics time, and are the last thing stopped when memory runs out.
 - An app that misbehaves (spins, leaks, floods the compositor with requests, holds a grab, stops answering) costs itself, not the desktop.
+
+## Refinement, 2026-12-17: a principle of the operating system, with the OS coordinator
+
+The coordinator of the desktop recorded this among the desktop's guarantees, with a task in the app framework's area. The owner, the same day, first of [D88](D088-in-use-messages-name-the-responsible-app.md) ("I meant this more as an OS principle than a kit principle") and then of the guiding principles together: "Actually yeah, all of these are meant more for the OS coordinator."
+
+So the principle, its open question and its design belong to the OS coordinator (task T114), who decides where it sits in the OS specs. The desktop's coordinator keeps what is built in the compositor, the shell and the app framework (task T109), following that design.
 
 ## Open
 

@@ -2,6 +2,8 @@
 
 The guiding principles of the desktop's user experience that the owner has given as guarantees: things a user can rely on whatever app is running. They bind the compositor, the shell and the app framework, and each one ends as a check that tries to break it. The principle behind them, in the owner's words: "It's all about predictability."
 
+**Who holds these (owner, 2026-12-17):** "Actually yeah, all of these are meant more for the OS coordinator." They are principles of the operating system, not of the desktop or the app framework alone. The OS coordinator owns them, their open questions and their designs (tasks T114 and T113), and decides whether they stay in this file or move into the OS specs; until then they are kept here. The desktop's coordinator builds what falls to the compositor, the shell and the app framework (T107 to T111), following those designs.
+
 ## Decided
 
 - **The way back to the desktop always works (D84, owner, 2026-12-17).** "I want a consistent way that users can use to always go back to the desktop. An app should never be allowed to fully steal full screen and be unresponsive. In the same way that on the iPad the home gesture ALWAYS works, I want to guarantee to users that they can NEVER get stuck in an app." One reserved action, handled by the compositor before any app sees input; no app can bind, receive or inhibit it; it releases full screen, a hidden or locked pointer and a keyboard grab; it works when the app in front has stopped responding. Record: [D84](../decisions/D084-the-way-back-to-the-desktop-always-works.md). Task T107.
@@ -12,7 +14,7 @@ The guiding principles of the desktop's user experience that the owner has given
 
 Related, decided elsewhere: an app chooses a pointer cursor by kind and supplies a picture only for a cursor that is not a standard one; it may always hide the pointer, and D84 releases it (D83, `specs/13-app-framework.md`).
 
-## What they ask of each part (the coordinator's reading; to be designed)
+## What they ask of each part (the desktop coordinator's first reading; the OS coordinator's to design)
 
 - **The compositor:** takes input first and keeps the reserved action for itself; never blocks on an app; can always draw its own frame; bounds what one app can ask of it.
 - **The shell:** runs no app code; takes what apps contribute (menus, status icons) as data; shows what is running without a window and what starts at login.
