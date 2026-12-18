@@ -29,7 +29,8 @@ interface SecretFieldProps {
   /** Seconds before the field opens again, while `check` is `locked`. */
   readonly wait: number;
   readonly isCapsLockOn?: boolean;
-  /** Laid out and focused but not drawn: the screen at rest, where a key brings it. */
+  /** At 1% (as good as not drawn) but focused: the screen at rest, where a key brings it. Not 0:
+   *  the renderer leaves a field drawn at 0 out of the focus, and the key would go nowhere. */
   readonly isHidden?: boolean;
   readonly onChange: (text: string) => void;
   readonly onSubmit: () => void;
@@ -48,7 +49,7 @@ const Layout = tiwi(Column)`
   gap-2
 
   ${{
-    hidden: `opacity-0`,
+    hidden: `opacity-[0.01]`,
   }}
 `;
 
