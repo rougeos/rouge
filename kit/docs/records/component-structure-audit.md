@@ -20,9 +20,11 @@ the whole TypeScript and JSX tree, so the check adds nothing.)
 
 ## The totals
 
-121 files. Two are Tiwi's own tests, out of the check's scope (below); of the other 119, three
-pass today: start files that render an app and export nothing. By part of `kit/`, Tiwi's tests
-left out:
+121 files. Four are out of the check's scope: Tiwi's own tests (`packages/style/test`), the
+fixture the two style resolvers are compared on (`tests/style-conformance`) and the renderer's
+conformance apps (`tests/conformance`), which exercise class strings and odd shapes on purpose.
+Of the other 117, three pass today: start files that render an app and export nothing; 114 are
+on the check's list. By part of `kit/`, Tiwi's tests left out:
 
 | Part | Files | Tiwi components | Class strings in JSX | Template lines of several classes | Bare booleans in props | Spreads | Components not in the `FC` shape | `null` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -33,7 +35,7 @@ left out:
 | Prototypes | 19 | 77 | 148 | 90 | 3 | 3 | 28 | 58 |
 | Canvas app and its entries | 11 | 15 | 280 | 15 | 0 | 2 | 30 | 52 |
 | Code examples (`apps/canvas/examples`) | 17 | 23 | 12 | 25 | 0 | 1 | 19 | 6 |
-| Test apps, benches, conformance | 13 | 8 | 158 | 18 | 0 | 6 | 26 | 7 |
+| Test apps, benches, conformance (the last two out of scope) | 13 | 8 | 158 | 18 | 0 | 6 | 26 | 7 |
 
 No file has the section separators yet, and none uses a static property for a part. The counts of
 class strings are higher than the measure written in D94 (54 and 520) because this one counts every
@@ -194,14 +196,15 @@ T162), `apps/prototypes/messages/` (T153, T158), `SearchField.tsx` (T158),
 entries' grouping (T145: no `*.canvas.tsx` is moved or renamed without asking).
 
 A rename reaches every caller, and the library's components are called from almost every part of
-`kit/`, the files in flight included (the code examples call nearly all of them). So a stage
-whose renames reach a file in flight either waits for that branch or changes only the renamed
-props in that file; which, the coordinator says stage by stage. Branches that land after a rename
+`kit/`, the files in flight included (the code examples call nearly all of them). A stage does not
+wait for them: in a file another branch has in flight it changes only the renamed props at their
+call sites, nothing else in that file, and its report lists those files (coordinator,
+2026-12-18). Branches that land after a rename
 and still pass the old name fail their type check on rebase, which says where.
 
 | Stage | What | Files | Callers in flight |
 | --- | --- | --- | --- |
-| 1 | The check in the unit job, with the list of 116 files | `component-structure.mjs` and its test | none |
+| 1 | The check in the unit job, with the list of 114 files | `component-structure.mjs` and its test | none |
 | 2 | `toggles.tsx` split into `switch.tsx`, `checkbox.tsx`, `radioGroup.tsx`, `segmentedControl.tsx`; `useControlled` into its own file (used by the toggles and the slider); each control names its own props instead of extending `PressableProps` and maps them to `pressable()`, so `Button.tsx` is not touched | toggles, its canvas file's inside, Slider's import, callers | `examples/tsx/toggles.tsx` passes `checked` |
 | 3 | `fields.tsx` split into `textInput.tsx`, `textArea.tsx` | fields, callers | `SearchField.tsx` and `Messages.tsx` call them; `invalid`, `disabled`, `secure`, `clearable`, `grow`, `returnSubmits` are renamed |
 | 4 | `Slider.tsx`, `Icon.tsx`, `Shortcut.tsx` to `slider.tsx`, `icon.tsx`, `shortcut.tsx` | three files, callers | `Button.tsx` and the examples use `Icon` (`filled` is renamed) |
@@ -216,7 +219,7 @@ and still pass the old name fail their type check on rebase, which says where.
 | 13 | `Sidebar.tsx`, `SearchField.tsx`, `CodeView.tsx` | after T149, T158, T159 and T162 | |
 | 14 | The library's canvas entries (`*.canvas.tsx` in `packages/components/src`): their insides only; their names and grouping with T145 | 17 files | T145 |
 | 15 to 20 | The apps a folder a stage: `apps/tasks`, `apps/demo`, `apps/web-demo`, `apps/canvas/src` with `apps/canvas/entries`, the prototypes (desktop, files, materials, test), then `messages`, `windows` and `apps/canvas/examples` when their branches have landed | | T153, T158, T146, T159, T162 |
-| 21 | The test apps (`packages/components/test/app`, `test/perf`), the benches and the conformance apps, if they are in scope (below) | 14 files | |
+| 21 | The test apps (`packages/components/test/app`, `test/perf`, `apps/*/test`) and the benches, which agents copy from | | |
 | last | The list is empty: the "Not converted yet" section of `component-style.md` goes | | |
 
 ## Points the rules do not settle
@@ -226,17 +229,14 @@ Found while writing the check; none is decided here.
 - **Canvas entry files** export one `entry(…)` per entry, several to a file. The check does not
   count an entry as a component, so the one-component-a-file rule leaves them alone; their names
   (`Button.canvas.tsx`) are T145's.
-- **Test apps, benches and conformance apps** (`packages/components/test/app`, `test/perf`,
-  `tests/bench`, `tests/conformance`) are written with class strings on host elements. They are on
-  the check's list for now. Whether they are converted (a bench measures the renderer on a given
-  tree, though a Tiwi component compiles to the same style object as the class string) or left
-  out of the check like Tiwi's own tests (`packages/style/test`, out of scope because they exercise
-  class strings and spreads on purpose) is for the coordinator.
-- **`tests/style-conformance/components.tsx`** is a fixture the two style resolvers are compared
-  on; its templates hold several classes a line. Converting it changes the fixture's text, not
-  what it resolves to.
-- **Booleans that name a starting value**: `defaultChecked` is a boolean and not a predicate. A
-  name such as `isInitiallyChecked` is a guess; it is the owner's to choose before stage 2.
+- **Scope** (coordinator, 2026-12-18): the test apps and the benches are converted, last; Tiwi's
+  own tests, the style-conformance fixture and the conformance apps are out of the check.
+- **Booleans that name a starting value**, for the owner: `defaultChecked` is a boolean and not a
+  predicate. The conversion uses `isInitiallyChecked` (and `isInitiallyOpen`,
+  `isInitiallyExpanded`) for now; a value that is not boolean keeps `defaultValue`. The
+  alternative is to drop the uncontrolled form altogether: the rules prefer required props, and
+  a component that is only ever controlled needs no starting value. The conversion does not
+  remove the uncontrolled forms.
 - **`null` from React's own interface** (`useRef<T>(null)` for a ref passed to an element) stays
   where React's types require it; the audit counts it all.
 - **Interfaces of props not named `…Props`** (`Common` in `Icon.tsx`) are not judged by the check

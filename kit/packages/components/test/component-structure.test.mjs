@@ -7,8 +7,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { analyze, componentFiles, kit } from "./component-structure.mjs";
 
-// Not judged: Tiwi's own tests, which exercise class strings and spreads on purpose.
-const OUT_OF_SCOPE = [/^packages\/style\/test\//];
+// Not judged, because they exercise class strings, spreads and odd shapes on purpose: Tiwi's own
+// tests (packages/style/test/), the fixture the two style resolvers are compared on
+// (tests/style-conformance/) and the renderer's conformance apps (tests/conformance/).
+const OUT_OF_SCOPE = [/^packages\/style\/test\//, /^tests\/style-conformance\//, /^tests\/conformance\//];
 
 // The files not converted yet (task T161). This list only shrinks: a file comes off it in the
 // change that converts it, and nothing is added to it. A listed file that passes fails the test,
@@ -129,8 +131,6 @@ const NOT_CONVERTED = new Set([
   "tests/bench/onepass/main.tsx",
   "tests/bench/scrollref/main.tsx",
   "tests/bench/threads/main.tsx",
-  "tests/conformance/motion/main.tsx",
-  "tests/style-conformance/components.tsx",
 ]);
 
 test("every component file follows the structure, or is listed as not converted yet", () => {
@@ -144,8 +144,9 @@ test("every component file follows the structure, or is listed as not converted 
 });
 
 test("the list of files not converted yet holds only files that exist and still break a rule", () => {
-  const stale = [...NOT_CONVERTED].filter((f) => !existsSync(join(kit, f)) || !analyze(f).problems.length);
-  assert.deepEqual(stale, [], `take these off NOT_CONVERTED (gone, or converted):\n${stale.join("\n")}`);
+  const stale = [...NOT_CONVERTED].flatMap((f) => !existsSync(join(kit, f)) ? [`${f}: moved or removed: update or drop this line`]
+    : !analyze(f).problems.length ? [`${f}: converted: drop this line`] : []);
+  assert.deepEqual(stale, [], `NOT_CONVERTED is out of date:\n${stale.join("\n")}`);
 });
 
 // The rules themselves, on small files.
