@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T04:52Z
+updated: 2026-12-18T04:57Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 - 2026-12-18T04:38Z The owner, 2026-12-18, after trying it in the canvas: "That's not bad. I think we might do it by default on some laptops, especially on macs that already have their top corners rounded." And two more options to add: "A more rounded floating strip (like our rounded variants of select: fully rounded but still with curvature continuity)." and "Black menu bar, the wallpaper under and windows are clipped in a rounded area." Not a decision yet ("might"): recorded as the direction in kit/docs/screen-corners.md with the two options. Also owed: the same switch on the Desktop prototype's global-menu-bar entry, which is where the owner first looked for it; it was left off because T125 was in that bar, and T125 is landing.
 - 2026-12-18T04:38Z Follow-up from the owner: two more top-bar options (a fully rounded floating strip; a black bar with the desktop rounded under it) and the switch on the Desktop prototype's entry. Branch kit/t133b from origin/kit/land39.
 - 2026-12-18T04:52Z Waited about 8 minutes for land39's workflow build to have the native module for pictures (no local compile).
+- 2026-12-18T04:57Z Pushed kit/t133b (2291cf44, on kit/land39): Top bar gains Capsule (radius half the height, the pill controls' continuous curve; gap 6, or concentric at 22 with gap 8) and Black bar (band in the dark appearance's inks, the wallpaper, windows and dock in an area with the screen's radius at all four corners); both strips' hairline line-2. The corners, mask and fits moved to desktop/screen-corners.tsx, shared by the Desktop prototype's entry (its switch under the note; default unchanged). Case row gains 'Up at the bar'. corners.* checks: 17 PASS on a build machine. Pictures in build/t133b. Docs: the owner's direction, the new options, a panel's own corners as an open question.
