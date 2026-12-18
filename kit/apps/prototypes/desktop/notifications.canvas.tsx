@@ -279,7 +279,7 @@ const BannerSlot: FC<BannerSlotProps> = props => {
       notice={banner.notice}
       place="banner"
       close={close}
-      announces
+      isAnnounced
       focusRef={focusRef}
       testID={`banner-${banner.key}`}
       onOpen={() => { clearTimeout(timer.current); onOpen(); }}
@@ -441,7 +441,7 @@ const BannerCases: FC = () => {
         <Poster w={w} h={h} seed={8} label="" />
         <Cards style={{ abs: [0, 0], w, h }}>
           {singles.map(s => (
-            <NotificationCard key={s.notice.id} notice={s.notice} place="banner" close={s.close} announces testID={`case-banner-${s.notice.id}`} onOpen={noop} onClose={noop} onAction={noop} />
+            <NotificationCard key={s.notice.id} notice={s.notice} place="banner" close={s.close} isAnnounced testID={`case-banner-${s.notice.id}`} onOpen={noop} onClose={noop} onAction={noop} />
           ))}
         </Cards>
       </Wall>
@@ -477,7 +477,7 @@ const Stack: FC<StackProps> = props => {
     <StackBox role="none">
       <OnWall>{label}</OnWall>
       <StackCards role="group" aria-label={S.banners}>
-        {shown.map(n => <NotificationCard key={n.id} notice={n} place="banner" close={close} announces testID={`case-stack-${place}-${n.id}`} onOpen={noop} onClose={noop} onAction={noop} />)}
+        {shown.map(n => <NotificationCard key={n.id} notice={n} place="banner" close={close} isAnnounced testID={`case-stack-${place}-${n.id}`} onOpen={noop} onClose={noop} onAction={noop} />)}
       </StackCards>
     </StackBox>
   );

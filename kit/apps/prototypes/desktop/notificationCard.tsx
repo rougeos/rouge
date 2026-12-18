@@ -52,7 +52,7 @@ interface NotificationCardProps {
   readonly close: NotificationCardClose;
   /** A banner announces itself: a status, or an alert when critical. A center row does not: it
    *  is an item of the center's list. */
-  readonly announces: boolean;
+  readonly isAnnounced: boolean;
   /** The text area, for the desktop's key to move the focus to (a banner). */
   readonly focusRef?: RefObject<HostNode | null>;
   readonly testID: string;
@@ -226,7 +226,7 @@ const ReplyField = tiwi.view`
 //
 
 export const NotificationCard: FC<NotificationCardProps> = props => {
-  const { notice, place, close, announces, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
+  const { notice, place, close, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
   const [isOver, setIsOver] = useState(false);
   const [hasKeyboard, setHasKeyboard] = useState(false);
   const [isReplying, setIsReplying] = useState(false);
@@ -234,7 +234,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
   const forced = useForced(undefined);
   const source = SOURCES[notice.source];
   const name = S.named(source.name, notice.title);
-  const role = !announces ? "listitem" : notice.isCritical ? "alert" : "status";
+  const role = !isAnnounced ? "listitem" : notice.isCritical ? "alert" : "status";
   const isCloseShown = close === "always" || isOver || hasKeyboard;
   const act = (id: string) => (id === "reply" && notice.replyTo !== undefined ? setIsReplying(true) : onAction(id, undefined));
   const send = (text: string) => { if (text.trim()) onAction("reply", text.trim()); };

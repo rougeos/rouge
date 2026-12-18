@@ -329,7 +329,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
       notice={n}
       place="center"
       close={close}
-      announces={false}
+      isAnnounced={false}
       testID={`${testID}-${n.id}`}
       onOpen={() => onOpen(n.id)}
       onClose={() => onClear(n.id)}

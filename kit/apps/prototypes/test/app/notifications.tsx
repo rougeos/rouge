@@ -68,7 +68,7 @@ const App: FC = () => {
       </Side>
       <Banners role="none">
         {banners.map(n => (
-          <NotificationCard key={n.id} notice={n} place="banner" close="always" announces testID={`notify-banner-${n.id}`} onOpen={noop} onClose={() => setBanners(bs => bs.filter(b => b.id !== n.id))} onAction={noop} />
+          <NotificationCard key={n.id} notice={n} place="banner" close="always" isAnnounced testID={`notify-banner-${n.id}`} onOpen={noop} onClose={() => setBanners(bs => bs.filter(b => b.id !== n.id))} onAction={noop} />
         ))}
       </Banners>
       {isOpen ? (
