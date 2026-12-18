@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:24Z
+updated: 2026-12-18T03:25Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18: "The general visuals, even with the transparency, is too 
 - 2026-12-18T02:42Z Frame cost of the dark shadow (window_drag.py --dark, CPU painter, build machine loaded by other agents, load 4.4 to 9.6): frame encode median per run, new shadow 133, 175, 178, 165, 105, 119 ms; old shadow 129, 132, 132, 133, 109, 109 ms (the last three pairs interleaved: 165/133, 105/109, 119/109). Update 2.8 to 4.9 ms either way. Not settled under this load: at most about 10 to 15% more per frame while dragging in dark, possibly nothing; worth a rerun on a quiet machine. Light is unchanged by construction (same classes).
 - 2026-12-18T02:58Z Run 50211000255 (d69922c): 15 of 17 jobs passed (build, unit, behaviour 1-3, conformance, macOS, both arches); pictures failed on both: the table selection compare overflowed its stage, and (seen locally after) a sidebar row action on the Tint fill read as an uneven ring by checks.mjs, the tint being within its colour tolerance of the ring. Fixed in 8351567 (stage size; checks.mjs skips the ring measure on a control whose inside is the ring's colour) and pushed.
 - 2026-12-18T03:24Z Run 50213546554 on 8351567 passed: all 17 jobs green (build, unit, pictures, conformance, behaviour 1-3 on arm64 and x86_64, the shard check, macOS). arm64 build took 13m02s against 5m02s in the run before (x86_64 6m13s): worth a look by the coordinator. Work finished from my side; nothing marked done. Ranking and open points in the report.
+- 2026-12-18T03:25Z Coordinator: read run 50213546554 on kit/t127 (passed) and the change to the picture check (accepted: a borderless control lying on a fill of the ring's own blend is not measured as a ring). Looked at the selection compare (light) and the dark shadows before and after: the new dark shadow is clearly stronger, active and inactive, on dark and mid-gray grounds. Not landed yet: it conflicts with T133's switches in the desktop example (three files); the agent merges main, makes the rows of switches keep each other's choices, fixes Messages' white-on-yellow selected row (1.9:1, a contrast bug) with the chosen ink, and makes the lighter-chrome proposal something the owner can open. Then a run on the merged tree.
