@@ -89,7 +89,6 @@ const NOT_CONVERTED = new Set([
   "packages/components/src/Slider.canvas.tsx",
   "packages/components/src/Table.canvas.tsx",
   "packages/components/src/Toolbar.canvas.tsx",
-  "packages/components/src/Toolbar.tsx",
   "packages/components/src/Window.canvas.tsx",
   "packages/components/src/fields.canvas.tsx",
   "packages/components/src/menus.tsx",

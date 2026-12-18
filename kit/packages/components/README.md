@@ -19,7 +19,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Menu, ContextMenu, Select | `menus.tsx` | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select |
 | Tooltip, Popover, Dialog | `overlays.tsx` | On the core's overlay layer (`kit/docs/overlays.md`) |
 | Slider | `slider.tsx` | A range control: the core's adjust and track events |
-| Toolbar, ToolbarTitle, ToolbarSpace | `Toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
+| Toolbar, ToolbarTitle, ToolbarSpace | `toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
 | Sidebar | `Sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
 | Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
 | List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |

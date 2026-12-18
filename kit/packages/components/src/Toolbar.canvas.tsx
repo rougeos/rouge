@@ -7,7 +7,7 @@ import { WindowFrame } from "./windowFrame.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { SearchField, type SearchFieldProps } from "./SearchField.tsx";
-import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
+import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { SECTIONS } from "./Sidebar.canvas.tsx";
 import { Preview } from "./preview.tsx";
