@@ -85,6 +85,13 @@ function App() {
         onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></view>
       <Out id="out-fs" v={fs} />
       <Out id="out-fs-end" v={fsEnd} />
+      {/* A title with no subtitle, for the toolbar_title checks (T166); at the end of the last row, so that it moves nothing above it. */}
+      <WindowFrame testID="win2" title="Notes" width={340} height={44} toolbar={
+        <Toolbar label="Notes" testID="tb2">
+          <ToolbarGroup label="Navigation"><IconButton testID="tb2-sidebar" icon={panelLeft} label="Sidebar" onPress={() => setToggles((n) => n + 1)} /></ToolbarGroup>
+          <ToolbarTitle title="Notes" testID="tb2-title" />
+        </Toolbar>
+      } />
     </view>
     </view>
   );

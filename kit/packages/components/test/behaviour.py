@@ -17,6 +17,7 @@ import interrupted  # noqa: E402
 import rings  # noqa: E402
 import chevron  # noqa: E402
 import spacepress  # noqa: E402
+import toolbar_title  # noqa: E402
 
 failures = []
 
@@ -1461,6 +1462,7 @@ def desktop():
         a.inspect.idle(5)
         time.sleep(0.5)
         sidebar_checks(a)
+        toolbar_title.title_checks(a, check)
         toolbar_checks(a)
         joined_checks(a)
         rings.no_ring_on_press(a, check, ["sb-inbox", "sb-docs-disclosure", "tb-sidebar", "jb-0", "jc-1"])
