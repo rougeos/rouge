@@ -1,11 +1,11 @@
 ---
 id: T195
 title: A smaller initramfs: only what finds the disk
-status: in-progress
+status: done
 owner: initramfs agent
 area: os
 created: 2026-12-18
-updated: 2026-12-18T16:00Z
+updated: 2026-12-18T16:27Z
 ---
 
 ## Goal
@@ -45,3 +45,5 @@ From T096 (spec 24 section 12.11). The initramfs is 44.2 MB inside the signed ke
 - 2026-12-18T16:00Z aarch64 boot proven (Secure Boot path): fresh disk and TPM, TCG, Fedora qemuvars edk2 with throwaway PK/KEK/db enrolled: Secure Boot enabled (user), login 52.2 s; initrd journal: enter-initrd PCR 11, early SRK setup (4 NvPCRs), Found device /dev/gpt-auto-root 9.68 s, root mounted, bootc setup root, machine ID derived from the TPM, leave-initrd, Switching root 11.85 s; systemd-analyze initrd 10.867 s + userspace 18.603 s (emulated); systemctl --failed empty, state running. Modules loaded from the initramfs before the switch: btrfs (xor, raid6_pq, libblake2b), erofs, overlay; virtio_blk built in. HVF without Secure Boot: login 13.4 s, initrd 1.874 s. Not covered: aarch64 hardware other than QEMU virt (NVMe, MMC/UFS, Qualcomm). Keys, disk and artifact deleted; evidence in build/aarch64-boot/results/ (5.7 MB, gitignored). Done from my side; for the coordinator to check the item.
 - 2026-12-18T16:00Z checked: Boots in the VM tests on both architectures' images and, before landing, on the lab desktop
 - 2026-12-18T16:00Z aarch64 boot read by the coordinator (evidence under the gitignored build/aarch64-boot/results): the aarch64 TEST image of run 50319489143, sealed with throwaway keys, boots under QEMU on the Mac with Secure Boot enforced (emulated processor) and without it (HVF: initrd 1.87 s, userspace 2.23 s); the root device is found, the PCR extensions, the TPM set-up and the machine-id step run in the initrd, no unit fails. Proven on QEMU's virtio disk only: no real aarch64 disk hardware has started it. Waiting for main's run on the merge before closing
+- 2026-12-18T16:27Z Main's run on the merge (50328970116, e9240cf7): green in every job, 46 min. Its lab image is the same image as the branch's, bit for bit: the registry gives the tags of both commits and lab to one version, and bootc on the lab desktop refused the update because the image has the fs-verity digest of the one it already runs. So the lab desktop is on main's image with the smaller initramfs, 0 failed units
+- 2026-12-18T16:27Z done
