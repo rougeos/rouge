@@ -5,7 +5,7 @@ status: in-progress
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:25Z
+updated: 2026-12-18T06:30Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18, after seeing T128 in the canvas: "The Messages app header
 - 2026-12-18T05:59Z First local run: two failures, both fixed. (1) messages.header-is-the-card-at-rest: the 26 was the card's own top hairline; past it the header is the card's colour within 3/255, fading to 0 within 16 pt. The cause: Rune's backdrop blur reads 3 sigma + 2 px past the element's box (plan_region), so the chrome above the card is blurred in faintly. The check now reads from 1 pt below the edge and allows 3. An exact match needs an edge mode in the fork's backdrop blur (taps kept inside the element's clip, as a web engine's backdrop-filter does); proposed, not done. (2) tasks.sidebar-level-with-first-row in a grouped list: the first group header's slot is 28 pt at 51, level with the sidebar's row, but its heading started 4 lower (pt-1). Removed the pt-1: the text is bottom-aligned, so nothing moves on screen and the heading's box now starts at the row's top.
 - 2026-12-18T06:15Z Committed (Messages; Tasks) and merged origin/main (906ab85 T135 step 2, T142 and more; clean merge). Pushed kit/t150 at c29912d. Local round before the merge, Linux build machine: Tasks behaviour 92 PASS 0 FAIL; prototypes 146 PASS, 1 FAIL materials.slow-keeps-up (a drag timing check, T135's ground: landed right 2.2 s after the release on a busy machine; passed in earlier rounds); picture checks at scales 1 and 2: checks.mjs pass on tasks and prototypes, layout.mjs 10 PASS, window-layout 30 PASS, blur 32 PASS light and 32 dark. Rebuilding the native module (crates changed in the merge) to rerun on the merged tree.
 - 2026-12-18T06:25Z On the merged tree (main 906ab85 and later + T150, native module rebuilt), Linux build machine: prototypes behaviour 151 PASS 0 FAIL, Tasks behaviour 92 PASS 0 FAIL; snapshots of apps/tasks (9 entries) and apps/prototypes (27) at scales 1 and 2 with no failures; checks.mjs pass; layout.mjs 10 PASS; window-layout 30 PASS; blur 32 PASS light and dark, at both scales. Pictures in build/t150/after (before: build/t150/before). Waiting on run 50238564587.
+- 2026-12-18T06:30Z Run 50238564587 on c29912d (kit/t150 merged with main) passed: all jobs on both architectures, pictures included (with apps/tasks/test/layout.mjs now in snapshots.sh). Ready for the coordinator; not marked done.

@@ -1,11 +1,11 @@
 ---
 id: T152
 title: CI: branch runs without the x86_64 jobs, so that runs stop queueing on the job limit
-status: queued
+status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:26Z
+updated: 2026-12-18T06:30Z
 ---
 
 ## Goal
@@ -18,3 +18,9 @@ Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight ki
 - [ ] ci status, wait and pictures and the task tool understand a run without x86_64 jobs; kit/docs/ci.md and the AGENTS.md pointer say what runs where and why, with the measurement
 - [ ] Looked at and stated: what else would cut job-minutes per run without losing a check (jobs that could share a runner, the build artifact's hand-off, the shard count against queueing), as a short ranked list with numbers from recent runs; nothing of it done without the coordinator's word
 - [ ] The OS coordinator told before the workflow change is pushed; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T06:26Z started
+- 2026-12-18T06:30Z Measured over the 49 kit runs that ended 05:10 to 06:26 UTC (one jobs call per run, saved under build/t152): 2144 job-minutes, of which x86_64 1016 (47%); cancelled runs 571 (27%), failed 640 (30%), green 933. Per test job, about 23 to 45 s is overhead outside the suite (runner, checkout, artifact, container). Build end to test start: median 5 s, p90 43 s, max 106 s in these completed runs (the 15-minute waits were in runs still in flight at 06:27).
+- 2026-12-18T06:30Z Committed on kit/t152, not pushed (the coordinator tells the OS coordinator first): a plan (x86_64) job on branches only (one compare call with the workflow's token; the x86_64 build needs it); x86_64 on main always, on a branch when the run is started with the new x86_64 input, when the head commit holds [x86_64], or when the branch changes against main the container, toolchain, Cargo, npm lock, native module build files or kit.yml; ci status hides the skipped x86_64 jobs with one line; ci x86 starts a run with them. Plan script tested in a Linux machine with a stand-in gh for the four cases (a listed file, none, the call failing, the commit word).
