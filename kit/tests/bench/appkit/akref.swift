@@ -1,6 +1,9 @@
 // akref: a plain AppKit NSScrollView (overlay scroller) for comparing scrolling frame by frame.
 //   akref OUT.jsonl [--rows N] [--horizontal] [--nested] [--x X --y Y --w W --h H] [--seconds S] [--light | --dark]
-//         [--font PT] [--title T] [--beside]
+//         [--font PT] [--title T] [--beside] [--both [--free] [--startx X]]
+// --both: one view that scrolls both ways over a grid of 100-point cells, N by N (--rows), both scrollers,
+// stretching at every edge; locked to a gesture's dominant axis (AppKit's default, usesPredominantAxisScrolling)
+// unless --free.
 // --beside: for a person to feel it next to another window (kit/apps/canvas/dev/open-appkit-ref): the window
 // floats above the others, can be closed, and does not take the keyboard when it opens.
 // Writes JSON lines on the system-uptime clock (the clock of NSEvent.timestamp):
@@ -16,6 +19,7 @@ var argv = Array(CommandLine.arguments.dropFirst())
 let outPath = argv.removeFirst()
 func opt(_ n: String, _ d: Double) -> Double { if let i = argv.firstIndex(of: n), i + 1 < argv.count { return Double(argv[i + 1])! }; return d }
 let rows = Int(opt("--rows", 300)), horizontal = argv.contains("--horizontal"), nested = argv.contains("--nested")
+let both = argv.contains("--both"), free = argv.contains("--free")
 let W = opt("--w", 400), H = opt("--h", 600), X = opt("--x", 100), Y = opt("--y", 100), seconds = opt("--seconds", 600)
 let fontSize = CGFloat(opt("--font", 13)), beside = argv.contains("--beside")
 let title: String = { if let i = argv.firstIndex(of: "--title"), i + 1 < argv.count { return argv[i + 1] }; return "akref" }()
@@ -59,6 +63,25 @@ func list(_ frame: NSRect, _ n: Int, _ horiz: Bool, _ tag: String) -> Recording 
     return sv
 }
 
+// A view that scrolls both ways: n by n cells of 100 points, a checkerboard labelled with each cell's column and row.
+func grid(_ frame: NSRect, _ n: Int) -> Recording {
+    let sv = Recording(frame: frame)
+    sv.scrollerStyle = .overlay
+    sv.hasVerticalScroller = true; sv.hasHorizontalScroller = true
+    sv.verticalScrollElasticity = .allowed; sv.horizontalScrollElasticity = .allowed
+    sv.usesPredominantAxisScrolling = !free
+    sv.drawsBackground = true; sv.backgroundColor = .white
+    let doc = Flipped(frame: NSRect(x: 0, y: 0, width: CGFloat(n) * 100, height: CGFloat(n) * 100))
+    for c in 0..<n { for r in 0..<n {
+        let v = NSView(frame: NSRect(x: CGFloat(c) * 100, y: CGFloat(r) * 100, width: 100, height: 100)); v.wantsLayer = true
+        v.layer?.backgroundColor = ((c + r) % 2 == 0 ? NSColor(white: 0.93, alpha: 1) : NSColor.white).cgColor
+        let l = NSTextField(labelWithString: "\(c),\(r)"); l.font = .systemFont(ofSize: fontSize); l.frame = NSRect(x: 8, y: 8, width: 80, height: 18)
+        v.addSubview(l); doc.addSubview(v)
+    } }
+    sv.documentView = doc
+    return sv
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 // --light or --dark: this app's appearance, whatever the system's.
@@ -68,7 +91,7 @@ let sh = NSScreen.screens[0].frame.height
 let win = NSWindow(contentRect: NSRect(x: X, y: sh - Y - H, width: W, height: H), styleMask: beside ? [.titled, .closable] : [.titled], backing: .buffered, defer: false)
 win.title = title
 if beside { win.level = .floating; win.isReleasedWhenClosed = false }
-let outer = list(win.contentView!.bounds, rows, horizontal, "outer")
+let outer = both ? grid(win.contentView!.bounds, rows) : list(win.contentView!.bounds, rows, horizontal, "outer")
 outer.autoresizingMask = [.width, .height]
 win.contentView!.addSubview(outer)
 var inner: Recording? = nil
@@ -79,8 +102,9 @@ if nested {
 }
 if beside { win.orderFrontRegardless() } else { win.makeKeyAndOrderFront(nil); app.activate(ignoringOtherApps: true) }
 let startAt = opt("--start", 0)
-if startAt != 0 {
-    outer.contentView.scroll(to: horizontal ? NSPoint(x: startAt, y: 0) : NSPoint(x: 0, y: startAt))
+let startX = opt("--startx", 0)
+if startAt != 0 || startX != 0 {
+    outer.contentView.scroll(to: both ? NSPoint(x: startX, y: startAt) : horizontal ? NSPoint(x: startAt, y: 0) : NSPoint(x: 0, y: startAt))
     outer.reflectScrolledClipView(outer.contentView)
 }
 

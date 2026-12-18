@@ -213,7 +213,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if st.dir == Some(Direction::Row) { row() } else { col() }
         }
         Kind::Scroll => {
-            let s = if p.horizontal { row().scroll_x() } else { col().scroll(ScrollSpec::default()) };
+            let s = match (p.horizontal, p.vertical) {
+                // Both ways: a trackpad gesture moves its dominant axis, or with `panning="free"`
+                // both at once.
+                (true, true) => col().scroll_xy().free_pan(p.panning == kit_core::props::Panning::Free),
+                (true, false) => row().scroll_x(),
+                _ => col().scroll(ScrollSpec::default()),
+            };
             let mut s = s.min_h(0.0);
             if p.scroll_value.is_some() || p.listens(listen::SCROLL) {
                 let name = p.scroll_value.clone();
@@ -637,7 +643,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper
     // takes the element's outer size and place, so it comes last.
     if crate::scroll_bar::wraps(n) {
-        e = crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
+        e = if n.kind == Kind::Scroll && p.horizontal && p.vertical {
+            crate::scroll_bar::attach_xy(e, dark, &st)
+        } else {
+            crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
+        }
     }
     if let Some((outer, _)) = boxed {
         e = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)
