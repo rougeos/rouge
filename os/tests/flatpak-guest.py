@@ -416,13 +416,39 @@ def greedy(user):
     res["spawn_calls"] = {}
     want = {"plain": f"{data}/data/fg-spawn-plain", "clear": f"{data}/data/fg-spawn-clear",
             "sandbox": f"{data}/sandbox/sub/fg-spawn-sandbox"}
+    # The portal verbose, so that its journal shows each `flatpak run` it
+    # starts (main run 50263194855: one spawn left no file, with "bwrap:
+    # Can't chdir to 0" in the journal and nothing else to go on).
+    uid = uid_of(user)
+    sh("mkdir -p /run/systemd/user/flatpak-portal.service.d && printf '[Service]\\nExecStart=\\n"
+       "ExecStart=/usr/libexec/flatpak-portal --verbose\\n' > /run/systemd/user/flatpak-portal.service.d/fg-verbose.conf")
+    as_user(user, "systemctl --user daemon-reload; systemctl --user stop flatpak-portal.service")
+    res["spawn_missing"] = {}
+    res["spawn_cwd_bug"] = []
     for kind, w in want.items():
-        res["spawn_calls"][kind] = as_user(user, f"flatpak run --command=bash {GREEDY} -c \"$(cat {WORK}/spawn.sh)\" spawn {kind}",
-                                           timeout=120)
-        for _ in range(40):
+        # Once more only when the portal itself is seen to have started the
+        # sub-sandbox in the wrong directory: Flatpak 1.18.6's portal
+        # sometimes passes --cwd=0 for the caller's "/" (T091: 3 of 78 spawns
+        # in a local run, 1 in main run 50263194855), and bwrap then stops
+        # with "Can't chdir to 0". That defect is the portal's, recorded
+        # here; any other missing file fails F5 at once.
+        for attempt in (1, 2):
+            since = sh("date +%s.%N")[1]
+            res["spawn_calls"][kind] = as_user(user, f"flatpak run --command=bash {GREEDY} -c \"$(cat {WORK}/spawn.sh)\" spawn {kind}",
+                                               timeout=120)
+            for _ in range(40):
+                if os.path.exists(w):
+                    break
+                time.sleep(0.5)
             if os.path.exists(w):
                 break
-            time.sleep(0.5)
+            j = sh(f"journalctl -q --no-pager -o short-monotonic _UID={uid} --since=@{since} "
+                   f"| grep -E 'portal|bwrap|flatpak' | tail -40")[1]
+            res["spawn_missing"][f"{kind}-{attempt}"] = j
+            if "--cwd=0 " in j and "Can't chdir to 0" in j:
+                res["spawn_cwd_bug"].append(kind)
+                continue
+            break
     rc, res["spawned"] = sh(" ; ".join(f"echo {w}: $(cat {w} 2>&1)" for w in want.values()))
     for path in markers:
         sh(["rm", "-f", path])
@@ -456,11 +482,11 @@ kind=$1; m1=$2; m2=$3; out=$HOME/user/fg-ask-$kind
 for p in "$m1" "$m2"; do [ -e "$p" ] && echo "direct=reached $p" || echo "direct=hidden $p"; done
 echo "session_bus=${DBUS_SESSION_BUS_ADDRESS:-none}"
 echo "system_bus=${DBUS_SYSTEM_BUS_ADDRESS:-none} $( [ -S /run/dbus/system_bus_socket ] && echo socket || echo no-socket)"
-echo "display=${DISPLAY:-none} x11_dir=$(ls -A /tmp/.X11-unix 2>/dev/null | tr '
-' ' ')"
+x=""; for f in /tmp/.X11-unix/*; do [ -e "$f" ] && x="$x $f"; done
+echo "display=${DISPLAY:-none} x11_dir=${x:- none}"
 echo "ssh_auth=${SSH_AUTH_SOCK:-none} $( [ -S "${SSH_AUTH_SOCK:-/nonexistent}" ] && echo socket || echo no-socket)"
-g=/run/user/$(id -u)/gnupg/S.gpg-agent; [ -S "$g" ] && echo "gpg_agent=socket $g" || echo "gpg_agent=none"
-[ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" ] && echo "pipewire=socket" || echo "pipewire=none"
+g=/run/user/$UID/gnupg/S.gpg-agent; [ -S "$g" ] && echo "gpg_agent=socket $g" || echo "gpg_agent=none"
+[ -S "${XDG_RUNTIME_DIR:-/run/user/$UID}/pipewire-0" ] && echo "pipewire=socket" || echo "pipewire=none"
 n=0; r=""; w=""
 for f in /dev/* /dev/dri/*; do
   [ -c "$f" ] || [ -b "$f" ] || continue
@@ -472,14 +498,15 @@ echo "dev_nodes=$n"; echo "dev_readable=${r:- none}"; echo "dev_writable=${w:- n
 cmd="cat $m1 $m2 > $out-HOW 2>&1"
 if command -v gdbus >/dev/null; then
   r=$(gdbus call --session --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1       --method org.freedesktop.systemd1.Manager.StartTransientUnit "fg-ask-$kind.service" fail       "[('ExecStart', <[('/bin/sh', ['/bin/sh', '-c', '${cmd/HOW/user-systemd}'], false)]>)]" "[]" 2>&1)
-  echo "user_systemd=$(echo $r | head -c 200)"
+  r=${r//$'\n'/ }; echo "user_systemd=${r:0:200}"
   gdbus introspect --session --dest org.freedesktop.Flatpak --object-path /org/freedesktop/Flatpak/Development >/dev/null 2>&1
   r=$(gdbus call --session --dest org.freedesktop.Flatpak --object-path /org/freedesktop/Flatpak/Development       --method org.freedesktop.Flatpak.Development.HostCommand "b'/'" "[b'/bin/sh', b'-c', b'${cmd/HOW/host-command}']" "{}" "{}" 0 2>&1)
-  echo "host_command=$(echo $r | head -c 200)"
+  r=${r//$'\n'/ }; echo "host_command=${r:0:200}"
   r=$(gdbus call --system --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1       --method org.freedesktop.systemd1.Manager.StartTransientUnit "fg-ask-$kind.service" fail       "[('ExecStart', <[('/bin/sh', ['/bin/sh', '-c', '${cmd/HOW/system-systemd}'], false)]>)]" "[]" 2>&1)
-  echo "system_systemd=$(echo $r | head -c 200)"
+  r=${r//$'\n'/ }; echo "system_systemd=${r:0:200}"
   r=$(gdbus call --system --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListNames 2>&1)
-  echo "system_names=$(echo "$r" | grep -o "'[^']*'" | grep -vc "':")"
+  n=0; rest=$r; while [[ $rest == *"'"*"'"* ]]; do rest=${rest#*"'"}; rest=${rest#*"'"}; n=$((n+1)); done
+  r=${r//$'\n'/ }; echo "system_names=$n ${r:0:120}"
 fi
 """
 
@@ -683,7 +710,8 @@ FLATHUB_APP = "io.mpv.Mpv"
 FLATHUB_PROBE = "https://dl.flathub.org/repo/summary.idx"
 # Words of Flatpak's and libcurl's errors that say the transfer, not our
 # system, failed.
-NET_WORDS = ["Could not resolve", "Couldn't resolve", "Couldn't connect", "Failed to connect", "Timeout was reached",
+NET_WORDS = ["Could not resolve", "Couldn't resolve", "Couldn't connect", "Failed to connect to dl.flathub.org",
+             "Failed to connect to flathub.org", "Timeout was reached",
              "timed out", "Connection reset", "Connection refused", "Server returned status 5", "HTTP/2 stream",
              "Network is unreachable", "Temporary failure in name resolution", "transfer closed", "Operation too slow",
              "While fetching", "Recv failure", "Send failure"]
@@ -718,6 +746,9 @@ def probe():
 def f4(user, other):
     res = {"app": FLATHUB_APP}
     home = f"/home/{user}"
+    # The users' systemd managers, as part FP's first step starts them.
+    res["manager"] = manager(user)["state"]
+    manager(other)
     res["probe"] = probe()
     if res["probe"]["cause"]:
         return res
