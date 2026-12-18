@@ -12,7 +12,7 @@ So the OS part delivers three things, the core OS, the delivery mechanism and th
 | --- | --- | --- |
 | The desktop | A session to run in; our OS on their Macs in a VM; a quick loop to try a build; the desktop as an image element | 1, 2, 3 |
 | Hardware support (Macs first) | A way to make a hardware variant of the image; a way to install on a machine | 4, 6 |
-| Apple ecosystem integration services, and any other team's services | A way to add a service, with the hardening, the place for state and secrets, and the caller check built in | 5 |
+| Apple ecosystem integration services, and any other team's services | A way to add a service, with the hardening, the place for state and secrets, and the caller check built in; containers | 5, 7 |
 
 So one test decides what the OS part works on next: **does it unblock someone building on top of the image?** Work that only makes an existing brick better waits, unless it loses data or breaks a boot.
 
@@ -32,7 +32,8 @@ Missing for others to build on: there is no session for a desktop to run in, no 
 | 4 | Hardware variants: a written, working way to add a machine family's kernel, drivers and firmware | What the Mac hardware work builds on | T211 | waits for the owner: which Macs first |
 | 5 | Services on the OS: how another team adds one (element, hardened unit, state and secrets, who is calling, tests, review) with a skeleton | What the Apple ecosystem services and the desktop's helpers build on; the security foundations in a form others can use | T213 | after 1 and 2 |
 | 6 | Delivery: from a published image to an installed, updating machine, for people who are not us; the tags a machine follows | The delivery mechanism, beyond our own lab | T214 | after 4's answer |
-| 7 | What the desktop's renderer needs from the Nvidia driver (T129: wgpu on OpenGL finds no adapter) | The desktop on the lab desktop's card | T129 | after 3's list says it matters |
+| 7 | Containers built in: rootless Podman that real images run on, tested in every build (owner, 2026-12-18: "we're going to need robust, builtin container support. Probably through podman? We can discuss the details.") | Dev environments (no terminal on the main system), other teams' services, agents later | T215 | design with the owner first; one small part can start at once: subordinate ID ranges per account |
+| 8 | What the desktop's renderer needs from the Nvidia driver (T129: wgpu on OpenGL finds no adapter) | The desktop on the lab desktop's card | T129 | after 3's list says it matters |
 
 Bricks 1 and 2 do not depend on each other and run side by side. Brick 3 starts when brick 1's session exists.
 
