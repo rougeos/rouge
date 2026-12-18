@@ -15,10 +15,12 @@ export interface Settings {
   /** The stage's zoom: 1 is 100%. Set by the Scale control, the zoom keys, Control with the wheel and pinches. */
   scale: number;
   filter: string;
+  /** List the hidden entries (fixtures for checks) in the sidebar too. */
+  showHidden: boolean;
 }
 
 // KIT_CANVAS_DARK=1: the system is dark (open-mac reads it); only the first value, before any is kept.
-export const DEFAULTS: Settings = { selected: null, dark: process.env.KIT_CANVAS_DARK === "1", size: "preferred", background: "preferred", scale: 1, filter: "" };
+export const DEFAULTS: Settings = { selected: null, dark: process.env.KIT_CANVAS_DARK === "1", size: "preferred", background: "preferred", scale: 1, filter: "", showHidden: false };
 
 const path = process.env.KIT_CANVAS_STATE;
 

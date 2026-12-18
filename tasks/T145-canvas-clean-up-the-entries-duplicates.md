@@ -5,7 +5,7 @@ status: in-progress
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:25Z
+updated: 2026-12-18T09:44Z
 parent: T123
 ---
 
@@ -47,3 +47,5 @@ The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have du
 - 2026-12-18T09:01Z kit/t145-all pushed once more at 57fcf6d9 (main 835a1249 merged; nothing under kit/ changed since the checked tree). Run 50261911132. Remote, on the same tree over c8580417: snapshots.sh exit 0 (77 components, 31 prototypes, 9 tasks, 17 examples at both scales, 0 failed, every check passing); npm test passes; component-structure 4 pass; behaviour shard 2 exit 0 (windows, inline-text, canvas-pan included); first-frame.entries 107 passed; sidebar-scroll and canvas-control pass. Note for the remote machine: /src/build/ci-logs is shared between runs, so a stage log read after a run can be another run's (a 'Control sizes: compare' failure there was from an older tree).
 - 2026-12-18T09:18Z kit/t145-all run 50261911132 (57fcf6d9): passed, all 7 jobs (build, unit-pictures, conformance, behaviour-1, behaviour-2, the shard check). Ready to land as one commit. Left: the held entries when the coordinator says; Shadow tokens with Shadows after landing; then T123 stage 4d.
 - 2026-12-18T09:25Z Main moved after run 50261911132 (T161's toggles): kit/t145-all conflicted in Scale.canvas.tsx (props renamed). Merged main f8dd5d57; kept my lines with isInitiallyChecked; the canvas's Show hidden checkbox now takes isChecked. Remote over f8dd5d57: typecheck clean, structure test 4 pass, npm test pass, snapshots.sh exit 0, first-frame.entries 107 passed. Pushed 4d35f8cc; run 50265819592.
+- 2026-12-18T09:42Z kit/t145-all run 50265819592 (4d35f8cc): passed, all 7 jobs. Ready to land as one commit.
+- 2026-12-18T09:44Z Landed on main as 7342c06e (run 50265819592 read, 7 jobs green; the merged tree differed from the tested one in docs and task files only). The canvas was restarted with it.

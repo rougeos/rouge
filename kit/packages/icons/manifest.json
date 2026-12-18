@@ -5125,11 +5125,12 @@
   },
   "folder": {
    "outline": {
-    "from": "lucide"
+    "from": "override",
+    "file": "design/icons/overrides/folder.svg"
    },
    "filled": {
-    "from": "twin",
-    "file": "design/icons/lucide-filled/svg/folder.svg"
+    "from": "override",
+    "file": "design/icons/overrides/folder.filled.svg"
    }
   },
   "folder-archive": {
@@ -5281,11 +5282,12 @@
   },
   "folder-plus": {
    "outline": {
-    "from": "lucide"
+    "from": "override",
+    "file": "design/icons/overrides/folder-plus.svg"
    },
    "filled": {
-    "from": "twin",
-    "file": "design/icons/lucide-filled/svg/folder-plus.svg"
+    "from": "override",
+    "file": "design/icons/overrides/folder-plus.filled.svg"
    }
   },
   "folder-plus-corner": {

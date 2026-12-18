@@ -1399,7 +1399,9 @@ def part_fp():
            "bus, Flatpak's bus name and devices, which the policy does not cover yet, is recorded, not judged",
            policy_ok and spawn_ok,
            f"policy {policy_ok}, sub-sandboxes {spawn_ok}\nnot covered by the policy (recorded): {json.dumps(gap)}\n"
-           f"spawned: {spawned}\n" + json.dumps(g.get("run"), indent=1)[:4000] + "\npermissions: " + gperms[:1500])
+           f"spawned: {spawned}\nspawn calls: {json.dumps(g.get('spawn_calls'))[:3000]}\n"
+           + (f"portal log: {g.get('spawn_log')}\n" if g.get("spawn_log") else "")
+           + json.dumps(g.get("run"), indent=1)[:4000] + "\npermissions: " + gperms[:1500])
 
     # F6: the account service's repair of config/flatpak.
     rp = r.get("repair", {})

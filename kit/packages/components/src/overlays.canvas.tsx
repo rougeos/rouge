@@ -8,7 +8,7 @@ import { Column, Row, Text } from "./layout.tsx";
 import { Button, IconButton, pressable } from "./Button.tsx";
 import { Menu, MenuBar, ContextMenu, Select, type MenuEntry, type MenuTriggerProps } from "./menus.tsx";
 import { Tooltip, Popover, Dialog } from "./overlays.tsx";
-import { TextInput } from "./fields.tsx";
+import { TextInput } from "./textInput.tsx";
 import { Preview, useForced } from "./preview.tsx";
 
 const StageView = tiwi.view`relative flex flex-col items-start gap-4 p-8`;

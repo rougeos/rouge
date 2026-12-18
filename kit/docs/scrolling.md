@@ -406,7 +406,7 @@ writes `scroll-bar-corners-none` on the scrolling element: then only the insets 
 (`scroll-bar-corners-none scroll-bar-inset-y-0` puts the knob 3 points from both ends of a
 rounded list).
 
-The check `scroll-bar.inset.*` (entry "Scrolling / Scroll bar: insets"): on a list with 20 point
+The check `scroll-bar.inset.*` (entry "Lab / Scrolling / Scroll bar: insets"): on a list with 20 point
 continuous corners and one under a 44 point bar, the knob stays between the insets near the top,
 at the end, dragged up past the top, and stretched past either end, where it is held against the
 inset end.

@@ -54,7 +54,7 @@ function summary(cmd, r, extra) {
       break;
     }
     case "entries":
-      for (const e of r.entries) L.push(`${e.current ? "*" : " "} ${e.group} / ${e.title}  (${e.id}, ${Array.isArray(e.size) ? e.size.join("x") : e.size})`);
+      for (const e of r.entries) L.push(`${e.current ? "*" : " "} ${e.group} / ${e.title}  (${e.id}, ${Array.isArray(e.size) ? e.size.join("x") : e.size}${e.hidden ? ", hidden" : ""})`);
       for (const e of r.fileErrors) L.push(`! ${e.file}: ${e.message}`);
       break;
     case "open": L.push(`open: ${r.entry.group} / ${r.entry.title}, frame ${r.frameSize?.join("×") ?? "free"}`); if (r.error) L.push(`the entry failed: ${r.error}`); break;

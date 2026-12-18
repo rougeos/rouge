@@ -2,7 +2,7 @@
 // while there is text. Escape clears it (as AppKit's search field does) and stays in the field;
 // Return reports the search. The caret, the selection and the focus ring are a text input's.
 import { search } from "@rouge-kit/icons";
-import { TextInput } from "./fields.tsx";
+import { TextInput } from "./textInput.tsx";
 import type { ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
 
@@ -36,12 +36,12 @@ export function SearchField({ value, defaultValue, onChange, onSubmit, label = s
       onSubmit={onSubmit}
       // Escape clears: the field takes the key whether or not it has text, so an empty search
       // field does not pass Escape on to a dialog's Cancel by surprise.
-      clearOnCancel
+      shouldClearOnCancel
       leading={search}
-      clearable
+      isClearable
       variant={variant}
       size={size}
-      disabled={disabled}
+      isDisabled={disabled}
       forceState={forceState}
       testID={testID}
     />

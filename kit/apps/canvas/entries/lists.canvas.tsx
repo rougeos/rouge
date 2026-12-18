@@ -1,8 +1,9 @@
 // Template lists (kit/docs/lists.md): three rows written once in TSX and built by the core for
-// every record, with no JavaScript while scrolling. Fake data: 2,000 records per list.
+// every record, with no JavaScript while scrolling. Fake data: 2,000 records per list. The rows
+// follow today's components: a table's 24 pt row, a checkbox's box and a small icon button.
 import { entry } from "@rouge-kit/canvas";
 import { Icon } from "@rouge-kit/components";
-import { file, folder, star } from "@rouge-kit/icons";
+import { check, file, folder, star, trash2 } from "@rouge-kit/icons";
 import { TemplateList, plural, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useState } from "react";
@@ -32,29 +33,28 @@ const initialTasks: Task[] = Array.from({ length: 2000 }, (_, i) => ({ id: i + 1
 
 // ------------------------------------------------------------------ a file row: icon, name, size, date
 
-const FileRow = tiwi.view`flex flex-row items-center gap-2 h-7 px-3`;
+const FileRow = tiwi.view`flex flex-row items-center gap-2 h-6 px-2.5`;
 // The icon chosen by the record's kind: the component runs once per kind, and the template binds
 // the glyph and its fill to the field.
 const KindIcon = ({ kind }: { kind: "folder" | "file" }) =>
   kind === "folder" ? <Icon icon={folder} filled className="text-accent" /> : <Icon icon={file} className="text-tertiary" />;
 const Name = tiwi.text`text-xs text-primary grow truncate`;
-const Meta = tiwi.text`text-xs text-tertiary w-20`;
+const Meta = tiwi.text`text-xs text-secondary w-20`;
 
 export const Files = entry("Template list: files", () => (
-  <TemplateList items={files} keyField="id" rowHeight={28} testID="files" className="w-full h-full rounded-lg bg-surface"
+  <TemplateList items={files} keyField="id" rowHeight={24} testID="files" className="w-full h-full rounded-lg corner-continuous bg-surface-1 border-hairline border-line-1"
     row={(f) => (
       <FileRow testID={`file-${f.id}`} role="listitem" aria-label={f.name} onPress={() => console.log("open", f.id)}>
         <KindIcon kind={f.kind.is("folder", "file")} />
         <Name>{f.name}</Name>
         {/* A glyph's fill bound to a field directly. */}
-        <icon glyph={star} filled={f.starred} stroke={1.75} style={{ w: 14, h: 14, shrink: 0 }} className="text-amber-400" />
-
+        <icon glyph={star} filled={f.starred} stroke={1.75} style={{ w: 14, h: 14, shrink: 0 }} className="text-accent" />
         {when(f.kind.eq("file"), <Meta>{f.size.format("bytes")}</Meta>)}
         {when(f.kind.eq("folder"), <Meta>{plural(f.items, { one: "# item", other: "# items" })}</Meta>)}
         <Meta>{f.modified.format("date")}</Meta>
       </FileRow>
     )} />
-), { group: "Lists", size: [560, 320] });
+), { group: "Lab/Template lists", size: [560, 320] });
 
 // ------------------------------------------------------------------ a message row: avatar, two lines, unread dot
 
@@ -68,7 +68,7 @@ const When = tiwi.text`text-xs text-tertiary`;
 const Dot = tiwi.view`w-2 h-2 rounded-full bg-accent`;
 
 export const Messages = entry("Template list: messages", () => (
-  <TemplateList items={messages} keyField="id" rowHeight={56} testID="messages" className="w-full h-full rounded-lg bg-surface"
+  <TemplateList items={messages} keyField="id" rowHeight={56} testID="messages" className="w-full h-full rounded-lg corner-continuous bg-surface-1 border-hairline border-line-1"
     row={(m) => (
       <MessageRow testID={`message-${m.id}`} role="listitem" aria-label={`${m.from}: ${m.subject}`} onPress={() => console.log("read", m.id)}>
         <Avatar $hue={m.hue.is("a", "b", "c")}><Initials>{m.initials}</Initials></Avatar>
@@ -80,35 +80,37 @@ export const Messages = entry("Template list: messages", () => (
         {when(m.unread, <Dot />)}
       </MessageRow>
     )} />
-), { group: "Lists", size: [560, 320] });
+), { group: "Lab/Template lists", size: [560, 320] });
 
 // ------------------------------------------------------------------ a checkbox row with a delete button
 
 // Rows do not react to the pointer, and nothing appears only on hover (macOS; owner, 2026-12-15).
-const TaskRow = tiwi.view`flex flex-row items-center gap-2 h-8 px-3`;
-const Box = tiwi.view`w-4 h-4 rounded-sm ${{ done: { yes: "bg-accent", no: "bg-fill-2" } }}`;
+const TaskRow = tiwi.view`flex flex-row items-center gap-2 h-7 px-2.5`;
+// The checkbox's box (toggles.tsx): 14 pt beside 13 pt text, the check on the accent when done.
+const Box = tiwi.view`size-3.5 shrink-0 items-center justify-center rounded-box corner-continuous border ${{ done: { yes: "bg-accent border-accent", no: "bg-surface-1 dark:bg-fill-3 border-line-2" } }}`;
 const Title = tiwi.text`text-xs grow truncate ${{ done: { yes: "text-tertiary", no: "text-primary" } }}`;
-// A small button on the control scale (22 pt, radius 8), always visible. A text label: a
-// template row holds views and texts only, so it cannot carry an icon yet.
-const Delete = tiwi.view`h-5.5 px-1.5 rounded-lg corner-continuous items-center justify-center bg-fill-2 active:bg-fill-4`;
+// A small icon button on the control scale (20 pt, radius 7), always visible.
+const Delete = tiwi.view`size-5 shrink-0 rounded-[7px] corner-continuous items-center justify-center bg-fill-2 active:bg-fill-4`;
 
 function TaskList() {
   const [tasks, setTasks] = useState(initialTasks);
   return (
-    <TemplateList items={tasks} keyField="id" rowHeight={32} testID="tasks" className="w-full h-full rounded-lg bg-surface"
+    <TemplateList items={tasks} keyField="id" rowHeight={28} testID="tasks" className="w-full h-full rounded-lg corner-continuous bg-surface-1 border-hairline border-line-1"
       row={(t) => (
         <TaskRow testID={`task-${t.id}`} role="listitem" aria-label={t.title}>
           <Box testID={`task-${t.id}-check`} role="checkbox" aria-checked={t.done} aria-label={t.title} $done={t.done.map({ true: "yes", false: "no" })}
-            onPress={() => { const id = t.id; setTasks((ts) => ts.map((x) => (x.id === id ? { ...x, done: !x.done } : x))); }} />
+            onPress={() => { const id = t.id; setTasks((ts) => ts.map((x) => (x.id === id ? { ...x, done: !x.done } : x))); }}>
+            {when(t.done, <icon glyph={check} stroke={3} style={{ w: 10, h: 10, shrink: 0 }} className="text-on-accent" />)}
+          </Box>
           <Title $done={t.done.map({ true: "yes", false: "no" })}>{t.title}</Title>
           <Delete testID={`task-${t.id}-delete`} role="button" aria-label="Delete"
             onPress={() => { const id = t.id; setTasks((ts) => ts.filter((x) => x.id !== id)); }}>
-            <text className="text-xs text-primary">Delete</text>
+            <icon glyph={trash2} stroke={1.75} style={{ w: 12, h: 12, shrink: 0 }} className="text-secondary" />
           </Delete>
         </TaskRow>
       )} />
   );
 }
 
-export const Tasks = entry("Template list: tasks", () => <TaskList />, { group: "Lists", size: [560, 320] });
+export const Tasks = entry("Template list: tasks", () => <TaskList />, { group: "Lab/Template lists", size: [560, 320] });
 

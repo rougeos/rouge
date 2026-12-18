@@ -1,7 +1,7 @@
 // The control API from JavaScript: `import { canvas } from "@rouge-kit/canvas/control"`.
 //
 //   const c = await canvas();                       // the headless canvas for kit/ (kit-canvas start)
-//   await c.open("Demo/Components/Button");
+//   await c.open("Lab/Fixtures/Demo button");
 //   const m = await c.measure("cell=Primary/Rest >> role=button");
 //   assert.ok(Math.abs(m.ink.offCenter.x) <= 0.25);
 //   c.close();

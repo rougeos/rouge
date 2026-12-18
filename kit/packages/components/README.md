@@ -14,7 +14,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Icon | `Icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `filled` only for icons with a twin (a type error otherwise) |
 | Button, IconButton, ButtonGroup, ToolbarGroup | `Button.tsx` | The shared pressable behavior is `pressable()` |
 | Switch, Checkbox, RadioGroup, SegmentedControl | `switch.tsx`, `checkbox.tsx`, `radioGroup.tsx`, `segmentedControl.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
-| TextInput, TextArea | `fields.tsx` | Focus shown by the border; Escape stops at the field |
+| TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field |
 | SearchField | `SearchField.tsx` | A text input with the magnifier and a clear button; Escape clears |
 | Menu, ContextMenu, Select | `menus.tsx` | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select |
 | Tooltip, Popover, Dialog | `overlays.tsx` | On the core's overlay layer (`kit/docs/overlays.md`) |

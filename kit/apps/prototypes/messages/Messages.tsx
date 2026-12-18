@@ -300,8 +300,8 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
           ) : null}
           <Compose role="none">
             <Field role="none">
-              <TextArea grow returnSubmits label={strings.message} placeholder={strings.message} value={draft} onChange={setDraft} onSubmit={send}
-                disabled={open == null} autoFocus testID={`${testID}-field`} />
+              <TextArea isGrowing shouldReturnSubmit label={strings.message} placeholder={strings.message} value={draft} onChange={setDraft} onSubmit={send}
+                isDisabled={open == null} shouldAutoFocus testID={`${testID}-field`} />
             </Field>
             <IconButton icon={arrowUp} label={strings.send} variant="primary" round disabled={!draft.trim() || open == null}
               onPress={() => send(draft)} testID={`${testID}-send`} />
