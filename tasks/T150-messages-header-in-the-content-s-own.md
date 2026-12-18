@@ -5,7 +5,7 @@ status: in-progress
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:30Z
+updated: 2026-12-18T06:31Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ The owner, 2026-12-18, after seeing T128 in the canvas: "The Messages app header
 - 2026-12-18T06:15Z Committed (Messages; Tasks) and merged origin/main (906ab85 T135 step 2, T142 and more; clean merge). Pushed kit/t150 at c29912d. Local round before the merge, Linux build machine: Tasks behaviour 92 PASS 0 FAIL; prototypes 146 PASS, 1 FAIL materials.slow-keeps-up (a drag timing check, T135's ground: landed right 2.2 s after the release on a busy machine; passed in earlier rounds); picture checks at scales 1 and 2: checks.mjs pass on tasks and prototypes, layout.mjs 10 PASS, window-layout 30 PASS, blur 32 PASS light and 32 dark. Rebuilding the native module (crates changed in the merge) to rerun on the merged tree.
 - 2026-12-18T06:25Z On the merged tree (main 906ab85 and later + T150, native module rebuilt), Linux build machine: prototypes behaviour 151 PASS 0 FAIL, Tasks behaviour 92 PASS 0 FAIL; snapshots of apps/tasks (9 entries) and apps/prototypes (27) at scales 1 and 2 with no failures; checks.mjs pass; layout.mjs 10 PASS; window-layout 30 PASS; blur 32 PASS light and dark, at both scales. Pictures in build/t150/after (before: build/t150/before). Waiting on run 50238564587.
 - 2026-12-18T06:30Z Run 50238564587 on c29912d (kit/t150 merged with main) passed: all jobs on both architectures, pictures included (with apps/tasks/test/layout.mjs now in snapshots.sh). Ready for the coordinator; not marked done.
+- 2026-12-18T06:31Z Landed on main as 6ab16b9c (signed); run 50238564587 on the branch read by the coordinator, 16 of 16 jobs; the landed files equal the tested ones; the agent's pictures looked at (the dark header over a bubble passing under it; the real Tasks app in light with two panels and the sidebar level with the first row). The owner's canvas reloaded it without a restart (133 entries, none failed); the Tasks app restarted from main. Known and left: at scale 2 the top of the header is tinted by up to 3/255, because the backdrop blur reads past the element's box; a renderer change would remove it.
