@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T22:45Z
+updated: 2026-12-18T22:47Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ For the step where the desktop runs on our own image (not started; the lab machi
 - 2026-12-18T22:43Z started
 - 2026-12-18T22:44Z assigned: image agent
 - 2026-12-18T22:45Z From the OS coordinator, answers for this task. (a) T209's tool makes the VM's disk from the image-aarch64 artifact of any green base run on main, in minutes, no build; a line will be written in T209's log when the VM starts by its command. (b) Until T210 defines the quick loop: a folder under the test user's own folder, started over SSH. On the TEST image, /home/USER/user (and apps, config) are writable, executable and kept (btrfs, nosuid, nodev); the root of /home/USER is read-only by design; /tmp and /var are in memory and gone at restart; /usr and /etc are read-only. The folder exists only while the user is signed in. Run in the user's session environment (systemd-run --user as that user, as os/tests/flatpak-guest.py's as_user does), not from a bare root shell. Until T208 lands the test compositor runs as root and its socket has to be opened to the user by hand (its runtime folder and socket); T208 removes that. (c) Node is not in the image. A Node element is accepted as a dependency of kit's element if it comes from freedesktop-sdk's own elements, or else as an element of ours built from pinned source; a prebuilt runtime bundled inside an element is not accepted. Whether freedesktop-sdk at our pin has a nodejs element is to be read through the junction. Whether the product carries Node in the long run is the desktop's design question: its size and start-up cost to be measured. (d) Rootless Podman is brick 7 of the OS plan (T215): the desktop's terminal will open in a container, since the main system has no terminal.
+- 2026-12-18T22:47Z Part 1 under way. Read freedesktop-sdk at our pin (26.08.6) through a local copy of its source: it has no Node element (only gyp-next); glibc 2.44, gcc 16.2, Rust 1.100.0 (kit pins 1.99.1), Mesa 26.2.8 with llvmpipe and lavapipe on both architectures, wayland 1.26, xkbcommon 1.13.2, libinput 1.32, libseat 0.9.3, libdisplay-info 0.4.0. The native module built on Fedora 44 links only libc, libm and libgcc_s (newest symbol GLIBC_2.43, below the image's 2.44) and loads Wayland, xkbcommon, EGL, Vulkan and fontconfig at run time. Measuring Node 26.15's size and start time on a build machine.

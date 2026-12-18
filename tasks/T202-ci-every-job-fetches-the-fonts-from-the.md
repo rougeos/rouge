@@ -5,7 +5,7 @@ status: in-progress
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:24Z
+updated: 2026-12-18T22:49Z
 ---
 
 ## Goal
@@ -15,7 +15,7 @@ Main's run 50373841161 failed in five jobs on both architectures with no check r
 ## Done when
 
 - [x] A refused connection is retried; a run on main passes with it
-- [ ] The fonts come with the prepared image; no job fetches them; the time and the downloads saved are measured
+- [x] The fonts come with the prepared image; no job fetches them; the time and the downloads saved are measured
 
 ## Log
 
@@ -39,3 +39,5 @@ Main's run 50373841161 failed in five jobs on both architectures with no check r
 - 2026-12-18T22:09Z Run 50396720053 (33c50ece), unit-pictures (arm64) passed. Its 586 pictures (kit-pictures-ARM64) are byte-identical to those of main's latest green run 50390411639, compared by SHA-256 of every PNG. Waiting for the other jobs.
 - 2026-12-18T22:22Z Proof, run 50396720053 (33c50ece): passed, all 15 jobs. Every Linux job started from the existing image tag 390c9935df118b18 (main's). No job's log shows a font download (the only 'fonts fetched' text is the Tasks fixture T005). All 586 pictures, on each of arm64 and x86_64, are byte-identical to main's latest green run 50390411639 (SHA-256 of every PNG). The conformance clean-install check PASSed on both (162 entries, 0 failed). The unit jobs ran cargo offline: no 'Updating' or 'Downloaded' line. The kit-cargo artifact took 114.8 MB, packed in 4 s and uploaded in 2 s in the build job, downloaded in 4.2 s (arm64) and 1.6 s (x86_64), unpacked in 0 to 1 s. cargo-test went from 38 s to 21 s (arm64) and from 38 s to 23 s (x86_64). The fallback paths were shown earlier: the image absent in 50384411324 and the cargo artifact absent in 50389262975, both green. Cost: the build job's pack still downloads 68 crates from crates.io (cargo fetch for the host platform, about 1 s), because the carried renderer cargo home lacks trybuild's dependencies and others. This ends when the renderer artifact is next made cold. Saved a run: fonts 24 downloads and about 290 MB (8 jobs, 0.7 to 1.2 s each, about 7 s of job time), and one dependency on a release page that has failed jobs before; cargo, 2 clones of the renderer's git repository from github.com plus the index and 25 crates, about 15 s off each unit job, against about 6 s added to each build job. Ready for the coordinator; nothing marked done.
 - 2026-12-18T22:24Z Landed on main as 3b121b5f (run 50396720053 read: 13 jobs green on both architectures and the macOS compile; the five committed files compared by the coordinator with the files in use on the Mac: same SHA-256; the workflow's change and cargo-offline.sh read). From the main checkout: the fonts check passes, the canvas stayed healthy, the Mac build script parses. The stale marker file of the removed script deleted from the main checkout.
+- 2026-12-18T22:49Z Proven on main's run 50400987028 (on 3b121b5f): passed, both architectures and the macOS compile, with the fonts read from the repository and the unit job's cargo offline.
+- 2026-12-18T22:49Z checked: The fonts come with the prepared image; no job fetches them; the time and the downloads saved are measured
