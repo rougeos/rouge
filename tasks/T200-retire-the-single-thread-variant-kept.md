@@ -2,7 +2,7 @@
 id: T200
 title: Retire the single-thread variant kept for comparison
 status: queued
-owner: unassigned
+owner: coordinator
 area: kit
 created: 2026-12-18
 updated: 2026-12-18T18:12Z
@@ -18,3 +18,7 @@ Since the thread model was decided (D76: the interface on its own thread, the ap
 - [ ] The variant's code, flag, test row and docs are gone from kit, with a workflow run read
 - [ ] The fork no longer carries the patch; kit's pin moved to a tagged commit; the Mac module rebuilt and the canvas reopened
 - [ ] D76 has a refinement section saying the comparison variant was retired, and why
+
+## Log
+
+- 2026-12-18T18:12Z assigned: coordinator
