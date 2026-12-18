@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:29Z
+updated: 2026-12-18T06:40Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees o
 - 2026-12-18T06:11Z started
 - 2026-12-18T06:21Z Cause: ours. kit/crates/backend-rune/src/paint.rs:286 handed the core's angle, in degrees, to rune's El::linear_gradient, which takes radians (rune crates/rune/src/el/visuals/paint.rs:166-171). So 180 drew as 180 rad = 233 degrees, and 135 as 175 degrees, which is why to-br went straight down. Fixed with to_radians(). The compilers also gain: rad and grad units, negative angles (-bg-linear-45 was an error), arbitrary directions, and the corner of a to-corner gradient. CSS takes a corner's angle from the box's proportions, which the renderer cannot do yet, so a patch is proposed. New entry 'Gradients: every direction' and test/gradients.mjs, against headless Chromium 159's drawing (fixture; Chromium is within 2 levels of CSS's formula). Before: 4/48 swatches match. After: 40/48, and the remaining 8 are the 4 corners on the 2:1 box, in light and dark, KNOWN until the renderer takes a corner.
 - 2026-12-18T06:29Z Proposed renderer patch kit/patches/rune/proposed/linear-gradient-to-corner.patch, written against the fork's tip 4ea5572 (not pushed, pin not moved). It adds GradientGeometry::LinearToCorner and El::linear_gradient_to_corner, and resolves the angle as atan2(x*h, -y*w) in the paint build, where the box's size is known. Proven on the build machine only: the diff applies unchanged on the pinned 5132c7e, and with kit's backend calling it, 'Gradients: every direction' matches Chromium on all 48 swatches at scale 1 and 2, the 8 KNOWN corner swatches included.
+- 2026-12-18T06:40Z Before and after for every entry in components, prototypes and the canvas: 13 entries change, every one through bg-linear-to-br or bg-linear-to-r. They are the Materials backdrop (5 entries and the blur frame cost), the Desktop prototype's wallpaper (3), the window frame's desktop, and Motion's loops and popup. None was tuned to an angle: all use named directions. The to-br ones were drawn top to bottom before and now run diagonally, as named. Side-by-side pictures in build/t151/compare. The RTL part of the brief does not apply: Tailwind has only physical gradient directions, and kit cannot lay out right to left yet (Q86). Also: Rune mirrors a linear gradient in a right-to-left container (rune el/direction.rs:236-240). That would be wrong for these physical classes once kit has RTL, so the backend will need to keep them physical then.
