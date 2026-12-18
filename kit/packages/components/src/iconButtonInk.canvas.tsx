@@ -13,7 +13,7 @@ import { Button, IconButton, IconButtonInkContext, JoinedButtons, ToolbarGroup, 
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { SearchField } from "./SearchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
-import { WindowContent, WindowFrame } from "./Window.tsx";
+import { WindowFrame } from "./Window.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { FilesTable } from "./Table.canvas.tsx";
 import { Preview } from "./preview.tsx";
@@ -97,6 +97,11 @@ const SidebarSlot = tiwi.view`
   shrink-0
 `;
 
+const TableSlot = tiwi(Column)`
+  w-[760px]
+  h-full
+`;
+
 //
 // Component.
 //
@@ -108,6 +113,8 @@ export const IconButtonInk: FC = () => {
     <IconButtonInkContext.Provider value={ink}>
       <Layout>
         <Note>For the owner to choose (T180). Today an icon button's icon is the secondary ink (58% black, or white in dark) and turns primary (90%) while pressed, open or on; a text button's label is primary at every state. Primary: the icon in the primary ink at every state, as a text button's label, so that pressed, open and on are shown by the fill alone (filled: fill-2 at rest, fill-4 pressed or open; bare: no fill at rest, fill-3 pressed or open; on: fill-4). The light variant (tertiary) and the accent and danger variants are not changed, nor the dimming in an inactive window's toolbar. Switch between light and dark with the canvas's appearance.</Note>
+        <Note>Pressed, open and on with the primary ink: the fill alone shows them, as it already does for a text button, whose label never changes ink. A filled button goes from fill-2 to fill-4; a bare one, which has no fill at rest, from nothing to fill-3; a toggle on is fill-4. That is enough, also for the bare button: its press draws a shape where there was none. So the proposal adds nothing for these states.</Note>
+        <Note>Grays in the window's top strip (every distinct ink and fill, within 6 levels, at scale 2), today's and primary. Files: 9 and 7 in light, 8 and 8 in dark. Tasks: 7 and 7, 6 and 6. Messages: 6 and 6, 5 and 5. The icons join the text's ink, but the gray they leave stays wherever something else is in the secondary ink: the segmented control's unselected labels (Tasks' status filter), and in dark a disabled icon in the primary ink (166) no longer matches the disabled segments (122). Other inks that would look out of step beside primary icons, shown here and not changed: the light text button ("Edit", "Share": secondary), the segmented control's unselected labels, the sidebar's rows at rest (icon and label), the search field's glass and placeholder, the table's sort mark and headers, the toolbar's subtitle. To bring along: the light text button and the segmented control's unselected labels, the two that sit in the toolbar beside icon buttons and carry the same weight; the sidebar, the field's placeholder and the table's header keep their lighter ink, which says what they are.</Note>
         <SegmentedControl label="Icon Ink" options={INKS} value={ink} testID="icon-ink" onChange={setInk} />
         <Preview>
           <Column $gap="3">
@@ -159,7 +166,7 @@ export const IconButtonInk: FC = () => {
         }>
           <Content>
             <SidebarSlot><Sidebar label="Places" sections={PLACES} defaultSelected="documents" /></SidebarSlot>
-            <WindowContent><FilesTable count={8} /></WindowContent>
+            <TableSlot><FilesTable count={8} /></TableSlot>
           </Content>
         </WindowFrame>
       </Layout>
