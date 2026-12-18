@@ -45,7 +45,7 @@ export function FilesToolbar({ bare, search, size }: { bare?: boolean; search?: 
 
 function Window({ title, active = true, bare, search, size }: { title: string; active?: boolean; bare?: boolean; search?: string; size?: ControlSize }) {
   return (
-    <WindowFrame title={title} active={active} width={860} height={300} toolbar={<FilesToolbar bare={bare} search={search} size={size} />}>
+    <WindowFrame title={title} active={active} width={860} height={300} toolbarSize={size} toolbar={<FilesToolbar bare={bare} search={search} />}>
       <view className="flex flex-row h-full">
         <view className="flex flex-col w-[200px] h-full bg-surface-2 border-r border-line-0">
           <Sidebar label="Places" sections={SECTIONS.slice(0, 1)} defaultSelected="documents" defaultExpanded={["documents"]} />
@@ -76,7 +76,7 @@ export const ToolbarFills = entry("Toolbar: icon buttons, filled and bare (compa
 
 export const ToolbarSizes = entry("Toolbar: control size (compare)", () => (
   <view className="flex flex-col gap-4 p-6">
-    <Note className="w-[860px]">For the owner to compare. Large (the default now, owner 2026-12-16): controls in a toolbar that are given no size are 28 pt, the sidebar rows' height (icon buttons 28 pt square with 16 pt icons, the segmented control and the search field 28 pt with 14 pt text). Regular: 24 pt, as before. A control given a size keeps it.</Note>
+    <Note className="w-[860px]">For the owner to compare. Large (the default now, owner 2026-12-16): controls in a toolbar that are given no size are 28 pt, the sidebar rows' height (icon buttons 28 pt square with 16 pt icons, the segmented control and the search field 28 pt with 14 pt text). Regular: 24 pt, as before (the frame's toolbarSize). A control given a size keeps it. The bar follows the size: the controls plus 8 above and below, the 8 the last control keeps from the window's end edge (T126): 44 pt with large controls, 40 with regular, the window lights centred on the controls.</Note>
     <Caption>Large (default)</Caption>
     <Window title="Large" />
     <Caption>Regular</Caption>

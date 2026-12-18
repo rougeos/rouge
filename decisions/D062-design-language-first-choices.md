@@ -169,3 +169,16 @@ The canvas showed four lists side by side on macOS ("Scrolling: compare"), with 
 - **What it costs.** The weakest number is the launch (the speed a glide starts at from the finger's last movements): it is fitted, not read, and is checked again against recordings of a native list. The glide is shorter than the system's momentum events would carry a list, as a native list's is.
 - **Open.** On Linux the touchpad's scroll deltas arrive without the acceleration macOS applies before we see them, so the same hand would launch shorter glides there. Whether to accept that, give our compositor an acceleration curve, or add a gain is the owner's to decide when the desktop runs on our image (Q97).
 
+
+## Refinement, 2026-12-18: every menu row is 24 pt, and four smaller rules for menus
+
+This reverses the refinement of 2026-12-16 above ("a menu row is 28 pt", T021). After using menus of both sizes in the desktop prototype, the owner asked for one size everywhere (T125): "All the drop downs now should have the smaller item size that we decided on that is aligned with the regular control size." The same for the select's list ("with the items having the small drop down style so that they match the select size") and for context menus ("they should use the small size"). The 28 pt row had been chosen two days earlier from two samples side by side, with no reason given; the reason given now is alignment with the regular control size, 24 pt.
+
+- **Every menu row is 24 pt,** with 13 pt text on an 18 pt line: menu-bar menus, context menus, menu buttons and the select's list. The 28 pt row is removed, not kept as a variant. A select's list takes the size of its trigger.
+- **A select opens over its trigger,** the chosen row over the trigger's text, "like on macOS".
+- **Menu-bar menus switch while one is open:** moving the pointer to another title of the bar opens that title's menu, "as if we had clicked on the other item, like on macOS". The owner: "That's standard behavior." It is one of the two places where hovering changes something (the other is a menu row's highlight); the rule that controls do not change on hover is otherwise unchanged.
+- **Shortcuts in menu rows are lighter,** drawn in the tertiary text token: "the shortcuts should be a little bit lighter, the font, using one of our standard tokens." Cost accepted for now: that token's contrast on the menu's material is about 2.1:1 in the light appearance and 2.7:1 in the dark one, below the 4.5:1 we hold body text to. A shortcut is a hint that is also reachable another way, but whether a token between secondary and tertiary is wanted is open, and is the owner's to say after seeing it.
+- **A submenu sits 1 pt from the row that opened it:** "Maybe have like one pixel in between."
+- **A tooltip is 24 pt high,** the regular control size ("the tooltips should align their size on the regular control size"); the shortcut keys inside it keep their size.
+
+Where the detail lives: `kit/design/components.md` (menus, select, tooltip) and the components themselves in `kit/packages/components/src/`.

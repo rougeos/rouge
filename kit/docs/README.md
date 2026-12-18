@@ -15,7 +15,7 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | --- | --- | --- |
 | [protocol.md](protocol.md) | The protocol between an interface and the core: operations, batches, props, events, requests, motion | `crates/core/src/protocol.rs`, `props.rs`, `motion.rs`; `packages/react/src/reconciler.ts` |
 | [backend.md](backend.md) | Where the line between the core and the renderer runs, what a backend provides, the inspect interface, how Rune is used | `crates/core/src/backend.rs`, `inspect.rs`, `review.rs`; `crates/backend-rune`; `crates/node-host` |
-| [threads.md](threads.md) | Where the app's JavaScript runs (a worker by default, D76), one pass per commit, the busy state | `crates/node-host/src/here.rs`, `packages/react/node/launch.mjs`, `crates/backend-rune/src/busy.rs` |
+| [threads.md](threads.md) | Where the app's JavaScript runs (a worker by default, D76), one pass per commit, the busy state | `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`, `crates/backend-rune/src/busy.rs` |
 | [lists.md](lists.md) | The two lists (D70, D81): how each supplies rows, the template list's protocol, and which to choose | `packages/react/src/VirtualList.tsx`, `TemplateList.tsx`, `template.ts`; `crates/core/src/template.rs`; `crates/backend-rune/src/rows.rs` |
 | [overlays.md](overlays.md) | The primitives under menus, popovers, tooltips and dialogs | `crates/core/src/overlay.rs`, `crates/backend-rune/src/overlay.rs` |
 | [drags.md](drags.md) | Elements that follow a drag on the interface thread (`follow`), how they stay consistent with the app, the checks; D70 open | `crates/core/src/follow.rs`, `crates/backend-rune/src/follow.rs`, `drags.rs` |

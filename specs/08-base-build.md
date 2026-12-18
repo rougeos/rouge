@@ -154,6 +154,28 @@ Together 3.86 GB compressed. On the same day the repository's GitHub cache held 
 
 **A fault in the kernel's cache key, found here.** `KERNEL_KEY` hashed `os/elements/kernel`, the junction, `project.conf` and `os/include`, but not `os/files/kernel`, which `kernel/linux.bst` takes as a source. After the relink-kit change (commit c4a1394) the old entry still matched exactly: BuildStream rebuilt the kernel (its own key had changed), and the save step skipped it because the key had hit. Every run would have rebuilt the kernel. Fixed in commit 50e7f58 (the key covers `os/files/kernel`); run [48971560043](https://github.com/rougeos/rouge/actions/runs/48971560043) then missed, fell back to the old entry by prefix, rebuilt the kernel and saved it (`own-aarch64-kernel-ef4d27…`). The run after it should hit both entries; not yet shown.
 
+### 4.4 The run since 2026-12-18: what was cut, and what was not (task T084)
+
+A run of `base.yml` on `main` took 78 minutes from push to last result (run 50195713198). Reading its step times gave a list of cuts; each was tried on a branch and kept only if a run showed it faster. With every cache warm the run now takes about 40 minutes: 43.8 in run 50204125586; the image job 17.1 minutes on x86_64, the slowest test job 22.4.
+
+| Cut | Kept | Measured |
+| --- | --- | --- |
+| The lint and the measurements in a job of their own (`lint`), beside the tests | yes | out of the image job; 7.4 and 2.3 min beside the tests. A lint failure fails the run but no longer stops the tests; the lab job waits for the lint |
+| The product tests (P0, PN) in a group of their own; sleep tests moved to `boot` | yes | integrity `boot` 43.8 to 21.0 min |
+| No runner cleanup in test jobs (a test job peaks about 41 GB above its start); in the background in image and lab jobs | yes | prepare 2.0 to 2.2 min down to 0.4 to 0.7 |
+| Images packed and loaded as a stream (`pack-oci`, `load-image`); the archives are byte-identical | yes | load 1.7 min per image down to 0.4 to 1.6 |
+| layerkeep in the cached list (it was built in every run) | yes | 13 s and a Rust toolchain download |
+| Every freedesktop-sdk artifact the build uses kept in GitHub's cache (`fdsdk-all`, about 3.75 GB per architecture), beside the cumulative entry of what the public cache lacks (section 4.3, about 2.9 GB) | yes | nothing pulled from the public cache, about 1 min; and a guard against the public cache dropping artifacts, which cost up to 28 min when it happened on 2026-12-17 (71 elements listed but no longer held) |
+| The read-back of the cache in parallel | yes | 90 s down to 10 to 16 s |
+| The three images composed side by side | no | slower on a 4-processor runner: 10.5 min became 16.8 to 18 |
+| Seals side by side in the test jobs | no | slower: 4.2 became 5.1 min, 6.9 became 11.4 |
+| Coverage read from the build's summary | no | the summary counts only what the session pulled |
+
+- **One list of our elements**, `os/tools/own-elements`, read by `base.yml` and `repro.yml`.
+- **GitHub's cache is looked after in the run** (`os/tools/gh-cache`): after each save the image job checks that the entry exists and raises a "Cache not saved" warning if not (a refused save was silent for 16 hours on 2026-12-17); it prunes older entries of its own families; a job on `main` deletes the entries of merged and deleted branches and of closed pull requests, never one younger than two hours. Each image job records the cache's size.
+- **Not measured:** a whole run with every cache warm after the graphics tools and the firmware element landed (run 50214723060, with those elements cold, took 50.9 min). **Not exercised on the branch:** the changes to `lab.yml` (it runs on `main`) and `repro.yml`.
+- **Known gap:** the `fdsdk-all` entry is not saved again while its key is unchanged, so artifacts that a later change starts to use are pulled from the public cache in every run until the freedesktop-sdk pin moves.
+
 ## 5. The image
 
 Measured in run [48737256430](https://github.com/rougeos/rouge/actions/runs/48737256430), x86_64, kernel from fdsdk:

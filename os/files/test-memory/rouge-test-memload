@@ -1,0 +1,184 @@
+#!/usr/bin/python3
+# TEST IMAGE ONLY (task T085): a program that fills memory with a mix of
+# content close to what a desktop's apps hold, and keeps touching part of
+# it, for the memory tests (os/tests/integrity.py, M1) and the measurements
+# behind the zram settings (spec 32 section 2.2.2).
+#
+#   rouge-test-memload fill MB [--rate MB_PER_S] [--hot FRACTION] [--seed N]
+#       Allocate MB of anonymous memory at RATE (default: as fast as it
+#       can), then every second read the same FRACTION (default 0.2) of it, its
+#       working set, and 1% of all its pages at random, which makes the
+#       kernel bring swapped pages back. With --spread, a new random
+#       FRACTION every second instead: no working set, the worst case. Prints one
+#       line per 256 MiB allocated. Runs until killed.
+#   rouge-test-memload probe MB [--period MS] [--out FILE]
+#       Stands in for the desktop's own process: holds MB of memory, and
+#       every PERIOD ms (default 50) wakes, reads every page of it and
+#       records how late it was and how long the read took. Writes a line
+#       per second to FILE (default stdout): count, the worst delay and the
+#       99th percentile, in ms, over the last second. Runs until killed.
+#   rouge-test-memload forkbomb
+#       Forks without end; each child sleeps. For the tasks limit test.
+#
+# The mix, per 4 KiB page (chosen, not measured from a real desktop: see
+# spec 32 section 2.2.2 for what that means for the numbers):
+#   30% bytes of the system's own libraries and programs (code and data),
+#   25% text (the system's documentation, scripts and configuration),
+#   20% zero pages (memory allocated and cleared but not yet used),
+#   10% small integers in a sparse array (an app's own structures),
+#   15% random bytes (media, compressed or encrypted data: incompressible).
+import mmap
+import os
+import random
+import sys
+import time
+
+PAGE = 4096
+# Linux's MAP_NORESERVE: the memory is not counted against the commit limit
+# when mapped, so a large fill is refused only when pages run out.
+MAP_NORESERVE = 0x4000
+
+
+def corpus(paths, limit):
+    """Up to LIMIT bytes read from the files under PATHS."""
+    out = bytearray()
+    for root in paths:
+        for d, _, files in os.walk(root):
+            for f in sorted(files):
+                p = os.path.join(d, f)
+                try:
+                    if os.path.islink(p) or os.path.getsize(p) < PAGE:
+                        continue
+                    with open(p, "rb") as fh:
+                        out += fh.read(1 << 20)
+                except OSError:
+                    continue
+                if len(out) >= limit:
+                    return bytes(out[:limit])
+    return bytes(out)
+
+
+def pages(rng):
+    binary = corpus(["/usr/lib64", "/usr/lib", "/usr/bin"], 48 << 20)
+    text = corpus(["/usr/share/doc", "/usr/share/man", "/usr/lib/python3.14", "/usr/share/i18n", "/etc"], 24 << 20)
+    if len(text) < 1 << 20:
+        text = corpus(["/usr/share"], 24 << 20)
+    zero = bytes(PAGE)
+
+    def sparse():
+        b = bytearray(PAGE)
+        for i in range(0, PAGE, 16):
+            b[i] = rng.randrange(64)
+            b[i + 4] = rng.randrange(4)
+        return bytes(b)
+
+    def from_(src):
+        o = rng.randrange(0, (len(src) - PAGE) // 64) * 64
+        return src[o:o + PAGE]
+
+    kinds = [(30, lambda: from_(binary)), (25, lambda: from_(text)), (20, lambda: zero),
+             (10, sparse), (15, lambda: os.urandom(PAGE))]
+    weights = [w for w, _ in kinds]
+    makers = [m for _, m in kinds]
+    while True:
+        yield rng.choices(makers, weights)[0]()
+
+
+def fill(mb, rate, hot, seed, spread=False):
+    rng = random.Random(seed)
+    n = mb * 256
+    m = mmap.mmap(-1, n * PAGE, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS | MAP_NORESERVE)
+    gen = pages(rng)
+    t0 = time.monotonic()
+    for i in range(n):
+        m[i * PAGE:(i + 1) * PAGE] = next(gen)
+        if rate and i % 256 == 0:
+            ahead = (i / 256) / rate - (time.monotonic() - t0)
+            if ahead > 0:
+                time.sleep(ahead)
+        if i % (256 * 256) == 0 and i:
+            print(f"filled {i // 256} MiB in {time.monotonic() - t0:.1f} s", flush=True)
+    print(f"filled {mb} MiB in {time.monotonic() - t0:.1f} s", flush=True)
+    # The hot part is the same pages every second (an app's working set),
+    # plus a few random others (1% of all pages: the rest of its memory
+    # is still read now and then).
+    k = max(1, int(n * hot))
+    hot_pages = rng.sample(range(n), k)
+    passes = []
+    while True:
+        t = time.monotonic()
+        s = 0
+        if spread:
+            hot_pages = rng.sample(range(n), k)
+        for i in hot_pages:
+            s += m[i * PAGE]
+        for i in rng.sample(range(n), max(1, n // 100)):
+            s += m[i * PAGE]
+        passes.append(time.monotonic() - t)
+        if len(passes) == 10:
+            # How long reading the hot part took: what the app would feel.
+            print(f"hot pass {k // 256} MiB: mean {sum(passes) / 10 * 1000:.0f} ms, worst {max(passes) * 1000:.0f} ms", flush=True)
+            passes = []
+        time.sleep(max(0.0, 1.0 - (time.monotonic() - t)))
+
+
+def probe(mb, period, out):
+    n = mb * 256
+    m = mmap.mmap(-1, n * PAGE, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
+    rng = random.Random(1)
+    for i in range(n):
+        m[i * PAGE:i * PAGE + 64] = rng.randbytes(64)
+    f = open(out, "a", buffering=1) if out else sys.stdout
+    lat = []
+    nxt = time.monotonic() + period
+    sec = time.monotonic() + 1
+    while True:
+        time.sleep(max(0.0, nxt - time.monotonic()))
+        woke = time.monotonic()
+        s = 0
+        for i in range(0, n * PAGE, PAGE):
+            s += m[i]
+        done = time.monotonic()
+        lat.append((done - nxt) * 1000)
+        nxt += period
+        if nxt < done:
+            nxt = done + period
+        if done >= sec:
+            lat.sort()
+            p99 = lat[min(len(lat) - 1, int(len(lat) * 0.99))]
+            f.write(f"{time.time():.1f} n={len(lat)} max={lat[-1]:.1f} p99={p99:.1f}\n")
+            lat = []
+            sec = done + 1
+
+
+def forkbomb():
+    while True:
+        try:
+            if os.fork() == 0:
+                time.sleep(3600)
+                os._exit(0)
+        except OSError:
+            time.sleep(0.01)
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        sys.exit(__doc__ if __doc__ else "usage: see the file's header")
+
+    def opt(name, default, kind=float):
+        if name in a:
+            return kind(a[a.index(name) + 1])
+        return default
+    if a[0] == "fill":
+        fill(int(a[1]), opt("--rate", 0), opt("--hot", 0.2), opt("--seed", 1, int), "--spread" in a)
+    elif a[0] == "probe":
+        probe(int(a[1]), opt("--period", 50) / 1000, opt("--out", None, str))
+    elif a[0] == "forkbomb":
+        forkbomb()
+    else:
+        sys.exit(f"unknown command {a[0]}")
+
+
+if __name__ == "__main__":
+    main()

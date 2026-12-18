@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T03:48Z
+updated: 2026-12-18T03:57Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ Change the account service so that a user's folder is never larger than the disk
 - 2026-12-18T02:28Z Round 4 under way: spec 26 'The locks' now states the rule (nothing of the service's on a folder's mount at its unmount) with a table of every place the service opens something there; read in kernel 7.3.8 that a completed shrink is already committed by btrfs_shrink_device itself, so the shrink's commit is now START_SYNC/WAIT_SYNC, not a data syncfs; leaving mark, lock wait as part of the flush, flush waited past the ceiling while nobody else holds the folder, readers on the image alone, bounded kill-wait, trim skipped for time, adopt refused under a closing mark, re-allocation after a failed close. Root tests running.
 - 2026-12-18T02:49Z Round 4 committed as 3f0657b, merged with main as bac3ad0, pushed; base run 50212379659 started. Build machine: unit 73 pass; space::root 13/13; folder:: 7/7; cargo build plain and --features homed clean. The four new root tests, adapted to b41e34b in a scratch worktree, all fail there: a real step (grow, program holding a descriptor) sent the sign-out to the held path after 60 s with holders 'none found'; a 12 s flush past a 200 ms window left /home/wa/user detached and the mapping busy 7.3 s; adopt watched a folder under its closing mark; a failed sign-out left 1145 MiB of holes. On the new code: lock had in 0.05 s and the step killed; flush waited 12.6 s and the unmount plain. The long-flush test uses the test partition mounted sync (slow, moving storage); a cgroup io.max throttle was tried and did not take (the io controller switched on for the try was switched off again).
 - 2026-12-18T03:48Z Base run 50212379659 (bac3ad0): image jobs, accounts O (O12, O28), short-1, updates and integrity graphics/tamper passed; accounts short-3 failed on one event, fail-d155-rule-broken in Part C's snapshot case with c1's rule_gap missing: my report change read a folder's numbers under its lock only by trying it, so a folder in a space-manager step showed as busy. Fixed in 2ebf133 (the space and status requests wait for the folder's lock, at most 30 s); to push once this run has finished.
+- 2026-12-18T03:57Z Base run 50212379659 completed: failure only in accounts short-3 (the report change, fixed in 2ebf133); O12 PASS with the shipped service's sign-out shrink from 1056964608 to 268435456 bytes (through /proc/PID/fd/N, non-dumpable), O28 PASS with adopted_bytes 0 (the failed sign-out had allocated its holes again). 2ebf133 merged with main as 6ba5a8a and pushed; base run 50220987057 started.

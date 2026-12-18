@@ -5,7 +5,7 @@
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 cd "$kit"
-node packages/react/node/fonts.mjs check "the switch recorder test"
+node packages/cli/node/fonts.mjs check "the switch recorder test"
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
 timeout 300 python3 apps/canvas/test/switches.py

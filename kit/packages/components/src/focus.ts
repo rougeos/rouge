@@ -8,7 +8,8 @@
 // templates rather than interpolated; these constants are what the rules test compares them with.
 
 /** Controls (buttons, toggles, segments): the ring shows for keyboard focus only. A segment adds
- *  `ring-inset`, so its ring is drawn inside it and does not cover the track's edge. */
+ *  `ring-inset`, so its ring is drawn inside it and does not cover the track's edge; so does a
+ *  joined button (Button.tsx, `Member`), so its ring does not cover its neighbour. */
 export const FOCUS_RING = "focus-visible:ring-2 ring-focus-ring";
 
 /** Text fields: the same ring, shown however focus arrived (a click too), as on classic macOS. */

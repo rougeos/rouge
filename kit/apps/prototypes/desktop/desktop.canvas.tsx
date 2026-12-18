@@ -3,6 +3,7 @@
 // entry gets a fresh database from both apps' fixtures when it is opened.
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
+import { Preview } from "@rouge-kit/components";
 import { Desktop } from "./Desktop.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
@@ -24,5 +25,12 @@ export const Taskbar = entry("Desktop: menus in the window and a taskbar (compar
   <view className="flex flex-col gap-3">
     <ScreenBox><Desktop layout="taskbar" testID="task" /></ScreenBox>
     <Note>Each app's menus in a row under its title bar, the apps, status and clock in a taskbar at the bottom, the window controls at the top end, as on Windows and many Linux desktops. The same menus as the other layout, from one definition.</Note>
+  </view>
+), OPTIONS);
+
+export const BarMenuOpen = entry("Desktop: a menu bar menu open", () => (
+  <view className="flex flex-col gap-3">
+    <ScreenBox><Preview><Desktop layout="bar-and-dock" initialFocus="files" openMenu="File" focusedOnly testID="barmenu" /></Preview></ScreenBox>
+    <Note>Files' File menu open from the global menu bar (the Files window alone): rows of 24 pt, a regular control's height, as in every menu; shortcuts in the tertiary text tone. While a menu is open, the pointer on another title opens that menu in its place with no press, and Left and Right move to the menu before or after, as on a Mac; with none open, the pointer over the titles opens nothing. A press on the open menu's title closes it.</Note>
   </view>
 ), OPTIONS);

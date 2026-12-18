@@ -253,6 +253,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
+  if (p.vertical) w.vertical = true;
+  if (p.panning === "free") w.panning = "free";
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
   if (p.initialScroll != null) w.scroll_start = p.initialScroll;

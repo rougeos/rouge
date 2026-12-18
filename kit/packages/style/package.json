@@ -19,6 +19,9 @@
   "bin": {
     "kit-style-lsp": "./src/lsp.mjs"
   },
+  "dependencies": {
+    "@rouge-kit/react": "*"
+  },
   "devDependencies": {
     "react-test-renderer": "19.3.1"
   },

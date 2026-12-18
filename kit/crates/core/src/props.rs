@@ -179,6 +179,18 @@ pub enum Reveal {
     Rest,
 }
 
+/// How a trackpad gesture moves a scroll area that scrolls both ways.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Panning {
+    /// Along the gesture's dominant axis only, as lists, tables and text want: the default.
+    #[default]
+    Locked,
+    /// Along both axes at once, following the fingers in any direction (a canvas, a map, a
+    /// large image): each axis glides on from its own speed and stretches at its own edges.
+    Free,
+}
+
 /// The order a column header sorts its table in.
 #[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -265,8 +277,12 @@ pub struct Props {
     pub bind: Option<Vec<Bind>>,
     pub drag: Option<Drag>,
     pub follow: Option<Follow>,
-    /// A scroll area that scrolls horizontally.
+    /// A scroll area that scrolls horizontally; with `vertical` too, both ways.
     pub horizontal: bool,
+    /// With `horizontal`, a scroll area that scrolls both ways (alone, vertical is the default).
+    pub vertical: bool,
+    /// How a trackpad gesture moves a scroll area that scrolls both ways ([`Panning`]).
+    pub panning: Panning,
     /// Draw no scroll bar on this scroll area or list (`scrollBar={false}`); every scrolling
     /// element draws one by default ([`crate::theme::scroll_bar`]).
     pub no_scroll_bar: bool,

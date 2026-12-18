@@ -552,7 +552,7 @@ def t_motion():
     in while scrolling land at once. Sampled with the inspect interface's `drawn`."""
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     bundle = os.path.join(RUN, "motion.mjs")
-    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/conformance/motion/main.tsx",
+    subprocess.run([NODE, os.path.join(kit, "packages", "cli", "node", "cli.mjs"), "build", "--entry", "tests/conformance/motion/main.tsx",
                     "--out", bundle, "--css", "tests/conformance/motion/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
     a = App(bundle=bundle, size="600x800", n=5)
     ins = a.inspect
@@ -901,7 +901,7 @@ def t_busy():
     limit, and the window is then drawn busy (dimmed, a loader, no input) until the app answers."""
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     bundle = os.path.join(RUN, "threads.mjs")
-    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
+    subprocess.run([NODE, os.path.join(kit, "packages", "cli", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
                     "--out", bundle, "--css", "tests/bench/threads/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
     model = os.environ.get("KIT_THREAD") or "worker"
     a = App(bundle=bundle, size="900x700", n=6)
@@ -956,7 +956,7 @@ def t_no_async_load():
     import lists  # noqa: E402
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     bundle = os.path.join(RUN, "threads.mjs")
-    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
+    subprocess.run([NODE, os.path.join(kit, "packages", "cli", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
                     "--out", bundle, "--css", "tests/bench/threads/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
     a = App(bundle=bundle, size="900x700", n=8)
 
@@ -1039,7 +1039,7 @@ def t_one_pass():
     `lists` with KIT_WATCH_NODES): no frame may show part of a step."""
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     bundle = os.path.join(RUN, "onepass.mjs")
-    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/onepass/main.tsx",
+    subprocess.run([NODE, os.path.join(kit, "packages", "cli", "node", "cli.mjs"), "build", "--entry", "tests/bench/onepass/main.tsx",
                     "--out", bundle, "--css", "tests/bench/onepass/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
     boxes = ["b-0", "b-1", "b-250", "b-499"]
     watch = boxes + ["marker", "ilast", "i-0", "i-74"]
@@ -1357,7 +1357,7 @@ def t_list_place():
     open(os.path.join(scratch, "main.tsx"), "w").write(PLACE_APP)
     bundle = os.path.join(RUN, "listplace.mjs")
     try:
-        subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", os.path.relpath(os.path.join(scratch, "main.tsx"), kit),
+        subprocess.run([NODE, os.path.join(kit, "packages", "cli", "node", "cli.mjs"), "build", "--entry", os.path.relpath(os.path.join(scratch, "main.tsx"), kit),
                         "--out", bundle, "--css", "tests/bench/onepass/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -1896,11 +1896,20 @@ def t_mac_list():
     mac_list.drawn(check)
 
 
-TESTS = {"mac-list": t_mac_list, "first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "assistive": t_assistive, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_pan_both():
+    """Panning a view that scrolls both ways, locked and free, headless against AppKit's
+    (tests/lib/pan_both.py; kit/docs/scrolling.md, "Both ways")."""
+    import pan_both
+    kit = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    tool = os.environ.get("KIT_SCROLL_TRACE") or os.path.join(kit, "target", "release", "examples", "scroll_trace")
+    pan_both.run(check, tool, kit)
+
+
+TESTS = {"mac-list": t_mac_list, "pan-both": t_pan_both, "first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "assistive": t_assistive, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,assistive,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,assistive,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,pan-both,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

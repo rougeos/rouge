@@ -31,7 +31,7 @@ import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vmtest  # noqa: E402
-from integrity_groups import GROUPS  # noqa: E402  (which CI job runs which test; also the run order)
+from integrity_groups import GROUPS, NO_TEST_DISK  # noqa: E402  (which CI job runs which test; also the run order)
 
 A = None  # parsed arguments
 RESULTS = []
@@ -1590,23 +1590,118 @@ def t_sleep_hang_power_cut():
            f"previous boot, last kernel lines:\n{prevk}\nmarker lines in the previous boot's journal: {mk!r}\npstore records after the cut: {pst!r}")
 
 
+def kv(out):
+    """KEY=VALUE lines of a command's output, as a dict."""
+    return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
+
+
+# The bounds of M1, from the measurements in spec 32 section 2.2.2.
+M1_PROBE_WORST_MS = 500      # the session's stand-in: worst delay of one 50 ms wake
+M1_SHELL_WORST_S = 10        # the root shell on the serial console: worst answer
+M1_HOG_END_S = 180           # the hog's scope is ended within this many seconds
+
+
+def t_memory():
+    """M1: compressed memory and the session's layout under pressure (T085,
+    spec 32 section 2), in a 4 GiB machine with no desktop."""
+    crit = ("zram0 is the only swap, zstd, the size of memory (at most 16 GiB), zswap off, swappiness 100 "
+            "and page-cluster 0; a test user signed in through PAM has session.slice (CPU weight 1000, not "
+            "watched by systemd-oomd) and app.slice (watched for memory pressure and swap); a scope in "
+            "app.slice that fills memory without end is ended as a whole by systemd-oomd (oomd's journal marks "
+            "the scope, the user's manager logs that systemd-oomd killed its processes, result oom-kill) within {M1_HOG_END_S} s, two smaller app scopes and the stand-in in session.slice keep "
+            f"running, the stand-in's worst delay stays under {M1_PROBE_WORST_MS} ms and the root shell answers "
+            f"every command within {M1_SHELL_WORST_S} s; a fork bomb in an app scope stops at the scope's tasks "
+            "limit and the session can still start a process")
+    d = overlay("M1")
+    ev, ok = [], True
+    with vm(d, "M1", memory=4096) as v:
+        v.login(300)
+        _, z = v.run("/usr/libexec/rouge/test-memory zram")
+        zk = kv(z)
+        mem, size = int(zk.get("memtotal_mib", 0)), int(zk.get("disksize_mib", 0))
+        z_ok = (zk.get("units", "").split() == ["active", "active"]
+                and zk.get("swaps", "").startswith("/dev/zram0 partition 100;") and zk["swaps"].count(";") == 1
+                and zk.get("algorithm") == "zstd" and abs(size - min(mem, 16384)) <= 1
+                and zk.get("zswap") == "N" and zk.get("swappiness") == "100" and zk.get("page_cluster") == "0")
+        ev.append(f"-- zram ({'ok' if z_ok else 'NOT OK'})\n{z}")
+        ok &= z_ok
+
+        _, s = v.run("/usr/libexec/rouge/test-memory session", timeout=120)
+        sk = kv(s)
+        watches = [l for l in s.splitlines() if l.startswith("oomd_watches=")]
+        s_ok = (sk.get("user_manager") == "active" and sk.get("logind_user_sessions") == "1"
+                and "CPUWeight=1000" in s.split("session.slice:")[1].split("\n")[0]
+                and any(w.endswith("/app.slice") for w in watches)
+                and not any("session.slice" in w for w in watches))
+        ev.append(f"-- session ({'ok' if s_ok else 'NOT OK'})\n{s}")
+        ok &= s_ok
+
+        # The memory pressure step runs in the background in the guest; the
+        # serial shell is asked something every 2 s meanwhile, and timed.
+        v.run("(/usr/libexec/rouge/test-memory pressure > /var/tmp/rouge-mtest-pressure.out 2>&1; "
+              "echo done > /var/tmp/rouge-mtest-pressure.done) &")
+        shell_worst, t0 = 0.0, time.time()
+        while time.time() - t0 < M1_HOG_END_S + 120:
+            t = time.time()
+            try:
+                _, done = v.run("cat /var/tmp/rouge-mtest-pressure.done 2>/dev/null; cat /proc/loadavg >/dev/null",
+                                timeout=60)
+            except vmtest.Timeout:
+                shell_worst = max(shell_worst, time.time() - t)
+                ev.append("the serial shell did not answer within 60 s")
+                break
+            shell_worst = max(shell_worst, time.time() - t)
+            if "done" in done:
+                break
+            time.sleep(2)
+        _, p = v.run("cat /var/tmp/rouge-mtest-pressure.out")
+        pk = kv(p)
+        hog = pk.get("scope_hog", "")
+        p_ok = (hog in ("inactive oom-kill", "failed oom-kill")
+                and int(pk.get("hog_ended_after_s", 9999)) <= M1_HOG_END_S
+                and pk.get("hog_processes_left") == "0"
+                and int(pk.get("oomd_marked_lines", 0)) >= 1 and int(pk.get("manager_oomd_lines", 0)) >= 1
+                and pk.get("scope_small1", "").startswith("active") and pk.get("scope_small2", "").startswith("active")
+                and pk.get("probe_unit", "").startswith("active")
+                and float(pk.get("probe_worst_ms", 1e9)) < M1_PROBE_WORST_MS
+                and int(pk.get("probe_seconds", 0)) > 20
+                and shell_worst < M1_SHELL_WORST_S)
+        ev.append(f"-- pressure ({'ok' if p_ok else 'NOT OK'}); serial shell worst answer {shell_worst:.1f} s\n{p}")
+        ok &= p_ok
+
+        _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
+        fk = kv(f)
+        f_ok = (fk.get("bomb_tasks_max") not in (None, "infinity")
+                and 0 < int(fk.get("bomb_tasks_peak", 0)) <= int(fk.get("bomb_tasks_max", 0))
+                and fk.get("session_can_start") == "yes"
+                and fk.get("bomb_left") == "0"
+                and float(fk.get("probe_worst_ms", 1e9)) < M1_PROBE_WORST_MS)
+        ev.append(f"-- fork bomb ({'ok' if f_ok else 'NOT OK'})\n{f}")
+        ok &= f_ok
+        v.run("/usr/libexec/rouge/test-memory cleanup", timeout=60)
+        v.poweroff()
+    record("M1", "Compressed memory, and the session's layout under memory pressure and a fork bomb", crit, ok,
+           "\n".join(ev))
+
+
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
-         "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut}
+         "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
+         "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 
 
 def main():
     global A, CURRENT
     ap = argparse.ArgumentParser()
-    ap.add_argument("--disk", required=True)
+    ap.add_argument("--disk", help="the sealed TEST image installed; needed by every test but P0 and PN")
     ap.add_argument("--product-disk")
     ap.add_argument("--product-nvidia-disk", dest="product_nvidia_disk", help="rouge-nvidia, sealed with the product's keys (D142)")
     ap.add_argument("--product-nvidia-absent", dest="product_nvidia_absent", help="why there is no rouge-nvidia to test (recorded as PN)")
     ap.add_argument("--keys", required=True)
     ap.add_argument("--product-keys", dest="product_keys", help="the product image's own keys (D107); default: --keys")
-    ap.add_argument("--dump", required=True)
-    ap.add_argument("--uki-cmdline", required=True)
+    ap.add_argument("--dump")
+    ap.add_argument("--uki-cmdline")
     ap.add_argument("--tools", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--image-b-disk", dest="image_b_disk")
@@ -1614,6 +1709,9 @@ def main():
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")
     ap.add_argument("--only")
     A = ap.parse_args()
+    asked = [t for ts in GROUPS.values() for t in ts if not A.only or t in A.only.split(",")]
+    if any(t not in NO_TEST_DISK for t in asked) and not (A.disk and A.dump and A.uki_cmdline):
+        ap.error("--disk, --dump and --uki-cmdline are needed by every test but " + ", ".join(sorted(NO_TEST_DISK)))
     A.image_b = bool(A.image_b_disk)
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-it-work-", dir="/var/tmp")

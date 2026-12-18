@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Housekeeping of the repository's GitHub Actions cache (task T084).
+
+The cache holds 10 GB without cost; past that GitHub either evicts or, with
+a spending budget reached, makes the whole cache read only, and then no run
+saves anything (seen on 2026-12-17). So the workflows keep it small and say
+so loudly when a save is refused. Uses the gh command with GH_TOKEN and
+GITHUB_REPOSITORY, as on a runner; deleting needs `actions: write`.
+
+    gh-cache usage
+        One line: total size and number of entries.
+    gh-cache check KEY [LABEL]
+        Whether an entry with exactly this key exists on this ref
+        (GITHUB_REF) or on main: after a save, its absence means the save
+        was refused. Prints a warning annotation then; never fails.
+    gh-cache prune PREFIX [KEEP]
+        On this ref, delete the entries whose key starts with PREFIX, except
+        the KEEP newest (default 2) and any created in the last two hours
+        (a job that started then may still restore it by its exact key).
+        With PREFIX fdsdk-ARCH- and KEEP 1 on main, this also deletes the
+        first entries named with the plain key, once a cumulative one
+        (KEY-run-...) is newer.
+    gh-cache sweep [--dry-run]
+        Delete the entries of branches that no longer exist or are merged
+        into main, and of pull requests that are closed; on a live branch,
+        entries superseded (see superseded()). Entries created in the last
+        two hours are kept.
+"""
+import datetime
+import json
+import os
+import subprocess
+import sys
+import time
+
+REPO = os.environ.get("GITHUB_REPOSITORY", "rougeos/rouge")
+RECENT = datetime.timedelta(hours=2)
+
+
+def api(path, method="GET", check=True):
+    r = subprocess.run(["gh", "api", "-X", method, path], capture_output=True, text=True)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"gh api {method} {path}: {r.stderr.strip()}")
+    return r
+
+
+def caches(**query):
+    out, page = [], 1
+    while True:
+        q = "&".join(f"{k}={v}" for k, v in query.items())
+        d = json.loads(api(f"repos/{REPO}/actions/caches?per_page=100&page={page}&{q}").stdout)
+        out += d["actions_caches"]
+        if len(d["actions_caches"]) < 100:
+            return out
+        page += 1
+
+
+def age(c):
+    t = datetime.datetime.fromisoformat(c["created_at"].replace("Z", "+00:00"))
+    return datetime.datetime.now(datetime.timezone.utc) - t
+
+
+def delete(c, dry):
+    print(f"{'would delete' if dry else 'delete'}: {c['key']} ({c['ref']}, {c['size_in_bytes'] / 1e9:.2f} GB, created {c['created_at']})")
+    if not dry:
+        api(f"repos/{REPO}/actions/caches/{c['id']}", "DELETE")
+
+
+def usage():
+    d = json.loads(api(f"repos/{REPO}/actions/cache/usage").stdout)
+    print(f"actions_cache_bytes={d['active_caches_size_in_bytes']} actions_cache_gb={d['active_caches_size_in_bytes'] / 1e9:.2f} "
+          f"actions_cache_entries={d['active_caches_count']}")
+
+
+def check(key, label):
+    refs = {os.environ.get("GITHUB_REF", ""), "refs/heads/main"}
+    for attempt in range(3):   # a new entry may take a moment to be listed
+        found = [c for c in caches(key=key) if c["key"] == key and c["ref"] in refs]
+        if found:
+            break
+        time.sleep(10)
+    if found:
+        print(f"{label}_saved=yes ({found[0]['ref']}, {found[0]['size_in_bytes'] / 1e9:.2f} GB)")
+    else:
+        print(f"{label}_saved=NO: the save of {key} was refused or failed (cache read only or full?)")
+        print(f"::warning title=Cache not saved::{label}: {key} is not in GitHub's cache after its save; "
+              "later runs will build again what it holds. See the cache usage line of this job.")
+
+
+def prune(prefix, keep):
+    ref = os.environ["GITHUB_REF"]
+    mine = sorted((c for c in caches(key=prefix, ref=ref) if c["key"].startswith(prefix)),
+                  key=lambda c: c["created_at"], reverse=True)
+    for c in mine[keep:]:
+        if age(c) > RECENT:
+            delete(c, False)
+    print(f"prune {prefix} on {ref}: {len(mine)} entries, kept the newest {keep} and those under {RECENT}")
+
+
+def superseded(c, entries):
+    """Whether an entry is no longer useful: on main, see below; on a live
+    branch:
+    - a cumulative freedesktop-sdk entry (fdsdk-ARCH-KEY-run-...) no larger
+      than main's newest of the same family: it holds nothing more, and
+      while it exists the branch restores it instead of main's newer one
+      (GitHub looks in the branch's own entries first);
+    - an entry of our own elements or kernel (own-...-HASH) beyond the two
+      newest of its family on its ref."""
+    if c["ref"] == "refs/heads/main":
+        # The first freedesktop-sdk entries, named with the plain key, once
+        # main has a cumulative one (KEY-run-...): nothing restores them.
+        return (c["key"].startswith("fdsdk-") and not c["key"].startswith("fdsdk-all-") and "-run-" not in c["key"]
+                and any(e["ref"] == c["ref"] and e["key"].startswith(c["key"] + "-run-") for e in entries))
+    if c["key"].startswith("fdsdk-") and "-run-" in c["key"]:
+        family = c["key"].split("-run-")[0] + "-run-"
+        mains = [e for e in entries if e["ref"] == "refs/heads/main" and e["key"].startswith(family)]
+        newest = max(mains, key=lambda e: e["created_at"], default=None)
+        return newest is not None and c["size_in_bytes"] <= newest["size_in_bytes"] * 1.01
+    if c["key"].startswith("own-"):
+        family = c["key"].rsplit("-", 1)[0]
+        same = sorted((e for e in entries if e["ref"] == c["ref"] and e["key"].rsplit("-", 1)[0] == family),
+                      key=lambda e: e["created_at"], reverse=True)
+        return c["id"] not in [e["id"] for e in same[:2]]
+    return False
+
+
+def sweep(dry):
+    gone = {}
+    entries = caches()
+    for c in entries:
+        if superseded(c, entries) and age(c) > RECENT:
+            delete(c, dry)
+            continue
+        ref = c["ref"]
+        if ref not in gone:
+            if ref.startswith("refs/heads/"):
+                b = ref[len("refs/heads/"):]
+                if b == "main":
+                    gone[ref] = False
+                elif api(f"repos/{REPO}/branches/{b}", check=False).returncode != 0:
+                    gone[ref] = True          # the branch no longer exists
+                else:
+                    cmp = json.loads(api(f"repos/{REPO}/compare/main...{b}").stdout)
+                    gone[ref] = cmp["ahead_by"] == 0   # nothing on it that main lacks
+            elif ref.startswith("refs/pull/"):
+                n = ref.split("/")[2]
+                gone[ref] = json.loads(api(f"repos/{REPO}/pulls/{n}").stdout)["state"] != "open"
+            else:
+                gone[ref] = False
+        if gone[ref] and age(c) > RECENT:
+            delete(c, dry)
+    print("refs swept: " + (", ".join(r for r, g in gone.items() if g) or "none"))
+
+
+def main():
+    a = sys.argv[1:]
+    if a[:1] == ["usage"]:
+        usage()
+    elif a[:1] == ["check"] and len(a) >= 2:
+        check(a[1], a[2] if len(a) > 2 else "cache")
+    elif a[:1] == ["prune"] and len(a) >= 2:
+        prune(a[1], int(a[2]) if len(a) > 2 else 2)
+    elif a[:1] == ["sweep"]:
+        sweep("--dry-run" in a)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

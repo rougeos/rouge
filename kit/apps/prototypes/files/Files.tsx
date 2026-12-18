@@ -21,7 +21,7 @@ import {
   link, mail, messageCircle, monitor, music, share, type Icon as IconData,
 } from "@rouge-kit/icons";
 import {
-  Icon, IconButton, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame,
+  Icon, IconButton, JoinedButtons, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame,
   type SidebarSection, type TableColumn, type TableSort, type WindowChromePreview, type WindowLayout,
 } from "@rouge-kit/components";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -41,10 +41,16 @@ export interface FileItem {
 /** What shows at the window's bottom: nothing (Finder's default), the status bar, the path bar, or both. */
 export type FilesBars = "none" | "status" | "path" | "both";
 
+/** Back and Forward in the toolbar: two buttons side by side (as before), or joined in one shape
+ *  with a separator between them (JoinedButtons; the canvas's switch, T126). */
+export type FilesNavigation = "separate" | "joined";
+
 export interface FilesProps {
   /** The folder shown first. Default: Documents. */
   start?: number;
   bars?: FilesBars;
+  /** Back and Forward: `separate` (the default) or `joined`. */
+  navigation?: FilesNavigation;
   width?: number;
   height?: number;
   active?: boolean;
@@ -142,7 +148,8 @@ const SMALL_TEXT = { size: 12, lh: 16, pt: 1 } as const;
 const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
 // Unified, the sidebar is on the window's own background, with no edge (Window.tsx).
 const SidePane = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-1 ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
-const TablePane = tiwi.view`flex flex-col grow min-h-0 pt-1`;
+// The table fills the content area: its header starts at the area's top, with no margin (T126).
+const TablePane = tiwi.view`flex flex-col grow min-h-0`;
 
 interface History {
   stack: number[];
@@ -151,7 +158,7 @@ interface History {
   kept: (string[] | undefined)[];
 }
 
-export function Files({ start = PLACES.documents, bars = "none", width = 980, height = 600, active = true, initialSelection, initialSearch = "", layout = "unified", chromePreview, controls, menuBar, menuRef, testID = "files" }: FilesProps) {
+export function Files({ start = PLACES.documents, bars = "none", navigation = "separate", width = 980, height = 600, active = true, initialSelection, initialSearch = "", layout = "unified", chromePreview, controls, menuBar, menuRef, testID = "files" }: FilesProps) {
   const db = useFakeDb();
   const now = useNow();
   const [history, setHistory] = useState<History>({ stack: [start], at: 0, kept: [undefined] });
@@ -268,12 +275,15 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   const showPath = bars === "path" || bars === "both";
   const showStatus = bars === "status" || bars === "both";
 
+  const back = <IconButton icon={chevronLeft} label={strings.back} disabled={history.at === 0} onPress={() => step(-1)} testID={`${testID}-back`} />;
+  const forward = <IconButton icon={chevronRight} label={strings.forward} disabled={history.at >= history.stack.length - 1} onPress={() => step(1)} testID={`${testID}-forward`} />;
   const toolbar = (
     <Toolbar label={title} testID={`${testID}-toolbar`}>
-      <ToolbarGroup label={strings.navigation}>
-        <IconButton icon={chevronLeft} label={strings.back} disabled={history.at === 0} onPress={() => step(-1)} testID={`${testID}-back`} />
-        <IconButton icon={chevronRight} label={strings.forward} disabled={history.at >= history.stack.length - 1} onPress={() => step(1)} testID={`${testID}-forward`} />
-      </ToolbarGroup>
+      {navigation === "joined" ? (
+        <JoinedButtons label={strings.navigation} testID={`${testID}-navigation`}>{back}{forward}</JoinedButtons>
+      ) : (
+        <ToolbarGroup label={strings.navigation}>{back}{forward}</ToolbarGroup>
+      )}
       <ToolbarTitle title={title} subtitle={formatCount(total, shownSelected.length)} testID={`${testID}-title`} />
       <ToolbarSpace />
       <SegmentedControl

@@ -60,7 +60,7 @@ Text is translucent by default (`text-primary`, `-secondary`, `-tertiary`) and h
 | `tertiary-solid` | `#b3b3b3` | `#595959` |
 | `placeholder` | `#767676` | `#8c8c8c` | A field's placeholder: solid, about 4.5:1 on surface-2 (review, ours; the reference used tertiary at 30%) |
 
-Roles: primary for labels and content; secondary for supporting text, resting icons, shortcuts in menus, check marks; tertiary for placeholders, group labels, empty states, the lightest icon buttons.
+Roles: primary for labels and content; secondary for supporting text, resting icons, check marks; tertiary for placeholders, group labels, shortcuts in menus (since T125: the owner asked for them lighter), empty states, the lightest icon buttons.
 
 ### Accent, inverse, status
 
@@ -136,8 +136,9 @@ The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 
 | Card | 12 px padding, 8 px gap, icon 16 px in a 20 px line box, label/description gap 2 px |
 | Empty state | 24 px sides, 40 px top and bottom, 12 px gap, icon 48 px with stroke 1 |
 | Drop target | veil inset 8 px; frame 2 px dashed, radius 8, gap 10, icon 20 px |
-| Button group | 8 px gap; toolbar group 4 px gap |
+| Button group | 8 px gap; toolbar group 4 px gap; ours, joined buttons (T126): one shape of the control's height and corner, members abutting a 1 pt separator half the control's height |
 | Toolbars and tab bars (outside the core) | 5 px padding, 4 px gaps |
+| Window toolbar (ours, T126) | the toolbar inset, 8 pt, above and below the controls and between the last one and the window's end edge, as round the unified layout's card: the bar is the controls' height + 16 (44 with the toolbar's large controls, 40 with regular) |
 
 ## Corners
 
@@ -161,8 +162,8 @@ Nested radii are concentric: a 10 px row inset 4 px inside a 12 px popup, roughl
 | | macOS 27 | Ours |
 |---|---|---|
 | Title bar, no toolbar | 32 pt; the close button's centre 16 from the top and 16 from the left | 38 pt; the close light's centre 19 and 19 |
-| With a toolbar | 52 pt; the close button's centre 26 and 26 | 52 pt; 26 and 26 |
-| The last toolbar item | 8 pt from the window's right edge and from its top | 8 pt from the right edge, centred in the bar |
+| With a toolbar | 52 pt; the close button's centre 26 and 26 | 44 pt (28 pt controls, 8 above and below; T126, the owner: "the same space above and below the controls that we have on the sides"); 22 and 22, centred on the controls |
+| The last toolbar item | 8 pt from the window's right edge and from its top | 8 pt from the right edge, the top and the bottom of the bar |
 | A list's scroll bar at the bottom corner | the knob stops 10.5 pt above the bottom | `max(3, r − 5.5)`, 12.5 pt at 18 (`docs/scrolling.md`, "The corner's clearance") |
 
 The window's controls sit on the corner's diagonal, as far from the side as from the top, centred in the bar; that follows the bar's height, not the radius, on macOS as here.
