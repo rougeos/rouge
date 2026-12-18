@@ -1,11 +1,11 @@
 ---
 id: T146
 title: Windows: a page to try entrance and exit animations (a subtle 3D arrival, top first)
-status: queued
+status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:22Z
+updated: 2026-12-18T05:23Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ The owner, 2026-12-18: "Let's have a page to test entrance/exit animations for w
 - [ ] A canvas page: a window that opens and closes on demand, with the inspired animation and two or three alternates (none, a plain fade and scale), and controls for duration, tilt, perspective, distance and curve, slow motion, and the reduced-motion case; exit as well as entrance
 - [ ] Frame times during the animation measured on Linux at scale 1 and 2, with translucent and opaque chrome; nothing renderer-specific in what a developer writes
 - [ ] The workflow run read by the coordinator; landed on main; tried by the coordinator in pictures of intermediate frames from the Mac's renderer
+
+## Log
+
+- 2026-12-18T05:23Z started

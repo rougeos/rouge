@@ -1,11 +1,11 @@
 ---
 id: T145
 title: Canvas: clean up the entries (duplicates, outdated pages, organization)
-status: queued
+status: in-progress
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:22Z
+updated: 2026-12-18T05:23Z
 parent: T123
 ---
 
@@ -20,3 +20,7 @@ The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have du
 - [ ] Duplicates merged, answered comparisons and dead pages removed (and code only they used), outdated pages updated or removed; the sidebar's groups and names follow one stated rule; kit/docs/canvas.md says where a new entry goes
 - [ ] The picture and behaviour checks that named removed entries are updated, not just deleted: a check that still guards something moves to a kept entry
 - [ ] The workflow run read by the coordinator; landed on main in small stages between other work; the owner's canvas restarted and looked at by the coordinator
+
+## Log
+
+- 2026-12-18T05:23Z started
