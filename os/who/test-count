@@ -1,0 +1,47 @@
+#!/bin/sh
+# The crate's unit tests, as the image's build runs them (rouge/who.bst):
+#
+#   ./test-count FLOOR [cargo test arguments...]
+#
+# A test, or a part of one, that the machine cannot run (capabilities, other
+# users' processes, sysfs, a temporary folder on a file system that is not
+# local) says "skipped: needs ..." (src/testenv.rs). This prints every skip
+# and a count of what ran, and fails if a test failed or if fewer than FLOOR
+# tests ran, so that a build where the tests were skipped is not taken for
+# one where they passed. Shell built-ins and cat only: the build's sandbox
+# has no grep, sed or awk.
+set -eu
+floor=$1
+shift
+skips="$PWD/test-skips"
+: > "$skips"
+if ! WHO_TEST_SKIPS="$skips" cargo test "$@" > test.log 2>&1; then
+  cat test.log
+  echo "rouge-who unit tests: failed"
+  exit 1
+fi
+cat test.log
+cat "$skips"
+passed=0
+while IFS= read -r line; do
+  case "$line" in
+    "test result: ok. "*)
+      rest=${line#test result: ok. }
+      passed=$((passed + ${rest%% passed*}))
+      ;;
+  esac
+done < test.log
+skipped=0
+parts=0
+while IFS= read -r line; do
+  case "$line" in
+    "skipped: "*) skipped=$((skipped + 1)) ;;
+    "skipped part: "*) parts=$((parts + 1)) ;;
+  esac
+done < "$skips"
+ran=$((passed - skipped))
+echo "rouge-who unit tests: ${ran} ran, ${skipped} skipped, ${parts} parts of tests skipped (at least ${floor} must run)"
+if [ "${ran}" -lt "${floor}" ]; then
+  echo "rouge-who unit tests: fewer than ${floor} ran"
+  exit 1
+fi

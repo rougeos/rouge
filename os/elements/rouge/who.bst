@@ -2,7 +2,9 @@
 # a file, a mount, a port, a lock or a device, for the system's own
 # messages. A socket-activated system service, its client library's command
 # who-holds, and the table of plain names for the units we ship. One Rust
-# crate (os/who).
+# crate (os/who). Its unit tests run here, in every build (test-count:
+# what the sandbox cannot run is reported as skipped, and the build fails
+# if fewer than the floor ran).
 kind: manual
 
 (@):
@@ -22,6 +24,7 @@ variables:
 config:
   build-commands:
   - cargo build --release --frozen --jobs "${MAXJOBS}"
+  - ./test-count 27 --release --frozen --lib --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 target/release/rouge-who "%{install-root}%{libexecdir}/rouge/rouge-who"
   - install -Dm755 target/release/who-holds "%{install-root}%{bindir}/who-holds"

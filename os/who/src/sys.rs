@@ -760,6 +760,11 @@ mod tests {
             Ok(true)
         })
         .unwrap();
+        // Every mount said to be local, whatever this machine has (the
+        // build's sandbox has its root on whatever its host has).
+        for m in host.values_mut() {
+            m.fstype = b"ext4".to_vec();
+        }
         let got = lookup_local(&top, &rel, &host, &d).unwrap().unwrap();
         let want = statx(libc::AT_FDCWD, dir.join("a/b").to_str().unwrap(), 0).unwrap();
         assert_eq!(fstat(got.as_raw_fd()).unwrap().ino, want.ino);

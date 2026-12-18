@@ -1073,7 +1073,11 @@ mod tests {
         assert!(block_family(sys::makedev(9, 9), &d, 4096, &dl()).is_err());
         let _ = std::fs::remove_dir_all(&d);
         // This machine's own block devices, as its sysfs has them.
-        for e in std::fs::read_dir("/sys/dev/block").into_iter().flatten().flatten() {
+        let Ok(devs) = std::fs::read_dir("/sys/dev/block") else {
+            crate::testenv::skip("a_family_that_cannot_be_read_is_an_error", Some("this machine's own disks"), "sysfs");
+            return;
+        };
+        for e in devs.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
             let (a, b) = n.split_once(':').unwrap();
             let r = block_family(sys::makedev(a.parse().unwrap(), b.parse().unwrap()), std::path::Path::new("/sys"), 4096, &dl());
@@ -1081,8 +1085,23 @@ mod tests {
         }
     }
 
+    // A child that holds `f` open with an exclusive flock (as flock(1) does;
+    // the build's sandbox has no flock(1)), then sleeps.
     fn child_holding(f: &std::path::Path) -> std::process::Child {
-        let c = std::process::Command::new("flock").arg("-x").arg(f).arg("sleep").arg("30").spawn().unwrap();
+        use std::os::unix::process::CommandExt;
+        let c = std::ffi::CString::new(f.as_os_str().as_bytes()).unwrap();
+        let mut cmd = std::process::Command::new("sleep");
+        cmd.arg("30");
+        unsafe {
+            cmd.pre_exec(move || {
+                let fd = libc::open(c.as_ptr(), libc::O_RDWR);
+                if fd < 0 || libc::flock(fd, libc::LOCK_EX) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let c = cmd.spawn().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(500));
         c
     }
@@ -1097,14 +1116,19 @@ mod tests {
     // process); as another user it must fail, not answer in part.
     #[test]
     fn a_child_holding_a_file_and_a_lock_is_found() {
-        let dir = std::env::temp_dir().join(format!("who-walk-{}", std::process::id()));
+        let Some(tmp) = crate::testenv::local_temp() else {
+            crate::testenv::skip("a_child_holding_a_file_and_a_lock_is_found", None, "a temporary folder on a local file system");
+            return;
+        };
+        let dir = tmp.join(format!("who-walk-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("held");
         std::fs::write(&f, b"x").unwrap();
         let mut child = child_holding(&f);
-        let root = unsafe { libc::geteuid() } == 0;
+        let root = crate::testenv::is_root();
         let h = walk(&path_target(&f), &dl());
         if !root {
+            crate::testenv::skip("a_child_holding_a_file_and_a_lock_is_found", Some("the walk that finds the holders"), "root");
             assert!(h.is_err(), "a look that could not read every process must fail: {h:?}");
             let _ = child.kill();
             let _ = child.wait();
@@ -1160,8 +1184,10 @@ mod tests {
         // while reading the host's mounts; as another user than root it
         // fails before, on the host's root).
         let e = walk(&path_target(&f), &Deadline::after_checks(1)).unwrap_err();
-        if unsafe { libc::geteuid() } == 0 {
+        if crate::testenv::is_root() {
             assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+        } else {
+            crate::testenv::skip("a_deadline_passed_is_an_error", Some("the deadline in the middle of the walk"), "root");
         }
     }
 }

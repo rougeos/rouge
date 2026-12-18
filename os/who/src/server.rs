@@ -657,10 +657,12 @@ mod tests {
     fn an_answer_found_too_late_is_not_given() {
         let call = json!({"method": "io.rouge.Who.Identify", "parameters": {"pid": 1}});
         // Identify of PID 1 checks the deadline once; the answer once more.
+        // (PID 1 is init on a machine, `kernel`; in the build's sandbox it
+        // is bwrap, `unknown`: either is an answer.)
         let late = answer_by(&call, Caller::System, Vec::new(), &sys::Deadline::after_checks(1));
         assert_eq!(late["error"], "io.rouge.Who.Failed", "{late}");
         let ok = answer_by(&call, Caller::System, Vec::new(), &sys::Deadline::after_checks(2));
-        assert_eq!(ok["parameters"]["subject"]["kind"], "kernel", "{ok}");
+        assert!(ok.get("error").is_none() && ok["parameters"]["subject"]["kind"].is_string(), "{ok}");
         // Someone else is told only that it took too long.
         let late = answer_by(&call, Caller::Desktop { uid: 1000 }, Vec::new(), &sys::Deadline::after_checks(0));
         assert!(late["parameters"]["reason"].as_str().unwrap().contains("took longer"), "{late}");
