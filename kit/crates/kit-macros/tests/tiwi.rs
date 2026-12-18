@@ -68,7 +68,8 @@ fn a_variant_is_resolved_with_the_base() {
     let plain = Card::new().style();
     let col = |s: &Style| s.shadow.as_ref().unwrap()[0].color;
     assert_ne!(col(&urgent), col(&plain));
-    assert_eq!(urgent.shadow.as_ref().unwrap().len(), 2, "both parts of shadow-md");
+    // shadow-md's two light layers and three dark ones (each transparent in the other appearance, T142).
+    assert_eq!(urgent.shadow.as_ref().unwrap().len(), 5, "every layer of shadow-md");
     assert_eq!(urgent.shadow, resolved("shadow-md shadow-red-200").shadow);
 }
 

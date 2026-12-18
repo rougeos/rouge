@@ -165,8 +165,11 @@ test("the design theme: Inter and Fira Code without ligatures, tokens resolve", 
   assert.equal(style.mono, true);
   assert.equal(style.liga, false);
   assert.deepEqual(style.fill, { l: "#ffffffff", d: "#121212ff" });
-  assert.equal(style.shadow.length, 3);
+  // The inset hairline, two light layers and three dark ones (T142: each transparent in the other appearance).
+  assert.equal(style.shadow.length, 6);
   assert.equal(style.shadow[0][5], true, "the floating hairline is an inset shadow");
+  assert.deepEqual(style.shadow[1][4], { l: "#00000047", d: "#00000000" }, "a light layer is transparent in dark");
+  assert.deepEqual(style.shadow[3], [0, 0, 0, 1, { l: "#00000000", d: "#000000d9" }], "the dark outline is transparent in light");
   assert.equal(style.radius, 10);
   assert.equal(design.resolveClasses(["font-sans"]).style.liga, true);
   assert.match(design.themeVar("--font-sans"), /^"Inter"/);

@@ -81,11 +81,11 @@ export function Tooltip({ label, shortcut, side = "top", children, defaultOpen, 
 
 // ---------------------------------------------------------------- Popover
 
-// surface-1 (dark: surface-2), a hairline, radius 12, 12 pt inside, the soft short shadow.
+// surface-1 (dark: surface-2), a hairline, radius 12, 12 pt inside, the soft short shadow (shadow-menu).
 const PopoverSurface = tiwi.view`
   flex flex-col p-3 rounded-xl corner-continuous bg-surface-1 dark:bg-surface-2 text-primary
   border-hairline border-line-1 dark:border-line-2
-  shadow-[0_4px_12px_rgb(0_0_0/0.12),0_1px_3px_rgb(0_0_0/0.08)]
+  shadow-menu
 `;
 
 export interface PopoverProps {

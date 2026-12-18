@@ -63,12 +63,12 @@ const isItem = (e: MenuEntry): e is Item => "value" in e;
 
 // ---------------------------------------------------------------- the popup surface
 
-// frosted-2 over the popup blur, a hairline, radius 12, the soft short shadow (the Shadows
-// entry's candidate C), 4 pt above and below the rows.
+// frosted-2 over the popup blur, a hairline, radius 12, the soft short shadow (shadow-menu: the
+// Shadows entry's candidate C in light), 4 pt above and below the rows.
 const Surface = tiwi.view`
   flex flex-col py-1 min-w-40 rounded-xl corner-continuous bg-frosted-2 backdrop-blur-popup
   border-hairline border-line-1 dark:border-line-2
-  shadow-[0_4px_12px_rgb(0_0_0/0.12),0_1px_3px_rgb(0_0_0/0.08)]
+  shadow-menu
 `;
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
 // its trigger's size), with its text size and line; inset 4 pt from the surface, 10 pt sides;
