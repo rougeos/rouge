@@ -133,10 +133,10 @@ def main():
             time.sleep(0.2)
         time.sleep(0.5)
         before = a.shown()
-        # A hot update that remounts the Canvas (a hook added, as when a change to Canvas.tsx
+        # A hot update that remounts the Canvas (a hook added, as when a change to canvas.tsx
         # lands while the owner's canvas is open) keeps what was chosen. It once put back the
         # settings read at launch, and saved them. The file is restored however the test ends.
-        src = os.path.join(KIT, "apps", "canvas", "src", "Canvas.tsx")
+        src = os.path.join(KIT, "apps", "canvas", "src", "canvas.tsx")
         orig = open(src).read()
         hook = "  useEffect(() => saveSettings(settings), [settings]);"
         try:
