@@ -5,7 +5,7 @@ status: in-progress
 owner: switch agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:45Z
+updated: 2026-12-18T05:54Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The owner, 2026-12-18, on the switch in the canvas: "It looks like the switch do
 - 2026-12-18T05:33Z Measuring: a frame recorder script (switch_curve.py) on branch kit/t147, run on the remote build machine against today's spring
 - 2026-12-18T05:35Z Measured today (remote, Linux, CPU painter, ~20 ms frames; the thumb's x per drawn frame, 2 switches x key/pointer x on/off): the spring is the same both ways within a frame: t50 57-59 ms, t90 105-108 ms, peak 4.4-4.6% past rest at 167-186 ms, a 0.3% dip below rest after, still moving at 300+ ms. The reference curve: t50 37 ms, t90 87 ms, peak 5.3% at 157 ms, at rest at 250 ms. No code path differs between turning on and off (same class change, same spring); the difference is spring vs curve, not direction. Frames in build/t147/before.json (main checkout).
 - 2026-12-18T05:45Z Fix on kit/t147: a cubic-bezier whose y control points leave 0..1 is now a timed curve (motion {d, e}) in both style compilers, the core's Curve::Ease, and in the backend Rune's frame/offset/scale/rotate/opacity tweens (proportional reversal, as CSS); colours stay on a no-bounce spring of the same duration. No renderer patch needed. Switch thumb: transition duration-250 ease-overshoot, still on its inset. Remote, after: t50 36.5-39 ms (one 45), t90 87-94, peak 5.1-5.3% at 157-168 ms, every frame within 0.011 of the curve (0.13 px), the same both ways; 16/16 PASS in the new switch_curve.py. Pushed for the workflow.
+- 2026-12-18T05:54Z Conformance motion: new checks motion.overshoot-grow/shrink (a width on ease-[cubic-bezier(0.34,1.4,0.64,1)] passes each end by 10.3-10.6 px of the 10.6 expected), 3 of 3 remote runs pass after making the check start from rest (it had started mid-reversal: a test race, not the product). behaviour main+switch parts pass remotely (switch.interrupted, track-fades, press, rings unchanged). Waiting on the workflow run for 086ef5e1.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:48Z
+updated: 2026-12-18T05:55Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ The owner, 2026-12-18, after seeing T128 in the canvas: "The Messages app header
 ## Log
 
 - 2026-12-18T05:48Z started
+- 2026-12-18T05:55Z Started on kit/t150 from origin/main (eedc586). Messages: header now bg-frosted-1 with backdrop-blur-[12px] (the card is surface-1: white / #121212, so frosted-1 is that surface at 80%), no hairline, not tied to the window material; the name at the start, 16 pt in (the thread's Item px-4, where incoming bubbles start), vertically centred in the 36 pt header. Tasks: sidebar pt-[7px] so its first row (51) is level with the list's first row (card 44 + pane 4 + list inset 3), measured in the app; task list and details as two cards 8 pt apart (list card 300 wide, radius 10 both), panels="one" kept and a canvas compare entry 'Tasks: one panel or two (compare)' with a switch. Checks: messages.header-is-frosted-1, header-title-at-start, header-is-the-card-at-rest.{light,dark} and header-shows-what-is-under.{light,dark} (pixels); tasks.sidebar-level-with-first-row and tasks.two-panels (app); apps/tasks/test/layout.mjs over the canvas trees, added to snapshots.sh. Running locally now.
