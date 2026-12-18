@@ -5,12 +5,22 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:07Z
+updated: 2026-12-18T22:10Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The owner, 2026-12-18, on reading the code examples: "Neither of the code examples use Tiwi. Have we not been using Tiwi at all? It was part of the design to have tiwi in both TSX in rust. Look at [the reference app] and [its working rules] to understand how I like to structure components, and update all of our components to match if needed." Decided as D94; the rules are kit/docs/component-style.md. Every component file under kit/ (the library, the apps, the prototypes, the canvas) is converted to them, in stages that change no picture and no behaviour, landed between other work, and a check keeps new code to them.
+
+## Choice
+
+The conversion is finished: 165 files, all passing the structure check, with no list of exceptions left. Three points are yours (kit/docs/component-style.md, 'Open, for the owner'). 1. Uncontrolled props: a starting value that a component then keeps on its own is named defaultValue, and a starting boolean isInitiallyOpen or isInitiallyChecked. Those names are mine. 2. Two spreads remain against the no-spread rule: {...pressable(...)} inside the library's own buttons, and a menu's trigger, which app code writes: trigger={t => <Button {...t}>}. My proposal: a useMenuTrigger() hook that the button reads, so app code spreads nothing; pressable's stays, inside the library only. 3. The code view keeps ten plain text elements with class strings, because named styles made a code page slower (first visit 131 ms against 40 ms).
+
+1. All three as recommended: keep the names, build useMenuTrigger(), keep the code view's exception
+2. As recommended, but no uncontrolled forms at all: every component is controlled by its parent
+3. As recommended, but leave the menu trigger's spread as it is
 
 ## Done when
 
@@ -123,3 +133,5 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T21:41Z Stage 18 committed on kit/t161-18 (6 commits, one a folder): variants.tsx (renamed from Variants.tsx, its spread gone), the 7 test apps, test/perf/main.tsx, the two bench apps, the demo's unused Label removed, the examples' note on props, the style doc's end state; NOT_CONVERTED and its staleness test removed. Local checks against origin/main: tsc clean; unit 30/30 (one test fewer: the list's own); examples 8/8; behaviour main,menus,tables,lists,desktop,caret,fade 487 PASS 0 FAIL 0 UNJUDGED; worker 11; conformance one-pass, no-async-load, canvas 6 PASS; pictures 645/648 identical (the 3 others the motion loops); trees the same but the loops and code-examples/overview, whose note text changed as asked.
 - 2026-12-18T21:42Z Stage 17 is proven on main's run 50390411639 (on 013e5f83): passed, both architectures.
 - 2026-12-18T22:07Z Stage 18 pushed (kit/t161-18 at 7ab2a407, from origin/main 6b2ccb85; main's later commits touch nothing under kit/): run 50394813279 green on arm64. Behaviour 871 PASS 0 FAIL in 2 shards (as main); conformance 212 PASS 0 FAIL 1 KNOWN (as main); tasks 95; worker 11. The mount bench (test/perf.sh, its boxes now named Tiwi views), 3 runs each before and after on the build machine: boxes 55/72/73 ms before, 79/78/62 after (React render 9.5/16.2/17.1 against 20.8/20.1/17.1 ms); controls 52/90/90 against 91/105/91: within the run-to-run spread, noted because the boxes are the plain baseline. Final tally (the analyzer, in scope, tests/conformance and Tiwi's own tests left out): 165 files, every one passing (codeView.tsx under its measured exception); 1215 named Tiwi styles and 10 class strings in JSX (the code view's measured ten), against 476 and 863 in the audit (117 files, 114 of them listed then). Ready for the coordinator; T161's conversion is complete.
+- 2026-12-18T22:10Z Stage 18, the last (the seven test apps, the mount bench, the two bench apps, variants.tsx, the demo's unused Label removed, the not-converted list and its section gone), landed on main as 94bff507 (run 50394813279 read: 7 arm64 jobs green, 871 behaviour passes and 212 conformance passes with 1 known, as on main; merged tree type-checked, structure test 3 of 3 now that the list's own test is gone). The canvas stayed healthy; on the Mac's renderer all 162 entries in light and dark are byte-identical before and after, bar the motion loops. End state, from the agent's count: 165 files in scope, all passing with no list of exceptions by file; 1,215 named styles (476 at the audit); 10 class strings in JSX (863), the code view's measured ten. The mount bench's 'boxes' baseline is now made of named views: 55/72/73 ms before, 79/78/62 after, within its spread; whoever reads that bench should know.
+- 2026-12-18T22:10Z asked: The conversion is finished: 165 files, all passing the structure check, with no list of exceptions left. Three points are yours (kit/docs/component-style.md, 'Open, for the owner'). 1. Uncontrolled props: a starting value that a component then keeps on its own is named defaultValue, and a starting boolean isInitiallyOpen or isInitiallyChecked. Those names are mine. 2. Two spreads remain against the no-spread rule: {...pressable(...)} inside the library's own buttons, and a menu's trigger, which app code writes: trigger={t => <Button {...t}>}. My proposal: a useMenuTrigger() hook that the button reads, so app code spreads nothing; pressable's stays, inside the library only. 3. The code view keeps ten plain text elements with class strings, because named styles made a code page slower (first visit 131 ms against 40 ms). (1: All three as recommended: keep the names, build useMenuTrigger(), keep the code view's exception; 2: As recommended, but no uncontrolled forms at all: every component is controlled by its parent; 3: As recommended, but leave the menu trigger's spread as it is)
