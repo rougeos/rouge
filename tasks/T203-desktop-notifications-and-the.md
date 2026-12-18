@@ -1,0 +1,24 @@
+---
+id: T203
+title: Desktop: notifications and the notification center, candidates to choose from
+status: in-progress
+owner: overlays agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T22:15Z
+---
+
+## Goal
+
+The owner, 2026-12-18: "In the same way that you started explorations for system overlays, let's also start explorations for: - Notifications + notification center (let's consider multiple options, the one on the right like macOS, but also the one on the middle like Gnome). Feel free to look at more OSes for inspirations. - Spotlight-like launcher. - App launcher (app-grid type launcher)." This task is the first item: a notification as it arrives (the banner: where on the screen, its size and material, what it holds, its actions, how several stack, how long it stays, what a press does) and the place where past notifications are read (the notification center: a panel at the end of the screen as macOS, a panel under the middle of the menu bar with the calendar as GNOME, and what other systems do), drawn by the shell. Candidates with made-up notifications in the canvas, for the owner to choose; nothing is built into a shell before that.
+
+## Done when
+
+- [ ] A written comparison of how the main systems do it (macOS, GNOME, Windows 11, KDE Plasma, iOS and iPadOS, Android, and any other worth reading), in kit/design, with what each gets right and wrong and what the candidates take from them
+- [ ] Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app), light and dark, and one inbox question for the owner
+- [ ] The chosen design built as a shell piece in the desktop prototype; what it needs from the base system and from apps listed for the OS coordinator
+
+## Log
+
+- 2026-12-18T22:15Z assigned: overlays agent
+- 2026-12-18T22:15Z started
