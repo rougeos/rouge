@@ -239,3 +239,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D167](D167-order-of-the-next-os-work.md) | The order of the next OS work: graphics, Flatpak apps, snapshots, the installer, hardening alongside | decided | 2026-12-17 |
 | [D168](D168-quick-look-and-preview.md) | Equivalents of Quick Look and Preview | decided | 2026-12-17 |
 | [D169](D169-great-built-in-smb.md) | Great, bulletproof SMB support built into the OS | decided | 2026-12-17 |
+| [D170](D170-seamless-app-updates.md) | Apps that restore their exact state can be updated in the background, behind a picture of their window | decided | 2026-12-18 |
