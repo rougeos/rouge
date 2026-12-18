@@ -1,7 +1,7 @@
 // The combined launcher put to the owner (T219): the app grid's panel (T204's B) with the quick
 // launcher's large field and results (T143), over the desktop prototype. The first entry is live:
 // the Opened from, Apps, Files, Selection and Open switches, the dock's Apps button, the keys and
-// the pointer all work, and what was opened shows under the screen. The others lay the cases out,
+// the pointer all work, and what was opened shows above the notes. The others lay the cases out,
 // one screen an entry. The reasons are in kit/design/app-grid.md, "The combined launcher".
 import { useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
@@ -155,14 +155,12 @@ const Compare: FC = () => {
             <SegmentedControl label="Apps" options={SETS} value={k.apps} size="small" testID="combined-apps" onChange={v => setKnobs({ apps: v })} />
           </Control>
           <Control>
-            <ControlLabel>Files</ControlLabel>
-            <SegmentedControl label="Files" options={LATE} value={k.files} size="small" testID="combined-files" onChange={v => setKnobs({ files: v })} />
-          </Control>
-          <Control>
             <ControlLabel>Selection</ControlLabel>
             <SegmentedControl label="Selection" options={SELECTION} value={k.selection} size="small" testID="combined-selection" onChange={v => setKnobs({ selection: v })} />
           </Control>
           <Control>
+            <ControlLabel>Files</ControlLabel>
+            <SegmentedControl label="Files" options={LATE} value={k.files} size="small" testID="combined-files" onChange={v => setKnobs({ files: v })} />
             <ControlLabel>Launcher</ControlLabel>
             <SegmentedControl label="Launcher" options={SHOWN} value={k.shown} size="small" testID="combined-shown" onChange={v => setKnobs({ shown: v })} />
           </Control>
@@ -185,9 +183,9 @@ const Compare: FC = () => {
             setKnobs({ shown: "closed" });
           }}
         />
-        <Opened testID="combined-opened">{opened ?? "Nothing opened yet"}</Opened>
       </Main>
       <Notes>
+        <Opened testID="combined-opened">{opened ?? "Nothing opened yet"}</Opened>
         {NOTES.map(n => <Note key={n}>{n}</Note>)}
       </Notes>
     </Layout>
