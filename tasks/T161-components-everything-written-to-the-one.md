@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T17:42Z
+updated: 2026-12-18T17:43Z
 ---
 
 ## Goal
@@ -88,3 +88,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T17:23Z Stage 12 checks on the build machine: tsc clean, unit 31, examples 8; behaviour parts apart all passing: main 135 (143 s), menus 43 (115 s), desktop+tables 116 (121 s), prototypes+lists+fade 305 (444 s). Pictures 645/648 (the 3 others the loops entry), trees 323/324 (the loops); the buttons code example's picture is unchanged. Style conformance 700/700, 67 components. Conformance scroll-bar, lists, list-place, first-frame, motion, one-pass, sidebar, switch, functional: 75 checks passing, 0 failed (first-frame 112 entries). Pushed kit/t161-12 (82e687b2, merged with main as 0a651af1).
 - 2026-12-18T17:23Z Stage 11 is proven on main's run 50343479322 (on ea3e99c0): passed, both architectures and the macOS compile.
 - 2026-12-18T17:42Z Stage 12 run 50348777595 passed (build, unit-pictures, conformance, behaviour shards 1 and 2, all arm64). Ready for the coordinator.
+- 2026-12-18T17:43Z Stage 12 (the buttons and everything pressable) landed on main as c654da40 (run 50348777595 read: arm64 green; merged tree type-checked, structure test 4 of 4). The canvas and the Tasks app stayed up. On the Mac's renderer, 19 entries in light and dark (the Button entries, the Files windows, the menus, Messages: 38 pictures) rendered from main just before and just after the landing are byte-identical.
