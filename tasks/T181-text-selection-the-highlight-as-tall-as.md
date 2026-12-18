@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:11Z
+updated: 2026-12-18T09:13Z
 parent: T048
 ---
 
@@ -23,3 +23,4 @@ The owner, 2026-12-18: "I see that we've decreased the caret size, but not the t
 ## Log
 
 - 2026-12-18T09:11Z started
+- 2026-12-18T09:13Z macOS measured (VM, macOS 27.0.1, scale 1, tests/bench/appkit/selection.swift; the selection line views' frames and the window's pixels down a column): in a field (system 11/13, Inter 12/13/14) the highlight is the line fragment, which is exactly the caret: 11+3, 13+3, 12+3, 13+3, 14+3 pt about the baseline. In a text view at the font's own line height the caret and each line's highlight are 13 above, 3 below; at line height 18 both 15 above, 3 below; at 24 both 21 above, 3 below (the extra goes above). Over several lines AppKit draws one rectangle for the middle lines and the pixels are one run with no stripe (0..64, 0..72, 0..96). So the highlight always has the caret's height and place, and lines join. Also seen: a line whose selection runs past its end is highlighted to the container's right edge (not in scope).

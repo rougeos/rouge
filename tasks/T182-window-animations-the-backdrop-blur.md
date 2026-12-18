@@ -1,7 +1,7 @@
 ---
 id: T182
 title: Window animations: the backdrop blur stays on while the window animates
-status: queued
+status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
@@ -19,3 +19,7 @@ The owner, 2026-12-18, after trying the window animations page on the Mac: "Wind
 - [ ] Fixed: the backdrop blur is drawn at every frame of every animation on the page, with the blurred backdrop following the window's transformed shape; a renderer change comes to the coordinator as a patch file against the fork's tip, with what it costs per frame measured
 - [ ] A check holds it: at a held point of the opening and of the closing, the chrome's pixels are the blurred wallpaper's and not the sharp one's, light and dark; on the GPU painter in the macOS test VM, and on the software painter where it can draw the animation
 - [ ] The workflow run read by the coordinator; landed on main; a held intermediate frame looked at from the Mac's GPU renderer by the coordinator before the owner is told
+
+## Log
+
+- 2026-12-18T09:12Z started
