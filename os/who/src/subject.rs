@@ -96,7 +96,10 @@ pub struct Holder {
     pub subject: Subject,
     /// "open", "mapped", "working folder", "root folder", "listening",
     /// "connected", "lock (shared)", "lock (exclusive)", "mounted",
-    /// "inhibits sleep", "delays sleep" (and so for shutdown, idle, ...).
+    /// "inhibits sleep", "delays sleep" (and so for shutdown, idle, ...),
+    /// or "unexamined": the process may hold it, but could not be examined
+    /// within its budget, or holds something of which it cannot be told
+    /// whether it is the target or beneath it (spec 32 section 1.2).
     pub how: String,
     pub pids: Vec<i32>,
 }

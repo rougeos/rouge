@@ -20,6 +20,7 @@ import os
 import pwd
 import statistics
 import subprocess
+import threading
 import sys
 import time
 import traceback
@@ -735,19 +736,42 @@ def bindmounts(user):
     return res
 
 
-DEEP_MAP_PY = r"""
+# A file and folders deeper than readlink can say (18 levels of 250
+# newlines; maps shows each newline as four bytes). One process per way of
+# holding: "map" maps the file and closes it, "fd" keeps it open, "cwd"
+# works in the deepest folder, "dups" keeps the deepest folder open 3,000
+# times. Nothing else of the tree is kept open.
+DEEP_PY = r"""
 import mmap, os, sys, time
-os.makedirs(sys.argv[1], exist_ok=True)
-os.chdir(sys.argv[1])
+mode, top, ready = sys.argv[1:4]
+os.makedirs(top, exist_ok=True)
+d = os.open(top, os.O_RDONLY | os.O_DIRECTORY)
 name = "\n" * 250
 for _ in range(18):
-    os.mkdir(name)
-    os.chdir(name)
-with open("f.bin", "wb") as f:
-    f.write(b"x" * 4096)
-fd = os.open("f.bin", os.O_RDONLY)
-m = mmap.mmap(fd, 4096, prot=mmap.PROT_READ)
-open(sys.argv[2], "w").write(str(os.getpid()))
+    try:
+        os.mkdir(name, dir_fd=d)
+    except FileExistsError:
+        pass
+    n = os.open(name, os.O_RDONLY | os.O_DIRECTORY, dir_fd=d)
+    os.close(d)
+    d = n
+f = os.open("f-" + mode, os.O_CREAT | os.O_RDWR, 0o644, dir_fd=d)
+os.write(f, b"x" * 4096)
+keep = []
+if mode == "map":
+    keep.append(mmap.mmap(f, 4096, prot=mmap.PROT_READ))
+    os.close(f)
+elif mode == "fd":
+    pass
+elif mode == "cwd":
+    os.fchdir(d)
+    os.close(f)
+elif mode == "dups":
+    os.close(f)
+    keep = [os.dup(d) for _ in range(3000)]
+if mode != "dups":
+    os.close(d)
+open(ready, "w").write(str(os.getpid()))
 time.sleep(900)
 """
 
@@ -769,22 +793,29 @@ time.sleep(900)
 
 
 def longlines(user, other):
-    """One user's process must not fail everyone's answers: the second user
-    maps a file whose path holds 4,500 newlines (each shown as four bytes in
-    maps) and works in that folder, deeper than a path can say; in a user
+    """One user's process must not fail everyone's answers, and a holder
+    too deep to be named by path is never left out: the second user has a
+    file whose path holds 4,500 newlines (each shown as four bytes in maps)
+    mapped by one process, open in a second, and the folder holding it is a
+    third's working folder, all deeper than a path can say; in a user
     and mount namespace of its own it mounts a tmpfs at a mount point of
     5,000 spaces' depth (each shown as four bytes in mountinfo). Then root
     and the first user's desktop ask about mounts and folders."""
     res = {}
-    for name, script, arg in (("deep-map", DEEP_MAP_PY, f"/home/{other}/user/deep"), ("deep-mount", DEEP_MOUNT_PY, f"/home/{other}/user/deepmnt")):
-        with open(f"{WORK}/{name}.py", "w") as f:
-            f.write(script)
-        os.chmod(f"{WORK}/{name}.py", 0o644)
+    with open(f"{WORK}/deep.py", "w") as f:
+        f.write(DEEP_PY)
+    with open(f"{WORK}/deep-mount.py", "w") as f:
+        f.write(DEEP_MOUNT_PY)
+    os.chmod(f"{WORK}/deep.py", 0o644)
+    os.chmod(f"{WORK}/deep-mount.py", 0o644)
+    deep = f"/home/{other}/user/deep"
+    for name, cmd in (("deep-map", ["python3", f"{WORK}/deep.py", "map", deep]),
+                      ("deep-fd", ["python3", f"{WORK}/deep.py", "fd", deep]),
+                      ("deep-cwd", ["python3", f"{WORK}/deep.py", "cwd", deep]),
+                      ("deep-mount", ["unshare", "-Urm", "python3", f"{WORK}/deep-mount.py", f"/home/{other}/user/deepmnt"])):
         ready = f"/home/{other}/user/{name}-ready"
         sh(f"rm -f {ready}")
-        pre = ["unshare", "-Urm"] if name == "deep-mount" else []
-        sh(drop(other) + ["systemd-run", "--user", f"--unit=who-{name}", "--collect", "--", *pre, "python3", f"{WORK}/{name}.py", arg, ready],
-           env=user_env(other))
+        sh(drop(other) + ["systemd-run", "--user", f"--unit=who-{name}", "--collect", "--", *cmd, ready], env=user_env(other))
         for _ in range(60):
             if os.path.exists(ready):
                 break
@@ -792,16 +823,118 @@ def longlines(user, other):
         res[f"{name}_ready"] = os.path.exists(ready)
         if os.path.exists(ready):
             pid = open(ready).read().strip()
-            rc, res[f"{name}_longest_line"] = sh(f"awk '{{ if (length($0) > n) n = length($0) }} END {{ print n }}' "
-                                                 f"/proc/{pid}/{'maps' if name == 'deep-map' else 'mountinfo'}")
-            rc, res[f"{name}_cwd"] = sh(f"readlink /proc/{pid}/cwd >/dev/null; echo $?")
+            if name in ("deep-map", "deep-mount"):
+                rc, res[f"{name}_longest_line"] = sh(f"awk '{{ if (length($0) > n) n = length($0) }} END {{ print n }}' "
+                                                     f"/proc/{pid}/{'maps' if name == 'deep-map' else 'mountinfo'}")
+            # 0 if readlink could say the path: the test needs it not to.
+            what = {"deep-fd": "fd/*", "deep-cwd": "cwd"}.get(name)
+            if what:
+                rc, res[f"{name}_readlink"] = sh(f"for l in /proc/{pid}/{what}; do readlink $l >/dev/null 2>&1 || echo long; done | sort -u")
     res["deep_folder_root"] = who(f"/home/{other}/user/deep")
     res["nest_mount_root"] = who(f"{WORK}/nest/inner")
     res["mount_desktop"] = who(f"/home/{user}/user/who/mnt", user)
     res["folder_desktop"] = who(f"/home/{user}/user/who", user)
-    for name in ("deep-map", "deep-mount"):
+    for name in ("deep-map", "deep-fd", "deep-cwd", "deep-mount"):
         sh(drop(other) + ["systemctl", "--user", "stop", f"who-{name}.service"], env=user_env(other))
     sh(f"rm -rf /home/{other}/user/deep /home/{other}/user/deepmnt")
+    return res
+
+
+# --- one user's processes cost their own budget, not the call (T113) ---------
+
+HEAVY_PY = r"""
+import os, resource, sys, time
+p, n, ready = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+n = min(n, hard - 100)
+resource.setrlimit(resource.RLIMIT_NOFILE, (n + 100, hard))
+fd = os.open(p, os.O_RDONLY)
+fds = [os.dup(fd) for _ in range(n - 1)]
+open(ready, "w").write(str(len(fds) + 1))
+time.sleep(900)
+"""
+
+# In a user and mount namespace of its own: a tmpfs over a folder of the
+# user's, the host's same deep path mirrored in it, and 3,000 files there
+# mapped (3,000 paths that look like host paths).
+MIRROR_PY = r"""
+import ctypes, mmap, os, sys, time
+top, ready = sys.argv[1], sys.argv[2]
+libc = ctypes.CDLL(None, use_errno=True)
+if libc.mount(b"who-mirror", top.encode(), b"tmpfs", 0, None) != 0:
+    raise OSError(ctypes.get_errno(), "mount")
+d = top
+for _ in range(10):
+    d = os.path.join(d, "m" * 200)
+os.makedirs(d)
+keep = []
+for i in range(3000):
+    p = os.path.join(d, f"f{i}")
+    with open(p, "wb") as f:
+        f.write(b"x" * 4096)
+    fd = os.open(p, os.O_RDONLY)
+    keep.append(mmap.mmap(fd, 4096, prot=mmap.PROT_READ))
+    os.close(fd)
+open(ready, "w").write(str(len(keep)))
+time.sleep(900)
+"""
+
+
+def budgets(user, other):
+    """The second user's processes cost their own budget, never the call:
+    a folder too deep to name kept open 3,000 times, 3,000 mappings in a
+    namespace of its own at paths that mirror the host's, and three
+    processes with 120,000 descriptors each. Meanwhile root and the first
+    user's desktop ask about folders of their own, at the same time."""
+    res = {}
+    for name, script in (("deep", DEEP_PY), ("mirror", MIRROR_PY), ("heavy", HEAVY_PY)):
+        with open(f"{WORK}/{name}.py", "w") as f:
+            f.write(script)
+        os.chmod(f"{WORK}/{name}.py", 0o644)
+    home = f"/home/{other}/user"
+    mirror = f"{home}/mirror"
+    # The same deep path on the host, beneath the folder the tmpfs covers.
+    sh(drop(other) + ["python3", "-c", f"import os; os.makedirs({mirror!r} + ('/' + 'm' * 200) * 10, exist_ok=True)"])
+    sh(drop(other) + ["truncate", "-s", "4096", f"{home}/heavy.bin"])
+    units = [("who-b-dups", ["python3", f"{WORK}/deep.py", "dups", f"{home}/bdeep"]),
+             ("who-b-mirror", ["unshare", "-Urm", "python3", f"{WORK}/mirror.py", mirror])]
+    units += [(f"who-b-heavy{i}", ["python3", f"{WORK}/heavy.py", f"{home}/heavy.bin", "120000"]) for i in range(3)]
+    res["ready"] = {}
+    for unit, cmd in units:
+        ready = f"{home}/{unit}-ready"
+        sh(f"rm -f {ready}")
+        sh(drop(other) + ["systemd-run", "--user", f"--unit={unit}", "--collect", "--", *cmd, ready], env=user_env(other))
+        for _ in range(240):
+            if os.path.exists(ready):
+                break
+            time.sleep(0.25)
+        res["ready"][unit] = open(ready).read().strip() if os.path.exists(ready) else None
+    # The folders asked about, each with a holder of its own.
+    sh(f"mkdir -p {WORK}/b-root")
+    sh(f"systemd-run --unit=who-b-root --collect -p WorkingDirectory={WORK}/b-root -- sleep 900")
+    sh(drop(user) + ["mkdir", "-p", f"/home/{user}/user/b-desk"], env=user_env(user))
+    sh(drop(user) + ["systemd-run", "--user", "--unit=who-b-desk", "--collect", "-p", f"WorkingDirectory=/home/{user}/user/b-desk",
+                     "--", "sleep", "900"], env=user_env(user))
+    time.sleep(1)
+
+    def timed(key, args, u=None):
+        t0 = time.monotonic()
+        r = who(args, u)
+        r["ms"] = round((time.monotonic() - t0) * 1000)
+        res[key] = r
+    ts = [threading.Thread(target=timed, args=("root_folder", f"{WORK}/b-root")),
+          threading.Thread(target=timed, args=("desktop_folder", f"/home/{user}/user/b-desk", user))]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    timed("root_ancestor", home)
+    rc, res["service_memory"] = sh("systemctl show -P MemoryPeak rouge-who.service")
+    for unit, _ in units:
+        sh(drop(other) + ["systemctl", "--user", "stop", f"{unit}.service"], env=user_env(other))
+    sh("systemctl stop who-b-root.service")
+    sh(drop(user) + ["systemctl", "--user", "stop", "who-b-desk.service"], env=user_env(user))
+    sh(f"rm -rf {home}/bdeep {mirror} {home}/heavy.bin")
     return res
 
 
@@ -963,6 +1096,7 @@ def main():
     step("bounds", lambda: bounds(user))
     step("bindmounts", lambda: bindmounts(user))
     step("longlines", lambda: longlines(user, other))
+    step("budgets", lambda: budgets(user, other))
     step("fuse", hung_fuse)
     step("unit", unit)
     disks_down()

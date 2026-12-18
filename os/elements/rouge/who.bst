@@ -24,7 +24,7 @@ variables:
 config:
   build-commands:
   - cargo build --release --frozen --jobs "${MAXJOBS}"
-  - ./test-count 27 --release --frozen --lib --jobs "${MAXJOBS}"
+  - ./test-count 30 --release --frozen --lib --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 target/release/rouge-who "%{install-root}%{libexecdir}/rouge/rouge-who"
   - install -Dm755 target/release/who-holds "%{install-root}%{bindir}/who-holds"

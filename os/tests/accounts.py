@@ -13,7 +13,7 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py),
-W (rouge-who: W1 to W19, os/tests/who-guest.py, spec 32), A, B-power, B-restart, B-frontend, CDE, F,
+W (rouge-who: W1 to W20, os/tests/who-guest.py, spec 32), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1547,7 +1547,7 @@ WG = os.path.join(HERE, "who-guest.py")
 
 
 def part_w():
-    """W1 to W19: rouge-who names a Flatpak test app, a part of the desktop,
+    """W1 to W20: rouge-who names a Flatpak test app, a part of the desktop,
     a system service and another user's program; names the app holding a
     file, a folder, a port, a flock and an OFD lock, and a mount; refuses a
     caller that is not the system or the desktop; tells a user only
@@ -1801,14 +1801,16 @@ def part_w():
     except ValueError:
         peak = None
     many_ok = (bool(bd.get("many_ready")) and holds_id(bd.get("many_file"), "who-many.service", "open")
-               and (bd.get("many_file_ms") or 99999) < 10000 and ok(bd.get("many_other")) and (bd.get("many_other_ms") or 99999) < 10000
+               and (bd.get("many_file_ms") or 99999) < 5000 and ok(bd.get("many_other"))
+               and holds_id(bd.get("many_other"), "who-many.service", "unexamined") and (bd.get("many_other_ms") or 99999) < 5000
                and peak is not None and peak < 192 << 20)
     record("W15", "Bounds: refused connections, unreadable replies, a process with very many descriptors",
            "a refused caller of the first user holds eight connections open: that user's desktop is answered all "
            "the same; a reply without a list of holders, with a holder that cannot be read, or without a subject "
            "makes who-holds exit non-zero saying it could not tell (the client's side; the service's own "
-           "collectors are the crate's unit tests); a process with 150,000 descriptors and 30,000 mappings is "
-           "named for the file it holds, and a call about another file walks past it, each within the call's 10 s; "
+           "collectors are the crate's unit tests, run in every build); a process with 150,000 descriptors and 30,000 "
+           "mappings is named 'open' for the file it holds, and for another file it is named 'unexamined' (over its "
+           "budget of 200,000 steps), each answer within 5 s; "
            "the service's memory peak stays under its MemoryHigh (192 MiB)",
            flood_ok and client_ok and many_ok, f"flood {flood_ok}, client {client_ok}, many {many_ok}\n"
            + json.dumps({k: bd.get(k) for k in ("desktop_during_flood", "client", "many_ready", "many_file_ms", "many_other_ms", "service_memory")}, indent=1)[:4000])
@@ -1858,20 +1860,25 @@ def part_w():
             return int(ll.get(k) or 0)
         except ValueError:
             return 0
-    made = (ll.get("deep-map_ready") and ll.get("deep-mount_ready") and longest("deep-map_longest_line") > 16448
-            and longest("deep-mount_longest_line") > 16448 and (ll.get("deep-map_cwd") or "").strip() != "0")
-    DM = "who-deep-map.service"
-    long_ok = (ok(ll.get("deep_folder_root")) and holds_id(ll.get("deep_folder_root"), DM, "mapped")
-               and holds_id(ll.get("deep_folder_root"), DM, "working folder")
+    made = (ll.get("deep-map_ready") and ll.get("deep-fd_ready") and ll.get("deep-cwd_ready") and ll.get("deep-mount_ready")
+            and longest("deep-map_longest_line") > 16448 and longest("deep-mount_longest_line") > 16448
+            and "long" in (ll.get("deep-fd_readlink") or "") and "long" in (ll.get("deep-cwd_readlink") or ""))
+    DF = ll.get("deep_folder_root")
+    def only(unit, how):
+        return [w for i, w in ids(DF) if i == unit] == [how]
+    long_ok = (ok(DF) and only("who-deep-map.service", "mapped") and only("who-deep-fd.service", "unexamined")
+               and only("who-deep-cwd.service", "working folder")
                and ok(ll.get("nest_mount_root")) and holds_id(ll.get("nest_mount_root"), M, "mapped")
                and ok(ll.get("mount_desktop")) and has(ll.get("mount_desktop"), "app", "working folder", APPID)
                and ok(ll.get("folder_desktop")) and has(ll.get("folder_desktop"), "app", "open", APPID))
     record("W18", "One user's very long paths fail no one's answer",
-           "the second user maps a file whose path holds 4,500 newlines (a line of maps longer than 16 KiB) and "
-           "works in that folder (deeper than readlink can say), and in a mount namespace of its own mounts a tmpfs "
-           "at a mount point 5,000 spaces deep (a line of mountinfo longer than 16 KiB): root's answer for the top "
-           "of that folder names the program 'mapped' (by the beginning of the path) and 'working folder' (up "
-           "through its parents); root's answer for a mount point, which reads every other namespace's mountinfo, "
+           "the second user has a file whose path holds 4,500 newlines: one process maps it (a line of maps longer "
+           "than 16 KiB), one keeps it open, one works in its folder (both deeper than readlink can say), and in a "
+           "mount namespace of its own a fourth mounts a tmpfs at a mount point 5,000 spaces deep (a line of "
+           "mountinfo longer than 16 KiB): root's answer for the top of that folder names each of the three, each in "
+           "its one way: 'mapped' (by the beginning of the path), 'unexamined' (an open file whose path cannot be "
+           "given may be beneath: said, never left out), 'working folder' (up through its parents); root's answer "
+           "for a mount point, which reads every other namespace's mountinfo, "
            "and the first user's desktop's answers for its mount and folder, are given as before",
            bool(made) and long_ok, f"made {bool(made)}, answers {long_ok}\n" + json.dumps(ll, indent=1)[:7000])
 
@@ -1895,6 +1902,31 @@ def part_w():
            bool(fuse_ok), f"fuse {bool(fuse_ok)}\n" + json.dumps(fu, indent=1)[:6000])
     b.crashscan("0")
     b.poweroff()
+
+    bg = r.get("budgets", {})
+    rf, df, ra = bg.get("root_folder"), bg.get("desktop_folder"), bg.get("root_ancestor")
+    heavy = [f"who-b-heavy{i}.service" for i in range(3)]
+    def fast(x):
+        return isinstance((x or {}).get("ms"), int) and x["ms"] < 5000
+    made_b = all((bg.get("ready") or {}).get(u) for u in ("who-b-dups", "who-b-mirror", "who-b-heavy0", "who-b-heavy1", "who-b-heavy2"))
+    budget_ok = (made_b and ok(rf) and fast(rf) and holds_id(rf, "who-b-root.service", "working folder")
+                 and all(holds_id(rf, h, "unexamined") for h in heavy)
+                 and not holds_id(rf, "who-b-dups.service") and not holds_id(rf, "who-b-mirror.service")
+                 and ok(df) and fast(df)
+                 and any(h.get("how") == "working folder" for h in (hold(df) or []))
+                 and has(df, "other-user", "unexamined", pids=False)
+                 and ok(ra) and fast(ra) and holds_id(ra, "who-b-dups.service", "open")
+                 and not holds_id(ra, "who-b-mirror.service") and all(holds_id(ra, h, "open") for h in heavy))
+    record("W20", "One user's processes cost their own budget, never the call",
+           "the second user keeps a folder too deep to name open 3,000 times, maps 3,000 files in a namespace of "
+           "its own at paths that mirror the host's, and runs three processes with 120,000 descriptors each; root "
+           "and the first user's desktop, at the same time, ask about folders of their own: each gets its holder "
+           "within 5 s, with the three heavy processes named 'unexamined' (over the budget of each process, and of "
+           "each user's processes together; to the desktop as 'another person', with no PID), and neither the deep "
+           "folder nor the mirrored mappings among them; root's answer for the second user's folder names the deep "
+           "folder's process and the heavy ones 'open' (each tree walked up once, each found once) and not the "
+           "mirrored mappings (another device: nothing is looked up)",
+           budget_ok, f"made {made_b}, answers {budget_ok}\n" + json.dumps(bg, indent=1)[:7000])
 
 
 def part_f4():

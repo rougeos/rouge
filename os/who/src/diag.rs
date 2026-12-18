@@ -212,7 +212,7 @@ fn dump(family: u8, proto: Protocol, port: u16, addr: Option<IpAddr>, deadline: 
 /// has none (no /proc/sys/net/ipv6), which is not the same as a read that
 /// failed.
 pub fn sockets(port: u16, proto: Option<Protocol>, addr: Option<IpAddr>, deadline: &crate::sys::Deadline) -> std::io::Result<Vec<Sock>> {
-    let ipv6 = std::path::Path::new("/proc/sys/net/ipv6").exists();
+    let ipv6 = std::path::Path::new("/proc/sys/net/ipv6").try_exists()?;
     collect(proto, ipv6, |p, v6, out| {
         let fam = if v6 { libc::AF_INET6 as u8 } else { libc::AF_INET as u8 };
         match dump(fam, p, port, addr, deadline, out) {

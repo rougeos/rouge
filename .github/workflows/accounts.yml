@@ -130,7 +130,7 @@ jobs:
           # spec 03), then F4, the one with the network (a real Flathub
           # install, UNJUDGED when the network or Flathub is the cause).
           O) args=(--parts O,FP,F4) ;;
-          # rouge-who (W1 to W19, spec 32 sections 1 and 6), in a job of its
+          # rouge-who (W1 to W20, spec 32 sections 1 and 6), in a job of its
           # own beside the others.
           W) args=(--parts W) ;;
           *) args=(--parts "${{ matrix.part }}") ;;

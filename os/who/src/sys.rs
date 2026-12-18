@@ -639,6 +639,53 @@ pub fn lookup_local(dir: &OwnedFd, rel: &[u8], host: &std::collections::HashMap<
     Ok(Some(cur))
 }
 
+/// Where `lookup_local_upto` stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    /// Nothing is there by that name: `rel[..n]` leads nowhere (no such
+    /// name, not a folder, a link, or "..").
+    Absent(usize),
+    /// The way crosses a file system that is not local, or a lookup failed
+    /// for another reason: whether it is there is not known.
+    Unknown,
+}
+
+/// `lookup_local`, saying where a way that leads nowhere stopped, so that a
+/// caller may remember that prefix: `Err(Stop::Absent(n))` when the name
+/// ending at byte `n` of `rel` is not there.
+pub fn lookup_local_upto(dir: &OwnedFd, rel: &[u8], host: &std::collections::HashMap<u64, MountLine>, deadline: &Deadline) -> std::io::Result<Result<OwnedFd, Stop>> {
+    let mut cur = dir.try_clone()?;
+    let mut at = 0;
+    let mut i = 0;
+    while at < rel.len() {
+        let end = rel[at..].iter().position(|c| *c == b'/').map_or(rel.len(), |p| at + p);
+        let name = &rel[at..end];
+        let next = end + 1;
+        if name.is_empty() || name == b"." {
+            at = next;
+            continue;
+        }
+        i += 1;
+        if i % 64 == 63 {
+            deadline.check()?;
+        }
+        if name == b".." {
+            return Ok(Err(Stop::Absent(end)));
+        }
+        let s = fstat(cur.as_raw_fd())?;
+        if !host.get(&s.mnt_id).is_some_and(|m| local_fs(&m.fstype)) {
+            return Ok(Err(Stop::Unknown));
+        }
+        cur = match openat2_b(cur.as_raw_fd(), name, libc::O_PATH | libc::O_NOFOLLOW, BENEATH_STRICT) {
+            Ok(fd) => fd,
+            Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT) | Some(libc::ENOTDIR) | Some(libc::ELOOP) | Some(libc::EXDEV)) => return Ok(Err(Stop::Absent(end))),
+            Err(_) => return Ok(Err(Stop::Unknown)),
+        };
+        at = next;
+    }
+    Ok(Ok(cur))
+}
+
 /// The type of the file system a held descriptor is on, from the mountinfo
 /// of `pid`'s mount namespace, by the device statx gives for it (with no
 /// sync: nothing is asked of the file system). While the descriptor is

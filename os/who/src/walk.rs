@@ -261,6 +261,87 @@ struct Plan {
     lock: Option<Stat>,
 }
 
+/// Whether an entry of a process (a descriptor, its working folder or
+/// root, a mapping) is the target or beneath it. `Unknown` when it cannot
+/// be told (a path too long to be given, on the target's file system; a way
+/// that crosses a file system that is not local): the process is then a
+/// holder whose how is "unexamined", never left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Match {
+    Yes,
+    No,
+    Unknown,
+}
+
+/// What looking at one process may cost, in steps (about one system call
+/// each, for that process's own entries: a descriptor costs 2, a line of
+/// maps 1, a name looked up in the host 2, a folder walked up 4). Measured
+/// on the CI's virtual machine (T113, run 50341572941): 330,000 steps (a
+/// process with 150,000 descriptors and 30,000 mappings) took 1.3 s, about
+/// 4 us a step. So a process costs any call at most about 0.8 s, and all of
+/// one user's processes together at most about 1.6 s; the call's 10 s are
+/// out of one user's reach. A desktop program has a few thousand
+/// descriptors and mappings (about 10,000 steps). A process that goes over
+/// is a holder whose how is "unexamined" (spec 32 section 1.2).
+pub const PROCESS_STEPS: u64 = 200_000;
+pub const USER_STEPS: u64 = 400_000;
+
+/// A process went over its budget (`PROCESS_STEPS`, `USER_STEPS`).
+#[derive(Debug)]
+struct OverBudget;
+
+impl std::fmt::Display for OverBudget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the process could not be examined within its budget")
+    }
+}
+
+impl std::error::Error for OverBudget {}
+
+fn is_over(e: &std::io::Error) -> bool {
+    e.get_ref().is_some_and(|r| r.is::<OverBudget>())
+}
+
+/// What a path names in the host, as `Ctx::resolve` found it.
+#[derive(Debug, Clone, Copy)]
+enum Resolved {
+    Is(Stat),
+    Absent,
+    Unknown,
+}
+
+/// Lookups in the host made during one call, remembered for the rest of it
+/// (each path once; a prefix that leads nowhere once for every path beneath
+/// it), so that one process's thousand entries, or many processes' copies
+/// of one path, cost one lookup.
+#[derive(Default)]
+struct Lookups {
+    done: HashMap<Vec<u8>, Resolved>,
+    /// Prefixes that lead nowhere, by length and keyed hash (the key is the
+    /// service's own, random: nobody can make two prefixes collide).
+    dead: HashSet<(usize, u64)>,
+    keys: std::collections::hash_map::RandomState,
+}
+
+impl Lookups {
+    /// The hash of `p[..k]` at each end of a name `k` of the absolute path
+    /// `p`, in order.
+    fn prefixes(&self, p: &[u8]) -> Vec<(usize, u64)> {
+        use std::hash::{BuildHasher, Hasher};
+        let mut h = self.keys.build_hasher();
+        let mut out = Vec::new();
+        let mut from = 0;
+        for k in 1..=p.len() {
+            if k == p.len() || p[k] == b'/' {
+                h.write(&p[from..k]);
+                from = k;
+                out.push((k, h.finish()));
+            }
+        }
+        out
+    }
+}
+
 struct Ctx<'a> {
     me: i32,
     deadline: &'a Deadline,
@@ -269,6 +350,13 @@ struct Ctx<'a> {
     host_root: OwnedFd,
     /// Other namespaces looked at: does it hold the i-th path's mount.
     ns_seen: HashMap<(std::path::PathBuf, usize), bool>,
+    /// Folders walked up from (`beneath_by_parents`), by (the i-th path,
+    /// device, inode, mount): whether they are beneath it.
+    beneath: std::cell::RefCell<HashMap<(usize, u64, u64, u64), bool>>,
+    lookups: std::cell::RefCell<Lookups>,
+    /// The process being looked at: steps spent, and its limit.
+    spent: std::cell::Cell<u64>,
+    limit: std::cell::Cell<u64>,
 }
 
 /// A /proc read: Ok(None) when the process or descriptor is gone.
@@ -298,158 +386,308 @@ fn link(p: &str) -> std::io::Result<Link> {
 }
 
 fn ctx_err(pid: i32, what: &str, e: std::io::Error) -> std::io::Error {
-    if e.kind() == std::io::ErrorKind::TimedOut {
+    if e.kind() == std::io::ErrorKind::TimedOut || is_over(&e) {
         return e;
     }
     std::io::Error::new(e.kind(), format!("could not look at process {pid} ({what}): {e}"))
 }
 
-fn timed_out(e: std::io::Error) -> std::io::Result<bool> {
-    if e.kind() == std::io::ErrorKind::TimedOut {
+/// A lookup that failed: the deadline and the budget end the look; any
+/// other failure means it could not be told.
+fn unknown(e: std::io::Error) -> std::io::Result<Match> {
+    if e.kind() == std::io::ErrorKind::TimedOut || is_over(&e) {
         Err(e)
     } else {
-        Ok(false)
+        Ok(Match::Unknown)
     }
 }
 
 impl Ctx<'_> {
-    /// Whether `p`, a path a process sees, leads in the host (beneath the
+    /// Spend `n` steps of the process's budget.
+    fn charge(&self, n: u64) -> std::io::Result<()> {
+        let s = self.spent.get().saturating_add(n);
+        self.spent.set(s);
+        if s > self.limit.get() {
+            return Err(std::io::Error::other(OverBudget));
+        }
+        Ok(())
+    }
+
+    /// The host's mount that `p` is under, by the mount table alone (the
+    /// longest mount point that `p` is beneath; any of several stacked
+    /// there).
+    fn covering(&self, p: &[u8]) -> Vec<&MountLine> {
+        let mut best = 0;
+        let mut out = Vec::new();
+        for m in self.host.values() {
+            if m.cut || !under(p, &m.point) {
+                continue;
+            }
+            match m.point.len().cmp(&best) {
+                std::cmp::Ordering::Greater => {
+                    best = m.point.len();
+                    out = vec![m];
+                }
+                std::cmp::Ordering::Equal => out.push(m),
+                std::cmp::Ordering::Less => {}
+            }
+        }
+        out
+    }
+
+    /// What `p`, a path a process sees, names in the host (beneath the
     /// host's root, no link followed, never into a file system that is not
-    /// local: `sys::lookup_local`) to the file with inode `ino` on device
-    /// `dev`: statx's device, or, if `sb`, the file system's as maps shows
-    /// it.
-    fn resolves(&self, p: &[u8], dev: u64, ino: u64, sb: bool) -> std::io::Result<bool> {
-        let Some(rel) = p.strip_prefix(b"/") else { return Ok(false) };
-        let fd = match sys::lookup_local(&self.host_root, rel, &self.host, self.deadline) {
-            Ok(Some(fd)) => fd,
-            Ok(None) => return Ok(false),
-            Err(e) => return timed_out(e),
+    /// local: `sys::lookup_local_upto`). Looked up only if the host's mount
+    /// that covers `p` (by the mount table alone) is on `dev`, the device of
+    /// the entry being matched (`sb`: as maps shows it; else statx's, which
+    /// for btrfs is a subvolume's own): otherwise it cannot be the same
+    /// file, and nothing is looked up. Each path, and each prefix that leads
+    /// nowhere, is looked up once a call.
+    fn resolve(&self, p: &[u8], dev: u64, sb: bool) -> std::io::Result<Resolved> {
+        let Some(rel) = p.strip_prefix(b"/") else { return Ok(Resolved::Absent) };
+        if !self.covering(p).iter().any(|m| m.dev == dev || (!sb && m.fstype == b"btrfs")) {
+            return Ok(Resolved::Absent);
+        }
+        self.charge(1)?;
+        if let Some(r) = self.lookups.borrow().done.get(p) {
+            return Ok(*r);
+        }
+        let prefixes = self.lookups.borrow().prefixes(p);
+        if prefixes.iter().any(|k| self.lookups.borrow().dead.contains(k)) {
+            self.lookups.borrow_mut().done.insert(p.to_vec(), Resolved::Absent);
+            return Ok(Resolved::Absent);
+        }
+        self.charge(2 * prefixes.len() as u64)?;
+        let r = match sys::lookup_local_upto(&self.host_root, rel, &self.host, self.deadline) {
+            Ok(Ok(fd)) => match sys::fstat(fd.as_raw_fd()) {
+                Ok(s) => Resolved::Is(s),
+                Err(_) => Resolved::Unknown,
+            },
+            Ok(Err(sys::Stop::Absent(n))) => {
+                // rel[..n] is p[..n + 1].
+                if let Some(k) = prefixes.iter().find(|k| k.0 == n + 1) {
+                    self.lookups.borrow_mut().dead.insert(*k);
+                }
+                Resolved::Absent
+            }
+            Ok(Err(sys::Stop::Unknown)) => Resolved::Unknown,
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return Err(e),
+            Err(_) => Resolved::Unknown,
         };
-        let s = match sys::fstat(fd.as_raw_fd()) {
-            Ok(s) => s,
-            Err(e) => return timed_out(e),
-        };
-        Ok(s.ino == ino && if sb { self.host.get(&s.mnt_id).is_some_and(|m| m.dev == dev) || s.dev == dev } else { s.dev == dev })
+        self.lookups.borrow_mut().done.insert(p.to_vec(), r);
+        Ok(r)
     }
 
     /// The process's descriptor, working folder or root `s` (at path `p`,
-    /// None if too long to be given; `magic` is its /proc link) is the
+    /// None if too long to be given; `magic` is its /proc link) is the i-th
     /// target or inside it. "Beneath" by path only if the target's path is
     /// the host's, and this one is too: its mount is one of the host's, or
     /// (a sandbox's copy of a host folder) the path leads in the host to
     /// this same file. A process's own mount over a host path counts for
     /// nothing.
-    fn path_matches(&self, pc: &PathCheck, s: &Stat, p: Option<&[u8]>, in_host: bool, magic: &str) -> std::io::Result<bool> {
+    fn path_matches(&self, i: usize, pc: &PathCheck, s: &Stat, p: Option<&[u8]>, magic: &str) -> std::io::Result<Match> {
         if (s.dev, s.ino) == (pc.st.dev, pc.st.ino) {
-            return Ok(true);
+            return Ok(Match::Yes);
         }
         if !pc.folder {
-            return Ok(false);
+            return Ok(Match::No);
         }
         if pc.whole_fs && s.dev == pc.st.dev {
-            return Ok(true);
+            return Ok(Match::Yes);
         }
-        let Some(dir) = &pc.path else { return Ok(false) };
+        let Some(dir) = &pc.path else { return Ok(Match::No) };
         match p {
-            Some(p) => Ok(under(p, dir) && (self.host.contains_key(&s.mnt_id) || self.resolves(p, s.dev, s.ino, false)?)),
-            // A folder deeper than a path can say: up through its parents,
-            // in the host's namespace, on local file systems only.
-            None if in_host && s.is_dir() && self.host.contains_key(&s.mnt_id) => self.beneath_by_parents(magic, pc),
-            None => Ok(false),
+            Some(p) if !under(p, dir) => Ok(Match::No),
+            Some(_) if self.host.contains_key(&s.mnt_id) => Ok(Match::Yes),
+            Some(p) => Ok(match self.resolve(p, s.dev, false)? {
+                Resolved::Is(h) if (h.dev, h.ino) == (s.dev, s.ino) => Match::Yes,
+                Resolved::Is(_) | Resolved::Absent => Match::No,
+                Resolved::Unknown => Match::Unknown,
+            }),
+            None => self.deep(i, pc, dir, s, magic),
         }
     }
 
-    /// Whether the folder `magic` (a /proc link) is the target folder or
-    /// beneath it, found by going up through its parents ("..", which asks
-    /// nothing of the file system) while they are on the host's local file
-    /// systems, at most 4096 steps.
-    fn beneath_by_parents(&self, magic: &str, pc: &PathCheck) -> std::io::Result<bool> {
+    /// An entry whose path is too long to be given. On a mount of the
+    /// host's: beneath the target if its mount point is; if the target is
+    /// on that same mount, a folder is walked up through its parents and a
+    /// file cannot be told; otherwise not beneath. Not on a host mount (a
+    /// namespace's own): not beneath unless it is on the target's file
+    /// system, where it cannot be told.
+    fn deep(&self, i: usize, pc: &PathCheck, dir: &[u8], s: &Stat, magic: &str) -> std::io::Result<Match> {
+        let Some(m) = self.host.get(&s.mnt_id) else {
+            return Ok(if s.dev == pc.st.dev || pc.sb_dev == Some(s.dev) { Match::Unknown } else { Match::No });
+        };
+        if !m.cut && under(&m.point, dir) {
+            return Ok(Match::Yes);
+        }
+        if m.id != pc.st.mnt_id {
+            return Ok(if m.cut { Match::Unknown } else { Match::No });
+        }
+        if !s.is_dir() || !sys::local_fs(&m.fstype) {
+            return Ok(Match::Unknown);
+        }
+        self.beneath_by_parents(i, magic, pc)
+    }
+
+    /// Whether the folder `magic` (a /proc link), on the target's own
+    /// mount, is the target folder or beneath it, found by going up through
+    /// its parents ("..", which asks nothing of the file system) within that
+    /// mount, at most 4096 steps. Each folder passed is remembered for the
+    /// rest of the call, so a tree is walked up once.
+    fn beneath_by_parents(&self, i: usize, magic: &str, pc: &PathCheck) -> std::io::Result<Match> {
         let c = std::ffi::CString::new(magic).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
         // SAFETY: a valid C string; O_PATH opens nothing for reading.
         let r = unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) };
         if r < 0 {
-            return timed_out(std::io::Error::last_os_error());
+            let e = std::io::Error::last_os_error();
+            return if sys::gone(&e) { Ok(Match::No) } else { unknown(e) };
         }
         // SAFETY: a new descriptor that we own.
         let mut cur = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(r) };
         let dotdot = std::ffi::CString::new("..").unwrap();
-        for i in 0..4096 {
-            if i % 64 == 63 {
+        let mut passed = Vec::new();
+        let mut s = match sys::fstat(cur.as_raw_fd()) {
+            Ok(s) => s,
+            Err(e) => return unknown(e),
+        };
+        let found = loop {
+            if passed.len() >= 4096 {
+                break Match::Unknown;
+            }
+            self.charge(4)?;
+            if passed.len() % 64 == 63 {
                 self.deadline.check()?;
             }
-            let s = sys::fstat(cur.as_raw_fd())?;
-            if (s.dev, s.ino) == (pc.st.dev, pc.st.ino) {
-                return Ok(true);
+            let key = (i, s.dev, s.ino, s.mnt_id);
+            if let Some(b) = self.beneath.borrow().get(&key) {
+                break if *b { Match::Yes } else { Match::No };
             }
-            if !self.host.get(&s.mnt_id).is_some_and(|m| sys::local_fs(&m.fstype)) {
-                return Ok(false);
+            passed.push(key);
+            if (s.dev, s.ino) == (pc.st.dev, pc.st.ino) {
+                break Match::Yes;
+            }
+            if s.mnt_id != pc.st.mnt_id {
+                break Match::No;
             }
             // SAFETY: a valid C string, relative to a descriptor we own.
             let r = unsafe { libc::openat(cur.as_raw_fd(), dotdot.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) };
             if r < 0 {
-                return timed_out(std::io::Error::last_os_error());
+                return unknown(std::io::Error::last_os_error());
             }
             // SAFETY: a new descriptor that we own.
             let up = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(r) };
-            let su = sys::fstat(up.as_raw_fd())?;
-            if (su.dev, su.ino, su.mnt_id) == (s.dev, s.ino, s.mnt_id) {
-                return Ok(false);
+            let su = match sys::fstat(up.as_raw_fd()) {
+                Ok(su) => su,
+                Err(e) => return unknown(e),
+            };
+            // The top of the mount (or of everything): the target is not
+            // above it here.
+            if (su.dev, su.ino, su.mnt_id) == (s.dev, s.ino, s.mnt_id) || su.mnt_id != s.mnt_id {
+                break Match::No;
             }
             cur = up;
+            s = su;
+        };
+        if found != Match::Unknown {
+            let mut memo = self.beneath.borrow_mut();
+            for k in passed {
+                memo.insert(k, found == Match::Yes);
+            }
         }
-        Ok(false)
+        Ok(found)
     }
 
     /// A mapping of a process, `in_host` if the process is in the host's
     /// mount namespace. A mapping whose path was cut is matched by its
     /// device and inode, and by the beginning of its path in the host's
-    /// namespace; in another namespace by its device and inode only.
-    fn map_matches(&self, pc: &PathCheck, m: &MapLine, in_host: bool) -> std::io::Result<bool> {
+    /// namespace; in another namespace, on the target's file system, it
+    /// cannot be told.
+    fn map_matches(&self, pc: &PathCheck, m: &MapLine, in_host: bool) -> std::io::Result<Match> {
         let st = &pc.st;
+        let mut unsure = false;
         if m.ino == st.ino {
             if m.dev == st.dev {
-                return Ok(true);
+                return Ok(Match::Yes);
             }
             // The superblock's device (btrfs): a snapshot has the same
             // device and inode, so the path must lead to this very file.
-            if pc.sb_dev == Some(m.dev) && !m.deleted && !m.cut && pc.path.is_some() {
-                if in_host && pc.path.as_deref() == Some(m.path.as_slice()) {
-                    return Ok(true);
-                }
-                if self.resolves(&m.path, st.dev, st.ino, false)? {
-                    return Ok(true);
+            if pc.sb_dev == Some(m.dev) && pc.path.is_some() {
+                if m.deleted || m.cut {
+                    unsure = true;
+                } else if in_host && pc.path.as_deref() == Some(m.path.as_slice()) {
+                    return Ok(Match::Yes);
+                } else {
+                    match self.resolve(&m.path, m.dev, true)? {
+                        Resolved::Is(h) if (h.dev, h.ino) == (st.dev, st.ino) => return Ok(Match::Yes),
+                        Resolved::Unknown => unsure = true,
+                        _ => {}
+                    }
                 }
             }
         }
+        let or = |b: bool| Ok(if b { Match::Yes } else if unsure { Match::Unknown } else { Match::No });
         if !pc.folder {
-            return Ok(false);
+            return or(false);
         }
         if pc.whole_fs && m.dev == st.dev {
-            return Ok(true);
+            return Ok(Match::Yes);
         }
-        let Some(dir) = &pc.path else { return Ok(false) };
+        let Some(dir) = &pc.path else { return or(false) };
+        let on_target_fs = m.dev == st.dev || pc.sb_dev == Some(m.dev);
         if m.cut {
             return match under_prefix(&m.path, dir) {
-                Some(b) => Ok(b && in_host),
-                None => Err(std::io::Error::other("a mapped file's path too long to compare with the target's")),
+                Some(true) if in_host => Ok(Match::Yes),
+                Some(true) | None if on_target_fs => Ok(Match::Unknown),
+                _ => or(false),
             };
         }
-        Ok(under(&m.path, dir) && (in_host || self.resolves(&m.path, m.dev, m.ino, true)?))
+        if !under(&m.path, dir) {
+            return or(false);
+        }
+        if in_host {
+            return Ok(Match::Yes);
+        }
+        match self.resolve(&m.path, m.dev, true)? {
+            Resolved::Is(h) if h.ino == m.ino && (h.dev == m.dev || self.host.get(&h.mnt_id).is_some_and(|x| x.dev == m.dev)) => Ok(Match::Yes),
+            Resolved::Unknown => Ok(Match::Unknown),
+            _ => or(false),
+        }
     }
 
-    /// What one process holds. Ok(empty) if it ended during the look.
-    fn look(&mut self, pid: i32, pidfd: &OwnedFd, plan: &Plan) -> std::io::Result<Vec<String>> {
-        let mut hows: Vec<String> = Vec::new();
+    /// What one process holds, within `limit` steps. Ok(empty) if it
+    /// ended during the look. A process that may hold the target, but could
+    /// not be examined within its budget or has an entry of which it cannot
+    /// be told, holds it as "unexamined" (if in no other way found).
+    fn look(&mut self, pid: i32, pidfd: &OwnedFd, plan: &Plan, limit: u64) -> std::io::Result<Vec<String>> {
+        self.spent.set(0);
+        self.limit.set(limit);
+        let mut hows = Vec::new();
+        let mut unsure = false;
+        let r = if limit == 0 { Err(std::io::Error::other(OverBudget)) } else { self.look_in(pid, pidfd, plan, &mut hows, &mut unsure) };
+        match r {
+            Ok(()) => {}
+            Err(e) if is_over(&e) => unsure = true,
+            Err(e) => return Err(e),
+        }
+        if unsure && hows.is_empty() {
+            hows.push("unexamined".to_string());
+        }
+        Ok(hows)
+    }
+
+    fn look_in(&mut self, pid: i32, pidfd: &OwnedFd, plan: &Plan, hows: &mut Vec<String>, unsure: &mut bool) -> std::io::Result<()> {
         let add = |hows: &mut Vec<String>, h: &str| {
             if !hows.iter().any(|x| x == h) {
                 hows.push(h.to_string());
             }
         };
+        let hows = &mut *hows;
         let paths = !plan.paths.is_empty();
         let ns = if paths {
             match soft(std::fs::read_link(format!("/proc/{pid}/ns/mnt"))).map_err(|e| ctx_err(pid, "mount namespace", e))? {
                 Some(n) => Some(n),
-                None => return Ok(hows),
+                None => return Ok(()),
             }
         } else {
             None
@@ -458,13 +696,14 @@ impl Ctx<'_> {
         if paths {
             for (what, how) in [("cwd", "working folder"), ("root", "root folder")] {
                 let p = format!("/proc/{pid}/{what}");
+                self.charge(2)?;
                 let l = match link(&p).map_err(|e| ctx_err(pid, what, e))? {
                     Link::Gone => continue,
                     Link::Path(l) => Some(l),
                     Link::Long => None,
                 };
                 let Some(s) = soft(sys::statx(libc::AT_FDCWD, &p, 0)).map_err(|e| ctx_err(pid, what, e))? else { continue };
-                for pc in &plan.paths {
+                for (i, pc) in plan.paths.iter().enumerate() {
                     // Most processes' root is the host's root, or a
                     // sandbox's own ("/" to readlink): such a root holds
                     // only the root itself (a sandbox's mounts are looked
@@ -472,23 +711,32 @@ impl Ctx<'_> {
                     if what == "root" && l.as_deref() == Some(b"/") && (s.dev, s.ino) != (pc.st.dev, pc.st.ino) {
                         continue;
                     }
-                    if self.path_matches(pc, &s, l.as_deref(), in_host, &p).map_err(|e| ctx_err(pid, what, e))? {
-                        add(&mut hows, how);
+                    match self.path_matches(i, pc, &s, l.as_deref(), &p).map_err(|e| ctx_err(pid, what, e))? {
+                        Match::Yes => add(hows, how),
+                        Match::Unknown => *unsure = true,
+                        Match::No => {}
                     }
                 }
             }
         }
         let files = !plan.devs.is_empty() || plan.lock.is_some() || paths;
+        let only_paths = plan.devs.is_empty() && plan.lock.is_none() && plan.socks.is_empty();
         let dir = format!("/proc/{pid}/fd");
-        let Some(rd) = soft(std::fs::read_dir(&dir)).map_err(|e| ctx_err(pid, "descriptors", e))? else { return Ok(hows) };
+        let Some(rd) = soft(std::fs::read_dir(&dir)).map_err(|e| ctx_err(pid, "descriptors", e))? else { return Ok(()) };
         for (i, e) in rd.enumerate() {
             if i % 512 == 511 {
                 self.deadline.check()?;
+            }
+            // Asked only about paths, and it holds one open: the rest of its
+            // descriptors add nothing.
+            if only_paths && hows.iter().any(|h| h == "open") {
+                break;
             }
             let Some(e) = soft(e).map_err(|e| ctx_err(pid, "descriptors", e))? else { break };
             let name = e.file_name();
             let n = name.to_string_lossy();
             let fdp = format!("{dir}/{n}");
+            self.charge(2)?;
             let l = match link(&fdp).map_err(|e| ctx_err(pid, "a descriptor", e))? {
                 Link::Gone => continue,
                 Link::Path(l) => Some(l),
@@ -498,7 +746,7 @@ impl Ctx<'_> {
                 if let Some(ino) = l.strip_prefix(b"socket:[").and_then(|r| r.strip_suffix(b"]")).and_then(|n| std::str::from_utf8(n).ok()?.parse::<u64>().ok()) {
                     if let Some(s) = plan.socks.get(&ino) {
                         if !s.if_dual_stack || self.dual_stack(pid, pidfd, &n, ino)? {
-                            add(&mut hows, if s.listening { "listening" } else { "connected" });
+                            add(hows, if s.listening { "listening" } else { "connected" });
                         }
                     }
                     continue;
@@ -512,11 +760,12 @@ impl Ctx<'_> {
             }
             let Some(s) = soft(sys::statx(libc::AT_FDCWD, &fdp, 0)).map_err(|e| ctx_err(pid, "a descriptor", e))? else { continue };
             if !plan.devs.is_empty() && s.is_dev() && plan.devs.contains(&s.rdev) && (s.mode & libc::S_IFMT == libc::S_IFBLK) == plan.block {
-                add(&mut hows, "open");
+                add(hows, "open");
             }
             if let Some(st) = &plan.lock {
                 if (s.dev, s.ino) == (st.dev, st.ino) {
                     let mut scan = LockScan::new(s.ino, s.mnt_id);
+                    self.charge(16)?;
                     let r = sys::each_line(&format!("/proc/{pid}/fdinfo/{n}"), 4096, self.deadline, |l| {
                         scan.line(&String::from_utf8_lossy(l));
                         true
@@ -525,35 +774,49 @@ impl Ctx<'_> {
                         continue;
                     }
                     for how in scan.finish() {
-                        add(&mut hows, &how);
+                        add(hows, &how);
                     }
                 }
             }
-            for pc in &plan.paths {
-                if self.path_matches(pc, &s, l.as_deref(), in_host, &fdp).map_err(|e| ctx_err(pid, "a descriptor", e))? {
-                    add(&mut hows, "open");
+            // Once it holds the target open, its other descriptors add
+            // nothing to that.
+            if hows.iter().any(|h| h == "open") {
+                continue;
+            }
+            for (i, pc) in plan.paths.iter().enumerate() {
+                match self.path_matches(i, pc, &s, l.as_deref(), &fdp).map_err(|e| ctx_err(pid, "a descriptor", e))? {
+                    Match::Yes => add(hows, "open"),
+                    Match::Unknown => *unsure = true,
+                    Match::No => {}
                 }
             }
         }
         if paths {
             let mut mapped = false;
+            let mut maybe = false;
             let this = &*self;
             let r = sys::each_record(&format!("/proc/{pid}/maps"), MAPS_FIELDS, sys::FIELD_MAX, self.deadline, |f, cut| {
+                this.charge(1)?;
                 if let Some(m) = parse_maps_fields(f, cut)? {
                     for pc in &plan.paths {
-                        if this.map_matches(pc, &m, in_host)? {
-                            mapped = true;
-                            return Ok(false);
+                        match this.map_matches(pc, &m, in_host)? {
+                            Match::Yes => {
+                                mapped = true;
+                                return Ok(false);
+                            }
+                            Match::Unknown => maybe = true,
+                            Match::No => {}
                         }
                     }
                 }
                 Ok(true)
             });
             if soft(r).map_err(|e| ctx_err(pid, "maps", e))?.is_none() {
-                return Ok(hows);
+                return Ok(());
             }
+            *unsure |= maybe;
             if mapped {
-                add(&mut hows, "mapped");
+                add(hows, "mapped");
             }
             // Another mount namespace that has the same file system mounted
             // keeps it busy after it is unmounted here.
@@ -565,24 +828,26 @@ impl Ctx<'_> {
                         Some(h) => *h,
                         None => {
                             let mut h = false;
+                            let this = &*self;
                             let r = sys::each_mount(&format!("/proc/{pid}/mountinfo"), self.deadline, |m| {
+                                this.charge(1)?;
                                 h = holds_copy(&m, tm);
                                 Ok(!h)
                             });
                             if soft(r).map_err(|e| ctx_err(pid, "mountinfo", e))?.is_none() {
-                                return Ok(hows);
+                                return Ok(());
                             }
                             self.ns_seen.insert(key, h);
                             h
                         }
                     };
                     if held {
-                        add(&mut hows, "mounted");
+                        add(hows, "mounted");
                     }
                 }
             }
         }
-        Ok(hows)
+        Ok(())
     }
 
     /// Whether descriptor `n` of the process, an IPv6 socket on `::` with
@@ -591,6 +856,7 @@ impl Ctx<'_> {
     /// that socket (closed, or reused for something else), this process
     /// does not hold it there.
     fn dual_stack(&self, pid: i32, pidfd: &OwnedFd, n: &str, ino: u64) -> std::io::Result<bool> {
+        self.charge(3)?;
         let Ok(fd) = n.parse::<i32>() else { return Ok(false) };
         let s = match sys::pidfd_getfd(pidfd.as_raw_fd(), fd) {
             Ok(s) => s,
@@ -721,6 +987,11 @@ fn mounts_of(devs: &HashSet<u64>, host: &HashMap<u64, MountLine>, root: &OwnedFd
 
 /// Every process holding the target, with how, each held by a pidfd.
 pub fn walk(target: &Target, deadline: &Deadline) -> std::io::Result<Walk> {
+    walk_budget(target, deadline, PROCESS_STEPS, USER_STEPS)
+}
+
+/// `walk`, with these budgets for each process and each user's processes.
+fn walk_budget(target: &Target, deadline: &Deadline, per_process: u64, per_user: u64) -> std::io::Result<Walk> {
     deadline.check()?;
     if let Target::Inhibitor { what } = target {
         return inhibitors(what, deadline);
@@ -763,8 +1034,26 @@ pub fn walk(target: &Target, deadline: &Deadline) -> std::io::Result<Walk> {
         Target::Path { st, path } => plan.paths.push(path_check(*st, path.clone(), &host)),
     }
     let host_ns = std::fs::read_link("/proc/1/ns/mnt")?;
-    let mut ctx = Ctx { me: std::process::id() as i32, deadline, host_ns, host, host_root, ns_seen: HashMap::new() };
+    let mut ctx = Ctx {
+        me: std::process::id() as i32,
+        deadline,
+        host_ns,
+        host,
+        host_root,
+        ns_seen: HashMap::new(),
+        beneath: Default::default(),
+        lookups: Default::default(),
+        spent: Default::default(),
+        limit: Default::default(),
+    };
+    walk_with(&mut ctx, &plan, per_process, per_user)
+}
+
+/// The walk of every process, each within its budget and its owner's.
+fn walk_with(ctx: &mut Ctx, plan: &Plan, per_process: u64, per_user: u64) -> std::io::Result<Walk> {
+    let deadline = ctx.deadline;
     let mut out = Walk::default();
+    let mut users: HashMap<u32, u64> = HashMap::new();
     for pid in sys::pids(deadline)? {
         deadline.check()?;
         if pid == ctx.me {
@@ -775,7 +1064,14 @@ pub fn walk(target: &Target, deadline: &Deadline) -> std::io::Result<Walk> {
             Err(e) if sys::gone(&e) => continue,
             Err(e) => return Err(ctx_err(pid, "pidfd", e)),
         };
-        let hows = ctx.look(pid, &pidfd, &plan)?;
+        let uid = match sys::uid_of(pid) {
+            Ok(u) => u,
+            Err(e) if sys::gone(&e) => continue,
+            Err(e) => return Err(ctx_err(pid, "owner", e)),
+        };
+        let used = users.entry(uid).or_insert(0);
+        let hows = ctx.look(pid, &pidfd, plan, per_process.min(per_user.saturating_sub(*used)))?;
+        *used = used.saturating_add(ctx.spent.get().min(ctx.limit.get()));
         // Read while it ran: if it has ended since, what was read may be
         // its own or nothing; it holds nothing now.
         if hows.is_empty() || !sys::pidfd_alive(pidfd.as_raw_fd()).map_err(|e| ctx_err(pid, "pidfd", e))? {
@@ -1189,5 +1485,202 @@ mod tests {
         } else {
             crate::testenv::skip("a_deadline_passed_is_an_error", Some("the deadline in the middle of the walk"), "root");
         }
+    }
+
+    /// A context for the host as this process sees it (its own root and
+    /// mount table, every mount taken as local: the build's sandbox has
+    /// its root on whatever its host has).
+    fn test_ctx(d: &Deadline) -> Ctx<'_> {
+        let c = std::ffi::CString::new("/").unwrap();
+        // SAFETY: a valid C string; O_PATH opens nothing for reading.
+        let fd = unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+        // SAFETY: a new descriptor that we own.
+        let host_root = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) };
+        let mut host = HashMap::new();
+        sys::each_mount("/proc/self/mountinfo", d, |m| {
+            host.insert(m.id, m);
+            Ok(true)
+        })
+        .unwrap();
+        for m in host.values_mut() {
+            if !sys::local_fs(&m.fstype) {
+                m.fstype = b"ext4".to_vec();
+            }
+        }
+        Ctx {
+            me: std::process::id() as i32,
+            deadline: d,
+            host_ns: std::fs::read_link("/proc/self/ns/mnt").unwrap(),
+            host,
+            host_root,
+            ns_seen: HashMap::new(),
+            beneath: Default::default(),
+            lookups: Default::default(),
+            spent: Default::default(),
+            limit: std::cell::Cell::new(u64::MAX),
+        }
+    }
+
+    fn openat_dir(dir: &OwnedFd, name: &str, create: bool) -> OwnedFd {
+        let c = std::ffi::CString::new(name).unwrap();
+        // SAFETY: valid C strings, relative to a descriptor we own.
+        unsafe {
+            if create {
+                assert_eq!(libc::mkdirat(dir.as_raw_fd(), c.as_ptr(), 0o755), 0);
+            }
+            let fd = libc::openat(dir.as_raw_fd(), c.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC);
+            assert!(fd >= 0);
+            <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd)
+        }
+    }
+
+    fn chain(from: &OwnedFd, name: &str, levels: usize) -> OwnedFd {
+        let mut cur = openat_dir(from, ".", false);
+        for _ in 0..levels {
+            cur = openat_dir(&cur, name, true);
+        }
+        cur
+    }
+
+    // Must fix of the third review (both readings): an entry too deep for
+    // its path to be given is decided by its mount, or walked up once for
+    // the whole call, or said to be unknown; never "no" when it could be.
+    #[test]
+    fn a_deep_entry_is_found_walked_once_or_unknown() {
+        let Some(tmp) = crate::testenv::local_temp() else {
+            crate::testenv::skip("a_deep_entry_is_found_walked_once_or_unknown", None, "a temporary folder on a local file system");
+            return;
+        };
+        let top = tmp.join(format!("who-deep-{}", std::process::id()));
+        let other = tmp.join(format!("who-deep-other-{}", std::process::id()));
+        std::fs::create_dir_all(&top).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        let topfd = openat_dir(&chain(&top_fd(&top), ".", 0), ".", false);
+        let mid = chain(&topfd, &"a".repeat(200), 15);
+        let d1 = chain(&mid, &"a".repeat(200), 15);
+        let d2 = chain(&mid, &"b".repeat(200), 15);
+        let c = std::ffi::CString::new("f").unwrap();
+        // SAFETY: a valid C string, relative to a descriptor we own.
+        let f = unsafe { libc::openat(d1.as_raw_fd(), c.as_ptr(), libc::O_CREAT | libc::O_RDWR | libc::O_CLOEXEC, 0o644) };
+        assert!(f >= 0);
+        // SAFETY: a new descriptor that we own.
+        let f = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(f) };
+        let d = dl();
+        let ctx = test_ctx(&d);
+        let magic = |fd: &OwnedFd| format!("/proc/self/fd/{}", fd.as_raw_fd());
+        assert!(matches!(link(&magic(&d1)).unwrap(), Link::Long), "the test's folder is not too deep for its path");
+        let st = |p: &std::path::Path| sys::statx(libc::AT_FDCWD, p.to_str().unwrap(), 0).unwrap();
+        let pc = path_check(st(&top), Some(top.as_os_str().as_bytes().to_vec()), &ctx.host);
+        let s1 = sys::fstat(d1.as_raw_fd()).unwrap();
+        assert_eq!(ctx.path_matches(0, &pc, &s1, None, &magic(&d1)).unwrap(), Match::Yes);
+        assert!(ctx.spent.get() >= 4 * 30);
+        // A second folder of the same tree is walked up only to where the
+        // first was.
+        ctx.spent.set(0);
+        let s2 = sys::fstat(d2.as_raw_fd()).unwrap();
+        assert_eq!(ctx.path_matches(0, &pc, &s2, None, &magic(&d2)).unwrap(), Match::Yes);
+        assert!(ctx.spent.get() <= 4 * 16, "{}", ctx.spent.get());
+        // The same folder again (a thousand descriptors of it): one step.
+        ctx.spent.set(0);
+        assert_eq!(ctx.path_matches(0, &pc, &s1, None, &magic(&d1)).unwrap(), Match::Yes);
+        assert_eq!(ctx.spent.get(), 4);
+        // A file in it cannot be walked up from: it may be beneath.
+        let sf = sys::fstat(f.as_raw_fd()).unwrap();
+        assert_eq!(ctx.path_matches(0, &pc, &sf, None, &magic(&f)).unwrap(), Match::Unknown);
+        // Another folder on the same mount: the deep folder is not beneath
+        // it, walked up to the top of the mount.
+        let pc2 = path_check(st(&other), Some(other.as_os_str().as_bytes().to_vec()), &ctx.host);
+        assert_eq!(ctx.path_matches(1, &pc2, &s1, None, &magic(&d1)).unwrap(), Match::No);
+        // A folder above the mount's own: its point decides, nothing walked.
+        let root = std::path::Path::new("/");
+        let pc3 = path_check(st(root), Some(b"/".to_vec()), &ctx.host);
+        if pc3.st.mnt_id != s1.mnt_id {
+            ctx.spent.set(0);
+            assert_eq!(ctx.path_matches(2, &pc3, &sf, None, &magic(&f)).unwrap(), Match::Yes);
+            assert_eq!(ctx.spent.get(), 0);
+        } else {
+            crate::testenv::skip("a_deep_entry_is_found_walked_once_or_unknown", Some("a mount beneath the target"), "a temporary folder on a mount of its own");
+        }
+        drop((d1, d2, mid, f, topfd));
+        let _ = std::fs::remove_dir_all(&top);
+        let _ = std::fs::remove_dir_all(&other);
+    }
+
+    fn top_fd(p: &std::path::Path) -> OwnedFd {
+        let c = std::ffi::CString::new(p.as_os_str().as_bytes()).unwrap();
+        // SAFETY: a valid C string.
+        let fd = unsafe { libc::open(c.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+        assert!(fd >= 0);
+        // SAFETY: a new descriptor that we own.
+        unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) }
+    }
+
+    // Must fix 2 of the third review: a path is looked up in the host once
+    // a call, a prefix that leads nowhere once for everything beneath it,
+    // and nothing at all when the host's mount there is on another device.
+    #[test]
+    fn host_lookups_are_made_once_and_only_where_they_can_match() {
+        let Some(tmp) = crate::testenv::local_temp() else {
+            crate::testenv::skip("host_lookups_are_made_once_and_only_where_they_can_match", None, "a temporary folder on a local file system");
+            return;
+        };
+        let dir = tmp.join(format!("who-res-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("here"), b"x").unwrap();
+        let d = dl();
+        let ctx = test_ctx(&d);
+        let b = |p: std::path::PathBuf| p.as_os_str().as_bytes().to_vec();
+        let here = b(dir.join("here"));
+        let dev = ctx.covering(&here)[0].dev;
+        let want = sys::statx(libc::AT_FDCWD, dir.join("here").to_str().unwrap(), 0).unwrap();
+        assert!(matches!(ctx.resolve(&here, dev, true).unwrap(), Resolved::Is(s) if s.ino == want.ino));
+        ctx.spent.set(0);
+        assert!(matches!(ctx.resolve(&here, dev, true).unwrap(), Resolved::Is(_)));
+        assert_eq!(ctx.spent.get(), 1, "a second time costs one step");
+        ctx.spent.set(0);
+        assert!(matches!(ctx.resolve(&b(dir.join("nothere/a/b")), dev, true).unwrap(), Resolved::Absent));
+        assert!(ctx.spent.get() > 4);
+        ctx.spent.set(0);
+        for i in 0..1000 {
+            assert!(matches!(ctx.resolve(&b(dir.join(format!("nothere/x{i}"))), dev, true).unwrap(), Resolved::Absent));
+        }
+        assert_eq!(ctx.spent.get(), 1000, "beneath a prefix that leads nowhere, nothing is looked up");
+        // The host's mount there is on another device: not the same file,
+        // and not looked up.
+        ctx.spent.set(0);
+        assert!(matches!(ctx.resolve(&b(dir.join("other")), dev ^ 0x5a5a, true).unwrap(), Resolved::Absent));
+        assert_eq!(ctx.spent.get(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // The design change of the third review: a process that cannot be
+    // examined within its budget, or whose owner's processes have spent
+    // theirs, is a holder whose how is "unexamined"; the call goes on.
+    #[test]
+    fn a_process_over_its_budget_is_unexamined() {
+        if !crate::testenv::is_root() {
+            crate::testenv::skip("a_process_over_its_budget_is_unexamined", None, "root (the walk reads every process)");
+            return;
+        }
+        let Some(tmp) = crate::testenv::local_temp() else {
+            crate::testenv::skip("a_process_over_its_budget_is_unexamined", None, "a temporary folder on a local file system");
+            return;
+        };
+        let dir = tmp.join(format!("who-budget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("held");
+        std::fs::write(&f, b"x").unwrap();
+        let mut child = child_holding(&f);
+        let me = child.id() as i32;
+        let hows = |w: &Walk| w.hits.iter().filter(|h| h.pid == me).map(|h| h.how.clone()).collect::<Vec<_>>();
+        let full = walk_budget(&path_target(&f), &dl(), PROCESS_STEPS, USER_STEPS);
+        let small = walk_budget(&path_target(&f), &dl(), 3, USER_STEPS);
+        let spent = walk_budget(&path_target(&f), &dl(), PROCESS_STEPS, 0);
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(hows(&full.unwrap()), vec!["open".to_string()]);
+        assert_eq!(hows(&small.unwrap()), vec!["unexamined".to_string()]);
+        assert_eq!(hows(&spent.unwrap()), vec!["unexamined".to_string()]);
     }
 }
