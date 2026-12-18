@@ -141,7 +141,7 @@ const Control = tiwi(Row)`
 `;
 
 const ControlLabel = tiwi.text`
-  w-24
+  w-32
   shrink-0
   text-xs
   text-secondary
@@ -275,8 +275,23 @@ const StillPlace = tiwi.view`
   }}
 `;
 
+// Four frames of 464 pt, 8 apart: 1,880 pt, inside the stage's 1,904 less 12 a side.
+const LateRow = tiwi(Row)`
+  items-start
+  gap-2
+`;
+
+// A frame's caption: the panel's width, wrapping, so that four frames fit side by side.
+const LateCaption = tiwi.text`
+  w-[464px]
+  h-9
+  text-xs
+  text-secondary
+  whitespace-normal
+`;
+
 const LateNote = tiwi.text`
-  w-[1856px]
+  w-[1880px]
   text-xs
   text-tertiary
   whitespace-normal
@@ -431,10 +446,10 @@ const LateFrames: FC = () => {
       <LateNote>
         The rule (the owner, through D175): the list on screen when a key is pressed is the list the key acts on. Late rows are only added under the rows shown, the selection is a row and not a place, and Return names the answer and the row it opened. The last frame is what GNOME's overview can do (a provider higher in the order answers late and takes the first place) and what the owner saw Siri do: it is drawn only to show what the rule prevents.
       </LateNote>
-      <CaseRow>
+      <LateRow>
         {frames.map((f) => (
           <CaseBlock key={f.id}>
-            <Caption>{f.title}</Caption>
+            <LateCaption>{f.title}</LateCaption>
             <LateWallpaper role="none" $design="menu">
               <BarStrip role="none" />
               <StillPlace role="none" $at="menu">
@@ -443,7 +458,7 @@ const LateFrames: FC = () => {
             </LateWallpaper>
           </CaseBlock>
         ))}
-      </CaseRow>
+      </LateRow>
     </CasesLayout>
   );
 };
@@ -467,4 +482,4 @@ export const LauncherCasesLong = entry("Desktop: quick launcher, a long name and
   { group: GROUP, size: [1904, 1060], padding: 24, background: "sunken" });
 
 export const LauncherLate = entry("Desktop: quick launcher, a late answer (compare)", () => <LateFrames />,
-  { group: GROUP, size: [1904, 700], padding: 24, background: "sunken" });
+  { group: GROUP, size: [1904, 700], padding: 12, background: "sunken" });
