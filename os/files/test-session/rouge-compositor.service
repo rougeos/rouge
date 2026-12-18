@@ -1,0 +1,35 @@
+# The compositor of a user's graphical session (spec 34; task T208): a user
+# unit, run by the user's systemd manager as the user, in session.slice.
+# Started by the session's leader (rouge-session@.service); never enabled.
+#
+# TEST IMAGE: Smithay's example compositor (anvil) stands in for ours; the
+# desktop's own element ships its own unit of this name (kit, T074).
+#
+# What the compositor is given and must do (the contract, spec 34 section 3):
+# the manager's environment holds XDG_SESSION_ID, XDG_SEAT, XDG_VTNR,
+# XDG_SESSION_TYPE=wayland and XDG_RUNTIME_DIR; it opens its seat through
+# libseat's logind backend on that session; once its socket listens it puts
+# WAYLAND_DISPLAY into the manager's environment and then reports ready
+# (Type=notify), so that everything ordered after graphical-session.target,
+# and every app started later, finds it.
+[Unit]
+Description=Compositor (TEST image: anvil)
+# Active exactly while the compositor runs: the desktop's helpers hang off
+# graphical-session.target (systemd.special(7)).
+BindsTo=graphical-session.target
+Before=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+CollectMode=inactive-or-failed
+
+[Service]
+Slice=session.slice
+Type=notify
+NotifyAccess=all
+# Options for the TEST compositor, written by rouge-session (for example
+# software rendering in a VM).
+EnvironmentFile=-/run/rouge-test-session/compositor.env
+ExecStart=/usr/libexec/rouge-test/session/compositor
+ExecStopPost=-/usr/bin/systemctl --user unset-environment WAYLAND_DISPLAY
+TimeoutStartSec=60
+TimeoutStopSec=10

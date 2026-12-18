@@ -1,0 +1,44 @@
+#!/bin/sh
+# The leader of a user's graphical session (rouge-session@.service; spec 34).
+# Runs as the user, inside the logind session PAM opened for it. It gives
+# the session's variables to the user's systemd manager, starts the
+# compositor (the user unit rouge-compositor.service), and lives as long as
+# the compositor does: when the compositor ends, the session ends; when the
+# session is stopped, the compositor is stopped first.
+set -u
+: "${XDG_RUNTIME_DIR:?no runtime folder: PAM opened no logind session}"
+: "${XDG_SESSION_ID:?no logind session}"
+VARS="XDG_SESSION_ID XDG_SEAT XDG_VTNR XDG_SESSION_TYPE XDG_SESSION_CLASS XDG_SESSION_DESKTOP XDG_CURRENT_DESKTOP"
+
+log() { echo "rouge-session: $*"; }
+
+# pam_systemd starts the user's manager with the first session; wait for it.
+i=0
+until systemctl --user show-environment >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -le 100 ] || { log "the user's service manager did not answer"; exit 1; }
+  sleep 0.1
+done
+
+ended() {
+  systemctl --user unset-environment $VARS WAYLAND_DISPLAY 2>/dev/null
+}
+
+stop() {
+  log "session $XDG_SESSION_ID ending: stopping the compositor"
+  systemctl --user stop rouge-compositor.service
+  ended
+  exit 0
+}
+trap stop TERM INT HUP
+
+# shellcheck disable=SC2086
+systemctl --user import-environment $VARS || { log "cannot set the session's variables"; exit 1; }
+log "session $XDG_SESSION_ID (seat ${XDG_SEAT:-none}, virtual terminal ${XDG_VTNR:-none}): starting the compositor"
+# In the background, so that the trap runs as soon as a signal comes.
+systemctl --user start --wait rouge-compositor.service &
+wait $!
+rc=$?
+log "the compositor ended (status $rc): session $XDG_SESSION_ID ends"
+ended
+exit "$rc"

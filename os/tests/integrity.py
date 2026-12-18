@@ -1268,6 +1268,49 @@ def relogin(v, since, timeout=300):
     return False
 
 
+def screendump(qsock, name):
+    """The screen through QEMU's screendump (PPM), kept as OUT/NAME.png;
+    returns (width, height, RGB bytes). Tests G1 and G3."""
+    import socket
+    import zlib
+    ppm = os.path.join(A.work, f"{name}.ppm")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(60)
+    s.connect(qsock)
+    f = s.makefile("rw")
+    f.readline()
+    for cmd in ({"execute": "qmp_capabilities"}, {"execute": "screendump", "arguments": {"filename": ppm}}):
+        f.write(json.dumps(cmd) + "\n")
+        f.flush()
+        while True:
+            r = json.loads(f.readline())
+            if "return" in r or "error" in r:
+                break
+        if "error" in r:
+            raise RuntimeError(f"QMP {cmd['execute']}: {r['error']}")
+    s.close()
+    data = open(ppm, "rb").read()
+    os.unlink(ppm)
+    toks, pos = [], 0
+    while len(toks) < 4:
+        while data[pos] in b" \t\r\n":
+            pos += 1
+        start = pos
+        while data[pos] not in b" \t\r\n":
+            pos += 1
+        toks.append(data[start:pos])
+    w, h = int(toks[1]), int(toks[2])
+    px = data[pos + 1:pos + 1 + w * h * 3]
+    raw = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
+
+    def chunk(t, b):
+        return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
+    with open(os.path.join(A.out, f"{name}.png"), "wb") as out:
+        out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                  + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+    return w, h, px
+
+
 def t_graphics():
     """G1 and G2 (task T069): graphics in the TEST image, in a VM with no
     graphics card (a virtio display, software rendering). G1: Smithay's
@@ -1279,10 +1322,8 @@ def t_graphics():
     at scale 1 and at scale 1.5; kmscube draws without a compositor. The
     screen is read through QEMU (screendump) and the colours are counted
     exactly. G2: the lab's driver switch (rouge-test-gpu-driver) is applied
-    at the next boot, before udev loads drivers. Self-contained: everything
-    it needs is defined here."""
-    import socket
-    import zlib
+    at the next boot, before udev loads drivers. Everything it needs is
+    defined here but the screen read (screendump, shared with G3)."""
     from collections import Counter
 
     title1 = ("Graphics without a GPU: anvil draws each test client's window in its exact colour (scale 1 and 1.5, "
@@ -1309,43 +1350,7 @@ def t_graphics():
     ev, checks, fps = [], {}, {}
 
     def shot(name):
-        """The screen through QEMU's screendump (PPM), kept as PNG."""
-        ppm = os.path.join(A.work, f"G1-{name}.ppm")
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(60)
-        s.connect(qsock)
-        f = s.makefile("rw")
-        f.readline()
-        for cmd in ({"execute": "qmp_capabilities"}, {"execute": "screendump", "arguments": {"filename": ppm}}):
-            f.write(json.dumps(cmd) + "\n")
-            f.flush()
-            while True:
-                r = json.loads(f.readline())
-                if "return" in r or "error" in r:
-                    break
-            if "error" in r:
-                raise RuntimeError(f"QMP {cmd['execute']}: {r['error']}")
-        s.close()
-        data = open(ppm, "rb").read()
-        os.unlink(ppm)
-        toks, pos = [], 0
-        while len(toks) < 4:
-            while data[pos] in b" \t\r\n":
-                pos += 1
-            start = pos
-            while data[pos] not in b" \t\r\n":
-                pos += 1
-            toks.append(data[start:pos])
-        w, h = int(toks[1]), int(toks[2])
-        px = data[pos + 1:pos + 1 + w * h * 3]
-        raw = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
-
-        def chunk(t, b):
-            return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
-        with open(os.path.join(A.out, f"G1-{name}.png"), "wb") as out:
-            out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-                      + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
-        return w, h, px
+        return screendump(qsock, f"G1-{name}")
 
     def count(px, colour):
         return px.count(bytes.fromhex(colour))
@@ -1819,11 +1824,228 @@ def t_memory():
            "\n".join(ev))
 
 
+def t_session():
+    """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
+    the TEST image, in a VM with a virtio display (software rendering). A
+    user is made and signs in through the account service; `rouge-session
+    start` opens the user's logind session (rouge-session@USER.service,
+    PAM service rouge-signin) and starts the user unit
+    rouge-compositor.service, which runs anvil as the user. Our test client
+    and a Flatpak app (made here, with the Wayland socket and nothing else)
+    draw on it, started through the user's own service manager with nothing
+    opened or set by hand. Then the session is stopped and the user signs
+    out; and a second time, sign-out alone ends a running session. G4
+    records what else the session has (bus, PipeWire, portals), for the
+    list of what is missing."""
+    import random
+    title = ("A signed-in user's graphical session: the compositor runs as the user in its logind session; "
+             "a client and a Flatpak app draw in it; stop and sign-out end it")
+    crit = ("After `rouge-accounts signin`, `rouge-session start USER --software` succeeds; logind shows the user's "
+            "display session on seat0, virtual terminal 8 (the one on screen), type wayland, class user, active, "
+            "opened by the PAM service rouge-signin, its leader in the session's scope; anvil runs with the user's "
+            "ID (and no anvil runs as root), in user@UID.service/session.slice/rouge-compositor.service, with "
+            "XDG_SESSION_ID naming that session, holding the screen's DRM device and at least one input device "
+            "(given by logind); graphical-session.target is active and the user manager's environment holds "
+            "WAYLAND_DISPLAY; seatd is not running. Our client (shared memory), started as a service of the user's "
+            "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
+            "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
+            "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1; "
+            "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
+            "running, `rouge-accounts signout` alone exits 0 and leaves no process of the user, no session and the "
+            "folder unmounted")
+    user = "s1"
+    pw = f"s1-{random.getrandbits(32):08x}"
+    size = (280, 176)
+    colours = {"client": "e01b24", "flatpak": "2ec27e"}
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
+    d = overlay("G3")
+    v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+                                "-qmp", f"unix:{qsock},server=on,wait=off"])
+    ev, checks = [], {}
+
+    def rcrun(cmd, timeout=300, lines=8):
+        """A command's own exit status, and the end of its output."""
+        _, out = v.run(f"{{ {cmd} ; }} > /run/g3/out 2>&1; echo rc=$?; cut -c1-300 /run/g3/out | tail -{lines}",
+                       timeout=timeout)
+        m = re.search(r"^rc=(\d+)$", out, re.M)
+        return (int(m.group(1)) if m else -1), out
+
+    def facts(cmd, timeout=60):
+        rc, out = v.run(cmd, timeout=timeout)
+        return rc, out, dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
+
+    def draw(name, cmd):
+        """Run a drawing command as the user (in the background), read the
+        screen while it draws, then its result line."""
+        log = f"/run/g3/{name}.log"
+        v.run(f"( {cmd} > {log} 2>&1 & )")
+        end = time.time() + 120
+        while time.time() < end:
+            _, n = v.run(f"grep -c ' fps ' {log}; grep -c -E '^result mode=|: error:' {log}")
+            n = [int(x) for x in n.split() if x.isdigit()] + [0, 0]
+            if n[0] >= 2 or n[1] > 0:
+                break
+            time.sleep(1)
+        _, _, px = screendump(qsock, f"G3-{name}")
+        end = time.time() + 90
+        while time.time() < end:
+            if v.run(f"grep -q -E '^result mode=|: error:' {log}")[0] == 0:
+                break
+            time.sleep(1)
+        _, out = v.run(f"grep -v ' fps ' {log} | cut -c1-300 | tail -20; grep ' fps ' {log} | tail -1")
+        n = px.count(bytes.fromhex(colours[name]))
+        exp = size[0] * size[1]
+        m = re.search(r"result mode=\S+ frames=(\d+)", out)
+        frames = int(m.group(1)) if m else 0
+        checks[f"{name} draws"] = 0.9 * exp <= n <= 1.01 * exp and frames >= 10
+        ev.append(f"--- {name}: {n} pixels of #{colours[name]} for {exp} ({n / exp:.3f}); {frames} frames\n{out}")
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("command -v rouge-session")[0] != 0:
+            v.poweroff()
+            record("G3", title, crit, "recorded", "this image has no rouge-session (accounts variant without our service)")
+            return
+        v.run("mkdir -p /run/g3 && chmod 755 /run/g3", check=True)
+        rc1, out1 = rcrun(f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 1G", lines=3)
+        rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {user}", lines=3)
+        rc3, _ = v.run(f"mountpoint -q /home/{user}")
+        checks["created and signed in"] = rc1 == 0 and rc2 == 0 and rc3 == 0
+        ev.append(f"--- create (rc {rc1})\n{out1}\n--- sign-in (rc {rc2})\n{out2}")
+        _, ids = v.run(f"id -u {user}; id -g {user}")
+        uid, gid = ids.split()[:2]
+        mgr = (f"setpriv --reuid={uid} --regid={gid} --init-groups -- env -i PATH=/usr/bin:/bin HOME=/home/{user} "
+               f"XDG_RUNTIME_DIR=/run/user/{uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus")
+        # A service of the user's manager: the environment a session gives.
+        U = f"{mgr} systemd-run --user --wait --pipe --quiet --collect --"
+
+        # The Flatpak app, installed before the session exists.
+        v.run(f"systemctl start user@{uid}.service")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "flatpak-repo.sh"), "/run/g3/flatpak-repo.sh")
+        rc0, out = rcrun("bash /run/g3/flatpak-repo.sh /run/g3/repo-dir wayland", lines=5)
+        rc, out2 = rcrun(f"{U} sh -c 'flatpak remote-add --user --gpg-import=/run/g3/repo-dir/key.gpg rouge-test "
+                         f"file:///run/g3/repo-dir/repo && flatpak install --user -y --noninteractive rouge-test "
+                         f"org.rouge.Test.Wayland'", timeout=900, lines=5)
+        checks["Flatpak app installed"] = rc0 == 0 and rc == 0
+        ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
+        _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
+        ev.append(f"--- before the session: Wayland sockets, WAYLAND_DISPLAY in the manager: {before.split()}")
+
+        rc, out = rcrun(f"rouge-session start {user} --software", timeout=150, lines=40)
+        checks["session starts"] = rc == 0
+        ev.append(f"--- rouge-session start (rc {rc})\n{out}")
+        rc, out, f = facts(
+            f"sid=$(loginctl show-user {uid} -p Display --value); echo sid=$sid; "
+            f"loginctl show-session \"$sid\" -p Name -p Service -p Type -p Class -p Seat -p TTY -p VTNr -p Remote "
+            f"-p Active -p State -p Leader; "
+            f"echo leader_cgroup=$(cut -d: -f3- /proc/$(loginctl show-session \"$sid\" -p Leader --value)/cgroup); "
+            f"pid=$(pgrep -u {uid} -x anvil | head -1); echo anvil_pid=$pid; "
+            f"echo anvil_uids=$(awk '/^Uid:/ {{print $2\"/\"$3}}' /proc/$pid/status); "
+            f"echo anvil_cgroup=$(cut -d: -f3- /proc/$pid/cgroup); "
+            f"echo anvil_session=$(tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
+            f"echo anvil_drm=$(ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
+            f"echo anvil_input=$(ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
+            f"echo root_anvil=$(pgrep -u 0 -x anvil | wc -l); "
+            f"echo vt=$(cat /sys/class/tty/tty0/active); echo seatd=$(systemctl is-active seatd.service); "
+            f"echo target=$({mgr} systemctl --user is-active graphical-session.target); "
+            f"echo compositor=$({mgr} systemctl --user is-active rouge-compositor.service); "
+            f"echo manager_wayland=$({mgr} systemctl --user show-environment | sed -n 's/^WAYLAND_DISPLAY=//p'); "
+            f"echo sockets=$(ls /run/user/{uid} | grep '^wayland-' | tr '\\n' ' ')")
+        sid = f.get("sid", "")
+        checks["logind session"] = (bool(sid) and f.get("Name") == user and f.get("Service") == "rouge-signin"
+                                    and f.get("Type") == "wayland" and f.get("Class") == "user"
+                                    and f.get("Seat") == "seat0" and f.get("TTY") == "tty8" and f.get("VTNr") == "8"
+                                    and f.get("Remote") == "no" and f.get("Active") == "yes" and f.get("vt") == "tty8"
+                                    and f.get("leader_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope")
+        checks["anvil as the user"] = (f.get("anvil_uids") == f"{uid}/{uid}" and f.get("root_anvil") == "0" and
+                                       f.get("anvil_cgroup") == f"/user.slice/user-{uid}.slice/user@{uid}.service/"
+                                                                "session.slice/rouge-compositor.service")
+        checks["anvil on the session's seat"] = (f.get("anvil_session") == sid and int(f.get("anvil_drm") or 0) >= 1
+                                                 and int(f.get("anvil_input") or 0) >= 1 and f.get("seatd") != "active")
+        checks["session target and socket"] = (f.get("target") == "active" and f.get("compositor") == "active"
+                                                and bool(f.get("manager_wayland"))
+                                                and f.get("manager_wayland", "-") in f.get("sockets", ""))
+        ev.append(f"--- the session (rc {rc})\n{out}")
+        _, alog = v.run(f"journalctl -b _SYSTEMD_USER_UNIT=rouge-compositor.service --no-pager -o cat | "
+                        f"grep -aiE 'seat|logind|session|primary gpu|GL Renderer|listening|ERROR|panicked' | "
+                        f"cut -c1-240 | head -25", timeout=60)
+        ev.append(f"--- the compositor's journal (seat, renderer, errors)\n{alog}")
+
+        if checks["session starts"]:
+            _, _, px = screendump(qsock, "G3-session")
+            draw("client", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['client']} "
+                           f"--size {size[0]}x{size[1]} --seconds 8")
+            _, inside = v.run(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c "
+                              f"'echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; ls -l $XDG_RUNTIME_DIR' 2>&1 | head -12", timeout=180)
+            ev.append(f"--- inside the sandbox\n{inside}")
+            draw("flatpak", f"{U} flatpak run org.rouge.Test.Wayland shm --color {colours['flatpak']} "
+                            f"--size {size[0]}x{size[1]} --seconds 8")
+
+        # G4: what else the session has, recorded for spec 34's list.
+        _, have = v.run(
+            f"{mgr} systemctl --user list-units --all --no-legend --plain 'dbus*' 'pipewire*' 'wireplumber*' "
+            f"'xdg-desktop-portal*' 'xdg-document-portal*' 'graphical-session*' 2>&1 | cut -c1-160; echo '-- unit files'; "
+            f"{mgr} systemctl --user list-unit-files --no-legend 2>&1 | grep -E 'dbus|pipewire|wireplumber|portal|pulse' | cut -c1-120; "
+            f"echo '-- programs'; for p in dbus-broker dbus-daemon pipewire wireplumber pipewire-pulse Xwayland "
+            f"/usr/libexec/xdg-desktop-portal /usr/libexec/xdg-document-portal /usr/libexec/xdg-desktop-portal-gtk "
+            f"/usr/libexec/xdg-desktop-portal-gnome rtkit-daemon gnome-keyring-daemon; do "
+            f"command -v $p >/dev/null 2>&1 && echo \"has $p\" || echo \"lacks $p\"; done; "
+            f"echo '-- portal backends'; ls /usr/share/xdg-desktop-portal/portals/ 2>&1; "
+            f"ls /usr/share/xdg-desktop-portal/*.conf 2>&1; echo '-- runtime folder'; ls /run/user/{uid}", timeout=60)
+        record("G4", "What else a user's graphical session has today (bus, PipeWire, portals)",
+               "Recorded, not judged: the list of what spec 34 says the image still lacks", "recorded", have)
+
+        rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
+        time.sleep(1)
+        rc2, out2, g = facts(
+            f"for i in $(seq 20); do [ -z \"$(loginctl show-user {uid} -p Display --value 2>/dev/null)\" ] && break; "
+            f"sleep 0.5; done; echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
+            f"echo session_state=$(loginctl show-session '{sid}' -p State --value 2>&1 | head -1); "
+            f"echo unit=$(systemctl is-active rouge-session@{user}.service); echo anvil=$(pgrep -x anvil | wc -l); "
+            f"echo vt=$(cat /sys/class/tty/tty0/active); "
+            f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | grep -c WAYLAND_DISPLAY)")
+        checks["stop ends the session"] = (rc == 0 and g.get("display") == "" and g.get("unit") != "active"
+                                          and g.get("anvil") == "0" and g.get("vt") == "tty1"
+                                          and g.get("manager_wayland") == "0")
+        ev.append(f"--- rouge-session stop (rc {rc})\n{out}\n{out2}")
+        rc, out = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
+        rc3, _ = v.run(f"mountpoint -q /home/{user}")
+        checks["sign-out after stop"] = rc == 0 and rc3 != 0
+        ev.append(f"--- sign-out after the session ended\n{out}")
+
+        # Sign-out alone ends a running session.
+        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
+        rc, out = rcrun(f"rouge-session start {user} --software", timeout=150, lines=3)
+        ev.append(f"--- second session (rc {rc})\n{out}")
+        rc2, out2 = v.run(f"rouge-accounts signout {user} > /run/g3/so 2>&1; echo rc=$?; tail -3 /run/g3/so; sleep 1; "
+                          f"mountpoint -q /home/{user}; echo mounted=$?; echo procs=$(pgrep -u {uid} | wc -l); "
+                          f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
+                          f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
+                          f"echo vt=$(cat /sys/class/tty/tty0/active)", timeout=120)
+        h = dict(re.findall(r"^(\w+)=(.*)$", out2, re.M))
+        checks["sign-out ends a running session"] = (rc == 0 and h.get("rc") == "0" and h.get("mounted") != "0"
+                                                    and h.get("procs") == "0" and h.get("display") == ""
+                                                    and h.get("unit") != "active")
+        ev.append(f"--- sign-out with the session running\n{out2}")
+        _, j = v.run(f"journalctl -b -u 'rouge-session@*' --no-pager -o short-monotonic | cut -c1-220 | tail -30", timeout=60)
+        ev.append(f"--- the session units' journal\n{j}")
+        v.poweroff()
+    except Exception:  # noqa: BLE001
+        ev.append(traceback.format_exc())
+        checks["harness"] = False
+        with contextlib.suppress(Exception):
+            v.stop()
+    ok = all(checks.values()) and bool(checks)
+    record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
+
+
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
+TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3 and G4
 
 
 def main():

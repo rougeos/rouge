@@ -26,7 +26,7 @@ nvidia() { [ "${arch}" = x86_64 ] && [ "${kernel}" = rouge ]; }
 cache_elements() {
   printf '%s\n' rouge/bootc.bst rouge/bootc-config.bst
   if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
-  else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst; fi
+  else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
   printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst \
     rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \

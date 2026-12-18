@@ -6,13 +6,20 @@
 # file access (both of which the system's global override must take
 # away). Signed with a throwaway key made here.
 #
-#   flatpak-repo.sh DIR
+#   flatpak-repo.sh DIR [wayland]
+#
+# With "wayland" (the session test, integrity G3; spec 34), the runtime also
+# holds our Wayland test client (rouge-gfx-client, TEST image) and the
+# libraries it links, and an app org.rouge.Test.Wayland runs it with the
+# Wayland socket and nothing else.
 #
 # Leaves DIR/repo (the repository, world-readable), DIR/key.gpg (the public
 # key) and DIR/gnupg (the throwaway key's home, root's only). Prints the
 # key's fingerprint.
 set -euo pipefail
 dir=$1
+with_wayland=${2:-}
+gfx=/usr/libexec/rouge-test/graphics/rouge-gfx-client
 arch=$(flatpak --default-arch)
 rm -rf "$dir"
 mkdir -p "$dir"
@@ -46,6 +53,17 @@ for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl; do
     done
   done
 done
+if [ "$with_wayland" = wayland ]; then
+  [ -x "$gfx" ] || { echo "no $gfx" >&2; exit 1; }
+  cp -L "$gfx" "$rt/usr/bin/rouge-gfx-client"
+  for p in $("$loader" --list "$gfx" | grep -o '/[^ ]*'); do
+    for q in "$p" "$(readlink -f "$p")"; do
+      rel=${q#/usr}
+      mkdir -p "$rt/usr$(dirname "$rel")"
+      cp -L "$q" "$rt/usr$rel"
+    done
+  done
+fi
 ln -s bash "$rt/usr/bin/sh"
 cat > "$rt/metadata" <<EOF
 [Runtime]
@@ -116,6 +134,14 @@ ask X11 '[Context]\nsockets=x11;\n'
 ask SshAuth '[Context]\nsockets=ssh-auth;\n'
 ask GpgAgent '[Context]\nsockets=gpg-agent;\n'
 ask PipeWire '[Context]\nfilesystems=xdg-run/pipewire-0;\n'
+if [ "$with_wayland" = wayland ]; then
+  wl="$dir/wayland"
+  mkdir -p "$wl/files" "$wl/export"
+  printf '[Application]\nname=org.rouge.Test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
+    "$arch" "$arch" > "$wl/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
+  rm -rf "$wl"
+fi
 flatpak build-update-repo --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" >/dev/null
 
 gpgconf --kill all 2>/dev/null || true
