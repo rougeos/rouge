@@ -236,6 +236,7 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D94](D094-one-structure-for-every-component.md) | Every component is written to one structure, and styled only through Tiwi components | decided | 2026-12-18 |
 | [D95](D095-localization-from-the-first-release-our-own.md) | Localization ships with the first release, on an implementation of our own: English written in the code with Tr, t and t! | decided | 2026-12-18 |
 | [D96](D096-on-macos-an-app-window-has-no-title-bar.md) | On macOS an app's window has no title bar, and the system's window buttons sit where our own are drawn | decided | 2026-12-18 |
+| [D97](D097-the-fonts-are-committed-to-the-repository.md) | The framework's font files are committed to the repository | decided | 2026-12-18 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
