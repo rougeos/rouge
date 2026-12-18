@@ -222,6 +222,15 @@ for i in range(n):
 PY
 )
 echo "uki_cmdline=${cmdline}"
+# The UKI's and the initramfs's size by part, and the guard of spec 24
+# section 12.12: every driver for a disk or its controller in the list, and
+# every module's dependencies, are in the initramfs, or nothing is sealed.
+here="$(dirname "$(realpath "$0")")"
+python3 -I "${here}/initramfs-check" \
+  --required "${here}/../files/bootc/initramfs-required-$(uname -m)" \
+  --modules-dep "${root}/usr/lib/modules/${kver}/modules.dep" \
+  "${work}/out/${kver}.efi" \
+  || { echo "seal-image: the initramfs lacks a storage driver or a module's dependency" >&2; exit 1; }
 grep -q 'composefs.digest=v1-sha512-12:' <<<"${cmdline}"
 if grep -q 'composefs[.a-z]*=?' <<<"${cmdline}"; then echo "refusing: verity made optional" >&2; exit 1; fi
 
