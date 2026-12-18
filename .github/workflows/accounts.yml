@@ -126,9 +126,10 @@ jobs:
           short-1) args=(--parts P-power,A --short) ;;
           short-2) args=(--parts B-power,F,B-frontend --short) ;;
           short-3) args=(--parts P-kill,CDE,B-restart --short) ;;
-          # The ordinary path, then the Flatpak tests (F1 to F3, spec 03),
-          # which need the same signed-in users.
-          O) args=(--parts O,FP) ;;
+          # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
+          # spec 03), then F4, the one with the network (a real Flathub
+          # install, UNJUDGED when the network or Flathub is the cause).
+          O) args=(--parts O,FP,F4) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \
@@ -191,7 +192,9 @@ jobs:
         if [ -n "$missing" ]; then echo "parts with no result:$missing" | tee -a out/stress-results.txt; exit 1; fi
         if grep -v '^#' out/stress-results.txt | grep -vq 'verdict=pass '; then echo "a part did not pass"; exit 1; fi
         # Every test must pass (O22 included since Q144 was closed: spec 26 section 6.6).
-        if grep -vEq ' pass$' out/all-results.txt; then echo "a test did not pass"; exit 1; fi
+        # UNJUDGED is F4's when the network or Flathub, not ours, failed: shown, not failing.
+        grep -E ' unjudged$' out/all-results.txt | sed 's/^/unjudged: /' || true
+        if grep -vEq ' (pass|unjudged|recorded)$' out/all-results.txt; then echo "a test did not pass"; exit 1; fi
         echo "every part passed"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()

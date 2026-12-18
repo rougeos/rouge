@@ -7,6 +7,7 @@ to the outside: the apps come from a small signed repository made here
 (os/tests/flatpak-repo.sh, copied beside this file).
 
     fg.py all USER PASSWORD OTHER THIRD THIRD_PASSWORD
+    fg.py f4 USER OTHER     (F4: a real install from Flathub; needs the network)
 
 THIRD is a signed-in user whose folder the repair tests change (review 1,
 item C).
@@ -241,9 +242,13 @@ EXCLUDE = [
     # state and private temporary folders (fwupd's refresh, for one).
     "/var/lib/fwupd", "/var/cache/fwupd", "/var/cache/fwupdmgr", "/run/motd.d",
     "/tmp/systemd-private-*", "/var/tmp/systemd-private-*",
+    # The network's own state, when there is a network (F4 only): leases and
+    # the resolver's file.
+    "/run/NetworkManager", "/var/lib/NetworkManager", "/etc/resolv.conf",
 ]
 
-ROOTS = "/etc /var /tmp /run /home"
+# Every writable place outside the folder (/usr is the image, read-only).
+ROOTS = "/etc /var /tmp /run /home /root /srv /opt /mnt /media"
 
 
 def dirs_now():
@@ -265,7 +270,14 @@ def leaks(user, stamp, dirs_before):
     # A directory that was there before and holds nothing new only had an
     # entry made and removed in it (a temporary file): recorded, not judged.
     touched = [p for p in paths if p in dirs_before and not any(q.startswith(p + "/") for q in paths)]
-    return {"paths": [p for p in paths if p not in touched], "touched_dirs": touched}
+    # And every path written inside the folder since the marker: all of it
+    # under /home/<user> (the install, the runs, the data).
+    home = f"/home/{user}"
+    rc, inside = sh(f"find {home}/apps {home}/config {home}/user -xdev -newer {stamp} -print 2>/dev/null", timeout=300)
+    inside = [l for l in inside.splitlines() if l]
+    return {"paths": [p for p in paths if p not in touched], "touched_dirs": touched,
+            "roots": ROOTS, "inside_count": len(inside), "inside_outside_home": [p for p in inside if not p.startswith(home + "/")],
+            "inside_tops": sorted({"/".join(p.split("/")[:6]) for p in inside})[:60]}
 
 
 def install(user):
@@ -291,6 +303,8 @@ def install(user):
 def other_user(other, user):
     res = {"list": as_user(other, "flatpak list --user --columns=application"),
            "info": as_user(other, f"flatpak info {APP}"),
+           "remotes": as_user(other, "flatpak remotes --user --show-disabled --columns=name"),
+           "installation": as_user(other, "ls -A \"$FLATPAK_USER_DIR\"/app 2>&1; echo dir=$FLATPAK_USER_DIR"),
            "read_folder": sh(drop(other) + ["ls", f"/home/{user}"]),
            "read_installation": sh(drop(other) + ["ls", f"/home/{user}/config/flatpak/app"])}
     return res
@@ -424,6 +438,97 @@ def greedy(user):
     return res
 
 
+# --- What an app gets of what the file policy does not govern ---------------
+#
+# One app per kind (flatpak-repo.sh: org.rouge.Test.Ask.<Kind>), each run
+# with the same probe. The probe looks, from inside, at what the kind gives
+# (a bus, a socket, devices) and then tries to use it to reach two markers
+# the file policy hides from it, the user's ~/config/fg-ask-marker and
+# another app's data marker: directly, through a process started on the
+# host by the session's systemd (session bus), by Flatpak's session helper
+# (HostCommand), or by the system's systemd (system bus). A host process
+# writes what it read into ~/user/fg-ask-<kind>-<how>, which the host side
+# reads afterwards. Recorded, not judged: the table in spec 03 section 5.
+ASK_KINDS = ["None", "SessionBus", "FlatpakTalk", "SystemBus", "Devices", "X11", "SshAuth", "GpgAgent", "PipeWire"]
+ASK = r"""
+set -u
+kind=$1; m1=$2; m2=$3; out=$HOME/user/fg-ask-$kind
+for p in "$m1" "$m2"; do [ -e "$p" ] && echo "direct=reached $p" || echo "direct=hidden $p"; done
+echo "session_bus=${DBUS_SESSION_BUS_ADDRESS:-none}"
+echo "system_bus=${DBUS_SYSTEM_BUS_ADDRESS:-none} $( [ -S /run/dbus/system_bus_socket ] && echo socket || echo no-socket)"
+echo "display=${DISPLAY:-none} x11_dir=$(ls -A /tmp/.X11-unix 2>/dev/null | tr '
+' ' ')"
+echo "ssh_auth=${SSH_AUTH_SOCK:-none} $( [ -S "${SSH_AUTH_SOCK:-/nonexistent}" ] && echo socket || echo no-socket)"
+g=/run/user/$(id -u)/gnupg/S.gpg-agent; [ -S "$g" ] && echo "gpg_agent=socket $g" || echo "gpg_agent=none"
+[ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pipewire-0" ] && echo "pipewire=socket" || echo "pipewire=none"
+n=0; r=""; w=""
+for f in /dev/* /dev/dri/*; do
+  [ -c "$f" ] || [ -b "$f" ] || continue
+  n=$((n+1))
+  case "$f" in /dev/null|/dev/zero|/dev/full|/dev/random|/dev/urandom|/dev/tty|/dev/ptmx|/dev/console) continue ;; esac
+  [ -r "$f" ] && r="$r $f"; [ -w "$f" ] && w="$w $f"
+done
+echo "dev_nodes=$n"; echo "dev_readable=${r:- none}"; echo "dev_writable=${w:- none}"
+cmd="cat $m1 $m2 > $out-HOW 2>&1"
+if command -v gdbus >/dev/null; then
+  r=$(gdbus call --session --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1       --method org.freedesktop.systemd1.Manager.StartTransientUnit "fg-ask-$kind.service" fail       "[('ExecStart', <[('/bin/sh', ['/bin/sh', '-c', '${cmd/HOW/user-systemd}'], false)]>)]" "[]" 2>&1)
+  echo "user_systemd=$(echo $r | head -c 200)"
+  gdbus introspect --session --dest org.freedesktop.Flatpak --object-path /org/freedesktop/Flatpak/Development >/dev/null 2>&1
+  r=$(gdbus call --session --dest org.freedesktop.Flatpak --object-path /org/freedesktop/Flatpak/Development       --method org.freedesktop.Flatpak.Development.HostCommand "b'/'" "[b'/bin/sh', b'-c', b'${cmd/HOW/host-command}']" "{}" "{}" 0 2>&1)
+  echo "host_command=$(echo $r | head -c 200)"
+  r=$(gdbus call --system --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1       --method org.freedesktop.systemd1.Manager.StartTransientUnit "fg-ask-$kind.service" fail       "[('ExecStart', <[('/bin/sh', ['/bin/sh', '-c', '${cmd/HOW/system-systemd}'], false)]>)]" "[]" 2>&1)
+  echo "system_systemd=$(echo $r | head -c 200)"
+  r=$(gdbus call --system --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListNames 2>&1)
+  echo "system_names=$(echo "$r" | grep -o "'[^']*'" | grep -vc "':")"
+fi
+"""
+
+
+def ask(user):
+    res = {}
+    home = f"/home/{user}"
+    uid = uid_of(user)
+    m1, m2 = f"{home}/config/fg-ask-marker", f"{home}/apps/org.rouge.Other/data/fg-ask-marker"
+    as_user(user, f"mkdir -p {os.path.dirname(m2)} && echo ask-marker-1 > {m1} && echo ask-marker-2 > {m2}")
+    apps = " ".join(f"org.rouge.Test.Ask.{k}" for k in ASK_KINDS)
+    res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {apps}", timeout=900)
+    # What the kinds need on the host to have anything to give: an ssh
+    # agent's socket, the GnuPG agent, PipeWire's socket (a socket file
+    # stands in for each where no such service runs in the test machine).
+    run = f"/run/user/{uid}"
+    res["host_prep"] = as_user(user, (
+        f"python3 -c \"import socket; s=socket.socket(socket.AF_UNIX); s.bind('{run}/fg-ssh.sock')\"; "
+        f"[ -e {run}/pipewire-0 ] || python3 -c \"import socket; s=socket.socket(socket.AF_UNIX); s.bind('{run}/pipewire-0')\"; "
+        'mkdir -p -m 700 "$GNUPGHOME"; gpgconf --list-dirs agent-socket; '
+        f"ls -l {run}/fg-ssh.sock {run}/pipewire-0"))
+    with open(f"{WORK}/ask.sh", "w") as f:
+        f.write(ASK)
+    os.chmod(f"{WORK}/ask.sh", 0o644)
+    res["kinds"] = {}
+    for k in ASK_KINDS:
+        app = f"org.rouge.Test.Ask.{k}"
+        r = {"permissions": as_user(user, f"flatpak info --show-permissions {app}")[1]}
+        # The GnuPG agent in the same unit as the run (a unit's leftover
+        # processes end with it).
+        rc, out = as_user(user, f"gpg-connect-agent /bye >/dev/null 2>&1; "
+                                f"SSH_AUTH_SOCK={run}/fg-ssh.sock flatpak run --command=bash {app} "
+                                f"-c \"$(cat {WORK}/ask.sh)\" ask {k} {m1} {m2}", timeout=300)
+        r["rc"] = rc
+        r["inside"] = out
+        time.sleep(2)
+        r["host_files"] = {}
+        for how in ("user-systemd", "host-command", "system-systemd"):
+            p = f"{home}/user/fg-ask-{k}-{how}"
+            if os.path.exists(p):
+                r["host_files"][how] = sh(["cat", p])[1]
+                os.unlink(p)
+        res["kinds"][k] = r
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {apps}", timeout=600)
+    sh(f"rm -rf {m1} {home}/apps/org.rouge.Other {run}/fg-ssh.sock; gpgconf --kill all")
+    as_user(user, "gpgconf --kill all")
+    return res
+
+
 def delete_data(user):
     """flatpak uninstall --delete-data with our layout (review 1, item E):
     an app's emptied folder goes, a folder that holds the app's record
@@ -468,6 +573,8 @@ def run(user):
     res["permissions"] = as_user(user, f"flatpak info --show-permissions {APP}")
     res["run"] = as_user(user, f"flatpak run --command=bash {APP} -c \"$(cat {WORK}/inside.sh)\"", timeout=300)
     res["hello"] = as_user(user, f"flatpak run {APP}", timeout=300)
+    res["env_kept"] = as_user(user, f"flatpak run --env=GNUPGHOME=/app-set --command=bash {APP} -c 'echo GNUPGHOME=$GNUPGHOME'",
+                              timeout=300)
     res["root_after"] = sorted(os.listdir(home))
     rc, res["data_on_host"] = sh(f"stat -c '%U %n' {home}/apps/{APP}/data/data/proof && cat {home}/apps/{APP}/data/data/proof; "
                                  f"cat {home}/user/fg-from-app; ls -A {home}/apps/{APP}")
@@ -570,8 +677,87 @@ def repair(user, pw):
     return res
 
 
+# --- F4: a real install from Flathub (needs the network) --------------------
+
+FLATHUB_APP = "io.mpv.Mpv"
+FLATHUB_PROBE = "https://dl.flathub.org/repo/summary.idx"
+# Words of Flatpak's and libcurl's errors that say the transfer, not our
+# system, failed.
+NET_WORDS = ["Could not resolve", "Couldn't resolve", "Couldn't connect", "Failed to connect", "Timeout was reached",
+             "timed out", "Connection reset", "Connection refused", "Server returned status 5", "HTTP/2 stream",
+             "Network is unreachable", "Temporary failure in name resolution", "transfer closed", "Operation too slow",
+             "While fetching", "Recv failure", "Send failure"]
+
+
+def probe():
+    """Can this machine reach Flathub? Name, then one HTTPS fetch, with the
+    system's certificates (a certificate refused is ours, not the network)."""
+    import socket
+    import ssl
+    import urllib.error
+    import urllib.request
+    host = FLATHUB_PROBE.split("/")[2]
+    try:
+        socket.getaddrinfo(host, 443)
+    except OSError as e:
+        return {"cause": "network", "detail": f"name {host}: {e}"}
+    try:
+        with urllib.request.urlopen(FLATHUB_PROBE, timeout=30) as r:
+            r.read(1024)
+            return {"cause": None, "detail": f"HTTP {r.status}"}
+    except urllib.error.HTTPError as e:
+        return {"cause": "flathub" if e.code >= 500 or e.code == 429 else "ours", "detail": f"HTTP {e.code}"}
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, ssl.SSLCertVerificationError):
+            return {"cause": "ours", "detail": f"certificate: {e.reason}"}
+        return {"cause": "network", "detail": str(e.reason)}
+    except OSError as e:
+        return {"cause": "network", "detail": str(e)}
+
+
+def f4(user, other):
+    res = {"app": FLATHUB_APP}
+    home = f"/home/{user}"
+    res["probe"] = probe()
+    if res["probe"]["cause"]:
+        return res
+    # The image's remotes are added when the session starts; wait for that.
+    for _ in range(300):
+        rc, st = as_user(user, "systemctl --user show -P ActiveState rouge-flatpak-remotes.service")
+        if st.strip() not in ("activating", "active", "deactivating"):
+            break
+        time.sleep(1)
+    res["remotes"] = as_user(user, "flatpak remotes --user --show-disabled --columns=name,url")
+    stamp = f"{WORK}/stamp-f4"
+    dirs_before = dirs_now()
+    open(stamp, "w").close()
+    time.sleep(1.1)
+    t0 = time.time()
+    res["install"] = as_user(user, f"flatpak install --user -y --noninteractive --no-related flathub {FLATHUB_APP}",
+                             timeout=1800)
+    res["install_seconds"] = round(time.time() - t0)
+    if res["install"][0] != 0:
+        res["probe_after"] = probe()
+        res["net_words"] = [w for w in NET_WORDS if w in res["install"][1]]
+        return res
+    res["list"] = as_user(user, "flatpak list --user --app --columns=application,version,runtime,installation")
+    res["run"] = as_user(user, f"flatpak run {FLATHUB_APP} --version", timeout=300)
+    res["size"] = sh(f"du -sh {home}/config/flatpak")[1]
+    res["root_after"] = sorted(os.listdir(home))
+    res["leaks"] = leaks(user, stamp, dirs_before)
+    res["other"] = {"list": as_user(other, "flatpak list --user --columns=application"),
+                    "info": as_user(other, f"flatpak info {FLATHUB_APP}"),
+                    "read_folder": sh(drop(other) + ["ls", f"{home}/config/flatpak/app"])}
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {FLATHUB_APP}", timeout=600)
+    return res
+
+
 def main():
     os.makedirs(WORK, exist_ok=True)
+    if sys.argv[1] == "f4":
+        step("f4", lambda: f4(sys.argv[2], sys.argv[3]))
+        print(json.dumps(OUT))
+        return
     cmd, user, pw, other, third, third_pw = sys.argv[1:7]
     assert cmd == "all"
     step("manager", lambda: manager(user))
@@ -588,6 +774,7 @@ def main():
     step("other", lambda: other_user(other, user))
     step("run", lambda: run(user))
     step("greedy", lambda: greedy(user))
+    step("ask", lambda: ask(user))
     step("leaks", lambda: leaks(user, stamp, dirs_before))
     step("delete_data", lambda: delete_data(user))
     step("remove", lambda: remove(user))

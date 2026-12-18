@@ -94,6 +94,27 @@ devices=all;
 org.freedesktop.Flatpak=talk
 EOF
 flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$greedy" stable >/dev/null
+# One app per kind of access that the system's policy (files only) does not
+# govern, each asking for that one thing (spec 03 section 5, the table of
+# what an app gets): org.rouge.Test.Ask.<Kind>. None asks for nothing, as
+# the baseline.
+ask() {
+  local kind=$1 context=$2 d="$dir/ask-$1"
+  mkdir -p "$d/files" "$d/export"
+  printf '[Application]\nname=org.rouge.Test.Ask.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n%b' \
+    "$kind" "$arch" "$arch" "$context" > "$d/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+}
+ask None ''
+ask SessionBus '[Context]\nsockets=session-bus;\n'
+ask FlatpakTalk '[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
+ask SystemBus '[Context]\nsockets=system-bus;\n'
+ask Devices '[Context]\ndevices=all;\n'
+ask X11 '[Context]\nsockets=x11;\n'
+ask SshAuth '[Context]\nsockets=ssh-auth;\n'
+ask GpgAgent '[Context]\nsockets=gpg-agent;\n'
+ask PipeWire '[Context]\nfilesystems=xdg-run/pipewire-0;\n'
 flatpak build-update-repo --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" >/dev/null
 
 gpgconf --kill all 2>/dev/null || true
