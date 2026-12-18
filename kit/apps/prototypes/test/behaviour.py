@@ -352,9 +352,10 @@ def messages_checks(a):
     grow = drawn_during(lambda: key("shift+Return"))
     h1 = bounds(a, "messages-field")[3]
     shrink = drawn_during(lambda: key("BackSpace"))
-    # At one line the field is as tall as a text input of its size (the search field, in the same
-    # window), then a line (18 pt) taller.
-    hs = bounds(a, "messages-search")[3]
+    # At one line the field is as tall as a text input of its size (regular, 24 pt: scale.ts; the
+    # search field beside it is large since T158, so it is no longer the reference), then a line
+    # (18 pt) taller.
+    hs = 24
     check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - 18) < 0.5, [h0, h1, hs])
     check("messages.end-in-view-as-field-grows", same(gaps(grow), g0) and round(h1) in heights(grow),
           {"before": g0, "gaps": gaps(grow)[:8], "heights": heights(grow), "frames": len(grow)})
@@ -485,6 +486,10 @@ def compose_checks(a):
           {"compose": cb, "close": zb})
     check("messages.compose-at-sidebar-end", cb is not None and sb_ is not None and abs((cb[0] + cb[2]) - (sb_[0] + sb_[2])) <= 0.5
           and abs(cb[3] - 28) < 0.5, {"compose": cb, "search": sb_})
+    # As much room under the button, to the search field, as above it, to the window's top (T163).
+    wb = bounds(a, "messages")
+    above, below = (cb[1] - wb[1], sb_[1] - (cb[1] + cb[3])) if cb and sb_ and wb else (None, None)
+    check("messages.compose-even-space", above is not None and abs(above - below) <= 0.5, {"above": above, "below": below})
     order = [x.get("id") for x in walk(a.tree()) if x.get("id") in ("messages-close", "messages-compose", "messages-search")]
     check("messages.compose-named-and-in-order", n is not None and n.get("role") == "button" and n.get("label") == "New Message"
           and order == ["messages-close", "messages-compose", "messages-search"], {"role": n and n.get("role"), "label": n and n.get("label"), "order": order})
@@ -564,16 +569,19 @@ def header_checks(a):
         # In the order drawn, top to bottom.
         return sorted((r for r in walk(node(a, "messages-thread")) if r.get("role") == "listitem" and r.get("bounds")), key=lambda r: r["bounds"][1])
     # The card runs to the window's top (8 pt in, as at the end and the bottom); the header is at
-    # the card's top, as wide as the card, and ends where the window's bar ends (44 pt from the
-    # window's top: the toolbar's large controls and 8 above and below, T126); the thread starts
-    # at the card's top.
-    check("messages.content-to-the-top", abs(cb[1] - wb[1] - 8) < 0.5 and abs(hb[1] - cb[1]) < 0.5 and abs(hb[1] + hb[3] - wb[1] - 44) < 0.5
+    # the card's top, as wide as the card, its centre on the bar's centre line (22 pt from the
+    # window's top: the lights' line, T163); the thread starts at the card's top.
+    check("messages.content-to-the-top", abs(cb[1] - wb[1] - 8) < 0.5 and abs(hb[1] - cb[1]) < 0.5 and abs(hb[1] + hb[3] / 2 - wb[1] - 22) < 0.5
           and abs(hb[2] - cb[2]) < 0.5 and abs(lb[1] - cb[1]) < 0.5, {"window": wb, "card": cb, "header": hb, "thread": lb})
     # The name at the header's start, 16 pt in (the thread's own inset, where the incoming
     # bubbles start), vertically centred in the header (T150).
     tb = bounds(a, "messages-header-title")
     check("messages.header-title-at-start", tb is not None and abs(tb[0] - hb[0] - 16) < 0.5
           and abs((tb[1] + tb[3] / 2) - (hb[1] + hb[3] / 2)) < 0.5, {"title": tb, "header": hb})
+    # The name, the New Message button and the window's lights on one centre line (owner, T163).
+    zb, ob = bounds(a, "messages-close"), bounds(a, "messages-compose")
+    mids = [round(r[1] + r[3] / 2, 2) for r in (zb, ob, tb) if r is not None]
+    check("messages.name-button-lights-one-line", len(mids) == 3 and max(mids) - min(mids) <= 0.5, {"lights, button, name centres": mids})
     # At the top: the first message starts at the header's bottom, fully visible.
     a.inspect.call("scroll", id="messages-thread", y=0)
     a.inspect.idle(5)
