@@ -178,19 +178,20 @@ export const BounceLists = entry("Bounce when it fits: lists", () => (
   </view>
 ), { group: "Scrolling" });
 
-// How fast a flick's glide starts, for the whole window, while the owner chooses (T080): as they
-// chose it in "Scrolling: compare", or as a native list launches it (fitted on their recordings).
-type Launch = "chosen" | "native";
+// How fast a flick's glide starts, for the whole window (T080): as a native list launches it
+// (fitted on the owner's recordings; the default, their choice), or as they first felt it in
+// "Scrolling: compare".
+type Launch = "native" | "chosen";
 const LAUNCHES: { value: Launch; label: string }[] = [
-  { value: "chosen", label: "Launch: as you chose it" },
-  { value: "native", label: "Launch: as a native list (fitted)" },
+  { value: "native", label: "Launch: as a native list" },
+  { value: "chosen", label: "Launch: as first chosen (longer)" },
 ];
 
 export const Glide = entry("Glide and stretch", () => {
-  const k = useKnobs({ launch: knob<Launch>("chosen", ["chosen", "native"]) });
+  const k = useKnobs({ launch: knob<Launch>("native", ["native", "chosen"]) });
   useEffect(() => { request({ op: "launch", launch: k.launch }); }, [k.launch]);
   // Back to the default when the entry goes away: the setting is the window's.
-  useEffect(() => () => { request({ op: "launch", launch: "chosen" }); }, []);
+  useEffect(() => () => { request({ op: "launch", launch: "native" }); }, []);
   return (
   <view className="flex flex-row w-full h-full gap-4 p-4">
     <view className="flex flex-col w-56 shrink-0 gap-2 px-1">
@@ -203,7 +204,7 @@ export const Glide = entry("Glide and stretch", () => {
       </text>
       <RadioGroup label="Launch" testID="launch" size="small" options={LAUNCHES} value={k.launch} onChange={(v) => setKnobs({ launch: v })} />
       <text className="text-xs text-secondary whitespace-normal w-full">
-        The same flick carries about 2.5 times as far as you chose it as it does in a native list.
+        A native list's launch is the default. The first one you chose carries the same flick about 2.5 times as far.
       </text>
     </view>
     <view className="flex flex-col grow min-w-0 h-full gap-1">
