@@ -1139,6 +1139,41 @@ site.
 
 Which languages, in which order and who translates stays the owner's (Q153).
 
+### 9.4 Added after the OS coordinator read 9.3 (2026-12-18)
+
+Accepted as requirements; none blocks stage 1. Each names the stage that must meet it.
+
+1. **Values are inert** (stage 3, with a test). A service passes text that an app or a user
+   chose (an app's name, a file name, an account name). The receiver inserts a value as plain
+   text only: it is never parsed as a tag or as message syntax, and it is wrapped in bidi
+   isolates, so that a name holding markup or direction-override characters cannot restyle or
+   reorder a system dialog. This is a stated property of the format.
+2. **A whole domain missing at the receiver** (stage 3). It should not happen for the image's own
+   services, which ship with their catalogs and change together; it can for a sandboxed app
+   talking to an older shell. The sender never carries English across the boundary: the receiver
+   shows a fixed generic line and logs the domain and the id. (This replaces "shows its English
+   from the compiled catalog's source" in 9.3 for the case where there is no catalog at all.)
+3. **English with no catalog on disk** (stages 3 and 7). A program formats its own messages in
+   English from what is compiled into it: for the journal, a console, an error before the
+   desktop exists.
+4. **Rust sources are extracted and checked by a Rust program with no JavaScript toolchain**
+   (stage 7), so that the check for `os/` runs in a workflow that has Rust only.
+5. **One mapping between the framework's language, region and `formats` and the session's
+   `LANGUAGE`, `LANG` and `LC_*`**, written once and owned with the OS coordinator (stage 5).
+   `LANG` always names a locale the C library has; "English text with Swiss formats" is `LANG`
+   plus `LC_*` overrides. A user's language is stored only in their encrypted folder, so the
+   sign-in screen uses the machine's language until the folder is open. Open: which program backs
+   the settings portal's namespace (the image ships the portal with no backend today).
+6. **Before the desktop, drawing is the harder half** (stage 4). The OS side may render an
+   early-boot domain's strings to pictures when the image is built. It needs what is already
+   promised (catalogs as plain files at build time; early-boot domains limited to text, values
+   and plurals); a value is then drawn separately, so early-boot messages keep values to numbers
+   and short ASCII where they can.
+7. **Formatting data** (stage 3). The OS coordinator's lean: one shared data file in the image
+   for the image's own programs, and compiled in for sandboxed apps unless a runtime of ours
+   carries the file. The C library's locales stay in the image whatever is chosen here, because
+   other toolkits' apps need them; what trims them is the list of languages (Q153).
+
 ---
 
 ## 10. The owner's decisions
