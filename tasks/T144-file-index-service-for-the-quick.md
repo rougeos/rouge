@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T11:49Z
+updated: 2026-12-18T12:49Z
 ---
 
 ## Goal
@@ -53,3 +53,5 @@ Lean: 1
 - 2026-12-18T11:02Z Pushed 3bbf263b (a fix to the FI1 check, early, cancelling 50281178215); waiting for run 50281492877
 - 2026-12-18T11:33Z Run 50281492877: both images built (element's 22 unit tests pass in the build), lint passed. Speed check on GitHub runners at 1,005,676 names: worst p99 4.2 ms (arm64) and 4.4 ms (x86_64), bound 25; 1 char p99 0.60/0.46 ms, 3 chars 1.8/1.7, fuzzy 4.2/4.2 (budget 4 ms), load 0.06/0.09 s, burst of 100,000 changes applied in 0.53/0.49 s. Waiting for the accounts jobs (part FI runs with O)
 - 2026-12-18T11:49Z Run 50281492877: accounts O failed in FI1, FI2 and FI6 (FI3, FI4, FI5 passed; Flatpak F tests passed). Cause: the root helper refused every index, because its liveness check (signal 0 through the caller's pidfd) gets EPERM without CAP_KILL and read that as 'gone'. Fixed (only ESRCH means gone), proved with the helper limited to the unit's two capabilities in the end-to-end script; pushed, new run
+- 2026-12-18T12:42Z Run 50289110468 on base/file-index (18c9d5d7) passed, every job: images on both architectures with the element's unit tests, lint with the speed check, integrity, updates, accounts short-1 to short-3 and O. FI1 to FI6 all pass in the VM: files made before and after sign-in found, hidden and excluded not, Open names a row of one answer, another user, app.slice, a Flatpak-named scope and a real Flatpak app refused, the helper refuses everyone but the index unit (root included), nothing readable after sign-out, right after a power cut. A file in a new folder deeper than the top two levels waits for btrfs's commit (recorded in FI2). Round two done on the branch; not marked done (coordinator's). Build machine's test user and files removed
+- 2026-12-18T12:49Z Round two read by the coordinator (branch base/file-index, run 50289110468 green, FI1 to FI6 pass; on CI runners with a million names the worst p99 is 4.4 ms): not merged yet. Two outside reviews (Astra 6.3 for correctness, which again declined the security part; Gemini for security and correctness) would both hold it. Among the findings: a failed first walk is saved as a valid empty index; a catch-up can advance past changes it did not apply; nested subvolumes and snapshots confuse folder identity; the root helper trusted a descriptor from its caller and followed a link, held a slot before checking its peer and bounded neither its work nor its answer; the stored index is read without bounds or checks and written where a planted link could redirect it. One fix round asked, with direction for each and a test per finding, then the merge
