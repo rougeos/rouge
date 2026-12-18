@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:57Z
+updated: 2026-12-18T07:06Z
 ---
 
 ## Goal
@@ -23,3 +23,5 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 ## Log
 
 - 2026-12-18T06:57Z started
+- 2026-12-18T07:05Z Stage 0: audit of 121 .tsx files with an oxc-parser analyzer (packages/components/test/component-structure.mjs); 3 pass, 2 out of scope (Tiwi's own tests), 116 listed. Record and plan in kit/docs/records/component-structure-audit.md. Stage 1: the check (component-structure.test.mjs) passes locally in a build machine with the components' npm test (30 pass); pushed as kit/t161-1.
+- 2026-12-18T07:06Z Stage 1 per the coordinator's answers: style-conformance fixture and conformance apps out of scope (list now 114); a listed path that no longer exists fails with 'moved or removed: update or drop this line'; isInitiallyChecked recorded as the owner's point. Pushed again to kit/t161-1. Remote build machine unreachable today (coordinator): picture comparisons will run in the local build machine through the lock.

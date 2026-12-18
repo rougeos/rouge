@@ -5,7 +5,7 @@ status: in-progress
 owner: buttons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:03Z
+updated: 2026-12-18T07:10Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
 - 2026-12-18T06:53Z Approved: adjacent-active: sibling variant. Branch kit/t157 from origin/main (a1630376); starting the implementation.
 - 2026-12-18T06:58Z Implemented adjacent-active: (core adjacent_press, TS and Rust resolvers + conformance lines, backend registration with immediate sibling groups in group_press.rs/view.rs), JoinedButtons separators (members are groups; transparent beside a pressed one; not drawn beside one on; continuous fill between two on), canvas states, behaviour checks joined.sep.* (light and dark, pointer, Space, open, two on, boxes unmoved). Rust change in core and backend: macOS type-check and Mac module rebuild needed at landing. Remote runs started: unit 20261218-065838-f56a, build+desktop behaviour 20261218-065840-aee6 (commit 4cb537ac, pushed with [skip ci]).
 - 2026-12-18T07:03Z Remote unit run 20261218-070131-01dd passed (conformance 685/685 equal, cargo tests, npm tests, typecheck); backend unit test group_press::neighbours passed. First desktop run failed to build (Tailwind did not know the variant): declared it with @custom-variant in utilities.css. Canvas: the column between two members that are on was only half height (a strip of resting fill above and below); now as tall as the shape. Pictures in build/t157/ (main checkout). Found: a member that is on beside a pressed one shows a 1 pt strip of resting fill between them (light and dark); left as is, for the coordinator.
+- 2026-12-18T07:10Z Remote desktop behaviour run 20261218-070527-bf80: 0 failures, all 16 joined.sep.* checks pass in light and dark (rest 2, middle pressed 0, first pressed 1 far, last pressed 1 far, Space held 0, middle open 0, two on with one continuous fill, off again 2; members' boxes unchanged). Remote pictures suite 20261218-070329-991f passed. Pushed a8c9143c without [skip ci]: workflow run 50245809284. Right-to-left not exercised: the framework has no right-to-left layout yet (Q86); the mechanism follows tree order on both sides.

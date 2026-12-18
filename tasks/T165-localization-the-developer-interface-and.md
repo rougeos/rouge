@@ -1,11 +1,11 @@
 ---
 id: T165
 title: Localization: the developer interface and the tooling, proposed for the owner's review
-status: queued
+status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:04Z
+updated: 2026-12-18T07:09Z
 ---
 
 ## Goal
@@ -19,3 +19,9 @@ The owner, 2026-12-18: "For localization, I want to review the API before we shi
 - [ ] The tooling proposed: how messages are found in the source and written to files, how an id is made when none is given, the file format (chosen so that an agent can fill it and a check can prove it complete and well-formed), what happens to a changed or removed message, pseudo-localization, and what runs when the app is built against what runs when it starts
 - [ ] How it fits what exists: D75's rules, the component library's own strings, start and end in layouts, the style compilers' build step; what would have to change
 - [ ] The decisions that are the owner's listed as questions with a recommendation each; nothing built beyond a throwaway spike if one is needed to prove a point; the proposal in kit/docs/proposals/ and read by the coordinator
+
+## Log
+
+- 2026-12-18T07:05Z started
+- 2026-12-18T07:06Z Read D75, spec 13 (sections 1, 4, 5, 7), component-style.md, the style build step, kit-macros, the library's and the Tasks app's strings.ts. Found an earlier study at kit/docs/proposals/localization.md (2026-12-15, Q86: MF2, one formatter in the core, t() returning a message value). The new proposal builds on it; the earlier study is kept beside it for its RTL, formatting and cost sections. Starting the survey of libraries from their own docs and registries.
+- 2026-12-18T07:09Z Branch kit/t165 from origin/main. The 2026-12-15 study moves to kit/docs/proposals/localization-study.md (kept for its RTL, formatting, canvas and cost sections); the new proposal takes its path. Survey running in four parallel parts (Lingui/FormatJS/fbt; i18next/Fluent/next-intl; build-time and machine-translation libraries; file formats and Rust).

@@ -5,7 +5,7 @@ status: queued
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:01Z
+updated: 2026-12-18T07:05Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ The owner, 2026-12-18: "For item lists that have a very clear keyboard focus sta
 - [ ] It follows from the selection look the list uses, not from a prop set by hand per list; the case of a focused list with no selected row is shown and stated (what tells the user where the focus is)
 - [ ] A behaviour or picture check holds both cases, light and dark; the design notes say the rule with the owner's words; the canvas's compare entry about the focus ring in lists is answered and removed or updated
 - [ ] Nothing else about lists or focus rings changes; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+
+## Log
+
+- 2026-12-18T07:05Z Built: selectionShowsFocus(look) in selection-look.ts (the accent look); List and Table draw no ring on a selected cursor row in it (and none around the list with focusRing=list while a row is selected); the sidebar's accent tone has no ring. Gray and tint keep the ring; a cursor row off the selection keeps it. Found: with the default ring on the keyboard's row, a focused list with nothing selected has no cursor and so already draws no ring (unchanged; to be put to the owner). Rule in design/README.md with the owner's words; the compare entry 'where the focus ring goes' turned into 'Lists: the focus ring and the selection' (same file and export). Check: test/focusring.py in the tables part (click against keyboard pictures, light and dark). Remote unreachable: running in the local build machine through the lock.

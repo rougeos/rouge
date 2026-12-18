@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:00Z
+updated: 2026-12-18T07:10Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees o
 - 2026-12-18T06:44Z Local checks before merging main: style unit 25/25, components unit 18/18, cargo tests for core, style-resolve and macros pass, style conformance 627/627 lines and 17 components, typecheck clean. snapshots.sh: gradients 40 PASS and 8 KNOWN at both scales; one other failure, checks.control-sizes (text 0.01 pt off centre in 'Search, C small'), an entry whose pixels my change does not touch (identical before and after). Merged origin/main (one conflict in snapshots.sh, both lines kept) as 7c3d8520 and pushed kit/t151.
 - 2026-12-18T06:45Z Paused for T155 (the owner's, ahead). kit/t151 is pushed at 7c3d8520 (origin/main merged in); its workflow run is waited on in the background, and its result goes in this log.
 - 2026-12-18T07:00Z Workflow run 50242355457 on 7c3d8520 (kit/t151, origin/main merged): passed, every arm64 job and macOS; x86_64 green but for conformance, still running when read. Finished on my side for the coordinator to read.
+- 2026-12-18T07:10Z Landed on main as 6f066d74 (signed) on run 50242355457, read by the coordinator (16 of 16). One conflict in the patches README resolved keeping the line that lists both proposed patches. The entry 'Gradients: every direction' rendered with the Mac's GPU painter and looked at: the named directions and the angles point where they say. The corner directions on a box that is not square stay known (8), waiting on the proposed renderer patch, which the coordinator has not read yet.
