@@ -1,11 +1,91 @@
-From 1f4990a5e58f9f77dc4ccadb05a4dd4c211066b2 Mon Sep 17 00:00:00 2001
+From 0c05994ff75aad1f3be17149478bd0995fb2b525 Mon Sep 17 00:00:00 2001
 From: kit <kit@localhost>
-Date: Thu, 17 Dec 2026 20:42:19 -0800
+Date: Thu, 17 Dec 2026 20:51:58 -0800
 Subject: [PATCH] rune: the CPU painter keeps a backdrop blur's result across
  frames, and reuses it while the record's geometry and the window pixels it
  samples are unchanged (compared exactly): bit-identical, the pyramid being a
  pure function of them
 
+What. Each damaged backdrop-blur record used to run its whole pyramid (the 13-tap down passes from
+the window's pixels at half resolution, then the up passes) every frame, with nothing kept. Now
+`BlurScratch` keeps up to 8 results (48 MiB at most, the sampled pixels and the results together;
+trimmed with the scratch, released with it). A record is looked up by its plan (levels, share,
+region, origin, pyramid size) and the viewport. When an entry has the same plan and the window
+pixels it samples (its region plus the bilinear taps' one pixel) are byte for byte the ones it
+blurred, the kept result is copied into the slot instead of blurring. The pyramid is a pure
+function of those pixels and that plan, so the result is bit-identical. A record that moves costs
+one comparison of its plan: its pixels are kept only once its plan has held for a frame, so a
+dragged window's own blur pays no copies. A record over pixels that change every frame pays a
+comparison and two copies (its sampled pixels and its half-resolution result), small beside the
+blur it replaces when it later hits, and paid in full when it never does.
+
+Measured (Linux, this painter, the Materials desktop's Files window dragged by its title bar for
+3 s, median per frame, keep off against on):
+
+| | Scale 1 | Scale 2 |
+| --- | --- | --- |
+| Encode, translucent chrome | 41.9 to 28.8 ms | 102.6 to 82.2 ms |
+| Delay from move to frame | 50.6 to 39.0 ms | 112.5 to 92.5 ms |
+| Encode, opaque chrome (the menu bar and the dock still blur) | 11.3 to 9.8 ms | 16.9 to 16.7 ms |
+
+What stays is mostly the blurs whose pixels do change: the dragged window's own, and the front
+window's over the one moving under it.
+
+Proof that no pixel changes:
+- the same drag sequence, with a screenshot of the window mid-drag and after each drag (18 in
+  all), is byte-identical with the keep off and on;
+- the framework's picture checks pass at scales 1 and 2, including the blur checks and the
+  blur-scroll check (an updated frame against a frame drawn whole);
+- the Materials pictures are byte-identical with the keep off and on.
+
+`RUNE_CPU_BLUR_KEEP=0` blurs every record every frame as before, for comparing the two.
+
+New file: crates/rune/src/render/cpu_boot/backdrop/keep.rs. Changed: backdrop.rs (the keep in the
+scratch, `compute_or_keep`) and raster.rs (the call).
+
+Not covered: the GPU painter (crates/rune-render/src/backdrop_blur.rs), which builds a packed
+pyramid per batch of records every frame. A sketch for it follows. It is not code.
+
+GPU version, a sketch. The GPU cannot compare pixels cheaply, so the key comes from the scene: what
+is painted under a record, in painter order, inside its region.
+
+- Key of record R (region G = its rect plus the blur's reach, in device pixels):
+  - R's plan (levels, share, region, origin) and the target's size, format and scale;
+  - the clear colour, if any part of G is not covered by an opaque instance;
+  - for each instance before R in painter order whose bounds meet G, its 128 bytes
+    (rune-paint's Instance: rect, radii, fill, border, params, uv, clip, fade);
+  - for each texture such an instance samples, an identity that changes when its content does:
+    - the glyph atlas page's epoch (a page can be reused for other glyphs at the same uv);
+    - an image's content id;
+    - an `El::cache()` layer's id and its repaint generation;
+    - a video or surface frame's sequence number (or: never kept while such an instance is under
+      R);
+  - for a backdrop blur under R, that record's own key, recursively;
+  - for a layer that R reads (a blur inside a layer), the layer's own key: the same list, scoped
+    to the layer's target.
+
+  A 64-bit hash of those bytes, taken while the frame's instances are walked for batching
+  (thousands of instances at most, a bounds test and a hash of 128 bytes each: well under a
+  millisecond). Instances wholly covered by an opaque instance above them and below R can be
+  skipped, but need not be.
+- Retained result: the record's level-0 up result, copied out of the packed pyramid into a texture
+  of its own after the frame that computed it (one blit, or a copy pass on Metal, where blits are
+  to be avoided on steady frames). Kept by key, bounded in count and bytes, released on trim and
+  rest like the pyramid.
+- On a hit: R leaves the batch. It needs no pass split, no backdrop copy and no pyramid passes; it
+  composites from its retained texture. The split is needed only if some record in the pass
+  misses. That is where the GPU's cost is: the split ends the render pass, and the copy and the
+  passes start new ones.
+- Risks:
+  - content that changes without its instance changing: the atlas, images replaced in place,
+    surfaces, video, layers repainted from a cache;
+  - partial damage, where the copied backdrop holds last frame's pixels outside the damage;
+  - animated shaders whose time lives outside the instance.
+
+  Each needs its own term in the key, or must stop the keep.
+- Proof: a mode that computes every record and also composites the kept one, then compares the
+  two read back. It runs in the macOS test VM on the Materials desktop drag and on the blur checks,
+  as `RUNE_CPU_BLUR_KEEP=0` against 1 does here.
 ---
  crates/rune/src/render/cpu_boot/backdrop.rs   |  35 +++
  .../rune/src/render/cpu_boot/backdrop/keep.rs | 201 ++++++++++++++++++
