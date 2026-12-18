@@ -257,7 +257,7 @@ Snapshots on the Mac use the renderer's own offscreen host (no window appears). 
 
 The entry "Scrolling / Glide and stretch" shows our scrolling, the one every scrolling element has on every platform, beside what it is: a long list (60 rows, to flick, glide and reach its ends) and a short one (12 rows in a view 7 rows tall, which a flick takes to its end at once and which stretches less than the long one, as a native list does). It was chosen in this canvas against a native list (T020; kit/docs/scrolling.md, "As a native Mac list", which also says what the earlier four-list comparison held).
 
-The entry's "Launch" switch sets how fast a flick's glide starts, for the whole window, until the owner chooses (T080): "as you chose it" (the default, what was felt when list D was chosen) or "as a native list (fitted)" (fitted on recordings of a native list under a real trackpad), with which the same flick carries about 2.5 times less far. `kit-canvas knobs launch=native` sets it from a tool; opening another entry puts the default back.
+The entry's "Launch" switch sets how fast a flick's glide starts, for the whole window: "as a native list" (the default, the owner's choice in T080: fitted on recordings of a native list under a real trackpad) or "as first chosen (longer)" (what was felt when list D was chosen), with which the same flick carries about 2.5 times as far. `kit-canvas knobs launch=chosen` sets it from a tool; opening another entry puts the default back.
 
 `kit/apps/canvas/dev/open-appkit-ref` opens a native AppKit list in a small window of its own, the size of the long list, to scroll beside it; it records its events and frames to `build/scroll/appkit-ref-*.jsonl`.
 

@@ -29,7 +29,7 @@ units before the system's scroll acceleration.
 | Glide events in points: decay from frame 10 | r(v), 0.9175 to 0.963 per frame | | medium-high | recording, rms 0.86 pt/frame, 108 glides |
 | Glide events in points: stop | about 0.7 | pt/frame | medium | recording, natural ends 0.65 to 1.7 |
 | **What an `NSScrollView` draws after a flick** | its own glide: velocity v0 (1 - t/T)^3, T = 0.063 v0^(1/3) | s, pt/s | high (shape), medium-high (launch) | 10 scripted flicks, rms 0.35 to 0.65 pt over the whole glide; 22 real flicks, rms 0.13 to 0.68 pt |
-| Its launch | exponential average of the finger's speed, newest weighted 0.2 | pt/s | medium-high | 22 real flicks on a native list: 1.00 of the average (p10 0.99, p90 1.04); our default stays 0.8, as the owner chose it, until they choose (T080) |
+| Its launch | exponential average of the finger's speed, newest weighted 0.2 | pt/s | medium-high | 22 real flicks on a native list: 1.00 of the average (p10 0.99, p90 1.04); our default since the owner's choice (T080) |
 | AppKit glide duration at 1000 / 3000 pt/s | 0.63 / 0.91 | s | high | its own calculator run in-process, and live |
 | Stretch under the fingers (trackpad) | H (1 - 1 / (1 + 0.075 x / H)), floored | pt | high | 59 held pulls at 3 view heights, 0 mismatches |
 | Return after release | (s0 + 0.31 u t) e^(-t / 0.08 s) | pt | high | AppKit's own function, and live returns within a frame |
