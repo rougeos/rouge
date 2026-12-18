@@ -864,8 +864,10 @@ time.sleep(900)
 # user's, the host's same deep path mirrored in it, and 3,000 files there
 # mapped (3,000 paths that look like host paths).
 MIRROR_PY = r"""
-import ctypes, mmap, os, sys, time
+import ctypes, mmap, os, resource, sys, time
 top, ready = sys.argv[1], sys.argv[2]
+soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+resource.setrlimit(resource.RLIMIT_NOFILE, (min(hard, 8192), hard))
 libc = ctypes.CDLL(None, use_errno=True)
 if libc.mount(b"who-mirror", top.encode(), b"tmpfs", 0, None) != 0:
     raise OSError(ctypes.get_errno(), "mount")
@@ -879,7 +881,11 @@ for i in range(3000):
     with open(p, "wb") as f:
         f.write(b"x" * 4096)
     fd = os.open(p, os.O_RDONLY)
-    keep.append(mmap.mmap(fd, 4096, prot=mmap.PROT_READ))
+    # trackfd=False: Python's mmap would keep a descriptor of its own.
+    try:
+        keep.append(mmap.mmap(fd, 4096, prot=mmap.PROT_READ, trackfd=False))
+    except TypeError:
+        keep.append(mmap.mmap(fd, 4096, prot=mmap.PROT_READ))
     os.close(fd)
 open(ready, "w").write(str(len(keep)))
 time.sleep(900)
