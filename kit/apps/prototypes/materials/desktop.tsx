@@ -21,7 +21,7 @@ import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl, WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
-import { Messages } from "../messages/Messages.tsx";
+import { Messages } from "../messages/messages.tsx";
 import { CANDIDATES, MORE, POPUP, Poster, material } from "./material.tsx";
 import { Looks, LookSwitches, useLooks } from "./looks.tsx";
 import type { BarFrame } from "../desktop/screen-corners.tsx";
@@ -130,7 +130,7 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
       <WindowChromeContext.Provider value={{ material: paint, onBarTrack: track(id) }}>
         {id === "files"
           ? <Files width={windows?.files?.w ?? 760} height={windows?.files?.h ?? 460} isActive={front === "files"} testID="mat-desk-files" />
-          : <Messages start={4} width={windows?.messages?.w ?? 700} height={windows?.messages?.h ?? 480} active={front === "messages"} testID="mat-desk-messages" />}
+          : <Messages start={4} width={windows?.messages?.w ?? 700} height={windows?.messages?.h ?? 480} isActive={front === "messages"} testID="mat-desk-messages" />}
       </WindowChromeContext.Provider>
     </view>
   );

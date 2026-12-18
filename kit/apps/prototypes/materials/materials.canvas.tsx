@@ -17,7 +17,7 @@ import { BAR_FITS, CORNER_CHOICES, CORNER_SCENES, CornersDesktop, type BarFit, t
 import { legibilityLine } from "./legibility.ts";
 import { Looks, LOOKS_NOTE, type LookChoice } from "./looks.tsx";
 import { Files } from "../files/files.tsx";
-import { Messages } from "../messages/Messages.tsx";
+import { Messages } from "../messages/messages.tsx";
 
 const GROUP = "Lab/Materials";
 const RADII = [0, 8, 20, 30, 60] as const;
@@ -185,7 +185,7 @@ function LookRows({ rows }: { rows: typeof LOOK_ROWS }) {
             <Looks looks={r} focus>
               <Files width={860} height={280} isActive={r.active} initialSelection={[SELECTED_A, SELECTED_B, SELECTED_C]} testID={`sel-files-${r.list}-${r.sidebar}${r.active === false ? "-inactive" : ""}`} />
               <Looks looks={r.active === false ? { list: "tint", sidebar: "tint" } : r} focus>
-                <Messages start={4} width={560} height={280} active={r.active} testID={`sel-messages-${r.list}-${r.sidebar}${r.active === false ? "-inactive" : ""}`} />
+                <Messages start={4} width={560} height={280} isActive={r.active} testID={`sel-messages-${r.list}-${r.sidebar}${r.active === false ? "-inactive" : ""}`} />
               </Looks>
             </Looks>
           </view>

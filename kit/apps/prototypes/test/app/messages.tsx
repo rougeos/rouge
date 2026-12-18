@@ -7,7 +7,7 @@ import { render } from "@rouge-kit/react";
 import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDbSync, toDate } from "@rouge-kit/canvas";
 import { useState } from "react";
-import { Messages } from "../../messages/Messages.tsx";
+import { Messages } from "../../messages/messages.tsx";
 import { FIXTURE, NOW } from "../../messages/fixture.ts";
 
 const db = fixtureDbSync(FIXTURE);

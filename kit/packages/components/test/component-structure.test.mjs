@@ -46,8 +46,6 @@ const NOT_CONVERTED = new Set([
   "apps/prototypes/materials/looks.tsx",
   "apps/prototypes/materials/material.tsx",
   "apps/prototypes/materials/materials.canvas.tsx",
-  "apps/prototypes/messages/Messages.tsx",
-  "apps/prototypes/messages/messages.canvas.tsx",
   "apps/prototypes/test/app/corners.tsx",
   "apps/prototypes/test/app/desktop.tsx",
   "apps/prototypes/test/app/files.tsx",

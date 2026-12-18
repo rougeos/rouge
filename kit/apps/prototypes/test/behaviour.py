@@ -247,7 +247,7 @@ def files_checks(a):
 
 
 def messages_checks(a):
-    """The Messages prototype (messages/Messages.tsx)."""
+    """The Messages prototype (messages/messages.tsx)."""
     states = lambda id: node(a, id).get("states") or []
 
     def thread():
