@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T10:23Z
+updated: 2026-12-18T10:24Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ Lean: 1
 - 2026-12-18T10:22Z answered: option 3 (I will answer them one by one); 1. Names now, content later. 2. Yes to your lean suggestion. 3. Yes. 4. We won't support hidden files, but yes, we should have rules to include known useless files. 5. Yes. 6. Yes, that sounds good. We also need to make sure we nail the UI interactions. There's nothing worse to go down to the 2nd result, press enter, and have an async result that changes the list and opens a different thing than what was on screen when pressed (what Siri does in macOS in 2026).
 - 2026-12-18T10:23Z The owner's six answers recorded as D175 (names first, contents later; hidden files not searched and known useless folders left out by rules, which is the coordinator's reading of the fourth answer; removable drives not at first; fuzzy over apps and recent files; 10 ms at worst at 1 million files), with the owner's rule for the launcher: what is on screen when Enter is pressed is what opens. Round two starts: the spec from the measured design, and the service
 - 2026-12-18T10:23Z checked: A design with measurements of the candidates on a large folder (time to first index, cost of following changes, query time), put to the owner where it is a product choice (Q168)
+- 2026-12-18T10:24Z Round two started by a delegated agent: worktree build/worktrees/file-index on branch base/file-index from origin/main (8622f1e6). Plan: spec 33, then the index crate, the user unit and query socket, the VM test, and following changes

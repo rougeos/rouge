@@ -5,7 +5,7 @@ status: in-progress
 owner: window fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:05Z
+updated: 2026-12-18T10:22Z
 parent: T146
 ---
 
@@ -32,3 +32,4 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 - 2026-12-18T10:02Z Cause found: with the entry's height put back to 980 pt in a scratch run (20261218-095906-541f), all 144 held pictures are bit-identical to main's. The one-level differences come from the stage's size (the backdrop blur of the menu bar and dock depends on it), not from how the window is drawn. The page keeps 1180 pt: the opacity panels need the room.
 - 2026-12-18T10:03Z Pictures of the panels and plots in build/t183/shots (remote run 20261218-100246-11da). Pushed caccf0a8 without the skip mark: the workflow run to land on.
 - 2026-12-18T10:05Z Workflow run 50272114982 on caccf0a8 started (arm64, 7 jobs).
+- 2026-12-18T10:22Z Workflow run 50272114982 on caccf0a8: green (arm64, every job). But shard 2 took 12m47s against 9m05s on main's last green run, now longer than conformance (9m31s): the new window checks lengthen the run by about 3.5 minutes. Measuring the windows part on the remote machine and trimming it before asking for landing.
