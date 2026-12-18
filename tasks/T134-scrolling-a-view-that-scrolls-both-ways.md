@@ -1,7 +1,7 @@
 ---
 id: T134
 title: Scrolling: a view that scrolls both ways can pan freely (no direction lock), as an option; the canvas uses it
-status: queued
+status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-18
@@ -18,3 +18,7 @@ The owner, 2026-12-18: "For the canvas: when a view can be scrolling in both dir
 - [ ] Free: a diagonal trackpad gesture moves both axes together, the glide keeps the direction, edges stretch per axis; held by conformance checks with recorded or scripted gestures
 - [ ] The canvas's stage pans freely; shown in a canvas entry with both settings side by side
 - [ ] The workflow run read by the coordinator; landed on main; the owner confirms the feel
+
+## Log
+
+- 2026-12-18T02:30Z started

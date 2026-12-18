@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:13Z
+updated: 2026-12-18T02:31Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T02:07Z Stage 1 pushed on kit/t123-1 (ab35682): unit job gains style-conformance (2 lines) and tools/task_test.py (21 lines, via new tests/ci/unittest-lines.py); pictures job gains cap-centring.mjs (PASS/FAIL per label); trigger narrowed (kit prose and tools/proof start no run; tools/task and its tests kept); perf.sh scale, run.sh usage, remote.md example, tools/ci docstring fixed. icons-vs-resvg left out: it prints measurements and judges nothing. fixture-module.mjs comment not fixed: apps/tasks is under T128. Waiting on the workflow run with ci wait.
 - 2026-12-18T02:12Z Stage 2 pushed on kit/t123-2 (c891c18, docs only, [skip ci]): kit/README.md rewritten as the entry point with 'Where things go'; kit/docs/README.md (index by kind); kit/docs/environment.md (every KIT_* variable, and the RUNE_* ones our scripts set); git mv of accessibility-cost.md to docs/records/ and localization-proposal.md to docs/proposals/localization.md; corrected components, patches/rune, design, design/icons and canvas READMEs; design/inventory.md gains a Built column. caret.md and icons-at-1x.md not moved: referenced from design/theme.css and tokens.md (T127) and icon-fit.ts (T041 pending). Link check: no broken relative link.
 - 2026-12-18T02:13Z Stage 3 pushed on kit/t123-3 (483f8cf): apps/demo/src/cn.ts deleted, clsx dropped from package.json and the lock (edited by hand, minimal; npm ci in every job and the clean-install check prove it); apps/web-demo added to the npm workspaces, the lock and tsconfig's include, its scripts on kit-react. The dev worker still lists clsx as external (dev-mode support for apps that use it) and the style compiler still recognizes clsx/cn calls: kept. Waiting on both runs (t123-1, t123-3) with ci wait.
+- 2026-12-18T02:31Z Stage 1 run 50206837917 on kit/t123-1 (ab35682): all 16 jobs green. Against main's last green run (50200771421), arm64: every existing stage has the same counts; new: unit style-conformance 2 PASS (602 classes match; 17 component cases equal), task-tool 21 PASS, pictures cap-centring 44 PASS. +67 PASS lines, no first-run failure. Pictures: 436 PNGs, byte-identical to main's. Docs-only proof: ad95b45 (kit-macros README, no [skip ci]) pushed at 02:28:59Z; one gh run list at 02:31 shows no run for it (the branch's only run is ab35682's).
+- 2026-12-18T02:31Z Stage 3 run 50207559789 on kit/t123-3 (483f8cf): all 16 jobs green; every stage's counts equal main's; 436 pictures byte-identical to main's; type check passes with apps/web-demo/src included. Stages 1, 2 and 3 ready for the coordinator to land one at a time; nothing marked done.
