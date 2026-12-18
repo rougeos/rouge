@@ -175,7 +175,11 @@ jobs:
         mkdir -p out
         {
           echo "# accounts stress test, mode ${{ inputs.mode }}, base run ${RUN_ID}, workflow run ${{ github.run_id }}"
-          for f in reports/report-accounts-*/results/stress-results.txt; do cat "$f"; done
+          # Found by name wherever they are: with a single job (the parts
+          # input) the one artifact is unpacked into reports/ itself, not
+          # into a folder of its name (run 50325519871: its part passed and
+          # this step found no file).
+          find reports -name stress-results.txt | sort | while read -r f; do cat "$f"; done
         } | tee out/stress-results.txt
         want="A B-power B-restart B-frontend C D E F P-power P-kill"
         [ "${{ inputs.mode }}" = full ] && want="A B-power B-restart B-frontend C D E F P-power-1 P-power-2 P-power-3 P-kill-1 P-kill-2"
@@ -185,7 +189,7 @@ jobs:
         fi
         missing=""
         for p in $want; do grep -q "^$p " out/stress-results.txt || missing="$missing $p"; done
-        for f in reports/report-accounts-*/results/results.json; do
+        find reports -name results.json | sort | while read -r f; do
           python3 -c 'import json,sys; [print(r["id"], r["result"]) for r in json.load(open(sys.argv[1]))]' "$f"
         done | tee out/all-results.txt
         { echo '```'; cat out/stress-results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
