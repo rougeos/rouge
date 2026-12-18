@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Read or wait for a GitHub Actions run of the OS workflows (base.yml and
+the workflows it calls), keeping the shared API budget (AGENTS.md, task
+T138). Needs `gh`, signed in.
+
+    os/tools/ci-wait status RUN_ID
+        The run's state now and, once it has ended, one line per job:
+        its result and minutes. Two calls (the run, then its jobs).
+    os/tools/ci-wait wait RUN_ID [--max-minutes N]
+        Asks once per pass, no sooner than every two minutes, until the run
+        has ended (or N minutes, default 300, have passed); then prints as
+        status does. One call per pass, one more for the jobs at the end.
+    os/tools/ci-wait latest [BRANCH] [WORKFLOW]
+        The newest run of WORKFLOW (default base.yml) on BRANCH (default
+        the current branch): its id, state and commit. One call.
+
+Exit status: 0 the run passed; 1 it failed, was cancelled or timed out; 2
+it has not ended (status, or wait past its limit); 3 not known: GitHub
+could not be asked. A call that fails is printed as "not known" and is
+never read as finished or as failed: wait goes on with the next pass.
+"""
+import datetime
+import json
+import os
+import subprocess
+import sys
+import time
+
+REPO = os.environ.get("GITHUB_REPOSITORY", "rougeos/rouge")
+# 5,000 calls an hour for the one account every agent uses (AGENTS.md):
+# one call per pass, no more often than every two minutes.
+POLL = max(120, int(os.environ.get("CI_WAIT_POLL", "120")))
+PASSED, FAILED, RUNNING, UNKNOWN = 0, 1, 2, 3
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%H:%M:%SZ")
+
+
+def api(path):
+    """One call. None when it failed (exit status tested): not known."""
+    p = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+    if p.returncode != 0:
+        err = (p.stderr.strip().splitlines() or ["no message"])[-1]
+        print(f"{now()} not known: gh api {path}: {err}", flush=True)
+        return None
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        print(f"{now()} not known: gh api {path}: the answer was not JSON", flush=True)
+        return None
+
+
+def minutes(a, b):
+    if not a or not b:
+        return ""
+    t = lambda s: datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    return f"{(t(b) - t(a)).total_seconds() / 60:5.1f} min"
+
+
+def headline(run):
+    state = run["conclusion"] if run["status"] == "completed" else run["status"]
+    took = minutes(run.get("run_started_at"), run.get("updated_at")) if run["status"] == "completed" else ""
+    return (f"run {run['id']} ({run['name']}, {run['head_branch']} at {run['head_sha'][:10]}, "
+            f"attempt {run.get('run_attempt', 1)}): {state}{', ' + took.strip() if took else ''}\n  {run['html_url']}")
+
+
+def jobs_report(run_id):
+    """One line per job. One call (two if the run has more than 100 jobs)."""
+    jobs, page = [], 1
+    while True:
+        d = api(f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100&page={page}")
+        if d is None:
+            return False
+        jobs += d["jobs"]
+        if len(jobs) >= d["total_count"] or not d["jobs"]:
+            break
+        page += 1
+    for j in sorted(jobs, key=lambda j: j.get("started_at") or ""):
+        res = j["conclusion"] or j["status"]
+        print(f"  {res:10} {minutes(j.get('started_at'), j.get('completed_at')):>9}  {j['name']}")
+    return True
+
+
+def verdict(run):
+    if run["status"] != "completed":
+        return RUNNING
+    return PASSED if run["conclusion"] in ("success", "skipped") else FAILED
+
+
+def status(run_id):
+    run = api(f"repos/{REPO}/actions/runs/{run_id}")
+    if run is None:
+        return UNKNOWN
+    print(headline(run))
+    if run["status"] == "completed" and not jobs_report(run_id):
+        return UNKNOWN
+    return verdict(run)
+
+
+def wait(run_id, max_minutes):
+    end = time.monotonic() + max_minutes * 60
+    run = None
+    while True:
+        d = api(f"repos/{REPO}/actions/runs/{run_id}")
+        if d is not None:
+            run = d
+            if run["status"] == "completed":
+                break
+            print(f"{now()} {run['status']}", flush=True)
+        if time.monotonic() + POLL > end:
+            print(f"{now()} stopped waiting after {max_minutes} minutes: "
+                  + ("the run has not ended" if run else "its state is not known"))
+            return RUNNING if run else UNKNOWN
+        time.sleep(POLL)
+    print(headline(run))
+    if not jobs_report(run_id):
+        return UNKNOWN
+    return verdict(run)
+
+
+def latest(branch, workflow):
+    if not branch:
+        branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+    d = api(f"repos/{REPO}/actions/workflows/{workflow}/runs?branch={branch}&per_page=1")
+    if d is None:
+        return UNKNOWN
+    if not d["workflow_runs"]:
+        print(f"no {workflow} run on {branch}")
+        return UNKNOWN
+    run = d["workflow_runs"][0]
+    print(headline(run))
+    return verdict(run)
+
+
+def main():
+    a = sys.argv[1:]
+    if len(a) >= 2 and a[0] == "status" and a[1].isdigit():
+        return status(a[1])
+    if len(a) >= 2 and a[0] == "wait" and a[1].isdigit():
+        limit = 300
+        if "--max-minutes" in a:
+            limit = int(a[a.index("--max-minutes") + 1])
+        return wait(a[1], limit)
+    if a[:1] == ["latest"]:
+        return latest(a[1] if len(a) > 1 else "", a[2] if len(a) > 2 else "base.yml")
+    print(__doc__, file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main())

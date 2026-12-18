@@ -26,12 +26,14 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
+| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds. |
 
 ### `os/tools/`
 
 | Tool | What it does |
 | --- | --- |
 | `bst` | Runs BuildStream in freedesktop-sdk's pinned `bst2` container, with `buildstream.conf`. |
+| `bst-fetch-retry` | Runs a BuildStream command again, up to three attempts, when it failed while fetching sources ([docs/ci.md](docs/ci.md)). |
 | `export-image` | Checks an image element out as an OCI archive (`TARGET` chooses the image). |
 | `test-keys` | Makes throwaway Secure Boot and module-signing keys for one job. |
 | `seal-image` | The sealing step: signs, computes the composefs digest, builds the signed UKI ([08](../specs/08-base-build.md) section 7.1). |
@@ -44,6 +46,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `disk-sampler` | Records peak disk use during a job. |
 | `own-elements` | The one list of our own elements, read by `base.yml` (what it caches) and `repro.yml` (what it builds twice). A new element of ours is added here. |
 | `gh-cache` | Housekeeping of GitHub's cache: checks that a save was not refused, prunes older entries, sweeps the entries of merged and deleted branches. |
+| `ci-wait` | Reads or waits for a workflow run within the shared API budget: one call per pass, every two minutes at the soonest ([docs/ci.md](docs/ci.md)). |
 | `pack-oci`, `load-image` | Write an image as a reproducible compressed archive, and load one into podman, both streaming. |
 | `repro-compare`, `repro-manifest.py` | The bit-for-bit comparison of `repro.yml` ([08](../specs/08-base-build.md) section 11). |
 | `make-disk`, `repack-image`, `boot-qemu` | Older tools that no workflow or script calls. `boot-qemu` boots an unsealed disk; spec 08 section 3 still names it for the Mac. |

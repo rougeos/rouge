@@ -1,0 +1,49 @@
+#!/bin/bash
+# Run a BuildStream command, and run it again when it failed while fetching
+# sources (task T138). What was fetched, pulled or built before the failure
+# stays in BuildStream's cache, so a second attempt goes on from there.
+#
+#   os/tools/bst-fetch-retry os/tools/bst [bst options] build TARGET...
+#
+# Environment: BST_FETCH_ATTEMPTS, attempts in all (default 3);
+# BST_FETCH_RETRY_PAUSE, seconds between attempts (default 20).
+#
+# Why not BuildStream's own retry: `scheduler: network-retries` in
+# buildstream.conf retries a source error marked temporary, and a download
+# that fails with a network error is retried that way. A fetch that ends in
+# an unhandled exception is reported as a BUG and never retried. Run
+# 50210484107 failed so: the cargo2 plugin's download returns no file on
+# "304 Not Modified", which happens when two elements (test/anvil.bst and
+# test/gfx-client.bst) fetch the same crate at the same moment and one has
+# just stored its ETag; the next attempt finds the crate mirrored.
+#
+# Only a failure of the fetch queue is retried, read from BuildStream's
+# pipeline summary ("Fetch Queue: ... failed 1" or more), and only when no
+# element failed to build: a build that fails is not run again. Lines
+# "fetch: ... FAILURE" alone do not count, since BuildStream prints them for
+# each of its own retries too (four in a row, in the same second, seen in
+# the test of T138). The exit status is the command's last.
+set -uo pipefail
+attempts="${BST_FETCH_ATTEMPTS:-3}"
+[ $# -gt 0 ] || { echo "usage: bst-fetch-retry COMMAND..." >&2; exit 2; }
+log="$(mktemp "${TMPDIR:-/tmp}/bst-fetch-retry.XXXXXX")"
+trap 'rm -f "${log}"' EXIT
+fetch_failed='^ *Fetch Queue: +processed [0-9]+, +skipped [0-9]+, +failed [1-9]'
+build_failed='^ *Build Queue: +processed [0-9]+, +skipped [0-9]+, +failed [1-9]'
+what='\]\[ *fetch:[^]]*\] +(FAILURE|BUG) '
+
+for ((i = 1; ; i++)); do
+  "$@" 2>&1 | tee "${log}"
+  rc=${PIPESTATUS[0]}
+  [ "${rc}" -eq 0 ] && exit 0
+  if ! grep -qE "${fetch_failed}" "${log}" || grep -qE "${build_failed}" "${log}"; then
+    exit "${rc}"
+  fi
+  failed="$(grep -E "${what}" "${log}" | grep -v 'Try #' | sed -E 's/^ +//' | cut -c1-160 | sort -u | head -2 | tr '\n' ' ')"
+  if [ "${i}" -ge "${attempts}" ]; then
+    echo "bst-fetch-retry: attempt ${i} of ${attempts} failed while fetching sources; no attempt left: ${failed}"
+    exit "${rc}"
+  fi
+  echo "::warning title=Source fetch failed, trying again::attempt ${i} of ${attempts} failed while fetching sources (${failed}); running the command again"
+  sleep "${BST_FETCH_RETRY_PAUSE:-20}"
+done
