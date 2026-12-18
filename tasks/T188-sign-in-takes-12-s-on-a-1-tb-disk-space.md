@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T11:23Z
+updated: 2026-12-18T11:30Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small dis
 - 2026-12-18T10:45Z Local checks of 32dc1c09 on the build machine: unit 76 pass; space::root 21/21 (with the new 1 TB test and no_space_leaks_over_cycles); folder:: 5/7, the two held-folder tests fail at their setup ('set no copy-on-write: Operation not supported') on main's code too, in this machine today, so not from this change. The guest's partition growth (sfdisk, then BLKPG) was tried on a loop device: the partition grew from 12 GB to 1 TB.
 - 2026-12-18T11:04Z Accounts run 50277868814 (main's images, O only): O29 grew the partition to 1.1 TB in the guest (sfdisk and BLKPG worked) but measured nothing, because u1's image was made on the 12 GB partition and an image's capacity is fixed at creation; and a reply without rebalance_seconds broke the judgement. Fixed in cc77c899 ([skip ci], so base run 50277757010 goes on): O29 makes its own account (u29, whole partition) after the growth. Re-run against main's images: 50282036329.
 - 2026-12-18T11:23Z Base run 50277757010 (32dc1c09) passed: every job green, accounts O and short-1 to short-3 included (its O29 still had round 1's judgement). Started accounts.yml on this branch against that run's images, part O, so O29 measures the fixed code with cc77c899's test: run 50285054001. The re-run against main's images is 50282036329.
+- 2026-12-18T11:30Z Before, in the VM (accounts run 50282036329, main's images at 822bee3b, O29 on a 1.1 TB partition grown in the guest): sign-in 24.3 and 26.6 s, space step 22.7 and 24.8 s; right after the first, below_reserve with 3.76 GB free against 4.29 GB (512 MiB short: one 256 MiB metadata chunk, DUP, as the VM's file system was mounted when 12 GB); sign-out 9.0 and 7.3 s, nearly all the shrink and its punch. Also seen, not from the piece size: the second sign-out's shrink to 264 MiB was refused for room (twice, the second after removing empty chunks), and the ladder's next target, an eighth of the way back, left the closed folder at 127 GiB (130 GB held on the partition until the next sign-in). F5 (Flatpak) failed in that run too; to compare with the after run.

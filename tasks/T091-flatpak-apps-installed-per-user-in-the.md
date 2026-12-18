@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T11:02Z
+updated: 2026-12-18T11:29Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T10:16Z F5 flake (main run 50263194855, spawn 'clear' left no file): reproduced locally with the portal made verbose and 25 more rounds of the three spawns. 3 of 78 spawns failed (clear and sandbox kinds); in each the portal's own log shows it started 'flatpak run ... --cwd=0' although the caller sent b'/', and bwrap stopped with "Can't chdir to 0". So the cause is in Flatpak 1.18.6's flatpak-portal (the cwd string is wrong before exec), not the test's wait, environment or the portal's start. Root cause inside the portal not found yet; upstream has portal fixes after 1.18.6 (fd-map collisions 22eec07, cfc8c10, 1662f06; bus grants 65a3909), unchecked against this. F5 now prints every spawn's return and the portal's journal when a file is missing, and repeats a spawn once only when the journal shows that exact defect (recorded in the evidence).
 - 2026-12-18T10:17Z Local aarch64 run (FP and F4, the CI image with this round's Flatpak laid over it): F1-F3, F6, F7 pass; F8 recorded; F4 passed against Flathub (io.mpv.Mpv 0.42.0 on Platform 26.08, 47 s, 855 MB, all 18 written paths inside the folder; the second user sees nothing). F8's table is in spec 03 section 5: session bus and org.freedesktop.Flatpak each run a host process as the user that read both hidden markers; system bus refused by polkit; devices=all gives 151 nodes, not the disk or TPM. Pushed 0ffcb5d4 (merged with main's account storage); base run 50274433225.
 - 2026-12-18T11:02Z Main's run with the test change (50275257860, 9c1f7ae8): accounts O green, F5 passed with the calling app kept alive until its sub-sandbox had written. One run, after two failures in two attempts without the change: evidence, not proof, that a start is lost when its caller leaves at once. Why the portal loses it, and whether that is stock Flatpak behaviour, stays with the agent's round. The same run's lab job failed publishing to the registry (a connection closed during an upload; no retry in that step): started again, and a retry is to be added
+- 2026-12-18T11:29Z Portal --cwd=0, experiment 1 (local aarch64, portal verbose, 60 spawns per variant): caller exits right after the call: 2 of 60 started with --cwd=0; caller stays until its file exists (main's 9c1f7ae8): 1 of 60; one app instance making 60 calls in a row with no exit at all: 3 of 60. So the caller's exit is not the cause and keeping it alive does not fix it (main's F5 passed by chance). Next: capture the session bus to see whether the wrong cwd is on the wire or made in the portal.
