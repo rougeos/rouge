@@ -1,11 +1,11 @@
 ---
 id: T136
 title: Kit CI: jobs start from a prepared image instead of installing Fedora packages each time
-status: queued
+status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:04Z
+updated: 2026-12-18T03:05Z
 ---
 
 ## Goal
@@ -19,3 +19,8 @@ Found by reading step times on 2026-12-18: every one of a run's 16 jobs pulls a 
 - [ ] A stalled download in the set-up fails or retries within a bounded time, stated
 - [ ] A green run read by the coordinator, with the new step times beside the old ones and the run's total against the 15-minute median
 - [ ] kit/docs/ci.md and the remote machine's path (tests/tools/remote reads the set-up script at each branch's commit) still correct
+
+## Log
+
+- 2026-12-18T03:04Z started
+- 2026-12-18T03:05Z Coordinator: the OS coordinator has no objection to the workflow change and added three points, all taken and passed to the agent: the image is published as a package of its own (rouge-kit-box), not under the product image's name; the permission to push sits on the one job that pushes, and a run for an outside pull request works through the fall-back; superseded tags are deleted by the kit coordinator at the weekly performance review, with the commands in kit/docs/ci.md.
