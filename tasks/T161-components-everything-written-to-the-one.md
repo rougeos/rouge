@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T16:36Z
+updated: 2026-12-18T16:54Z
 ---
 
 ## Goal
@@ -80,3 +80,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T16:34Z Stage 11 run 50331948111? failed in conformance lists.follow-end: the test app is TSX inside tests/conformance/run.py, which no type check reads, and still passed followEnd to TemplateList (renamed shouldFollowEnd), so the list did not follow its end. My local conformance run had not included that part (list-place). Fixed the one line (and a mention in patches/rune/README.md); no other renamed prop of this stage appears in untyped sources. Rerunning list-place, lists, mac-list, sidebar, motion, one-pass locally before pushing again.
 - 2026-12-18T16:35Z Correction to the line above: the failed stage 11 run is 50336294792.
 - 2026-12-18T16:36Z Stage 11 fix: the follow-end app in tests/conformance/run.py now passes shouldFollowEnd. Local conformance list-place, lists, sidebar, motion, one-pass: 35 checks passing, lists.follow-end among them (mac-list not judged locally: its tool is stubbed on the build machine, as in every stage). Pushed 655ee0ca, merged with main as 8aa8810c.
+- 2026-12-18T16:54Z Stage 11 run 50339906672 passed (build, unit-pictures, conformance, behaviour shards 1 and 2, all arm64). Ready for the coordinator.
