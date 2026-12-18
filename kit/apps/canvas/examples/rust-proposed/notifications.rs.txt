@@ -1,0 +1,35 @@
+use kit::components::{Checkbox, Column, Switch};
+use kit::prelude::*;
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Column "
+        items-start
+        gap-2
+    "
+}
+
+//
+// Component.
+//
+
+pub fn notifications() -> Element {
+    let should_play_sounds = use_state(|| true);
+    let should_show_badges = use_state(|| false);
+
+    Layout::new()
+        .child(
+            Switch::new("Play sounds")
+                .is_checked(should_play_sounds.get())
+                .on_change(move |is_on| should_play_sounds.set(is_on)),
+        )
+        .child(
+            Checkbox::new("Show badges")
+                .is_checked(should_show_badges.get())
+                .on_change(move |is_on| should_show_badges.set(is_on)),
+        )
+        .into()
+}

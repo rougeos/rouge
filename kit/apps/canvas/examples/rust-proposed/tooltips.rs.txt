@@ -1,0 +1,30 @@
+use kit::components::{IconButton, Row, Tooltip, TooltipSide};
+use kit::icons;
+use kit::prelude::*;
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Row "
+        items-center
+        gap-2
+    "
+}
+
+//
+// Component.
+//
+
+pub fn tooltips() -> Element {
+    Layout::new()
+        .child(Tooltip::new("Share").child(IconButton::new(icons::SHARE, "Share")))
+        .child(
+            Tooltip::new("Add to Favorites")
+                .shortcut("Mod+D")
+                .side(TooltipSide::Bottom)
+                .child(IconButton::new(icons::STAR, "Add to Favorites")),
+        )
+        .into()
+}

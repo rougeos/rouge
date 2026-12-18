@@ -1,0 +1,50 @@
+use kit::components::{IconButton, Row, SearchField, SearchFieldVariant, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame};
+use kit::icons;
+use kit::prelude::*;
+
+//
+// Style.
+//
+
+tiwi! {
+    Search = view "
+        w-48
+    "
+
+    Content = Row "
+        grow
+        items-center
+        justify-center
+    "
+
+    Placeholder = text "
+        text-xs
+        text-secondary
+    "
+}
+
+//
+// Component.
+//
+
+pub fn files_window() -> Element {
+    WindowFrame::new("Files")
+        .width(640.0)
+        .height(260.0)
+        .toolbar(
+            Toolbar::new()
+                .label("Files")
+                .child(IconButton::new(icons::PANEL_LEFT, "Sidebar"))
+                .child(ToolbarTitle::new("Files").subtitle("12 items"))
+                .child(ToolbarSpace::new())
+                .child(
+                    ToolbarGroup::new()
+                        .label("Actions")
+                        .child(IconButton::new(icons::PLUS, "New Folder"))
+                        .child(IconButton::new(icons::SHARE, "Share")),
+                )
+                .child(Search::new().child(SearchField::new().variant(SearchFieldVariant::Light))),
+        )
+        .child(Content::new().child(Placeholder::new().child("The window's content")))
+        .into()
+}

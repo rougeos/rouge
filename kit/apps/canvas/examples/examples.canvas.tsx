@@ -13,69 +13,73 @@ import { tiwi } from "@rouge-kit/style";
 import { EXAMPLES, PAGES, type ExampleInfo } from "./catalog.ts";
 import { Example, Heading, PAGE_WIDTH, PageFrame, PageTitle, Prose, PROPOSED_NOTE, RUST_LABEL, type ExampleSources } from "./page.tsx";
 
-import { Buttons } from "./tsx/button.tsx";
-import buttonTsx from "./tsx/button.tsx?raw";
-import buttonRs from "./rust-proposed/button.rs.txt?raw";
-import { EmailField } from "./tsx/text-field.tsx";
-import textFieldTsx from "./tsx/text-field.tsx?raw";
-import textFieldRs from "./rust-proposed/text-field.rs.txt?raw";
-import { SizeSelect } from "./tsx/select.tsx";
-import selectTsx from "./tsx/select.tsx?raw";
-import selectRs from "./rust-proposed/select.rs.txt?raw";
-import { EditMenus } from "./tsx/menus.tsx";
-import menusTsx from "./tsx/menus.tsx?raw";
-import menusRs from "./rust-proposed/menus.rs.txt?raw";
-import { Notifications } from "./tsx/toggles.tsx";
-import togglesTsx from "./tsx/toggles.tsx?raw";
-import togglesRs from "./rust-proposed/toggles.rs.txt?raw";
-import { LayoutPicker } from "./tsx/segmented.tsx";
-import segmentedTsx from "./tsx/segmented.tsx?raw";
-import segmentedRs from "./rust-proposed/segmented.rs.txt?raw";
-import { Documents } from "./tsx/table.tsx";
-import tableTsx from "./tsx/table.tsx?raw";
-import tableRs from "./rust-proposed/table.rs.txt?raw";
-import { Inbox } from "./tsx/template-list.tsx";
-import templateListTsx from "./tsx/template-list.tsx?raw";
-import templateListRs from "./rust-proposed/template-list.rs.txt?raw";
-import { MailSidebar } from "./tsx/sidebar.tsx";
-import sidebarTsx from "./tsx/sidebar.tsx?raw";
-import sidebarRs from "./rust-proposed/sidebar.rs.txt?raw";
-import { FilesWindow } from "./tsx/window.tsx";
-import windowTsx from "./tsx/window.tsx?raw";
-import windowRs from "./rust-proposed/window.rs.txt?raw";
-import { DeleteConfirmation } from "./tsx/dialog.tsx";
-import dialogTsx from "./tsx/dialog.tsx?raw";
-import dialogRs from "./rust-proposed/dialog.rs.txt?raw";
-import { Tooltips } from "./tsx/tooltip.tsx";
-import tooltipTsx from "./tsx/tooltip.tsx?raw";
-import tooltipRs from "./rust-proposed/tooltip.rs.txt?raw";
-import { Cards } from "./tsx/styling.tsx";
-import stylingTsx from "./tsx/styling.tsx?raw";
-import stylingRs from "../../../crates/kit-macros/examples/styling.rs?raw";
-import { Icons } from "./tsx/icon.tsx";
-import iconTsx from "./tsx/icon.tsx?raw";
-import iconRs from "./rust-proposed/icon.rs.txt?raw";
-import { NOTES_FIXTURE, NotesApp } from "./tsx/app.tsx";
-import appTsx from "./tsx/app.tsx?raw";
-import appRs from "./rust-proposed/app.rs.txt?raw";
+import { Buttons } from "./tsx/buttons.tsx";
+import buttonsTsx from "./tsx/buttons.tsx?raw";
+import buttonsRs from "./rust-proposed/buttons.rs.txt?raw";
+import { EmailField } from "./tsx/emailField.tsx";
+import emailFieldTsx from "./tsx/emailField.tsx?raw";
+import emailFieldRs from "./rust-proposed/email_field.rs.txt?raw";
+import { SizeSelect } from "./tsx/sizeSelect.tsx";
+import sizeSelectTsx from "./tsx/sizeSelect.tsx?raw";
+import sizeSelectRs from "./rust-proposed/size_select.rs.txt?raw";
+import { EditMenus } from "./tsx/editMenus.tsx";
+import editMenusTsx from "./tsx/editMenus.tsx?raw";
+import editMenusRs from "./rust-proposed/edit_menus.rs.txt?raw";
+import { Notifications } from "./tsx/notifications.tsx";
+import notificationsTsx from "./tsx/notifications.tsx?raw";
+import notificationsRs from "./rust-proposed/notifications.rs.txt?raw";
+import { LayoutPicker } from "./tsx/layoutPicker.tsx";
+import layoutPickerTsx from "./tsx/layoutPicker.tsx?raw";
+import layoutPickerRs from "./rust-proposed/layout_picker.rs.txt?raw";
+import { Documents } from "./tsx/documents.tsx";
+import documentsTsx from "./tsx/documents.tsx?raw";
+import documentsRs from "./rust-proposed/documents.rs.txt?raw";
+import { Inbox } from "./tsx/inbox.tsx";
+import inboxTsx from "./tsx/inbox.tsx?raw";
+import inboxRs from "./rust-proposed/inbox.rs.txt?raw";
+import { MailSidebar } from "./tsx/mailSidebar.tsx";
+import mailSidebarTsx from "./tsx/mailSidebar.tsx?raw";
+import mailSidebarRs from "./rust-proposed/mail_sidebar.rs.txt?raw";
+import { FilesWindow } from "./tsx/filesWindow.tsx";
+import filesWindowTsx from "./tsx/filesWindow.tsx?raw";
+import filesWindowRs from "./rust-proposed/files_window.rs.txt?raw";
+import { DeleteConfirmation } from "./tsx/deleteConfirmation.tsx";
+import deleteConfirmationTsx from "./tsx/deleteConfirmation.tsx?raw";
+import deleteConfirmationRs from "./rust-proposed/delete_confirmation.rs.txt?raw";
+import { Tooltips } from "./tsx/tooltips.tsx";
+import tooltipsTsx from "./tsx/tooltips.tsx?raw";
+import tooltipsRs from "./rust-proposed/tooltips.rs.txt?raw";
+import { Cards } from "./tsx/cards.tsx";
+import cardsTsx from "./tsx/cards.tsx?raw";
+import cardsRs from "../../../crates/kit-macros/examples/cards.rs?raw";
+import { Icons } from "./tsx/icons.tsx";
+import iconsTsx from "./tsx/icons.tsx?raw";
+import iconsRs from "./rust-proposed/icons.rs.txt?raw";
+import { NOTES_FIXTURE, NotesApp } from "./tsx/notesApp.tsx";
+import notesAppTsx from "./tsx/notesApp.tsx?raw";
+import notesAppRs from "./rust-proposed/notes_app.rs.txt?raw";
+import { SettingRowPreview } from "./tsx/settingRow.tsx";
+import settingRowTsx from "./tsx/settingRow.tsx?raw";
+import settingRowRs from "./rust-proposed/setting_row.rs.txt?raw";
 
 /** Each example's live result and texts, by its id in catalog.ts. */
 const SOURCES: Record<string, ExampleSources> = {
-  "button": { live: () => <Buttons />, tsx: buttonTsx, rust: buttonRs },
-  "text-field": { live: () => <EmailField />, tsx: textFieldTsx, rust: textFieldRs },
-  "select": { live: () => <SizeSelect />, tsx: selectTsx, rust: selectRs },
-  "menus": { live: () => <EditMenus />, tsx: menusTsx, rust: menusRs },
-  "toggles": { live: () => <Notifications />, tsx: togglesTsx, rust: togglesRs },
-  "segmented": { live: () => <LayoutPicker />, tsx: segmentedTsx, rust: segmentedRs },
-  "table": { live: () => <Documents />, tsx: tableTsx, rust: tableRs },
-  "template-list": { live: () => <Inbox />, tsx: templateListTsx, rust: templateListRs },
-  "sidebar": { live: () => <MailSidebar />, tsx: sidebarTsx, rust: sidebarRs },
-  "window": { live: () => <FilesWindow />, tsx: windowTsx, rust: windowRs },
-  "dialog": { live: () => <DeleteConfirmation />, tsx: dialogTsx, rust: dialogRs },
-  "tooltip": { live: () => <Tooltips />, tsx: tooltipTsx, rust: tooltipRs },
-  "styling": { live: () => <Cards />, tsx: stylingTsx, rust: stylingRs },
-  "icon": { live: () => <Icons />, tsx: iconTsx, rust: iconRs },
-  "app": { live: () => <NotesApp />, tsx: appTsx, rust: appRs },
+  "button": { live: () => <Buttons />, tsx: buttonsTsx, rust: buttonsRs },
+  "text-field": { live: () => <EmailField />, tsx: emailFieldTsx, rust: emailFieldRs },
+  "select": { live: () => <SizeSelect />, tsx: sizeSelectTsx, rust: sizeSelectRs },
+  "menus": { live: () => <EditMenus />, tsx: editMenusTsx, rust: editMenusRs },
+  "toggles": { live: () => <Notifications />, tsx: notificationsTsx, rust: notificationsRs },
+  "segmented": { live: () => <LayoutPicker />, tsx: layoutPickerTsx, rust: layoutPickerRs },
+  "table": { live: () => <Documents />, tsx: documentsTsx, rust: documentsRs },
+  "template-list": { live: () => <Inbox />, tsx: inboxTsx, rust: inboxRs },
+  "sidebar": { live: () => <MailSidebar />, tsx: mailSidebarTsx, rust: mailSidebarRs },
+  "window": { live: () => <FilesWindow />, tsx: filesWindowTsx, rust: filesWindowRs },
+  "dialog": { live: () => <DeleteConfirmation />, tsx: deleteConfirmationTsx, rust: deleteConfirmationRs },
+  "tooltip": { live: () => <Tooltips />, tsx: tooltipsTsx, rust: tooltipsRs },
+  "styling": { live: () => <Cards />, tsx: cardsTsx, rust: cardsRs },
+  "icon": { live: () => <Icons />, tsx: iconsTsx, rust: iconsRs },
+  "app": { live: () => <NotesApp />, tsx: notesAppTsx, rust: notesAppRs },
+  "setting-row": { live: () => <SettingRowPreview />, tsx: settingRowTsx, rust: settingRowRs },
 };
 
 const GROUP = "Code examples";
@@ -123,15 +127,25 @@ function OverviewPage() {
         developer experience can be read and judged. The code is shown exactly as it must be written today, awkward parts included.
         Each TSX example is the file the live result is rendered from, never retyped.
       </Prose>
+      <Heading>How the examples are written</Heading>
+      <Prose>
+        Every example is a component file in the structure of kit/docs/component-style.md: its Props, its Style and its Component,
+        each under its separator. Every element's look is a named Tiwi component in the Style section (tiwi.view, tiwi.text, or
+        tiwi(Row) and tiwi(Column) for arranging), one utility a line; nothing in the JSX carries a class string, and no look is
+        passed as a $gap, $align or $tone prop. The Rust column is the same file in Rust: the same three parts, and a tiwi! block
+        declaring the same components with the same classes.
+      </Prose>
       <Heading>What the Rust interface is today</Heading>
       <Prose>
         Styles through tiwi! only: styled components with variants (and icon styles), resolved when the crate is compiled into the
         core's style values. There are no elements, components, state, events, windows, menus, queries or a way to run a Rust app:
-        the crate where the runtime goes (crates/kit) is a README. So the Rust column is labeled, per example, with one of three states.
+        the crate where the runtime goes (crates/kit) is a README. So the Rust column is labeled, per example, with one of three
+        states. Whatever the state, its Style section is real: every example's tiwi! block is compiled by the workflow, and a test
+        checks that each of its components gives the same style as the TSX twin's, case by case (each variant on its own).
       </Prose>
       <List>
-        <Point>{`${RUST_LABEL.compiled}: a file the workflow builds (cargo test -p kit-macros); today only Styling, whose styles a test checks against the TypeScript.`}</Point>
-        <Point>{`${RUST_LABEL.proposed}: ${PROPOSED_NOTE} Nothing compiles it. Where spec 13 is silent, the most natural reading was written, and each such choice is listed in the notes below, for you to decide.`}</Point>
+        <Point>{`${RUST_LABEL.compiled}: a file the workflow builds (cargo test -p kit-macros); only Styling is whole, since a style is all Rust can express.`}</Point>
+        <Point>{`${RUST_LABEL.proposed}: ${PROPOSED_NOTE} Its Style section is compiled and checked; the rest is not. Where spec 13 is silent, the most natural reading was written, and each such choice is listed in the notes below, for you to decide.`}</Point>
         <Point>{`${RUST_LABEL.none}: where spec 13 gives no basis at all. None of the examples needed it.`}</Point>
       </List>
       <Heading>Gaps, example by example</Heading>
@@ -143,14 +157,22 @@ function OverviewPage() {
         <Row head widths={widths} cells={["Example", "TSX", "Rust", "Rust also needs"]} />
         {EXAMPLES.map((e) => <Row key={e.id} widths={widths} cells={[e.title, "Works", rustState(e), e.needs]} />)}
       </GapTable>
+      <Heading>Questions for you: where an interface does not take a Tiwi component</Heading>
+      <Prose>Writing every look as a Tiwi component found the places where a library component cannot be given one. Each is written today's way in the examples; the other way is what it would read like.</Prose>
+      <List>
+        <Point>{'Select takes its width as a number: `<Select label="Size" options={SIZES} width={160} />`. Should it take a className, so that `const SizeChoice = tiwi(Select)`w-40`` works like every other look? The same holds for every control built on the pressable (Button, Switch, SegmentedControl): none takes a className.'}</Point>
+        <Point>{'A table, a sidebar, a search field and a template list take their size from a wrapper: `const Frame = tiwi.view`w-96 h-44`` around `<Table … />`. Should they be extendable instead, `const DocumentsTable = tiwi(Table)`w-96 h-44``? The template list takes a className but only one class is allowed at a call site, so its rounded frame is a wrapper too.'}</Point>
+        <Point>{'The menu button is a render prop whose props are spread: `trigger={(props) => <Button {...props}>Edit</Button>}`, and spreading props is against the rules. Should the menu take its trigger as a child and give it the press and the popup itself: `<Menu label="Edit" entries={EDIT} onAction={setChosen}><Button>Edit</Button></Menu>`?'}</Point>
+        <Point>{'Small text: with the library\'s Text and its $tone variant gone from the examples, six of them declare the same `tiwi.text`text-xs text-secondary`` under their own name (Status, Caption, Placeholder). Should the library offer named text components for the common roles (a caption, a label), or is a file\'s own declaration the point?'}</Point>
+        <Point>{'Row arranges its children centred unless told otherwise (its default alignment), so `tiwi(Row)`gap-2`` would centre them; the examples write `items-center` or `items-start` every time. The conversion (T161) removes the default, which makes the written one necessary.'}</Point>
+        <Point>{'Rust: tiwi! can extend only a component declared in the same crate (its extension is a macro_rules! macro), so an app could not write `Layout = Column "…"` against kit\'s Column unless kit exports those macros; and it cannot extend a component that is not a tiwi! one (Select, Table). A variant option must be an identifier: Row\'s `$gap="1.5"` has no Rust spelling.'}</Point>
+      </List>
       <Heading>The awkward parts, in short</Heading>
       <Prose>The full list, with code and proposed shapes, is kit/docs/proposals/developer-experience-notes.md. The main ones:</Prose>
       <List>
         <Point>One idea, several spellings: a list's selection is `selected` and `onSelect` on the sidebar, `selected` and `onSelectionChange` (an array) on the table and the list; a row's identity is `rowKey` (a function) on the table, `keyField` (a name) on the template list, an `id` field that must be a string on the list.</Point>
         <Point>A visible label is the caller's: a text field or a select takes `label` as its accessible name only, so "Email" is written twice; a switch's visible label is its children; a button's label is its children but an icon button's is `label`.</Point>
-        <Point>Sizing needs a wrapper: a search field, a table and a sidebar take their size from a `view` around them; a select alone has `width`.</Point>
-        <Point>The menu button is a render prop: `trigger={'{(props) => <Button {...props}>Edit</Button>}'}`.</Point>
-        <Point>Layout components use `$`-variants with string digits (`$gap="1.5"`) beside ordinary props (`size="small"`); in Rust a digit cannot name a variant, so the same name cannot carry over.</Point>
+        <Point>Library props are still bare adjectives (`disabled`, `checked`, `destructive`, `framed`, `filled`): the examples use them as they are today, and the conversion (T161) renames them to predicates (`isDisabled`, `isChecked`). The Rust column already writes the predicates.</Point>
         <Point>Live queries list their tables by hand and take an unchecked row type: `useLiveQuery{'<Note>'}(sql, [folder, folder], ["notes"])`.</Point>
         <Point>Props that exist only for previews (forceState, defaultOpen, defaultSubmenu, showGlyphs, revealChevrons...) sit beside the real ones in every component's props.</Point>
         <Point>Rust: the choices spec 13 does not make (how props, children, memos, icons, queries and running an app are spelled) are written out in the proposed column and listed in the notes.</Point>
@@ -175,5 +197,6 @@ export const WindowAndToolbar = entry("Window and toolbar", () => <Page id="wind
 export const Dialog = entry("Dialog", () => <Page id="dialog" />, settings);
 export const Tooltip = entry("Tooltip", () => <Page id="tooltip" />, settings);
 export const Styling = entry("Styling", () => <Page id="styling" />, settings);
+export const HowAComponentIsWritten = entry("How a component is written", () => <Page id="component" />, settings);
 export const Icon = entry("Icon", () => <Page id="icon" />, settings);
 export const SmallApp = entry("A small app", () => <Page id="app" />, { ...settings, db: NOTES_FIXTURE });

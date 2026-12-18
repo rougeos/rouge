@@ -1,0 +1,78 @@
+use kit::components::{Button, Column, ContextMenu, Menu, MenuEntry, Row};
+use kit::icons;
+use kit::prelude::*;
+
+//
+// Constants.
+//
+
+fn edit_entries() -> Vec<MenuEntry> {
+    vec![
+        MenuEntry::item("cut", "Cut").icon(icons::SCISSORS).shortcut("Mod+X"),
+        MenuEntry::item("copy", "Copy").icon(icons::COPY).shortcut("Mod+C"),
+        MenuEntry::item("paste", "Paste").icon(icons::CLIPBOARD).shortcut("Mod+V"),
+        MenuEntry::separator(),
+        MenuEntry::item("share", "Share").submenu(vec![
+            MenuEntry::item("mail", "Mail"),
+            MenuEntry::item("messages", "Messages"),
+        ]),
+        MenuEntry::separator(),
+        MenuEntry::item("delete", "Delete").icon(icons::TRASH).shortcut("Mod+Backspace").is_destructive(true),
+    ]
+}
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Column "
+        items-start
+        gap-3
+    "
+
+    Triggers = Row "
+        items-center
+        gap-4
+    "
+
+    Area = Row "
+        items-center
+        justify-center
+        w-48
+        h-20
+        rounded-lg
+        corner-continuous
+        bg-fill-2
+    "
+
+    Caption = text "
+        text-xs
+        text-secondary
+    "
+}
+
+//
+// Component.
+//
+
+pub fn edit_menus() -> Element {
+    let chosen = use_state(|| String::from("nothing yet"));
+
+    Layout::new()
+        .child(
+            Triggers::new()
+                .child(
+                    Menu::new("Edit", edit_entries())
+                        .trigger(|props| Button::new("Edit").opens(props))
+                        .on_action(move |value| chosen.set(value)),
+                )
+                .child(
+                    ContextMenu::new("Edit", edit_entries())
+                        .on_action(move |value| chosen.set(value))
+                        .child(Area::new().child(Caption::new().child("Secondary-click here"))),
+                ),
+        )
+        .child(Caption::new().child(format!("Chose: {}", chosen.get())))
+        .into()
+}

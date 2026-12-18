@@ -1,0 +1,32 @@
+use kit::components::{SegmentOption, SegmentedControl};
+use kit::icons;
+use kit::prelude::*;
+
+//
+// Types.
+//
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Arrangement {
+    List,
+    Grid,
+    Columns,
+}
+
+//
+// Component.
+//
+
+pub fn layout_picker() -> Element {
+    let arrangement = use_state(|| Arrangement::List);
+
+    SegmentedControl::new("Layout")
+        .value(arrangement.get())
+        .options([
+            SegmentOption::new(Arrangement::List, "List").icon(icons::LIST),
+            SegmentOption::new(Arrangement::Grid, "Grid").icon(icons::LAYOUT_GRID),
+            SegmentOption::new(Arrangement::Columns, "Columns").icon(icons::COLUMNS_3),
+        ])
+        .on_change(move |value| arrangement.set(value))
+        .into()
+}

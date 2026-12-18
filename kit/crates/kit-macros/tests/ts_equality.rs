@@ -37,19 +37,14 @@ tiwi! {
     Label = text "text-sm font-medium text-primary truncate" { code: "font-mono text-xs" }
 }
 
-// The canvas's styling example (apps/canvas/examples, "Code examples/Styling"), as the page shows
-// it: the same file the example binary is built from.
-mod styling_example {
-    include!("../examples/styling.rs");
-}
+// The code examples' Style sections (apps/canvas/examples): every example's tiwi! blocks, as its
+// Rust column shows them, and Row and Column as the library declares them. Generated from the
+// example files by apps/canvas/examples/styles.mjs; the unit test fails when it is not current.
+#[path = "generated/examples.rs"]
+mod examples;
 
-fn cases() -> Vec<(&'static str, Style)> {
-    let [example_card, example_card_compact_warning, example_card_title, example_card_body] = styling_example::styles();
-    vec![
-        ("example_card", example_card),
-        ("example_card_compact_warning", example_card_compact_warning),
-        ("example_card_title", example_card_title),
-        ("example_card_body", example_card_body),
+fn cases() -> Vec<(String, Style)> {
+    let mine: Vec<(&'static str, Style)> = vec![
         ("card", Card::new().style()),
         ("card_urgent", Card::new().is_urgent(true).style()),
         ("card_large", Card::new().size(CardSize::Large).style()),
@@ -67,7 +62,8 @@ fn cases() -> Vec<(&'static str, Style)> {
         ("popover", Popover::new().style()),
         ("label", Label::new().style()),
         ("label_code", Label::new().code(true).style()),
-    ]
+    ];
+    mine.into_iter().map(|(k, s)| (k.to_string(), s)).chain(examples::cases()).collect()
 }
 
 #[test]
@@ -80,9 +76,18 @@ fn same_style_as_typescript() {
     let ts: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let mut bad = Vec::new();
     for (name, rust) in &cases {
-        let want = Style::from_json(&ts[*name].to_string()).unwrap();
+        let Some(want) = ts.get(name.as_str()) else {
+            bad.push(format!("{name}: no such case in the TypeScript"));
+            continue;
+        };
+        let want = Style::from_json(&want.to_string()).unwrap();
         if *rust != want {
             bad.push(format!("{name}:\n  ts:   {want:?}\n  rust: {rust:?}"));
+        }
+    }
+    for name in ts.keys() {
+        if !cases.iter().any(|(k, _)| k == name) {
+            bad.push(format!("{name}: no such case in the Rust"));
         }
     }
     assert!(bad.is_empty(), "{} of {} cases differ:\n{}", bad.len(), cases.len(), bad.join("\n"));

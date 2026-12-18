@@ -1,0 +1,51 @@
+use kit::components::{Sidebar, SidebarItem, SidebarSection};
+use kit::icons;
+use kit::prelude::*;
+
+//
+// Constants.
+//
+
+fn sections() -> Vec<SidebarSection> {
+    vec![
+        SidebarSection::new("mail").items([
+            SidebarItem::new("inbox", "Inbox").icon(icons::INBOX).badge(3),
+            SidebarItem::new("starred", "Starred").icon(icons::STAR),
+            SidebarItem::new("sent", "Sent").icon(icons::SEND),
+        ]),
+        SidebarSection::new("folders").title("Folders").items([
+            SidebarItem::new("work", "Work")
+                .icon(icons::ARCHIVE)
+                .children([SidebarItem::new("reports", "Reports").icon(icons::FILE_TEXT)]),
+            SidebarItem::new("home", "Home").icon(icons::ARCHIVE),
+        ]),
+    ]
+}
+
+//
+// Style.
+//
+
+tiwi! {
+    Pane = view "
+        w-56
+        h-72
+        bg-chrome
+    "
+}
+
+//
+// Component.
+//
+
+pub fn mail_sidebar() -> Element {
+    let selected = use_state(|| String::from("inbox"));
+
+    Pane::new()
+        .child(
+            Sidebar::new("Mailboxes", sections())
+                .selected(selected.get())
+                .on_select(move |id| selected.set(id)),
+        )
+        .into()
+}
