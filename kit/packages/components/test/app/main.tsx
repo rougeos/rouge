@@ -127,6 +127,9 @@ function App() {
         <Out id="out-ticks" v={tk} />
         <Out id="out-arr" v={arr} />
       </view>
+      <view className="flex flex-col items-start">
+        <Switch testID="switch-c">Play sounds</Switch>
+      </view>
     </view>
   );
 }
