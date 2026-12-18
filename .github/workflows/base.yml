@@ -235,18 +235,11 @@ jobs:
     - name: Save our elements to GitHub's cache
       if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true'
       run: |
-        acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
-        own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
-             rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst
-             test/sleep-evidence.bst rouge/crash-logs.bst rouge/layerkeep.bst)
-        # Nvidia's driver (spec 28): rouge-nvidia and the TEST image, x86_64
-        # with our kernel only. The images themselves are not cached.
-        if [ -n "${NVIDIA_IMAGE:-}" ]; then
-          own+=(nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst)
-        fi
+        # The list lives in os/tools/own-elements, shared with repro.yml.
+        mapfile -t own < <(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} cache)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         if [ "${KERNEL}" = rouge ]; then
-          sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst kernel/relink-kit.bst -- --option kernel rouge | tail -3
+          sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kernel) -- --option kernel rouge | tail -3
         fi
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
         { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
@@ -633,11 +626,11 @@ jobs:
       run-id: ${{ github.run_id }}
 
   # The hardware lab's disk (lab/README.md, spec 25): the TEST image sealed
-  # with the lab's long-lived test key (D133), on every push to main and to
-  # this week's branch, and by hand. Only lab.yml names the lab-signing environment.
+  # with the lab's long-lived test key (D133), on every push to main and by
+  # hand. Only lab.yml names the lab-signing environment.
   lab:
     needs: [image-x86_64, lint-x86_64]
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
+    if: (github.ref == 'refs/heads/main' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read
       actions: read

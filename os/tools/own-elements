@@ -1,0 +1,46 @@
+#!/bin/bash
+# The one list of our own elements, for the workflows that cache them
+# (base.yml) and that build and compare them (repro.yml), so that the two
+# cannot drift apart (task T084: layerkeep was missing from base.yml's list
+# and rebuilt in every run).
+#
+#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|repro]
+#
+#   cache   our elements kept in GitHub's cache between runs, without the
+#           kernel (kept apart) and the images (not cached); the default
+#   kernel  our kernel's elements (KERNEL=rouge only; nothing otherwise)
+#   repro   what repro.yml builds twice and compares: the kernel, the cache
+#           list without the sealing tools (compared through two sealings),
+#           and the images
+#
+# KERNEL and ACCOUNTS are the build options of the same names (rouge or
+# fdsdk; own or homed). Prints one element per line.
+set -euo pipefail
+arch="$1"; kernel="$2"; accounts="$3"; what="${4:-cache}"
+
+kernel_elements() { [ "${kernel}" = rouge ] && printf '%s\n' kernel/linux.bst kernel/relink-kit.bst || true; }
+# Nvidia's driver (spec 28): in rouge-nvidia and the TEST image, x86_64 with
+# our kernel only.
+nvidia() { [ "${arch}" = x86_64 ] && [ "${kernel}" = rouge ]; }
+
+cache_elements() {
+  printf '%s\n' rouge/bootc.bst rouge/bootc-config.bst
+  if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
+  else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst; fi
+  printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst \
+    test/autologin.bst test/sleep-evidence.bst
+  if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
+}
+
+case "${what}" in
+  cache) cache_elements ;;
+  kernel) kernel_elements ;;
+  repro)
+    kernel_elements
+    cache_elements | grep -vx rouge/seal-tools.bst
+    printf '%s\n' oci/image.bst oci/test/image.bst
+    if nvidia; then echo oci/nvidia/image.bst; fi
+    ;;
+  *) echo "own-elements: cache, kernel or repro" >&2; exit 1 ;;
+esac
