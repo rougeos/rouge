@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T00:05Z
+updated: 2026-12-18T00:49Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-17T23:27Z Batch 1 run 50170158209 green (all jobs). Image x86_64 43.1 min (Build 36.7: the 71 freedesktop-sdk elements the public cache lost; export of 3 images 2.6 min, no lint). Lint jobs 7.3 (x86_64) and 7.2 (aarch64), every check as before; the product image's tar sha256 and image id are identical to this morning's run (pack-oci gives the same bytes). Test jobs: prepare 2.0 -> 0.5 min, load 1.7 -> 0.4-1.6 min per image, install 3.3 -> 1.1-1.4 min per disk (cold read-back 90 -> 10-16 s, all 46k objects, 0 unreadable), sealing deterministic. Downloads of the image artifact 0.9 to 11.6 min (short-3 11.6) are now the largest variable. Disk: test jobs peak at most ~41 GB above start, so without cleanup ~104 of 155 GB used: cleanup can be skipped there. Own cache saved (7.5 GB total, 20 entries).
 - 2026-12-18T00:04Z Batch 2 pushed (run 50188942226): images and seal-tools composed with --builders 4 after their deps are built one at a time; seals side by side in integrity (2 per group) and updates (3 per job); product image in its own artifact so test jobs download 3.9 instead of 5.8 GB; no cleanup in test jobs; freedesktop-sdk's pulled artifacts saved once per key (fdsdk-all entry); merged origin/main (cumulative fdsdk entry, 9513849). Cache usage 11.7 GB after main run 50174420668 saved its two fdsdk entries (2.9 GB each): saves above 10 GB succeed.
 - 2026-12-18T00:05Z Cache above 10 GB: both cumulative freedesktop-sdk entries of main's run 50174420668 were saved (aarch64 2.75 GB at 23:53 UTC, x86_64 2.78 GB at 00:03 UTC). The second was saved with 11.1 GB already stored, and the list of entries now adds up to 13.9 GB in 28 entries: the 10 GB wall is gone with the owner's budget of 40 dollars. The two old 1.8 GB entries stay until the branches that still ask for them by exact key have merged main
+- 2026-12-18T00:49Z The cumulative freedesktop-sdk entry was saved but never restored: the lookup used the plain key as its prefix, and GitHub returned the first entry ever saved, whose name is exactly that key (1.8 GB, 2026-12-16), in every run. Read in the log of the first image job to finish after the save (base/ci-fast, aarch64: 'Cache restored from key: fdsdk-aarch64-d80a...', 68 elements built again, Build 27 min). Fixed on main: the prefix now ends in '-run-', and a run that built none saves no new copy (the condition let a count of 0 through, so each run would have saved 2.8 GB per architecture)

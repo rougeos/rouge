@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T00:38Z
+updated: 2026-12-18T00:59Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The image has no swap of any kind today (checked on the lab desktop, 2026-12-17:
 - 2026-12-18T00:37Z started
 - 2026-12-18T00:37Z Started, together with the first step of the guarantees' design (spec 32 section 2: the session's layout that keeps the desktop ahead of apps), because both set what systemd-oomd watches. Branch base/memory
 - 2026-12-18T00:38Z Agent (base/memory) started: plan is measure zram settings first on an existing aarch64 TEST image under HVF (run 50163240781's artifact), then build the zram and session-layout elements, then VM tests in CI
+- 2026-12-18T00:59Z Local measurement rig works (aarch64 TEST image of main run 50163240781, sealed with throwaway keys, 4 GiB VM under HVF). First findings: with no swap the kernel's OOM killer ends the biggest app (unit result oom-kill); with zram at 100% of memory, zstd, a mix of library code, text, zero pages, sparse data and 15% random bytes compresses 2.5:1, and oomd's swap rule (90% memory and swap) ended the hog's scope after 35 s with a 64 MiB session stand-in unaffected (worst 17 ms). user@.service delegates pids memory cpu (no io); OOMScoreAdjust=100; active LSMs on aarch64 include bpf; gamemode sets clients' I/O priority to best-effort 0 by default and does not renice
