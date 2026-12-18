@@ -77,11 +77,14 @@ function App() {
           <Button testID="jc-1" onPress={() => setJoined((j) => j + "1")}>Actual Size</Button>
           <Button testID="jc-2" onPress={() => setJoined((j) => j + "2")}>Larger</Button>
         </JoinedButtons>
-        <view className="w-[218px] mt-4"><Slider testID="fs" label="Follows" follow min={0} max={100} value={fs}
-          onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></view>
-        <Out id="out-fs" v={fs} />
-        <Out id="out-fs-end" v={fsEnd} />
       </view>
+    </view>
+    {/* A row of its own, below everything else, so that it moves nothing above it. */}
+    <view className="flex flex-row items-center gap-3">
+      <view className="w-[218px]"><Slider testID="fs" label="Follows" follow min={0} max={100} value={fs}
+        onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></view>
+      <Out id="out-fs" v={fs} />
+      <Out id="out-fs-end" v={fsEnd} />
     </view>
     </view>
   );
