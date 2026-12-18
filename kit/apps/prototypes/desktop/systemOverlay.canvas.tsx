@@ -180,7 +180,6 @@ const CasesLayout = tiwi(Column)`
 `;
 
 const CasesNote = tiwi.text`
-  enter-fade
   w-[1280px]
   text-xs
   text-tertiary
