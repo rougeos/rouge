@@ -4,11 +4,12 @@
 // fixture when it is opened.
 import { entry, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Preview } from "@rouge-kit/components";
+import { Preview, SegmentedControl } from "@rouge-kit/components";
+import { useState } from "react";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { FIXTURE_FILES } from "./fixture-files.ts";
 import { loadFiles } from "./store.ts";
-import { TasksWindow } from "./Tasks.tsx";
+import { TasksWindow, type Panels } from "./Tasks.tsx";
 import { strings } from "./strings.ts";
 
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
@@ -41,6 +42,23 @@ export const Main = entry("Tasks", () => (
     <Note className="w-[1100px]">{`It opens on the Inbox, since three tasks wait on the owner: the tasks waiting on the owner across areas, oldest question first. Try: the sidebar (All Tasks, or an area, with its open tasks counted); a row, or Up and Down in the list; the filter in the toolbar; the search, which matches titles, owners, ids and the text of each task. ${FAKE}`}</Note>
   </view>
 ), { ...SIZE, size: [1148, 760] });
+
+const PANELS: { value: Panels; label: string }[] = [{ value: "two", label: "Two panels" }, { value: "one", label: "One panel" }];
+
+// The owner asked to try the task list and the details as two panels (T150); the single card
+// with a line between them, as it was, stays here to compare.
+export const PanelsCompare = entry("Tasks: one panel or two (compare)", () => {
+  const [panels, setPanels] = useState<Panels>("two");
+  return (
+    <view className="flex flex-col gap-3">
+      <view className="flex flex-row">
+        <SegmentedControl options={PANELS} value={panels} onChange={setPanels} label="Panels" size="small" testID="tasks-panels-switch" />
+      </view>
+      <Window folder={FIXTURE} initialView="all" panels={panels} testID="tasks-panels" />
+      <Note className="w-[1100px]">{`Two panels (the app's layout): the task list and the details each on their own card, 8 pt apart, as the card is 8 pt from the window's edges. One panel: both on one card with a line between them, as before. ${FAKE}`}</Note>
+    </view>
+  );
+}, { ...SIZE, size: [1148, 800] });
 
 export const All = entry("Tasks: all tasks", () => (
   <view className="flex flex-col gap-3">

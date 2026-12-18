@@ -40,10 +40,11 @@ a Unix socket at that path (docs/backend.md).
 {"seq": 12, "notify": false, "animate": true, "ops": [["c", 7, "view", {"tw": {"dir": "row"}, "ev": 1}], ["a", 0, 7, 0]]}
 ```
 
-`seq` numbers commits. `input` (optional, `{"n", "received", "handled", "sent"}`, wall-clock
-milliseconds) names the latest `track` input the app handled since its last batch, when it
-reached the app's thread, when its handler returned and when this batch was sent ("Drag
-delay"). `notify: true` asks for a `presented` event once the frame containing
+`seq` numbers commits. `input` (optional, `{"n", "received", "handled", "committing", "sent"}`,
+wall-clock milliseconds from the native module's `now()`) names the latest `track` input the app
+handled since its last batch: when it reached the app's thread, when its handler returned, when
+React started to commit (0 if it did not), and when this batch was sent ("Drag delay"). A batch may name an input and carry no ops: the app handled it and placed nothing new,
+which is what an element that follows the drag waits for ([drags.md](drags.md)). `notify: true` asks for a `presented` event once the frame containing
 this batch is on screen. `animate: true` lets the batch's changes move as each element's motion
 asks (below, "Motion"); without it (the default) the batch lands at once. The ops of a batch
 apply in order, all before the same frame.
@@ -80,9 +81,14 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
-- **Curves.** A change moves on a spring: a CSS curve that settles becomes a spring of its
-  duration and overshoot, and one that ends at speed (ease-in, linear) is a build error, since no
-  spring draws it. Entrances and exits are tweens, so on an element with `enter-*` or `exit-*`
+- **Curves.** A change moves on a spring: a CSS curve that settles inside 0..1 (ease-out,
+  ease-in-out) becomes a spring of its duration with no bounce, and one that ends at speed
+  (ease-in, linear) is a build error, since no spring draws it. A `cubic-bezier()` that leaves
+  0..1 (an overshoot, such as `ease-overshoot`) is played exactly instead: the style compiler
+  gives it as `motion: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's size, place,
+  translation, scale, rotation and opacity follow the curve, overshoot included, while its
+  colours move over the same duration without one. Interrupted, such a change turns from where
+  it is, as a CSS transition does (a reversal takes the share of the duration already travelled). Entrances and exits are tweens, so on an element with `enter-*` or `exit-*`
   classes such a curve is accepted and times the entrance and exit alone, exactly: the style
   compiler gives it as `presence: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's other
   changes land at once. A motion of duration zero (`transition-none`) asks for no motion.
@@ -185,6 +191,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
 | `source` | A `surface`'s source: the name its producer presents frames under. |
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
+| `follow` | The node follows a drag on the interface thread, where the app will place it: `{"handle", "axes", "within", "step", "stops", "grab", "value"}` ([drags.md](drags.md)). |
 | `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f": filled twin}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
@@ -212,9 +219,11 @@ so it is seen).
 - `scroll_value: "feed"` on a `scroll` publishes its vertical offset as the value `feed`.
 - `drag: {"axis": "x"|"y"|"both", "value": "card", "spring": [d, b]}` makes the node follow the
   pointer while pressed and spring back on release; its offset is published as `card`.
-- `bind: [{"p": "opacity"|"scale"|"rotate"|"blur"|"x"|"y", "src": "feed", "i": [a, b], "o": [c, d], "extend": false}]`
+- `bind: [{"p": "opacity"|"scale"|"rotate"|"blur"|"x"|"y"|"w"|"h", "src": "feed", "i": [a, b], "o": [c, d], "extend": false}]`
   maps a value through a linear interpolation onto a property, every frame. `rotate` is in
-  degrees; `x`, `y` and `blur` in points. Without `extend` the output is clamped to `o`.
+  degrees; `x`, `y` and `blur` in points. `w` and `h` are the node's width and height in
+  points, laid out again in the frame and not smoothed (a slider's fill beside its followed
+  knob, [drags.md](drags.md)). Without `extend` the output is clamped to `o`.
 
 No event reaches the client and no rebuild runs while these move.
 
@@ -299,25 +308,53 @@ reach the screen, so that the delay can be read from a running app after someone
 in it, with no tool attached and nothing to switch on (T135). It is read with the `drags`
 request, the inspect request of the same name, or `kit-canvas drags` on the canvas.
 
-For each of the last 400 inputs the backend keeps, in wall-clock milliseconds: `input` (the
-platform's own time for the event where it gives one, on macOS; else when the window received
-it: `clock` says which), and after it `ui` (the interface thread handled it and sent it to the
-app), `received`, `handled`, `sent` (from the batch's `input`: the app's thread received it, its
-handler returned, the commit was sent), `submitted` (the commit reached the backend), `applied`,
-`encoded` (the first frame drawn after it) and `presented` (the display time that frame was
-aimed at, where the display paces the window, on macOS: `displayTime`; else its encoding). An input the app merged away
-("Merged events") or answered without a commit of its own is shown by the next one it answered
-(`shownBy`). The answer:
+For each of the last 400 inputs the backend keeps these stages, in wall-clock milliseconds, in
+order:
+
+| Stage | When | Whose clock |
+| --- | --- | --- |
+| `input` | The platform's own time for the event where it gives one (macOS); else when the window received it. `clock` says which. | The event's own (macOS), mapped onto the system's wall clock by the smallest gap seen between an event's time and its handling; else the system's wall clock |
+| `frame` | The start of the frame whose update handled the input, if one did. `input` to `frame` is the wait for that frame; `frame` to `ui` is the part of its update before the handler. | The renderer's, mapped onto the wall clock |
+| `ui` | The interface thread handled it and sent it to the app. | The system's wall clock (the backend's `now_ms`) |
+| `received`, `handled`, `committing`, `sent` | From the batch's `input`: the app's thread received it; its handler returned; React had rendered the update and started to commit it (absent when no commit followed); the batch was sent. `handled` to `committing` is React's scheduling and render; `committing` to `sent` is its commit and the batch's encoding. | The system's wall clock, read through the native module's `now()`. JavaScript's own clock (`performance.timeOrigin + performance.now()`) runs a few milliseconds apart from it, which made `sent` to `submitted` negative before 2026-12-18. |
+| `submitted` | The commit reached the backend. | The system's wall clock |
+| `applied` | The interface thread applied it. | The system's wall clock |
+| `encoded` | The first frame drawn after it was encoded. | The renderer's, mapped onto the wall clock |
+| `presented` | The display time that frame was aimed at, where the display paces the window (macOS: `displayTime`); else its encoding. | The renderer's, mapped onto the wall clock |
+
+An input the app merged away ("Merged events") or answered without a commit of its own is shown
+by the next one it answered (`shownBy`). An input that moved an element that follows the drag
+([drags.md](drags.md)) also has `followed`: the first frame drawn after the interface thread
+placed it (in `stages`, `input-followed`).
+
+The answer:
 
 - `inputs`: the last 300, each with `n`, `id`, `phase`, `input`, and each stage as milliseconds
-  after `input`;
-- `last` (the last gesture, from its press) and `all` (every input kept): `delay` (from `input`
-  to `presented`: `n`, `median`, `p95`, `worst`), `stages` (the same spread for each step, over
-  the inputs that went through the app themselves), `inputs`, `shown`, `merged`;
-- `frames`: the intervals between the frames drawn while a gesture was held (the last 600), and
-  the display's refresh rate (`hz`) where the system reports it (macOS);
+  after `input`.
+- `last` (the last gesture, from its press) and `all` (every input kept), each with:
+  - `delay`: from `input` to `presented` (`n`, `median`, `p95`, `worst`);
+  - `stages`: the same spread for each step, over the inputs that went through the app
+    themselves, and `input-frame`, `frame-ui` and `input-followed`;
+  - `inputs`, `shown` and `merged`.
+- `frames`: the frames drawn while a gesture was held (the last 600), with their parts on the
+  interface thread, in milliseconds:
+  - `interval`, from the previous frame's start;
+  - `update` (events, the view, layout and paint), `encode` (uploads, the renderer's prepare and
+    draw, the submit) and `present` (the present call);
+  - `busy` (the sum of those three) and `idle` (the rest of the interval: waiting for the display,
+    for input, or for nothing to do, as when the pointer is held still);
+  - `gpu`, the GPU's own time, where the GPU reports it;
+  - `slowest`, the five longest intervals in full, each with its parts, `damage` (percent of the
+    window redrawn, GPU), `drawCalls`, `paintMisses` (elements painted again), `inputs` (handled
+    in its update) and `answers` (answers from the app it was the first to show);
+  - `recent`, the last 60 in full;
+  - `hz`, the display's refresh rate where the system reports it (macOS).
+
+  A long interval with a small `busy` is a wait, not a slow frame: on Linux, the longest are the
+  pointer held still after the press.
 - `held`: a gesture is in progress.
 
-What it costs: per input, one lock and an entry in a ring; per drawn frame, one lock. It does not
+What it costs: per input, one lock and an entry in a ring; per drawn frame, one lock (and, while a
+gesture is held, an entry in a ring); per answered input, three calls to the native clock. It does not
 ask to be told when each frame reaches the screen: that request, made per commit, made the app
 fall behind a drag on Linux (69 ms behind became 475 ms with the app answering 40 ms late).

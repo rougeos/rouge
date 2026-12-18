@@ -77,11 +77,31 @@ Overlays carry no enter or exit styles. Removal is immediate.
   same place and the same size.
 - Menu: the trigger opens it with a press, Return, Space or Down (first item highlighted) or Up
   (last); `{anchor: trigger, side: bottom, align: start, gap: 2, modal, fit}`.
+- One gesture (T137), for a menu button, a menu bar's titles and a select: the pointer's press
+  opens the menu at once (not its release), and while the button is held the menu follows the
+  pointer as if it were over it: rows light, submenus open after their delay, the safe triangle
+  holds, and in a menu bar another title's menu opens in its place. The release chooses the
+  item under it (at any level; not an item with a submenu); on the menu but on no item, back on
+  the trigger, or within 4 pt of the press (a click, however long), the menu stays open for the
+  pointer and the keys; anywhere else it closes. How: the trigger keeps the press (`onTrack`,
+  which `pressable` passes on), because the renderer ends a held press when a modal opens; so the
+  menu is not modal while the button is held and turns modal on the release if it stays open,
+  and the trigger hands it the press's moves and release in window points (its drawn rect at the
+  press plus the travel), which it checks against its rows' drawn rects. A menu button's trigger
+  is wrapped in a box that is measured for this. Not yet for a context menu: it opens on the
+  secondary button's release, and following a held secondary press needs a track of that button.
 - Submenu: `{anchor: a line along its item's top, as wide as the menu, side: end, align: start,
   gap: 1, fit}`: its first row on its item, one point of space between the two surfaces (the
   owner, 2026-12-18, T125; AppKit lays it 5 pt over the menu's edge, measured in the macOS test
-  VM). The pointer's way across other items toward it keeps it open (the triangle and the 450 ms
-  grace in `menus.tsx`), unchanged by the gap.
+  VM). The safe triangle (T141): the triangle from the pointer's last accepted point to the
+  submenu's two near corners, on whichever side it opened, is a safe zone. While the pointer
+  crosses other rows (the gap included) and each move of at least 4 pt stays in it, the apex
+  moves up, nothing else lights and the submenu stays; a move out of it hands the highlight to
+  the row under the pointer at once, and a pointer that stops over a row inside it hands it over
+  after 450 ms (`SUBMENU_GRACE_MS`; AppKit closed its submenu 420 to 500 ms after the pointer
+  left the item when slow or stopped, measured in the macOS test VM). Each nested submenu has
+  its own triangle. With no submenu open a row lights at once, as before. It is built from the
+  menu surface's pointer moves in window points and `native.rect` of the submenu's surface.
 - Menu bar (`MenuBar`): each title opens its menu as a Menu does. While one is open, the
   pointer on another title opens that one at once in its place, with no press, and Left and
   Right (when the highlighted item has no submenu to go into, or from inside a submenu for

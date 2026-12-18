@@ -113,13 +113,15 @@ def main():
         first = a.shown()
         # An entry other than the one shown first, found by the filter.
         a.press("canvas-filter")
-        subprocess.run([INPUT, "type", "switch"], check=True, timeout=10)
+        subprocess.run([INPUT, "type", "twins"], check=True, timeout=10)
         a.idle()
         rows = [x["id"] for x in walk(a.tree()) if (x.get("id") or "").startswith("entry:")]
-        # The many-controls entry if the filter finds it: it is slow to draw, so the zoom glides
-        # over many slow frames, which once held the save back until the glide ended.
+        # The icon twins entry if the filter finds it: the slowest of the library's entries to
+        # draw (about 0.5 s a snapshot, now the 500 controls of the old performance entry are
+        # gone, T145), so the zoom glides over many slow frames, which once held the save back
+        # until the glide ended.
         others = [r for r in rows if r[len("entry:"):] != first["entry"]]
-        target = next((r for r in others if "Perf" in r), others[0])
+        target = next((r for r in others if r.endswith("#IconTwins")), others[0])
         a.press(target)
         a.press("appearance-dark")
         a.pick("size", "800×600")

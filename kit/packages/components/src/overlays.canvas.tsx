@@ -6,7 +6,7 @@ import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Column, Row, Text } from "./layout.tsx";
 import { Button, IconButton, pressable } from "./Button.tsx";
-import { Menu, MenuBar, ContextMenu, Select, type MenuEntry } from "./menus.tsx";
+import { Menu, MenuBar, ContextMenu, Select, type MenuEntry, type MenuTriggerProps } from "./menus.tsx";
 import { Tooltip, Popover, Dialog } from "./overlays.tsx";
 import { TextInput } from "./fields.tsx";
 import { Preview, useForced } from "./preview.tsx";
@@ -60,7 +60,7 @@ const ARRANGE: MenuEntry[] = [
   { value: "group", label: "Group", shortcut: "Mod+G" },
 ];
 
-const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it opens 1 pt past the menu's edge, so the two surfaces have a point of space between them (AppKit lays it 5 pt over the edge, measured; the owner asked for the space); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items: each move inside the triangle toward the submenu keeps it open for 450 ms (AppKit: 420 to 500 ms); a move away closes it at once. Left gives the keys back; Escape closes every level.";
+const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it opens 1 pt past the menu's edge, so the two surfaces have a point of space between them (AppKit lays it 5 pt over the edge, measured; the owner asked for the space); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items (the safe triangle): while it heads into the triangle between where it is and the submenu's near corners, the rows it crosses do not light and the submenu stays; a move out of the triangle (straight down the menu, say) hands the highlight to the row under the pointer at once, and stopping over a row on the way hands it over after 450 ms (AppKit: 420 to 500 ms). To try: open Align with the pointer, then go diagonally to Bottom Edges across Distribute and Lock; then the same but stop over Distribute (after 450 ms it takes over and its own submenu opens); then go straight down from Align. Left gives the keys back; Escape closes every level.";
 
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
@@ -71,7 +71,7 @@ export const MenuSubmenu = entry("Menu: submenu", () => (
     </Row>
     <view className="h-[250px]" />
   </Stage>
-), { group: "Components/Menu", size: [640, 600] });
+), { group: "Components/Menu", size: [640, 700] });
 
 const BAR: { title: string; entries: MenuEntry[] }[] = [
   { title: "File", entries: FILE },
@@ -83,21 +83,21 @@ const BAR: { title: string; entries: MenuEntry[] }[] = [
   { title: "Arrange", entries: ARRANGE },
 ];
 const BarTitle = tiwi.view`flex flex-row items-center h-6 px-2 rounded-md corner-continuous active:bg-fill-2 open:bg-fill-2`;
-function BarTitleButton({ label, t }: { label: string; t: { onPress: () => void; open: boolean; popup: "menu"; testID: string } }) {
+function BarTitleButton({ label, t }: { label: string; t: MenuTriggerProps }) {
   return <BarTitle {...pressable({ ...t, label }, useForced(undefined))}><Text>{label}</Text></BarTitle>;
 }
 const BarRow = tiwi.view`flex flex-row items-center h-7 px-2 gap-0.5 self-stretch bg-frosted-2 border-b-hairline border-line-1`;
 
 export const MenuBarOpen = entry("Menu bar", () => (
   <Stage>
-    <Note>A press on a title opens its menu; a press on the open menu's title closes it. While a menu is open, the pointer on another title opens that menu in its place at once, with no press, and Left and Right (where the highlighted item has no submenu) move to the menu before or after, wrapping at the ends, with its first item highlighted, as on a Mac. With no menu open, the pointer over the titles opens nothing. Pressing a title and dragging into its menu to choose with the release is not built yet.</Note>
+    <Note>A press on a title opens its menu; a press on the open menu's title closes it. While a menu is open, the pointer on another title opens that menu in its place at once, with no press, and Left and Right (where the highlighted item has no submenu) move to the menu before or after, wrapping at the ends, with its first item highlighted, as on a Mac. With no menu open, the pointer over the titles opens nothing. A menu can also be used in one gesture, as on a Mac: press a title, drag into its menu with the button held (onto another title, that title's menu opens in its place), and release on an item to choose it; a release on the menu but on no item, back on a title, or after a click leaves the menu open; anywhere else it closes. To try: press File, drag to Close, release; then press, drag across to View, release on As Icons.</Note>
     <BarRow role="group" aria-label="Menu Bar">
       <MenuBar menus={BAR} onAction={() => {}} defaultOpen="Edit" testID="bar"
         title={(m, t) => <BarTitleButton label={m.title} t={t} />} />
     </BarRow>
     <view className="h-[200px]" />
   </Stage>
-), { group: "Components/Menu", size: [640, 500] });
+), { group: "Components/Menu", size: [640, 580] });
 
 const SIZES = [
   { value: "small", label: "Small" },

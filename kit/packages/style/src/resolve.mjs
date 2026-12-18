@@ -326,10 +326,10 @@ export function bounceForOvershoot(o) {
 
 /**
  * A CSS timing function as a spring of the transition's duration: { bounce } or { no }.
- * Our motion is a spring (springs carry velocity when interrupted); a curve that decelerates
- * into its end is drawn as a spring that settles over the same duration, and a curve that
- * overshoots as a spring with the same overshoot. A curve that ends at speed (ease-in, linear,
- * steps) has no spring that draws it.
+ * A curve that decelerates into its end inside 0..1 is drawn as a spring that settles over the
+ * same duration (springs carry velocity when interrupted). A curve that leaves 0..1 (an
+ * overshoot) is not a spring: it is drawn exactly, as a timed curve (`timedEase`), and is not
+ * asked here. A curve that ends at speed (ease-in, linear, steps) has no spring that draws it.
  */
 export function springForEase(e) {
   const t = e.trim();
@@ -340,6 +340,19 @@ export function springForEase(e) {
   // Decelerates into the end: the last control point is left of the end and not below it.
   if (!(x2 < 1 && y2 >= 1 - 1e-9)) return { no: `the curve ${t} ends at speed; a spring always settles (use an ease-out or overshooting curve)` };
   return { bounce: bounceForOvershoot(bezierPeak(x1, y1, x2, y2) - 1) };
+}
+
+/**
+ * The control points of a cubic-bezier() whose progress leaves 0..1 (a y control point outside
+ * it: an overshoot past the end, or a dip before the start), or null. Such a curve is drawn
+ * exactly, on its duration, for place, size, translation, scale, rotation and opacity; no
+ * spring has its shape (a spring of the same overshoot reaches its peak later and is still
+ * moving when the curve has ended). Colours move over the same duration without overshoot: a
+ * colour cannot pass its target.
+ */
+export function timedEase(e) {
+  const p = e.trim().startsWith("cubic-bezier(") ? bezierForEase(e) : null;
+  return p && (p[1] < 0 || p[1] > 1 || p[3] < 0 || p[3] > 1) ? p : null;
 }
 
 /**
@@ -940,8 +953,11 @@ export async function createResolver({ cssFile, css } = {}) {
         else part.bws = w;
       }
       if (none) part.motion = { d: 0, b: 0 };
-      else if (dur != null || ease != null) {
-        // Tailwind's tween curves become springs of the same duration (springSettle above).
+      else if (ease && timedEase(ease.v)) {
+        // A curve that leaves 0..1 (an overshoot) plays exactly, on its duration (timedEase).
+        part.motion = { d: dur ?? 0.15, e: timedEase(ease.v) };
+      } else if (dur != null || ease != null) {
+        // Tailwind's settling curves become springs of the same duration (springForEase above).
         const sp = ease ? springForEase(ease.v) : { bounce: 0 };
         // Name the class that chose the curve (ease-in), not the one that applies it (transition).
         const easeCls = items.find((i) => i.decls.some(([p]) => p === "--tw-ease"))?.cls ?? ease?.cls;

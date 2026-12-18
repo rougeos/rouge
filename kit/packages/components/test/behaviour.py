@@ -382,6 +382,72 @@ def slider_checks(a):
     check("slider.disabled", "disabled" in (d.get("states") or []) and "slider-off-knob" not in focused(a), [d.get("states"), focused(a)])
 
 
+def follow_slider_checks(a):
+    """A slider that follows the pointer (`follow`, T135, docs/drags.md), its app answering each
+    change 40 ms late: in every frame the knob is where the pointer was when the frame began, and
+    the fill ends at the knob's center in the same frame; the release ends where the app put it,
+    with no frame going back; Escape gives the value and the place back."""
+    o = window_rect(a.p.pid)
+    root, kb = bounds(a, "fs"), bounds(a, "fs-knob")
+    # 0 to 100, 218 pt wide, an 18 pt knob: 200 pt of travel, 2 pt a unit; it starts at 50.
+    x0, y0 = int(o["x"] + kb[0] + kb[2] / 2), int(o["y"] + kb[1] + kb[3] / 2)
+    from kitapp import SESSION
+
+    def raw(*c):
+        with open(os.path.join(SESSION, "vinput"), "w") as f:
+            f.write(" ".join(str(x) for x in c) + "\n")
+
+    def frames():
+        return [(f["at"], f["nodes"]["fs-knob"]["rect"], (f["nodes"].get("fs-fill") or {}).get("rect"))
+                for f in a.inspect.call("lists", record=False).get("drawn", []) if "fs-knob" in f.get("nodes", {})]
+    pointer("move", x0, y0)
+    raw("down")
+    time.sleep(0.15)
+    a.inspect.call("lists", record=True)
+    for i in range(1, 21):
+        raw("move", x0 + 3 * i, y0)
+        time.sleep(1 / 60)
+    time.sleep(0.15)
+    fr = frames()
+    rec = a.inspect.call("drags")
+    moves = [m for m in rec.get("inputs", []) if m.get("phase") == "move"][-20:]
+    handled = [(m["input"] + m["ui"], 3 * (k + 1)) for k, m in enumerate(moves)]
+    behind, apart = [], []
+    for at, k, f in fr:
+        due = [t for (w, t) in handled if w < at - 5]
+        if due and k[0] - kb[0] < due[-1] - 0.01:
+            behind.append([round(k[0] - kb[0], 1), due[-1]])
+        # The fill runs from the knob's center at value 0 (root + 9) to the knob's center.
+        if f and abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51:
+            apart.append([round(f[0] + f[2], 1), round(k[0] + k[2] / 2, 1)])
+    check("follow-slider.first-frame", len(moves) == 20 and len(fr) > 5 and not behind, [len(moves), len(fr), behind[:6]])
+    check("follow-slider.knob-and-fill", len(fr) > 5 and not apart, [len(fr), apart[:6]])
+    a.inspect.call("lists", record=True)
+    ends = out(a, "fs-end")
+    raw("up")
+    time.sleep(0.5)
+    fr = frames()
+    xs = [k[0] for _, k, _ in fr]
+    back = [(p, q) for p, q in zip(xs, xs[1:]) if q < p - 0.01]
+    kb2 = bounds(a, "fs-knob")
+    check("follow-slider.release", out(a, "fs") == "80" and out(a, "fs-end") == str(int(ends) + 1) and abs(kb2[0] - (kb[0] + 60)) < 0.51 and not back,
+          [out(a, "fs"), ends, out(a, "fs-end"), kb[0], kb2[0], back[:4]])
+    # Escape gives the value back, and the knob to its place.
+    x1 = int(o["x"] + kb2[0] + kb2[2] / 2)
+    pointer("move", x1, y0)
+    raw("down")
+    for i in range(1, 11):
+        raw("move", x1 - 6 * i, y0)
+        time.sleep(1 / 60)
+    time.sleep(0.3)
+    moved = out(a, "fs")
+    key("Escape")
+    raw("up")
+    time.sleep(0.5)
+    kb3 = bounds(a, "fs-knob")
+    check("follow-slider.cancel", moved == "50" and out(a, "fs") == "80" and abs(kb3[0] - kb2[0]) < 0.51, [moved, out(a, "fs"), kb2[0], kb3[0]])
+
+
 def submenu_checks(a):
     """Submenus: the open delay, closing on another item, the safe triangle, the keys, the edge."""
     o = window_rect(a.p.pid)
@@ -871,6 +937,333 @@ def menus():
         a.stop()
 
 
+def triangle_checks(a):
+    """The safe triangle toward an open submenu (menus.tsx, T141), with real pointer moves in
+    small steps (the pointer's own path, not jumps), read from the tree and the drawn frames."""
+    import math
+    o = window_rect(a.p.pid)
+
+    def at(id):
+        b = bounds(a, id)
+        return (o["x"] + b[0], o["y"] + b[1], b[2], b[3]) if b else None
+
+    def present(id):
+        return bool(find(a.tree(), id))
+
+    def glide(p0, p1, step=2.5, pause=0.008, check_mid=None):
+        n = max(1, math.ceil(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / step))
+        mid = []
+        for i in range(1, n + 1):
+            f = i / n
+            pointer("move", int(round(p0[0] + (p1[0] - p0[0]) * f)), int(round(p0[1] + (p1[1] - p0[1]) * f)))
+            time.sleep(pause)
+            if check_mid and i in (n // 3, 2 * n // 3):
+                mid.append(check_mid())
+        return mid
+
+
+    def open_align(menu, end=False):
+        click(a, menu)
+        x, y, w, h = at(f"{menu}-menu-align")
+        p = (x + 40, y + h / 2) if end else (x + w - 40, y + h / 2)
+        pointer("move", int(p[0]), int(p[1]))
+        time.sleep(0.45)
+        return p
+
+    for menu, end in (("tri", False), ("trie", True)):
+        side = "start" if end else "end"
+        sub = f"{menu}-menu-align-menu"
+        # The diagonal from Align to the submenu's last row, across the rows under Align: the
+        # submenu stays open, so no other row took the highlight (one that did would close it).
+        p = open_align(menu, end)
+        opened = present(sub)
+        sx, sy, sw, sh = at(sub)
+        mb, sb = bounds(a, f"{menu}-menu"), bounds(a, sub)
+        flipped = mb and sb and (sb[0] + sb[2] <= mb[0] + 0.6 if end else sb[0] >= mb[0] + mb[2] - 0.6)
+        lx, ly, lw, lh = at(f"{sub}-bottom")
+        target = (lx + lw - 30, ly + lh / 2) if end else (lx + 30, ly + lh / 2)
+        mid = glide(p, target, check_mid=lambda: present(sub))
+        time.sleep(0.15)
+        stayed = present(sub)
+        pointer("click")
+        time.sleep(0.25)
+        ok = opened and flipped and all(mid) and stayed and out(a, "tri") == "bottom"
+        check(f"triangle.{side}.diagonal-keeps-submenu", ok,
+              {"opened": opened, "on_its_side": flipped, "on_the_way": mid, "after": stayed, "chosen": out(a, "tri")})
+        # Straight down from Align to Distribute: Distribute takes the highlight at once (Align's
+        # submenu closes within 100 ms, and Distribute's opens 200 ms later).
+        p = open_align(menu, end)
+        dx, dy, dw, dh = at(f"{menu}-menu-distribute")
+        glide(p, (p[0], dy + dh / 2))
+        time.sleep(0.1)
+        gone = not present(sub)
+        time.sleep(0.35)
+        theirs = present(f"{menu}-menu-distribute-menu")
+        check(f"triangle.{side}.straight-down-hands-over-at-once", gone and theirs, {"closed": gone, "distribute's opened": theirs})
+        key("Escape")
+        key("Escape")
+        # Along the diagonal, stopping over Group inside the triangle: the submenu waits, then
+        # Group takes the highlight after SUBMENU_GRACE_MS (450 ms; AppKit: 420 to 500 ms).
+        p = open_align(menu, end)
+        # 32 pt across for 72 down: inside the triangle (its lower edge runs about 0.33 pt across
+        # for each point down here) and still inside Group's row.
+        gx, gy, gw, gh = at(f"{menu}-menu-group")
+        stop = (p[0] + (-32 if end else 32), gy + gh / 2)
+        glide(p, stop)
+        time.sleep(0.25)
+        waited = present(sub)
+        time.sleep(0.5)
+        gone = not present(sub)
+        key("Return")
+        chosen = out(a, "tri")
+        if chosen is None:
+            key("Escape")
+            key("Escape")
+            key("Escape")
+        check(f"triangle.{side}.pause-hands-over", waited and gone and chosen == "group", {"at 250 ms": waited, "gone at 750 ms": gone, "chosen": chosen})
+
+    # Nested: along Align's row into the submenu's first row (More Options), then down its
+    # diagonal to the nested submenu's last row, across the submenu's own rows.
+    p = open_align("tri")
+    mx, my, mw, mh = at("tri-menu-align-menu-more")
+    q = (mx + mw - 30, my + mh / 2)
+    glide(p, q)
+    time.sleep(0.45)
+    nested = "tri-menu-align-menu-more-menu"
+    opened = present(nested)
+    lx, ly, lw, lh = at(f"{nested}-m4")
+    mid = glide(q, (lx + 30, ly + lh / 2), check_mid=lambda: present(nested))
+    time.sleep(0.15)
+    stayed = present(nested)
+    pointer("click")
+    time.sleep(0.25)
+    check("triangle.nested-keeps-submenu", opened and all(mid) and stayed and out(a, "tri") == "m4", {"opened": opened, "during": mid, "after": stayed, "chosen": out(a, "tri")})
+    # No submenu open: a row takes the highlight at once, as before.
+    click(a, "tri")
+    gx, gy, gw, gh = at("tri-menu-group")
+    pointer("move", int(gx + 30), int(gy + gh / 2))
+    time.sleep(0.1)
+    lx, ly, lw, lh = at("tri-menu-lock")
+    pointer("move", int(lx + 30), int(ly + lh / 2))
+    time.sleep(0.1)
+    key("Return")
+    check("triangle.no-submenu-no-delay", out(a, "tri") == "lock", out(a, "tri"))
+    # The keys are as before: Down to Align, Right goes in at its first item, Down, Return.
+    click(a, "tri")
+    pointer("move", 5, 5)
+    for k in ("Down", "Right", "Down", "Return"):
+        key(k)
+    check("triangle.keys-unchanged", out(a, "tri") == "start", out(a, "tri"))
+
+
+def gesture_checks(a, titles, bar_open):
+    """Menus in one gesture (menus.tsx, useHold; T137): press a trigger, drag into its menu with
+    the button held, release on an item. Real pointer input in small steps."""
+    import math
+    o = window_rect(a.p.pid)
+
+    def at(id):
+        b = bounds(a, id)
+        return (o["x"] + b[0] + b[2] / 2, o["y"] + b[1] + b[3] / 2) if b else None
+
+    def present(id):
+        return bool(find(a.tree(), id))
+
+    def glide(p0, p1, step=3, pause=0.01):
+        n = max(1, math.ceil(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / step))
+        for i in range(1, n + 1):
+            f = i / n
+            pointer("move", int(round(p0[0] + (p1[0] - p0[0]) * f)), int(round(p0[1] + (p1[1] - p0[1]) * f)))
+            time.sleep(pause)
+        return p1
+
+    def press_on(id):
+        x, y = centre(a, id)
+        pointer("move", int(x), int(y))
+        time.sleep(0.2)
+        pointer("down")
+        time.sleep(0.3)
+        return (x, y)
+
+    def release():
+        pointer("up")
+        time.sleep(0.35)
+
+    def shut():
+        for _ in range(3):
+            key("Escape")
+
+    # Menu bar: press File, drag down to Close, release: Close is chosen and the menu closes.
+    p = press_on("bar-file")
+    held = bar_open()
+    p = glide(p, (p[0], p[1] + 12))
+    p = glide(p, at("bar-file-menu-close"))
+    release()
+    check("gesture.menubar.press-drag-release", held == ["file"] and out(a, "bar") == "close" and bar_open() == [], [held, out(a, "bar"), bar_open()])
+    # Across the titles with the button held: File, then Edit's menu in its place, release on Copy.
+    p = press_on("bar-file")
+    p = glide(p, titles["edit"])
+    time.sleep(0.2)
+    moved = bar_open()
+    p = glide(p, (p[0], p[1] + 12))
+    p = glide(p, at("bar-edit-menu-copy"))
+    release()
+    check("gesture.menubar.across-titles", moved == ["edit"] and out(a, "bar") == "copy" and bar_open() == [], [moved, out(a, "bar"), bar_open()])
+    # Into a submenu with the button held, across a sibling under its item (the safe triangle):
+    # Find opens, the diagonal to its last item keeps it, the release chooses there.
+    p = press_on("bar-edit")
+    p = glide(p, (p[0], p[1] + 12))
+    fx, fy = at("bar-edit-menu-find")
+    fb = bounds(a, "bar-edit-menu-find")
+    p = glide(p, (o["x"] + fb[0] + fb[2] - 30, fy))
+    time.sleep(0.45)
+    opened = present("bar-edit-menu-find-menu")
+    lb = bounds(a, "bar-edit-menu-find-menu-find-sel")
+    mid = []
+    if lb:
+        q = (o["x"] + lb[0] + 30, o["y"] + lb[1] + lb[3] / 2)
+        n = 0
+        while math.hypot(q[0] - p[0], q[1] - p[1]) > 3:
+            d = math.hypot(q[0] - p[0], q[1] - p[1])
+            p = (p[0] + (q[0] - p[0]) * 3 / d, p[1] + (q[1] - p[1]) * 3 / d)
+            pointer("move", int(round(p[0])), int(round(p[1])))
+            time.sleep(0.01)
+            n += 1
+            if n % 6 == 0:
+                mid.append(present("bar-edit-menu-find-menu"))
+        p = glide(p, q)
+    release()
+    check("gesture.menubar.triangle-into-submenu", opened and all(mid) and out(a, "bar") == "find-sel" and bar_open() == [], [opened, mid, out(a, "bar"), bar_open()])
+    # A click (press and release without moving, even a slow one) leaves the menu open.
+    p = press_on("bar-view")
+    time.sleep(0.5)
+    release()
+    stays = bar_open()
+    shut()
+    check("gesture.menubar.slow-click-stays", stays == ["view"], stays)
+    # Released on a disabled row of the menu: it stays open, nothing is chosen.
+    before = out(a, "bar")
+    p = press_on("bar-edit")
+    p = glide(p, (p[0], p[1] + 12))
+    p = glide(p, at("bar-edit-menu-redo"))
+    release()
+    stays = bar_open()
+    shut()
+    check("gesture.menubar.release-on-disabled-stays", stays == ["edit"] and out(a, "bar") == before, [stays, out(a, "bar")])
+    # Dragged into the menu and back onto its title: it stays open.
+    p = press_on("bar-file")
+    p = glide(p, (p[0], p[1] + 12))
+    p = glide(p, at("bar-file-menu-open"))
+    p = glide(p, titles["file"])
+    release()
+    stays = bar_open()
+    shut()
+    check("gesture.menubar.back-on-title-stays", stays == ["file"], stays)
+    # Dragged into the menu and released away from it and the titles: it closes, nothing chosen.
+    p = press_on("bar-file")
+    p = glide(p, (p[0], p[1] + 12))
+    p = glide(p, at("bar-file-menu-open"))
+    bx, by = centre(a, "out-bar")
+    p = glide(p, (bx + 200, by))
+    release()
+    check("gesture.menubar.release-away-closes", bar_open() == [] and out(a, "bar") == before, [bar_open(), out(a, "bar")])
+
+    # A menu button: press, drag to Copy, release.
+    p = press_on("menu")
+    p = glide(p, (p[0], p[1] + 14))
+    p = glide(p, at("menu-menu-copy"))
+    release()
+    check("gesture.menu.press-drag-release", out(a, "menu") == "copy" and not present("menu-menu"), [out(a, "menu"), present("menu-menu")])
+    # With the triangle: Arrange, held, to Align, its submenu opens, the diagonal to Bottom Edges
+    # across Distribute, Offline and Group, release.
+    p = press_on("tri")
+    p = glide(p, (p[0], p[1] + 14))
+    ab = bounds(a, "tri-menu-align")
+    p = glide(p, (o["x"] + ab[0] + ab[2] - 40, o["y"] + ab[1] + ab[3] / 2))
+    time.sleep(0.45)
+    opened = present("tri-menu-align-menu")
+    bb = bounds(a, "tri-menu-align-menu-bottom")
+    mid = []
+    if bb:
+        q = (o["x"] + bb[0] + 30, o["y"] + bb[1] + bb[3] / 2)
+        n = 0
+        while math.hypot(q[0] - p[0], q[1] - p[1]) > 3:
+            d = math.hypot(q[0] - p[0], q[1] - p[1])
+            p = (p[0] + (q[0] - p[0]) * 3 / d, p[1] + (q[1] - p[1]) * 3 / d)
+            pointer("move", int(round(p[0])), int(round(p[1])))
+            time.sleep(0.01)
+            n += 1
+            if n % 6 == 0:
+                mid.append(present("tri-menu-align-menu"))
+        p = glide(p, q)
+    release()
+    check("gesture.menu.triangle-into-submenu", opened and all(mid) and out(a, "tri") == "bottom", [opened, mid, out(a, "tri")])
+    # Straight down from Align with the button held: Distribute takes over at once, as without it.
+    p = press_on("tri")
+    p = glide(p, (p[0], p[1] + 14))
+    p = glide(p, (o["x"] + ab[0] + ab[2] - 40, o["y"] + ab[1] + ab[3] / 2))
+    time.sleep(0.45)
+    opened = present("tri-menu-align-menu")
+    p = glide(p, (p[0], p[1] + ab[3]))
+    time.sleep(0.1)
+    gone = not present("tri-menu-align-menu")
+    release()
+    shut()
+    check("gesture.menu.straight-down-hands-over", opened and gone, [opened, gone])
+
+    # A select: press on it, drag from the chosen row to Large, release.
+    before = out(a, "sel")
+    p = press_on("sel")
+    held = present("sel-list")
+    p = glide(p, at("sel-list-large"))
+    release()
+    check("gesture.select.press-drag-release", held and out(a, "sel") == "large" and not present("sel-list"), [held, before, out(a, "sel"), present("sel-list")])
+    # A click on it leaves it open; the keys then work in it.
+    p = press_on("sel")
+    release()
+    stays = present("sel-list")
+    key("Up")
+    key("Return")
+    check("gesture.select.click-stays", stays and out(a, "sel") == "medium", [stays, out(a, "sel")])
+
+    # The context menu's submenu keeps the safe triangle of its own: diagonal from Transformations
+    # to its last item, across Paste; then the straight path down hands over at once.
+    x, y = centre(a, "ctx")
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    time.sleep(0.3)
+    cb = bounds(a, "ctx-menu-case")
+    p = (o["x"] + cb[0] + cb[2] - 40, o["y"] + cb[1] + cb[3] / 2)
+    pointer("move", int(p[0]) - 6, int(p[1]))
+    time.sleep(0.05)
+    pointer("move", int(p[0]), int(p[1]))
+    time.sleep(0.45)
+    opened = present("ctx-menu-case-menu")
+    lb = bounds(a, "ctx-menu-case-menu-title")
+    q = (o["x"] + lb[0] + 30, o["y"] + lb[1] + lb[3] / 2) if lb else p
+    glide(p, q, step=2.5)
+    time.sleep(0.15)
+    stayed = present("ctx-menu-case-menu")
+    pointer("click")
+    time.sleep(0.3)
+    check("gesture.context.triangle-keeps-submenu", opened and stayed and out(a, "ctx") == "title", [opened, stayed, out(a, "ctx")])
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    time.sleep(0.3)
+    cb = bounds(a, "ctx-menu-case")
+    p = (o["x"] + cb[0] + cb[2] - 40, o["y"] + cb[1] + cb[3] / 2)
+    pointer("move", int(p[0]) - 6, int(p[1]))
+    time.sleep(0.05)
+    pointer("move", int(p[0]), int(p[1]))
+    time.sleep(0.45)
+    opened = present("ctx-menu-case-menu")
+    glide(p, (p[0], p[1] + cb[3]))
+    time.sleep(0.1)
+    gone = not present("ctx-menu-case-menu")
+    shut()
+    check("gesture.context.straight-down-hands-over", opened and gone, [opened, gone])
+
+
 def menus_checks(a):
     seen = {}      # every surface opened: its rows' heights
     expect = {}    # a surface's row height where it is not MENU_ROW (a select's: its trigger's)
@@ -965,18 +1358,7 @@ def menus_checks(a):
     key("Return")
     check("menubar.right-from-submenu", inside and on == ["view"] and out(a, "bar") == "icons", [inside, on, out(a, "bar")])
 
-    # Pressing a title, dragging into its menu and releasing on an item (one press, as AppKit
-    # allows) is not built: reported, not judged, so a change in it is seen.
-    to("file")
-    pointer("down")
-    held = bar_open()
-    x, y = titles["file"]
-    for i in range(1, 9):
-        pointer("move", int(x), int(y + 6 * i))
-        time.sleep(0.03)
-    pointer("up")
-    time.sleep(0.3)
-    print(f"REPORT menubar.press-drag-release: open while held {held}, open after the release {bar_open()}, chosen {out(a, 'bar')!r}", flush=True)
+    gesture_checks(a, titles, bar_open)
     key("Escape")
 
     # A menu and its submenu, and the submenu 1 pt past the menu's edge.
@@ -1050,6 +1432,8 @@ def menus_checks(a):
     check("menus.one-item-size", want <= set(seen) and not off and expect.get("sm-list") == 20,
           {"surfaces": sorted(seen), "missing": sorted(want - set(seen)), "off": off, "selects": expect})
 
+    triangle_checks(a)
+
     # The tooltip: a regular control's height (24 pt) for one line, its text in the middle; the
     # shortcut's key caps keep their 16 pt. At scale 1 the 0.5 pt hairline edge takes a whole
     # point each side, so the tooltip is 25 pt here (24 at scale 2, where the edge is 0.5 pt).
@@ -1070,7 +1454,7 @@ def menus_checks(a):
 
 def desktop():
     """The desktop pieces (test/app/desktop.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560", env={"KIT_WATCH_DRAWN": "sb"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560", env={"KIT_WATCH_DRAWN": "sb,fs-knob,fs-fill"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -1083,6 +1467,7 @@ def desktop():
         rings.keyboard_after_click(a, check, "sb-home", "Down", "sb")
         rings.ring_on_row(a, check, "sb", "sidebar")
         chevron.chevron_checks(a, check, out)
+        follow_slider_checks(a)
     finally:
         a.stop()
 
@@ -1170,7 +1555,7 @@ def main_window():
         a.action("switch", "focus")
         key("space")
         check("switch.space", out(a, "switch") == "false", out(a, "switch"))
-        # Motion, sampled from what is drawn: the thumb travels on its spring when the app's
+        # Motion, sampled from what is drawn: the thumb travels on its curve when the app's
         # state changes, and a pressed control keeps its size and place.
         def sample(ids, span=0.5):
             seen, t0 = [], time.time()
@@ -1184,7 +1569,7 @@ def main_window():
         xs = [d["switch-thumb"]["bounds"][0] for d in sample(["switch-thumb"]) if d.get("switch-thumb")]
         after = xs[-1] if xs else None
         between = [x for x in xs if after is not None and min(before, after) + 0.5 < x < max(before, after) - 0.5]
-        check("switch.thumb-moves-on-spring", after is not None and abs(after - before) > 10 and len(between) >= 2,
+        check("switch.thumb-moves", after is not None and abs(after - before) > 10 and len(between) >= 2,
               {"from": before, "to": after, "frames_between": len(between)})
         # The track's colour fades with the thumb, both ways, toggled from the keyboard: pictures
         # of the track taken through the inspect interface while it moves show colours between

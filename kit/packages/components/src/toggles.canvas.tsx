@@ -20,7 +20,7 @@ export const Switches = entry("Switch", () => (
       (on, s) => <Switch label="Wi-Fi" checked={on} {...s} />,
       { columnWidth: 80 },
     )}
-    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[640px]">Pressed: the thumb only, at once, knob-pressed (ours: #e6e6e6 in light, as the slider's knob, #d1d1d1 in dark); the track's colour does not change (macOS, measured: only the knob changes). A press from Space does not show on the thumb yet: the renderer reports pointer presses only. Turned on or off, the thumb moves on the toggle spring (0.25 s, bounce 0.3) and the track fades between the off fill and the accent over the same 0.25 s, without bounce.</text>
+    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[640px]">Pressed: the thumb only, at once, knob-pressed (ours: #e6e6e6 in light, as the slider's knob, #d1d1d1 in dark); the track's colour does not change (macOS, measured: only the knob changes). A press from Space does not show on the thumb yet: the renderer reports pointer presses only. Turned on or off, the thumb moves on the reference's curve, 250 ms of cubic-bezier(0.34, 1.4, 0.64, 1) (about 5% past its rest, then back), the same both ways, and the track fades between the off fill and the accent over the same 250 ms, without bounce.</text>
   </Preview>
 ), { group: "Components/Switch", size: "content" });
 

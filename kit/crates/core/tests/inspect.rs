@@ -120,6 +120,7 @@ impl Inspector for Moving {
                     fill: Some("#ff0000ff".into()),
                     moving: true,
                     exiting: false,
+                    following: None,
                 })
             })
             .collect())

@@ -305,7 +305,7 @@ Core primitives come first because every component after the first few needs one
 | 2 | Button base, Button, Icon button, groups | Paint states (hover, pressed, focus-visible, disabled) able to change text colour; an open state; focus ring |
 | 3 | Tooltip, Keyboard shortcut, command buttons, overflow label | Overlay layer; anchored positioning (side, align, offset, flip, shift, collision padding, anchor hidden); hover intent with a window-wide delay group; text measurement (truncation, balanced wrap); commands and shortcuts service |
 | 4 | Text input, Text area | Text editing (single and multi-line, auto-grow by lines, caret colour, placeholder style, secret); key handling with stop |
-| 5 | Switch | Checked state; overshoot spring on position and colour |
+| 5 | Switch | Checked state; the overshoot curve played exactly on position, a fade without overshoot on colour |
 | 6 | Popup surface, Menu, Select | Dismissal (outside press, Escape, Tab); focus scope with roving highlight and typeahead; focus restoration; shared columns; scroll element with edge fade, no scroll bar, no chaining; popup material (backdrop blur) |
 | 7 | Dialog | Modal focus trap; inert background; modal command scope; scrim; animation presence (enter and exit with retention) |
 | 8 | Collapsible, Text link, Banner, Card, Empty state, loading indicators | Expanded state; underline; per-side hairlines; size-based variants (container queries); live regions; loops (spin, keyframed opacity, gradient sweep over text) |

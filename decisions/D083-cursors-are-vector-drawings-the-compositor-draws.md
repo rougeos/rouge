@@ -52,6 +52,14 @@ On the three points the coordinator raised, the owner the same day:
 
 How the recognisable set is made (Q98): flat coloured squares, one colour a kind, as the owner proposed, which survive a program rescaling them but show the user a coloured square wherever recognition fails or a program draws the cursor into its own window; or the real cursors rendered to bitmaps and recognised by their exact pixels, which fail soft (the bitmap of the same cursor is shown) but are not recognised once a program rescales them. Which programs rescale is not measured yet.
 
+## Refinement, 2026-12-18: our cursors are for our own desktop only
+
+The owner, when the first version of our own cursor set landed (T101): "Our own cursors should only be used in our compositor/DE of course. On other platforms we'll follow that platform's cursors." And: "on linux we'll accept cursor themes to use the system's", "(Linux outside of rouge that is)".
+
+So the set under `kit/design/cursors/ours` is drawn by our compositor and nowhere else. An app built with the framework and run on another system asks that system for a cursor kind and gets that system's cursor: on macOS and Windows the platform's own, and on a Linux desktop that is not ours the cursor theme the user has set there, through the cursor-shape protocol where the compositor has it and the theme's files otherwise. The framework does not carry our cursors to those systems and does not draw a cursor itself there.
+
+No reason was given beyond "of course"; the record's original text already said that other platforms use the system's cursors. What this adds is that it holds for Linux outside our desktop too, and that it is a rule for the set, not only a default.
+
 ## Links
 
 - [specs/13-app-framework.md](../specs/13-app-framework.md): the framework and its cursor style.

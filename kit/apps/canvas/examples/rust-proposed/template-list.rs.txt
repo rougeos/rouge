@@ -1,0 +1,56 @@
+use kit::components::{Column, ColumnGap, Text, TextTone};
+use kit::prelude::*;
+use kit::style::tiwi;
+
+#[derive(Clone, Record)]
+struct Message {
+    #[key]
+    id: u32,
+    from: String,
+    subject: String,
+    unread: bool,
+}
+
+fn messages() -> Vec<Message> {
+    (0..10_000)
+        .map(|i| Message {
+            id: i + 1,
+            from: ["Ada", "Grace", "Alan", "Barbara"][i as usize % 4].into(),
+            subject: format!("Weekly report {}", i + 1),
+            unread: i % 3 == 0,
+        })
+        .collect()
+}
+
+tiwi! {
+    MessageRow = view "flex flex-row items-center gap-2 h-8 px-3"
+    Dot = view "size-2 rounded-full bg-accent"
+    From = text "w-20 text-xs text-primary truncate" { unread: "font-semibold" }
+    Subject = text "grow text-xs text-secondary truncate"
+}
+
+pub fn inbox() -> Element {
+    let opened = use_state(|| None::<u32>);
+    let items = use_memo(messages);
+    Column::new()
+        .gap(ColumnGap::G2)
+        .child(
+            TemplateList::new(items, 32.0, move |m: Fields<Message>| {
+                MessageRow::new()
+                    .aria_label(m.subject)
+                    .on_press(move |m: &Message| opened.set(Some(m.id)))
+                    .child(when(m.unread, Dot::new()))
+                    .child(From::new().unread(m.unread).child(m.from))
+                    .child(Subject::new().child(m.subject))
+            })
+            .class(tw!("w-96 h-56 rounded-lg corner-continuous bg-surface-1")),
+        )
+        .child(
+            Text::new(match opened.get() {
+                Some(id) => format!("Opened message {id}"),
+                None => "Press a row".into(),
+            })
+            .tone(TextTone::Secondary),
+        )
+        .into()
+}

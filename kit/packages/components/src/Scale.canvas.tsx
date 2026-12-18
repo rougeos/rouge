@@ -1,6 +1,6 @@
 // Control sizes: the scale in use (scale.ts, `SCALE`: B, the owner's choice of 2026-12-16), every
-// row-height control at the three sizes, one row per size, so heights and text line up; and the
-// candidate scales side by side ("Control sizes: compare"), kept while the choice may change.
+// row-height control at the three sizes, one row per size, so heights and text line up. The
+// owner kept this scale (T035; D62), and the other candidates' compare was removed (T145).
 // test/checks.mjs measures each control against its scale's table.
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -64,12 +64,5 @@ export const ControlSizes = entry("Control sizes", () => (
   <Stage>
     <ScaleRows k={inUse} scale={SCALE} />
     <text className="text-xs text-tertiary whitespace-normal w-[900px]">{NOTE}</text>
-  </Stage>
-), { group: "Components/Control sizes", size: "content" });
-
-export const ControlSizesCompare = entry("Control sizes: compare", () => (
-  <Stage>
-    {(Object.keys(CANDIDATES) as Key[]).map((k) => <ScaleRows key={k} k={k} scale={CANDIDATES[k]} />)}
-    <text className="text-xs text-tertiary whitespace-normal w-[900px]">{`The candidate scales side by side; ${CANDIDATES[inUse].name} is in use. Switching is one line: SCALE in scale.ts. ${NOTE}`}</text>
   </Stage>
 ), { group: "Components/Control sizes", size: "content" });

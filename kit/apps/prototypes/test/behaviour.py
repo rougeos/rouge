@@ -439,6 +439,7 @@ def messages_checks(a):
           {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
     key("Return")
     header_checks(a)
+    compose_checks(a)
 
 
 def knob_at(a, list_id, to):
@@ -472,6 +473,67 @@ def knob_at(a, list_id, to):
     return (k["top"], round(k["top"] + k["len"], 2)) if k else None
 
 
+def compose_checks(a):
+    """New Message (T153): the toolbar's icon button at the top end of the sidebar, in the row of
+    the window's lights: its centre on the lights' centre line (within half a point), its end
+    edge at the side pane's content inset, where the search field below ends; named New Message
+    (its tooltip too); in the tree after the lights and before the search field, so Tab reaches
+    it there."""
+    cb, zb, sb_ = bounds(a, "messages-compose"), bounds(a, "messages-close"), bounds(a, "messages-search")
+    n = node(a, "messages-compose")
+    check("messages.compose-level-with-lights", cb is not None and zb is not None and abs((cb[1] + cb[3] / 2) - (zb[1] + zb[3] / 2)) <= 0.5,
+          {"compose": cb, "close": zb})
+    check("messages.compose-at-sidebar-end", cb is not None and sb_ is not None and abs((cb[0] + cb[2]) - (sb_[0] + sb_[2])) <= 0.5
+          and abs(cb[3] - 28) < 0.5, {"compose": cb, "search": sb_})
+    order = [x.get("id") for x in walk(a.tree()) if x.get("id") in ("messages-close", "messages-compose", "messages-search")]
+    check("messages.compose-named-and-in-order", n is not None and n.get("role") == "button" and n.get("label") == "New Message"
+          and order == ["messages-close", "messages-compose", "messages-search"], {"role": n and n.get("role"), "label": n and n.get("label"), "order": order})
+    # From the keyboard: Shift-Tab from the search field reaches it, Tab goes back.
+    click(a, "messages-search")
+    key("shift+Tab")
+    back = focused(a)
+    key("Tab")
+    fwd = focused(a)
+    check("messages.compose-by-keyboard", "messages-compose" in back and "messages-compose" not in fwd
+          and any((i or "").startswith("messages-search") for i in fwd), {"after shift-Tab": back, "after Tab": fwd})
+
+
+def header_pixels(a, hb, tb):
+    """The header on the pixels, light and dark (T150): with nothing under it (the thread at its
+    top) it is the card's colour exactly, white in light and surface-1 (#121212) in dark; with
+    messages scrolled under it, their shapes show through, blurred. Read on the header's stretch
+    between the name and the scroll bar's strip, from 1 pt below the card's top edge (its
+    hairline is the card's). At rest the blur still reaches the window's chrome above the card
+    (the renderer's backdrop reads 3 sigma past the element's box), which tints the header's top
+    by up to 3 of 255, measured, fading out 16 pt down: allowed here, and invisible; an exact
+    match needs the backdrop's taps kept inside the element's clip (T150's log)."""
+    import scroll_bar as sb
+    rect = [tb[0] + tb[2] + 24, hb[1] + 1, hb[0] + hb[2] - (tb[0] + tb[2] + 24) - 24, hb[3] - 2]
+    path = os.path.join(KIT, "tests", "results", "messages-header.png")
+
+    def read():
+        a.inspect.call("snapshot", path=path, rect=rect)
+        _, _, rows = sb.read_png(path)
+        os.remove(path)
+        return [p for r in rows for p in r]
+    for dark, card in ((False, (255, 255, 255)), (True, (18, 18, 18))):
+        mode = "dark" if dark else "light"
+        a.inspect.call("appearance", dark=dark)
+        a.inspect.call("scroll", id="messages-thread", y=0)
+        a.inspect.idle(5)
+        time.sleep(1.5)  # the scroll bar fades
+        rest = max(max(abs(p[k] - card[k]) for k in range(3)) for p in read())
+        a.inspect.call("scroll", id="messages-thread", y=200)
+        a.inspect.idle(5)
+        time.sleep(1.5)
+        px = read()
+        shown = sum(1 for p in px if max(abs(p[k] - card[k]) for k in range(3)) >= 3) / len(px)
+        check(f"messages.header-is-the-card-at-rest.{mode}", rest <= 3, {"largest difference from the card": rest, "card": card})
+        check(f"messages.header-shows-what-is-under.{mode}", shown >= 0.1, {"share of pixels 3 or more from the card": round(shown, 3)})
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
+
+
 def header_checks(a):
     """The content's header and the scroll bar's ends (T128): the thread runs to the window's top
     under a translucent header that carries the open conversation's name; the first message is
@@ -485,11 +547,13 @@ def header_checks(a):
     title = node(a, "messages-header-title")
     check("messages.header-names-the-conversation", on_two and on_two.get("label") == "Theo Lindqvist" and on_two.get("role") == "heading"
           and title and title.get("label") == "Maya Okafor", [on_two and on_two.get("label"), title and title.get("label")])
-    # Its paint: translucent, over a blur of the thread.
+    # Its paint: the card's own surface at 80% (frosted-1) over a 12 pt backdrop blur, no line
+    # under it (T150), whatever the window's material.
     st = (a.inspect.call("node", id="messages-header") or {}).get("style") or {}
-    fill = st.get("fill") or ""
-    check("messages.header-is-a-material", (st.get("backdropBlur") or 0) > 0 and len(fill) == 9 and fill[7:] != "ff",
-          {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate")})
+    fill = (st.get("fill") or "").lower()
+    check("messages.header-is-frosted-1", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
+          and not st.get("borderBottom") and not st.get("borderWidth"),
+          {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate", "borderBottom", "borderWidth")})
 
     def drawn(id):
         # As drawn (the header and the card are not in the accessibility tree).
@@ -505,10 +569,11 @@ def header_checks(a):
     # at the card's top.
     check("messages.content-to-the-top", abs(cb[1] - wb[1] - 8) < 0.5 and abs(hb[1] - cb[1]) < 0.5 and abs(hb[1] + hb[3] - wb[1] - 44) < 0.5
           and abs(hb[2] - cb[2]) < 0.5 and abs(lb[1] - cb[1]) < 0.5, {"window": wb, "card": cb, "header": hb, "thread": lb})
-    # The name on the bar's centre line, level with the window's lights.
-    tb, zb = bounds(a, "messages-header-title"), bounds(a, "messages-close")
-    check("messages.header-title-level-with-lights", tb is not None and zb is not None
-          and abs((tb[1] + tb[3] / 2) - (zb[1] + zb[3] / 2)) < 1, {"title": tb, "close": zb})
+    # The name at the header's start, 16 pt in (the thread's own inset, where the incoming
+    # bubbles start), vertically centred in the header (T150).
+    tb = bounds(a, "messages-header-title")
+    check("messages.header-title-at-start", tb is not None and abs(tb[0] - hb[0] - 16) < 0.5
+          and abs((tb[1] + tb[3] / 2) - (hb[1] + hb[3] / 2)) < 0.5, {"title": tb, "header": hb})
     # At the top: the first message starts at the header's bottom, fully visible.
     a.inspect.call("scroll", id="messages-thread", y=0)
     a.inspect.idle(5)
@@ -523,6 +588,7 @@ def header_checks(a):
     time.sleep(0.3)
     under = [r["id"] for r in rows_now() if r["bounds"][1] < hb[1] + hb[3] - 1 and r["bounds"][1] + r["bounds"][3] > hb[1] + 1]
     check("messages.thread-scrolls-under-header", bool(under) and drawn("messages-header") == hb, {"under": under[:3], "header": drawn("messages-header")})
+    header_pixels(a, hb, tb)
     # The knob, at the top and at the end of the thread, against its first and last rows.
     lt = lb[1]
     top = knob_at(a, "messages-thread", "top")
@@ -924,9 +990,14 @@ def materials_checks(a):
     stages = g.get("stages") or {}
     check("materials.drag-recorded",
           g.get("inputs", 0) >= 12 and g.get("inputs") - 2 <= g.get("shown", 0) <= g.get("inputs") and (g.get("delay") or {}).get("median", 0) > 0
-          and all(stages.get(k) for k in ("input-ui", "ui-received", "received-handled", "handled-sent", "sent-submitted",
-                                          "submitted-applied", "applied-encoded", "encoded-presented")),
-          {"inputs": g.get("inputs"), "shown": g.get("shown"), "delay": g.get("delay"), "stages": sorted(k for k, v in stages.items() if v)})
+          and all(stages.get(k) for k in ("input-ui", "ui-received", "received-handled", "handled-committing", "committing-sent",
+                                          "sent-submitted", "submitted-applied", "applied-encoded", "encoded-presented"))
+          # One clock for every stage: the app's are not ahead of the backend's.
+          and stages["sent-submitted"]["worst"] >= 0 and stages["ui-received"]["median"] >= 0
+          # Each frame's own parts on the interface thread.
+          and all((rec.get("frames") or {}).get(k) for k in ("interval", "busy", "update", "encode")) and (rec.get("frames") or {}).get("slowest"),
+          {"inputs": g.get("inputs"), "shown": g.get("shown"), "delay": g.get("delay"), "stages": sorted(k for k, v in stages.items() if v),
+           "sent-submitted": stages.get("sent-submitted"), "frames": sorted(k for k, v in (rec.get("frames") or {}).items() if v)})
     # The app answering each move 40 ms late: the window still lands where the pointer is, and
     # never past it (a drag placed from where it was last drawn would overshoot here).
     a.action("test-slow")
@@ -989,6 +1060,83 @@ def materials_checks(a):
         time.sleep(0.1)
         end = place("messages")
     check("materials.slow-cancel-restores", end[:2] == start[:2], [start, end])
+    # Following the pointer (T135, docs/drags.md), still answering 40 ms late: each frame shows
+    # the window at every move the interface thread had handled before the frame started, not
+    # where the app had got to. Moves 4 pt right at 60 a second; the times are the window's own
+    # (its record of the drag, `drags`, and of its frames, `lists`), so the input's trip to the
+    # window is not counted.
+    settle()
+    start = place("messages")
+    x, y = bar_point("messages")
+    pointer("move", x, y)
+    raw("down")
+    time.sleep(0.1)
+    a.inspect.call("lists", record=True)
+    # At 30 moves a second, so that a slow runner still draws several frames meanwhile.
+    for i in range(1, 31):
+        raw("move", x + 4 * i, y)
+        time.sleep(1 / 30)
+    time.sleep(0.1)
+    frames = a.inspect.call("lists", record=False)
+    raw("up")
+    time.sleep(0.2)
+    rec = a.inspect.call("drags")
+    moves = [m for m in rec.get("inputs", []) if m.get("phase") == "move"][-30:]
+    # Each move's travel, in order, and when the interface thread handled it.
+    handled = [(m["input"] + m["ui"], 4 * (k + 1)) for k, m in enumerate(moves)]
+    behind, shown = [], 0
+    for f in frames.get("drawn", []):
+        r = f.get("nodes", {}).get("mat-desk-messages", {}).get("rect")
+        # `at`: the frame has been built (its handlers, view and layout done); an input handled
+        # more than 5 ms before (the update's time and more) was handled before it began.
+        began = f.get("at", 0) - 5
+        if not r:
+            continue
+        shown += 1
+        due = [t for (w, t) in handled if w < began]
+        if due and r[0] - start[0] < due[-1] - 0.01:
+            behind.append([round(r[0] - start[0], 1), due[-1]])
+    check("materials.follow-first-frame", len(moves) == 30 and shown >= 4 and not behind, [len(moves), shown, behind[:6]])
+    # The record says the same. What this guards: that the moves of a followed drag go through
+    # the interface thread's own placement (`followed`), not only through the app, and that this
+    # is the shorter way to the screen. Judged in proportions, so that a runner several times
+    # slower still clears it: most of the gesture's moves (three in four of those the window
+    # numbered; the slowest runner seen counted 29 of 30, where a fixed count of 30 failed) were
+    # drawn by following, and their delay is at most three quarters of the trip through the app
+    # (here the app answers 40 ms late, so following is about half: 230 against 467 ms on the
+    # slowest runner seen, 53 against 101 on a quick one).
+    last = rec.get("last") or {}
+    st = last.get("stages") or {}
+    fol, delay = st.get("input-followed") or {}, last.get("delay") or {}
+    numbered = len(moves)
+    check("materials.follow-recorded",
+          numbered > 0 and fol.get("n", 0) >= 0.75 * numbered and fol.get("median", 1e9) <= 0.75 * delay.get("median", 0),
+          {"moves numbered": numbered, "followed": fol, "delay": delay})
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until and end[0] != start[0] + 120:
+        time.sleep(0.1)
+        end = place("messages")
+    check("materials.follow-lands", end[0] == start[0] + 120 and end[1] == start[1], [start, end])
+    # An app that places the window elsewhere than the declaration said: `test-loose` drops the
+    # declared limit below the menu bar, which the app still keeps. Dragged up past the bar, the
+    # window ends where the app put it, and no frame shows it going back along x.
+    a.action("test-loose")
+    settle()
+    start = place("messages")
+    by = (120, -(start[1] + 100))
+    drawn = drag("messages", by, steps=20, pause=0.016)
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until:
+        time.sleep(0.25)
+        now = place("messages")
+        if now == end:
+            break
+        end = now
+    xs = [f["nodes"]["mat-desk-messages"]["rect"][0] for f in drawn if "mat-desk-messages" in f.get("nodes", {})]
+    back = [(p, q) for p, q in zip(xs, xs[1:]) if q < p - 0.01]
+    check("materials.follow-app-decides", end[0] == start[0] + 120 and end[1] == 28 and xs and not back,
+          {"start": start, "end": end, "frames": len(xs), "back": back[:5]})
+    a.action("test-loose")
     a.action("test-slow")
     settle()
     looks_checks(a, settle, bar_point)
@@ -1188,7 +1336,8 @@ def corners_checks(a):
     # chosen, stay chosen through a new corner, the two newer top bars (the black bar moves the
     # window material's control off the band) and a new case, which draw the desktop again from
     # scratch; then everything back as it was.
-    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent")
+    # The Dragging switch (T135) is held with them.
+    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
     for id in picked:
         a.action(id)
     a.action("corners-radius-r16")
@@ -1208,6 +1357,7 @@ def corners_checks(a):
     a.action("mat-desk-chrome-a")
     a.action("mat-desk-looks-list-today")
     a.action("mat-desk-looks-sidebar-today")
+    a.action("desk-dragging-follows")
     settle()
     check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
           {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})

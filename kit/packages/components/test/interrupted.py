@@ -8,7 +8,7 @@ What is checked, against the same switch turned once and left to rest (the calib
   against the rest colour, whichever end is larger): a press shows what is on screen one rung
   darker, never the pressed colour of the state the fade is heading to;
 - unpressed, no colour lies beyond either end (farther from one end than the other end is);
-- the thumb never moves further between two frames than its spring does;
+- the thumb never moves further between two frames than its curve does;
 - the press shows on the thumb only (owner, 2026-12-16): on every frame drawn while the pointer
   is down the thumb is knob-pressed, and knob otherwise, from the first frame of the press; the
   track shows its own fill (off, on, or the fade between) on every frame, never a pressed one.

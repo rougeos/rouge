@@ -205,7 +205,9 @@ export const Shadows = entry("Shadows", () => (
     <view className="flex flex-row flex-wrap gap-8">
       <Lift name="shadow-xs · tooltip" className="h-20 w-32 rounded-xl bg-surface-1 shadow-xs" />
       <Lift name="shadow-sm · thumb" className="h-20 w-32 rounded-xl bg-surface-1 shadow-sm" />
-      <Lift name="shadow-lg · menus" className="h-20 w-32 rounded-xl bg-surface-1 shadow-lg border-hairline border-line-1" />
+      <Lift name="shadow-menu · menus" className="h-20 w-32 rounded-xl bg-surface-1 shadow-menu border-hairline border-line-1" />
+      <Lift name="shadow-lg" className="h-20 w-32 rounded-xl bg-surface-1 shadow-lg" />
+      <Lift name="shadow-window" className="h-20 w-32 rounded-xl bg-surface-1 shadow-window" />
       <Lift name="shadow-dialog" className="h-20 w-32 rounded-4xl bg-surface-1 shadow-dialog" />
       <Lift name="floating (hairline)" className="h-20 w-32 rounded-2xl bg-surface-1 shadow-dialog border-hairline border-line-2" />
     </view>

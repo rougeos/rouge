@@ -2,7 +2,7 @@
 //   npm test
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { bounceForOvershoot, createResolver, evalNum, len, parseColor, splitVariants, springForEase } from "../src/resolve.mjs";
+import { bounceForOvershoot, createResolver, evalNum, len, parseColor, splitVariants, springForEase, timedEase } from "../src/resolve.mjs";
 
 let r, design;
 before(async () => {
@@ -80,10 +80,16 @@ test("motion: transitions become springs, our utilities map", () => {
   assert.equal(resolve("group").style.group, true);
 });
 
-test("an overshooting curve becomes a spring with the same overshoot (defect 3)", () => {
-  const m = resolve("transition ease-[cubic-bezier(0.34,1.4,0.64,1)]").style.motion;
-  assert.equal(m.d, 0.15);
-  assert.ok(m.b > 0.25 && m.b < 0.4, `bounce ${m.b}`);
+test("a curve that leaves 0..1 plays exactly, not as a spring (defect 3, T147)", () => {
+  assert.deepEqual(resolve("transition ease-[cubic-bezier(0.34,1.4,0.64,1)]").style.motion, { d: 0.15, e: [0.34, 1.4, 0.64, 1] });
+  // The design's token, as the switch's thumb writes it.
+  assert.deepEqual(design.resolveClasses(["transition", "duration-250", "ease-overshoot"]).style.motion, { d: 0.25, e: [0.34, 1.4, 0.64, 1] });
+  // A dip below the start is drawn exactly too, where no spring could draw it.
+  assert.deepEqual(resolve("transition ease-[cubic-bezier(0.6,-0.28,0.735,0.045)]").style.motion, { d: 0.15, e: [0.6, -0.28, 0.735, 0.045] });
+  // A curve inside 0..1 is still a spring, and a spring with bounce comes from its own class.
+  assert.deepEqual(resolve("transition duration-250 ease-out").style.motion, { d: 0.25, b: 0 });
+  assert.equal(timedEase("cubic-bezier(0, 0, 0.2, 1)"), null);
+  assert.equal(timedEase("linear"), null);
   assert.equal(bounceForOvershoot(0), 0);
   assert.ok(bounceForOvershoot(0.1) > bounceForOvershoot(0.01));
   assert.ok(springForEase("cubic-bezier(0.4, 0, 1, 1)").no, "ease-in ends at speed");
@@ -165,8 +171,11 @@ test("the design theme: Inter and Fira Code without ligatures, tokens resolve", 
   assert.equal(style.mono, true);
   assert.equal(style.liga, false);
   assert.deepEqual(style.fill, { l: "#ffffffff", d: "#121212ff" });
-  assert.equal(style.shadow.length, 3);
+  // The inset hairline, two light layers and three dark ones (T142: each transparent in the other appearance).
+  assert.equal(style.shadow.length, 6);
   assert.equal(style.shadow[0][5], true, "the floating hairline is an inset shadow");
+  assert.deepEqual(style.shadow[1][4], { l: "#00000047", d: "#00000000" }, "a light layer is transparent in dark");
+  assert.deepEqual(style.shadow[3], [0, 0, 0, 1, { l: "#00000000", d: "#000000d9" }], "the dark outline is transparent in light");
   assert.equal(style.radius, 10);
   assert.equal(design.resolveClasses(["font-sans"]).style.liga, true);
   assert.match(design.themeVar("--font-sans"), /^"Inter"/);

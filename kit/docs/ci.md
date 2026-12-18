@@ -81,7 +81,7 @@ against 671 s). So they are split in shards that run in parallel, each its own j
 container and session, rather than run faster in one job. The table is
 `tests/ci/behaviour-shards`: a shard's name and the parts it runs. The parts are those of
 `packages/components/test/behaviour.sh --list` (`main`, `menus`, `desktop`, `tables`,
-`prototypes`, `settled`, `prototypes-settled`, `lists`, `caret`, `blur`) plus `tasks` and `worker`; each
+`prototypes`, `settled`, `prototypes-settled`, `lists`, `caret`, `switch`, `blur`) plus `tasks` and `worker`; each
 belongs to exactly one shard, and the `behaviour` job fails the run when one is in no shard or
 in two, when a shard did not run its parts, or when a shard's job has no entry in `kit.yml`.
 Locally, any parts run alone with `behaviour.sh --only lists,blur` (or `KIT_ONLY=lists,blur`),
@@ -103,6 +103,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `settled`, `prototypes-settled` | 33 s and 40 s | 3 |
 | `lists` (54 of its 111 checks glide, about 4.3 s each) | 259 to 290 s; 308 s on 2026-12-18 | 2 |
 | `caret` (the caret's height, from T048) | 24 s | 1 |
+| `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated | 1 |
 | `blur` | 24 to 28 s | 1 (2 until `caret` came: `lists` grew, so `lists` is alone) |
 | `tasks`, `worker` | 57 s and 42 s | 3 |
 

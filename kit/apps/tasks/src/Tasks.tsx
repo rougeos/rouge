@@ -42,17 +42,26 @@ export interface TasksProps {
   onAnswer?: Answerer;
   /** Creates a task (tools/task new); none: New Task cannot send. */
   onCreate?: Creator;
+  /** The task list and the details as two cards (default) or one card with a line between. */
+  panels?: Panels;
   /** Previews only: New Task open. */
   initialNewTask?: boolean;
   testID?: string;
 }
 
 const Body = tiwi.view`relative flex flex-row w-full grow min-h-0`;
-// The sidebar on the window's background, as the Files prototype's (no background or edge of its own).
-const Lists = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-1`;
-// On the card: the task list, a line at its end, and the details.
+// The sidebar on the window's background, as the Files prototype's (no background or edge of its
+// own). Its first row level with the first row inside the panels, not with the panels' top edge
+// (owner, T150): 7 pt down, as the task list's first row is (the list pane's pt-1 and the list's
+// own 3 pt content inset). The check tasks.sidebar-level-with-first-row holds the two together.
+const Lists = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-[7px]`;
+// The panels (owner, T150: "let's try to have the list and the details be two different panels
+// instead of one segmented panel"): by default two cards, the task list's 300 pt wide and the
+// details', with the window's 8 pt between them (the list card's end inset, as round the card);
+// `panels="one"` keeps the single card with a line between the two, for the canvas's compare.
+const ListColumn = tiwi.view`flex flex-col w-[308px] shrink-0 h-full`;
 const Split = tiwi.view`flex flex-row w-full grow min-h-0`;
-const ListPane = tiwi.view`flex flex-col w-[300px] shrink-0 h-full pt-1 border-r border-line-0`;
+const ListPane = tiwi.view`flex flex-col shrink-0 h-full pt-1 ${{ panels: { one: "w-[300px] border-r border-line-0", two: "w-full" } }}`;
 const Main = tiwi.view`flex flex-col grow min-w-0 h-full`;
 const Empty = tiwi.view`flex flex-col grow w-full items-center justify-center gap-1 px-8`;
 const EmptyTitle = tiwi.text`text-sm font-semibold text-tertiary`;
@@ -172,6 +181,8 @@ function sectionsOf(s: State): SidebarSection[] {
   return s.areas.length ? lists : lists.slice(0, 1);
 }
 
+export type Panels = "one" | "two";
+
 export function TasksView(props: TasksProps) {
   const { folder, now, offset = 0, testID = "tasks" } = props;
   const s = useTasks(props);
@@ -181,54 +192,63 @@ export function TasksView(props: TasksProps) {
     <Column role="none">
       <Strip role="none" style={{ h: bar.height, pr: TOOLBAR_INSET }}>{toolbarOf(s, testID)}</Strip>
       <TasksBody s={s} folder={folder} now={now} offset={offset} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID}
-        card={(c) => <Card role="none" testID={`${testID}-content`}>{c}</Card>} />
+        panels={props.panels ?? "two"} card={(c, id) => <Card role="none" testID={id}>{c}</Card>} />
     </Column>
   );
 }
 
-function TasksBody({ s, folder, now, offset, onAnswer, onCreate, testID, card }: {
-  s: State; folder: string; now: Date; offset: number; onAnswer?: Answerer; onCreate?: Creator; testID: string;
-  /** The content card around the task list and the details. */
-  card: (children: ReactNode) => ReactNode;
+function TasksBody({ s, folder, now, offset, onAnswer, onCreate, testID, panels, card }: {
+  s: State; folder: string; now: Date; offset: number; onAnswer?: Answerer; onCreate?: Creator; testID: string; panels: Panels;
+  /** A content card, round the task list or the details (or both, in one panel). */
+  card: (children: ReactNode, testID: string) => ReactNode;
 }) {
   const empty = s.total === 0;
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
   const listEmpty = empty ? "" : s.search ? strings.noMatches : s.view === "inbox" ? strings.inboxEmpty : strings.noTasks;
+  // The task list, then the details: in their own cards, or both in one card.
+  const list = (
+    <ListPane role="none" $panels={panels}>
+      <TaskList
+        rows={s.rows}
+        selected={s.shown}
+        onSelect={s.select}
+        now={now}
+        offset={offset}
+        emptyText={listEmpty}
+        grouped={s.view !== "inbox"}
+        testID={`${testID}-list`}
+      />
+    </ListPane>
+  );
+  const details = (
+    <Main role="none">
+      {empty ? (
+        <Empty role="status" testID={`${testID}-empty`}>
+          <EmptyTitle>{strings.noTasks}</EmptyTitle>
+          <EmptyText>{strings.noTasksDetail}</EmptyText>
+        </Empty>
+      ) : s.shown == null ? (
+        <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
+      ) : (
+        /* The details reach the card's rounded corners at its end: the scroll bar keeps clear
+           of them (scroll-bar-inset-y-[1.5px], as the table in the card; Window.tsx). */
+        <scroll key={s.shown} className="grow min-h-0 w-full scroll-bar-inset-y-[1.5px]" testID={`${testID}-details-scroll`}>
+          <Details folder={folder} file={s.shown} now={now} offset={offset} onSelect={s.select} onAnswer={onAnswer} testID={`${testID}-details`} />
+        </scroll>
+      )}
+    </Main>
+  );
   return (
     <Body role="none">
       <Lists role="none">
         <Sidebar label={strings.sidebar} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
       </Lists>
-      {card(<Split role="none">
-        <ListPane role="none">
-          <TaskList
-            rows={s.rows}
-            selected={s.shown}
-            onSelect={s.select}
-            now={now}
-            offset={offset}
-            emptyText={listEmpty}
-            grouped={s.view !== "inbox"}
-            testID={`${testID}-list`}
-          />
-        </ListPane>
-        <Main role="none">
-          {empty ? (
-            <Empty role="status" testID={`${testID}-empty`}>
-              <EmptyTitle>{strings.noTasks}</EmptyTitle>
-              <EmptyText>{strings.noTasksDetail}</EmptyText>
-            </Empty>
-          ) : s.shown == null ? (
-            <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
-          ) : (
-            /* The details reach the card's rounded corners at its end: the scroll bar keeps clear
-               of them (scroll-bar-inset-y-[1.5px], as the table in the card; Window.tsx). */
-            <scroll key={s.shown} className="grow min-h-0 w-full scroll-bar-inset-y-[1.5px]" testID={`${testID}-details-scroll`}>
-              <Details folder={folder} file={s.shown} now={now} offset={offset} onSelect={s.select} onAnswer={onAnswer} testID={`${testID}-details`} />
-            </scroll>
-          )}
-        </Main>
-      </Split>)}
+      {panels === "two" ? (
+        <>
+          <ListColumn role="none">{card(list, `${testID}-list-panel`)}</ListColumn>
+          {card(details, `${testID}-content`)}
+        </>
+      ) : card(<Split role="none">{list}{details}</Split>, `${testID}-content`)}
       {s.newOpen ? (
         <NewTaskDialog areas={s.areas} area={s.view.startsWith("area:") ? s.view.slice("area:".length) : null} files={s.files}
           onCreate={onCreate} onDone={s.openNew} onCancel={() => s.setNewOpen(false)} testID={`${testID}-new-task`} />
@@ -245,7 +265,7 @@ export function TasksWindow({ width = 1100, height = 640, active = true, ...prop
     <WindowFrame title={strings.appName} active={active} width={width} height={height} testID={testID} layout="unified"
       toolbar={toolbarOf(s, testID)}>
       <TasksBody s={s} folder={props.folder} now={props.now} offset={props.offset ?? 0} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID}
-        card={(c) => <WindowContent testID={`${testID}-content`}>{c}</WindowContent>} />
+        panels={props.panels ?? "two"} card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} />
     </WindowFrame>
   );
 }

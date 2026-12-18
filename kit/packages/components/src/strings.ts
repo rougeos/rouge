@@ -21,6 +21,9 @@ export const strings = {
   /** A dialog's two buttons, when the caller names neither. */
   ok: "OK",
   cancel: "Cancel",
+  /** A code view's copy button, and its label once the text is on the clipboard. */
+  copy: "Copy",
+  copied: "Copied",
   /** Key names in shortcut hints, where the platform writes them as words. */
   keys: {
     Space: "Space",

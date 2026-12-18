@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:18Z
+updated: 2026-12-18T06:52Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The desktop has a quick launcher with very fast search (D174): one key opens it,
 - 2026-12-18T05:17Z Taken by the kit coordinator from the OS coordinator, who recorded D174. Queued behind the work in flight (the look, the drag delay, menus, cursors); it starts with the design the first item asks for, and needs the command system (T094) and a text field with results list that already exist in the component library.
 - 2026-12-18T05:18Z The owner, the same day: "Haven't decided yet if we'll go more for a spotlight type thing, or more of a gnome type UI." So the form is open (Q168): a panel over the current screen, or an overview of the whole screen with search in it. The goal's "one key opens it" is the coordinator's wording, not a choice of form
 - 2026-12-18T05:18Z The owner, the same day: "Spotlight these days on mac is extremely slow, we'll have to design the whole thing for speed speed speed from the ground up." Speed is the first constraint of the design (D174): targets with numbers, measured in every build, and a source that cannot answer within the target is not added to the list
+- 2026-12-18T06:52Z From the OS coordinator, for the launcher's design: the file index (T144) is proposed as a Unix socket in the user's runtime folder that only the session's shell (session.slice) and our own Files app may use, with a small binary protocol: Query {seq, flags, text} answered by one or more Results {seq, batch, last}; a Query with a higher seq cancels the one in progress; Open {seq, index} records a pick for ranking. Measured index side at 1 million files: about 1 ms worst case for 3 or more characters, so the launcher's own lay-out and drawing are what the keystroke-to-screen time will be made of. The design is in build/file-index/design.md (not tracked yet); six product questions are with the owner on T144

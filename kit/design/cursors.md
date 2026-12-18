@@ -100,14 +100,103 @@ The page shows the macOS set in two ways:
 
 **What a "try it" area in the canvas would need:** a `cursor` property on views in the framework (protocol, style compiler, `kit-core`, the backend's mapping), and an image cursor. The renderer already has image cursors (a PNG at 2x with a hot spot), but it takes the bytes as `&'static`, so the backend would have to keep the images it is given for the life of the process. That is a change to the native module; it was not made. The page's "try it" pads do the same thing in the browser with CSS `cursor: url(…)`.
 
+## The second round: more sets
+
+The owner found the six shortlisted sets outdated beside Apple's. Every other surveyed set that can honestly be called current-looking was added to the page, pinned by archive and SHA-256 in `cursors/sets.mjs`, and measured the same way. Coverage is of the 36 kinds; frames are of the wait cursor.
+
+| Set | Pinned at | Licence | Kinds | Busy cursor | What it looks like |
+| --- | --- | --- | --- | --- | --- |
+| Yaru | 27.04.0 | CC-BY-SA-4.0 | 35 | | Adwaita's arrow, an orange-and-grey spinner |
+| Posy | 1.6 (Linux port) | CC-BY-NC-4.0 (not open for commercial use) | 31 | | Deliberately odd, drawn small; not a candidate |
+| Pop | `pop-os/icon-theme` v3.5.1 | CC-BY-SA-4.0 | 35 | 60 frames, 16 ms | Adwaita's drawing with Pop's spinner |
+| elementary | `elementary/icons` 9.0.0 (SVGs rendered) | GPL-3.0 | 24 | 16 frames, 40 ms | The most modern of the added sets: rounded, black with a white edge, a soft shadow; lacks the one-way and row/column resizes |
+| Fluent | `Fluent-icon-theme` 2026-07-27 | GPL-3.0 | 34 | 23 frames, 30 ms | Windows 11's look, thin and light |
+| BreezeX | v2.0.1, Black | GPL-3.0 | 35 | 60 frames, 10 ms | Breeze redrawn by Bibata's maker |
+| Vimix | 2020-02-24 | GPL-3.0 | 34 | 23 frames, 30 ms | capitaine's family, flatter |
+| Google Dot | v2.0.0, Black | GPL-3.0 | 35 | 58 frames, 10 ms | Nearly every kind is a dot: Chrome OS's style, not a classic desktop |
+| Volantes | commit b13a4bb (SVGs rendered with its own `xcursorgen` config) | GPL-2.0 | 34 | 12 frames, 30 ms | Older, angular |
+
+Imitations of Apple's design, shown in their own group: apple_cursor (round one), capitaine r4 (SVGs rendered from its `.spec` files; LGPL-3.0), WhiteSur (commit e190baf) and McMojave (commit 7d0bfc1), each 33 to 35 kinds. They copy the look closely enough that we would not ship them.
+
+Not shown: Simp1e has no pinnable archive of built cursors (its releases are on a store site, and building it needs its generator as a submodule); Catppuccin and Rose Pine are recolours of sets already shown; Oreo and DMZ were not fetched (older, and DMZ is Adwaita's ancestor).
+
+**Verdict.** None of the added sets stands clearly above the first shortlist for a classic-Mac desktop. elementary comes closest in look, but draws only 24 kinds and is GPL-3.0; Pop is Adwaita's drawing. This is why the owner asked for a set of our own.
+
+## Our own set (draft)
+
+One set, MIT, drawn from scratch in SVG for this review; nothing is traced or measured from Apple's or Microsoft's images. Three generated directions were shown first (2026-12-17); the owner found three rough variants messy and the capsule-built hands amateurish, so the page now shows one set whose arrow and hands are drawn by hand.
+
+On our desktop these SVGs are the cursors themselves ([D83](../../decisions/D083-cursors-are-vector-drawings-the-compositor-draws.md)): the compositor draws the vector cursor at each display's scale, a moving cursor such as the spinner is an animation of our renderer rather than a strip of frames, and an app chooses a cursor by its kind. The bitmap rows and the frame strips on the review page are only how the review shows them beside sets that ship bitmaps.
+
+A kind comes from one of two places:
+
+- **Drawn by hand:** `cursors/ours/drawn/<kind>.svg`, one file per kind (or `<kind>-01.svg`, `<kind>-02.svg` and so on for frames), with `viewBox="0 0 W H"` (24 × 24 for most kinds; a larger box, in whole points, for a cursor that needs one: 28 × 40 for the pointers with a sign, 28 × 28 for the hands) and the hot spot in points on the root element: `data-hot="x y"` (and `data-delay` in ms for frames). Any `width` and `height` are ignored. These replace the generated drawing of the same kind. A drawing that turns has a `<kind>.json` beside it giving the turn (below). Drawn so far: default, pointer, grab, grabbing, ew-resize, ns-resize, nwse-resize, nesw-resize, and the pointers with a sign: copy, not-allowed, progress, alias, help, context-menu. `fetch.mjs --ours-drawn DIR` reads another folder instead, to try drawings before they are committed.
+- **Generated, for now:** `cursors/ours/generated/`, in KDE's SVG cursor format (`<kind>/<kind>.svg` or `<kind>-NN.svg`, and `metadata.json` with the hot spot, nominal size and frame delay), written by `cursors/ours/draw.mjs` from a few numbers (corner radius 1.6 pt, 1 pt white edge) out of rounded polygons, capsules and circles: text, crosshair and wait. Resize kinds and the pointers with a sign come only from the hand-drawn files, so that the row never mixes two styles. wait is one SVG with a turning group (below). Edit `draw.mjs` and run it to remake them; do not edit them by hand.
+
+### Rules every drawing keeps
+
+- **Canvas and scale.** A 24 pt box (`viewBox="0 0 24 24"`, nominal size 24), larger where a kind needs it (the box is only room: it does not change the scale); at 1x one point is one pixel. The drawing does not fill the box: each kind is drawn at the size of the Mac's cursor of the same kind, measured as the box of solid pixels (alpha 200 or more, white edge included) at 1x.
+
+  | Kind | Solid box at 1x | Hot spot |
+  | --- | --- | --- |
+  | default (arrow) | 11 × 17 | (6, 4), the tip |
+  | pointer | 17 × 20 | (10.5, 3), the index fingertip, in a 28 pt box |
+  | grab | 17.5 × 19 | (15, 17), the palm's centre, in a 28 pt box |
+  | grabbing | 15.5 × 14.5 | (15, 17), the same point, so the hand does not jump when it closes |
+  | text | 7 × 18 | (11, 12) |
+  | crosshair | 15 × 15 | (11, 11) |
+  | ew-resize, ns-resize | 19 × 10, 10 × 19 | (12, 12), the centre |
+  | nwse-resize, nesw-resize | 14 × 14 | (12, 12), the centre |
+  | copy, not-allowed, progress, alias, help, context-menu | 20 × 33 | (6, 3), the arrow's tip, in a 28 × 40 box (the Mac's copy is 19 × 31.5 at 2x) |
+  | wait | 22 × 22 | (14, 14), in a 28 pt box |
+
+  Hot spots are in points from the top left, rounded down to the pixel at each scale. macOS has no public progress or wait cursor to measure. The hands were drawn at the Mac's size and are now 15% larger (round 7: the owner found them too small beside our arrow, which is heavier than the Mac's); they were scaled about the hot spot with the outline's weight kept, and the pointing hand moved half a point right so that its index finger keeps a white column at 1x. A 25% larger version was shown beside them for the owner to choose. Without their white outer edge (round 9) they lost about 0.7 pt all round and were not scaled up for it: measured at 2x, the pointing hand is 17 × 20 pt (the Mac's 16.5 × 19.5, Windows's 17 × 23), the open hand 17.5 × 19 (the Mac's 16 × 19), the closed hand 15.5 × 14.5 (the Mac's 14 × 13.5).
+- **Black and white only**, apart from the accent.
+- **The white outer edge, and when a shape has one.** The owner, round 9: "I'm not sure I love the big white outline around every single one. There should be a rule for when it's needed and when it's not. The macOS and windows hand pointers don't have an outside and they work [well]. So maybe the outline is only when the middle is primarily black?" The rule: **a shape has a 1 pt white outer edge when its outermost ink is a solid fill that a ground can match: black (lost on dark grounds) or a colour (lost on a ground of its own colour or lightness); a shape whose outermost ink is a black line around a white body has none**, because that line and that body are already a dark and a light edge (the Mac's and Windows's hands, and Windows's arrow, are drawn that way). The edge is 1 pt wide, the Mac's own (measured at 2x on the arrow's left side: ours 1.0 pt, the Mac's 1.0 pt; Windows's arrow, a white body in a black line, has none).
+
+  | Kind | Outermost ink | Outer edge | Why |
+  | --- | --- | --- | --- |
+  | default | black fill | yes | primarily black |
+  | pointer, grab, grabbing | black line around a white body | no (removed in round 9) | the line and the body carry both edges, as the Mac's and Windows's hands |
+  | text, crosshair | black fill (1 pt bars) | yes | primarily black |
+  | ew-, ns-, nwse-, nesw-resize | black fill | yes | primarily black |
+  | copy, not-allowed, progress, alias, help, context-menu: the head | black fill | yes | primarily black |
+  | progress, alias, help, context-menu: the disc | black fill | yes (the 1 pt ring) | primarily black |
+  | copy, not-allowed: the disc | the accent, or red | yes (the 1 pt ring); not decided by the owner's words | see below |
+  | wait | black disc | yes (the 1 pt ring) | primarily black |
+
+  Not decided by the owner's words: the coloured discs of copy and not-allowed, which are neither black nor a white body. Measured without the ring, as WCAG contrast of the disc's colour against the ground: the accent (`#f0b100`) 1.9:1 on white, 1.8 on light grey, 2.1 on mid-grey, 8.7 on dark; the red (`#ff453a`) 3.4 on white, 1.2 on mid-grey, 4.9 on dark; on the photo-like ground half of the pixels are under 1.5:1 against the red and 38% against the accent. On flat greys the hue still tells them apart, but a red or yellow ground would swallow them, which is the same failure as black on black; so they keep the ring, and the round-9 page shows both. Half and half: none of the set's kinds is drawn half black and half white.
+- **The arrow.** Black, with a 1 pt white edge (the outline stroked 2 pt wide in white under the fill). Its left side sits at x = 6 and the underside of its right wing at y = 14, on pixel edges. The tip is tighter than the tail, whose corners are softer.
+- **The hands.** One white silhouette each, with a 1.32 pt black outline (the same at every size) and no white outside it (see the outer edge, below); a heavier line crowded the white inside the folded fingers at 1x. The palm is one egg-shaped form with no wrist, and the same two curves close the bottom of all three palms. Fingers are even, with round tips, about 2.6 pt apart at the palm between stroke centres, spreading to about 3 pt at the tips of the open hand. Where two fingers meet they share one round-ended line of the outline's weight; the rest of the palm stays clear. The thumb stays in place on the open and pointing hands and tucks in when the hand closes.
+- **Resizes.** Two small arrowheads pointing apart, with nothing between them, so the divider or window edge under the cursor stays visible through its middle. Each head is black with the arrow's 1 pt white edge; its tip is slightly rounded, its wings end softly, and a shallow notch is cut into its back, which keeps the tip heavy enough to show direction. All four are one drawing: the horizontal pair (ew-resize), whose second head is the first turned half a turn about the hot spot (12, 12) and which points along y = 12. ns-resize is that pair turned a quarter turn about (12, 12), and nwse-resize and nesw-resize are it turned an eighth of a turn either way, as the Mac turns its triangles. They were drawn 16 × 8 and 8 × 16 (white edge included), even so that the same number of pixels falls on each side of the centre, with the diagonals 12 × 12 at 1x. The owner then found them "just a little too small. But only by a little bit." (round 10): the shared head is now scaled by 1.113 about the centre, which makes the horizontal pair's overall length 10% longer (17.25 to 19 pt with the white edge, measured at 8x; the diagonals 13 to 14.25 pt), with the 1 pt white edge and the shadow unchanged; +5% and +15% were shown beside it. Scaled, the heads' straight edges no longer fall on whole pixels, so at 1x they are a little softer than before. The Mac's are 23 × 14 pt (its left-right resize, the divider bar included) and 15 × 15 (its diagonals), Windows's 23 × 9.5 and 17 × 17. Turned by an eighth, the diagonal heads no longer sit on whole pixels and are a little softer at 1x than the straight ones. Tried and set aside: open chevrons (read as brackets, and on the diagonal as a frame's corners), plain triangles and heads drawn square to the axes for the diagonals (the pair reads as a square cut in two), and a connecting line (it covers the divider and steps on the diagonal).
+- **Symbols** (text, crosshair, the spinner) are black with the arrow's 1 pt white edge (they are primarily black). Straight edges sit on whole points: the I-beam's stem and the crosshair's bars are 1 pt wide on whole points.
+- **Pointers with a sign** (copy, not-allowed, progress, alias, help, context-menu) are one family built the same way, so that a sign beside the pointer always looks alike: the base arrow's head, unmoved and without its tail, with a disc centred on the arrow's axis under the head, where the tail would be, as macOS places its badges.
+  - The arrow is the plain arrow's own outline (`default.svg`) without its tail: the path `head` follows it from the tip round the right wing, then runs from the wing's underside straight to the left wing's corner, where the tail was (owner, round 8: "For the cursors: when there's a circle, remove the pointer's tail."). The whole drawing sits 1 pt higher in its box than the plain arrow does in its own; its hot spot is therefore (6, 3) where the plain arrow's is (6, 4). Both are the arrow's tip, so on screen the arrow does not move when a sign appears: aligned at their hot spots, the head of every cursor of the family is pixel for pixel the plain arrow's at 1x and 2x (checked on the review page's images; only the disc's edge differs, where it meets the head).
+  - The disc is at the Mac's proportion to the arrow (measured on its copy cursor at 2x: a disc 18 pt across, its left edge level with the black of the arrow's left edge, its top 2.5 pt above the arrow's black bottom, its centre 9 pt right of and 21 pt below the tip). Ours: the coloured disc 18 pt across with a 1 pt white ring (20 pt in all), centred at (15, 25) in the box, 9 pt right of and 22 pt below the tip, on the arrow's axis (the line through the tip at 22.5 degrees from the vertical); its coloured left edge is on the arrow's black left edge (x = 6) and its top 2.5 pt above the arrow's black bottom. The centre is on whole points so that the signs' straight lines fall on pixels at 1x. With the tail gone, about 2 pt of the ground shows between the head's underside and the disc's white ring (the disc was placed in round 7, when the tail joined them, and was not moved). Every cursor of the family is 20 × 33 at 1x, white edge included, in a 28 × 40 box.
+  - A sign sits on the disc and keeps its ink within about 6 pt of the centre, so a band of the disc's colour shows all around it. Its lines are 1.6 to 2.25 pt wide, after the Mac's plus (2 pt in an 18 pt disc). Adding a sign means adding it to the common drawing, nothing else.
+  - copy: an accent disc with a white plus, its bars 2 pt thick and 10 pt across, the outer 0.5 pt of the ends rounded. The disc is painted with `url(#accent)`, so it follows the accent.
+  - not-allowed: a fixed red (`#ff453a`), not the accent: a red disc around a white centre 12 pt across, crossed by a red diagonal 2.25 pt wide that joins the rim at both ends. Tried and set aside: a cross (reads as a close button), a lone slash (reads as a tilted minus), a separate white ring (crowds the slash). A black version was drawn as an alternative.
+  - progress: a black disc with the spinner inside it, the same drawing as wait (below) with a disc of radius 9. The arc alone is the group `turn`, centred on the disc at (15, 25), with the same turn as wait.
+  - alias: a black disc with a white curved arrow, 2.1 pt lines. help: a black disc with a white question mark, 2.2 pt line, and its dot. context-menu: a black disc with three white 1.6 pt lines, 7.5 pt long, at y = 21, 25 and 29.
+  - History: before, copy and not-allowed had a large badge under the arrow and progress a spinner over its right wing, two different ways of showing a sign. A first version of this family cut the arrow's tail off and set the disc at (15, 16) in its place; the owner found its position odd beside the plain arrow, and asked for the Mac's way: the arrow unchanged and the disc on its centre line. That disc was 11.25 pt across in all; the owner found it far smaller than the Mac's ("the circles under the pointer are WAY too small"), and it was set at the Mac's proportion (round 7).
+- **Shadow.** Every kind has a very subtle shadow: 1 pt down, a 1.5 pt blur (CSS's radius, a Gaussian of 0.75 pt), black at 22% (owner, round 7: "I think the default cursor could also have a very subtle shadow"; all kinds have it so that the set stays consistent). The Mac's arrow's shadow, measured on its 2x picture, reaches 1 pt above the shape and 3 pt below, with an alpha of 24% at 1 pt from the edge; 1 pt down, a 2 pt blur at 33% gives the same numbers on our arrow, so ours is lighter and tighter than the Mac's. The shadow is not part of any drawing: it is a parameter of the set (`shadow` in `sets.mjs`). On our desktop the renderer draws it under the cursor's shape ([D83](../../decisions/D083-cursors-are-vector-drawings-the-compositor-draws.md)); for pictures (the review page, an X11 cursor theme) the build bakes it in (`withShadow` in `fetch.mjs`). It changes neither the hot spot nor the box; each box leaves room for it.
+- **Accent.** The arc of wait and progress and the disc of copy are painted with the gradient `accent`, one named colour in each SVG (`<linearGradient id="accent"><stop stop-color="#f0b100"/>`). The build reads the accent from the design tokens (`--color-accent` in `kit/design/theme.css`, the light value) and puts it in place of the default, so a different accent recolours them without new drawings. The page shows the theme's accent and two others.
+- **Busy cursors.** The design is GNOME's busy spinner (Adwaita's), chosen by the owner and drawn anew from measurements, not from its files; the accent takes the place of its white arc. A black disc inside a 1 pt white edge; inside it a neutral grey track (`#828282`) whose radius is 0.5875 of the disc's and whose width is 0.2375 of it (Adwaita's proportions); on the track an arc of the accent, a third of a turn long (115 degrees), the track's width, with round ends and no fade. One drawing at two sizes: wait is the spinner alone, a disc 20 pt across (22 pt with its edge; Adwaita's is 18, Windows's busy ring 19.5), hot spot at its centre (14, 14) in a 28 pt box; the progress badge's disc is 18 pt (20 with its edge). Round 6's wait was 18 pt; the owner found it too small, and 20, 22 and 24 pt were shown side by side. progress is a pointer with a sign: the spinner in the family's disc (above).
+- **How it turns** ([D83](../../decisions/D083-cursors-are-vector-drawings-the-compositor-draws.md)). Each busy cursor is one SVG; its moving part is the group `turn`, drawn unrotated, with its centre in `data-centre` ((14, 14) for wait, (15, 25) for progress). Its metadata (`metadata.json` for the generated wait, `progress.json` beside the drawn progress) gives the turn: `{ "group": "turn", "period_ms": 960, "direction": "clockwise", "easing": "linear" }`, one turn in 0.96 s at constant speed (Adwaita's own: 60 frames of 16 ms, 6 degrees a frame). What the renderer needs: to rotate one group of a vector drawing about a point by an angle that is a function of time (angle = 360 × t / period, linear, no easing, no entrance), at the display's rate. The review page has no renderer, so its build makes 60 frames per turn by rotating the group.
+- **At 36 and 48 px** (1.5x and 2x) the same drawing is rendered larger. At 1.5x whole-point edges fall on half pixels and are slightly soft.
+
+### How good the drawings are
+
+The arrow and the hands, drawn by hand, are the set's best drawings; the arrow matches the Mac's in size and the hands, without a white outer edge since round 9, are a point or so larger than its hands. The pointers with a sign now carry a disc at the Mac's proportion; at 1x the signs are clear, the spinner's grey track is soft and the question mark's curve is a little lumpy. At 1x the fist's tucked thumb has barely a pixel of white inside it, and the pointing hand's folded fingertips read as steps; both are clear at 2x. The resize heads are smaller than the Mac's resize cursors (19 × 10 against 23 × 14, which includes the Mac's divider bar between its heads). The diagonals, now the horizontal pair turned, read as two heads pointing apart at 1x and 2x, but at 1x they are softer than the straight pair and their white edge is grey on dark grounds. The generated symbols match the Mac's sizes but are plainer and heavier than the hand-drawn kinds.
+
 ## Rerunning
 
 ```sh
-node kit/design/cursors/fetch.mjs                     # the six shortlisted sets; --all adds Yaru and Posy
-node kit/design/cursors/fetch.mjs --out build/t093-page
+node kit/design/cursors/ours/draw.mjs                  # remakes our set's generated SVGs
+node kit/design/cursors/fetch.mjs --out build/t093-page # every set; --only id,id for a few
 ```
 
-The script downloads each set's archive into `build/cursors/dl/`, checks it against the SHA-256 pinned in `cursors/sets.mjs`, takes out the cursor folder, reads the Xcursor files (`cursors/xcursor.mjs`), and writes the page: `index.html`, `page.js`, `data.js`, and one PNG sprite per set and scale under `img/`. It needs Node 22 or later and a `tar` that reads `.tar.xz` and `.tar.bz2`; nothing is installed. The numbers in the table come from its last lines of output.
+The script downloads each set's archive into `build/cursors/dl/`, checks it against the SHA-256 pinned in `cursors/sets.mjs`, takes out the cursor folder, reads the Xcursor files (`cursors/xcursor.mjs`), and writes the page: `index.html`, `page.js`, `data.js`, and one PNG sprite per set and scale under `img/`. Sets shipped as SVG (elementary, Volantes, capitaine, ours) are rendered with resvg, pinned at 2.6.2 by `cursors/tools/package-lock.json` and installed with `npm ci` into `build/cursors/tools`; since that is a Linux binary, the script runs in a Linux machine (an OrbStack machine), with Node 22 or later and a `tar` that reads `.tar.xz` and `.tar.bz2`. Nothing is installed on the Mac. The numbers in the table come from its last lines of output.
 
 macOS's cursors, on a Mac (the coordinator's, or the macOS test VM), before the page is built:
 
@@ -120,11 +209,16 @@ build/cursors/macos-cursors build/cursors/macos
 
 `fetch.mjs` shows them when `build/cursors/macos/index.json` exists; `--no-macos` leaves them out.
 
+Windows's cursors are a second reference row, built only from files supplied locally: `--windows DIR` points at a copy of the stock `C:\Windows\Cursors` folder (its Windows Default, aero, files), read by `cursors/wincur.mjs`; the repository holds no link to them, and like Apple's they never enter a tracked file, a commit or CI. The 1x, 1.5x and 2x rows show each file's 32, 48 and 64 px images (Windows at 100%, 150%, 200%). Windows has no file for text or crosshair (built into the system) and no cursor at all for context-menu, cell, vertical-text, alias, copy, grab, grabbing, zoom-in, zoom-out, all-scroll or dnd-ask.
+
 | File | What it does |
 | --- | --- |
-| `cursors/sets.mjs` | Each set: archive URL, SHA-256, the folder inside it, licence, maker |
+| `cursors/sets.mjs` | Each set: archive URL, SHA-256, the folder inside it, licence, maker, group |
+| `cursors/ours/` | Our set: `drawn/` (by hand), `generated/` and `draw.mjs`, which draws the generated kinds |
+| `cursors/tools/` | The pinned rasterizer (`package.json`, `package-lock.json`) |
 | `cursors/fetch.mjs` | Fetches, checks, reads, writes the page; prints coverage, shared pictures, animation and sizes |
 | `cursors/xcursor.mjs` | Reads Xcursor files; writes and reads PNG |
+| `cursors/wincur.mjs` | Reads Windows `.cur` and `.ani` files, for the optional Windows row |
 | `cursors/macos-cursors.swift` | Reads macOS's cursors through `NSCursor` into `build/` |
 | `cursors/page.html`, `cursors/page.js` | The page and its views |
 
@@ -132,7 +226,9 @@ build/cursors/macos-cursors build/cursors/macos
 
 - The look at 1.5x of the sets without a 36 px size is what libXcursor would pick (the nearest size: 32 for Bibata, apple_cursor, Phinger and Yaru). A compositor that scales SVG would do better for Phinger.
 - Whether a browser applies a cursor image's hot spot in 1x or 2x units with `image-set()`. The "try it" pads give the 1x coordinates. Whether cursors made from `image-set()` work in every browser was not tested (headless browsers do not draw the pointer). The pads fall back to the 1x image.
-- Phinger's, Hackneyed's and Simp1e's frame counts were measured only for the fetched archives. Simp1e, Volantes, Catppuccin, McMojave and WhiteSur were not fetched.
+- Frame counts were measured only for the fetched archives. Simp1e, Catppuccin, Rose Pine, Oreo and DMZ were not fetched.
+- For elementary, Volantes and capitaine we rendered their SVGs ourselves with resvg; their own build (Inkscape or their scripts) may differ slightly in anti-aliasing.
+- Our set was seen only in rendered PNGs on the page and enlarged, never as the real pointer on a Linux desktop; how the drawings look when the compositor draws them (D83) is unchecked.
 - Whether GNOME 51 loads third-party `cursors_scalable` themes; Phinger's release notes say so.
 - Which licence KDE means for the Breeze cursor drawings.
 - How the gnome-shell SVG Adwaita differs in drawing from 51.0's.

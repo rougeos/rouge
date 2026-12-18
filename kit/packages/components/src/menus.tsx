@@ -18,10 +18,21 @@
 //     and flips to the start edge where the window has no room. (AppKit lays it 5 pt over the
 //     edge, measured; the owner asked for a point of space between the two, 2026-12-18, T125.)
 //   - Moving to another item closes the submenu at once (AppKit: 3 ms), unless the pointer is on
-//     its way to the submenu: each move inside the triangle between the last point and the
-//     submenu's near edge keeps it open for 450 ms (AppKit closed it 420 to 500 ms after the
-//     pointer left the item, when the pointer was slow or stopped; a move at a normal speed
-//     reached it). A move out of the triangle closes it at once, as AppKit did (27 ms).
+//     its way to the submenu (the safe triangle; the owner asked for it by name, 2026-12-18,
+//     T141). The triangle runs from the apex, the last point the pointer was accepted at, to the
+//     submenu's two near corners (top and bottom of the edge that faces the menu, on whichever
+//     side it opened). While the pointer has not yet left the submenu's own item the apex
+//     follows it. Once it is over another row (or a separator, a disabled row, the menu's
+//     padding or the gap), each move of at least APEX_STEP points from the apex is judged: inside
+//     the triangle, the apex moves up to it, the highlight and the submenu stay, and the pause
+//     allowed restarts; outside, the row under the pointer takes the highlight at once. Moves
+//     shorter than APEX_STEP are not judged, so that the pointer's own jitter (a step of a point
+//     straight down on the way along a steep diagonal) does not count as leaving. A pointer that
+//     stops inside the triangle over another row hands it the highlight after SUBMENU_GRACE_MS.
+//     (AppKit closed its submenu 420 to 500 ms after the pointer left the item when the pointer
+//     was slow or stopped, measured in the macOS test VM for T061; a move at a normal speed
+//     reached it, and a move out of the triangle closed it at once, 27 ms.) Every level of nested
+//     submenus has its own triangle.
 //   - While the pointer is in the submenu, its item stays highlighted.
 //   - Left (the start direction) closes the submenu and gives the keys back to the menu; Escape
 //     and Tab close every level; typing selects inside the submenu as in the menu.
@@ -33,7 +44,7 @@
 // moves to another title under the pointer or with Left and Right, as AppKit's does.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { native, type KeyDownEvent, type OverlaySpec } from "@rouge-kit/react";
+import { native, type KeyDownEvent, type OverlaySpec, type TrackEvent } from "@rouge-kit/react";
 import { check, chevronRight, chevronsUpDown, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
@@ -52,12 +63,12 @@ const isItem = (e: MenuEntry): e is Item => "value" in e;
 
 // ---------------------------------------------------------------- the popup surface
 
-// frosted-2 over the popup blur, a hairline, radius 12, the soft short shadow (the Shadows
-// entry's candidate C), 4 pt above and below the rows.
+// frosted-2 over the popup blur, a hairline, radius 12, the soft short shadow (shadow-menu: the
+// Shadows entry's candidate C in light), 4 pt above and below the rows.
 const Surface = tiwi.view`
   flex flex-col py-1 min-w-40 rounded-xl corner-continuous bg-frosted-2 backdrop-blur-popup
   border-hairline border-line-1 dark:border-line-2
-  shadow-[0_4px_12px_rgb(0_0_0/0.12),0_1px_3px_rgb(0_0_0/0.08)]
+  shadow-menu
 `;
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
 // its trigger's size), with its text size and line; inset 4 pt from the surface, 10 pt sides;
@@ -92,13 +103,17 @@ const SubAnchor = tiwi.view`absolute h-0`;
 const TYPEAHEAD_MS = 1000;
 /** An item's submenu opens this long after the item is highlighted (AppKit: 207 to 215 ms). */
 export const SUBMENU_OPEN_MS = 200;
-/** On the way to an open submenu, another item takes over after this long (AppKit: 420 to 500 ms). */
+/** On the way to an open submenu, a pointer that stops over another item hands it the highlight
+ *  after this long (AppKit: 420 to 500 ms, measured). */
 export const SUBMENU_GRACE_MS = 450;
+/** How far the pointer moves from the triangle's apex before the move is judged (points). */
+export const APEX_STEP = 4;
 /** The space between a menu's edge and its submenu's: the theme's --menu-submenu-gap. AppKit lays
  *  a submenu 5 pt over its menu (measured); the owner asked for a point between them (T125). */
 export const SUBMENU_GAP = 1;
 
 type Pt = [number, number];
+const far = (a: Pt, p: Pt) => Math.hypot(p[0] - a[0], p[1] - a[1]) >= APEX_STEP;
 /** Whether `p` is inside the triangle from `a` to the near edge of `r` ([x, y, w, h], window points). */
 function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
   const near = r[0] >= a[0] ? r[0] : r[0] + r[2];
@@ -140,10 +155,22 @@ interface ListProps {
   onSide?: (dir: 1 | -1) => void;
   /** More in the popup's overlay (a menu bar's live titles). */
   extra?: ReactNode;
+  /** Where it puts its handle for a held press (useHold): the press's moves and its release. */
+  drive?: { current: Drive | null };
 }
 
+/** A menu's handle for a pointer held down since its trigger's press: the trigger has the press,
+ *  so the menu hears its moves and its release from it, in window points (useHold). */
+interface Drive {
+  move: (p: Pt) => void;
+  /** Chose an item; or was released over the menu on no item (a separator, a disabled row, an
+   *  item with a submenu); or over none of its levels. */
+  up: (p: Pt) => "chose" | "inside" | "none";
+}
+const inside = (r: [number, number, number, number] | null | undefined, p: Pt) => !!r && p[0] >= r[0] && p[0] < r[0] + r[2] && p[1] >= r[1] && p[1] < r[1] + r[3];
+
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
-function MenuList({ entries, label, role, overlay, initial, selected, minWidth, onPick, onClose, testID, onBack, onPointerInside, keysTo, surfaceRef, openSubmenu, size, onSide, extra }: ListProps) {
+function MenuList({ entries, label, role, overlay, initial, selected, minWidth, onPick, onClose, testID, onBack, onPointerInside, keysTo, surfaceRef, openSubmenu, size, onSide, extra, drive }: ListProps) {
   const m = useMetrics(size);
   const groupPad = (m.height - m.line) / 2;
   const text = { size: m.text, lh: m.line };
@@ -162,19 +189,31 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
   // keys, or the pointer went into it) they are passed on to it.
   const childKeys = useRef<((e: KeyDownEvent) => void) | null>(null);
   const keysInSub = useRef(false);
-  // Timers and the pointer's way toward an open submenu.
-  const t = useRef({ open: null as ReturnType<typeof setTimeout> | null, grace: null as ReturnType<typeof setTimeout> | null, pending: null as string | null, prev: null as Pt | null, toward: false });
+  // Timers and the pointer's way toward an open submenu: the triangle's apex, the apex before it
+  // (to judge the move that brought the pointer onto another row), and the row (or none: a
+  // disabled row) waiting to take the highlight while the pointer is on its way.
+  const t = useRef({
+    open: null as ReturnType<typeof setTimeout> | null, grace: null as ReturnType<typeof setTimeout> | null,
+    pending: undefined as string | null | undefined, apex: null as Pt | null, back: null as Pt | null,
+  });
   useEffect(() => () => { if (t.current.open) clearTimeout(t.current.open); if (t.current.grace) clearTimeout(t.current.grace); }, []);
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
   const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
   const clearGrace = () => { if (t.current.grace) clearTimeout(t.current.grace); t.current.grace = null; };
+  // The row waiting on the way to the submenu takes the highlight once the pointer has stopped
+  // for SUBMENU_GRACE_MS (restarted by every move judged inside the triangle).
+  const startGrace = () => {
+    clearGrace();
+    t.current.grace = setTimeout(() => { t.current.grace = null; const v = t.current.pending; if (v !== undefined) highlight(v); }, SUBMENU_GRACE_MS);
+  };
   const openSub = (v: string, keys: boolean) => { clearOpen(); clearGrace(); keysInSub.current = keys; setHi(v); setSub({ value: v, keys }); };
   // Highlight an item (the pointer or the keys): another item's submenu closes at once, this
   // one's opens after the delay.
   const highlight = (v: string | null) => {
     clearGrace();
     clearOpen();
+    t.current.pending = undefined;
     setHi(v);
     if (sub && sub.value !== v) { setSub(null); keysInSub.current = false; }
     const it = itemOf(v);
@@ -198,31 +237,63 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
       moved.current = true;
       if (resting.current) hoverRow(resting.current, true);
     }
-    if (sub) onPointer(at);
+    onPointer(at);
+  };
+  // The pointer over a row (`v`; null for a disabled one). With a submenu open and the pointer
+  // on its way there, the row waits; otherwise it takes the highlight at once.
+  const enterRow = (v: string | null) => {
+    if (sub && sub.value !== v) {
+      // The move that brought the pointer here, if it was long enough to judge (a jump), and
+      // otherwise the moves that follow.
+      const r = subRect(), a = t.current.back, p = t.current.apex;
+      if (t.current.pending === undefined && r && a && p && far(a, p) && !towardRect(a, p, r)) { highlight(v); return; }
+      t.current.pending = v;
+      if (!t.current.grace) startGrace();
+      return;
+    }
+    highlight(v);
   };
   const hoverRow = (v: string, over: boolean) => {
     if (!over) {
-      if (sub) return; // the open submenu's item stays highlighted
+      if (sub) {
+        // The open submenu's item stays highlighted; a row the pointer leaves no longer waits.
+        if (t.current.pending === v) { t.current.pending = undefined; clearGrace(); }
+        return;
+      }
       clearOpen();
       setHi((h) => (h === v ? null : h));
       return;
     }
     keysInSub.current = false;
     onPointerInside?.();
-    if (sub && sub.value !== v && t.current.toward) {
-      // On the way to the submenu: this item takes over only if the pointer stays out of it.
-      t.current.pending = v;
-      if (!t.current.grace) t.current.grace = setTimeout(() => { t.current.grace = null; highlight(t.current.pending); }, SUBMENU_GRACE_MS);
+    if (sub && sub.value === v) { t.current.pending = undefined; clearGrace(); return; }
+    enterRow(v);
+  };
+  const onDisabledHover = (v: string, over: boolean) => {
+    if (!moved.current) return;
+    if (over) enterRow(null);
+    else if (sub && t.current.pending === null) { t.current.pending = undefined; clearGrace(); }
+  };
+  // Every move over the menu: the safe triangle toward an open submenu (see the top of the file).
+  const subRect = () => (sub && subSurface.current ? native.rect(subSurface.current) : null);
+  const onPointer = ({ x, y }: { x: number; y: number }) => {
+    const p: Pt = [x, y];
+    const r = subRect();
+    if (!r || !t.current.apex || t.current.pending === undefined) {
+      // No submenu, or the pointer has not yet gone over another row: the apex follows it.
+      t.current.back = t.current.apex;
+      t.current.apex = p;
       return;
     }
-    highlight(v);
-  };
-  const onPointer = ({ x, y }: { x: number; y: number }) => {
-    const prev = t.current.prev;
-    t.current.prev = [x, y];
-    const r = subSurface.current ? native.rect(subSurface.current) : null;
-    t.current.toward = !!(prev && r && towardRect(prev, [x, y], r));
-    if (!t.current.toward && t.current.grace) { clearGrace(); highlight(t.current.pending); }
+    if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) return; // in the submenu
+    const a = t.current.apex;
+    if (!far(a, p)) return;
+    if (towardRect(a, p, r)) {
+      t.current.apex = p;
+      startGrace();
+    } else {
+      highlight(t.current.pending);
+    }
   };
 
   const move = (by: number) => {
@@ -268,11 +339,46 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
   };
 
   if (keysTo) keysTo.current = onKey;
+
+  // A held press (useHold): its moves go through the same hover and triangle as the pointer's
+  // own, the row under it found from the rows' drawn rects; then on to an open submenu.
+  const own = useRef<any>(null);
+  const rows = useRef<Record<string, any>>({});
+  const under = useRef<string | null>(null);
+  const childDrive = useRef<Drive | null>(null);
+  const rowAt = (p: Pt) => (inside(own.current ? native.rect(own.current) : null, p) ? items.find((e) => inside(rows.current[e.value] ? native.rect(rows.current[e.value]) : null, p)) : undefined);
+  const hoverAny = (e: Item, over: boolean) => (e.disabled ? onDisabledHover(e.value, over) : onRowHover(e.value, over));
+  const mine = useRef<Drive | null>(null);
+  if (drive) {
+    drive.current = mine.current = {
+      move: (p) => {
+        onMove({ x: p[0], y: p[1] });
+        const e = rowAt(p);
+        if ((e?.value ?? null) !== under.current) {
+          const was = itemOf(under.current);
+          under.current = e?.value ?? null;
+          if (was) hoverAny(was, false);
+          if (e) hoverAny(e, true);
+        }
+        childDrive.current?.move(p);
+      },
+      up: (p) => {
+        const r = childDrive.current?.up(p) ?? "none";
+        if (r !== "none") return r;
+        if (!inside(own.current ? native.rect(own.current) : null, p)) return "none";
+        const e = rowAt(p);
+        if (e && !e.disabled && !e.submenu) { onPick(e.value); return "chose"; }
+        return "inside";
+      },
+    };
+  }
+  // Cleared when this list goes, unless a list that replaced it has already put its own.
+  useEffect(() => () => { if (drive && drive.current === mine.current) drive.current = null; }, []);
   const subItem = sub ? itemOf(sub.value) : undefined;
   return (
     <Surface
-      ref={surfaceRef}
-      measure={!!surfaceRef}
+      ref={(n: any) => { own.current = n; if (surfaceRef) surfaceRef.current = n; }}
+      measure
       overlay={preview ? { ...overlay, modal: false } : overlay}
       onDismiss={overlay.modal ? onClose : undefined}
       onPointerMove={onMove}
@@ -305,9 +411,11 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
                 highlighted={hi === e.value && !e.disabled}
                 disabled={e.disabled}
                 focusable={false}
-                onHoverChange={(over: boolean) => { if (!e.disabled) onRowHover(e.value, over); else if (over && moved.current) highlight(null); }}
+                onHoverChange={(over: boolean) => { if (!e.disabled) onRowHover(e.value, over); else onDisabledHover(e.value, over); }}
                 onPress={e.disabled ? undefined : () => (e.submenu ? openSub(e.value, false) : onPick(e.value))}
                 testID={`${lk}-${e.value}`}
+                ref={(n: any) => { rows.current[e.value] = n; }}
+                measure
                 style={{ ...text, h: m.height }}
               >
                 {icons ? <Slot $at="lead" style={slot(m)}>{e.icon ? <Icon icon={e.icon} /> : null}</Slot> : null}
@@ -334,8 +442,9 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
           onPick={onPick}
           onClose={onClose}
           onBack={() => { keysInSub.current = false; setSub(null); }}
-          onPointerInside={() => { clearGrace(); clearOpen(); keysInSub.current = true; setHi(sub.value); }}
+          onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; keysInSub.current = true; setHi(sub.value); }}
           surfaceRef={subSurface}
+          drive={childDrive}
           size={size}
           // Right on an item with no submenu goes on to the next menu of a menu bar.
           onSide={onSide ? (d) => { if (d > 0) onSide(d); } : undefined}
@@ -356,11 +465,79 @@ function useAnchorKey(testID?: string) {
   return testID ?? `kit-anchor${id.replace(/[^a-zA-Z0-9]/g, "")}`;
 }
 
+// ---------------------------------------------------------------- one gesture
+
+/** How far a held pointer may move from its press and still be a click (points). */
+const CLICK_SLOP = 4;
+
+/**
+ * Press, drag and release in one gesture, as AppKit's menus take it: the trigger's press opens
+ * the menu at once; while the button is held, the menu follows the pointer as if it were over it
+ * (rows light, submenus open, the safe triangle holds), and the release decides:
+ *   - on an item (at any level, one without a submenu): chooses it;
+ *   - on the menu but on no item (a separator, a disabled row, an item with a submenu): the menu
+ *     stays open;
+ *   - with the pointer within CLICK_SLOP of the press (a click), or back on the trigger: the menu
+ *     stays open, to be used by the pointer or the keys;
+ *   - anywhere else: the menu closes.
+ * The press stays with the trigger (the renderer ends a held press when a modal opens), so the
+ * menu is not modal while the button is held, and becomes modal on the release if it stays open.
+ * Its moves come as the trigger's travel from the press, made window points from the trigger's
+ * drawn rect (`ref`, with `measure`).
+ */
+function useHold(ref: { current: any }, opts: { open: () => void; close: () => void; onTrigger?: (p: Pt) => boolean; moveExtra?: (p: Pt) => void }) {
+  const drive = useRef<Drive | null>(null);
+  const [held, setHeld] = useState(false);
+  const g = useRef<{ start: Pt; moved: boolean } | null>(null);
+  const quiet = useRef(0);
+  const onTrack = (e: TrackEvent) => {
+    if (e.phase === "down") {
+      const r = ref.current ? native.rect(ref.current) : null;
+      g.current = { start: [(r ? r[0] : 0) + e.x, (r ? r[1] : 0) + e.y], moved: false };
+      quiet.current = Number.POSITIVE_INFINITY;
+      setHeld(true);
+      opts.open();
+      return;
+    }
+    const s = g.current;
+    if (!s) return;
+    const p: Pt = [s.start[0] + e.dx, s.start[1] + e.dy];
+    if (Math.hypot(e.dx, e.dy) > CLICK_SLOP) s.moved = true;
+    if (e.phase === "move") {
+      if (!s.moved) return;
+      opts.moveExtra?.(p);
+      drive.current?.move(p);
+      return;
+    }
+    g.current = null;
+    setHeld(false);
+    // The trigger's own press runs on this release too (inside it): it is this gesture's.
+    quiet.current = Date.now() + 300;
+    if (e.canceled) return opts.close();
+    if (!s.moved) return;
+    const r = drive.current?.up(p) ?? "none";
+    if (r === "none" && !(opts.onTrigger ?? (() => inside(ref.current ? native.rect(ref.current) : null, p)))(p)) opts.close();
+  };
+  /** Whether a press of the trigger now is the gesture's own (and so does nothing more). */
+  const ours = () => Date.now() < quiet.current;
+  return { drive, held, onTrack, ours };
+}
+
 // ---------------------------------------------------------------- Menu
+
+/** What a menu's trigger (or a menu bar's title) is given: spread on a pressable control. */
+export interface MenuTriggerProps {
+  onPress: () => void;
+  /** Opens the menu on the press and follows the held pointer into it (useHold). */
+  onTrack: (e: TrackEvent) => void;
+  open: boolean;
+  popup: "menu";
+  testID: string;
+}
 
 export interface MenuProps {
   /** The trigger: given the props that open the menu, it renders a button with them. */
-  trigger: (props: { onPress: () => void; open: boolean; popup: "menu"; testID: string }) => ReactNode;
+  trigger: (props: MenuTriggerProps) => ReactNode;
   entries: MenuEntry[];
   /** The popup's accessible name (usually the trigger's). */
   label: string;
@@ -374,19 +551,27 @@ export interface MenuProps {
   testID?: string;
 }
 
+// Where a menu's trigger is drawn (for a held press's points): as large as the trigger.
+const TriggerBox = tiwi.view`flex flex-row`;
+
 /** A button that opens a menu of actions below it. */
 export function Menu({ trigger, entries, label, onAction, align = "start", defaultOpen, defaultSubmenu, testID }: MenuProps) {
   const [open, setOpen] = useState(!!defaultOpen || !!defaultSubmenu);
   const key = useAnchorKey(testID);
+  const box = useRef<any>(null);
+  const hold = useHold(box, { open: () => setOpen(true), close: () => setOpen(false) });
   return (
     <>
-      {trigger({ onPress: () => setOpen(true), open, popup: "menu", testID: key })}
+      <TriggerBox ref={box} measure role="none">
+        {trigger({ onPress: () => { if (!hold.ours()) setOpen(true); }, onTrack: hold.onTrack, open, popup: "menu", testID: key })}
+      </TriggerBox>
       {open ? (
         <MenuList
           entries={entries}
           label={label}
           role="menu"
-          overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: true, fit: true }}
+          overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: !hold.held, fit: true }}
+          drive={hold.drive}
           onPick={(v) => { setOpen(false); onAction(v); }}
           onClose={() => setOpen(false)}
           openSubmenu={defaultSubmenu}
@@ -409,7 +594,7 @@ export interface MenuBarMenu {
 export interface MenuBarProps {
   menus: MenuBarMenu[];
   /** Renders a title: given the props that open its menu, as Menu's trigger. */
-  title: (menu: MenuBarMenu, props: { onPress: () => void; open: boolean; popup: "menu"; testID: string }) => ReactNode;
+  title: (menu: MenuBarMenu, props: MenuTriggerProps) => ReactNode;
   onAction: (value: string) => void;
   /** A title's key is `${testID}-${its title in lower case}`, its menu's that and `-menu`. */
   testID: string;
@@ -457,11 +642,23 @@ export function MenuBar({ menus, title, onAction, testID, defaultOpen }: MenuBar
   }, []);
   const step = (by: 1 | -1) => { if (open) show((open.i + by + menus.length) % menus.length, true); };
   const menu = open ? menus[open.i] : null;
+  // A press on a title, held: its menu opens, and the held pointer moves to another title's menu
+  // as the pointer does with the button up; a release on any title leaves the menu open.
+  const titleAt = (p: Pt) => menus.findIndex((_, i) => inside(refs.current[i] ? native.rect(refs.current[i]) : null, p));
+  const shown = useRef<number | null>(null);
+  shown.current = open ? open.i : null;
+  const pressed = useRef(0);
+  const hold = useHold({ get current() { return refs.current[pressed.current]; } }, {
+    open: () => show(pressed.current, false),
+    close: () => setOpen(null),
+    onTrigger: (p) => titleAt(p) >= 0,
+    moveExtra: (p) => { const j = titleAt(p); if (j >= 0 && j !== shown.current) { shown.current = j; show(j, false); } },
+  });
   return (
     <>
       {menus.map((m, i) => (
         <TitleBox key={m.title} ref={(n: any) => { refs.current[i] = n; }} measure role="none" testID={`${keyOf(i)}-at`}>
-          {title(m, { onPress: () => show(i, false), open: open?.i === i, popup: "menu", testID: keyOf(i) })}
+          {title(m, { onPress: () => { if (!hold.ours()) show(i, false); }, onTrack: (e) => { if (e.phase === "down") pressed.current = i; hold.onTrack(e); }, open: open?.i === i, popup: "menu", testID: keyOf(i) })}
         </TitleBox>
       ))}
       {open && menu ? (
@@ -471,7 +668,8 @@ export function MenuBar({ menus, title, onAction, testID, defaultOpen }: MenuBar
           entries={menu.entries}
           label={menu.title}
           role="menu"
-          overlay={{ anchor: keyOf(open.i), side: "bottom", align: "start", gap: 2, modal: true, fit: true }}
+          overlay={{ anchor: keyOf(open.i), side: "bottom", align: "start", gap: 2, modal: !hold.held, fit: true }}
+          drive={hold.drive}
           initial={open.keys ? menu.entries.filter(isItem).find((e) => !e.disabled)?.value ?? null : null}
           onPick={(v) => { setOpen(null); onAction(v); }}
           onClose={() => setOpen(null)}
@@ -607,6 +805,7 @@ export function Select({ label, options, value, defaultValue, onChange, size: si
     const r = ref.current ? native.rect(ref.current) : null;
     setOpen({ width: r ? r[2] : width ?? 0 });
   };
+  const hold = useHold(ref, { open: () => show(), close: () => setOpen(null) });
   const pick = (v: string) => {
     setOpen(null);
     if (value === undefined) setOwn(v);
@@ -628,7 +827,7 @@ export function Select({ label, options, value, defaultValue, onChange, size: si
         ref={ref}
         measure
         style={{ ...controlStyle(m), ...(width ? { w: width } : {}) }}
-        {...pressable({ ...p, label, popup: "listbox", open: !!open || forced.open, onPress: show }, forced)}
+        {...pressable({ ...p, label, popup: "listbox", open: !!open || forced.open, onPress: () => { if (!hold.ours()) show(); }, onTrack: hold.onTrack }, forced)}
         testID={key}
       >
         <Value style={labelStyle(m)}>{chosen?.label ?? ""}</Value>
@@ -643,7 +842,8 @@ export function Select({ label, options, value, defaultValue, onChange, size: si
           selected={current}
           initial={current || null}
           minWidth={open.width + 2 * (LABEL_INSET - m.pad)}
-          overlay={{ anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: true, restore: false }}
+          overlay={{ anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: !hold.held, restore: false }}
+          drive={hold.drive}
           onPick={pick}
           onClose={() => setOpen(null)}
           size={size}

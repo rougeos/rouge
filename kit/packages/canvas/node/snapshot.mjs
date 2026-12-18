@@ -9,7 +9,7 @@
 // `snap-next`. On macOS the renderer's own offscreen host replaces sway (no window either).
 import { build } from "esbuild";
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -54,11 +54,24 @@ async function bundleCanvas(folders, outfile) {
           b.onLoad({ filter: /.*/, namespace: "canvas" }, () => ({ contents: entriesModule(folders, { hot: false }), loader: "js", resolveDir: KIT }));
         },
       },
+      rawText(),
       styleCompilerEsbuild({ css: join(APP, "src/app.css") }),
     ],
     logLevel: "error",
   });
   return { ms: Math.round(performance.now() - t0), warnings: r.warnings.length };
+}
+
+/** `import text from "./file?raw"`: the file's text as a string, as Vite gives it in dev mode
+ *  (the code examples show their own source this way, apps/canvas/examples). */
+export function rawText() {
+  return {
+    name: "raw-text",
+    setup(b) {
+      b.onResolve({ filter: /\?raw$/ }, (a) => ({ path: resolve(a.resolveDir, a.path.slice(0, -4)), namespace: "raw-text" }));
+      b.onLoad({ filter: /.*/, namespace: "raw-text" }, (a) => ({ contents: readFileSync(a.path, "utf8"), loader: "text" }));
+    },
+  };
 }
 
 // ------------------------------------------------------------------ the session

@@ -1,0 +1,24 @@
+---
+id: T159
+title: Code examples: the pages cannot be panned in the canvas
+status: in-progress
+owner: code examples agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T06:54Z
+---
+
+## Goal
+
+The owner, 2026-12-18, on the code example pages (T148): "I can't pan in the code example pages, so I can't actually see the code." The pages are taller and wider than the stage, and in the owner's canvas they cannot be moved: find out why from the running thing (the owner's scroll gestures are recorded), fix the cause where it lies (the page, the code view's own scrolling, or the stage), and prove it with real scroll input.
+
+## Done when
+
+- [ ] The cause named, from the recorded gestures and a reproduction with real scroll input in the test app: where the scroll went and why the page did not move
+- [ ] Every code example page can be moved in both directions with a trackpad in the canvas at the owner's window size, with the pointer anywhere on the page (over a code view included); a long line still scrolls sideways inside its code view
+- [ ] A behaviour check with real scroll input holds it: over the code, over the live result and over the margins
+- [ ] The workflow run read by the coordinator; landed on main; tried by the coordinator on the Mac's renderer as far as it can be without input, and the owner told what was not tried
+
+## Log
+
+- 2026-12-18T06:54Z started

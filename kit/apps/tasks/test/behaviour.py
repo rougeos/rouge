@@ -191,6 +191,34 @@ def check_headers(a, folder, name):
     check(f"watch.{name}.inbox-count", inbox and inbox[1] == (str(n) if n else None), [inbox, n])
 
 
+def first_rows(a):
+    """The top of the sidebar's first row and of the task list's first row (a task, or a group
+    header in a grouped list)."""
+    t = a.tree()
+    side = sorted((n["bounds"][1] for n in walk(t) if n.get("role") == "treeitem" and (n.get("id") or "").startswith("tasks-sidebar-")))
+    lst = sorted((n["bounds"][1] for n in walk(t) if (n.get("id") or "").startswith("tasks-list-")
+                  and (n.get("role") == "option" or (n.get("id") or "").startswith("tasks-list-group:"))))
+    return (side[0] if side else None, lst[0] if lst else None)
+
+
+def layout_checks(a):
+    """The layout the owner asked for (T150): the sidebar's first row level with the first row
+    inside the panels (not with the panels' top edge), in the inbox and in a grouped list; the
+    task list and the details as two cards, 8 pt apart, each rounded as the content card."""
+    inbox = first_rows(a)
+    show(a, "all")
+    grouped = first_rows(a)
+    show(a, "inbox")
+    check("tasks.sidebar-level-with-first-row", None not in inbox + grouped and abs(inbox[0] - inbox[1]) < 0.5 and abs(grouped[0] - grouped[1]) < 0.5,
+          {"inbox (sidebar, list)": inbox, "all tasks (sidebar, list)": grouped})
+    d = a.inspect.call("drawn", ids=["tasks-list-panel", "tasks-content"]) or {}
+    lp, ct = (d.get("tasks-list-panel") or {}).get("bounds"), (d.get("tasks-content") or {}).get("bounds")
+    radii = [((a.inspect.call("node", id=i) or {}).get("style") or {}).get("radius") for i in ("tasks-list-panel", "tasks-content")]
+    check("tasks.two-panels", lp is not None and ct is not None and abs(lp[1] - ct[1]) < 0.5 and abs(lp[3] - ct[3]) < 0.5
+          and abs(ct[0] - (lp[0] + lp[2]) - 8) < 0.5 and abs(lp[2] - 300) < 0.5 and radii == [10.0, 10.0],
+          {"list panel": lp, "details panel": ct, "radii": radii})
+
+
 def fixture_checks(folder):
     a = open_app(folder, 0)
     try:
@@ -206,6 +234,7 @@ def fixture_checks(folder):
               and [v[0] for v in sb.values()] == ["Inbox", "All Tasks", "OS", "Kit", "Apps", "Design"], sb)
         areas_header = [n.get("label") for n in walk(node(a, "tasks-sidebar")) if n.get("role") == "heading"]
         check("tasks.sidebar-areas-header", areas_header == ["Areas"], areas_header)
+        layout_checks(a)
         # An area: its tasks in groups, no file that cannot be read.
         show(a, "area:os")
         row5 = [n.get("label") for n in walk(node(a, f"tasks-list-{file_of(folder, 'T005')}")) if n.get("label")]

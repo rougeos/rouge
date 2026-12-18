@@ -414,10 +414,10 @@ def first_visits(lines):
     return sorted(out, key=lambda v: -v["frames"])
 
 
-# The heavy entries whose first visits T075 follows (the two 10,000-row screens are bound by
-# reading every row from SQLite and are not held to two frames; they are printed all the same).
-# A sixth, the scrolling modes' compare entry, went with the modes (T080).
-HEAVY = ("BounceLists", "BigListScreen", "BigListTemplateScreen", "BarInsets", "Bar")
+# The heavy entries whose first visits T075 follows. A sixth, the scrolling modes' compare entry,
+# went with the modes (T080); the first demo app's two 10,000-row screens, printed but never
+# judged (bound by reading every row from SQLite), went with the canvas's cleanup (T145).
+HEAVY = ("BounceLists", "BarInsets", "Bar")
 
 
 def switch_measure(rounds=2, name="switch", health=False):
@@ -655,6 +655,34 @@ def t_motion():
                      and max(steps, default=0) < 100 and sp[-1][1] == 240,
                      {"before": round(before, 1), "after": sp[:8] + sp[-1:], "largest_step": round(max(steps, default=0), 1)})], [s]
         tried(retargeted)
+
+        # A curve that leaves 0..1 plays exactly (T147): 250 ms of cubic-bezier(0.34, 1.4, 0.64,
+        # 1) passes each end by 5.3% of the travel (10.6 px of 200) and is at rest by 250 ms,
+        # growing and shrinking alike. A spring of the same overshoot would still be moving.
+        def overshoot():
+            out, sampled = [], []
+            for wide in (True, False):
+                if state["wide"] == wide:
+                    a.action("toggle")
+                    ins.idle(5)
+                # From rest at the other end: a turn that starts while the last one is still
+                # moving reverses it, on a shorter way with a smaller overshoot.
+                start = 40 if wide else 240
+                for _ in range(50):
+                    if w(drawn("overshoot")["overshoot"]) == start:
+                        break
+                    time.sleep(0.05)
+                time.sleep(0.1)
+                s = run(lambda: a.action("toggle"), ["overshoot"], span=0.6)
+                state["wide"] = wide
+                ov = [(t, x) for t, x in series(s, "overshoot", w) if x is not None]
+                end = 240 if wide else 40
+                past = max(x - 240 for _, x in ov) if wide else max(40 - x for _, x in ov)
+                out.append((f"motion.overshoot-{'grow' if wide else 'shrink'}", 6 <= past <= 12 and ov[-1][1] == end,
+                            {"past_the_end": round(past, 2), "width": [p for i, p in enumerate(ov) if i == 0 or p[1] != ov[i - 1][1]]}))
+                sampled.append(s)
+            return out, sampled
+        tried(overshoot)
 
         # A change made by a timer, with no input in the window when it lands.
         def timed():

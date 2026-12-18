@@ -1,11 +1,11 @@
 ---
 id: T127
 title: Less gray: tinted and lighter materials, an accent selection, stronger window shadows in dark mode
-status: in-progress
+status: done
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:23Z
+updated: 2026-12-18T06:15Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ The owner, 2026-12-18: "The general visuals, even with the transparency, is too 
 
 ## Done when
 
-- [ ] Each point made, with a check or a picture that holds it
-- [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+- [x] Each point made, with a check or a picture that holds it
+- [x] Shown in the canvas; the workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -35,3 +35,10 @@ The owner, 2026-12-18: "The general visuals, even with the transparency, is too 
 - 2026-12-18T05:04Z Merged origin/main (the land38 stack, landed) as c4afd05: the two conflicts were the same files as land38's on both sides, kept as merged; the branch now differs from main only by T127's 29 files. Run 50224951191 on 207877b had passed every job but conformance arm64 and behaviour-2 x86_64 (still running) when this push replaced it. Pushed; reading the new run.
 - 2026-12-18T05:20Z Run 50229440627 on c4afd055 (main merged in) passed, 17/17 jobs; reported to the coordinator.
 - 2026-12-18T05:23Z Landed on main as 8645bf2f (one commit; the branch's 29 files as tested), on run 50229440627 of the branch with main merged in, 17 of 17 jobs passed, read by the coordinator. The owner's canvas reloaded it without a restart (145 entries, none failed). Rendered from main on the Mac's renderer (107 entries of components and prototypes, 0 failed); the coordinator looked at the dark window shadows before and after and the sidebar's selection looks (fill, accent with its ink, tint). Done is marked on main's own run. The shadow tokens' dark values follow in T142.
+- 2026-12-18T06:15Z checked: Each point made, with a check or a picture that holds it
+- 2026-12-18T06:15Z checked: Shown in the canvas; the workflow run read by the coordinator; landed on main
+- 2026-12-18T06:15Z done
+
+## Result
+
+On main as 8645bf2f; main's run 50233168470, which covers it, passed in full. Material options D to H, the three selection looks and the stronger dark window shadow are in the canvas for the owner to choose from; the dark shadow became the tokens' dark values in T142. Left with the owner: which material and which selection look.

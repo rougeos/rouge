@@ -1,0 +1,22 @@
+---
+id: T162
+title: Code examples: every example in the one structure, with Tiwi in TSX and in Rust
+status: queued
+owner: code examples agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T06:56Z
+parent: T161
+---
+
+## Goal
+
+The code examples (T148) show the structure of D94: each TSX example is a component file in the three sections of kit/docs/component-style.md, with every piece of styling and layout it does declared as a Tiwi component (tiwi(Row) and tiwi(Column) with classes, not gap and align props or class strings), so that the owner reads Tiwi in every example; the Rust column shows the same example in the same three parts with tiwi! as its style, compiled where the Rust interface exists and marked proposed where it does not; one page shows how a library component itself is written (a small one, whole).
+
+## Done when
+
+- [ ] All 15 TSX examples restructured; the live results unchanged to the pixel; the examples test still holds that the code shown is the code that runs
+- [ ] Every Rust example has a tiwi! style section declaring the same elements and classes as its TSX twin; for each, a test proves the two resolve to the same styles (as for the styling example today), so the Rust style sections are compiled even where the component around them is proposed
+- [ ] A page 'How a component is written' shows one small library component whole, TSX and Rust, with the three sections
+- [ ] The developer-experience notes updated: what the structure removed from the list of awkward things, and what it added
+- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
