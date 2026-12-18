@@ -123,10 +123,13 @@ pub fn pidfd_open(pid: i32) -> std::io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
 }
 
-/// Whether the process behind a pidfd is still running (signal 0).
+/// Whether the process behind a pidfd is still running (signal 0). The
+/// service has no CAP_KILL, so for another user's process the answer is
+/// EPERM, which means it is there; only ESRCH means it has ended.
 pub fn pidfd_alive(fd: RawFd) -> bool {
     // SAFETY: signal 0 through a pidfd, no siginfo.
-    unsafe { libc::syscall(SYS_PIDFD_SEND_SIGNAL, fd, 0, std::ptr::null::<libc::siginfo_t>(), 0) == 0 }
+    let r = unsafe { libc::syscall(SYS_PIDFD_SEND_SIGNAL, fd, 0, std::ptr::null::<libc::siginfo_t>(), 0) };
+    r == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
 }
 
 /// The PID a pidfd refers to, from its fdinfo ("Pid:"; -1 once it has
@@ -260,6 +263,17 @@ pub fn parse_mountinfo(text: &str) -> Vec<MountLine> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_of_another_user_is_alive() {
+        // PID 1 is root's: without CAP_KILL signal 0 gives EPERM, not ESRCH.
+        let fd = pidfd_open(1).unwrap();
+        assert!(pidfd_alive(fd.as_raw_fd()));
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let fd = pidfd_open(child.id() as i32).unwrap();
+        child.wait().unwrap();
+        assert!(!pidfd_alive(fd.as_raw_fd()));
+    }
 
     #[test]
     fn mountinfo_is_parsed_by_fields() {

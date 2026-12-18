@@ -228,10 +228,11 @@ def start_app(user):
     with open(f"{d}/app.py", "w") as f:
         f.write(APP_PY % {"user": user, "port": PORT})
     sh(f"chown -R {uid}:{pwd.getpwnam(user).pw_gid} {d}")
+    # (Not -I: isolated mode ignores PYTHONHOME, which the app's metadata sets.)
     # The mount, made before the app starts, so its sandbox has a copy.
     res["mount"] = sh(f"mount -t tmpfs -o size=1m who-test {d}/mnt && chown {uid} {d}/mnt && findmnt -no SOURCE,FSTYPE {d}/mnt")
     rc, out = sh(drop(user) + ["systemd-run", "--user", "--unit=who-app", "--collect", "--",
-                               "flatpak", "run", "--command=python3", APP, "-I", "-S", f"{d}/app.py"], env=user_env(user))
+                               "flatpak", "run", "--command=python3", APP, "-S", f"{d}/app.py"], env=user_env(user))
     res["start"] = [rc, out]
     for _ in range(120):
         if os.path.exists(f"{d}/ready"):
@@ -306,6 +307,7 @@ def holders(user, other):
         "mount_root": who(f"{d}/mnt"),
         "mount_desktop": who(f"{d}/mnt", user),
         "nothing": who(f"--port 47999"),
+        "udp": who(f"--port 47999 --udp"),
         "link_refused": None,
     }
     # A system service may name a path, but no link is followed.

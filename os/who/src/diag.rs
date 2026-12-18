@@ -160,12 +160,71 @@ pub fn sockets(port: u16, proto: Option<Protocol>, addr: Option<IpAddr>) -> std:
         Some(Protocol::Udp) => &[Protocol::Udp],
         None => &[Protocol::Tcp, Protocol::Udp],
     };
+    // A kernel may lack one of the diagnostics modules (udp_diag, for one):
+    // what the others answer is kept, and only if none answers is it an error.
+    let mut errors = Vec::new();
+    let mut answered = false;
     for p in protos {
         for fam in [libc::AF_INET as u8, libc::AF_INET6 as u8] {
-            dump(fam, *p, port, addr, &mut out)?;
+            let v6 = fam == libc::AF_INET6 as u8;
+            match dump(fam, *p, port, addr, &mut out) {
+                Ok(()) => answered = true,
+                // The kernel has no handler for it (inet_diag or tcp_diag
+                // and udp_diag not built: ENOENT): /proc/net says the same.
+                Err(e) => match proc_net(*p, v6, port, addr, &mut out) {
+                    Ok(()) => answered = true,
+                    Err(e2) => errors.push(format!("{} over IPv{}: {e}; /proc/net: {e2}", p.as_str(), if v6 { 6 } else { 4 })),
+                },
+            }
         }
     }
+    if !answered {
+        return Err(std::io::Error::other(format!("socket diagnostics: {}", errors.join("; "))));
+    }
+    if !errors.is_empty() {
+        eprintln!("socket diagnostics, in part: {}", errors.join("; "));
+    }
     Ok(out)
+}
+
+/// The same from /proc/net/{tcp,tcp6,udp,udp6} (this network namespace):
+/// local address and port, state, inode.
+fn proc_net(proto: Protocol, v6: bool, port: u16, addr: Option<IpAddr>, out: &mut Vec<Sock>) -> std::io::Result<()> {
+    let name = format!("/proc/net/{}{}", proto.as_str(), if v6 { "6" } else { "" });
+    let text = std::fs::read_to_string(name)?;
+    out.extend(parse_proc_net(&text, proto, port, addr));
+    Ok(())
+}
+
+fn hex_addr(h: &str) -> Option<IpAddr> {
+    // Each 32-bit word is printed in the machine's byte order.
+    let words: Vec<u32> = (0..h.len() / 8).map(|i| u32::from_str_radix(&h[i * 8..i * 8 + 8], 16).ok()).collect::<Option<_>>()?;
+    let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_ne_bytes()).collect();
+    match bytes.len() {
+        4 => Some(IpAddr::from([bytes[0], bytes[1], bytes[2], bytes[3]])),
+        16 => Some(IpAddr::from(<[u8; 16]>::try_from(bytes).ok()?)),
+        _ => None,
+    }
+}
+
+pub fn parse_proc_net(text: &str, proto: Protocol, port: u16, addr: Option<IpAddr>) -> Vec<Sock> {
+    text.lines()
+        .skip(1)
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            let (a, p) = f.get(1)?.split_once(':')?;
+            if u16::from_str_radix(p, 16).ok()? != port || !addr_matches(hex_addr(a)?, addr) {
+                return None;
+            }
+            let state = u8::from_str_radix(f.get(3)?, 16).ok()?;
+            let inode: u64 = f.get(9)?.parse().ok()?;
+            let listening = match proto {
+                Protocol::Tcp => state == TCP_LISTEN,
+                Protocol::Udp => state == TCP_CLOSE,
+            };
+            (inode != 0).then_some(Sock { inode, listening })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -177,6 +236,22 @@ mod tests {
         assert_eq!(std::mem::size_of::<SockId>(), 48);
         assert_eq!(std::mem::size_of::<Req>(), 16 + 56);
         assert_eq!(std::mem::size_of::<Msg>(), 72);
+    }
+
+    #[test]
+    fn proc_net_lines() {
+        let t = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   \
+                 0: 0100007F:B8D3 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 4242 1 0 100 0 0 10 0\n   \
+                 1: 0100007F:0050 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 77 1 0 100 0 0 10 0\n";
+        let lo: IpAddr = "127.0.0.1".parse().unwrap();
+        assert_eq!(parse_proc_net(t, Protocol::Tcp, 47315, None), vec![Sock { inode: 4242, listening: true }]);
+        assert_eq!(parse_proc_net(t, Protocol::Tcp, 47315, Some(lo)).len(), 1);
+        assert!(parse_proc_net(t, Protocol::Tcp, 47315, Some("10.0.0.1".parse().unwrap())).is_empty());
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let mut v = Vec::new();
+        proc_net(Protocol::Tcp, false, port, Some(lo), &mut v).unwrap();
+        assert!(v.iter().any(|s| s.listening), "{v:?}");
     }
 
     #[test]
