@@ -69,6 +69,14 @@ pictures)
 conformance)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
+  # T199, temporary: the first-frame check on the prototypes' entries twenty times in a row; the
+  # pictures of a failure are kept in the logs.
+  stage first-frame-twenty 'eval "$(tests/lib/session.sh start 1)"; trap "tests/lib/session.sh stop" EXIT
+    run=$(cd tests/lib && python3 -c "import kitapp; print(kitapp.RUN)")
+    bad=0; for i in $(seq 20); do (cd tests/lib && timeout 400 python3 first_frame.py "Prototypes/" > /tmp/ff-$i.log 2>&1) || true
+      grep -E "^(PASS|FAIL)" /tmp/ff-$i.log | cut -c1-1500 | sed "s/^/run $i: /" || true
+      if grep -q "^FAIL" /tmp/ff-$i.log; then bad=$((bad+1)); mkdir -p "$KIT_CI_LOGS/ff-$i"; cp -r "$run/first-frame/shots/." "$KIT_CI_LOGS/ff-$i/" 2>/dev/null || true; fi
+    done; echo "first-frame runs failed: $bad of 20"; [ "$bad" = 0 ]' || failed=1
   ;;
 *) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures" >&2; exit 2 ;;
 esac
