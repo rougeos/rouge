@@ -455,13 +455,13 @@ head -c 65536 /dev/urandom > {DISK}/sv/f.bin
 btrfs -q subvolume snapshot {DISK}/sv {DISK}/snap
 head -c 65536 /dev/urandom > {WORK}/nest/inner/m.bin
 echo x > {WORK}/vfat/held.txt
-echo $dev
+echo $dev > {WORK}/disk-dev
 """
     with open(f"{WORK}/disks.sh", "w") as f:
         f.write(script)
     rc, out = sh(f"bash {WORK}/disks.sh")
     res["setup"] = [rc, out[-3000:]]
-    dev = out.strip().splitlines()[-1] if rc == 0 else None
+    dev = open(f"{WORK}/disk-dev").read().strip() if rc == 0 and os.path.exists(f"{WORK}/disk-dev") else None
     res["dev"] = dev
     with open(f"{WORK}/mapper.py", "w") as f:
         f.write(MAPPER_PY % {"w": WORK})
