@@ -1,7 +1,7 @@
 ---
 id: T113
 title: In-use messages name the responsible app, across the whole system (D88)
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
@@ -25,3 +25,4 @@ From the kit coordinator, for the OS coordinator. D88 (owner, 2026-12-17): "We s
 - 2026-12-18T00:26Z assigned: os coordinator
 - 2026-12-18T00:35Z Design for who holds a file, a port, a device or a lock, and what is said when no app holds it: in build/guarantees-design/design.md section 1 (with T114's design), ready for the coordinator's review
 - 2026-12-18T09:01Z Steps 2 and 3 of spec 32 section 8 handed to an agent by the coordinator (branch base/who): the rule from cgroup to subject, the rouge-who service with its caller check, Holders for files, mounts, ports and locks, the who-holds command, and VM tests
+- 2026-12-18T09:01Z started

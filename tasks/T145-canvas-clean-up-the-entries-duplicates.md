@@ -5,7 +5,7 @@ status: in-progress
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:40Z
+updated: 2026-12-18T09:01Z
 parent: T123
 ---
 
@@ -44,3 +44,4 @@ The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have du
 - 2026-12-18T07:55Z kit/t145-all pushed once (e5cb2f0d), holding origin/main c244a7b0. Remote check of the same tree on eed802d2 (main's later changes touch no entry, group or slug): typecheck clean; component-structure test 4 pass; packages/canvas unit tests 15 pass; snapshots.sh exit 0, every check passing; first-frame.entries 104 passed 0 failed, popover and menu-under-pointer pass; canvas.sidebar-scroll passes; canvas-control passes.
 - 2026-12-18T08:16Z kit/t145-all run 50252131992 failed one behaviour part: canvas-pan (new on main with T159) opens 'Components/Focus/Focus ring' by name (apps/canvas/test/pan.py); now 'Foundations/Focus/Focus ring'. A grep for every old group/title in the tree finds no other. My remote check had not run the behaviour parts; running both behaviour shards on the remote now (patch over main 948e8727, with main merged in) before the one push.
 - 2026-12-18T08:40Z kit/t145-all: main c8580417 merged (conflicts in pan.py, where main's Select page and my group are both kept, and checks.mjs, where main's new focus-ring rule is kept and the dead choices rule stays out). New entries placed: 'Toolbar title: subtitle size (compare)' in Patterns/Toolbar; 'Text: inline runs' stays Components/Text; the window animation page stays Prototypes/Windows (its check and bench open it by that name). Behaviour parts and shards are main's, untouched. Final remote check of this tree under way (unit-pictures, behaviour shard 2, structure test, first-frame, sidebar-scroll, canvas-control); the earlier remote run of both shards on the previous tree: shard 1 383 PASS, no FAIL.
+- 2026-12-18T09:01Z kit/t145-all pushed once more at 57fcf6d9 (main 835a1249 merged; nothing under kit/ changed since the checked tree). Run 50261911132. Remote, on the same tree over c8580417: snapshots.sh exit 0 (77 components, 31 prototypes, 9 tasks, 17 examples at both scales, 0 failed, every check passing); npm test passes; component-structure 4 pass; behaviour shard 2 exit 0 (windows, inline-text, canvas-pan included); first-frame.entries 107 passed; sidebar-scroll and canvas-control pass. Note for the remote machine: /src/build/ci-logs is shared between runs, so a stage log read after a run can be another run's (a 'Control sizes: compare' failure there was from an older tree).
