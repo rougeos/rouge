@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:55Z
+updated: 2026-12-18T00:13Z
 parent: T093
 ---
 
@@ -18,3 +18,7 @@ Found by the cursor review (2026-12-17): the framework cannot set a pointer curs
 - [ ] The cursor classes compile and reach the backend; each kind maps to the system's cursor on macOS and to the cursor-shape protocol's shape on Linux, with the kinds a platform lacks listed.
 - [ ] Text fields, selectable text, splitters and window resize edges in our components set the right kind; a canvas entry shows every kind.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-18T00:13Z Q98 (owner, 2026-12-17) bears on this task: an app built with the framework names a cursor kind and does not supply a picture, so image cursors leave this task's scope unless Q98 is answered otherwise.
