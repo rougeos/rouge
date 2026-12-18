@@ -5,7 +5,7 @@ status: in-progress
 owner: launcher agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:37Z
+updated: 2026-12-18T22:59Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ The desktop has a quick launcher with very fast search (D174): one key opens it,
 - 2026-12-18T22:19Z Started on branch kit/t143. Plan: research in kit/design/launcher.md; three candidates in kit/apps/prototypes/launcher/ (A a centered panel with a preview pane, B a drop-down from a search item at the menu bar's end, C a bar under the middle of the menu bar that grows as results come); a results list of its own on the library's template list so T204's overview can host it. Hover: per the owner's refinement, decided per case; the rows will not follow the pointer (reasons in the doc).
 - 2026-12-18T22:29Z Research written (kit/design/launcher.md draft): Spotlight in three eras, GNOME, Windows Start, Run box and PowerToys, KRunner, ChromeOS, Alfred, Raycast, LaunchBar, rofi, fuzzel, Albert, Ulauncher; sizes, keys, grouping, and why each is slow or jumpy (late providers taking the first place: GNOME issues 104 and 7076). Candidates built in kit/apps/prototypes/launcher/ (field, results list, preview, panel, the state hook with the late-answer rule) with 7 canvas entries; one additive prop on desktop.tsx (statusEnd, an item after the clock, for B's search item). Remote: type check, structure test (3 pass) and 8 new unit tests pass at b5d2a581. Hover decided: result rows do not track the pointer (reasons in the doc).
 - 2026-12-18T22:37Z Behaviour check launcher_checks (17 checks: focus on open and on reopen, roles and names, arrows, Return on the row shown, a calculation copied, No Results, Escape clears then closes, late files appended under the apps with the selection and the opened row unchanged) passes on the remote machine at the branch head; the 7 entries render in light and dark there (snapshot 0 failed). Found on the way: an input's autoFocus does not move the focus to a field mounted after the window's first frame; the field focuses itself in a layout effect (native.focus).
+- 2026-12-18T22:59Z Workflow run 50403183189 (first): behaviour shards passed; two faults found and fixed: the late-answer entry's four frames reached outside the stage (checks.mjs), and the first-frame check failed on the live entry because the launcher's field taking the focus made the desktop prototype's Messages thread lay out again (reproduced 4/4 on the remote machine, gone without the focus; the live entry now shows the Files window alone). Remote: first-frame passes 3/3, snapshots and checks clean. Second run started on 8156cfbe.
