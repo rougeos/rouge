@@ -1,4 +1,0 @@
-/* The scrolling fixture's Tailwind entry (tests/bench/scrollref/main.tsx). */
-@import "tailwindcss/theme" theme(inline);
-@import "tailwindcss/utilities";
-@import "@rouge-kit/style/utilities.css";

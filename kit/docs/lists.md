@@ -305,8 +305,8 @@ list the visible rows and which of them were empty slots. The inspect request `l
   `wheel` (40 notches), `fling-1200`, `fling-2500`, `fling-5000` (touchpad flings, three each),
   `jump` (scroll-bar jumps far down and back), `glide` (programmatic glides of 300 ms across most
   of the list), `pagedown` (Page Down held for three seconds). Modes: `sync` (this design),
-  `async` (rows not waited for), `fixed` (also the old 20-row render-ahead: the design before
-  this one). `KIT_TRACE=1` makes the renderer time each range and rows event through
+  `async` (rows not waited for); the `fixed` mode (the old 20-row render-ahead, the design before
+  this one) was removed in T123. `KIT_TRACE=1` makes the renderer time each range and rows event through
   render, commit and hand-off.
 - `tests/bench/lists.sh` runs every script in every mode, for both lists, at 800x600 and in a
   large window at scale 2; `tests/bench/lists_table.py` turns the results into tables.

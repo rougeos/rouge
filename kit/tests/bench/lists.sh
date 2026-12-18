@@ -20,7 +20,6 @@ run() { # scale res size label args...
 }
 for w in "1 1920x1080 800x600 small" "2 3840x2160 1800x1000 large"; do
   set -- $w
-  run "$1" "$2" "$3" "$4-big-fixed" --tab big --mode fixed
   run "$1" "$2" "$3" "$4-big-async" --tab big --mode async
   run "$1" "$2" "$3" "$4-big-sync" --tab big --mode sync
   run "$1" "$2" "$3" "$4-big-sync-single" --tab big --mode sync --single
