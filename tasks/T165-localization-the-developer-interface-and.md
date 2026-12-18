@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:25Z
+updated: 2026-12-18T07:26Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -52,3 +52,4 @@ The localization proposal is ready for your review: kit/docs/proposals/localizat
 - 2026-12-18T07:24Z The owner, 2026-12-18, on the proposal: "Would it make sense to use actual lingui, or should we just roll our own with the same model? And yeah, Tr/t (for non components) works for me." So the names are settled by the owner: the component is Tr, the function form is t (not tr as proposed). The Rust macro's name follows and is to be confirmed. The question of the library itself is being answered with a spike: what of it works in our renderer and build as it is, and what would be left for us to write, against writing our own on its model.
 - 2026-12-18T07:24Z Second part (coordinator's brief after the owner's answer): names Tr/t decided; Lingui itself or our own on its model, with a spike under build/t165/. Branch kit/t165-2 from origin/main.
 - 2026-12-18T07:25Z The owner, 2026-12-18: "I'm not sure I love the tr! thing. Is that the accepted main way to do this in Rust?" then "And yeah we would use t!" and "But I want to make sure I understand why that syntax makes sense vs. a normal Tr component." So the Rust macro is t! (decided). The proposal's Rust section is being grounded (what Rust projects and toolkits use, read from their sources) and will open with why Rust has a macro over a string where TSX has a component.
+- 2026-12-18T07:26Z The owner, 2026-12-18, on the Rust form after the explanation of a macro over a string against a component with children: "Ok ok. Go for the macro for now." Decided for now: t! as a macro. An element form like TSX's stays possible if the Rust interface gets an element macro.
