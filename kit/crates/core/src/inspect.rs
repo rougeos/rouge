@@ -100,6 +100,16 @@ pub trait Inspector: Send + Sync {
     fn wait_idle(&self, timeout_s: f64) -> Result<(), String>;
     /// How many frames have been presented.
     fn frames(&self) -> Result<u64, String>;
+    /// Draws one more frame, even with nothing changed, and answers once it is on screen: what
+    /// a picture taken after it shows is at least everything applied before the request
+    /// (`docs/protocol.md`, "Inspect"). The answer: `frame`, the sequence number of the frame
+    /// drawn for it; `batch`, the last batch applied before it; `shown`, `"display"` when the
+    /// display system confirmed the frame was shown (with `shownAt`, ms on the window's clock),
+    /// `"sent"` when the platform gives no such confirmation and the frame was only handed to
+    /// it; or `discarded: true` when the window hid or lost its surface first.
+    fn present(&self, _timeout_s: f64) -> Result<Value, String> {
+        Err("this backend cannot present on request".into())
+    }
     /// Draws the window in the light (`Some(false)`) or dark (`Some(true)`) appearance, or
     /// follows the system again (`None`). Stands in for the desktop's colour-scheme signal.
     fn appearance(&self, _dark: Option<bool>) -> Result<(), String> {
@@ -211,6 +221,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 Ok(json!(true))
             }
             "frames" => Ok(json!(ins.frames()?)),
+            "present" => ins.present(v.get("timeout").and_then(Value::as_f64).unwrap_or(10.0)),
             "drawn" => {
                 // One node (`id`: its state or null), or several from the same frame (`ids`: an
                 // object by id).

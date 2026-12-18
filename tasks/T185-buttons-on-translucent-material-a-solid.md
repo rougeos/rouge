@@ -1,0 +1,25 @@
+---
+id: T185
+title: Buttons on translucent material: a solid white style, and a raised one (try)
+status: in-progress
+owner: look agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T09:38Z
+---
+
+## Goal
+
+The owner, 2026-12-18: "Let's do a test of a new style of button just for when used on transclucent material that has a solid white background. Maybe even raised a little (like the segmented selected state), and have a canvas show it with the files app." Today a button on a window's translucent chrome is drawn with the same translucent gray fill as on an opaque surface (and a bare icon button with none), so over a wallpaper it takes the wallpaper's tone. To try: a button style for translucent material with a solid white fill, and a second with the small raise the segmented control's selected segment has.
+
+## Done when
+
+- [ ] A canvas entry showing the Files window with translucent chrome over a wallpaper, with a switch: today's buttons, solid white, solid white and raised; light and dark (dark's fill proposed from the segmented control's selected segment in dark, and said); over a light and a dark part of the wallpaper
+- [ ] Every state of the new style shown: rest, pressed, toggled on, open, disabled, keyboard focus; for a text button, an icon button and joined buttons, at each control size; nothing changes on hover
+- [ ] Nothing outside the entry changes; the toolbar's other controls (search field, segmented control, title) shown as they are beside the new buttons, with a note of which look out of step
+- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer over the wallpaper
+
+## Log
+
+- 2026-12-18T09:35Z started
+- 2026-12-18T09:38Z Started on kit/t185, branched from kit/t180 (both change Button.tsx; T180's ink context sits beside this one). ButtonSurfaceContext in Button.tsx ('today' default, 'solid', 'raised'), exported for the entry; the entry 'Buttons on a material: solid and raised (try)' in apps/prototypes/materials/buttonsOnMaterial.canvas.tsx: Files with its chrome in material A over a light and a dark part of a wallpaper, and a strip of every size and state. Fills: light white, pressed/open #e6e6e6 (fill-3 over white), on the same; dark #565656 (fill-4 over the window tone), pressed #676767 (fill-5). Raised: shadow-xs, the selected segment's.

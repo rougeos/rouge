@@ -163,7 +163,7 @@ pub fn zero_bytes(b: &mut [u8]) {
 
 /// Programs the service runs, found only in the image's own directories,
 /// never through PATH (security re-review finding 12).
-fn program(prog: &str) -> Result<String, String> {
+pub fn program(prog: &str) -> Result<String, String> {
     if prog.starts_with('/') {
         return Ok(prog.to_string());
     }

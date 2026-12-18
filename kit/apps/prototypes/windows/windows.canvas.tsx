@@ -329,7 +329,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
         <Row label="Slow motion">
           <SegmentedControl options={SLOWS} value={String(k.slow)} onChange={(v) => setKnobs({ slow: Number(v) })} label="Slow motion" size="small" hasEqualSegments testID="wa-slow" />
         </Row>
-        <Row label="Close halfway through">
+        <Row label="Close midway">
           <Switch isChecked={k.turnBack} onChange={(v) => setKnobs({ turnBack: v })} label="Close halfway through an opening" testID="wa-turn-back" />
         </Row>
         <Row label="Reduce motion">
@@ -365,7 +365,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
 
 const KIND_NOTES: Record<Kind, string> = {
   none: "None: the window appears whole and is gone at once, as today.",
-  fade: "Fade and scale: opacity and a small scale about the centre, the plain baseline (KDE's Scale and GNOME's close are of this kind).",
+  fade: "Fade and scale: opacity and a small scale about the center, the plain baseline (KDE's Scale and GNOME's close are of this kind).",
   top: "Top first (tilt): out of the dock icon, the bottom edge tipped away about the top edge; the tilt settles slower than the zoom, so the top edge is home first. Closing, the top edge leaves first. Inspired by the phone's app launch (the research, section 2.2).",
   stretch: "Top first (stretch): the same timings, with the top edge on the quicker spring and the bottom edge on the slower one, by a vertical stretch about the top edge with no perspective. The recording studied shows the top edge leading but not which of the two this is.",
   glide: "Glide: KDE's effect with its numbers: a 3° tilt about the top edge, pushed back a little, from 40% opacity, 160 ms; closing about the bottom edge.",

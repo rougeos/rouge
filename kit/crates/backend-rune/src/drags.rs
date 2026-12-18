@@ -260,7 +260,7 @@ pub(crate) fn frame_encoded(f: &rune::FrameEncoded) {
 }
 
 /// `at` on the wall clock; it may be ahead (a frame's display time).
-fn wall(at: Instant) -> f64 {
+pub(crate) fn wall(at: Instant) -> f64 {
     let now = Instant::now();
     now_ms() - now.saturating_duration_since(at).as_secs_f64() * 1000.0 + at.saturating_duration_since(now).as_secs_f64() * 1000.0
 }

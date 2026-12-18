@@ -53,6 +53,8 @@ fn answers_each_op() {
     assert!(handle(&f, r#"{"op":"act","id":"inc","action":"dance"}"#)["error"].is_string());
     assert_eq!(handle(&f, r#"{"op":"frames"}"#), json!({"ok": 42}));
     assert_eq!(handle(&f, r#"{"op":"idle","timeout":1}"#), json!({"ok": true}));
+    // A backend that cannot present on request says so.
+    assert!(handle(&f, r#"{"op":"present"}"#)["error"].is_string());
     assert!(handle(&f, r#"{"op":"snapshot"}"#)["error"].is_string());
     assert!(handle(&f, "garbage")["error"].is_string());
     // Snapshots: the window, a rectangle, a node's bounds; an empty or unknown node is refused.

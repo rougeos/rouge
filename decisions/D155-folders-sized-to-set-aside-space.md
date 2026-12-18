@@ -16,7 +16,7 @@ specs:
 
 While a user's folder is open, the file system inside it is never larger than the space already set aside for it on the disk. The account service sets that space aside at sign-in, changes the folder's size while it is open, and gives back what was not used at sign-out. When there is no room left, an application gets an ordinary "disk full" error at the moment it writes; nothing is accepted and then lost.
 
-**Status:** decided on 2026-12-16 by the owner ("Let's go with A."). Not built yet; the work on the account service starts with this record.
+**Status:** decided on 2026-12-16 by the owner ("Let's go with A."). Built: in the account service on `main` since 2026-12-18 (task T050), with the differences from the design study listed under "As built" below.
 
 ## Context
 
@@ -71,6 +71,18 @@ The study recommended growing a folder in small steps as it fills. Handing out a
 - **The images' subvolume must never be snapshotted** and the images never copied by reference: either breaks the guarantee (measured).
 - **Not verified:** that btrfs never needs new space for a write into set-aside space (five rounds is evidence, not proof); timings on real hardware, on an aged disk and above 64 GiB; dividing space between two signed-in users, which is not built.
 - The report at sign-out that data may have been lost ([26](../specs/26-account-service.md) section 6.6) stays, as a backstop for real device errors.
+
+## As built (2026-12-18)
+
+The decision is unchanged. The way it is carried out differs from the study in [31](../specs/31-folders-and-free-space.md) in these points, each chosen by the OS coordinator during review; the detail is in [26](../specs/26-account-service.md) section 10.
+
+- **No trim at sign-out.** The study gave space back at sign-out with a trim. Six independent reviews of the code kept finding ways for a trim, or the repair after a close that failed part-way, to leave an open folder with holes inside its file system, which is the loss this decision exists to prevent. The trim was removed: space goes back only through shrinking the folder and freeing the image beyond its new end, and the encrypted mapping passes no discard at all. Measured cost in one case (write 4 GiB, delete 3 GiB, sign out): the closed folder keeps 1957 MiB on disk instead of 1116, about 840 MiB more, until its next sign-in. Whether a safe trim (after the folder is fully closed, on a mount only the service has) is built is with the owner (task T050's question of 2026-12-18).
+- **A sign-out never forces its own work.** If a step of the service's own on the folder, its flush included, has not ended 120 s after the sign-out began, the sign-out fails and says so, the folder stays open and consistent, and it can be asked again. The one case where the service goes on regardless is a folder that something outside the user's session still holds: the key is then taken out of the kernel in bounded time, and what the flush had not written is reported as possibly lost.
+- **What the guarantee assumes** is written down (spec 26 section 10, "What is assumed"): only the service resizes or trims a user's file system; no program of the service outlives it; an outer disk that returns errors is reported, not survived.
+- **Checked by experiment, not proven:** with the disk around a folder filled until it refused new files, every write the folder accepted was read back identical after a remount (kernel 7.2, one workload). Enforced headroom for the outer file system's own bookkeeping is not built.
+- **Dividing free space between people signed in at once** is built in a first form (equal shares, rebalanced every 5 s and at each sign-in, sign-out and account creation).
+
+Left for a hardening pass before the first release: the items the sixth review listed and this round did not take (task list in T050's log).
 
 ## Supersedes
 

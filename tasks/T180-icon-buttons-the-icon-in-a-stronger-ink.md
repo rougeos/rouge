@@ -1,0 +1,26 @@
+---
+id: T180
+title: Icon buttons: the icon in a stronger ink (fewer grays)
+status: in-progress
+owner: look agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T09:37Z
+---
+
+## Goal
+
+The owner, 2026-12-18: "I'm thinking the icons in iconButtons could be darker (light mode) or lighter (dark mode). I'm tired of too many shades of grey." Today an icon button's icon is drawn in the secondary ink at rest and turns to the primary ink while pressed or open; a text button's label is in the primary ink. Wanted: the icon in a stronger ink, so that an icon button reads as strongly as a text button beside it, and one shade of gray fewer in a toolbar.
+
+## Done when
+
+- [ ] A canvas compare entry: icon buttons (filled and bare, in a toolbar and alone, joined, toggled on, disabled, every size) with today's secondary ink and with the primary ink, light and dark, the switch defaulting to today's until the owner says; and what pressed and open look like when the rest state is already primary, with a proposal
+- [ ] A count, before and after, of the distinct grays a toolbar shows (Files, Messages, Tasks), and which other secondary inks would look out of step if icon buttons change (sidebar icons, the search field's glass, the table's sort mark), shown, not changed
+- [ ] The owner's choice applied as the default; checks and docs updated; the workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+
+## Log
+
+- 2026-12-18T09:09Z started
+- 2026-12-18T09:32Z Built: IconButtonInkContext in Button.tsx (default 'secondary', today's look unchanged; 'primary' sets the base icon button and joined members to the primary ink at every state, the fill alone marking pressed, open and on) and the entry 'Icon buttons: the icon's ink (compare)' (packages/components/src/iconButtonInk.canvas.tsx, written to component-style.md; the structure test passes, typecheck clean). Pictures and gray counts made on the remote machine (the laptop's slots were contended). First count, toolbar strip of each window at scale 2, every ink and fill grouped within 6 levels: Files light 9 grays before, 7 with primary icons; Files dark 8 and 8; Tasks 7 and 7 light, 6 and 6 dark. Why so little: the segmented control's unselected labels (Tasks' status filter) stay in the secondary ink, so that gray stays; and in dark a disabled primary icon (166) no longer matches the disabled segments (122), adding the gray the enabled icons took away.
+- 2026-12-18T09:35Z Pushed kit/t180 at 3933fc1c (origin/main merged) for the workflow run. Remote checks on 478766b9: typecheck clean, component-structure test 4/4. Gray counts (top strip of each window, every ink and fill within 6 levels, scale 2), today's and primary: Files 9 and 7 light, 8 and 8 dark; Tasks 7 and 7, 6 and 6; Messages 6 and 6, 5 and 5. Pressed, open and on with primary: the fill alone, as a text button; enough also for the bare button (no fill at rest, fill-3 pressed). Out of step, shown not changed: light text buttons and the segmented control's unselected labels (I would bring those two along), sidebar rows at rest, the search field's glass and placeholder, the table's sort mark and headers, the subtitle. Pictures at scale 2: build/t180/pics/entry-{before,after}-{light,dark}.png.
+- 2026-12-18T09:37Z The push at 3933fc1c started no run: the workflow's path filter compares with the branch's previous push, which already held the code, so only docs and tasks differed. Started the run by hand on kit/t180: 50267987019.

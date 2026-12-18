@@ -17,6 +17,17 @@ ExecStop=/usr/bin/rouge-accounts signout-all
 Restart=on-failure
 RestartSec=1
 TimeoutStopSec=5min
+# No program of the service outlives it (spec 26 section 10, "What is
+# assumed", A3): every process of its cgroup is ended when it stops, so no
+# btrfs program it started can resize a folder after a restart. The
+# default, written so that it is not changed by accident; the start-up also
+# checks its cgroup before it watches an open folder again.
+KillMode=control-group
+# Disk space (D155, spec 26 section 10): the system reserve never given to
+# users' folders, the least free space a sign-in gives a folder, the time
+# budget of a shrink, how often the partition is looked at. A drop-in may
+# change them.
+Environment=ROUGE_ACCOUNTS_RESERVE=4G ROUGE_ACCOUNTS_MIN_FREE=256M ROUGE_ACCOUNTS_SHRINK_SECONDS=10 ROUGE_ACCOUNTS_TICK_MS=5000
 # Holds passwords and volume keys: never dumped.
 LimitCORE=0
 # userdb allows at most 256 connections (two descriptors each).
