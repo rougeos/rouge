@@ -34,7 +34,7 @@ desktop never uses.
 | Vulkan loader | yes (`platform.bst`'s vulkan-icd-loader) | — | none | — |
 | Software Vulkan (lavapipe) | yes: Mesa's `swrast` Vulkan driver on both architectures | Mesa 26.2.8 | none | — |
 | Software OpenGL (llvmpipe, softpipe) | yes: in Mesa's gallium drivers on both architectures | Mesa 26.2.8 | none | — |
-| An adapter for wgpu in a VM with no GPU | read: yes | — | none expected. The renderer asks for Vulkan only on Linux; with no hardware adapter it ranks software Vulkan (lavapipe) above software OpenGL, and the software painter (`RUNE_CPU_FIRST=only`) needs no adapter at all. **To run**: start the canvas in T209's VM with each painter and read the renderer's log line naming the adapter | — |
+| An adapter for wgpu in a VM with no GPU | yes, seen | — | none. In the OS side's graphics test in T209's aarch64 VM (2026-12-18), a wgpu client found lavapipe on Vulkan (`llvmpipe`, type Cpu) and llvmpipe on OpenGL ES, at about 75 frames a second each; Mesa prints harmless `radv/amdgpu: failed to initialize device` lines while probing. The renderer asks for Vulkan only on Linux; with no hardware adapter it ranks software Vulkan above software OpenGL, and the software painter (`RUNE_CPU_FIRST=only`) needs no adapter at all. The renderer itself on the image is checked in the first run (section 5) | — |
 | wgpu on Nvidia's driver | the TEST image carries Nvidia's driver on x86_64 | — | T129: wgpu on OpenGL found no adapter there. Vulkan on Nvidia is the renderer's default path; it is brick 7 of the OS plan and only matters on the lab desktop | os (T129) |
 | fontconfig | yes (`platform.bst`) | 2.18.4 | none. Still needed: the interface and code fonts are our own files (`kit/fonts`, passed by `KIT_FONT_INTERFACE`, `KIT_FONT_CODE`), but text those fonts lack (emoji, CJK, Arabic, Hebrew) falls back to the system's fonts, which the renderer finds through fontconfig | — |
 | Fallback fonts | partly: DejaVu, Liberation, GNU FreeFont, TeX Gyre, Carlito, Caladea, Noto Color Emoji | — | Noto Sans and Noto CJK are not in the image, though freedesktop-sdk has them (`components/noto-fonts.bst`, `noto-cjk.bst`). Our build machines' pictures use them, so CJK, Arabic and Hebrew would look different (or be missing) on the image until they are added, as dependencies of kit's element or in the image | kit decides, os adds |
@@ -97,11 +97,20 @@ work with no network. What differs for kit:
 - **The renderer is a git dependency.** anvil checks Smithay out with a `git_repo` source beside
   its workspace and uses it as a path dependency; kit's `Cargo.lock` names our renderer fork by
   URL and commit, for the renderer and for the seven crates kit patches from it. The `cargo2`
-  source handles git crates (it fetches the repository once, checks each crate out at the pinned
-  commit, and writes the source replacement for the URL and `rev`), so kit's Cargo.lock is used as
-  it is. 34 of the 473 packages are git crates, all from the one fork at one commit. A generator,
+  source handles git crates (it checks each crate out at the pinned commit and writes the source
+  replacement for the URL and `rev`), so kit's Cargo.lock is used as it is. 34 of the 473
+  packages are git crates, all from the one fork at one commit. A generator,
   `os/tools/cargo2-ref`, writes the source's list from kit's Cargo.lock without a network, as
-  `bst source track` would.
+  `bst source track` would. **Tried on a build machine** (`bst source fetch` and
+  `source checkout`, 2026-12-18): `cargo2` as freedesktop-sdk pins it (plugins 2.5.0, the same
+  code in 2.6.0) fails on our fork twice. It looks for a git crate only among the workspace's
+  members, and the fork keeps the crates it patches (wgpu, naga, winit and four more) in
+  `vendor/`, excluded from its workspace; cargo itself finds a crate anywhere in the repository.
+  And it resolves `workspace = true` in a target's dependencies but not in a target's dev- or
+  build-dependencies, which the fork's crates use. A local copy of the plugin with both fixed
+  (`os/plugins/cargo2-tree/`, kind `cargo2_tree`) fetches and stages everything; the fixes belong
+  upstream (buildstream-plugins-community) so that the copy can go. Fetching from cold takes about
+  8 minutes, most of it the fork fetched once per git crate (34 times, about 12 s each).
 - **kit/ is outside the BuildStream project.** A `local` source cannot reach outside `os/`, and
   `os/tools/bst` mounts only `os/`. For the first element the repository itself is a `git_repo`
   source at a pinned commit (simple, but every change to kit then needs that pin moved). The way
@@ -179,7 +188,68 @@ If it does not fit, in order of cost:
    only to say it was considered.
 5. **Swap in the runner** (a swap file on its disk): makes the compile fit at the price of time.
 
-## 4. The first run (to come)
+## 4. Proposal: our own compositor's smallest variant (plan only)
+
+What spec 02's proof (section 10.1; branches `spike/compositor` and `spike/compositor-gpu`, code in
+`desktop/compositor-spike/` there) showed: a compositor on upstream Smithay, about 3,200 lines of
+ours, headless and on a DRM/KMS screen (libseat, libinput, GBM), drawing with OpenGL ES on a GPU,
+on llvmpipe or with pixman, hosting GTK clients, layer-shell panels and popups. What it left: it
+ran under a seat daemon in a VM of its own, not in a logind session on our image; it is pinned
+at Smithay 18f064c, which lacks the cursor-buffer fix the OS side took (82b88fd); its cursor was
+Smithay's default; it was never an element; frame pacing on a real display, hot-plug and several
+outputs were not shown.
+
+The smallest variant that is worth an element:
+
+- **One output.** The udev backend: the first connected connector at its preferred mode, frames
+  driven by page flips; no hot-plug, no second output.
+- **Seat through logind only**, by libseat's logind backend, started as the named user unit that
+  T208 defines (in `session.slice`). It opens nothing itself (the OS side's rule).
+- **Drawing.** OpenGL ES through EGL on a GPU; on a software EGL device (llvmpipe) on purpose,
+  for VMs; pixman as the fallback if EGL is absent. dmabuf (with v4 feedback) offered only on a
+  GPU, shared memory otherwise (the proof's Mesa crash on software paths).
+- **The scene drawn by our renderer**, without putting the renderer inside the compositor: a
+  small kit app as a layer-shell surface on the background layer (the renderer already supports
+  layer-shell), so the compositor only composites. A first test scene can be a static entry of the
+  canvas.
+- **One client of ours**: the canvas (or the Tasks app) as an ordinary window.
+- **Protocols**: xdg-shell, layer-shell, xdg-decoration (server side off: our apps draw their own
+  chrome), viewporter, fractional scale, presentation time (the renderer's "shown on display"
+  answer depends on it), cursor-shape, linux-dmabuf, seat, data device.
+- **A control socket** for agents and checks (list windows, a picture of the output, the frame
+  log), reduced from the proof's.
+
+**The hand-over from the start-up picture** (`specs/35-early-picture.md` section 3, "Driver to
+compositor"), and what each of its five asks needs in Smithay's DRM backend (read in Smithay at
+82b88fd, `src/backend/drm`):
+
+1. *Read the connector, CRTC and plane state before changing anything.* `DrmDevice::new(fd,
+   disable_connectors)` takes the choice: `true` (what anvil passes) resets every CRTC at start,
+   which blanks the screen; ours passes `false`, and the surface then starts from the state it read
+   from the kernel.
+2. *No mode set when the mode is already right.* `DrmCompositor` commits the first frame with
+   `commit` (always `ALLOW_MODESET`) when the surface's pending state differs from the state it read,
+   and with `page_flip` (no mode set) otherwise. So it holds if the pending state compares equal to
+   the read one when the mode and connectors match. The state holds a mode property blob; whether a
+   new blob for the same mode counts as a change is to be checked on hardware (if it does, a small
+   change of ours: reuse the current blob when the mode is equal).
+3. *Never a black or empty first commit.* Nothing in Smithay commits before the first frame when
+   `disable_connectors` is `false`; ours must not call `reset_state` or clear the output before its
+   first frame, and must render that frame fully before queuing it.
+4. *The first frame is the same picture, pixel for pixel.* Ours: load the same file, draw it as a
+   texture element at buffer scale 1, centred in physical pixels, on the same background colour,
+   with no colour transform; then fade to the desktop.
+5. *On Nvidia, start as soon as the card is ready.* Not in Smithay: when the compositor starts
+   (the sign-in screen before any user's session) is the session's design (T208). The lab
+   desktop's driver is the OS side's.
+
+What it needs that anvil's element does not: our crate in kit's workspace (or its own) with
+Smithay at the OS side's pin; the libdisplay-info feature off (or bindings that accept 0.4); a
+cursor set as an element; the user unit and its environment from T208 instead of the root test
+tool; Node and the kit element for the background scene. Started by the same `systemd-run` shape
+the OS side proved, then by T208's unit.
+
+## 5. The first run (to come)
 
 The canvas built for the image, put in the test user's folder on a running TEST image in T209's
 VM, started as a client of anvil in the user's session, with software rendering. What is measured
