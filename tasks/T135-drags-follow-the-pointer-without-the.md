@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:32Z
+updated: 2026-12-18T05:35Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T115
@@ -53,3 +53,4 @@ Dragging: may an element follow the pointer on the interface thread, one step ah
 - 2026-12-18T05:15Z kit/t135-3: main merged (prepared CI image, the 05:00 stack, pin 5132c7e); conflicts in props.rs (follow beside the new scroll props) and the components' desktop test app (the following slider moved to a row of its own so the joined buttons keep their width); desktop part and materials checks pass on the remote; CI running. kit/t135-4 (merged with t135-3): blur-keep checks in the prototypes part (same pixels keep off/on, 10 shots; cheaper with it on, a timing check) pass on the remote with the patch applied (encode 42.3 -> 25.1 ms); they will fail 'cheaper' on CI until the pin moves to the patched fork commit. drags.md: the keep, and the GPU version's design (the scene key).
 - 2026-12-18T05:24Z Main's run 50219802355 on step 1 (44c1dab) failed in one job, behaviour-1 (arm64), at the container's start (the slow package mirror, before the prepared image); no test failed. The two later runs on main, which contain step 1, passed in full (50223761719, 50228891487).
 - 2026-12-18T05:32Z Step 2 (kit/t135-3): run 50230193812 with main merged passed in full, read by the coordinator. Not landed yet: T127 reached main just after and conflicts in three materials files, and T133b rewrites the same files next; the agent merges both once, then step 2 lands after T133b. Step 3's software blur cut is ready as a patch on kit/t135-4 with two checks (same pixels with it on and off; cheaper), read after step 2 is on main.
+- 2026-12-18T05:35Z kit/t135-3: merged origin/main (T127) and origin/kit/t133b; the Dragging switch now lives in useDesktopSwitches beside the material and the looks, its row on the screen corners' switches (Follows the pointer by default / Through the app); corners.switches-kept includes it; the prototypes part passes on the remote (follow checks, switches-kept). CI running.

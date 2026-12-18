@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T04:25Z
+updated: 2026-12-18T05:33Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T03:24Z C: session.rs rewritten: the subvolumes are made by a forked child with the user's groups, gid, uid and umask 077 (no chown or chmod by root); EEXIST then looks: an empty directory not the user's, or a snapshot's placeholder (inode 2, owned as the subvolume was, measured on kernel 7.2), is removed and made again; anything else is left and reported. The unit gets CAP_SETUID and CAP_SETGID in its bounding set for the child. Five root tests on a loop btrfs pass (made/present, root-owned dir and subvolume repaired, placeholder repaired, user's plain dir, non-empty dir, link and file left with the outside target untouched).
 - 2026-12-18T03:33Z Review 1 round, in progress: merged origin/main (conflicts in base.yml and system.bst, both sides kept). A: global override now written at build by our Flatpak (--nofilesystem=host:reset --filesystem=~/user), checked in 1.18.6 source (flatpak_context_merge drops every filesystem key of the lower layer on host-reset); new test app asking for everything (F5). B: FLATPAK_USER_DIR=config/flatpak, own subvolume. D, E, K in the patch (now +213/-24). G: remotes script skips existing remotes (remote-add --if-not-exists does reset the filter: read in source), timeout, one bad file stops nothing (F7). I: pam_env DEFAULT always sets (Linux-PAM 1.7.3 source), no change. Local bst build of the changed elements running; then an aarch64 image with them overlaid, run under HVF, before the one push.
 - 2026-12-18T04:25Z Review 1 round pushed as f1bea2a5 (merge of main c7ba012c under it). Before the push, on aarch64: the CI TEST image of run 50205249767 with this round's four elements laid over it (local bst build: flatpak, flatpak-config, accounts, its test hook), sealed with test keys, part FP under HVF: F1, F2, F3, F5, F6, F7 all pass. Two test fixes found that way: fwupd's own state during the test (excluded as system state), and the three portal spawns run one at a time (three at once once gave 'bwrap: Can't chdir to 0' in flatpak-portal). Session.rs root tests pass on a loop btrfs (kernel 7.2). Waiting for the CI run.
+- 2026-12-18T05:33Z Review 1 round: CI run 50224588994 on f1bea2a5 green (images aarch64 and x86_64, accounts O with F1-F3 and F5-F7 all pass on x86_64, accounts short, integrity incl. graphics, updates). aarch64: same tests passed locally under HVF on the overlaid image (earlier entry). Answers for I to L and the list for H are in the report to the coordinator.
