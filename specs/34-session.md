@@ -76,11 +76,21 @@ The contract does not require a shell unit: whether the shell is a process of it
 
 ## 4. What else is in the session today
 
-Recorded by G4 on every build. [To be filled from the first green run: the user bus, PipeWire, WirePlumber, the portal frontend and its backends, as found.]
+Recorded by G4 on every build. Base run 50405309648 (2026-12-18), in the user's manager while anvil ran:
+
+- **Session bus:** `dbus.socket` and `dbus.service` (dbus-daemon; no dbus-broker), active.
+- **PipeWire:** `pipewire.socket`, `pipewire.service`, `pipewire-pulse.socket` and `.service`, `wireplumber.service`: enabled and running; `pipewire-0` in the runtime folder.
+- **Portals:** the frontend `xdg-desktop-portal` is in the image (D-Bus activated, not started by G4) and `xdg-document-portal` runs; **no backend**: `/usr/share/xdg-desktop-portal/portals/` does not exist and there is no `portals.conf`.
+- **Also there:** Xwayland (the program), the accessibility bus (`at-spi-dbus-bus`), `graphical-session-pre.target` and `graphical-session.target` active with the compositor.
 
 What a desktop session still lacks, each a later task (none built here):
 
-- [from G4]
+1. Portal backends and a `rouge-portals.conf` keyed on `XDG_CURRENT_DESKTOP=Rouge`: file chooser, screenshot and screen cast, settings (colour scheme), notifications, and the rest the desktop implements or picks (the desktop's choice; the OS ships the configuration's place).
+2. rtkit (`rtkit-daemon` is not in the image): the compositor's real-time priority (spec 32 section 2) and PipeWire's.
+3. A secrets service (`org.freedesktop.secrets`; no gnome-keyring): apps' stored passwords.
+4. A polkit agent in the session (polkit is in the image; nothing answers its prompts in a graphical session).
+5. Xwayland started by the compositor (`DISPLAY` in the manager, D118): the desktop's part, with the contract's rule to take `DISPLAY` out when it stops.
+6. The session's VT and greeter questions of section 7.
 
 ## 5. How the session ends
 

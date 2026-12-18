@@ -2006,7 +2006,7 @@ def t_session():
             draw("client", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['client']} "
                            f"--size {size[0]}x{size[1]} --seconds 8")
             _, inside = v.run(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c "
-                              f"'echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; ls -l $XDG_RUNTIME_DIR' 2>&1 | head -12", timeout=180)
+                              f"'echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; echo $XDG_RUNTIME_DIR/*' 2>&1 | head -12", timeout=180)
             ev.append(f"--- inside the sandbox\n{inside}")
             draw("flatpak", f"{U} flatpak run org.rouge.Test.Wayland shm --color {colours['flatpak']} "
                             f"--size {size[0]}x{size[1]} --seconds 8")

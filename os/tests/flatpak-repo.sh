@@ -9,8 +9,8 @@
 #   flatpak-repo.sh DIR [wayland]
 #
 # With "wayland" (the session test, integrity G3; spec 34), the runtime also
-# holds our Wayland test client (rouge-gfx-client, TEST image) and the
-# libraries it links, and an app org.rouge.Test.Wayland runs it with the
+# holds our Wayland test client (rouge-gfx-client, TEST image), the
+# libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
 # Wayland socket and nothing else.
 #
 # Leaves DIR/repo (the repository, world-readable), DIR/key.gpg (the public
@@ -56,7 +56,11 @@ done
 if [ "$with_wayland" = wayland ]; then
   [ -x "$gfx" ] || { echo "no $gfx" >&2; exit 1; }
   cp -L "$gfx" "$rt/usr/bin/rouge-gfx-client"
-  for p in $("$loader" --list "$gfx" | grep -o '/[^ ]*'); do
+  # The client loads libwayland-client at run time (dlopen, so ld.so's list
+  # does not show it): that library and what it links come too.
+  wl=$(ls /usr/lib/*-linux-gnu/libwayland-client.so.0 /usr/lib*/libwayland-client.so.0 2>/dev/null | head -1)
+  [ -n "$wl" ] || { echo "no libwayland-client.so.0" >&2; exit 1; }
+  for p in $({ "$loader" --list "$gfx"; echo "$wl"; "$loader" --list "$wl"; } | grep -o '/[^ ]*'); do
     for q in "$p" "$(readlink -f "$p")"; do
       rel=${q#/usr}
       mkdir -p "$rt/usr$(dirname "$rel")"
