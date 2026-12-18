@@ -5,7 +5,7 @@ status: in-progress
 owner: window fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:03Z
+updated: 2026-12-18T10:05Z
 parent: T146
 ---
 
@@ -31,3 +31,4 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 - 2026-12-18T09:59Z Held pictures, main against itself: identical (remote runs 20261218-092659-8627 and -094042-fd80). Branch against main, same run and machine (20261218-095451-8c03): 133 of 144 identical; 11 differ by one level in 255 on 1 to 8 pixels each, all inside the menu bar's or the dock's translucent material (a backdrop blur), none in the window. Checking whether the page's new height (980 to 1180 pt, for the opacity panels) is the cause.
 - 2026-12-18T10:02Z Cause found: with the entry's height put back to 980 pt in a scratch run (20261218-095906-541f), all 144 held pictures are bit-identical to main's. The one-level differences come from the stage's size (the backdrop blur of the menu bar and dock depends on it), not from how the window is drawn. The page keeps 1180 pt: the opacity panels need the room.
 - 2026-12-18T10:03Z Pictures of the panels and plots in build/t183/shots (remote run 20261218-100246-11da). Pushed caccf0a8 without the skip mark: the workflow run to land on.
+- 2026-12-18T10:05Z Workflow run 50272114982 on caccf0a8 started (arm64, 7 jobs).

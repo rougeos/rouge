@@ -1,11 +1,11 @@
 ---
 id: T188
 title: Sign-in takes 12 s on a 1 TB disk: space is set aside in 1 MiB pieces
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T10:02Z
+updated: 2026-12-18T10:03Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small dis
 - [ ] A VM test on a large sparse disk bounds the time of sign-in and sign-out, so this cannot come back unseen
 - [ ] The reserve reading after sign-in, the 2 GiB back-and-forth and the 3.4 s deactivate are explained, and fixed if they are faults
 - [ ] Measured again on the lab machine by the coordinator
+
+## Log
+
+- 2026-12-18T10:03Z started
