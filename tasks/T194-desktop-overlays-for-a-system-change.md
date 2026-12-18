@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:22Z
+updated: 2026-12-18T12:41Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 - 2026-12-18T12:15Z started
 - 2026-12-18T12:20Z Branch kit/t194: SystemOverlay (apps/prototypes/desktop/systemOverlay.tsx) in three boxes, two canvas entries (systemOverlay.canvas.tsx: the screen with four candidates and ten changes, and every change over a bright and a dark wallpaper), and a behaviour check in the prototypes part (overlay_checks). Running tsc and the structure test on the remote machine.
 - 2026-12-18T12:22Z Remote checks at 643bdbde: tsc and the structure test pass; both entries snapshot with no error; the overlay check passes (8 PASS: each box a status, live-polite, named with its value, nothing focusable or exposed inside, Tab skips it, a press takes nothing). Unmarked push made for the workflow run.
+- 2026-12-18T12:41Z First workflow run 50294452632 (4e6290e1) passed on arm64; its pictures showed both entries cut at 1,096 pt (a snapshot's window is 1940 by 1100). Notes moved beside the screen, the classic square's cases moved to a third entry; pushed for a new run.

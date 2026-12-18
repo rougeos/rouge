@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T11:41Z
+updated: 2026-12-18T12:45Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ Two small faults in the checks, found by agents on 2026-12-18. (1) tests/bench/w
 - 2026-12-18T09:08Z The control sizes rounding is fixed with T173's landing (e01c094f). Left: the two one-off items logged above (a process that hung on exit; canvas.switch late on x86_64).
 - 2026-12-18T10:12Z canvas.switch now failed on arm64 too, on main's run 50269128083 (the code example entry SmallApp, 6.49 frames in round 1, idle runner): it is its own task, T190.
 - 2026-12-18T11:41Z Main's run 50282002598 passed x86_64 conformance too, canvas.switch included, this once: the late switch is T190's to settle.
+- 2026-12-18T12:45Z With T190 on main, canvas.switch passed on both architectures in run 50292653961.

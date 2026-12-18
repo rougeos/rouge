@@ -1,11 +1,11 @@
 ---
 id: T190
 title: Canvas: the first switch to a code example entry is late (main's conformance fails now and then)
-status: in-progress
+status: done
 owner: canvas agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:29Z
+updated: 2026-12-18T12:45Z
 ---
 
 ## Goal
@@ -30,3 +30,8 @@ Main's run 50269128083 (a451ef62, 2026-12-18) failed its arm64 conformance job o
 - 2026-12-18T12:11Z checked: Measured: what the first switch to a code example entry spends its time on (the script's work, the commit, layout, text shaping, the first frame), on arm64 and x86_64, against an ordinary entry
 - 2026-12-18T12:12Z Landed on main as 61820d9a (run 50287225641 read: all green, the switch check 21 of 21 on both architectures; merged tree type-checked).
 - 2026-12-18T12:29Z The fault showed once more on main before the fix: run 50290849290 on d5215d71, canvas.switch late on SmallApp and Table (6.2 to 6.66 frames). The run on the fix (50292653961) is the one to read.
+- 2026-12-18T12:45Z done
+
+## Result
+
+Landed as 61820d9a: a page of code is a paragraph a line (304 elements instead of 1258 for the smallest example), so the first switch to a code example is no longer late; the limit is unchanged. Main's run 50292653961 on that commit read by the coordinator: all 12 jobs green on both architectures and the macOS compile, the switch check included.

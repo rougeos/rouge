@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:29Z
+updated: 2026-12-18T12:45Z
 ---
 
 ## Goal
@@ -52,3 +52,5 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T12:01Z Stage 6 (Table and List) started on kit/t161-6 from origin/main.
 - 2026-12-18T12:07Z Stage 6: table.tsx and list.tsx in sections with named styles; props readonly, predicates (isNumeric, isSortable, isAlternating, isFramed, shouldBounce, shouldAutoFocus, ListItem.isDisabled), undefined for sort and reveal; callers changed only where TypeScript forced it. tsc clean. Native module being rebuilt (the build machine's predates T176 and T191's crate changes) before the checks.
 - 2026-12-18T12:29Z Main's run 50290849290 on stage 5 (d5215d71) failed in one check only, arm64 conformance's canvas.switch: late first visits to the code examples (SmallApp 6.2 frames, worst 6.66), the fault of T190, whose fix is the next commit on main (61820d9a, run 50292653961 in progress). Everything else in the run passed. Stage 5 is judged on that next run.
+- 2026-12-18T12:32Z Stage 6 pushed on kit/t161-6 (1bdeff31, merged with main at 34f6f4ce). Locally: tsc clean, unit 31/31, examples 8/8, behaviour main, desktop, prototypes, tables, table-columns and lists 529 pass 0 fail, conformance scroll-bar and lists 33 pass (scroll-bar.corner.table-long-list: clearance 4.5), style conformance 700/700 and 67 cases, pictures 636/636 identical at scales 1 and 2. Trees differ only in the Table code example (it shows its own source) and the motion loops.
+- 2026-12-18T12:45Z Stage 5 is proven on main's run 50292653961 (on 61820d9a, which holds it): all 12 jobs green.
