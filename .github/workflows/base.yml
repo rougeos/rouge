@@ -343,8 +343,9 @@ jobs:
         } | tee out/metrics-image-${{ matrix.arch }}.txt
         # Read in every run: which freedesktop-sdk entry was restored, and how
         # many of its elements had to be built from source all the same.
-        hit=$(sed -n 's/^fdsdk_cache_hit=//p' out/cache-${{ matrix.arch }}.txt)
-        built=$(sed -n 's/^fdsdk_elements_built=//p' out/upstream-built-${{ matrix.arch }}.txt 2>/dev/null)
+        # A build that failed early leaves these files out: not an error here.
+        hit=$(sed -n 's/^fdsdk_cache_hit=//p' out/cache-${{ matrix.arch }}.txt 2>/dev/null || true)
+        built=$(sed -n 's/^fdsdk_elements_built=//p' out/upstream-built-${{ matrix.arch }}.txt 2>/dev/null || true)
         echo "::notice title=freedesktop-sdk (${{ matrix.arch }})::entry restored: ${hit:-none}; elements built from source: ${built:-unknown}"
         { echo "fdsdk_entry_restored=${hit:-none} fdsdk_elements_built=${built:-unknown}"
           cat out/metrics-image-${{ matrix.arch }}.txt out/cache-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/archives-${{ matrix.arch }}.txt 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY" || true
