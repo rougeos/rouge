@@ -785,6 +785,8 @@ export function startControl({ vite, folders, css }) {
       return { ...status(), scale: layout.scale, window: layout.window, overrides: await ins.call({ op: "overrides" }), stats: app().info().stats ?? null };
     },
     sync: async () => ({}),
+    // Read only, and answered at once: what the window recorded of the recent drags.
+    drags: async () => ins.call({ op: "drags" }),
     health: async () => health(),
     entries: async () => entryList(),
     open: async (req) => {
@@ -935,7 +937,7 @@ export function startControl({ vite, folders, css }) {
     if (!op) throw new Error(`unknown request ${JSON.stringify(req.op)}; known: ${Object.keys(OPS).join(", ")}`);
     const t0 = Date.now();
     // `health` answers at once while the entries are still loading (it says so).
-    const quick = req.op === "hello" || (req.op === "health" && !app()?.info()?.loaded);
+    const quick = req.op === "hello" || req.op === "drags" || (req.op === "health" && !app()?.info()?.loaded);
     // `health` reports a file that does not compile with the others that failed to load, rather
     // than failing itself.
     const s = quick ? null : req.op === "health" ? await sync().catch((e) => (e.kind === "build" ? { build: e.message } : Promise.reject(e))) : await sync();

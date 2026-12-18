@@ -18,11 +18,18 @@ import { Messages } from "../messages/Messages.tsx";
 import { CANDIDATES, POPUP, Poster, material } from "./material.tsx";
 
 export const DESKTOP_W = 1200, DESKTOP_H = 760;
-const MENU_H = 28;
+export const MENU_H = 28;
 
 type WindowId = "files" | "messages";
 type Place = [number, number];
 const START: Record<WindowId, Place> = { files: [60, 70], messages: [440, 250] };
+
+/** Where the menu bar sits and how far its items stand from its ends (T133, corners.tsx: a
+ *  screen with rounded corners); without it, across the top, 28 pt, items 16 pt from the ends.
+ *  A radius above 0 makes it a floating strip with a hairline all round. */
+export interface BarFrame { x: number; y: number; w: number; h: number; radius: number; ps: number; pe: number }
+/** The windows' first places and sizes, for the screen corners' cases (corners.tsx). */
+export type WindowPlaces = Partial<Record<WindowId, { at: Place; w?: number; h?: number }>>;
 
 /** The chrome's material, by the control's value: T061's candidates (material.tsx). */
 export type ChromeChoice = "today" | "a" | "b" | "c";
@@ -34,16 +41,22 @@ export function chromeMaterial(choice: ChromeChoice) {
   return material(c.base, c.opacity, c.radius, c.saturation);
 }
 
+// The menu bar with a frame (BarFrame): its padding from the frame; floating, a hairline all round.
+const FRAMED_BAR = "flex flex-row items-center gap-4 border-b-hairline border-line-1";
+const FLOAT_BAR = "flex flex-row items-center gap-4 border-hairline border-line-1 corner-continuous";
+
 const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl corner-continuous ${{ hue: { blue: "bg-[#3b82c4]", green: "bg-[#3faa5a]", orange: "bg-orange-400", violet: "bg-violet-500" } }}`;
 
 /** The desktop; `bar` is the menu bar's and the dock's paint (the entry's knobs). `answerMs`,
  *  for the behaviour test only: each move of a drag holds the app's thread that long before it
  *  answers, as a busy app would, so the test sees the window still land where the pointer is.
  *  `plainChrome`, for the drag bench only: the windows' opaque chrome tone, as a baseline. */
-export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean }) {
-  const [places, setPlaces] = useState(START);
+export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false, barFrame, windows }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean; barFrame?: BarFrame; windows?: WindowPlaces }) {
+  const start: Record<WindowId, Place> = { files: windows?.files?.at ?? START.files, messages: windows?.messages?.at ?? START.messages };
+  const [places, setPlaces] = useState(start);
   // The places as last set, which a press reads before any render shows them.
-  const latest = useRef(START);
+  const latest = useRef(start);
+  const barBottom = barFrame ? barFrame.y + barFrame.h : MENU_H;
   // Back to front: the last is in front, and has the focus.
   const [order, setOrder] = useState<WindowId[]>(["files", "messages"]);
   // The press being followed: read by the next event at once, before any render.
@@ -62,7 +75,7 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
     if (!g || g.id !== id) return;
     if (answerMs > 0) { const end = Date.now() + answerMs; while (Date.now() < end) { /* busy */ } }
     // The title bar stays below the menu bar, as a window manager keeps it.
-    const to: Place = e.canceled ? g.from : [g.from[0] + e.dx, Math.max(MENU_H, g.from[1] + e.dy)];
+    const to: Place = e.canceled ? g.from : [g.from[0] + e.dx, Math.max(barBottom, g.from[1] + e.dy)];
     latest.current = { ...latest.current, [id]: to };
     setPlaces(latest.current);
     if (e.phase === "up") grab.current = null;
@@ -73,8 +86,8 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
     <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }}>
       <WindowChromeContext.Provider value={{ material: paint, onBarTrack: track(id) }}>
         {id === "files"
-          ? <Files width={760} height={460} active={front === "files"} testID="mat-desk-files" />
-          : <Messages start={4} width={700} height={480} active={front === "messages"} testID="mat-desk-messages" />}
+          ? <Files width={windows?.files?.w ?? 760} height={windows?.files?.h ?? 460} active={front === "files"} testID="mat-desk-files" />
+          : <Messages start={4} width={windows?.messages?.w ?? 700} height={windows?.messages?.h ?? 480} active={front === "messages"} testID="mat-desk-messages" />}
       </WindowChromeContext.Provider>
     </view>
   );
@@ -83,7 +96,8 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
     <view className="relative overflow-hidden" style={{ w: DESKTOP_W, h: DESKTOP_H }}>
       <Poster w={DESKTOP_W} h={DESKTOP_H} seed={8} label="" />
       {order.map(win)}
-      <view testID="mat-menubar" className="flex flex-row items-center gap-4 px-4 border-b-hairline border-line-1" style={{ abs: [0, 0], w: DESKTOP_W, h: MENU_H, ...bar }}>
+      <view testID="mat-menubar" className={barFrame ? (barFrame.radius > 0 ? FLOAT_BAR : FRAMED_BAR) : "flex flex-row items-center gap-4 px-4 border-b-hairline border-line-1"}
+        style={barFrame ? { abs: [barFrame.x, barFrame.y], w: barFrame.w, h: barFrame.h, pl: barFrame.ps, pr: barFrame.pe, radius: barFrame.radius, ...bar } : { abs: [0, 0], w: DESKTOP_W, h: MENU_H, ...bar }}>
         <text className="text-[13px] font-semibold text-primary">{front === "files" ? "Files" : "Messages"}</text>
         {["File", "Edit", "View", "Window", "Help"].map((m) => <text key={m} className="text-[13px] text-primary">{m}</text>)}
         <view className="grow" />
