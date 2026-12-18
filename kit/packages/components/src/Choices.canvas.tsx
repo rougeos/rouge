@@ -4,7 +4,9 @@ import { entry } from "@rouge-kit/canvas";
 import { Preview } from "./preview.tsx";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
-import { Column, Row, Text } from "./layout.tsx";
+import { Row } from "./row.tsx";
+import { Column } from "./column.tsx";
+import { Text } from "./text.tsx";
 import { Icon } from "./icon.tsx";
 import { IconButton } from "./Button.tsx";
 
@@ -28,8 +30,8 @@ const MARKS = [
 export const Marks = entry("Marks on the accent (compare)", () => (
   <Preview><Stage>
     {MARKS.map(([name, spec, ink]) => (
-      <Row key={name} $gap="6">
-        <Head><Column $gap="0"><Text $weight="medium">{name}</Text><Spec>{spec}</Spec></Column></Head>
+      <Row key={name} className="items-center gap-6">
+        <Head><Column className="gap-0"><Text $weight="medium">{name}</Text><Spec>{spec}</Spec></Column></Head>
         <Box $ink={ink}><Icon icon={icons.check} size={12} stroke={3} /></Box>
         <Box $ink={ink}><Icon icon={icons.minus} size={12} stroke={3} /></Box>
         <Dot><DotMark $ink={ink} /></Dot>

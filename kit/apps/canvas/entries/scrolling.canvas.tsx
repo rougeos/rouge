@@ -162,7 +162,7 @@ function ShortTemplate({ testID, bounce }: { testID: string; bounce: boolean }) 
 export const BounceLists = entry("Bounce when it fits: lists", () => (
   <view className="flex flex-row w-full gap-4 p-4">
     <Pane title="List, bounce">
-      <view className="flex flex-col h-[364px] shrink-0"><KitList label="Five rows" items={FEW_ITEMS} bounce testID="bl-on" /></view>
+      <view className="flex flex-col h-[364px] shrink-0"><KitList label="Five rows" items={FEW_ITEMS} shouldBounce testID="bl-on" /></view>
     </Pane>
     <Pane title="List">
       <view className="flex flex-col h-[364px] shrink-0"><KitList label="Five rows" items={FEW_ITEMS} testID="bl-off" /></view>

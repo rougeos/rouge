@@ -38,8 +38,9 @@ function summary(cmd, r, extra) {
     case "start": L.push(`${r.already ? "already running" : "started"}: ${r.name} (pid ${r.pid})${r.ms ? ` in ${(r.ms / 1000).toFixed(1)} s` : ""}`); break;
     case "health":
       if (r.loading) { L.push("still loading the entries"); break; }
-      L.push(`${r.entries} entries from ${r.files} files${r.failed.length || r.build ? `; FILES FAILED TO LOAD:` : "; every file loaded"}`);
+      L.push(`${r.entries} entries from ${r.files} files${r.failed.length || r.build ? `; FILES FAILED TO LOAD:` : r.unlisted?.length ? "; FILES ON DISK NOT LISTED:" : "; every file loaded"}`);
       for (const e of r.failed) L.push(`! ${e.file}: ${e.message}`);
+      for (const f of r.unlisted ?? []) L.push(`! ${f}: an entry file on disk that the canvas does not list`);
       if (r.build) L.push(`! ${r.build}`);
       if (r.assistive) L.push("an assistive client is reading the window's accessibility tree");
       break;

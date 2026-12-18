@@ -27,7 +27,7 @@ Every component of the library: whether it is in the first set or later, whether
 
 | Component | Set | Uses | Core primitives | In reference | Built |
 | --- | --- | --- | --- | --- | --- |
-| Row and Column | first | about 145 (extended) | none | yes | `layout.tsx` |
+| Row and Column | first | about 145 (extended) | none | yes | `row.tsx`, `column.tsx` |
 | Icon | first | everywhere | icon | yes (an external icon set) | `icon.tsx` |
 | Button | first | 40, plus 3 bound to commands | states, focus | yes | `Button.tsx` |
 | Button group, toolbar group | first | 7 | none | yes | `Button.tsx` |
@@ -83,14 +83,14 @@ Not in the reference, needed by a desktop platform's library:
 | Slider | later | states, focus, dnd (dragging) | no | `slider.tsx` |
 | Segmented control | later | states, focus | no | `segmentedControl.tsx` |
 | Tabs | later | focus, states | no (only a tab bar) | no |
-| List (selectable rows) | later; high | vlist, focus, states, dnd | no (built ad hoc) | `List.tsx` |
-| Table (columns, sorting, resizing) | later | vlist, focus, dnd | no | `Table.tsx` (no resizing or reordering) |
+| List (selectable rows) | later; high | vlist, focus, states, dnd | no (built ad hoc) | `list.tsx` |
+| Table (columns, sorting, resizing) | later | vlist, focus, dnd | no | `table.tsx` (no resizing or reordering) |
 | Tree | later | vlist, focus | no | no |
 | Scroll area (styled bars) | later | scroll | no (bars hidden or native) | no |
 | Toast and notifications | later | overlay, presence | no | no |
 | Progress bar and ring | later | none | no | no |
-| Badge and status dot | later | none | no (used ad hoc) | partly: a count in a list row (`List.tsx`) |
-| Avatar | later | image | no | partly: initials in a list row (`List.tsx`) |
+| Badge and status dot | later | none | no (used ad hoc) | partly: a count in a list row (`list.tsx`) |
+| Avatar | later | image | no | partly: initials in a list row (`list.tsx`) |
 | Number field, stepper | later | text, focus | no | no |
 | Search field (with clear button) | later | text | no (text input only) | `SearchField.tsx` |
 | Date and time pickers | later | popup, focus | no | no |

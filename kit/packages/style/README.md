@@ -88,8 +88,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   content fits still stretches under a trackpad or touch drag and springs back, with the curve of
   an end, on that axis (UIKit's `alwaysBounceVertical`). A wheel notch does not bounce, no
   scroll bar shows, and such an element takes the drag rather than handing it to a scrolling
-  element around it. On `<scroll>` and on the lists (List, Table and Sidebar take a `bounce`
-  prop for it). Off by default.
+  element around it. On `<scroll>` and on the lists (List and Table take a `shouldBounce`
+  prop for it, Sidebar a `bounce` prop). Off by default.
 - **Scroll fade** (ours, `utilities.css`; T149): `scroll-fade` on `<scroll>` or a list makes its
   content fade to transparent toward each end along the scroll axis, in place of a hard edge.
   It is an alpha fade of the content (not a color laid over it), so it is right over a

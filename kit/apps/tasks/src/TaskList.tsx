@@ -7,7 +7,7 @@
 //
 // Why the app has its own list: the component library's List has no group headers and its row has
 // one accessory; Sidebar has headers but one-line rows. The row's look (insets, the selection's
-// fill and accent, the 12 pt second line) follows List.tsx. A gap for the library: a list with
+// fill and accent, the 12 pt second line) follows list.tsx. A gap for the library: a list with
 // sections and a two-line row with an accessory on each line.
 import { native, TemplateList, when, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";

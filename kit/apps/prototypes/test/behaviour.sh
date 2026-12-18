@@ -12,6 +12,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry messages.tsx --c
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry materials.tsx --css app.css --out dist/materials.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry corners.tsx --css app.css --out dist/corners.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry overlay.tsx --css app.css --out dist/overlay.mjs
 if [ "${1:-}" = "--build-only" ]; then exit 0; fi
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"

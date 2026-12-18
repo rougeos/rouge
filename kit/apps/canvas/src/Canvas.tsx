@@ -206,7 +206,10 @@ function Toolbar({ current, version, sized, settings, set, onScale }: {
 // ------------------------------------------------------------------ the window
 
 export function useEntries(initial: EntryFile[]) {
-  const [loaded, setLoaded] = useState<Loaded>({ items: [], errors: [] });
+  // The list as last read (discover.mjs) when the canvas mounts again after a hot update of its
+  // own components; `initial`, imported once at launch, would drop the files added since (T192).
+  const current = (): EntryFile[] => (globalThis as any).__canvasFileList ?? initial;
+  const [loaded, setLoaded] = useState<Loaded>(() => ({ files: current(), items: [], errors: [] }));
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let live = true;
@@ -227,7 +230,7 @@ export function useEntries(initial: EntryFile[]) {
         });
       });
     };
-    load(initial);
+    load(current());
     // The list of entry files changed, or one of them did (hot reload).
     (globalThis as any).__canvasFiles = (files: EntryFile[]) => load(files);
     return () => { live = false; };
@@ -298,7 +301,7 @@ export function Canvas({ files }: { files: EntryFile[] }) {
     else if (key === "0") { const [x, y] = stageCentre(); zoom.zoomTo(1, x, y); }
   }), [stageCentre, zoom.zoomBy, zoom.zoomTo]);
   // The control API (kit-canvas … --live) reads and changes the stage through this.
-  useControl({ files, loaded, version, settings, current, frameSize: size, set, zoomTo: onScale });
+  useControl({ loaded, version, settings, current, frameSize: size, set, zoomTo: onScale });
   return (
     <view className="flex flex-row w-full h-full bg-surface-1">
       <Sidebar items={items} shown={shown} loaded={loaded} loading={version === 0} settings={settings} set={set} />

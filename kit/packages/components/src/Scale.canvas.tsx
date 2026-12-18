@@ -5,7 +5,9 @@
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
-import { Column, Row, Text } from "./layout.tsx";
+import { Row } from "./row.tsx";
+import { Column } from "./column.tsx";
+import { Text } from "./text.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { Checkbox } from "./checkbox.tsx";
 import { RadioGroup } from "./radioGroup.tsx";
@@ -24,8 +26,8 @@ const Name = tiwi.view`w-[300px] shrink-0`;
 function ScaleRows() {
   const scale = SCALE;
   return (
-      <Column $gap="2">
-        <Column $gap="0">
+      <Column className="gap-2">
+        <Column className="gap-0">
           <Text $weight="semibold">{scale.name}</Text>
           <Text $tone="secondary">{scale.source}</Text>
         </Column>
@@ -33,9 +35,9 @@ function ScaleRows() {
           const m = scale.sizes[size];
           const id = (what: string) => `size-${size}-${what}`;
           return (
-            <Row key={size} $gap="2">
+            <Row key={size} className="items-center gap-2">
               <Name>
-                <Column $gap="0">
+                <Column className="gap-0">
                   <Text $weight="medium">{size}</Text>
                   <Text $tone="tertiary">{`${m.height} high, r ${m.radius}, ${m.text}/${m.line}, pad ${m.pad}, icon ${m.icon}, box ${m.box}`}</Text>
                 </Column>

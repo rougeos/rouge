@@ -450,7 +450,8 @@ ends is all of it). Details:
   pan recognizer begins wins); AppKit has no such option and was not compared.
 - A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
 - The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
-  List, Table and Sidebar take a `bounce` prop that puts it on their rows (off by default).
+  List and Table take a `shouldBounce` prop that puts it on their rows, Sidebar a `bounce` prop
+  (off by default).
 - AppKit: an `NSScrollView` whose content fits stretches under a two-finger drag by default.
   Its `verticalScrollElasticity` is `automatic` unless set, and that behaves as `allowed`; only
   `none` stops it. In the test VM, a five-row list in a 600-point view, pulled 150 points,
@@ -461,7 +462,7 @@ The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers
 over a five-row list with `bounce-always-y`, the same list without it, and a 100 row list at its
 top, down and then up. The first stretches as far as the long list at its top, within 15%, both
 ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
-the same on "Bounce when it fits: lists": a five-row List with `bounce` and a five-row template
+the same on "Bounce when it fits: lists": a five-row List with `shouldBounce` and a five-row template
 list with `bounce-always-y`, each beside the same list without it.
 
 ## Both ways

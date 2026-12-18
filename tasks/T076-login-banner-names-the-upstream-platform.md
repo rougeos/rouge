@@ -1,11 +1,11 @@
 ---
 id: T076
 title: Login banner names the upstream platform, not Rouge
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T11:33Z
+updated: 2026-12-18T12:29Z
 ---
 
 ## Goal
@@ -29,3 +29,5 @@ The text console's login banner says 'Freedesktop Platform 26.08': the image's /
 - 2026-12-18T11:33Z Merged into main with T096 (da630779): /etc/issue is written by the image step from the OS's own identity (agetty's \S), issue.net removed; boot tests S1 and P0 check the name at the prompt (P0 shows 'Rouge 0.1 (development) rouge ttyS0'). Run 50278627176 green
 - 2026-12-18T11:33Z checked: The login banner names Rouge and its version in every image
 - 2026-12-18T11:33Z checked: A boot test checks it
+- 2026-12-18T12:29Z On the lab machine's screen the console reads 'Rouge 0.1 (TEST, autologin on the serial and virtual consoles) rouge tty1' (picture read by the coordinator); main's run 50286615787 green
+- 2026-12-18T12:29Z done

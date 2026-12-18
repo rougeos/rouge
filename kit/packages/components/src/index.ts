@@ -1,6 +1,8 @@
 export { Preview, useForced, type ForcedState } from "./preview.tsx";
 export type { FocusRingPlacement } from "./focus.ts";
-export { Row, Column, Text } from "./layout.tsx";
+export { Row } from "./row.tsx";
+export { Column } from "./column.tsx";
+export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export {
@@ -24,8 +26,8 @@ export { Slider, type SliderProps } from "./slider.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarSubtitleSize } from "./Toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./SearchField.tsx";
 export { Sidebar, SIDEBAR_ROW_HEIGHT, scrollFadeStyle, type ScrollFadeSizes, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./Sidebar.tsx";
-export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./Table.tsx";
-export { List, type ListProps, type ListItem } from "./List.tsx";
+export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./table.tsx";
+export { List, type ListProps, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 export { SelectionLookContext, useSelectionLook, type SelectionLook, type SelectionLooks } from "./selection-look.ts";
 export { accentInk, contrast, luminance, over } from "./accent-ink.ts";

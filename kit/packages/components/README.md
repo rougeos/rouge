@@ -9,7 +9,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 
 | Component | File | Notes |
 | --- | --- | --- |
-| Row, Column, Text | `layout.tsx` | Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
+| Row, Column, Text | `row.tsx`, `column.tsx`, `text.tsx` | Row and Column are `flex`, a direction and `min-w-0`, extended with `tiwi(Row)`; Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
 | Link | `link.tsx` | A pressable run inside a sentence: a text element inside a text element is a run of one paragraph, which wraps and truncates as one text (`kit/docs/proposals/inline-text.md`); primary, underlined, no change under the pointer, the focus ring from the keyboard around each line |
 | Icon | `icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `isFilled` only for icons with a twin (a type error otherwise) |
 | Button, IconButton, ButtonGroup, ToolbarGroup | `Button.tsx` | The shared pressable behavior is `pressable()` |
@@ -21,8 +21,8 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Slider | `slider.tsx` | A range control: the core's adjust and track events |
 | Toolbar, ToolbarTitle, ToolbarSpace | `Toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
 | Sidebar | `Sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
-| Table | `Table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
-| List | `List.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
+| Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
+| List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFrame, WindowContent | `Window.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
 | Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (`shortcut-notation.ts`) |
 | CodeView | `CodeView.tsx` | Source text in the monospace font, colored by our own tokenizer for TSX and Rust (`syntax.ts`) with the `syntax-*` tokens; a header with a badge, a note and a Copy button when the caller gives `onCopy`; long lines scroll sideways. Its text is not selectable (a colored line is several text elements) |

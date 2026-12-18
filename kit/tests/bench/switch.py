@@ -139,7 +139,7 @@ def switch(c, eid, rnd, period):
     time.sleep(0.1)
     rec = {"round": rnd, "entry": eid, "load": loadavg()}
     if tr:
-        rec["js"] = {k: round(tr[k], 2) for k in ("handlerMs", "renderMs", "commitMs", "encodeMs", "applyMs") if k in tr}
+        rec["js"] = {k: round(tr[k], 2) for k in ("handlerMs", "renderMs", "commitMs", "encodeMs", "applyMs", "viewMs", "nativeApplyMs", "built") if k in tr}
         rec["ops"], rec["bytes"] = tr.get("ops"), tr.get("bytes")
         rec["toPresentedMs"] = round(tr["totalMs"], 1)
         rec["toPresentedFrames"] = round(tr["totalMs"] / period, 2)

@@ -3,20 +3,22 @@ import type { ReactNode } from "react";
 import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
-import { Row, Column, Text } from "./layout.tsx";
+import { Row } from "./row.tsx";
+import { Column } from "./column.tsx";
+import { Text } from "./text.tsx";
 import { Icon } from "./icon.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
 import { Preview } from "./preview.tsx";
 
 export const TextLadder = entry("Text", () => (
-  <Column $gap="4">
+  <Column className="gap-4">
     {variants(
       { "xs 13/18": "xs" as const, "sm 14/20": "sm" as const, "base 16/24": "base" as const, "lg 18/28": "lg" as const, "xl 20/28": "xl" as const },
       { Primary: "primary" as const, Secondary: "secondary" as const, Tertiary: "tertiary" as const },
       (size, tone) => <Text $size={size} $tone={tone}>Hamburgefonstiv</Text>,
       { columnWidth: 150 },
     )}
-    <Row $gap="4">
+    <Row className="items-center gap-4">
       <view className="w-40 border border-line-1 px-1.75 h-6.5 flex items-center">
         <Text $truncate>A label much too long for the box it is in</Text>
       </view>
@@ -25,11 +27,11 @@ export const TextLadder = entry("Text", () => (
       <Text $weight="medium">Medium 500</Text>
       <Text $weight="semibold">Semibold 600</Text>
     </Row>
-    <Column $gap="1">
+    <Column className="gap-1">
       <text className="font-mono text-code-xs text-primary">text-code-xs 12/18: const total = items.length;</text>
       <text className="font-mono text-code-sm text-primary">text-code-sm 13/20: const total = items.length;</text>
     </Column>
-    <Row $gap="6">
+    <Row className="items-center gap-6">
       <view className="flex flex-col items-end" testID="digits-proportional">
         {["1,111", "8,888", "4,070"].map((n) => <text key={n} className="text-xs text-primary">{n}</text>)}
       </view>
@@ -42,15 +44,15 @@ export const TextLadder = entry("Text", () => (
 ), { group: "Foundations/Type", size: "content" });
 
 export const RowsAndColumns = entry("Row and Column", () => (
-  <Row $gap="6" $align="start">
-    <Column $gap="2">
+  <Row className="items-start gap-6">
+    <Column className="gap-2">
       {["One", "Two", "Three"].map((t) => <view key={t} className="h-6.5 px-2 bg-fill-2 rounded-lg corner-continuous flex items-center"><Text>{t}</Text></view>)}
     </Column>
-    <Row $gap="2">
+    <Row className="items-center gap-2">
       {["One", "Two", "Three"].map((t) => <view key={t} className="h-6.5 px-2 bg-fill-2 rounded-lg corner-continuous flex items-center"><Text>{t}</Text></view>)}
     </Row>
     <view className="w-32 border border-line-1 p-0.75">
-      <Row $gap="2"><Text $truncate>A row never grows wider than its space</Text><Text $tone="secondary">⌘K</Text></Row>
+      <Row className="items-center gap-2"><Text $truncate>A row never grows wider than its space</Text><Text $tone="secondary">⌘K</Text></Row>
     </view>
   </Row>
 ), { group: "Foundations/Layout", size: "content" });
@@ -59,22 +61,22 @@ const shown = ["folder", "folderOpen", "file", "fileText", "image", "search", "s
 const lines = ["plus", "x", "check", "minus", "chevronDown", "chevronRight", "arrowLeft", "ellipsis", "link", "refreshCw", "download", "paperclip"] as const;
 
 export const Icons = entry("Icons", () => (
-  <Column $gap="4">
+  <Column className="gap-4">
     {[14, 16].map((size) => (
-      <Column key={size} $gap="2">
+      <Column key={size} className="gap-2">
         <Text $tone="secondary">{size} px, stroke 1.75: outline, then the filled twin</Text>
-        <Row $gap="3" className="flex-wrap">
+        <Row className="items-center gap-3 flex-wrap">
           {shown.map((n) => <Icon key={n} icon={icons[n]} size={size} />)}
         </Row>
-        <Row $gap="3" className="flex-wrap">
+        <Row className="items-center gap-3 flex-wrap">
           {shown.map((n) => <Icon key={n} icon={icons[n]} isFilled size={size} />)}
         </Row>
-        <Row $gap="3">
+        <Row className="items-center gap-3">
           {lines.map((n) => <Icon key={n} icon={icons[n]} size={size} />)}
         </Row>
       </Column>
     ))}
-    <Row $gap="4">
+    <Row className="items-center gap-4">
       <view className="text-accent"><Icon icon={icons.star} isFilled size={16} /></view>
       <view className="text-danger"><Icon icon={icons.triangleAlert} size={16} /></view>
       <view className="text-tertiary"><Icon icon={icons.info} size={16} /></view>
@@ -94,7 +96,7 @@ const twinned = [...new Set(Object.values(icons))]
 // for these sizes, T043).
 const IN_TOOLBAR = { share: icons.share, calendar: icons.calendar, copy: icons.copy, folder: icons.folder, star: icons.star } as const;
 export const IconTwins = entry("Icon twins", () => (
-  <Column $gap="6">
+  <Column className="gap-6">
     <Preview>
       {variants(
         { "14 px": { size: "regular" as const }, "16 px": { size: "large" as const } },
@@ -109,13 +111,13 @@ export const IconTwins = entry("Icon twins", () => (
         { columnWidth: 200, labelWidth: 110 },
       )}
     </Preview>
-  <Row $gap="6" $align="start" className="flex-wrap w-[1240px]">
+  <Row className="items-start gap-6 flex-wrap w-[1240px]">
     {twinned.map((i) => (
-      <Column key={i.name} $gap="1" className="w-[290px]">
+      <Column key={i.name} className="gap-1 w-[290px]">
         <Text $size="xs" $tone="tertiary" $truncate>{i.name}</Text>
-        <Row $gap="2">
+        <Row className="items-center gap-2">
           {[14, 16, 20, 24].map((s) => (
-            <Row key={s} $gap="1">
+            <Row key={s} className="items-center gap-1">
               <Icon icon={i} size={s} label={`${i.name}@${s}`} />
               <Icon icon={i} isFilled size={s} label={`${i.name}-filled@${s}`} />
             </Row>
@@ -131,17 +133,17 @@ export const IconTwins = entry("Icon twins", () => (
 // the snapshot test can compare the curve with a circular arc (test/measure.test.mjs). Under it,
 // the radius tokens (theme.css), with continuous corners as the components draw them.
 function Radius({ name, children }: { name: string; children: ReactNode }) {
-  return <Column $gap="2" className="items-center w-20">{children}<Text $size="xs" $tone="secondary">{name}</Text></Column>;
+  return <Column className="gap-2 items-center w-20">{children}<Text $size="xs" $tone="secondary">{name}</Text></Column>;
 }
 export const Corners = entry("Corners", () => (
   <Preview>
-    <Column $gap="6">
-    <Row $gap="6" $align="start">
+    <Column className="gap-6">
+    <Row className="items-start gap-6">
       <view testID="corner-circular" role="image" aria-label="corner-circular" className="w-[200px] h-[120px] rounded-[40px] bg-inverse" />
       <view testID="corner-continuous" role="image" aria-label="corner-continuous" className="w-[200px] h-[120px] rounded-[40px] corner-continuous bg-inverse" />
       <view testID="pill-continuous" role="image" aria-label="pill-continuous" className="w-[200px] h-[52px] rounded-full corner-continuous bg-inverse" />
     </Row>
-    <Row $gap="3" $align="end" className="flex-wrap w-[840px]">
+    <Row className="items-end gap-3 flex-wrap w-[840px]">
       <Radius name="rounded · 6"><view className="size-16 rounded corner-continuous bg-fill-3" /></Radius>
       <Radius name="md · 8"><view className="size-16 rounded-md corner-continuous bg-fill-3" /></Radius>
       <Radius name="lg · 10"><view className="size-16 rounded-lg corner-continuous bg-fill-3" /></Radius>
@@ -167,13 +169,13 @@ const CornerBox = tiwi.view`h-12 corner-continuous bg-inverse ${{ pill: { no: "w
 // continuous-corner curve must leave untouched (checked against an earlier rendering).
 const ArcBox = tiwi.view`h-12 bg-inverse ${{ pill: { no: "w-16", yes: "w-24 h-[26px]" }, $defaultVariants: { pill: "no" } }}`;
 export const CornerOutlines = entry("Corner outlines", () => (
-  <Column $gap="6">
-    <Row $gap="6" $align="start">
+  <Column className="gap-6">
+    <Row className="items-start gap-6">
       {CORNER_BOXES.map(([label, radius]) => (
         <CornerBox key={label} $pill={label === "pill" ? "yes" : "no"} className={radius} role="image" aria-label={`corner@${label}`} />
       ))}
     </Row>
-    <Row $gap="6" $align="start">
+    <Row className="items-start gap-6">
       {CORNER_BOXES.map(([label, radius]) => (
         <ArcBox key={label} $pill={label === "pill" ? "yes" : "no"} className={radius} role="image" aria-label={`arc@${label}`} />
       ))}
@@ -185,9 +187,9 @@ export const CornerOutlines = entry("Corner outlines", () => (
 // can compare our rendering with resvg's rendering of the same SVG at the same size and scale.
 const compared = ["settings", "search", "folder", "x", "plus", "check", "chevronDown", "trash2", "share", "link", "calendar", "messageCircle"] as const;
 export const IconReference = entry("Icons against resvg", () => (
-  <Column $gap="4">
+  <Column className="gap-4">
     {[14, 16].map((size) => (
-      <Row key={size} $gap="4">
+      <Row key={size} className="items-center gap-4">
         {compared.map((n) => <Icon key={n} icon={icons[n]} size={size} label={`${n}@${size}`} />)}
         {compared.map((n) => icons[n].f ? <Icon key={`${n}-f`} icon={icons[n] as icons.FilledIcon} isFilled size={size} label={`${n}-filled@${size}`} /> : null)}
       </Row>

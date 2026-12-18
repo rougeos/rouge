@@ -1,11 +1,11 @@
 ---
 id: T096
 title: Faster start-up: the TPM setup units, two units with a fixed second, the initramfs
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T11:33Z
+updated: 2026-12-18T12:29Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ From the first weekly performance review (T092). Start-up after the kernel takes
 - [x] The cause of the fixed second in the two boot units found, and removed or moved after login
 - [x] The TPM setup units checked against the boot integrity design (spec 21, Q131) and turned off if nothing needs them
 - [x] A decision on the initramfs's contents, with the risk stated
-- [ ] Start-up measured before and after on the lab desktop and in the VM test
+- [x] Start-up measured before and after on the lab desktop and in the VM test
 
 ## Log
 
@@ -33,3 +33,6 @@ From the first weekly performance review (T092). Start-up after the kernel takes
 - 2026-12-18T11:33Z checked: The cause of the fixed second in the two boot units found, and removed or moved after login
 - 2026-12-18T11:33Z checked: The TPM setup units checked against the boot integrity design (spec 21, Q131) and turned off if nothing needs them
 - 2026-12-18T11:33Z checked: A decision on the initramfs's contents, with the risk stated
+- 2026-12-18T12:29Z Measured on the lab machine by the coordinator, lab image from main's run on the merge (50286615787, green in every job): start-up after the kernel 2.05 s and 2.14 s over two boots, against 2.84 s before (whole start 14.2 to 14.3 s against 15.3 s, of which 9.5 s is the firmware). systemd-boot-update 50 ms (was 462), systemd-boot-random-seed 41 to 43 ms (was 453), systemd-tpm2-setup not run (was 717 ms), its initrd half 370 to 390 ms as before; the machine area 1.24 s on the first boot after the update and 0.24 s on the next; the TPM's NV index count unchanged at 50; 0 failed units. Results in build/lab/results/startup-20261218 (not tracked)
+- 2026-12-18T12:29Z checked: Start-up measured before and after on the lab desktop and in the VM test
+- 2026-12-18T12:29Z done

@@ -4,7 +4,9 @@ import { useState, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
-import { Column, Row, Text } from "./layout.tsx";
+import { Row } from "./row.tsx";
+import { Column } from "./column.tsx";
+import { Text } from "./text.tsx";
 import { Button, IconButton, pressable } from "./Button.tsx";
 import { Menu, MenuBar, ContextMenu, Select, type MenuEntry, type MenuTriggerProps } from "./menus.tsx";
 import { Tooltip, Popover, Dialog } from "./overlays.tsx";
@@ -31,7 +33,7 @@ const FILE: MenuEntry[] = [
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>
     <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and check column; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
-    <Row $gap="4">
+    <Row className="items-center gap-4">
       <Menu label="File" entries={FILE} onAction={() => {}} defaultOpen testID="file"
         trigger={(t) => <Button {...t}>File</Button>} />
     </Row>
@@ -65,7 +67,7 @@ const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by t
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
     <Note>{SUBMENU_NOTE}</Note>
-    <Row $gap="4">
+    <Row className="items-center gap-4">
       <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="arrange"
         trigger={(t) => <Button {...t}>Arrange</Button>} />
     </Row>
@@ -118,14 +120,14 @@ const LONG = [
 export const SelectOpen = entry("Select: open", () => (
   <Stage>
     <Note>The list opens over its trigger, as a pop-up button on a Mac: the chosen row lies over the trigger with its label exactly where the trigger's label is, and the list goes on above and below it. Its rows are the trigger's height and text (24 pt and 13 / 18 at the regular size; 20 pt and 12 / 16 at small), so the label does not move or change size. Where the window has no room above or below, the list shifts to stay inside it and the chosen row is no longer over the trigger, as AppKit moves a pop-up menu onto the screen. The list is as wide as the trigger plus the room to line the labels up.</Note>
-    <Row $gap="6" $align="start">
-      <Column $gap="2">
+    <Row className="items-start gap-6">
+      <Column className="gap-2">
         <Text $weight="medium">Regular</Text>
         <view className="h-[64px]" />
         <Select label="Size" options={SIZES} defaultValue="medium" width={140} defaultOpen testID="over" />
       </Column>
       <view className="w-16" />
-      <Column $gap="2">
+      <Column className="gap-2">
         <Text $weight="medium">Small</Text>
         <view className="h-[64px]" />
         <Select label="Size, small" options={SIZES} defaultValue="medium" width={120} size="small" defaultOpen testID="over-small" />
@@ -151,7 +153,7 @@ const VIEW: MenuEntry[] = [
 
 export const SelectClosed = entry("Select", () => (
   <Stage>
-    <Row $gap="4">
+    <Row className="items-center gap-4">
       <Select label="Size" options={SIZES} defaultValue="medium" />
       <Select label="Font" options={LONG} defaultValue="i" />
       <Select label="Size, small" options={SIZES} defaultValue="small" size="small" />
@@ -189,7 +191,7 @@ export const TooltipOpen = entry("Tooltip", () => (
   <Stage>
     <Note>A regular control's height, corner, text and side padding: 24 pt, radius 9, 13 / 18, 8 pt (it was 27 pt, radius 10, 8 by 4 pt); a shortcut's key caps keep their size (16 pt). Opens after 700 ms of rest on the trigger, at once on another trigger within 400 ms of one closing, and closes when the pointer leaves. 2 pt from the trigger, centered.</Note>
     <view className="h-10" />
-    <Row $gap="6">
+    <Row className="items-center gap-6">
       <Tooltip label="Share" defaultOpen><IconButton icon={icons.share} label="Share" /></Tooltip>
       <view className="w-16" />
       <Tooltip label="New Folder" shortcut="Mod+Shift+N" defaultOpen><IconButton icon={icons.folder} label="New Folder" /></Tooltip>
@@ -203,12 +205,12 @@ function PopoverDemo() {
   const [open, setOpen] = useState(true);
   return (
     <Stage>
-      <Row $gap="4">
+      <Row className="items-center gap-4">
         <Button testID="pop-trigger" open={open} popup="dialog" onPress={() => setOpen(true)}>Details</Button>
       </Row>
       {open ? (
         <Popover anchor="pop-trigger" label="Details" onClose={() => setOpen(false)} align="start">
-          <Column $gap="2">
+          <Column className="gap-2">
             <Text $weight="medium">Quarterly report</Text>
             <Text $tone="secondary">Edited 2 hours ago</Text>
             <view className="w-56"><TextInput label="Tag" placeholder="Add a tag" /></view>
