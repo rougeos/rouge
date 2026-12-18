@@ -27,7 +27,7 @@ export interface ContextMenuProps {
 // Style.
 //
 
-const Area = tiwi.view`
+const Region = tiwi.view`
   flex
   flex-col
 
@@ -49,7 +49,7 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
   const [at, setAt] = useState<[number, number] | undefined>(defaultAt);
   const key = useAnchorKey(testID && `${testID}-menu`);
   return (
-    <Area $fill={shouldFill} onContextMenu={(p: { x: number; y: number }) => setAt([p.x, p.y])} testID={testID}>
+    <Region $fill={shouldFill} onContextMenu={(p: { x: number; y: number }) => setAt([p.x, p.y])} testID={testID}>
       {children}
       {at ? (
         <MenuList
@@ -66,6 +66,6 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
           onClose={() => setAt(undefined)}
         />
       ) : undefined}
-    </Area>
+    </Region>
   );
 };
