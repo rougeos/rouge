@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T13:37Z
+updated: 2026-12-18T13:38Z
 ---
 
 ## Goal
@@ -60,3 +60,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T13:11Z Stage 6 is proven on main's run 50298952729 (on 6817479f): passed, both architectures and the macOS compile.
 - 2026-12-18T13:36Z Stage 7 run 50303212538 on kit/t161-7 (9e093524, merged with main) passed: build, unit and pictures, conformance, both behaviour shards (the windows part included, which hit its 300 s limit once in the loaded local build machine after all its checks passed). Locally: pictures 633/636 identical (the 3 others are the motion loops), trees the same but the loops, behaviour 555 pass 0 fail, conformance scroll-bar, lists and first-frame (109 entries) pass. No .rs example changed. Ready for the coordinator.
 - 2026-12-18T13:37Z Stage 7 (the window frame) landed on main as 30609488 (run 50303212538 read: arm64 green; merged tree type-checked, structure test 4 of 4, which now refuses a predicate as a variant's key). The canvas stayed healthy; the Tasks app's window report and our renderer's snapshot of it are as before; the Files window rendered from main is byte-identical to its picture from before the stage.
+- 2026-12-18T13:38Z Stage 8 (Toolbar) on kit/t161-8 from origin/main: Toolbar.tsx is toolbar.tsx in sections, with Toolbar and its parts ToolbarTitle (now with ToolbarTitleProps) and ToolbarSpace as FC consts, every look a named style. No prop renames. The renderer pin moved on main, so the native module is being rebuilt before the checks. Noted, not changed: the file's header comment shows a ToolbarGroup that does not exist.

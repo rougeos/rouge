@@ -1,11 +1,11 @@
 ---
 id: T192
 title: Canvas: an entry file added while it runs drops out of the list at the next hot update
-status: in-progress
+status: done
 owner: canvas agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T13:01Z
+updated: 2026-12-18T13:41Z
 ---
 
 ## Goal
@@ -25,3 +25,8 @@ Found by the coordinator on 2026-12-18 in the owner's running canvas: three entr
 - 2026-12-18T12:44Z Check added to the canvas control suite (tests/conformance/canvas-control.mjs, added-file): an entry file added, another changed twice, the canvas's own component changed; the file stays listed and health ok. Remote machine: fails on main (the canvas step drops it, health ok), passes twice with the fix; with the fix's health and the old remount (proof of the health half), the canvas step reports health ok false with the file under unlisted. Unit tests of packages/canvas and apps/canvas 23 of 23, typecheck clean. Pushed kit/t192 (82c36df4), run 50297747714.
 - 2026-12-18T13:01Z Run 50297747714 (kit/t192 at 82c36df4, arm64) passed, all 7 jobs; in the conformance job canvas-control.added-file.stays-listed, added-file.removed and raw-example passed. Ready for the coordinator to read and land.
 - 2026-12-18T13:01Z Landed on main as ce514035 (run 50297747714 read: arm64 green, the two new checks included; merged tree type-checked). The owner's canvas restarted on it: healthy, 162 entries from 37 files, nothing unlisted.
+- 2026-12-18T13:41Z done
+
+## Result
+
+Landed as ce514035. Main's run 50300663009 on that commit read by the coordinator: passed, both architectures and the macOS compile, the new canvas control checks included. The owner's canvas has run on it since, healthy, through three landings without a restart for an entry or an example.
