@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { render } from "@rouge-kit/react";
 import { ellipsis, fileText, folder, house, inbox, panelLeft, star, trash } from "@rouge-kit/icons";
-import { IconButton, SearchField, Sidebar, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "../../src/index.ts";
+import { IconButton, SearchField, Slider, Sidebar, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "../../src/index.ts";
 
 const SECTIONS: SidebarSection[] = [
   { id: "fav", title: "Favorites", items: [
@@ -34,6 +34,10 @@ function App() {
   const [toggles, setToggles] = useState(0);
   const [q, setQ] = useState("");
   const [found, setFound] = useState("");
+  // A slider that follows the pointer (T135, docs/drags.md), its app answering each change 40 ms
+  // late, as a busy app would.
+  const [fs, setFs] = useState(50);
+  const [fsEnd, setFsEnd] = useState(0);
   return (
     <view className="flex flex-col gap-4 p-6 bg-surface-1 w-full h-full">
     <WindowFrame testID="win" title="Files" width={760} height={60} toolbar={
@@ -60,6 +64,10 @@ function App() {
         <Out id="out-toggles" v={toggles} />
         <Out id="out-q" v={q} />
         <Out id="out-found" v={found} />
+        <view className="w-[218px] mt-4"><Slider testID="fs" label="Follows" follow min={0} max={100} value={fs}
+          onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></view>
+        <Out id="out-fs" v={fs} />
+        <Out id="out-fs-end" v={fsEnd} />
       </view>
     </view>
     </view>
