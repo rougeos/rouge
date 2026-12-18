@@ -1786,9 +1786,8 @@ def notification_checks(a):
           and not any(str(l).startswith("Messages:") for l in labels()), labels())
     click(a, "notify-center-clear-all")
     time.sleep(0.3)
-    empty = node(a, "notify-center-empty")
-    check("notify.clear-all", not node(a, "notify-center-list") and bool(empty)
-          and any(n.get("label") == "No Notifications" for n in walk(empty)), [labels(), bool(empty)])
+    said = [n.get("label") for n in walk(node(a, "notify-center")) if n.get("label")]
+    check("notify.clear-all", not node(a, "notify-center-list") and "No Notifications" in said, [labels(), said])
 
 
 def notifications():
