@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T16:54Z
+updated: 2026-12-18T16:56Z
 ---
 
 ## Goal
@@ -81,3 +81,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T16:35Z Correction to the line above: the failed stage 11 run is 50336294792.
 - 2026-12-18T16:36Z Stage 11 fix: the follow-end app in tests/conformance/run.py now passes shouldFollowEnd. Local conformance list-place, lists, sidebar, motion, one-pass: 35 checks passing, lists.follow-end among them (mac-list not judged locally: its tool is stubbed on the build machine, as in every stage). Pushed 655ee0ca, merged with main as 8aa8810c.
 - 2026-12-18T16:54Z Stage 11 run 50339906672 passed (build, unit-pictures, conformance, behaviour shards 1 and 2, all arm64). Ready for the coordinator.
+- 2026-12-18T16:56Z Stage 11 (the renderer's lists and web view, and the components' preview) landed on main as ea3e99c0 (run 50339906672 read: arm64 green; merged tree type-checked, the web demo included; structure test 4 of 4). The canvas and the Tasks app stayed up. Rendered from main on the Mac's renderer and read: the Messages window opens at the end of its thread (the list's shouldFollowEnd), the 10,000-row table draws. Not run anywhere: the web demo itself (no automated check; type-checked only), so the web view's narrower props are proven by types alone.
