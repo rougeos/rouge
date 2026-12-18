@@ -78,6 +78,10 @@ export interface TableColumn<T> {
   readonly minWidth?: number;
   /** The widest a drag makes it. Default: as wide as the table leaves room for. */
   readonly maxWidth?: number;
+  /** The ink of its cells' text: `primary` (the default), or `secondary` for a column that
+   *  supports the others (a file's date, size and kind beside its name). On a selected row the
+   *  secondary ink follows the selection: the accent's ink on the accent, primary on the tint. */
+  readonly tone?: "primary" | "secondary";
 }
 
 export type SortDirection = "ascending" | "descending";
@@ -153,6 +157,8 @@ const MAX_COLUMNS = 8;
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 const HEADER_HEIGHT = 28;
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
+const TONES = ["rest", "contrast", "primary", "off"] as const;
+type Tone = (typeof TONES)[number];
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 
@@ -166,6 +172,9 @@ interface Rec {
   /** The first column's icon, and the ink it takes on a selection drawn in the accent. */
   g0: IconData | null;
   ink: RowInk;
+  /** The ink of a secondary column's text: its own at rest, the row's ink on a selection, a
+   *  disabled row's tertiary. */
+  tone: Tone;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -252,6 +261,34 @@ const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const CellText = tiwi.text`grow min-w-0 truncate`;
 const CellNumber = tiwi.text`grow min-w-0 truncate text-end tabular-nums`;
+// A secondary column's text (`tone: "secondary"`; owner, T191: "the columns other than icon and
+// name should be slightly lighter color"): secondary ink at rest and on the neutral selection
+// (fill-3 keeps it readable, as on the sidebar); the accent's ink on the accent and primary on
+// the tint, as the row's icon (selection-look.ts, RowInk), each going back to secondary in an
+// inactive window, where the selection turns gray; tertiary in a disabled row, as its name.
+const CellTextSecondary = tiwi.text`
+  grow min-w-0 truncate
+  ${{
+    tone: {
+      rest: "text-secondary",
+      contrast: "text-accent-ink inactive:text-secondary",
+      primary: "text-primary inactive:text-secondary",
+      off: "text-tertiary",
+    },
+  }}
+`;
+const CellNumberSecondary = tiwi.text`
+  grow min-w-0 truncate text-end tabular-nums
+  ${{
+    tone: {
+      rest: "text-secondary",
+      contrast: "text-accent-ink inactive:text-secondary",
+      primary: "text-primary inactive:text-secondary",
+      off: "text-tertiary",
+    },
+  }}
+`;
+
 function widthStyle(c: TableColumn<unknown>, extra = 0) {
   return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
 }
@@ -326,6 +363,7 @@ export function Table<T>({
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
         key, selected: on, sel, cur, band, g0: iconOf ? iconOf(row as never) : null, ink: on ? rowInk(family) : "none",
+        tone: sel === "off" ? "off" : on ? ({ none: "rest", contrast: "contrast", primary: "primary" } as const)[rowInk(family)] : "rest",
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -522,10 +560,13 @@ export function Table<T>({
                       <Cursor role="none" $cur={r.cur} />
                       {cols.map((c, i) => {
                         const T = c.numeric ? CellNumber : CellText;
+                        const Soft = c.numeric ? CellNumberSecondary : CellTextSecondary;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
                             {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
-                            <T style={lower}>{(r as any)[CELLS[i]!]}</T>
+                            {c.tone === "secondary"
+                              ? <Soft style={lower} $tone={r.tone.is(...TONES)}>{(r as any)[CELLS[i]!]}</Soft>
+                              : <T style={lower}>{(r as any)[CELLS[i]!]}</T>}
                           </Cell>
                         );
                       })}

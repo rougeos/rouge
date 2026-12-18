@@ -804,6 +804,57 @@ def files():
         a.stop()
 
 
+def files_ink():
+    """T191: in the Files window, Date Modified, Size and Kind are drawn in a lighter ink than the
+    name (the secondary text token), in a row at rest and in a selected row, light and dark; the
+    lighter ink still reads. Read from the window's pixels: a column's ink is its strongest
+    difference from the row's ground (the row's own pixel before the first cell's text), the name
+    measured after its icon."""
+    import tempfile
+    d = tempfile.mkdtemp(prefix="kit-t191-")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        diff = lambda c, e: max(abs(c[i] - e[i]) for i in range(3))
+        heads = {c: bounds(a, f"files-table-h-{c}") for c in ("name", "modified", "size", "kind")}
+
+        def inks(row, name):
+            a.inspect.idle(5)
+            time.sleep(0.2)
+            b = bounds(a, row)
+            path = os.path.join(d, f"{name}.png")
+            a.inspect.call("snapshot", path=path, rect=[int(b[0]), int(b[1]), int(b[2]), int(b[3])])
+            im = Image.open(path).convert("RGB")
+            sx = im.width / int(b[2])
+            ground = im.getpixel((int(4 * sx), im.height // 2))
+            out = {}
+            for c, h in heads.items():
+                x0 = h[0] + (18 + 26 if c == "name" else 8) - int(b[0])
+                x1 = min(h[0] + h[2] - 8 - int(b[0]), int(b[2]) - 1)
+                out[c] = max(diff(im.getpixel((int(x * sx), int(y * sx))), ground)
+                             for x in range(max(0, int(x0)), int(x1)) for y in range(2, int(b[3]) - 2))
+            return out
+
+        rows = [n["id"] for n in walk(node(a, "files-table-list")) if n.get("role") == "row"]
+        row = rows[3]
+        for dark in (False, True):
+            mode = "dark" if dark else "light"
+            a.inspect.call("appearance", dark=dark)
+            time.sleep(0.3)
+            rest = inks(row, f"{mode}-rest")
+            lighter = lambda v: all(0.45 * v["name"] <= v[c] <= 0.8 * v["name"] for c in ("modified", "size", "kind"))
+            check(f"files.secondary-columns.{mode}.rest", lighter(rest), rest)
+            click(a, row)
+            sel = inks(row, f"{mode}-selected")
+            check(f"files.secondary-columns.{mode}.selected", "selected" in (node(a, row).get("states") or []) and lighter(sel), sel)
+            modclick(a, row, "ctrl")
+    finally:
+        a.stop()
+
+
 def desktop_checks(a):
     """The desktop shell prototype (desktop/Desktop.tsx), both layouts."""
     exists = lambda id: bool(node(a, id))
@@ -1621,6 +1672,7 @@ def materials():
 
 def main():
     files()
+    files_ink()
     messages()
     desktop()
     materials()
