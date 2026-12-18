@@ -15,7 +15,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, find, centre, pointer, window_rect  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW  # noqa: E402
+from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
 import rings  # noqa: E402
 
 
@@ -1718,7 +1718,9 @@ def launcher_checks(a):
         return out(a, "opened")
 
     field = node(a, "launcher-field")
-    check("launcher.focus-on-open", "launcher-field" in focused(a), focused(a))
+    check("launcher.focus-on-open", wait_for(lambda: "launcher-field" in focused(a)), focused(a))
+    if "launcher-field" not in focused(a):
+        a.inspect.act("launcher-field", "focus")
     check("launcher.field-role", field.get("role") == "textbox" and field.get("label") == "Search", [field.get("role"), field.get("label")])
     typed("re")
     rows = wait_for(lambda: len(options()) > 4 and options())
