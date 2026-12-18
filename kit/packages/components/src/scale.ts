@@ -107,6 +107,21 @@ export function controlStyle(m: ControlMetrics, opts: { pill?: boolean; pad?: bo
   return s;
 }
 
+/**
+ * The padding above and below a single-line field's text (a text input, a growing text area at
+ * one line), inside its 1 pt border: its line (`fieldLine`) centred in the control, lowered where
+ * the scale says (`lower`). Centred, the baseline is where the control's line would put it. A
+ * 17 pt line in a 28 pt control starts on a half point, which the renderer rounds down a device
+ * pixel at scale 1 (the text's box to the pixel, half up): the text then stood a pixel lower than
+ * on the 20 pt line it had (T207, measured). An eighth of a point higher, it rounds to the pixel it
+ * had, at scales 1 and 2; the caret and the highlight, the line box, move with it.
+ */
+export function fieldInset(m: ControlMetrics): { pt: number; pb: number } {
+  const pad = (m.height - 2 - m.fieldLine) / 2, lower = m.lower ?? 0;
+  const nudge = (pad + lower) % 1 === 0.5 ? 0.125 : 0;
+  return { pt: pad + lower - nudge, pb: pad - lower + nudge };
+}
+
 /** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred. */
 export function labelStyle(m: ControlMetrics): Record<string, number> | undefined {
   return m.lower ? { pt: m.lower * 2 } : undefined;

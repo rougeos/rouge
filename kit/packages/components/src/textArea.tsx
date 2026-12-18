@@ -3,7 +3,7 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { useForced } from "./preview.tsx";
-import { useMetrics, type ControlSize } from "./scale.ts";
+import { useMetrics, fieldInset, type ControlSize } from "./scale.ts";
 
 //
 // Props.
@@ -85,7 +85,7 @@ export const TextArea: FC<TextAreaProps> = props => {
   // growing form's makes one line as tall as a text input, its text where a text input puts it
   // (the same padding inside the hairlines, lowered where the scale says).
   const around = isGrowing ? m.height - line : 14;
-  const pad = (m.height - 2 - line) / 2, lower = m.lower ?? 0;
+  const inset = fieldInset(m);
 
   return (
     <Area
@@ -110,7 +110,7 @@ export const TextArea: FC<TextAreaProps> = props => {
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
       testID={testID}
-      style={{ radius: m.radius, size: m.text, lh: line, pl: m.pad, pr: m.pad, pt: isGrowing ? pad + lower : 6, pb: isGrowing ? pad - lower : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
+      style={{ radius: m.radius, size: m.text, lh: line, pl: m.pad, pr: m.pad, pt: isGrowing ? inset.pt : 6, pb: isGrowing ? inset.pb : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
     />
   );
 };

@@ -11,7 +11,7 @@ import { tiwi } from "@rouge-kit/style";
 import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
 import { useForced } from "./preview.tsx";
-import { useMetrics, useControlSize, controlStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 
@@ -168,9 +168,8 @@ const ClearDisc = tiwi.view`
 // where a label's line would put it.
 function fieldStyle(m: ReturnType<typeof useMetrics>, hasLeading: boolean, hasTrailing: boolean) {
   // The text is lowered where the scale says (`lower`, scale.ts), as a label is.
-  const pad = (m.height - 2 - m.fieldLine) / 2, lower = m.lower ?? 0;
   const s = controlStyle(m, { gap: false });
-  return { ...s, lh: m.fieldLine, pt: pad + lower, pb: pad - lower, pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
+  return { ...s, lh: m.fieldLine, ...fieldInset(m), pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
 }
 
 export const TextInput: FC<TextInputProps> = props => {

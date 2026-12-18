@@ -74,10 +74,14 @@ SIZES = scale_table()
 def line_boxes(size, lines, single, h_px, scale):
     """The field's line boxes, top and bottom in device pixels of its picture (`h_px` tall): the
     lines are centred in the field (the padding is the same above and below), a single-line field
-    lowered by the scale's `lower`."""
+    placed as scale.ts `fieldInset` places it."""
     m = SIZES[size]
     line = m.get("fieldLine", m["line"])  # before T207 a field had the control's line
     top = (h_px / scale - lines * line) / 2 + (m.get("lower", 0) if single else 0)
+    # A single-line field's line that would start on a half point starts an eighth higher
+    # (scale.ts `fieldInset`: its text keeps the pixel it had).
+    if single and top % 1 == 0.5:
+        top -= 0.125
     return [[round((top + i * line) * scale, 2), round((top + (i + 1) * line) * scale, 2)] for i in range(lines)]
 
 
