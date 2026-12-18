@@ -1,11 +1,11 @@
 ---
 id: T141
 title: Menus: a safe triangle towards an open submenu
-status: queued
+status: in-progress
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:08Z
+updated: 2026-12-18T05:09Z
 parent: T125
 ---
 
@@ -19,3 +19,7 @@ The owner, 2026-12-18: "For submenus in dropdowns and context menus, let's make 
 - [ ] A pointer that stops or leaves the triangle behaves as before (the row under it takes the highlight and its own submenu opens) with no added delay outside the case; stated how long a pause inside the triangle is tolerated, and where that value comes from
 - [ ] Behaviour checks drive the diagonal path, the path that leaves the zone, and the pause; keyboard behaviour unchanged
 - [ ] Nothing specific to the renderer in the component; the workflow run read by the coordinator; landed on main; tried in the canvas
+
+## Log
+
+- 2026-12-18T05:09Z started
