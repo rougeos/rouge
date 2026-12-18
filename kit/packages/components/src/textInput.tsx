@@ -9,7 +9,7 @@
 import { useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { x, type Icon as IconData } from "@rouge-kit/icons";
-import { Icon, IconContext } from "./Icon.tsx";
+import { Icon, IconContext } from "./icon.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, type ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";

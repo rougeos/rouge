@@ -5,7 +5,7 @@ import { search } from "@rouge-kit/icons";
 import { TextInput } from "./textInput.tsx";
 import { TextArea } from "./textArea.tsx";
 import { Button } from "./Button.tsx";
-import { Shortcut } from "./Shortcut.tsx";
+import { Shortcut } from "./shortcut.tsx";
 import { Column, Text } from "./layout.tsx";
 import { Preview } from "./preview.tsx";
 

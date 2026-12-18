@@ -42,7 +42,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { x, minus, plus } from "@rouge-kit/icons";
-import { Icon } from "./Icon.tsx";
+import { Icon } from "./icon.tsx";
 import { strings } from "./strings.ts";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
 

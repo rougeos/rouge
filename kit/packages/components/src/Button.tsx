@@ -10,7 +10,7 @@ import { Children, createContext, Fragment, isValidElement, useContext, type Rea
 import { tiwi } from "@rouge-kit/style";
 import type { TrackEvent } from "@rouge-kit/react";
 import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
-import { Icon, IconContext } from "./Icon.tsx";
+import { Icon, IconContext } from "./icon.tsx";
 import { useForced, useInPreview, type ForcedState } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
@@ -128,7 +128,7 @@ export function Button({ children, variant, size, pill, icon, iconFilled, label,
         <PressEdges at={joined.at} />
         {icon ? (
           <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
-            {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
+            {iconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
           </IconContext.Provider>
         ) : null}
         <text className="truncate" style={labelStyle(m)}>{children}</text>
@@ -144,7 +144,7 @@ export function Button({ children, variant, size, pill, icon, iconFilled, label,
       style={controlStyle(m, { pill })} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
       {icon ? (
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
-          {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
+          {iconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
         </IconContext.Provider>
       ) : null}
       <text className="truncate" style={labelStyle(m)}>{children}</text>
@@ -213,7 +213,7 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
       <Member $dim={joined.dim} $selected={checked} style={{ w: m.height, h: m.height, ...corners(joined.at, m.radius) }} {...pressable({ ...p, label, pressed: checked }, forced)}>
         <PressEdges at={joined.at} selected={checked} />
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
-          {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
+          {iconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
         </IconContext.Provider>
       </Member>
     );
@@ -232,7 +232,7 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
       {...pressable({ ...p, label, pressed: checked }, forced)}
     >
       <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
-        {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
+        {iconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
       </IconContext.Provider>
     </IconButtonFrame>
   );

@@ -21,7 +21,7 @@ export const Icons: FC = () => {
   return (
     <Layout>
       <Icon icon={folder} />
-      <Icon icon={folder} filled className="text-accent" />
+      <Icon icon={folder} isFilled className="text-accent" />
       <Icon icon={star} size={24} stroke={1.5} label="Favorite" />
     </Layout>
   );
