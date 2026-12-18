@@ -10,7 +10,7 @@
 import type { ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl } from "@rouge-kit/components";
-import { DESKTOP_H, DESKTOP_W, MENU_H, MaterialsDesktop, type BarFrame, type WindowPlaces } from "./desktop.tsx";
+import { DESKTOP_H, DESKTOP_W, MENU_H, MaterialsDesktop, useDesktopSwitches, type BarFrame, type WindowPlaces } from "./desktop.tsx";
 
 /** The screen's corner radius ("square": none, as today; "r16": 16 pt). */
 export type CornerChoice = "square" | "r10" | "r16" | "r22";
@@ -147,23 +147,20 @@ export interface CornersProps {
   onCorner: (v: CornerChoice) => void;
   onFit: (v: BarFit) => void;
   onScene: (v: CornerScene) => void;
-  /** The windows follow the pointer on the interface thread (T135), or move through the app. */
-  dragging?: Dragging;
-  onDragging?: (v: Dragging) => void;
 }
 
-export type Dragging = "follows" | "app";
-export const DRAGGING: { value: Dragging; label: string }[] = [{ value: "follows", label: "Follows the pointer" }, { value: "app", label: "Through the app" }];
-
 /** The Materials desktop under the screen's corners, with the switches under it. */
-export function CornersDesktop({ bar, corner, fit, scene, onCorner, onFit, onScene, dragging = "follows", onDragging }: CornersProps) {
+export function CornersDesktop({ bar, corner, fit, scene, onCorner, onFit, onScene }: CornersProps) {
   const frame = barFrame(corner, fit);
   const places = scenePlaces(scene, frame);
+  // Held here, not in the desktop: a new case draws the desktop again from scratch, and a new
+  // corner can too (the mask around it comes and goes), and the other switches must stay.
+  const switches = useDesktopSwitches();
   return (
     <view className="flex flex-col gap-3">
       <ScreenMask corner={corner} w={DESKTOP_W} h={DESKTOP_H}>
         {/* A new case starts the windows over from its places. */}
-        <MaterialsDesktop key={scene} bar={bar} barFrame={frame} windows={places} follow={dragging === "follows"} />
+        <MaterialsDesktop key={scene} bar={bar} barFrame={frame} windows={places} switches={switches} />
       </ScreenMask>
       <Controls>
         <Control>
@@ -178,12 +175,6 @@ export function CornersDesktop({ bar, corner, fit, scene, onCorner, onFit, onSce
           <Label>Case</Label>
           <SegmentedControl options={CORNER_SCENES} value={scene} onChange={onScene} label="Case" size="small" testID="corners-case" />
         </Control>
-        {onDragging && (
-          <Control>
-            <Label>Dragging</Label>
-            <SegmentedControl options={DRAGGING} value={dragging} onChange={onDragging} label="Dragging" size="small" testID="desk-dragging" />
-          </Control>
-        )}
       </Controls>
     </view>
   );

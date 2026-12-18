@@ -5,6 +5,7 @@ import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Files, type FilesNavigation } from "./Files.tsx";
 import { CAMERA_ROLL, DROP_BOX, FIXTURE, NOW, PLACES } from "./fixture.ts";
+import { Looks, LOOKS_NOTE, LookSwitches, useLooks } from "../materials/looks.tsx";
 
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
 const Caption = tiwi.text`text-xs text-secondary`;
@@ -19,12 +20,18 @@ function MainWindow() {
   return <Files navigation={k.navigation} />;
 }
 
-export const Main = entry("Files", () => (
-  <view className="flex flex-col gap-3">
-    <MainWindow />
-    <Note className="w-[980px]">{`Try: a place in the sidebar; a double click on a folder, or Ctrl+Down (Command on a Mac), to open it, Ctrl+Up for the enclosing folder; Back and Forward (Ctrl+[ and Ctrl+]), which keep each folder's selection; a header to sort; the search field, which filters the folder as you type; New Folder (Ctrl+Shift+N), which adds a row through the database. ${FAKE}`}</Note>
-  </view>
-), { group: GROUP, size: [1028, 768], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+// The selection switches of T127 (materials/looks.tsx) over the window: Today by default.
+export const Main = entry("Files", () => {
+  const looks = useLooks();
+  return (
+    <view className="flex flex-col gap-3">
+      <LookSwitches looks={looks} testID="files-looks" />
+      <Looks looks={looks}><MainWindow /></Looks>
+      <Note className="w-[980px]">{`Try: a place in the sidebar; a double click on a folder, or Ctrl+Down (Command on a Mac), to open it, Ctrl+Up for the enclosing folder; Back and Forward (Ctrl+[ and Ctrl+]), which keep each folder's selection; a header to sort; the search field, which filters the folder as you type; New Folder (Ctrl+Shift+N), which adds a row through the database. ${FAKE}`}</Note>
+      <Note className="w-[980px]">{LOOKS_NOTE}</Note>
+    </view>
+  );
+}, { group: GROUP, size: [1028, 888], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
 export const Photos = entry("Files: 10,000 photos", () => (
   <Files start={CAMERA_ROLL} initialSelection={[100003, 100004, 100005]} />

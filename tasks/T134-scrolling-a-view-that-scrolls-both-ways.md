@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:04Z
+updated: 2026-12-18T05:24Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ The owner, 2026-12-18: "For the canvas: when a view can be scrolling in both dir
 
 ## Done when
 
-- [ ] The property exists on the scroll view (TSX and the Rust interface), default locked; nothing that exists changes
-- [ ] Free: a diagonal trackpad gesture moves both axes together, the glide keeps the direction, edges stretch per axis; held by conformance checks with recorded or scripted gestures
-- [ ] The canvas's stage pans freely; shown in a canvas entry with both settings side by side
+- [x] The property exists on the scroll view (TSX and the Rust interface), default locked; nothing that exists changes
+- [x] Free: a diagonal trackpad gesture moves both axes together, the glide keeps the direction, edges stretch per axis; held by conformance checks with recorded or scripted gestures
+- [x] The canvas's stage pans freely; shown in a canvas entry with both settings side by side
 - [ ] The workflow run read by the coordinator; landed on main; the owner confirms the feel
 
 ## Log
@@ -32,3 +32,7 @@ The owner, 2026-12-18: "For the canvas: when a view can be scrolling in both dir
 - 2026-12-18T04:15Z Run 50221280789 on 27b1529 (pan-both in the default list): arm64 and macOS passed (x86_64 behaviour-3 still running, does not decide). Conformance arm64 runs pan-both: 12/12 PASS, plus pan.live.locked/free PASS. Ready to land; nothing marked done.
 - 2026-12-18T04:18Z Coordinator: read the report on run 50221280789 on kit/t134 (the arm64 and macOS jobs passed; conformance 202 pass, 0 fail, 1 known; 34 of 35 existing scrolling checks give identical numbers with the new pin, the one that differs is timed in a real session and passes). Stacked as one commit on kit/land38 with T126, T125 and the launcher's package (one conflict, two rows of a table in protocol.md, both kept); the Rust files and the lock are as on the tested branch. The stack is on a run; the Mac module with the new pin is being built in the landing worktree for an off-screen render of the new entry before landing.
 - 2026-12-18T05:04Z Landed on main (the stack ending at 47735a7b), on run 50226140545 of the same code, all 16 jobs passed, read by the coordinator. The owner's canvas rebuilt from main (the renderer's pin moved to 5132c7e for T134) and reopened: 141 entries, every file loaded. Rendered from main on the Mac's renderer, 133 entries, 0 failed, and the coordinator looked at this work's entries. Done is marked when main's own run has passed.
+- 2026-12-18T05:24Z checked: The property exists on the scroll view (TSX and the Rust interface), default locked; nothing that exists changes
+- 2026-12-18T05:24Z checked: Free: a diagonal trackpad gesture moves both axes together, the glide keeps the direction, edges stretch per axis; held by conformance checks with recorded or scripted gestures
+- 2026-12-18T05:24Z checked: The canvas's stage pans freely; shown in a canvas entry with both settings side by side
+- 2026-12-18T05:24Z Main's own run 50228891487 on the stack passed (16 jobs). Everything is done but the last item's second half: the owner's word on the feel. The canvas's own stage is the two-way free scroll, which the owner asked about on 2026-12-18 and was told is in their canvas.

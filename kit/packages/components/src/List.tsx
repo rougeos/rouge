@@ -17,6 +17,7 @@ import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
+import { ROW_INKS, rowInk, selectionFamily, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
 
@@ -57,8 +58,9 @@ export interface ListProps {
   /** As the table's: what the list shows; when it changes, the list shows its start (or
    *  `reveal`) with the new items in the same frame. */
   contentKey?: string | number;
-  /** As the table's and the sidebar's: `fill` (default) or `accent` while focused. */
-  look?: "fill" | "accent";
+  /** As the table's and the sidebar's: `fill` (default), `accent` while focused (under the
+   *  accent's ink, `accent-ink`), or `tint` (selection-look.ts). A SelectionLookContext above sets it for every list inside. */
+  look?: SelectionLook;
   /** The list's accessible name. */
   label: string;
   emptyText?: string;
@@ -76,7 +78,7 @@ export interface ListProps {
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
 const TWO_LINE_HEIGHT = 40;
 const AVATAR_ROW_HEIGHT = 52;
-const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab"] as const;
+const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 
 interface Rec {
@@ -99,7 +101,8 @@ interface Rec {
   cur: boolean;
   sel: Sel;
   band: "even" | "odd";
-  onAccent: boolean;
+  /** The ink of the secondary text, the disc and the badge on a selection drawn in the accent. */
+  ink: RowInk;
 }
 
 // The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
@@ -120,10 +123,14 @@ const Line = tiwi.view`
       ft: "rounded-t-md bg-fill-3 inactive:bg-fill-2",
       fm: "bg-fill-3 inactive:bg-fill-2",
       fb: "rounded-b-md bg-fill-3 inactive:bg-fill-2",
-      a1: "rounded-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
-      at: "rounded-t-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
-      am: "bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
-      ab: "rounded-b-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
+      a1: "rounded-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      at: "rounded-t-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      am: "bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      ab: "rounded-b-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      t1: "rounded-md bg-accent-tint inactive:bg-fill-2",
+      tt: "rounded-t-md bg-accent-tint inactive:bg-fill-2",
+      tm: "bg-accent-tint inactive:bg-fill-2",
+      tb: "rounded-b-md bg-accent-tint inactive:bg-fill-2",
     },
   }}
 `;
@@ -134,23 +141,23 @@ const IconCell = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center`
 // Takes the width left (from zero, so a long title truncates instead of pushing the row wider).
 const Texts = tiwi.view`flex flex-col w-0 grow min-w-0 justify-center`;
 const Title = tiwi.text`w-full min-w-0 truncate`;
-const Subtitle = tiwi.text`w-full min-w-0 truncate text-secondary ${{ on: "text-on-accent inactive:text-secondary" }}`;
-const Accessory = tiwi.text`shrink-0 ms-2 text-secondary tabular-nums ${{ on: "text-on-accent inactive:text-secondary" }}`;
+const Subtitle = tiwi.text`w-full min-w-0 truncate text-secondary ${{ ink: { none: "", contrast: "text-accent-ink inactive:text-secondary", primary: "text-primary inactive:text-secondary" } }}`;
+const Accessory = tiwi.text`shrink-0 ms-2 text-secondary tabular-nums ${{ ink: { none: "", contrast: "text-accent-ink inactive:text-secondary", primary: "text-primary inactive:text-secondary" } }}`;
 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 
 const AvatarCell = tiwi.view`h-full shrink-0 me-2 items-center justify-center`;
-const Disc = tiwi.view`w-8 h-8 rounded-full corner-continuous items-center justify-center bg-fill-4 ${{ on: "bg-on-accent/25 inactive:bg-fill-4" }}`;
-const Initials = tiwi.text`text-secondary font-semibold ${{ on: "text-on-accent inactive:text-secondary" }}`;
+const Disc = tiwi.view`w-8 h-8 rounded-full corner-continuous items-center justify-center bg-fill-4 ${{ ink: { none: "", contrast: "bg-accent-ink/15 inactive:bg-fill-4", primary: "" } }}`;
+const Initials = tiwi.text`text-secondary font-semibold ${{ ink: { none: "", contrast: "text-accent-ink inactive:text-secondary", primary: "text-primary inactive:text-secondary" } }}`;
 const TextLine = tiwi.view`flex flex-row items-center w-full min-w-0`;
 const LineTitle = tiwi.text`grow w-0 min-w-0 truncate`;
-const LineSubtitle = tiwi.text`grow w-0 min-w-0 truncate text-secondary ${{ on: "text-on-accent inactive:text-secondary" }}`;
-const Badge = tiwi.view`shrink-0 ms-2 h-4 min-w-4 px-1 rounded-full corner-continuous items-center justify-center bg-accent ${{ on: "bg-on-accent inactive:bg-accent" }}`;
-const BadgeText = tiwi.text`text-on-accent font-semibold tabular-nums ${{ on: "text-accent inactive:text-on-accent" }}`;
+const LineSubtitle = tiwi.text`grow w-0 min-w-0 truncate text-secondary ${{ ink: { none: "", contrast: "text-accent-ink inactive:text-secondary", primary: "text-primary inactive:text-secondary" } }}`;
+const Badge = tiwi.view`shrink-0 ms-2 h-4 min-w-4 px-1 rounded-full corner-continuous items-center justify-center bg-accent ${{ ink: { none: "", contrast: "bg-accent-ink inactive:bg-accent", primary: "" } }}`;
+const BadgeText = tiwi.text`text-on-accent font-semibold tabular-nums ${{ ink: { none: "", contrast: "text-accent inactive:text-on-accent", primary: "" } }}`;
 
 export function List({
   items, selectionMode = "single", selected, defaultSelected, onSelectionChange, size = DEFAULT_SIZE, rowHeight: rowHeightProp,
-  alternating = false, look = "fill", label, emptyText = defaultStrings.noItems, bounce = false, className, testID = "list", forceState,
+  alternating = false, look: ownLook = "fill", label, emptyText = defaultStrings.noItems, bounce = false, className, testID = "list", forceState,
   accessoryPlacement = "center", reveal, contentKey, focusRing = "row",
 }: ListProps) {
   const forced = useForced(forceState);
@@ -166,15 +173,17 @@ export function List({
     order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     text: (k) => byKey.get(k)?.title ?? "",
   });
-  const focused = s.focused || !!forced.forceState?.includes("focus");
-  const accent = look === "accent" && focused;
+  const preview = useFocusPreview();
+  const focused = s.focused || !!forced.forceState?.includes("focus") || preview;
+  const look = useSelectionLook(ownLook, "list");
+  const family = selectionFamily(look, focused);
 
   const cache = useRef(new Map<string, { item: ListItem; sig: string; rec: Rec }>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, { item: ListItem; sig: string; rec: Rec }>();
     const out = items.map((it, i) => {
       const on = s.state.selected.has(it.id);
-      const sel: Sel = it.disabled ? "off" : !on ? "rest" : (`${accent ? "a" : "f"}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
+      const sel: Sel = it.disabled ? "off" : !on ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = alternating && i % 2 === 1 ? "odd" : "even";
       const cur = s.state.cursor === it.id;
       const sig = `${sel}${band}${cur ? "c" : ""}`;
@@ -184,14 +193,14 @@ export function List({
         key: it.id, title: it.title, name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : it.title, subtitle: it.subtitle ?? "", hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
-        selected: on, sel, band, cur, onAccent: on && accent,
+        selected: on, sel, band, cur, ink: on ? rowInk(family) : "none",
       };
       next.set(it.id, { item: it, sig, rec });
       return rec;
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, accent, alternating]);
+  }, [items, order, s.state.selected, s.state.cursor, family, alternating]);
 
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
@@ -253,28 +262,28 @@ export function List({
                       {when(r.hasIcon, <IconCell role="none"><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>)}
                       {when(r.hasAvatar, (
                         <AvatarCell role="none">
-                          <Disc role="none" $on={r.onAccent}><Initials $on={r.onAccent} style={{ size: 12, lh: 16 }}>{r.avatar}</Initials></Disc>
+                          <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $ink={r.ink.is(...ROW_INKS)} style={{ size: 12, lh: 16 }}>{r.avatar}</Initials></Disc>
                         </AvatarCell>
                       ))}
                       {onTitle ? (
                         <Texts role="none">
                           <TextLine role="none">
                             <LineTitle style={titleText}>{r.title}</LineTitle>
-                            {when(r.hasAccessory, <Accessory $on={r.onAccent} style={{ size: 12, lh: 16 }}>{r.accessory}</Accessory>)}
+                            {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} style={{ size: 12, lh: 16 }}>{r.accessory}</Accessory>)}
                           </TextLine>
                           <TextLine role="none">
-                            <LineSubtitle $on={r.onAccent} style={{ size: 12, lh: 16 }}>{r.subtitle}</LineSubtitle>
-                            {when(r.hasBadge, <Badge role="none" $on={r.onAccent}><BadgeText $on={r.onAccent} style={{ size: 11, lh: 16 }}>{r.badge}</BadgeText></Badge>)}
+                            <LineSubtitle $ink={r.ink.is(...ROW_INKS)} style={{ size: 12, lh: 16 }}>{r.subtitle}</LineSubtitle>
+                            {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)} style={{ size: 11, lh: 16 }}>{r.badge}</BadgeText></Badge>)}
                           </TextLine>
                         </Texts>
                       ) : (
                         <Texts role="none">
                           <Title style={{ ...titleText, ...lower }}>{r.title}</Title>
-                          {when(r.hasSubtitle, <Subtitle $on={r.onAccent} style={{ size: 12, lh: 16 }}>{r.subtitle}</Subtitle>)}
+                          {when(r.hasSubtitle, <Subtitle $ink={r.ink.is(...ROW_INKS)} style={{ size: 12, lh: 16 }}>{r.subtitle}</Subtitle>)}
                         </Texts>
                       )}
-                      {onTitle ? null : when(r.hasBadge, <Badge role="none" $on={r.onAccent}><BadgeText $on={r.onAccent} style={{ size: 11, lh: 16 }}>{r.badge}</BadgeText></Badge>)}
-                      {onTitle ? null : when(r.hasAccessory, <Accessory $on={r.onAccent} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
+                      {onTitle ? null : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)} style={{ size: 11, lh: 16 }}>{r.badge}</BadgeText></Badge>)}
+                      {onTitle ? null : when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
                     </Line>
                   </Band>
                 </Outer>

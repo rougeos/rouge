@@ -69,6 +69,14 @@
   --color-accent: light-dark(#f0b100, #d08700);
   --color-accent-active: light-dark(#956c00, #805100);
   --color-on-accent: #ffffff;
+  /* Text and icons on the accent where they must be read (T127: a selected row in a focused list,
+     the `accent-ink` look): of white and #1a1a1a, white when it reaches 4.5:1 on the accent, else
+     #1a1a1a (black when even that falls short), per appearance (packages/components/src/
+     accent-ink.ts holds the rule; a test holds this value to it). On this yellow, white is 1.9:1
+     (light) and 2.9:1 (dark), so the ink is #1a1a1a: 9.1:1 and 5.9:1. */
+  --color-accent-ink: light-dark(#1a1a1a, #1a1a1a);
+  /* A selected row's soft tint of the accent (the `tint` look, T127), under primary text. */
+  --color-accent-tint: light-dark(rgb(240 177 0 / 0.25), rgb(208 135 0 / 0.3));
   --color-knob: #ffffff;  /* the switch thumb, on and off */
   --color-knob-pressed: light-dark(#e6e6e6, #d1d1d1);  /* the thumb while the switch is pressed (ours; the track does not change) */
 
@@ -203,6 +211,13 @@
      and key caps shadow-sm (unchanged from Tailwind's defaults). */
   --shadow-floating: inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2)), 0 24px 72px rgb(0 0 0 / 0.28), 0 8px 24px rgb(0 0 0 / 0.16);
   --shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.32), 0 8px 24px rgb(0 0 0 / 0.18);
+  /* A window's shadow in dark (T127; the window frame takes shadow-dialog when active and
+     shadow-lg when not in light, these under `dark:`). On the model of a macOS window in dark: a
+     thin dark outline just outside the edge that parts a dark window from a dark background (the
+     frame's own 0.5 px white hairline is the light rim inside it), a tight contact shadow, and a
+     large soft ambient one; the inactive window's smaller and fainter. */
+  --shadow-window-dark: 0 0 0 1px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4), 0 24px 72px rgb(0 0 0 / 0.6);
+  --shadow-window-dark-inactive: 0 0 0 1px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3), 0 12px 36px rgb(0 0 0 / 0.42);
 
   /* ------------------------------------------------------------------ blur and materials
      Popup material: frosted-2 over a heavy blur of what is behind (about 30 px standard
