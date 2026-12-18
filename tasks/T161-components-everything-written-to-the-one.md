@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T21:16Z
+updated: 2026-12-18T21:19Z
 ---
 
 ## Goal
@@ -118,3 +118,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T20:58Z Stage 17 checks, on the build machine, after merging main (reorganization stage 8, merged cleanly; no old demo path in the split conformance files): tsc clean; unit 31/31; canvas examples 8/8; behaviour canvas-pan 13, worker 11, restart 8, switches 8, no failures; conformance (every group but pan-both, single and clean-install) 168 PASS, 2 FAIL: mac-list and scroll-replay, both reading the release scroll-trace tool that this harness replaces with /bin/true (as pan-both before), left to the workflow; pictures 647/648 identical at scales 1 and 2 against main, the one that differs is Foundations/Motion Loops (the animation, as every stage), trees 323/324 the same, the other being Loops.
 - 2026-12-18T21:12Z Stage 16 is proven on main's run 50383719277 (on 9d3d1e43, which also holds reorganization stage 8): passed, both architectures.
 - 2026-12-18T21:16Z Stage 17 pushed (kit/t161-17 at 6a3bbf1c, main merged): run 50387086335 green on arm64 (x86_64 and macOS not asked for: nothing architecture-specific, no Rust). Behaviour 871 PASS 0 FAIL in 2 shards; tasks 95; worker 11; conformance 212 PASS 0 FAIL 1 KNOWN (mac-list and scroll-replay pass there, with the real scroll-trace tool); clean-install snapshots 162 entries, 0 failed. Ready for the coordinator. Next: stage 18.
+- 2026-12-18T21:19Z Stage 17 (the demo app and the library's seventeen canvas entry files) landed on main as 013e5f83 (run 50387086335 read: 7 arm64 jobs green; merged tree type-checked, structure test 4 of 4). The canvas stayed healthy with no restart; its live entry list is identical before and after (162 lines, same order). On the Mac's renderer, all 162 entries in light and dark taken just before and just after: 322 pictures byte-identical and 161 trees, the others the motion loops.
