@@ -21,3 +21,4 @@ Three things left by the build-run work (T084) so that a run stays at about 40 m
 ## Log
 
 - 2026-12-18T05:46Z started
+- 2026-12-18T05:46Z Handed to an agent by the coordinator (brief names the task; own worktree and branch, never main)

@@ -20,3 +20,4 @@ Two leftovers of the session layout (T085, spec 32 C1 and C5). Decided by the co
 ## Log
 
 - 2026-12-18T05:46Z started
+- 2026-12-18T05:46Z Handed to an agent by the coordinator (brief names the task; own worktree and branch, never main)
