@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:50Z
+updated: 2026-12-18T07:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T115
@@ -65,3 +65,4 @@ Dragging: may an element follow the pointer on the interface thread, one step ah
 - 2026-12-18T07:16Z Diagnostic on the local build machine (remote unreachable), app on one core, frames 530-930 ms under load: same-pixels differs in shots where the windows are at other places or stacked differently in the pictures (270k-620k px), while the tree gives the same window bounds in both runs: the capture showed a frame older than the app's state. Not the keep (it only replaces a blur's result). Fix: each shot waits for idle and for the frame counter to hold 0.8 s each side of the capture; a shot still drawing after 20 s is listed, and differences only at such shots print UNJUDGED; a failure reports pixels, window places and keeps the pictures in the CI logs. follow-first-frame: UNJUDGED when it drew too few frames with under 2 free cores or over 15 ms wait a move (kitapp.Others).
 - 2026-12-18T07:36Z kit/t135-4 cf85e230 pushed, CI run 50249350163: main merged (renderer pin from main, 94b58ee9, which carries the keep; own pin change dropped; the keep's note sits before the scroll fade's in patches/rune/README.md). blur-keep: each shot waits for idle and for the frame counter to hold 2.5 recent frames' time (50 ms to 0.8 s) each side of the capture; prints how many shots were judged, and a NOTE line when under half; cheaper is read on one long drag of Messages (16 frames after the first). Build machine, 4 runs: one core twice and all cores twice, 10 of 10 shots judged and same pixels each time, cheaper 974->655, 515->417, 117->88, 321->272 ms; 40 s a run when idle.
 - 2026-12-18T07:50Z Run 50249350163 (cf85e230): all arm64 and macOS green; x86_64 green but conformance still running when read. blur-keep 10 of 10 shots judged and same pixels on both arches; cheaper 262.8->169.9 ms (arm64), 159.5->107.0 (x86_64); follow-first-frame passes on both. Ready for the coordinator to land.
+- 2026-12-18T07:51Z kit/t135-4 landed on main as b9b31acd (signed) on run 50249350163, read by the coordinator through the status tool and the agent's report (arm64 and macOS green; blur-keep 10 of 10 shots judged on both architectures). Checks, the bench and docs only.
