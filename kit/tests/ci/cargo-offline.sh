@@ -33,9 +33,9 @@ pack() {
     exit 0
   fi
   # Registry packages print as `name vX.Y.Z` (with `(*)` when seen before, `(proc-macro)` for a
-  # macro crate); path and git ones carry their source in parentheses.
+  # macro crate); path and git ones also carry their source in parentheses, and are left out.
   mapfile -t crates_used < <(cargo tree --offline --locked "${crates[@]}" -e normal,build,dev --prefix none --format '{p}' \
-    | awk 'NF >= 2 && $2 ~ /^v/ && ($3 == "" || $3 == "(*)" || $3 == "(proc-macro)") { print $1 "-" substr($2, 2) }' | sort -u)
+    | awk '/\((\/|https?:|git\+|registry\+)/ { next } NF >= 2 && $2 ~ /^v/ { print $1 "-" substr($2, 2) }' | sort -u)
   [ "${#crates_used[@]}" -gt 0 ] || { echo "cargo-offline: cargo tree listed no crate" >&2; exit 1; }
   # Each git dependency's database, cut to the locked commits: the whole renderer history is 232
   # MB, one commit about 107. Cargo offline needs a database that holds the locked commit.
