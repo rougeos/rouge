@@ -4,7 +4,8 @@
 // others are drawn at 70% so that the chosen one leads. Nothing changes on hover: the ring says
 // who is chosen and the keyboard's ring says where the keys are, and a third look under the pointer
 // would compete with both (the owner's rule for ordinary controls, kept here on purpose). A press
-// is not animated.
+// is not animated. It takes no keyboard focus, so that a press leaves the keys in the password
+// field (as macOS's login window does); from the keyboard, Left and Right in the field choose.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { pressable, useForced } from "@rouge-kit/components";
@@ -39,8 +40,6 @@ const Tile = tiwi.view`
   py-2
   rounded-2xl
   corner-continuous
-  focus-visible:ring-2
-  ring-white/70
 
   ${{
     dim: `opacity-70`,
@@ -97,7 +96,7 @@ export const UserTile: FC<UserTileProps> = props => {
   const text = size === "tiny" ? "compact" : "regular";
 
   return (
-    <Tile {...pressable({ label: strings.userLabel(user.name, user.isSignedIn), onPress, testID }, forced)} aria-selected={isChosen} style={{ w: TILE_W[size] }} $dim={!isChosen && !isEqual}>
+    <Tile {...pressable({ label: strings.userLabel(user.name, user.isSignedIn), onPress, testID }, forced)} focusable={false} aria-selected={isChosen} style={{ w: TILE_W[size] }} $dim={!isChosen && !isEqual}>
       <Ring role="none" style={{ w: ring, h: ring }} $chosen={isChosen ? "yes" : "no"}>
         <Avatar name={user.name} color={user.color} size={size} />
       </Ring>

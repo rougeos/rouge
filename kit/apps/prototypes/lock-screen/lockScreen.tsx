@@ -10,7 +10,8 @@
 // goes to the field (on B's clock it brings the field, the key typed in it); Left and Right, while
 // the field is empty, choose the person before or after; Return submits; Escape clears the field,
 // then goes back (to the clock in B, to the row with nobody chosen in A, to the first person in C).
-// Every person is also a button, and Tab reaches the row, where the arrows move among them. The power
+// Every person is also a button, which takes no keyboard focus, so a press leaves the keys in the
+// field. The power
 // menu is at the bottom end in every state, so nobody is stuck. Nothing of a session behind the
 // screen is shown, only that one is open ("Signed in"). No entrance or exit motion: each state
 // appears whole in its first frame.

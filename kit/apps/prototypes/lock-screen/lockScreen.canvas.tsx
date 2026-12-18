@@ -309,7 +309,7 @@ export const LockScreenStates = entry("Lock screen: the field, the people and th
       {FIELD_CASES.map(c => (
         <Crop key={c.label} w={284} h={120} caption={c.label}>
           <FieldBox role="none" style={{ abs: [0, 0], w: 284, h: 120 }}>
-            <SecretField name={USERS[0]!.name} value={c.text} check={c.check} wait={60} isCapsLockOn={c.isCapsLockOn} onChange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} />
+            <SecretField name={USERS[0]!.name} value={c.text} check={c.check} wait={60} isCapsLockOn={c.isCapsLockOn} onChange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} onArrow={() => undefined} />
           </FieldBox>
         </Crop>
       ))}
