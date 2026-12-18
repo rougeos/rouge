@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T17:51Z
+updated: 2026-12-18T17:54Z
 ---
 
 ## Goal
@@ -69,3 +69,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T17:33Z 7a JavaScript pushed on kit/t123-7a-js (0853a201, from origin/main 0efa8c80), run 50350600674: resolve.mjs 1044 -> 282 + resolve/variants.mjs 66 + resolve/values.mjs 282 + resolve/properties.mjs 425; tiwi-transform.mjs 407 -> 241 + tiwi-syntax.mjs 54 + tiwi-modules.mjs 126. Remote machine: the export lists of @rouge-kit/style/resolve and /tiwi-transform are identical to main's; typecheck clean; every workspace's unit tests 0 failed; style conformance classes 700 of 700 and components 67 equal. Held: the canvas control server.mjs. It is one function, startControl (lines 39 to 1005), whose ~70 inner functions share its closure (vite, ins, the app, seen files, overrides); no part moves whole without turning closure variables into parameters, which is an edit, not a move. Proposal: a later stage that gives the sections (pictures, measuring, comparing, adjusting, motion) a context object and moves each to its own file, proven by the canvas-control group; it is the coordinator's call. Rust part's run 50349674579 still being read.
 - 2026-12-18T17:41Z Stage 6a is proven on main's run 50348351643 (on 2a1136f1): passed, both architectures.
 - 2026-12-18T17:51Z 7a runs read. Rust: run 50349674579 (kit/t123-7a-rust, 192c9f33) passed, 8 arm64 jobs and the macOS compile (3m25s, green). JavaScript: run 50350600674 (kit/t123-7a-js, 0853a201) passed, 7 arm64 jobs. Pictures: 586 of 586 byte-identical to main's run 50348351643 on both branches (shasum of every PNG). Both merge current main cleanly. Ready for the coordinator to read and land, each on its own. server.mjs held as logged (not a pure move).
+- 2026-12-18T17:54Z Stage 7a landed on main as two commits ending at 31e8d666 (runs 50350600674 and 50349674579 read: arm64 green, the macOS compile green on the Rust part; the agent compared all 586 pictures with main's run, identical). The coordinator checked each split line for line against the file it came from: nothing but module lines, headers and the visibility words differs. Merged tree type-checked; the two style modules load with their exports. The Mac module rebuilt in 57 s; the canvas and the Tasks app reopened healthy. Held, with reason: the canvas's control server is one function of about 970 lines whose inner functions share its state, so a split is an edit, not a move; kept as a later stage for the coordinator to decide.
