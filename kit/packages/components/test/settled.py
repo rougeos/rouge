@@ -63,6 +63,22 @@ def main():
         flow(win, "dialog.closes", lambda: key("Escape"), moving=("dlg-field",))
     finally:
         a.stop()
+    # A menu bar's open menu gives way to another when the pointer reaches its title, or with
+    # Right: the one menu leaves and the other is there in the same frame (test/app/menus.tsx).
+    a = App(bundle=os.path.join(HERE, "app", "dist", "menus.mjs"), size="720x520")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        win = Window(a.inspect.path, os.path.join(RUN, "settled", "menus"))
+        edit = centre(a, "bar-edit")
+        flow(win, "menubar.opens", lambda: click(a, "bar-file"))
+        flow(win, "menubar.pointer-switches", lambda: pointer("move", int(edit[0]), int(edit[1])))
+        flow(win, "menubar.right-switches", lambda: key("Right"))
+        flow(win, "menubar.closes", lambda: key("Escape"))
+    finally:
+        a.stop()
     # A sidebar group expands and collapses: its rows appear and leave, the rows below move.
     rows = ["sb-home", "sb-docs", "sb-reports", "sb-letters", "sb-inbox", "sb-archive", "sb-starred", "sb-trash"]
     a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560", env={"KIT_WATCH_DRAWN": ",".join(rows)})

@@ -80,7 +80,7 @@ components suite took the same time alone or beside two other jobs on a faster m
 against 671 s). So they are split in shards that run in parallel, each its own job with its own
 container and session, rather than run faster in one job. The table is
 `tests/ci/behaviour-shards`: a shard's name and the parts it runs. The parts are those of
-`packages/components/test/behaviour.sh --list` (`main`, `menus24`, `desktop`, `tables`,
+`packages/components/test/behaviour.sh --list` (`main`, `menus`, `desktop`, `tables`,
 `prototypes`, `settled`, `prototypes-settled`, `lists`, `caret`, `blur`) plus `tasks` and `worker`; each
 belongs to exactly one shard, and the `behaviour` job fails the run when one is in no shard or
 in two, when a shard did not run its parts, or when a shard's job has no entry in `kit.yml`.
@@ -97,7 +97,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | Part | Time in one job | Shard |
 | --- | --- | --- |
 | `main` (the main test app: controls, menus, rings) | about 150 s | 1 |
-| `menus24`, `desktop` | about 33 s and 35 s | 1 |
+| `menus` (until T125 `menus24`, the menus again at 24 pt rows; now the menu bar, the select, the one row size and the tooltip), `desktop` | about 33 s and 35 s (`menus24`) | 1 |
 | `tables` | about 30 s | 3 |
 | `prototypes` | 92 to 96 s | 3 |
 | `settled`, `prototypes-settled` | 33 s and 40 s | 3 |

@@ -21,12 +21,7 @@ import spacepress  # noqa: E402
 failures = []
 
 
-# A prefix for the checks of a second run (the menus at 24 pt rows).
-PREFIX = ""
-
-
 def check(name, ok, seen):
-    name = PREFIX + name
     print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:300]}", flush=True)
     if not ok:
         failures.append(name)
@@ -141,11 +136,13 @@ def overlays(a):
     time.sleep(0.25)
     check("menu.outside-press-closes", not find(a.tree(), "menu-menu") and out(a, "presses") == before, [bool(find(a.tree(), "menu-menu")), before, out(a, "presses")])
 
-    # Select, below: opens below with the chosen item highlighted; a press chooses.
+    # Select: opens over its trigger with the chosen item highlighted, its row on the trigger; a
+    # press chooses.
     click(a, "sel")
     l = node(a, "sel-list")
-    tb, lb = bounds(a, "sel"), l.get("bounds")
-    check("select.opens-below", l.get("role") == "listbox" and tb and lb and abs(lb[1] - (tb[1] + tb[3] + 2)) < 0.6 and lb[2] >= tb[2] - 0.5, [tb, lb])
+    tb, lb, rb = bounds(a, "sel"), l.get("bounds"), bounds(a, "sel-list-medium")
+    check("select.opens-over", l.get("role") == "listbox" and tb and lb and rb and abs((rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) < 0.6
+          and lb[2] >= tb[2] - 0.5, [tb, lb, rb])
     check("a11y.select-option-selected", "selected" in node(a, "sel-list-medium").get("states", []) and node(a, "sel-list-small").get("role") == "option",
           [node(a, "sel-list-medium").get("states"), node(a, "sel-list-small").get("role")])
     click(a, "sel-list-large")
@@ -157,12 +154,13 @@ def overlays(a):
     key("Return")
     check("select.keyboard", out(a, "sel") == "medium", out(a, "sel"))
     check("select.focus-returns", "sel" in focused(a), focused(a))
-    # Over: the chosen row lies over the trigger, its centre on the trigger's centre. The session
-    # is at scale 1, where the list's hairline edge is a whole point, not the half point the
-    # placement counts: within that half point here, exact at scale 2.
+    # A small select: the chosen row lies over the trigger, its centre on the trigger's centre,
+    # and its rows are the trigger's height. The session is at scale 1, where the list's hairline
+    # edge is a whole point, not the half point the placement counts: within that half point
+    # here, exact at scale 2.
     click(a, "selo")
     tb, rb, lb = bounds(a, "selo"), bounds(a, "selo-list-medium"), bounds(a, "selo-list")
-    check("select.over-centres-chosen", tb and rb and abs((rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) < 0.6, [tb, rb, lb])
+    check("select.over-centres-chosen", tb and rb and abs((rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) < 0.6 and abs(rb[3] - tb[3]) < 0.1, [tb, rb, lb])
     key("Down")
     key("Return")
     check("select.over-chooses", out(a, "selo") == "large", out(a, "selo"))
@@ -403,9 +401,9 @@ def submenu_checks(a):
     early = present()
     time.sleep(0.35)
     check("submenu.opens-after-delay", not early and present() and "expanded" in node(a, "arr-menu-align").get("states", []), [early, present()])
-    # Its first row lines up with its item; it opens at the menu's end edge.
+    # Its first row lines up with its item; it opens SUBMENU_GAP (1 pt) past the menu's end edge.
     mb, sb, ab, fb = bounds(a, "arr-menu"), bounds(a, sub), bounds(a, "arr-menu-align"), bounds(a, "arr-menu-align-menu-start")
-    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2] - 5)) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
+    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2] + 1)) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
     # Straight down to Distribute (away from the submenu): Align's closes at once.
     dx, dy, dw, dh = at("arr-menu-distribute")
     pointer("move", int(x + 30), int(dy + dh / 2))
@@ -499,7 +497,7 @@ def submenu_checks(a):
     key("Down")
     key("Right")
     mb, sb = bounds(a, "arr-edge-menu"), bounds(a, "arr-edge-menu-align-menu")
-    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - (mb[0] + 5)) < 0.6, [mb, sb])
+    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - (mb[0] - 1)) < 0.6, [mb, sb])
     key("Escape")
 
 
@@ -836,64 +834,238 @@ def press_shows_inside(a):
         time.sleep(0.4)
 
 
-def menu_rows_checks(a, h):
-    """The menus' placement, keys, type-select and choosing, with rows of `h` points."""
-    click(a, "menu")
-    tb, mb, rb = bounds(a, "menu"), bounds(a, "menu-menu"), bounds(a, "menu-menu-new")
-    check("menu.below-trigger", tb and mb and abs(mb[1] - (tb[1] + tb[3] + 2)) < 0.6 and abs(mb[0] - tb[0]) < 0.6, [tb, mb])
-    check("menu.row-height", rb and abs(rb[3] - h) < 0.1, rb)
-    key("Down")
-    key("Down")
-    key("Return")
-    check("menu.arrows-skip-disabled-and-return", out(a, "menu") == "rename" and not find(a.tree(), "menu-menu"), out(a, "menu"))
-    click(a, "menu")
-    typed("du")
-    key("Return")
-    check("menu.type-ahead", out(a, "menu") == "duplicate", out(a, "menu"))
-    click(a, "menu")
-    x, y = centre(a, "menu-menu-delete")
-    pointer("move", int(x), int(y))
-    time.sleep(0.25)
-    key("Return")
-    check("menu.pointer-highlights", out(a, "menu") == "delete", out(a, "menu"))
-    click(a, "sel")
-    tb, lb, rb = bounds(a, "sel"), bounds(a, "sel-list"), bounds(a, "sel-list-small")
-    check("select.opens-below", tb and lb and abs(lb[1] - (tb[1] + tb[3] + 2)) < 0.6 and lb[2] >= tb[2] - 0.5 and rb and abs(rb[3] - h) < 0.1, [tb, lb, rb])
-    click(a, "sel-list-large")
-    check("select.click-chooses", out(a, "sel") == "large" and not find(a.tree(), "sel-list"), out(a, "sel"))
-    a.action("sel", "focus")
-    key("space")
-    key("Up")
-    key("Return")
-    check("select.keyboard", out(a, "sel") == "medium", out(a, "sel"))
-    a.action("sel", "focus")
-    key("space")
-    typed("l")
-    key("Return")
-    check("select.type-select", out(a, "sel") == "large", out(a, "sel"))
-    click(a, "selo")
-    tb, rb = bounds(a, "selo"), bounds(a, "selo-list-medium")
-    check("select.over-centres-chosen", tb and rb and abs((rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) < 0.6, [tb, rb])
-    key("Down")
-    key("Return")
-    check("select.over-chooses", out(a, "selo") == "large", out(a, "selo"))
+MENU_ROW = 24  # a menu row: the regular control's height (scale.ts; menus.tsx MENU_SIZE)
 
 
-def menus_at_24():
-    """The menu, select and submenu checks again with rows of 24 pt (the regular row size)."""
-    global PREFIX
-    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_MENU_ROW": "regular"})
-    PREFIX = "rows24."
+def item_rows(a):
+    """Every open menu-like surface in the window (a menu, context menu, submenu, menu bar menu,
+    or a select's list) and the height of each of its rows."""
+    out = {}
+    for n in walk(a.tree()):
+        role, id = n.get("role"), str(n.get("id", ""))
+        if role == "menu" or (role == "listbox" and id.endswith("-list")):
+            out[id] = [(c.get("id"), (c.get("bounds") or [0, 0, 0, None])[3]) for c in walk(n) if c.get("role") in ("menuitem", "option")]
+    return out
+
+
+def text_in(n, text):
+    """The bounds of the text `text` drawn inside `n` (its own text node), or None."""
+    for c in walk(n or {}):
+        if c is not n and c.get("label") == text and c.get("bounds") and c.get("role") not in ("option", "menuitem", "button", "listbox", "menu"):
+            return c["bounds"]
+    return None
+
+
+def menus():
+    """The menus in their own window (test/app/menus.tsx): one row size for every menu-like
+    surface, the menu bar, the select over its trigger and at the window's edges, the submenu's
+    gap and the tooltip's size."""
+    a = App(bundle=os.path.join(HERE, "app", "dist", "menus.mjs"), size="720x520")
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
-        menu_rows_checks(a, 24)
-        submenu_checks(a)
+        menus_checks(a)
     finally:
-        PREFIX = ""
         a.stop()
+
+
+def menus_checks(a):
+    seen = {}      # every surface opened: its rows' heights
+    expect = {}    # a surface's row height where it is not MENU_ROW (a select's: its trigger's)
+
+    def record():
+        seen.update(item_rows(a))
+
+    titles = {t: centre(a, f"bar-{t}") for t in ("file", "edit", "view")}  # read first: under a modal menu they leave the tree
+
+    def bar_open():
+        return [t for t in titles if find(a.tree(), f"bar-{t}-menu")]
+
+    def to(t):
+        x, y = titles[t]
+        pointer("move", int(x), int(y))
+        time.sleep(0.3)
+
+    # The menu bar. With no menu open, the pointer over the titles opens nothing.
+    for t in titles:
+        to(t)
+    check("menubar.pointer-opens-nothing", bar_open() == [], bar_open())
+    # A press opens a menu; the pointer on another title then opens that one in its place, with
+    # no press, and back.
+    to("file")
+    pointer("click")
+    time.sleep(0.3)
+    first = bar_open()
+    record()
+    to("edit")
+    second = bar_open()
+    record()
+    to("view")
+    third = bar_open()
+    record()
+    to("file")
+    check("menubar.pointer-switches", first == ["file"] and second == ["edit"] and third == ["view"] and bar_open() == ["file"],
+          [first, second, third, bar_open()])
+    # The keys go to the menu the pointer opened: Down highlights its first item, Return chooses.
+    to("edit")
+    key("Down")
+    key("Return")
+    check("menubar.keys-after-switch", out(a, "bar") == "undo" and bar_open() == [], [out(a, "bar"), bar_open()])
+    # A press on the open menu's title closes it.
+    to("file")
+    pointer("click")
+    time.sleep(0.3)
+    was = bar_open()
+    pointer("click")
+    time.sleep(0.3)
+    check("menubar.press-open-title-closes", was == ["file"] and bar_open() == [], [was, bar_open()])
+    # Right and Left move to the next and previous menus, wrapping, with the first item highlighted.
+    to("edit")
+    pointer("click")
+    time.sleep(0.3)
+    pointer("move", 700, 500)
+    key("Right")
+    right = bar_open()
+    key("Return")
+    check("menubar.right-moves", right == ["view"] and out(a, "bar") == "list", [right, out(a, "bar")])
+    to("view")
+    pointer("click")
+    time.sleep(0.3)
+    pointer("move", 700, 500)
+    key("Right")
+    wrap = bar_open()
+    key("Return")
+    check("menubar.right-wraps", wrap == ["file"] and out(a, "bar") == "new", [wrap, out(a, "bar")])
+    to("file")
+    pointer("click")
+    time.sleep(0.3)
+    pointer("move", 700, 500)
+    key("Left")
+    left1 = bar_open()
+    key("Left")
+    left2 = bar_open()
+    key("Down")
+    key("Return")
+    check("menubar.left-moves-and-wraps", left1 == ["view"] and left2 == ["edit"] and out(a, "bar") == "copy", [left1, left2, out(a, "bar")])
+    # Right on an item with a submenu goes into it; Right again, on an item without one, goes on
+    # to the next menu.
+    to("edit")
+    pointer("click")
+    time.sleep(0.3)
+    pointer("move", 700, 500)
+    for k in ("Down", "Down", "Down", "Right"):
+        key(k)
+    inside = bool(find(a.tree(), "bar-edit-menu-find-menu"))
+    record()
+    key("Right")
+    on = bar_open()
+    key("Down")
+    key("Return")
+    check("menubar.right-from-submenu", inside and on == ["view"] and out(a, "bar") == "icons", [inside, on, out(a, "bar")])
+
+    # Pressing a title, dragging into its menu and releasing on an item (one press, as AppKit
+    # allows) is not built: reported, not judged, so a change in it is seen.
+    to("file")
+    pointer("down")
+    held = bar_open()
+    x, y = titles["file"]
+    for i in range(1, 9):
+        pointer("move", int(x), int(y + 6 * i))
+        time.sleep(0.03)
+    pointer("up")
+    time.sleep(0.3)
+    print(f"REPORT menubar.press-drag-release: open while held {held}, open after the release {bar_open()}, chosen {out(a, 'bar')!r}", flush=True)
+    key("Escape")
+
+    # A menu and its submenu, and the submenu 1 pt past the menu's edge.
+    click(a, "menu")
+    pointer("move", 700, 500)
+    for k in ("Down", "Down", "Down", "Right"):
+        key(k)
+    mb, sb = bounds(a, "menu-menu"), bounds(a, "menu-menu-find-menu")
+    record()
+    check("submenu.gap", mb and sb and abs(sb[0] - (mb[0] + mb[2] + 1)) < 0.6, [mb, sb])
+    key("Escape")
+    # A context menu and its submenu.
+    x, y = centre(a, "ctx")
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    time.sleep(0.3)
+    for k in ("Down", "Down", "Down", "Right"):
+        key(k)
+    cb, sb = bounds(a, "ctx-menu"), bounds(a, "ctx-menu-case-menu")
+    record()
+    check("context.submenu-gap", cb and sb and abs(sb[0] - (cb[0] + cb[2] + 1)) < 0.6, [cb, sb])
+    key("Escape")
+
+    # The select opens over its trigger: the chosen row's label exactly where the trigger's is
+    # (within half a point: the session is at scale 1, where the list's hairline edge is a whole
+    # point), its rows the trigger's height, at the regular and the small size.
+    for id, pad in (("sel", 8), ("sm", 6)):
+        trig = node(a, id)
+        tb, tt = trig.get("bounds"), text_in(trig, "Medium")
+        expect[f"{id}-list"] = tb[3] if tb else None
+        click(a, id)
+        row = node(a, f"{id}-list-medium")
+        rb, rt = row.get("bounds"), text_in(row, "Medium")
+        record()
+        # The text nodes where the tree has them; otherwise the label's place from the row's and
+        # the trigger's padding (the row's label is 10 pt in, the trigger's `pad`).
+        if tt and rt:
+            how, d = "text", (rt[0] - tt[0], (rt[1] + rt[3] / 2) - (tt[1] + tt[3] / 2))
+        else:
+            how, d = "padding", ((rb[0] + 10) - (tb[0] + pad), (rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) if rb and tb else (None, None)
+        check(f"select.{id}.chosen-over-trigger-text", d[0] is not None and abs(d[0]) <= 0.5 and abs(d[1]) <= 0.5 and rb and abs(rb[3] - tb[3]) < 0.1,
+              {"how": how, "dx_dy": d, "trigger": tb, "row": rb, "trigger_text": tt, "row_text": rt})
+        key("Down")
+        key("Return")
+        check(f"select.{id}.keys", out(a, id) == "large", out(a, id))
+        a.action(id, "focus")
+        key("space")
+        typed("s")
+        key("Return")
+        check(f"select.{id}.type-select", out(a, id) == "small", out(a, id))
+    # At the window's edges the list shifts to stay inside it (8 pt from the edge), and the chosen
+    # row is then no longer over the trigger. The top select's last item is chosen, so the list
+    # would go above the window; the bottom one's first, so it would go below.
+    root = a.tree().get("bounds") or [0, 0, 720, 520]
+    for id, val in (("top", "v8"), ("bottom", "v0")):
+        tb = bounds(a, id)
+        click(a, id)
+        lb, rb = bounds(a, f"{id}-list"), bounds(a, f"{id}-list-{val}")
+        record()
+        expect[f"{id}-list"] = tb[3] if tb else None
+        inside = lb and lb[1] >= root[1] + 8 - 0.6 and lb[1] + lb[3] <= root[1] + root[3] - 8 + 0.6
+        moved = rb and tb and abs((rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) > 2
+        check(f"select.{id}-edge-stays-inside", inside and moved, {"window": root, "trigger": tb, "list": lb, "chosen": rb})
+        key("Escape")
+
+    # Every surface opened above: every row the one menu size (a select's, its trigger's).
+    off = {sid: [(i, h) for i, h in rows if h is None or abs(h - (expect.get(sid) or MENU_ROW)) > 0.1] for sid, rows in seen.items()}
+    off = {k: v for k, v in off.items() if v}
+    want = {"bar-file-menu", "bar-edit-menu", "bar-view-menu", "bar-edit-menu-find-menu", "menu-menu", "menu-menu-find-menu", "ctx-menu", "ctx-menu-case-menu",
+            "sel-list", "sm-list", "top-list", "bottom-list"}
+    check("menus.one-item-size", want <= set(seen) and not off and expect.get("sm-list") == 20,
+          {"surfaces": sorted(seen), "missing": sorted(want - set(seen)), "off": off, "selects": expect})
+
+    # The tooltip: a regular control's height (24 pt) for one line, its text in the middle; the
+    # shortcut's key caps keep their 16 pt. At scale 1 the 0.5 pt hairline edge takes a whole
+    # point each side, so the tooltip is 25 pt here (24 at scale 2, where the edge is 0.5 pt).
+    pointer("move", 700, 500)
+    time.sleep(0.5)
+    x, y = centre(a, "tip-btn")
+    pointer("move", int(x), int(y))
+    time.sleep(1.1)
+    t = node(a, "tip-tip")
+    tb = t.get("bounds")
+    tt = text_in(t, "New Folder")
+    caps = [n.get("bounds") for n in walk(t) if n.get("role") == "group"]
+    check("tooltip.regular-size", tb and 24 - 0.1 < tb[3] < 25 + 0.1 and (not tt or abs((tt[1] + tt[3] / 2) - (tb[1] + tb[3] / 2)) <= 0.5)
+          and caps and caps[0] and abs(caps[0][3] - 16) < 0.1, {"tip": tb, "text": tt, "caps": caps})
+    pointer("move", 700, 500)
+    time.sleep(0.3)
 
 
 def desktop():
@@ -916,10 +1088,10 @@ def desktop():
 
 
 def main():
-    # A filtered run (KIT_ONLY=main,menus24,desktop,tables; behaviour.sh --only) runs the parts
+    # A filtered run (KIT_ONLY=main,menus,desktop,tables; behaviour.sh --only) runs the parts
     # named, in the same order as a full run; names of behaviour.sh's other parts are ignored.
     only = [x for x in os.environ.get("KIT_ONLY", "").split(",") if x]
-    for name, run in (("main", main_window), ("menus24", menus_at_24), ("desktop", desktop), ("tables", tables)):
+    for name, run in (("main", main_window), ("menus", menus), ("desktop", desktop), ("tables", tables)):
         if not only or name in only:
             run()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))

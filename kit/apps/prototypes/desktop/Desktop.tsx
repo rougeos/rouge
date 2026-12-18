@@ -16,11 +16,11 @@
 // radius 6, the open one on fill-2; the dock's tiles 48 pt, radius 12, 6 pt apart in a 6 pt inset
 // on the same material, radius 18, 8 pt above the screen's edge, a 4 pt dot under a running app;
 // the taskbar 44 pt with a hairline over it, its buttons 32 pt, radius 8, the focused one on
-// fill-2; the in-window menu row 28 pt.
+// fill-2; the in-window menu row 28 pt. The menus' rows are the library's one menu size (24 pt).
 import { useRef, useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryFull, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
-import { Icon, Menu, Text, pressable, useForced, type IconProps } from "@rouge-kit/components";
+import { Icon, MenuBar, Text, pressable, useForced, type IconProps } from "@rouge-kit/components";
 import { Files } from "../files/Files.tsx";
 import { Messages } from "../messages/Messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
@@ -62,16 +62,10 @@ function MenuTitle({ label, bold, t }: { label: string; bold?: boolean; t: { onP
   );
 }
 
-/** An app's menus as a row of titles, each opening its menu. */
-function MenuTitles({ app, menus, onAction, testID }: { app: AppId; menus: AppMenu[]; onAction: (action: string) => void; testID: string }) {
-  return (
-    <>
-      {menus.map((m) => (
-        <Menu key={m.title} label={m.title} entries={m.entries} onAction={onAction} testID={`${testID}-${app}-${m.title.toLowerCase()}`}
-          trigger={(t) => <MenuTitle label={m.title} t={t} />} />
-      ))}
-    </>
-  );
+/** An app's menus as a row of titles, each opening its menu; while one is open, the pointer or
+ *  Left and Right move to another (MenuBar). */
+function MenuTitles({ app, menus, onAction, testID, defaultOpen }: { app: AppId; menus: AppMenu[]; onAction: (action: string) => void; testID: string; defaultOpen?: string }) {
+  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m, t) => <MenuTitle label={m.title} t={t} />} />;
 }
 
 // The global menu bar: the focused app's name and menus at the start, the status at the end.
@@ -132,10 +126,14 @@ export interface DesktopProps {
   layout?: DesktopLayout;
   /** The app focused when the desktop opens (null: none). Default: Messages, in front. */
   initialFocus?: AppId | null;
+  /** Previews only: this menu of the focused app (by title) open in the global menu bar. */
+  openMenu?: string;
+  /** Previews only: the focused app's window alone. */
+  focusedOnly?: boolean;
   testID?: string;
 }
 
-export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", testID = "desktop" }: DesktopProps) {
+export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", openMenu, focusedOnly, testID = "desktop" }: DesktopProps) {
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -173,7 +171,7 @@ export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", te
           {focused ? (
             <>
               <AppName role="none"><Text $weight="semibold" testID={`${testID}-app-name`}>{MENUS[focused].name}</Text></AppName>
-              <MenuTitles app={focused} menus={MENUS[focused].menus} onAction={act(focused)} testID={`${testID}-bar`} />
+              <MenuTitles app={focused} menus={MENUS[focused].menus} onAction={act(focused)} testID={`${testID}-bar`} defaultOpen={openMenu} />
             </>
           ) : null}
           <Spacer role="none" />
@@ -182,7 +180,7 @@ export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", te
       ) : null}
       <Area role="none">
         <Background role="none" onPress={() => focus(null)} testID={`${testID}-background`} />
-        {order.map(windowOf)}
+        {(focusedOnly ? order.filter((app) => app === focused) : order).map(windowOf)}
       </Area>
       {bar ? (
         <DockRow role="none">
