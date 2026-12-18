@@ -105,6 +105,8 @@ enable systemd-journald-audit.socket
 # elements also ship static links; enabling them here keeps them on the list.
 enable rouge-machine-area.service
 enable rouge-accounts.service
+# The file index's root helper, on demand (spec 33 section 4.2).
+enable rouge-file-changes.socket
 # Users through systemd's user database interface (spec 26 section 9).
 enable systemd-userdbd.socket
 

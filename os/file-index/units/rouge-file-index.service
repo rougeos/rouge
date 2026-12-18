@@ -1,0 +1,34 @@
+# The user's file index (spec 33): the names under ~/user, for the quick
+# launcher. A user unit in session.slice, the desktop's own (spec 32
+# section 2.1): it is part of the desktop, never paused or ended with apps.
+# Its socket and status are in $XDG_RUNTIME_DIR/rouge/file-index (memory);
+# what it saves is in ~/config/cache/rouge/file-index (the user's encrypted
+# folder), and nowhere else.
+[Unit]
+Description=File index of the user's folder
+Documentation=file:/usr/share/rouge/file-index/rules
+# Only in a session with the user's folder layout (spec 04 section 9.3).
+ConditionPathIsDirectory=%h/user
+
+[Service]
+Slice=session.slice
+Type=exec
+ExecStart=/usr/bin/rouge-file-index serve
+Restart=on-failure
+RestartSec=2s
+# The save at stop rebuilds and writes the table (about 1 s and 90 MB for a
+# million names, measured in a build machine): the account service's sign-
+# out gives a session's programs 5 s before it kills them (spec 26 6.6).
+TimeoutStopSec=4s
+# Reading the disk at sign-in and in catch-ups is background work.
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+Nice=5
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

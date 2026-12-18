@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/file-index]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -588,6 +588,16 @@ jobs:
         done
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
+        # The file index's speed check (spec 33 section 6): about a million
+        # generated names, the p50 and p99 of each kind of query recorded in
+        # out/file-index-ARCH.txt. A p99 above 25 ms fails the job: the
+        # promise (10 ms at worst, D175) is judged on hardware; a shared
+        # runner is slower and noisier than a laptop, so this bound is for
+        # regressions, and the numbers recorded are what is watched.
+        rc=0
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} rouge-file-index bench --entries 1000000 --bound-ms 25 --compare --burst 100000 > out/file-index-${{ matrix.arch }}.txt 2>&1 || rc=$?
+        cat out/file-index-${{ matrix.arch }}.txt
+        [ "$rc" -eq 0 ] || { echo "the file index's speed check failed (spec 33 section 6)" >&2; exit 1; }
         # Test-only files (spec 22) must not reach a product image.
         sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
         for v in $products; do

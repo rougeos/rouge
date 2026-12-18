@@ -82,6 +82,8 @@ depends:
 - rouge/machine-area.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
+# The file index for the quick launcher (spec 33).
+- rouge/file-index.bst
 - rouge/presets.bst
 
 (?):

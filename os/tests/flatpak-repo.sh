@@ -25,7 +25,7 @@ fpr=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $1
 gpg --batch --export "$fpr" > "$dir/key.gpg"
 
 # The runtime: bash (and gdbus, when the machine has it: the apps use it
-# to reach the Flatpak portal), the libraries they load and the loader, at
+# to reach the Flatpak portal; and rouge-file-index, below), the libraries they load and the loader, at
 # their own paths below /usr (a path outside /usr, such as
 # /lib64/ld-linux-x86-64.so.2, goes to the same path below /usr: Flatpak
 # links /lib64 to /usr/lib64).
@@ -34,7 +34,9 @@ mkdir -p "$rt/usr/bin"
 for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
-for bin in /usr/bin/bash /usr/bin/gdbus; do
+# The file index's command too, when the machine has it: the file index test
+# (os/tests/file-index-guest.py) runs it inside the sandbox, as an app would.
+for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/rouge-file-index; do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
   for p in $("$loader" --list "$bin" | grep -o '/[^ ]*') "$loader"; do

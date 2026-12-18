@@ -1,0 +1,15 @@
+# The file index's root helper (spec 33 section 4.2): answers one question,
+# "which folders of my ~/user changed since generation G", for each user's
+# own index service only (checked by the peer's cgroup and by the folder's
+# device and inode).
+[Unit]
+Description=File index: changed folders, for each user's index
+
+[Socket]
+ListenSequentialPacket=/run/rouge/file-changes.socket
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target

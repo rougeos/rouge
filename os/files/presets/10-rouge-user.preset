@@ -21,6 +21,8 @@ enable obex.service
 # Adds the image's Flatpak remotes (Flathub) to the user's installation
 # when missing (rouge/flatpak-config.bst).
 enable rouge-flatpak-remotes.service
+# The file index of the user's folder, for the quick launcher (spec 33).
+enable rouge-file-index.service
 # Fixes Flatpak launchers when a session starts.
 enable xdg-desktop-portal-rewrite-launchers.service
 # Unsure: PipeWire's filter-chain daemon; no filter is configured.

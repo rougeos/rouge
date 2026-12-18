@@ -1,0 +1,18 @@
+[package]
+name = "rouge-file-index"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Rouge's file index: the names under a user's ~/user, for the quick launcher (spec 33)"
+publish = false
+
+[dependencies]
+libc = "0.2"
+memchr = "2"
+serde_json = "1"
+unicode-normalization = "0.1"
+
+[profile.release]
+debug = false
+strip = false
+panic = "abort"

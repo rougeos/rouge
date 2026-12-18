@@ -1,0 +1,22 @@
+# The file index's root helper (spec 33 section 4.2). It needs CAP_SYS_ADMIN
+# for btrfs's tree search and CAP_DAC_READ_SEARCH to reach /home/<user>/user
+# to check the folder it is given; nothing else. It makes no mount
+# namespace: none of ProtectSystem, ProtectHome, PrivateTmp, PrivateDevices
+# or the like, because a namespace made while a user's folder is being
+# mounted would keep a copy of it (spec 26 section 6.6).
+[Unit]
+Description=File index: changed folders, for each user's index
+Requires=rouge-file-changes.socket
+
+[Service]
+ExecStart=/usr/bin/rouge-file-index changes-helper
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+IPAddressDeny=any

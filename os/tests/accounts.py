@@ -12,7 +12,8 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py),
+FI (the file index: FI1 to FI6, os/tests/file-index-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1460,6 +1461,142 @@ def part_fp():
     b.poweroff()
 
 
+FI = os.path.join(HERE, "file-index-guest.py")
+
+
+def part_fi():
+    """FI1 to FI6 (spec 33 section 8): the file index of a signed-in user.
+    Files made before the session and after it are found; hidden files and
+    what the rules leave out are not; Open names a row of a numbered answer;
+    another user, an app's unit, a Flatpak app's scope and a real sandboxed
+    app get nothing, and only the index's own unit may ask the root helper;
+    after sign-out nothing of it is readable outside the folder; after a
+    hard stop the index is right at the next sign-in."""
+    b = Box("FI")
+    b.netdev = ",restrict=on"
+    b.boot()
+    b.run("mkdir -p /run/fi", check=True)
+    b.push(FI, "/run/fi/fi.py")
+    b.push(FG_REPO, "/run/fi/flatpak-repo.sh")
+    b.ag("setup", "u1", "u2")
+    for u in ("u1", "u2"):
+        b.ag("prep", u, "in")
+
+    def guest(phase):
+        rc, out = b.run(f"python3 /run/fi/fi.py {phase} u1 u2 2>/run/fi/fi.err", timeout=2400)
+        try:
+            return last_json(out)
+        except ValueError:
+            _, err = b.run("tail -c 3000 /run/fi/fi.err", timeout=60)
+            raise RuntimeError(f"fi.py {phase} gave no result: {out[-2000:]}\n{err}")
+
+    r = guest("one")
+    b.ag("prep", "u1", "in")
+    rc_ = guest("cut")
+    b.power_cut()
+    b.boot()
+    b.run("mkdir -p /run/fi", check=True)
+    b.push(FI, "/run/fi/fi.py")
+    b.ag("prep", "u1", "in")
+    r2 = guest("two")
+
+    def paths(j):
+        return [x.get("path", "") for x in (((j or {}).get("answer") or {}).get("rows") or [])]
+
+    def has(j, frag):
+        return any(frag in p for p in paths(j))
+
+    def answered(j):
+        return bool((j or {}).get("answer"))
+
+    f = r.get("first", {})
+    st = (f.get("status") or {}).get("parameters") or {}
+    unit = (f.get("status") or {}).get("unit") or []
+    found_ok = (st.get("ready") is True and has(f.get("resume"), "Documents/Résumé Before.pdf")
+                and has(f.get("receipt"), "Documents/Taxes/receipt-before-2024.pdf") and has(f.get("main"), "Project/src/main-before.rs"))
+    left_ok = (not has(f.get("hidden"), "secret-hidden") and not has(f.get("in_hidden"), "visible-name-in-hidden")
+               and not has(f.get("node_modules"), "nm-before-file") and not has(f.get("cached"), "cached-before-file")
+               and answered(f.get("hidden")) and answered(f.get("node_modules")))
+    unit_ok = len(unit) >= 2 and unit[0] == "active" and unit[1].endswith("/session.slice/rouge-file-index.service")
+    follow_ok = "root helper" in st.get("following", "")
+    record("FI1", "Files made before the session are found; hidden files and what the rules leave out are not",
+           "files made in ~/user before the user's session started are found by the index (a name with accents by its "
+           "letters without them, a name in a subfolder, a name by its start), once the unit is ready; the unit is "
+           "active in the user's session.slice and follows changes through the root helper; a hidden file, a file in "
+           "a hidden folder, a file under node_modules and one under a folder marked by CACHEDIR.TAG are not found",
+           found_ok and left_ok and unit_ok and follow_ok,
+           f"found {found_ok}, left out {left_ok}, unit {unit_ok}, following {follow_ok}\nstatus: {json.dumps(st)}\nunit: {unit}\n"
+           + json.dumps({k: paths(v) for k, v in f.items() if isinstance(v, dict) and "answer" in v}, ensure_ascii=False)[:3000])
+
+    a = r.get("after", {})
+    zebra_ok = has(a.get("zebra_now"), "Downloads/after-signin-zebra.txt")
+    quokka_ok = has(a.get("quokka_synced"), "Documents/Taxes/2025/after-deep-quokka.txt")
+    rename_ok = (has(a.get("walrus"), "Documents/Renamed Walrus.pdf") and not has(a.get("resume_after_rename"), "Résumé Before")
+                 and not has(a.get("main_after_rm"), "main-before.rs") and answered(a.get("main_after_rm")))
+    record("FI2", "Files made, renamed and removed after sign-in are followed",
+           "with the launcher's Prepare: a file in a new folder directly in ~/user is found at once (the stats of the "
+           "hot folders, before btrfs has committed it); a file in a new folder deeper down is found once the file "
+           "system has committed it (sync; at once is recorded); a renamed file is found by its new name and not its "
+           "old one; a removed file is not found",
+           zebra_ok and quokka_ok and rename_ok,
+           f"zebra at once {zebra_ok}, deep quokka after sync {quokka_ok}, rename and removal {rename_ok}; "
+           f"deep quokka at once (recorded): {has(a.get('quokka_now'), 'after-deep-quokka')}\nstatus after: "
+           + json.dumps(((a.get("status") or {}).get("parameters")) or a.get("status"))[:1500]
+           + "\n" + json.dumps({k: paths(v) for k, v in a.items() if isinstance(v, dict) and "answer" in v}, ensure_ascii=False)[:3000])
+
+    o0, o9 = a.get("open0") or {}, a.get("open9") or {}
+    opened = ((o0.get("open") or {}).get("opened")) or {}
+    open_ok = (bool(paths(o0)) and opened.get("path") == paths(o0)[0] and opened.get("seq") == (o0.get("answer") or {}).get("seq")
+               and opened.get("row") == 0 and "gone" in (o9.get("open") or {}))
+    record("FI3", "Open names a row of one numbered answer",
+           "Open of row 0 of an answer returns exactly that row's path and the answer's number; Open of a row the answer "
+           "did not have returns Gone, never another row",
+           open_ok, json.dumps({"open0": o0, "open9": o9}, ensure_ascii=False)[:2500])
+
+    x = r.get("refusals", {})
+    sb = r.get("sandboxed", {})
+    other_ok = (not answered(x.get("other_direct")) and answered(x.get("other_own")) and not has(x.get("other_own"), "/home/u1/"))
+    same_user_ok = (not answered(x.get("app_slice")) and not (x.get("app_slice_status") or {}).get("parameters")
+                    and not answered(x.get("flatpak_named_scope")))
+    helper_ok = all((x.get(k) or {}).get("answered") is False for k in ("helper_from_app", "helper_from_session", "helper_from_root"))
+    inst_ok = (sb.get("install") or [1])[0] == 0
+    sandbox_ok = inst_ok and not answered(sb.get("inside")) and not answered(sb.get("inside_given_socket"))
+    record("FI4", "Another user, an app outside the desktop and a sandboxed app get nothing; only the index may ask the root helper",
+           "another user cannot reach the user's socket and their own index has none of the user's files; the same user "
+           "from an app's unit (app.slice) and from a scope named as a Flatpak app's gets no answer, from the query socket "
+           "or the status socket; a real Flatpak app with the command in its runtime gets no answer, without the socket "
+           "in its sandbox and with it given on the command line; the root helper refuses the user from an app's unit, "
+           "from session.slice outside the index's unit, and root",
+           other_ok and same_user_ok and helper_ok and sandbox_ok,
+           f"other user {other_ok}, same user outside the desktop {same_user_ok}, helper {helper_ok}, sandbox {sandbox_ok} "
+           f"(installed {inst_ok})\n" + json.dumps(x, ensure_ascii=False)[:4000] + "\nsandboxed: " + json.dumps(sb, ensure_ascii=False)[:3000])
+
+    so = r.get("signed_out", {})
+    out_ok = (so.get("signout_rc") == 0 and "No such file" in so.get("runtime_dir", "") and not so.get("processes", "").strip()
+              and not so.get("name_found_in", "").strip() and not so.get("index_files", "").strip())
+    record("FI5", "After sign-out nothing of the index is readable outside the user's folder",
+           "the sign-out succeeds; the user's runtime directory (the sockets) is gone; no process of the user is left; "
+           "no file in /run, /tmp, /var/tmp, /var/lib, /var/cache or /home holds a name from the index, and no path "
+           "named file-index exists there (the index is saved only in ~/config/cache, inside the closed folder)",
+           out_ok, json.dumps(so, ensure_ascii=False)[:3000])
+
+    c = (rc_ or {}).get("before_cut", {})
+    t = (r2 or {}).get("after_cut", {})
+    tst = (t.get("status") or {}).get("parameters") or {}
+    cut_ok = (str(c.get("saved", "")).startswith("u1 600 ") and has(c.get("narwhal"), "after-reload-narwhal")
+              and tst.get("ready") is True and has(t.get("narwhal"), "Downloads/after-reload-narwhal.txt")
+              and not has(t.get("zebra"), "after-signin-zebra") and answered(t.get("zebra"))
+              and has(t.get("walrus"), "Renamed Walrus.pdf") and has(t.get("quokka"), "after-deep-quokka"))
+    record("FI6", "After a hard stop the index is right at the next sign-in",
+           "the index saved at sign-out is in ~/config/cache/rouge/file-index, the user's, mode 600; signed in again, a "
+           "file is made and another removed (synced), and the machine's power is cut without the index saving; at the "
+           "next sign-in the index is ready, finds the new file, not the removed one, and the files of before",
+           cut_ok, f"before the cut: {json.dumps(c, ensure_ascii=False)[:1500]}\nafter: status {json.dumps(tst)}\n"
+           + json.dumps({k: paths(v) for k, v in t.items() if isinstance(v, dict) and "answer" in v}, ensure_ascii=False)[:2000])
+    b.crashscan("0")
+    b.poweroff()
+
+
 def granted_filesystems(perms):
     """The filesystem entries an app is granted, from flatpak info
     --show-permissions (those that are not negated)."""
@@ -1476,7 +1613,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "FI": part_fi, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1522,8 +1659,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP") else None
+            record(f"S-{part}" if part not in ("O", "FP", "FI") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "FI") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

@@ -1,0 +1,37 @@
+# What the file index leaves out of ~/user (spec 33 section 2.2, D175),
+# beyond hidden names (a name that starts with a dot, and everything below
+# a hidden folder), which are never indexed. Installed as
+# /usr/share/rouge/file-index/rules. One rule a line:
+#
+#   folder NAME          a folder of exactly this name, anywhere
+#   folder-glob PATTERN  a folder whose name matches (* any run, ? one byte)
+#   file-glob PATTERN    a file whose name matches
+#   marker NAME          a folder that holds an entry of this name
+#
+# A folder left out is left out with all it holds, itself included. Only
+# names that are certain to hold nothing a person looks for belong here: a
+# folder named "build" or "dist" can be a person's own, so build output is
+# recognised by what tools leave in it (the markers), not by its name.
+
+# Packages fetched by JavaScript, Python and other tools.
+folder node_modules
+folder bower_components
+folder __pycache__
+folder site-packages
+folder-glob *.egg-info
+
+# Caches and build output that say so: the Cache Directory Tagging
+# convention (Cargo's target, many caches), a Python virtual environment,
+# CMake's and Meson's build folders.
+marker CACHEDIR.TAG
+marker pyvenv.cfg
+marker CMakeCache.txt
+marker meson-private
+
+# Files no person opens by name.
+file-glob *.pyc
+file-glob *.pyo
+file-glob *.o
+file-glob *~
+file-glob Thumbs.db
+file-glob desktop.ini

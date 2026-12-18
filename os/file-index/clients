@@ -1,0 +1,7 @@
+# The system's own apps that may ask the file index, by app ID, besides the
+# desktop itself (the user's session.slice). A host app is recognised by its
+# systemd unit (app-<id>-<random>.scope or app-<id>@<random>.service, in the
+# user's app.slice); a Flatpak app's scope (app-flatpak-...) never is.
+# Installed as /usr/share/rouge/file-index/clients. The Files app's ID is
+# ASSUMED (spec 16 names none yet).
+org.rouge.Files
