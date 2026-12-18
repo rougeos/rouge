@@ -295,7 +295,15 @@ def identify(user, other):
 
 def holders(user, other):
     d = f"/home/{user}/user/who"
+    # A namespace with a private copy of the mount, which an unmount on the
+    # host would not take away (the app's sandbox has a slave copy, which it
+    # would: recorded below).
+    sh("systemd-run --unit=who-private-ns --collect -- unshare -m --propagation private sleep 900")
+    time.sleep(1)
+    app_pid = OUT["app"].get("app_pid")
+    rc, sandbox_mounts = sh(f"grep who-test /proc/{app_pid}/mountinfo; grep who-test /proc/self/mountinfo")
     res = {
+        "sandbox_mounts": sandbox_mounts,
         "file_root": who(f"{d}/held.txt"),
         "file_desktop": who(f"{d}/held.txt", user),
         "folder_root": who(d),
@@ -317,6 +325,7 @@ def holders(user, other):
     # The desktop names a path through the client, which opens it itself; a
     # raw path from it is refused (only a system service may name one).
     res["desktop_raw_path"] = raw("io.rouge.Who.Holders", {"target": {"path": f"{d}/held.txt"}}, user)
+    sh("systemctl stop who-private-ns.service")
     return res
 
 

@@ -1497,7 +1497,8 @@ def part_w():
         return ((x or {}).get("reply") or {}).get("subject") or {}
 
     def hold(x):
-        return ((x or {}).get("reply") or {}).get("holders")
+        rep = (x or {}).get("reply") or {}
+        return rep.get("holders", (rep.get("parameters") or {}).get("holders"))
 
     def has(x, kind, how, ident=None, pids=None):
         hs = hold(x) or []
@@ -1583,14 +1584,17 @@ def part_w():
            lock_ok and ofd_minus1, f"locks {lock_ok}, OFD lock with PID -1 in /proc/locks {ofd_minus1}\n"
            + json.dumps({k: h.get(k) for k in ("flock_root", "ofd_root")}, indent=1)[:4000] + "\n/proc/locks:\n" + app.get("proc_locks", "")[:1500])
 
-    mount_ok = (has(h.get("mount_root"), "app", "working folder", APPID) and has(h.get("mount_root"), "app", "mounted", APPID)
-                and has(h.get("mount_desktop"), "app", "working folder", APPID))
-    record("W5", "Holders names the app holding a mount: its working folder there, and its sandbox's copy of the mount",
+    mount_ok = (has(h.get("mount_root"), "app", "working folder", APPID) and has(h.get("mount_desktop"), "app", "working folder", APPID)
+                and has(h.get("mount_root"), "system", "mounted", "who-private-ns.service")
+                and not has(h.get("mount_root"), "app", "mounted", APPID))
+    record("W5", "Holders names the app holding a mount, and a namespace that keeps its own copy of it",
            "a tmpfs mounted at ~/user/who/mnt before the app started; the app works in it: Holders of the mount "
-           "point names the app as 'working folder' and as 'mounted' (its sandbox's mount namespace has the same "
-           "mount, matched by the parsed source and type in its mountinfo, nothing opened in it)",
+           "point names the app as 'working folder', for root and for the user's desktop; a system unit in a mount "
+           "namespace with a private copy of the mount (unshare --propagation private) is named as 'mounted' "
+           "(matched by the parsed source and type in its mountinfo, nothing opened in it); the app's sandbox, "
+           "whose copy is a slave of the host's and would go with an unmount here, is not counted as 'mounted'",
            mount_ok, f"mount {mount_ok}\n" + json.dumps({k: h.get(k) for k in ("mount_root", "mount_desktop")}, indent=1)[:4000]
-           + f"\nmount: {app.get('mount')}")
+           + f"\nmount: {app.get('mount')}\nthe mount in the sandbox, then on the host:\n{h.get('sandbox_mounts')}")
 
     rf = r.get("refused", {})
     def refused_with(x, word=None):

@@ -180,7 +180,10 @@ pub fn hits(target: &Target) -> std::io::Result<Vec<Hit>> {
                 if (s.dev, s.ino) == (st.dev, st.ino) {
                     return true;
                 }
-                folder && ((root_mount && s.dev == st.dev) || (under(p, path) && s.dev == st.dev) || (under(p, path) && root_mount))
+                // Beneath a folder by path, whatever file system it is on (a
+                // mount under the folder is inside it), or anything on the
+                // file system of a mount point.
+                folder && ((root_mount && s.dev == st.dev) || under(p, path))
             };
             let mut ns_seen: HashMap<std::path::PathBuf, bool> = HashMap::new();
             for pid in sys::pids() {
