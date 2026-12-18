@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T01:08Z
+updated: 2026-12-18T01:09Z
 parent: T061
 ---
 
@@ -28,3 +28,4 @@ The owner, 2026-12-17, on the Materials entries in the canvas: "In the materials
 - 2026-12-18T00:42Z Correction: the protocol change is in commit 9b0... on kit/t115's first commit; head is 18d2948. Drag delay, Linux session, CPU painter, app on its worker, pointer move sent to the session's virtual pointer to the frame showing it drawn (60 moves/s, 3 s): plain opaque chrome scale 1: median 39 ms (2.3 frames), p95 48, worst 56, encode 10.6 ms; scale 2: 59 ms (3.5 frames), worst 75, encode 16.6 ms. With the material chrome: scale 1 103 ms (6.2 frames), encode 42.7 ms (~20 frames/s); scale 2 227 ms (13.6 frames), encode 104 ms (~10 frames/s). With the app answering each move 40 ms late, moves are not coalesced and back up: median 672 ms, worst 1.29 s.
 - 2026-12-18T00:42Z (The protocol change's commit is 19a8f61.)
 - 2026-12-18T01:08Z CI run 50195104661 on 81022b0 passed on both architectures. Behaviour: all 9 materials checks PASS (press to front, drags land exactly with no overshoot, also with 40 ms late answers), slider checks unchanged (all PASS). Pictures: blur.desktop.sidebar-shows-behind and bar-shows-other-window PASS at both scales, light and dark. Legibility (computed, worst case backdrop fully white or black): dark chrome over a white backdrop is below 4.5:1 for primary text with A (3.9) and C (3.7), B 4.9; secondary text below 4.5 there for all (Today 3.9, A 2.6, B 3.1, C 2.5), and in light C over black (3.6). Reported to the coordinator; not marked done.
+- 2026-12-18T01:09Z Coordinator: read the protocol and window-frame changes line by line; replayed the branch's five commits onto main (which now has the sharded workflow) as kit/land28 and pushed for a run on the combined tree; the native module type-checks for macOS. Landing, with the Mac rebuild and the canvas restart, waits for that run. Open after the agent's numbers: the drag is 2.3 frames behind the pointer with opaque chrome at scale 1 and 13.6 with the material at scale 2 on the CPU painter, and moves are not merged when the app is slow; whether to carry drags on the interface thread is put to the owner.
