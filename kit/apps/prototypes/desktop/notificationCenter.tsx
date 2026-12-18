@@ -1,0 +1,450 @@
+// The notification center (T203): the notices that have arrived and not been opened or cleared,
+// newest first, grouped by app, with Do Not Disturb. Three candidates are put to the owner
+// (notificationCenter.canvas.tsx):
+// - `side`: a floating panel at the screen's end, the height of the screen under the menu bar,
+//   opened from the clock (macOS since 2020, Windows 11, KDE's at the bar's end).
+// - `middle`: a panel under the middle of the menu bar holding the list beside a month and the
+//   day's events, opened from the clock (GNOME).
+// - `controls`: the side panel with T193's quick controls above the list, opened from the
+//   clock, for the case the owner picks a gathered panel there (Windows 11 and GNOME gather the
+//   controls in a panel of their own; this puts the two in one).
+// It is drawn on the popup material (frosted-2 over the popup blur, a hairline, the menu
+// shadow), and appears and goes without motion. A group of two or more notices from one app shows
+// the newest, with a button for the others; its header clears the group. Clear All clears
+// everything. Nothing in it changes on hover except a row's close control when that is chosen
+// (notificationCard.tsx).
+import type { FC } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { chevronLeft, chevronRight, x } from "@rouge-kit/icons";
+import { Button, Column, IconButton, Row, Slider, Switch } from "@rouge-kit/components";
+import { NotificationCard, type NotificationCardClose } from "./notificationCard.tsx";
+import { SOURCES, bySource, type Notice, type NoticeSource } from "./notifications.ts";
+import { strings } from "./strings.ts";
+
+//
+// Types.
+//
+
+export type NotificationCenterDesign = "side" | "middle" | "controls";
+
+//
+// Constants.
+//
+
+const S = strings.notifications;
+
+// January 2026 from Sunday: the 1st is a Thursday; the fixture's today is the 15th.
+const DAYS: (number | undefined)[] = [...Array.from({ length: 4 }, () => undefined), ...Array.from({ length: 31 }, (_, i) => i + 1)];
+const TODAY = 15;
+
+const EVENTS: { readonly time: string; readonly title: string; readonly calendar: "work" | "home" }[] = [
+  { time: "5:00 PM", title: "Design review", calendar: "work" },
+  { time: "7:30 PM", title: "Dinner with Ana", calendar: "home" },
+];
+
+//
+// Props.
+//
+
+interface NotificationCenterProps {
+  readonly design: NotificationCenterDesign;
+  readonly notices: readonly Notice[];
+  /** The apps whose group is open (all its notices shown). */
+  readonly openSources: readonly NoticeSource[];
+  readonly isDoNotDisturb: boolean;
+  readonly close: NotificationCardClose;
+  /** The panel's height, in points (the list scrolls inside it). */
+  readonly height: number;
+  readonly testID: string;
+  readonly onOpen: (id: string) => void;
+  readonly onClear: (id: string) => void;
+  readonly onClearGroup: (source: NoticeSource) => void;
+  readonly onClearAll: () => void;
+  readonly onToggleGroup: (source: NoticeSource) => void;
+  readonly onDoNotDisturb: (isOn: boolean) => void;
+  readonly onAction: (id: string, action: string, reply: string | undefined) => void;
+}
+
+//
+// Style.
+//
+
+const Panel = tiwi(Row)`
+  items-stretch
+  gap-4
+  p-3
+  rounded-[18px]
+  corner-continuous
+  text-primary
+  bg-frosted-2
+  backdrop-blur-popup
+  border-hairline
+  border-line-1
+  shadow-menu
+
+  ${{
+    design: {
+      side: `w-[384px]`,
+      middle: `w-[744px]`,
+      controls: `w-[384px]`,
+    },
+  }}
+`;
+
+const ListSide = tiwi(Column)`
+  gap-2
+  min-h-0
+
+  ${{
+    design: {
+      side: `grow`,
+      middle: `w-[420px]`,
+      controls: `grow`,
+    },
+  }}
+`;
+
+const Heading = tiwi(Row)`
+  items-center
+  justify-between
+  h-7
+  ps-1
+`;
+
+const HeadingText = tiwi.text`
+  text-sm
+  font-semibold
+`;
+
+const Scroller = tiwi.scroll`
+  grow
+  min-h-0
+`;
+
+const Items = tiwi(Column)`
+  gap-2
+`;
+
+const Group = tiwi(Column)`
+  gap-1.5
+`;
+
+const GroupHeader = tiwi(Row)`
+  items-center
+  gap-1
+  h-6
+  ps-1
+`;
+
+const GroupName = tiwi.text`
+  grow
+  text-xs
+  font-semibold
+  text-secondary
+`;
+
+const Empty = tiwi(Column)`
+  items-center
+  justify-center
+  grow
+  gap-1
+  py-10
+`;
+
+const EmptyText = tiwi.text`
+  text-sm
+  text-tertiary
+`;
+
+const Footer = tiwi(Row)`
+  items-center
+  justify-between
+  shrink-0
+  pt-2
+  ps-1
+  border-t-hairline
+  border-line-1
+`;
+
+const Quiet = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const Controls = tiwi(Column)`
+  shrink-0
+  gap-2
+  p-3
+  rounded-xl
+  corner-continuous
+  bg-fill-1
+`;
+
+const ControlRow = tiwi(Row)`
+  items-center
+  justify-between
+  h-6
+`;
+
+const ControlName = tiwi.text`
+  text-xs
+`;
+
+const ControlValue = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const SliderRow = tiwi(Column)`
+  gap-1
+`;
+
+const Calendar = tiwi(Column)`
+  w-[276px]
+  gap-3
+  ps-4
+  border-s-hairline
+  border-line-1
+`;
+
+const DateLine = tiwi.text`
+  text-sm
+  font-semibold
+  pt-1
+`;
+
+const MonthRow = tiwi(Row)`
+  items-center
+  justify-between
+`;
+
+const MonthName = tiwi.text`
+  text-xs
+  font-semibold
+`;
+
+const Grid = tiwi(Row)`
+  flex-wrap
+  w-[252px]
+`;
+
+const Day = tiwi.view`
+  flex
+  items-center
+  justify-center
+  size-9
+`;
+
+const DayNumber = tiwi.view`
+  flex
+  items-center
+  justify-center
+  size-7
+  rounded-full
+
+  ${{
+    today: `
+      bg-accent
+    `,
+  }}
+`;
+
+const DayText = tiwi.text`
+  text-xs
+
+  ${{
+    look: {
+      weekday: `
+        text-tertiary
+      `,
+      day: `
+        text-primary
+      `,
+      today: `
+        text-accent-ink
+        font-semibold
+      `,
+    },
+  }}
+`;
+
+const Event = tiwi(Row)`
+  items-center
+  gap-2
+  h-7
+  px-2
+  rounded-lg
+  corner-continuous
+  bg-fill-1
+`;
+
+const EventMark = tiwi.view`
+  w-1
+  h-4
+  rounded-full
+
+  ${{
+    calendar: {
+      work: `bg-[#e0772e]`,
+      home: `bg-[#3faa5a]`,
+    },
+  }}
+`;
+
+const Stack = tiwi(Column)`
+  grow
+  gap-3
+`;
+
+const MonthButtons = tiwi(Row)`
+  gap-1
+`;
+
+const Events = tiwi(Column)`
+  gap-1
+`;
+
+const EventTime = tiwi.text`
+  w-[60px]
+  text-xs
+  text-secondary
+`;
+
+const EventTitle = tiwi.text`
+  text-xs
+  truncate
+`;
+
+//
+// Component.
+//
+
+export const NotificationCenter: FC<NotificationCenterProps> = props => {
+  const { design, notices, openSources, isDoNotDisturb, close, height, testID, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
+  const groups = bySource(notices);
+
+  const card = (n: Notice) => (
+    <NotificationCard
+      key={n.id}
+      notice={n}
+      place="center"
+      close={close}
+      announces={false}
+      testID={`${testID}-${n.id}`}
+      onOpen={() => onOpen(n.id)}
+      onClose={() => onClear(n.id)}
+      onAction={(action, reply) => onAction(n.id, action, reply)}
+    />
+  );
+
+  const list = (
+    <ListSide role="none" $design={design}>
+      <Heading role="none">
+        <HeadingText role="heading">{S.notifications}</HeadingText>
+        {notices.length ? <Button size="small" variant="light" testID={`${testID}-clear-all`} onPress={onClearAll}>{S.clearAll}</Button> : null}
+      </Heading>
+      {notices.length === 0 ? (
+        <Empty role="none" testID={`${testID}-empty`}>
+          <EmptyText>{S.empty}</EmptyText>
+        </Empty>
+      ) : (
+        <Scroller scrollBar testID={`${testID}-scroll`}>
+          <Items role="list" aria-label={S.notifications} testID={`${testID}-list`}>
+            {groups.map(g => {
+              const name = SOURCES[g.source].name;
+              if (g.notices.length === 1) return card(g.notices[0]!);
+              const isOpen = openSources.includes(g.source);
+              return (
+                <Group key={g.source} role="group" aria-label={S.groupOf(name, g.notices.length)} testID={`${testID}-group-${g.source}`}>
+                  <GroupHeader role="none">
+                    <GroupName>{name}</GroupName>
+                    <Button size="small" variant="light" testID={`${testID}-group-${g.source}-toggle`} onPress={() => onToggleGroup(g.source)}>
+                      {isOpen ? S.showLess : S.showAll(g.notices.length - 1)}
+                    </Button>
+                    <IconButton label={S.clearGroup(name)} icon={x} size="small" variant="light" isRound testID={`${testID}-group-${g.source}-clear`} onPress={() => onClearGroup(g.source)} />
+                  </GroupHeader>
+                  {(isOpen ? g.notices : g.notices.slice(0, 1)).map(card)}
+                </Group>
+              );
+            })}
+          </Items>
+        </Scroller>
+      )}
+      <Footer role="none">
+        {design === "controls" ? <Quiet>{isDoNotDisturb ? S.doNotDisturbOn : ""}</Quiet> : (
+          <Switch isChecked={isDoNotDisturb} size="small" testID={`${testID}-dnd`} onChange={onDoNotDisturb}>{S.doNotDisturb}</Switch>
+        )}
+        <Button size="small" variant="light" testID={`${testID}-settings`}>{S.settings}</Button>
+      </Footer>
+    </ListSide>
+  );
+
+  return (
+    <Panel role="dialog" aria-label={S.center} testID={testID} style={{ h: height }} $design={design}>
+      {design === "controls" ? (
+        <Stack role="none">
+          <Controls role="group" aria-label={strings.status}>
+            <ControlRow role="none">
+              <Column>
+                <ControlName>{S.wifi}</ControlName>
+                <ControlValue>{S.wifiNetwork}</ControlValue>
+              </Column>
+              <Switch label={S.wifi} isInitiallyChecked size="small" testID={`${testID}-wifi`} />
+            </ControlRow>
+            <ControlRow role="none">
+              <ControlName>{S.bluetooth}</ControlName>
+              <Switch label={S.bluetooth} isInitiallyChecked size="small" testID={`${testID}-bluetooth`} />
+            </ControlRow>
+            <ControlRow role="none">
+              <ControlName>{S.doNotDisturb}</ControlName>
+              <Switch label={S.doNotDisturb} isChecked={isDoNotDisturb} size="small" testID={`${testID}-dnd`} onChange={onDoNotDisturb} />
+            </ControlRow>
+            <SliderRow role="none">
+              <ControlName>{S.sound}</ControlName>
+              <Slider label={S.sound} defaultValue={56} size="small" testID={`${testID}-sound`} />
+            </SliderRow>
+            <SliderRow role="none">
+              <ControlName>{S.display}</ControlName>
+              <Slider label={S.display} defaultValue={75} size="small" testID={`${testID}-display`} />
+            </SliderRow>
+          </Controls>
+          {list}
+        </Stack>
+      ) : list}
+      {design === "middle" ? (
+        <Calendar role="group" aria-label={S.month}>
+          <DateLine role="heading">{S.today}</DateLine>
+          <MonthRow role="none">
+            <MonthName>{S.month}</MonthName>
+            <MonthButtons role="none">
+              <IconButton label={S.previousMonth} icon={chevronLeft} size="small" variant="light" testID={`${testID}-previous`} />
+              <IconButton label={S.nextMonth} icon={chevronRight} size="small" variant="light" testID={`${testID}-next`} />
+            </MonthButtons>
+          </MonthRow>
+          <Grid role="none">
+            {S.weekdays.map((d, i) => (
+              <Day key={`w${i}`} role="none"><DayText $look="weekday">{d}</DayText></Day>
+            ))}
+            {DAYS.map((d, i) => (
+              <Day key={`d${i}`} role="none">
+                {d === undefined ? null : (
+                  <DayNumber role="none" $today={d === TODAY}><DayText $look={d === TODAY ? "today" : "day"}>{String(d)}</DayText></DayNumber>
+                )}
+              </Day>
+            ))}
+          </Grid>
+          <MonthName>{S.events}</MonthName>
+          <Events role="none">
+            {EVENTS.map(e => (
+              <Event key={e.title} role="none">
+                <EventMark role="none" $calendar={e.calendar} />
+                <EventTime>{e.time}</EventTime>
+                <EventTitle>{e.title}</EventTitle>
+              </Event>
+            ))}
+          </Events>
+        </Calendar>
+      ) : null}
+    </Panel>
+  );
+};
