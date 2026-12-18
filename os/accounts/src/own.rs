@@ -11,8 +11,8 @@
 use crate::folder::{self, Disk};
 use crate::mounts;
 use crate::procs;
+use crate::space;
 use crate::record::Record;
-#[cfg(feature = "test-hook")]
 use crate::steps::Hook;
 use crate::steps::{self, Ctx, Images, NewAccount, Res};
 use crate::store::Area;
@@ -56,6 +56,9 @@ fn svc() -> &'static Svc {
 /// /run/rouge/accounts/test-pause names this operation, user and step, stop
 /// here, say so in /run/rouge/accounts/test-paused, and go on only once that
 /// file is removed (or never: the test kills the service or cuts the power).
+/// A line of it that reads "fail" followed by the operation, user and step
+/// makes that step fail instead, each time, until the test removes the file
+/// (error paths that are otherwise hard to reach).
 #[cfg(feature = "test-hook")]
 struct TestHook;
 
@@ -63,6 +66,10 @@ struct TestHook;
 impl Hook for TestHook {
     fn at(&self, op: &str, user: &str, step: u32) -> Res<()> {
         let Ok(want) = std::fs::read_to_string(PAUSE) else { return Ok(()) };
+        if want.lines().any(|l| l.trim() == format!("fail {op} {user} {step}")) {
+            eprintln!("rouge-accounts: test-pause {op} {user} {step}: failed here");
+            return Err(format!("the test hook failed {op} at step {step}"));
+        }
         if want.trim() != format!("{op} {user} {step}") {
             return Ok(());
         }
@@ -187,7 +194,7 @@ fn parse_size(t: &str) -> Result<u64, String> {
         _ => (t, 1),
     };
     let n: u64 = num.parse().map_err(|_| format!("not a size: {t:?}"))?;
-    Ok(n * mul)
+    n.checked_mul(mul).ok_or_else(|| format!("{t}: too large"))
 }
 
 /// The size of the partition holding /home: by default a folder may grow to
@@ -292,28 +299,57 @@ fn op_signin(req: &Value) -> R {
             let keys = svc().disk.open(name)?;
             drop(steps::authenticate(&rec, &*keys, pw.as_bytes())?);
             folder::ensure_locked(&home)?;
-            return Ok(json!({"already": true, "seconds": t0.elapsed().as_secs_f64()}));
+            // Left open and unwatched (a sign-out that failed after its
+            // shrink): every block allocated and watched again, or
+            // it is not handed over (review 2, finding 2).
+            let adopted = if space::is_registered(name) { None } else { Some(adopt(name)?) };
+            return Ok(json!({"already": true, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
         }
         let cleared = folder::clear_stale(name)?;
         // The full check before anything is opened, mounted or any user ID
-        // used; then the volume is opened with the key it gave.
+        // used; then the volume is opened with the key it gave. Then, under
+        // the space lock and before anything is mounted, the folder's file
+        // system is given its space (D155): what it needs allocated, and
+        // its share of the free space (spec 26 section 6.5).
+        let dev = svc().disk.device(name)?;
         let slot = {
-            let dev = svc().disk.device(name)?;
             let (slot, vk) = steps::authenticate(&rec, &dev, pw.as_bytes())?;
             dev.activate_with_key(&folder::new_dm_name(name)?, &vk).map_err(maybe_full)?;
             slot
         };
         let activated = t0.elapsed().as_secs_f64();
-        let r = (|| -> Res<Option<String>> {
+        // The folder's own lock first (at most 30 s; no one else resizes it)
+        // until it is watched, then the space lock for the plan and the
+        // allocation only (spec 26 section 10, "The locks"). Neither is held
+        // while a failed sign-in closes the folder.
+        let fl = space::folder_lock(name);
+        let r = (|| -> Res<(Option<String>, space::Plan, u64, std::sync::MutexGuard<'_, ()>)> {
+            let held = space::try_lock_for(&fl, space::FOLDER_WAIT)
+                .ok_or_else(|| format!("Busy: the folder of {name} is still being resized; try again"))?;
+            let plan = {
+                // Bounded under the user's lock (review 5, F9).
+                let _space = space::lock_within(space::FOLDER_WAIT)
+                    .ok_or_else(|| format!("Busy: the space of the partition is being rearranged; try again"))?;
+                let node = crate::dm::node(&folder::dm_name(name)?)?;
+                space::before_mount(name, dev.image(), &node).map_err(maybe_full)?
+            };
             let top = folder::mount_top(name).map_err(maybe_full)?;
-            let note = folder_copy(&top, &rec);
-            let r = folder::attach(name);
-            let u = folder::unmount_top(name);
-            r?;
-            u?;
-            Ok(note)
+            let sized = space::after_mount(name, &plan, dev.image(), &top.to_string_lossy());
+            let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
+            // A failure goes straight to the close protocol, which unmounts
+            // the stage too, after its checks (review 6, item 8).
+            let size = sized.and_then(|s| folder::attach(name).map(|_| s))?;
+            folder::unmount_top(name)?;
+            // Watched before the folder is handed over; a folder that cannot
+            // be is not (review 5, F6).
+            let dir = space::open_folder(name, dev.image())?;
+            // An open file description of its own: never the loop
+            // device's (review 6, item 6).
+            let image = space::reopen(dev.image())?;
+            space::register(name, image, dir);
+            Ok((note, plan, size, held))
         })();
-        let note = match r {
+        let (note, plan, size, held) = match r {
             Ok(n) => n,
             Err(e) => {
                 if let Err(c) = folder::close(name) {
@@ -322,9 +358,13 @@ fn op_signin(req: &Value) -> R {
                 return Err(e);
             }
         };
+        drop(held);
+        let space_v = space::report()["open"][name].clone();
         let session = crate::session::at_signin(&home, rec.uid, rec.gid);
         Ok(json!({"already": false, "slot": slot, "activate_seconds": activated, "cleared": cleared,
-                  "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64()}))
+                  "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64(),
+                  "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
+                  "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v}))
     })
 }
 
@@ -360,23 +400,42 @@ fn signout_locked(name: &str) -> R {
     if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
     }
-    let rec = record(name)?;
-    let signalled = procs::end_programs(rec.uid)?;
-    let ended = t0.elapsed().as_secs_f64();
-    let trimmed = if mounts::is_mounted(&folder::home_of(name)) {
-        folder::trim(name).map_err(|e| eprintln!("{name}: {e}")).ok()
-    } else {
-        None
+    // A record that cannot be read does not keep the folder open (review 5,
+    // F7): the owner of the folder's top is the user's ID.
+    let uid = match record(name) {
+        Ok(r) => r.uid,
+        Err(e) => {
+            use std::os::unix::fs::MetadataExt;
+            eprintln!("{name}: signing out without a readable record ({e})");
+            std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
+        }
     };
+    let signalled = procs::end_programs(uid)?;
+    let ended = t0.elapsed().as_secs_f64();
+    // Space and close, in the order of `space::sign_out` (spec 26 sections
+    // 6.6 and 10): forgotten; the folder's lock; the flush; the shrink and
+    // only if all that was clean; the service's descriptor dropped;
+    // then the unmount. If that fails with the folder still mounted here
+    // and no close begun, it is registered again as it was before the
+    // error is returned (review 6, item 4).
+    let ts = Instant::now();
+    let (shrink, closed) = space::sign_out(name, space::settings().shrink_budget, || HOOK.at("signout-space", name, 1));
     let t1 = Instant::now();
-    // Flushed and shut down, unmounted, the mapping removed or, if another
-    // namespace still holds a copy of the mounts, retired: either way the
-    // volume key is out of the kernel and nothing reads the folder (spec 26
-    // section 6.6, Q144).
-    let c = folder::close(name)?;
-    if folder::is_open(name)? {
-        return Err(format!("{name} is still open after sign-out"));
-    }
+    let closed = closed.and_then(|c| match folder::is_open(name) {
+        Ok(false) => Ok(c),
+        Ok(true) => Err(format!("{name} is still open after sign-out")),
+        Err(e) => Err(e),
+    });
+    let c = match closed {
+        Ok(c) => c,
+        Err(e) => return Err(readopt_after(name, e)),
+    };
+    let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
+    // What it gave back goes to the folders still open: now if the space
+    // lock is free within 15 s, otherwise at the space manager's next tick
+    // (the reply does not wait without limit on another user's resize; the
+    // key has left already).
+    let given = space::rebalance_within(std::time::Duration::from_secs(15));
     if let Some(r) = &c.retired {
         eprintln!("{name:?}: signed out; the mapping was still held ({}) and is retired as {r}", c.holders.as_deref().unwrap_or("-"));
     }
@@ -390,10 +449,57 @@ fn signout_locked(name: &str) -> R {
         format!("{name}: signed out, but its last writes may not have been saved (the folder was still held by other processes, or its partition is full or failing)")
     });
     let outcome = if c.data_may_be_lost { "closed_data_may_be_lost" } else { "closed" };
-    Ok(json!({"already": false, "outcome": outcome, "end_programs_seconds": ended, "processes_signalled": signalled, "trimmed_bytes": trimmed,
-              "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
+    Ok(json!({"already": false, "outcome": outcome, "end_programs_seconds": ended, "processes_signalled": signalled,
+              "space_seconds": (t1 - ts).as_secs_f64(), "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
+              "shrink": shrink, "image_allocated": image_allocated, "rebalanced": given,
               "shut_down": c.shut_down, "flushed": c.flushed, "data_may_be_lost": c.data_may_be_lost, "warning": warning,
               "flush_error": c.flush_error, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
+}
+
+/// A failed sign-out's error, after the folder, if it is still mounted
+/// here, no longer watched and no close of it has begun (no closing mark:
+/// a close cut short is finished by the next sign-in or the start-up, never
+/// re-adopted, review 3, F3), was registered again as it was (`rewatch`);
+/// if that could not be done now, said in the error, and retried by the
+/// space manager's loop (spec 26 section 10).
+fn readopt_after(name: &str, e: String) -> String {
+    if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) || folder::is_closing(name).unwrap_or(true) {
+        return e;
+    }
+    // Registered again as it was: no walk of the image, no allocation, no
+    // sync, so the failure stays bounded (review 6, item 4). The caller
+    // holds the user's lock.
+    match HOOK.at("signout-space", name, 2).and_then(|_| svc().disk.image(name)).and_then(|f| space::rewatch(name, f, space::FOLDER_WAIT)) {
+        Ok(()) => {
+            eprintln!("{name}: the sign-out failed ({e}); the folder stays open and is watched again");
+            e
+        }
+        Err(a) => {
+            eprintln!("{name}: the sign-out failed ({e}), and the open folder could not be watched again now: {a}");
+            space::rewatch_later(name);
+            format!("{e}; the folder stays open and is not watched yet ({a}): the space manager tries again")
+        }
+    }
+}
+
+/// The space manager's retry of `rewatch` (no wait: it holds no lock, and
+/// takes the user's lock only if it is free).
+fn rewatch_again(name: &str) -> Res<bool> {
+    let ul = user_lock(name);
+    let Ok(_u) = ul.try_lock() else { return Ok(false) };
+    if !mounts::is_mounted(&folder::home_of(name)) || space::is_registered(name) || folder::is_closing(name).unwrap_or(true) {
+        return Ok(true);
+    }
+    space::rewatch(name, svc().disk.image(name)?, std::time::Duration::ZERO)?;
+    Ok(true)
+}
+
+/// The open folder of `name`, if it is not watched: every block of its file
+/// system allocated, then watched (`space::adopt`: the folder's lock, then
+/// the space lock, each waited for at most `space::FOLDER_WAIT`).
+fn adopt(name: &str) -> Res<u64> {
+    let image = svc().disk.image(name)?;
+    space::adopt(name, image)
 }
 
 fn op_signout(req: &Value) -> R {
@@ -404,7 +510,19 @@ fn op_signout(req: &Value) -> R {
 fn op_signout_all(_req: &Value) -> R {
     // All at once, each under its own lock (review N6): the slowest user,
     // not their sum, bounds the service's stop.
-    let users: Vec<String> = svc().area.records()?.into_iter().map(|r| r.user_name).collect();
+    // Every open folder too, whether or not its record can be read (review
+    // 5, F7).
+    let mut users: Vec<String> = svc().area.records()?.into_iter().map(|r| r.user_name).collect();
+    if let Ok(rd) = std::fs::read_dir(folder::IMAGES) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if let Some(u) = n.strip_suffix(".home") {
+                if !users.iter().any(|x| x == u) && crate::util::valid_name(u) && folder::is_open(u).unwrap_or(true) {
+                    users.push(u.to_string());
+                }
+            }
+        }
+    }
     let results: Vec<(String, R)> = std::thread::scope(|sc| {
         let hs: Vec<_> = users
             .iter()
@@ -564,22 +682,30 @@ fn op_status(req: &Value) -> R {
     let rec = record(name)?;
     // Read under the user's lock, if it is free (a password change holds it
     // for seconds): null when it is not.
+    // What reads the folder (its root's entries, whether it is locked) only
+    // under the user's lock, tried: no sign-out can be closing it meanwhile
+    // (review 5, F2). Null when the lock is busy.
     let ul = user_lock(name);
-    let needs_repair = match ul.try_lock() {
-        Ok(_g) => match steps::needs_repair(&ctx(), name) {
-            Ok(b) => json!(b),
-            Err(e) => json!(format!("unknown: {e}")),
-        },
-        Err(_) => Value::Null,
-    };
     let home = folder::home_of(name);
     let mounted = mounts::is_mounted(&home);
+    let (needs_repair, locked, root) = match ul.try_lock() {
+        Ok(_g) => (
+            match steps::needs_repair(&ctx(), name) {
+                Ok(b) => json!(b),
+                Err(e) => json!(format!("unknown: {e}")),
+            },
+            json!(mounts::locked(&home)),
+            if mounts::is_mounted(&home) { json!(mounts::root_entries(&home)) } else { json!(null) },
+        ),
+        Err(_) => (Value::Null, Value::Null, Value::Null),
+    };
     Ok(json!({"user": name, "state": state(name), "uid": rec.uid, "admin": rec.admin, "real_name": rec.real_name,
-              "provisional": rec.provisional, "mounted": mounted, "locked": mounts::locked(&home),
+              "provisional": rec.provisional, "mounted": mounted, "locked": locked,
               "dm_open": folder::live_mapping(name).map(|m| json!(m.is_some())).unwrap_or_else(|e| json!(format!("unknown: {e}"))), "image": format!("{}/{name}.home", folder::IMAGES),
               "keys": rec.keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind})).collect::<Vec<_>>(),
               "generation": rec.generation, "needs_repair": needs_repair,
-              "root": if mounted { json!(mounts::root_entries(&home)) } else { json!(null) }}))
+              "space": space::report_with(true, Some(name))["open"].get(name).cloned().unwrap_or(Value::Null),
+              "root": root}))
 }
 
 fn op_list(_req: &Value) -> R {
@@ -593,6 +719,20 @@ fn op_list(_req: &Value) -> R {
     Ok(json!({"users": v}))
 }
 
+/// Processes other than this one in the service's own cgroup.
+fn others_in_cgroup() -> Res<Vec<u32>> {
+    let cg = std::fs::read_to_string("/proc/self/cgroup").map_err(|e| format!("/proc/self/cgroup: {e}"))?;
+    let path = cg.lines().find_map(|l| l.strip_prefix("0::")).ok_or("the service's cgroup: not on cgroup v2")?;
+    let procs = format!("/sys/fs/cgroup{}/cgroup.procs", path.trim());
+    let me = std::process::id();
+    Ok(std::fs::read_to_string(&procs)
+        .map_err(|e| format!("{procs}: {e}"))?
+        .lines()
+        .filter_map(|l| l.trim().parse().ok())
+        .filter(|p| *p != me)
+        .collect())
+}
+
 /// Spec 26 section 6.7: bring the machine to a known state.
 fn reconcile() -> R {
     let locked = |name: &str, f: &mut dyn FnMut()| {
@@ -601,16 +741,44 @@ fn reconcile() -> R {
         f();
     };
     let kernel = |name: &str, done: &mut Vec<String>| {
+        // Each step only if the one before it succeeded (review 5, F6).
         match folder::clear_stale(name) {
             Ok(true) => done.push(format!("{name}: closed a device left open")),
             Ok(false) => {}
-            Err(e) => done.push(format!("{name}: could not close a device left open: {e}")),
+            Err(e) => return done.push(format!("{name}: could not close a device left open: {e}")),
         }
         let home = folder::home_of(name);
         if mounts::is_mounted(&home) && !mounts::locked(&home) {
             match folder::ensure_locked(&home) {
                 Ok(()) => done.push(format!("{name}: locked")),
-                Err(e) => done.push(format!("{name}: could not lock: {e}")),
+                Err(e) => return done.push(format!("{name}: could not lock: {e}")),
+            }
+        }
+        // An open folder (the service was restarted): watched again, and
+        // every block of its file system allocated (a sign-out cut after
+        // a restart). Never one whose close
+        // was begun and could not be finished (review 4, finding 5):
+        // `adopt` refuses it, and it is left to the next sign-in or start-up.
+        if mounts::is_mounted(&home) && !space::is_registered(name) && !folder::is_closing(name).unwrap_or(true) {
+            // A sign-in cut between its attach and its unmount of the
+            // stage: the stage's mount goes first (review 6, item 8).
+            match folder::unmount_stage_left(name) {
+                Ok(true) => done.push(format!("{name}: unmounted the stage left mounted")),
+                Ok(false) => {}
+                Err(e) => return done.push(format!("{name}: the stage left mounted: {e}")),
+            }
+            // A program of an earlier run of the service still alive in
+            // its cgroup (it should have been ended with it) could resize
+            // the folder under the rule's back: not watched until it is
+            // gone (review 6, A3).
+            match others_in_cgroup() {
+                Ok(v) if v.is_empty() => {}
+                Ok(v) => return done.push(format!("{name}: open, not watched for space: the service's cgroup holds other processes {v:?}")),
+                Err(e) => return done.push(format!("{name}: open, not watched for space: {e}")),
+            }
+            match adopt(name) {
+                Ok(n) => done.push(format!("{name}: open, watched for space ({} MiB allocated)", n >> 20)),
+                Err(e) => done.push(format!("{name}: open, not watched for space: {e}")),
             }
         }
     };
@@ -643,6 +811,7 @@ fn dispatch(req: &Value) -> R {
         "status" => op_status(req),
         "list" => op_list(req),
         "reconcile" => reconcile(),
+        "space" => Ok(space::report_with(true, None)),
         "ping" => Ok(json!({"pid": std::process::id(), "service": "own"})),
         other => Err(format!("unknown op {other:?}")),
     }
@@ -748,6 +917,7 @@ pub fn run() {
         }
         Err(e) => eprintln!("reconcile failed: {e}"),
     }
+    space::start_loop(rewatch_again);
     if let Err(e) = userdb::start(snap) {
         eprintln!("userdb: {e}");
     }

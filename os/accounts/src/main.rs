@@ -35,6 +35,8 @@ mod record;
 #[cfg(not(feature = "homed"))]
 mod session;
 #[cfg(not(feature = "homed"))]
+mod space;
+#[cfg(not(feature = "homed"))]
 mod steps;
 #[cfg(not(feature = "homed"))]
 mod store;

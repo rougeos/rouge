@@ -127,7 +127,7 @@ pub fn state(name: &str) -> Res<Option<State>> {
     let mut at = start;
     for _ in 0..count.min(64) {
         if at + SPEC > b.len() {
-            break;
+            return Err(format!("device-mapper status of {name}: a truncated answer"));
         }
         sectors = sectors.max(u64_at(&b, at) + u64_at(&b, at + 8));
         targets.push(cstr_at(&b, at + 24, 16));
@@ -168,6 +168,16 @@ pub fn node(name: &str) -> Res<String> {
             Err(e) => seen.push(format!("{p}: {e}")),
         }
     }
+    // Tests on a build machine with neither udev nor a devtmpfs that makes
+    // dm nodes (OrbStack): the node is made here.
+    #[cfg(test)]
+    {
+        let p = std::ffi::CString::new(own.clone()).unwrap();
+        // SAFETY: mknod with a valid path.
+        if unsafe { libc::mknod(p.as_ptr(), libc::S_IFBLK | 0o600, libc::makedev(want.0, want.1)) } == 0 {
+            return Ok(own);
+        }
+    }
     Err(format!("no node for {name} ({}:{}): {}", want.0, want.1, seen.join("; ")))
 }
 
@@ -179,13 +189,20 @@ pub fn names() -> Res<Vec<String>> {
     let mut at = start;
     // struct dm_name_list { u64 dev; u32 next; char name[]; }: an empty list
     // is one entry with dev 0.
-    while at + 12 <= b.len() {
+    loop {
+        // An entry past the answer's end is an error, never a short list
+        // (review 5, F8).
+        if at + 12 > b.len() {
+            return Err("device-mapper list: a truncated answer".into());
+        }
         if u64_at(&b, at) == 0 {
             break;
         }
         out.push(cstr_at(&b, at + 12, NAME_MAX + 1));
         let next = u32_at(&b, at + 8) as usize;
-        if next == 0 || out.len() > 4096 {
+        // The whole list, whatever its length (review 6, item 8): `next`
+        // always moves forward, and an entry past the end is an error.
+        if next == 0 {
             break;
         }
         at += next;

@@ -36,7 +36,11 @@ struct ParamsLuks2 {
 
 const CRYPT_ANY_SLOT: c_int = -1;
 const CRYPT_PBKDF_NO_BENCHMARK: u32 = 1 << 1;
-const CRYPT_ACTIVATE_ALLOW_DISCARDS: u32 = 1 << 3;
+/// Activation flags: none. In particular not CRYPT_ACTIVATE_ALLOW_DISCARDS
+/// (1 << 3): no discard reaches the image through the mapping, so no trim by
+/// anyone can punch an open folder (D155; spec 26 section 10, "What is
+/// assumed", A2).
+const ACTIVATE_FLAGS: u32 = 0;
 const CRYPT_SLOT_ACTIVE: c_int = 2;
 const CRYPT_SLOT_ACTIVE_LAST: c_int = 3;
 const CRYPT_TOKEN_EXTERNAL: c_int = 4;
@@ -317,13 +321,18 @@ impl Device {
         Ok(d)
     }
 
+    /// The image file the device was opened from.
+    pub fn image(&self) -> &std::fs::File {
+        &self.image
+    }
+
     #[allow(dead_code)]
     pub fn path(&self) -> &str {
         &self.path
     }
 
     /// Open the volume as /dev/mapper/`name` with any slot the secret opens
-    /// (discards passed down, so freed blocks go back to the partition).
+    /// (no discards passed down).
     /// Returns the slot that opened.
     pub fn activate(&self, name: &str, secret: &[u8]) -> Res<u32> {
         let l = lib()?;
@@ -331,7 +340,7 @@ impl Device {
         // SAFETY: valid cd, name and secret buffer.
         let r = unsafe {
             (l.activate_by_passphrase)(self.cd, n.as_ptr(), CRYPT_ANY_SLOT, secret.as_ptr().cast(), secret.len(),
-                                       CRYPT_ACTIVATE_ALLOW_DISCARDS)
+                                       ACTIVATE_FLAGS)
         };
         if r < 0 {
             return Err(pass_err(&format!("open {}", self.path), r));
@@ -346,7 +355,7 @@ impl Device {
         let n = cstr(name)?;
         let k = vk.bytes();
         // SAFETY: valid cd, name and key buffer.
-        let r = unsafe { (l.activate_by_volume_key)(self.cd, n.as_ptr(), k.as_ptr().cast(), k.len(), CRYPT_ACTIVATE_ALLOW_DISCARDS) };
+        let r = unsafe { (l.activate_by_volume_key)(self.cd, n.as_ptr(), k.as_ptr().cast(), k.len(), ACTIVATE_FLAGS) };
         if r < 0 {
             return Err(err(&format!("open {}", self.path), r));
         }
