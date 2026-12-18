@@ -5,7 +5,7 @@ status: in-progress
 owner: cursors agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:44Z
+updated: 2026-12-17T23:48Z
 ---
 
 ## Goal
@@ -52,3 +52,4 @@ The cursor review is ready as a private page (the link is in the coordinator's m
 - 2026-12-17T23:20Z Page with the added sets is ready in build/t093-page (18 open sets in three groups plus macOS; hero shows arrow, hand and spinner of every set; 57 sprites, 3.8 MB; headless Chromium: all files 200, no console errors, readable at 400 px and in dark). Added and measured: Yaru, Posy, Pop, elementary (SVGs rendered), Fluent, BreezeX, Vimix, Google Dot, Volantes (SVGs rendered), capitaine (SVGs rendered), WhiteSur, McMojave. Not shown: Simp1e (no pinnable archive; needs its generator submodule). None stands clearly above the first shortlist. Coordinator may republish now; going on to T101.
 - 2026-12-17T23:41Z Owner, 2026-12-17: "Can you also add the Windows cursors to the page as reference?" "(Windows 11)". Handed to the agent: Windows 11's default scheme as a reference row beside macOS's, Microsoft's artwork kept out of every tracked file like Apple's, built from files supplied locally.
 - 2026-12-17T23:44Z Windows reference row added (owner's ask): Windows Default (aero) files from a public copy of Windows 10's C:\Windows\Cursors (archive.org, checksums and cross-checks in build/cursors/windows/SOURCE.txt, untracked), read by our own .cur/.ani parser (kit/design/cursors/wincur.mjs), opt-in with --windows DIR. 23/36 kinds; rows show the 32/48/64 px images. Grouped with macOS as 'Reference: not ours to ship'. Page rebuilt in build/t093-page (87 sprites, 4.3 MB; headless check: no console errors, all files 200). Pushed 2ba2171 to kit/t101.
+- 2026-12-17T23:48Z Coordinator: the page was refreshed for the owner with the Windows reference row (Windows Default scheme, 23 of 36 kinds; the I-beam and crosshair are not files in the scheme's folder and are not shown; the files are a public copy of Windows 10's folder, not checked against a Windows 11 install) and the redrawn hands.
