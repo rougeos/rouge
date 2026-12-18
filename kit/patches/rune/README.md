@@ -425,3 +425,29 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Upstream**: a fix with no change of behaviour; a candidate to offer upstream (to AccessKit).
 - **In the pin since** 2026-12-17: on the fork it is `bb1be3717` (tag `pin-2026-12-17f`), two
   commits on `fe37b7e24`, the pinned commit.
+
+### Rendering: the CPU painter draws a layer's own blur and a backdrop blur inside a layer
+
+- **What**: the CPU painter draws a layer's own blur and a backdrop blur inside a layer: each
+  paints through a buffer of its own (the quarter-turn path, upright), blurred with the backdrop
+  blur's pyramid. A layer that blurs (`El::blur`), and a layer drawn as one (below full opacity,
+  or blurred) that holds a backdrop blur, paint their contents into a buffer before the tiles
+  paint, as a layer turned by a multiple of 90° already did (`raster/turn.rs`); the buffer is
+  grown by the blur's reach (3 sigma and 2 pixels) and blurred in place with the same pyramid as
+  a top-level backdrop blur (`backdrop::blur_buffer`), and a backdrop blur inside it runs at
+  depth 0 there, so its backdrop is that layer's own drawing, as on the GPU. `needs_gpu` no
+  longer reports these two cases. About 100 lines in four files of `render/cpu_boot`; no new
+  dependency; the GPU path is untouched.
+- **Why**: before it, every Linux picture and the CPU path drew `blur-*` without its blur
+  (measured sigma 0.3 pt at every radius) and a backdrop blur inside a translucent parent
+  unblurred (T061). The canvas stage's image background is drawn with `blur-2xl` and `blur-xl`.
+- **Measured** (T061, `packages/components/test/blur.mjs`): element blur at radius 4/8/20/30 pt
+  measures sigma 3.9/7.7/20.3/26.8 pt at scale 1 and 2, within 4% of a Gaussian's profile; the
+  backdrop blur inside a parent at 95% opacity removes the 1 pt stripes under it (contrast 0.00,
+  from 0.85).
+- **Limits**: at radius 30 the CPU painter's element blur is about 10% narrow (26.8 pt against
+  the GPU's 29.7; the pyramid, not a Gaussian). A backdrop blur whose enclosing layers all draw
+  straight into their parent (opacity 1, no blur) is still drawn unblurred.
+- **Upstream**: a candidate to offer upstream with the CPU painter's other work.
+- **In the pin since** 2026-12-17: on the fork it is `e969bf634` (tag `pin-2026-12-17g`), one
+  commit on `bb1be3717`, the pinned commit.

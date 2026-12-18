@@ -5,7 +5,7 @@ status: in-progress
 owner: graphics agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T23:07Z
+updated: 2026-12-18T00:05Z
 ---
 
 ## Goal
@@ -43,3 +43,4 @@ Nothing graphical has run on our OS on real hardware yet: the image boots to a t
 - 2026-12-17T23:07Z Nvidia's driver on the lab desktop: the same test passed, with two exceptions (coordinator's run, lab image of commit 8a44900, which has the graphics tools and Nvidia's graphics libraries; update 243 MiB in 8 s, back 48 s after the restart, no failed unit). anvil started on the 2560x1440 screen through GBM and drew with Nvidia's OpenGL ES 3.2 (620.85.02): the GBM backend, the EGL vendor file and the EGL platform files were found where the Nvidia elements put them. Alone, 8 s each at 60 frames a second: shared memory 480 frames, OpenGL ES 482, Vulkan 483 (Nvidia's Vulkan 1.4 driver, the card chosen over llvmpipe), wgpu on Vulkan 483. All four together 12 s: 719 to 721 frames each. Scale 1.5: wgpu 482 and OpenGL ES 482, buffers 720x450. Buffers of the OpenGL ES, Vulkan and wgpu clients reach the compositor as dmabuf, so a Vulkan program on an OpenGL ES compositor works on Nvidia's driver, which was the case in doubt. anvil's log has no error; no Xid or NVRM error in the kernel log. Screenshots read: four windows in their colours, the scaled window. The two exceptions, neither in the compositor's path: (1) wgpu forced to its OpenGL backend finds no adapter ('gl not compatible with provided surface'); on the open-source driver the same client works; wgpu's default, Vulkan, works. (2) kmscube with the old mode-setting call is refused ('failed to set mode: Invalid argument'); with atomic mode setting it starts without error, picture not confirmed. Nvidia's driver wants atomic mode setting, which anvil uses. The test took 108 s
 - 2026-12-17T23:07Z checked: The graphics libraries are in the image: Mesa, and Nvidia's on the Nvidia image
 - 2026-12-17T23:07Z checked: An accelerated test program draws on the lab desktop's screen with Nvidia's driver, checked through the KVM
+- 2026-12-18T00:05Z Graphics branch pushed with main merged (the cumulative cache) and both G1 test fixes (a36f6f3, run 50189100761)

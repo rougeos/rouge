@@ -147,6 +147,9 @@ opacity-[0.35]
 blur-sm
 backdrop-blur-md
 backdrop-blur-lg
+backdrop-blur-xl backdrop-saturate-150
+backdrop-saturate-[1.8]
+backdrop-saturate-[180%]
 bg-linear-to-r from-violet-500 to-pink-500
 bg-linear-to-br from-sky-400 via-white to-teal-400
 bg-linear-45 from-red-500 to-blue-500

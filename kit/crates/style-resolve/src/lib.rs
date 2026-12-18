@@ -720,6 +720,11 @@ impl Resolver {
             }
         }
         if u == "backdrop-blur" { return ok(vec![Set("bblur", n(self.named_px("--blur-sm").unwrap_or(8.0)))]) }
+        // Saturation of the blurred backdrop: Tailwind's `backdrop-saturate-150` is 1.5.
+        if let Some(v) = after("backdrop-saturate-") {
+            let k = if let Some(a) = arbitrary(v) { eval_num(&a).filter(|x| x.unit.is_empty() || x.unit == "%").map(|x| if x.unit == "%" { x.n / 100.0 } else { x.n }) } else { v.parse::<f64>().ok().map(|x| x / 100.0) };
+            return k.map(|k| vec![Set("bsat", n(k))]).ok_or_else(bad);
+        }
         if ["brightness-", "contrast-", "grayscale", "saturate-", "drop-shadow", "sepia", "invert", "hue-rotate-", "backdrop-"].iter().any(|p| u.starts_with(p)) {
             return no("filters other than blur");
         }

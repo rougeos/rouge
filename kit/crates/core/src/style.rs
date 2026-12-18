@@ -457,6 +457,9 @@ pub struct Style {
     pub blur: Option<f32>,
     /// Blur of what is drawn behind the element.
     pub bblur: Option<f32>,
+    /// Saturation of that blurred backdrop (1: unchanged; above 1 more vivid, as a material).
+    /// Only with `bblur`.
+    pub bsat: Option<f32>,
     /// Rotation in degrees.
     pub rot: Option<f32>,
     pub scale: Option<f32>,
@@ -578,7 +581,7 @@ impl Style {
     pub fn merge(&mut self, o: &Style) {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
-            blur bblur rot scale off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y size weight lh lhr tracking color italic mono liga tabular align truncate
+            blur bblur bsat rot scale off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y size weight lh lhr tracking color italic mono liga tabular align truncate
             wrap_text lines select caret ph sel motion presence enter exit loop_ group);
         merge_boxes!(self, o; hover press group_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);

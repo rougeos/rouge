@@ -155,10 +155,13 @@ jobs:
         path: fdsdk-cache
         # Entries are cumulative and named after the run that saved them: an
         # exact key never matches, and the newest entry for this
-        # freedesktop-sdk version is restored by prefix (the first entries,
-        # named with the plain key, match the prefix too).
+        # freedesktop-sdk version is restored by prefix. The prefix ends in
+        # "-run-" on purpose: with the plain key as the prefix, GitHub
+        # returned the first entry ever saved, whose name is exactly that
+        # key, and never a newer one (seen 2026-12-18: every run built the
+        # same 71 elements again).
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: ${{ env.FDSDK_KEY }}
+        restore-keys: ${{ env.FDSDK_KEY }}-run-
     # Every freedesktop-sdk artifact this build used, which it would
     # otherwise pull from freedesktop-sdk's public cache (437 artifacts,
     # about 3 minutes, on 2026-12-17; task T084). Saved once per
@@ -268,7 +271,7 @@ jobs:
         key: ${{ env.KERNEL_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-fdsdk
-      if: env.OWN_CACHE_SAVE == 'true' && env.FDSDK_BUILT != '' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
+      if: env.OWN_CACHE_SAVE == 'true' && env.FDSDK_BUILT != '' && env.FDSDK_BUILT != '0' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
@@ -349,7 +352,13 @@ jobs:
           echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
           cat /tmp/ci-prepare-cleanup.log 2>/dev/null || true
         } | tee out/metrics-image-${{ matrix.arch }}.txt
-        cat out/metrics-image-${{ matrix.arch }}.txt out/cache-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/archives-${{ matrix.arch }}.txt 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
+        # Read in every run: which freedesktop-sdk entry was restored, and how
+        # many of its elements had to be built from source all the same.
+        hit=$(sed -n 's/^fdsdk_cache_hit=//p' out/cache-${{ matrix.arch }}.txt)
+        built=$(sed -n 's/^fdsdk_elements_built=//p' out/upstream-built-${{ matrix.arch }}.txt 2>/dev/null)
+        echo "::notice title=freedesktop-sdk (${{ matrix.arch }})::entry restored: ${hit:-none}; elements built from source: ${built:-unknown}"
+        { echo "fdsdk_entry_restored=${hit:-none} fdsdk_elements_built=${built:-unknown}"
+          cat out/metrics-image-${{ matrix.arch }}.txt out/cache-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/archives-${{ matrix.arch }}.txt 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY" || true
     - name: Collect logs
       if: always()
       run: sudo tar -C "$BST_CACHE" -czf out/bst-logs-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true

@@ -5,7 +5,7 @@ status: in-progress
 owner: CI agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:02Z
+updated: 2026-12-18T00:24Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ Measured 2026-12-17: a green run of the framework's checks takes a median of 20 
 - 2026-12-18T00:02Z Run 5 (50186203497, 13801d2, with the ci tool fix) green: push to last arm64 result 14m02s. After, five runs on kit/t097: 14m49s, 14m55s, 14m23s, 14m47s, 14m02s (median 14m47s). Before, eleven green runs on main and kit/* today: 19m12s to 28m04s (median 20m48s; two on main waited 4 and 9 minutes for the previous main run, the concurrency group never cancels there). kit/docs/ci.md updated (541df9b); final run on it started.
 - 2026-12-18T00:02Z checked: The behaviour checks run in parallel shards on both architectures; no check lost (the count of PASS lines is the same as before the split).
 - 2026-12-18T00:02Z checked: A green run's time before and after, measured on at least five runs.
+- 2026-12-18T00:19Z Final run on kit/t097 (50188605506, 541df9b) green: 14m09s push to last arm64 result. Reported to the coordinator; the AGENTS.md pointer sentence is proposed in the report (only the coordinator edits that file). Not marked done.
+- 2026-12-18T00:22Z Agent reports the split finished on kit/t097 (541df9b): three behaviour shards per architecture with a guard that every part ran once; push to last arm64 result 14m47s median over five runs against 20m48s; 539 PASS as before; a 10 s socket wait that every app start sat out is gone. Not yet read or landed by the coordinator; the workflow change is told to the OS coordinator first.
+- 2026-12-18T00:23Z Coordinator: kit/t099 (which holds T097) is 49 commits behind main and does not replay cleanly: main's behaviour.sh gained a caret part (T048) that no shard would run, and ci.md moved. Sent back to the agent to merge main, put caret in a shard and get a green run on the combined tree before landing.
+- 2026-12-18T00:24Z Merging origin/main into kit/t099 (coordinator's request). behaviour.sh conflict resolved: main's caret check (caret.tsx built, caret_height.py) is now a named part 'caret' between lists and blur. Before adding it to the shard table, the guard on the real table fails as it should: 'FAIL shards.part-in-no-shard: caret (tests/ci/behaviour-shards)', exit 1.
+- 2026-12-18T00:24Z Merged origin/main into kit/t099 (a merge commit, pushed). Shards re-evened from main's run 50185720021 (one job: behaviour.py 250 s, prototypes 101 s, settled 33 s, prototypes settled 41 s, lists 308 s, caret 24 s, blur 28 s): shard 1 main,menus24,desktop,caret,blur; shard 2 lists alone; shard 3 unchanged. Checked my files against main's Compare removal and new pictures/bench: nothing of mine names the HEAVY lists, the pictures or fixed counts (only ci.md's counts, to be updated from the run). Run on the merged tree started.
