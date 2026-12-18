@@ -22,7 +22,4 @@ A service of the base system that indexes the files of a signed-in user so that 
 
 - 2026-12-18T05:18Z The owner, the same day: "Spotlight these days on mac is extremely slow, we'll have to design the whole thing for speed speed speed from the ground up." Speed is the first constraint of the design (D174): targets with numbers, measured in every build, and a source that cannot answer within the target is not added to the list
 - 2026-12-18T05:46Z Handed to an agent by the coordinator (brief names the task; own worktree and branch, never main)
-<<<<<<< HEAD
-=======
 - 2026-12-18T05:46Z started
->>>>>>> d029b0f5 (tasks: Messages header and Tasks panels, the owner's feedback [skip ci])

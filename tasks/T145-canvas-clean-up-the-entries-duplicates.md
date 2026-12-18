@@ -5,7 +5,7 @@ status: in-progress
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:39Z
+updated: 2026-12-18T05:46Z
 parent: T123
 ---
 
@@ -28,3 +28,4 @@ The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have du
 - 2026-12-18T05:33Z started
 - 2026-12-18T05:35Z Stage 1 (removals) pushed: kit/t145-1 at 73c2c144, the 14 entries approved, checks.mjs's branch for the other control-size candidates and its scale-C exemption, the two 10,000-row demo screens out of the first-visit report lists (reported, never judged). Workflow run and a remote typecheck under way.
 - 2026-12-18T05:39Z Stage 1: a second commit on kit/t145-1 (45e370ae): apps/canvas/test/restart.py picked the removed 500-controls entry as its slow entry to zoom (it guards the state save during a zoom glide); it now picks Icon twins, the slowest kept library entry (~0.5 s a snapshot). Run 50233495370. Stage 2 (hidden entries) pushed as kit/t145-2 on top of stage 1 (e519be34): entry hidden setting, a Show hidden checkbox at the sidebar's foot, the control API lists hidden entries with hidden: true; demo Button and Field (canvas-control.mjs fixtures, kept rather than retargeted: its checks are measured against them) and Corner outlines, Icons against resvg hidden. Remote: typecheck clean, packages/canvas tests 13 pass (3 new).
+- 2026-12-18T05:46Z Stage 3 (merges) pushed as kit/t145-3 (15f99317, 9a14354d; on stage 2): Icon twins in a toolbar into Icon twins, Radii into Corners, Type scale into Text. Stage 4 (updates) pushed as kit/t145-4 (4344608b; on stage 3): Window corners without the 12 pt side (window-corner.mjs renamed to match, 3 PASS on remote at scale 2), Borderless button moved to Button.canvas.tsx, the template lists in today's rows. Remote: typecheck clean on both; the changed entries snapshot with 0 failures and were looked at. Stage 1's run 50233495370: all arm64 jobs green except conformance, still running.
