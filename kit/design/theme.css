@@ -82,7 +82,7 @@
 
   /* Focus ring: the accent at half strength, 2 px, no offset. The owner's choice (2026-12-16):
      an opaque, darker ring (#b47a00, tried for a 3:1 contrast) was "way too strong". The
-     stronger candidates stay in the canvas for comparison ("Focus ring: compare"). */
+     canvas's comparison of the candidates was removed once chosen (T145). */
   --color-focus-ring: light-dark(rgb(240 177 0 / 0.5), rgb(208 135 0 / 0.5));
 
   /* Selected text: the accent at 35%. */
