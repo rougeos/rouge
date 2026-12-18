@@ -24,6 +24,7 @@ mod live;
 mod motion;
 mod overlay;
 mod paint;
+mod paragraph;
 mod platform;
 mod pointer;
 mod range;

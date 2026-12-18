@@ -724,7 +724,8 @@ export const PROPS = {
   "-webkit-line-clamp": (v) => r({ lines: v.trim() === "unset" ? 0 : parseInt(v) }),
   "line-clamp": (v) => r({ lines: v.trim() === "unset" ? 0 : parseInt(v) }),
   "-webkit-box-orient": () => IGNORE,
-  "text-decoration-line": () => no("underline and strike-through"),
+  // An underline in the text's colour; the other lines are not drawn.
+  "text-decoration-line": (v) => (v.trim() === "underline" ? r({ ul: true }) : v.trim() === "none" ? r({ ul: false }) : no("overline and strike-through")),
   "text-transform": () => no("text-transform (transform the string in code)"),
   // Digits of equal width (tabular-nums) or the font's own (proportional-nums, normal-nums);
   // the other numeric variants are not drawn.

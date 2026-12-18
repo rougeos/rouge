@@ -227,10 +227,13 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.forceState?.length) w.force = p.forceState;
   if (p.overlay) w.overlay = p.overlay;
   if (p.range) w.range = p.range;
-  if (type === "text") {
+  // A text whose children are strings and numbers only carries them as one string; one with
+  // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
+  if (type === "text" && isTextContent(p.children)) {
     const c = p.children;
     w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
   }
+  if (p.slot != null) w.slot = String(p.slot);
   if (type === "input") {
     if (p.placeholder != null) w.placeholder = String(p.placeholder);
     if (p.secure) w.secure = true;

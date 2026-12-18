@@ -67,7 +67,11 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
-  `truncate` is one line, clipped, with an ellipsis.
+  `truncate` is one line, clipped, with an ellipsis; `underline` underlines in the text's colour
+  (at the font's own position: `underline-offset-*`, `decoration-*`, `overline` and
+  `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
+  is a run (`kit/docs/proposals/inline-text.md`): only the text classes apply there, and the core
+  warns about the rest.
 - A scrolling element's scroll bar (ours, `utilities.css`), as a scroll indicator inset:
   `scroll-bar-inset-t-*` and `scroll-bar-inset-b-*` leave room at the vertical bar's top and
   bottom, `scroll-bar-inset-s-*` and `scroll-bar-inset-e-*` at the

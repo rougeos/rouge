@@ -831,7 +831,11 @@ impl Resolver {
         if after("outline").is_some() { return no("outlines (use ring-*)") }
         if after("pointer-events-").is_some() { return no("pointer-events") }
         if ["uppercase", "lowercase", "capitalize", "normal-case"].contains(&u) { return no("text-transform (transform the string in code)") }
-        if ["underline", "overline", "line-through", "no-underline"].contains(&u) { return no("underline and strike-through") }
+        // An underline in the text's colour; the other lines, and the decoration's colour,
+        // thickness and offset, are not drawn.
+        if u == "underline" { return ok(vec![Set("ul", json!(true))]) }
+        if u == "no-underline" { return ok(vec![Set("ul", json!(false))]) }
+        if ["overline", "line-through"].contains(&u) { return no("overline and strike-through") }
         // Digits of equal width, or the font's own; the other numeric variants are not drawn.
         if u == "tabular-nums" { return ok(vec![Set("tabular", json!(true))]) }
         if u == "proportional-nums" || u == "normal-nums" { return ok(vec![Set("tabular", json!(false))]) }

@@ -109,7 +109,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 
 | Op | Meaning |
 | --- | --- |
-| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtual list whose rows the interface renders), `tlist` (a template list whose rows the core builds from a template and records, [lists.md](lists.md)), `raw` (a bare text run inside a `text`), `icon` (a vector glyph, below), `surface` (pictures made outside the tree, such as a web page, [web-view.md](web-view.md)). |
+| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtual list whose rows the interface renders), `tlist` (a template list whose rows the core builds from a template and records, [lists.md](lists.md)), `raw` (a bare text run inside a `text`; a `text` inside a `text` is a styled or pressable run of the same paragraph, [proposals/inline-text.md](proposals/inline-text.md)), `icon` (a vector glyph, below), `surface` (pictures made outside the tree, such as a web page, [web-view.md](web-view.md)). |
 | `["u", id, {prop: value or null}]` | Patch props; `null` removes a prop. |
 | `["t", id, text]` | Set a raw node's text. |
 | `["v", id, value, ack]` | Set an input's text. Dropped if the user has edited the field since the input event numbered `ack`, or if the value equals the field's (see "Inputs"). |
@@ -172,7 +172,8 @@ Props are defined by what they mean, not by any renderer's types.
 | `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384. |
 | `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
-| `text` | A `text` node's own text (instead of `raw` children). |
+| `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
+| `slot` | A run's name for its place in a message: an arrangement the core gives the paragraph (localization) fills this run with its words by this name (`kit_core::paragraph`). |
 | `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
 | `return_submits` | A multi-line input where Return submits and Shift+Return or Option+Return starts a new line (a compose field); without it Return starts a line and Command+Return submits. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |

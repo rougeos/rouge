@@ -307,8 +307,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
         Kind::Surface => crate::surface::element(p.source.as_deref().unwrap_or("")),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
+        // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
+        // never built on their own.
+        Kind::Text if kit_core::paragraph::Paragraph::is_paragraph(&h.tree, id) => {
+            let e = crate::paragraph::element(h, id, &inh2, &ts, env);
+            paint::apply_text(e, &st, &inh2, dark)
+        }
         Kind::Text | Kind::Raw => {
-            let e = text(p.text.clone().unwrap_or_default()).font(paint::text_style(&ts));
+            let t = p.text.clone().unwrap_or_default();
+            let mut e = text(t.clone()).font(paint::text_style(&ts));
+            // An underlined text: the underline in its own colour, under all of it.
+            if inh2.ul == Some(true) && !t.is_empty() {
+                let ink = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
+                e = e.spans(vec![rune::Span::new(0, t.len()).underline(color(ink))]);
+            }
             paint::apply_text(e, &st, &inh2, dark)
         }
         Kind::Icon => {

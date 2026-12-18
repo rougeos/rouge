@@ -338,10 +338,18 @@ export interface SurfaceProps extends BaseProps {
   source: string;
 }
 
+/** A text element. A text element inside another is a run of the same paragraph, not a box
+ *  (docs/proposals/inline-text.md): it may carry text styles and handlers, and `slot`. */
+export interface TextProps extends BaseProps {
+  /** The run's name for its place in a message: a translated arrangement of the paragraph gives
+   *  this run its words by this name. */
+  slot?: string;
+}
+
 export interface Intrinsics {
   surface: SurfaceProps;
   view: BaseProps;
-  text: BaseProps;
+  text: TextProps;
   input: InputProps;
   scroll: ScrollProps;
   vlist: VListProps;

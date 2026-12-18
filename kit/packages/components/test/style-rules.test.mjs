@@ -72,8 +72,9 @@ const HAIRLINE_RINGS = new Set(["Frame", "Content"]);
 
 test("one focus ring for every component", () => {
   assert.ok(FOCUS_RING && FIELD_FOCUS_RING && ROW_FOCUS_RING, "src/focus.ts exports FOCUS_RING, FIELD_FOCUS_RING and ROW_FOCUS_RING");
-  // A shared string counts where it stands as whole classes (FOCUS_RING is inside ROW_FOCUS_RING).
-  const has = (text, r) => new RegExp(`(?<![\\w:-])${r.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?![\\w-])`).test(text);
+  // A shared string counts where it stands as whole classes (FOCUS_RING is inside ROW_FOCUS_RING),
+  // on one line or one class a line (the converted files, kit/docs/component-style.md).
+  const has = (text, r) => new RegExp(`(?<![\\w:-])${r.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&").replace(/ /g, "\\s+")}(?![\\w-])`).test(text);
   const bad = [];
   for (const f of files(components)) {
     if (f.endsWith(".canvas.tsx")) continue;
@@ -112,8 +113,9 @@ test("controls take their metrics from the one control scale", () => {
 
 // Hover is allowed only here: the window controls' glyphs appear when the pointer is over the
 // group, as on macOS. Nothing else reacts to the pointer (rows neither); menu items will, when
-// menus exist.
-const HOVER_ALLOWED = [/packages\/components\/src\/Window\.tsx$/];
+// menus exist. The inline runs entry shows a link's secondary ink under the pointer beside the
+// rule's none, as a choice put to the owner (T169), not as a look of the library.
+const HOVER_ALLOWED = [/packages\/components\/src\/Window\.tsx$/, /packages\/components\/src\/inlineText\.canvas\.tsx$/];
 
 test("no hover change in the components or the apps", () => {
   const bad = [];

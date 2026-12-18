@@ -233,8 +233,19 @@ Shared by menus, selects and dialogs. When a popup closes, focus goes back to th
 
 **For:** an inline link in text.
 
-- **Look:** primary text, underlined with a 2 px offset; secondary on hover. No visited state.
-- **Accessibility:** role link.
+- **Look:** primary text, underlined (the font's own underline position: the renderer takes no
+  offset); the secondary ink while pressed; no change under the pointer, only the hand cursor. No
+  visited state. This section said "secondary on hover" until 2026-12-18; that is against the
+  owner's rule that nothing changes on hover (D63; the exceptions are a sidebar row's disclosure
+  button, a menu item's highlight and switching menus in the menu bar), so it was taken out. The
+  secondary ink under the pointer is kept as a compare in the canvas entry "Text: inline runs"
+  (knob `linkHover`) for the owner to confirm.
+- **Focus:** from the keyboard only, the one focus ring's colour and width, around each line of
+  the link's words: 2 pt beyond the glyphs on each side, 1 pt above and below, 4 pt corners (where
+  the renderer draws a range's ring; a ring flush with the glyphs would cut the descenders).
+- **Where:** a run of the sentence around it, wrapping and truncating with it
+  (`packages/components/src/link.tsx`, `docs/proposals/inline-text.md`).
+- **Accessibility:** role link, its words as its name, a child of the paragraph's text node.
 
 ## 17. Banner
 

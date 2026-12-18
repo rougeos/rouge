@@ -226,6 +226,14 @@ whitespace-pre
 uppercase
 underline
 tabular-nums
+underline
+no-underline
+underline no-underline
+hover:underline
+line-through
+overline
+underline-offset-2
+decoration-red-500
 text-xs tabular-nums proportional-nums
 normal-nums
 slashed-zero

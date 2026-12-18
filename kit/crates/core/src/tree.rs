@@ -85,6 +85,9 @@ pub struct Tree {
     pub window_relative: bool,
     /// Template lists: their template and records (`template.rs`).
     pub lists: HashMap<NodeId, ListData>,
+    /// Paragraphs whose content the core gives in place of the interface's words
+    /// ([`crate::paragraph`], for localization).
+    pub arrangements: HashMap<NodeId, crate::paragraph::Arrangement>,
 }
 
 fn key_for(id: NodeId, p: &Props) -> String {
@@ -149,6 +152,7 @@ impl Tree {
             }
             self.rows.borrow_mut().remove(&id);
             self.lists.remove(&id);
+            self.arrangements.remove(&id);
             for c in n.children {
                 self.delete(c)
             }
@@ -308,6 +312,20 @@ impl Tree {
         l.version += 1;
         let v = l.version;
         l.changed.iter_mut().for_each(|c| *c = v);
+    }
+
+    /// Gives paragraph `id` its content in a language's order, or with `None` returns it to the
+    /// interface's words ([`crate::paragraph`]). A change inside the core: no event goes to the
+    /// interface, and the paragraph is drawn again in the next frame.
+    pub fn set_arrangement(&mut self, id: NodeId, arrangement: Option<crate::paragraph::Arrangement>) {
+        if !self.nodes.contains_key(&id) {
+            return;
+        }
+        match arrangement {
+            Some(a) => self.arrangements.insert(id, a),
+            None => self.arrangements.remove(&id),
+        };
+        self.bump(id);
     }
 
     /// The effects queued since the last call, in order.
