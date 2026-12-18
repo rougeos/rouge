@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T21:42Z
+updated: 2026-12-18T22:07Z
 ---
 
 ## Goal
@@ -122,3 +122,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T21:19Z Stage 18 started on kit/t161-18 from origin/main 6b2ccb85: 11 files left (Variants.tsx, test/app caret, desktop, fade, lists, main, menus, tables; test/perf/main.tsx; tests/bench onepass and threads main.tsx), 193 problems; then the demo's unused Label, the examples note, and the style doc's end state. The conformance runner's inline TSX apps are outside the structure check (OUT_OF_SCOPE: tests/conformance/), so they are left as they are.
 - 2026-12-18T21:41Z Stage 18 committed on kit/t161-18 (6 commits, one a folder): variants.tsx (renamed from Variants.tsx, its spread gone), the 7 test apps, test/perf/main.tsx, the two bench apps, the demo's unused Label removed, the examples' note on props, the style doc's end state; NOT_CONVERTED and its staleness test removed. Local checks against origin/main: tsc clean; unit 30/30 (one test fewer: the list's own); examples 8/8; behaviour main,menus,tables,lists,desktop,caret,fade 487 PASS 0 FAIL 0 UNJUDGED; worker 11; conformance one-pass, no-async-load, canvas 6 PASS; pictures 645/648 identical (the 3 others the motion loops); trees the same but the loops and code-examples/overview, whose note text changed as asked.
 - 2026-12-18T21:42Z Stage 17 is proven on main's run 50390411639 (on 013e5f83): passed, both architectures.
+- 2026-12-18T22:07Z Stage 18 pushed (kit/t161-18 at 7ab2a407, from origin/main 6b2ccb85; main's later commits touch nothing under kit/): run 50394813279 green on arm64. Behaviour 871 PASS 0 FAIL in 2 shards (as main); conformance 212 PASS 0 FAIL 1 KNOWN (as main); tasks 95; worker 11. The mount bench (test/perf.sh, its boxes now named Tiwi views), 3 runs each before and after on the build machine: boxes 55/72/73 ms before, 79/78/62 after (React render 9.5/16.2/17.1 against 20.8/20.1/17.1 ms); controls 52/90/90 against 91/105/91: within the run-to-run spread, noted because the boxes are the plain baseline. Final tally (the analyzer, in scope, tests/conformance and Tiwi's own tests left out): 165 files, every one passing (codeView.tsx under its measured exception); 1215 named Tiwi styles and 10 class strings in JSX (the code view's measured ten), against 476 and 863 in the audit (117 files, 114 of them listed then). Ready for the coordinator; T161's conversion is complete.
