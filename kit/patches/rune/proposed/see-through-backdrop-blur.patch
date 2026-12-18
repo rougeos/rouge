@@ -1,6 +1,6 @@
-From e914a4a626f2f2c65421db5cfbd3634bc9a66289 Mon Sep 17 00:00:00 2001
+From ac947fa93ca00cbd8f0aea2ea1cb07ec00676168 Mon Sep 17 00:00:00 2001
 From: kit <kit@localhost>
-Date: Fri, 18 Dec 2026 04:27:35 -0800
+Date: Fri, 18 Dec 2026 05:01:21 -0800
 Subject: [PATCH] rune-render: a backdrop blur inside layers that only fade or
  move reads the window behind them
 
@@ -13,8 +13,9 @@ chrome. On the GPU it now reads the window behind them, through their transforms
 - Planning, per blur, after the layers are planned: every layer with a target of its own from
   the blur's up to the outermost one only fades or moves (no layer blur, shader, mask, motion or
   scroll-fade blur, cache, cut-out, blend mode, dissolve, drop shadow or `isolation`), inline
-  ancestors on the way have no turn, no layer on the way draws anything before the next one
-  down, and the outermost layer's subtree holds only plainly rendered, inline or skipped layers
+  ancestors on the way have no turn, nothing is drawn inside a rendered layer on the way before
+  the next layer down (what an inline ancestor above the outermost one draws first is in the
+  frame's pass, so it is read), and the outermost layer's subtree holds only plainly rendered, inline or skipped layers
   (no blur atlas, tiles or caches). The blur's read region is the part of it its clips show, out
   to its reach, mapped through the composed homography; a region with a corner behind the eye
   reads the whole window, and that blur alone.
@@ -23,8 +24,14 @@ chrome. On the GPU it now reads the window behind them, through their transforms
   planning (`pass::can_split_from`, factored out of `try_plan_split`) for every outermost layer's
   read region and defers them only if all succeed, for that call alone (a guard clears it).
   Anywhere else (`encode_layers` then `draw_range` or `draw_target_range_with`, a target that
-  can't be copied, a copy that wasn't prepared, sizes past the device's limits) every layer is
-  drawn before the pass as it always was: the blur falls back, the layer is never left out.
+  can't be copied, a copy that wasn't prepared or was prepared for another format, sizes past
+  the device's limits) every layer is drawn before the pass as it always was: the blur falls
+  back, the layer is never left out. The guard restores the previous decision, so an entry point
+  entered inside another's call leaves the outer one's as it was. The copy and the underlay act
+  only on the backdrops (format and origin) their uniforms were written for; with any other the
+  blur reads its layer alone and the layers are drawn all the same. If a split planned to
+  succeed fails anyway, nothing is deferred again until the window rests (logged once), so a
+  layer can be missing for one frame at most.
 - Drawing: at a deferred layer's place, the pass splits, the region its blurs read is copied out
   of the frame's backdrop copy (a `textureLoad` pass, decoding when the source holds
   sRGB-encoded values) into an `Rgba8UnormSrgb` texture, and the subtree is drawn then. At each
@@ -45,10 +52,15 @@ chrome. On the GPU it now reads the window behind them, through their transforms
 The CPU painter is unchanged: a blur inside a fading layer reads that layer alone there.
 `El::backdrop_blur`'s doc says which layers bound the backdrop.
 
-Known limit: the result is exact over an opaque window. Over a translucent one the window shows
-through the faded layer as well as in the blur. A blur whose untransformed rectangle lies outside
-the window is still dropped by the ordinary blur preparation, in this case as in any transformed
-layer.
+Known limits:
+- Exact over an opaque window. Over a translucent one the window shows through the faded layer
+  as well as in the blur.
+- A float (HDR) window is clamped to 0..1 in what the blur reads (the copy is 8-bit sRGB).
+- Frames with such a blur are drawn whole for as long as it is on screen: an element that rests
+  below full opacity with a blurred child keeps its window out of partial redraw. A cost to
+  watch.
+- A blur whose untransformed rectangle lies outside the window is still dropped by the ordinary
+  blur preparation, in this case as in any transformed layer.
 
 Why. A window that opens or closes with a fade and a turn lost its material for exactly as long
 as it moved: its sidebar and toolbar showed their tint over the sharp wallpaper, and were blurred
@@ -66,13 +78,16 @@ Measured (macOS VM, Metal, kit's live canvas, the fork at 30d8d9a9 before):
   underlay draw per blur batch, and no partial redraw.
 - N overlapping windows at opacity 0.9, each with a blurred sidebar, repainted 30 times, encode
   median for N = 1, 2, 4, 8, 12 (two runs each): before 0.52-0.62, 0.53-0.60, 0.77-0.80,
-  0.90-1.25, 1.24-1.41 ms; after 0.50-0.52, 0.55-0.57, 0.75-0.92, 1.14-1.62, 1.46-1.68 ms. The
+  0.90-1.25, 1.24-1.41 ms; after 0.50-0.52, 0.55-0.57, 0.75-0.92, 1.14-1.62, 1.46-1.68 ms (a
+  later pair of runs: at N = 12, 1.60-1.79 before and 1.43-1.78 after; the VM's noise). The
   top window's sidebar is blurred after (at N = 1, 25.7 of detail against 25.5 that its 0.9
   opacity lets through; 33.9 before).
 - An `El::blur` subtree with a faded child beside a frosted panel in a fading layer: the child is
   drawn, before and after (the subtree is not deferred). A frosted panel in a layer turned along
   one axis inside a fading layer that paints red first: drawn as before the change (such a chain
-  is not deferred).
+  is not deferred). Two windows in a clipped screen frame that draws the wallpaper first, one
+  held at opacity 0.7 or a one-axis scale of 0.95: its sidebar is blurred (at the scale, 0.0 of
+  detail against 8.8 before).
 
 Files: rune-render (layers.rs, layers/see_through.rs (new), layers/encode.rs, layers/rest.rs,
 backdrop_blur/draw.rs, damaged/draw_armed.rs, draw/frame.rs, scaled.rs, pass.rs, pass/split.rs,
@@ -85,14 +100,14 @@ residency/layer_pools.rs, warm.rs), rune (el/backdrop.rs, doc only), and a chang
  crates/rune-render/src/layers.rs              |   5 +
  crates/rune-render/src/layers/encode.rs       |  27 +-
  crates/rune-render/src/layers/rest.rs         |  17 +-
- crates/rune-render/src/layers/see_through.rs  | 800 ++++++++++++++++++
+ crates/rune-render/src/layers/see_through.rs  | 822 ++++++++++++++++++
  crates/rune-render/src/pass.rs                |   1 +
  crates/rune-render/src/pass/split.rs          |  31 +-
  .../rune-render/src/residency/layer_pools.rs  |   9 +
  crates/rune-render/src/scaled.rs              |   4 +
  crates/rune-render/src/warm.rs                |   1 +
  crates/rune/src/el/backdrop.rs                |  13 +-
- 14 files changed, 910 insertions(+), 14 deletions(-)
+ 14 files changed, 932 insertions(+), 14 deletions(-)
  create mode 100644 changelog/unreleased/2026-12-18-see-through-backdrop-blur.md
  create mode 100644 crates/rune-render/src/layers/see_through.rs
 
@@ -336,10 +351,10 @@ index b9c3eb06d..3b72fd406 100644
              }
 diff --git a/crates/rune-render/src/layers/see_through.rs b/crates/rune-render/src/layers/see_through.rs
 new file mode 100644
-index 000000000..7e6356bb2
+index 000000000..4bca56475
 --- /dev/null
 +++ b/crates/rune-render/src/layers/see_through.rs
-@@ -0,0 +1,800 @@
+@@ -0,0 +1,822 @@
 +//! Backdrop blurs inside layers that only move, turn or fade.
 +//!
 +//! A layer is drawn into a target of its own before the frame's pass, so a `KIND_BACKDROP_BLUR`
@@ -439,10 +454,15 @@ index 000000000..7e6356bb2
 +    /// unchanged, since what it shows of the window behind it moves).
 +    pub chain: Vec<bool>,
 +    /// Set by [`Renderer::begin_see_through`] for one entry point's call, while the roots'
-+    /// subtrees are left for the frame's pass to draw; cleared when its guard drops.
++    /// subtrees are left for the frame's pass to draw; restored when its guard drops.
 +    pub live: AtomicBool,
 +    /// The root whose window copy the texture holds while its subtree is drawn.
 +    pub active: Active,
++    /// The backdrops this frame's uniforms were written for: the frame's (format, origin) the
++    /// copy reads, and the layers' the underlay draws into. Any other backdrop is left alone.
++    pub prepared: Option<[(wgpu::TextureFormat, [u32; 2]); 2]>,
++    /// A split planned to succeed failed: nothing is deferred until the next release.
++    pub broken: AtomicBool,
 +    pub gpu: Option<Gpu>,
 +}
 +
@@ -471,11 +491,12 @@ index 000000000..7e6356bb2
 +const SHADERS_AVAILABLE: bool =
 +    !cfg!(all(any(target_os = "macos", target_os = "ios"), feature = "metal-backend", not(feature = "metal-wgsl-compiler")));
 +
-+/// Clears [`SeeThrough::live`] when the entry point that set it returns.
-+pub(crate) struct LiveFrame<'a>(&'a AtomicBool);
++/// Restores [`SeeThrough::live`] to what it was when the entry point that set it returns, so an
++/// entry point entered inside another's call leaves the outer one's decision as it found it.
++pub(crate) struct LiveFrame<'a>(&'a AtomicBool, bool);
 +
 +impl Drop for LiveFrame<'_> {
-+    fn drop(&mut self) { self.0.store(false, Ordering::Relaxed); }
++    fn drop(&mut self) { self.0.store(self.1, Ordering::Relaxed); }
 +}
 +
 +const COPY_WGSL: &str = r#"
@@ -612,14 +633,16 @@ index 000000000..7e6356bb2
 +        let mut index = layer;
 +        let mut root = layer;
 +        let mut below: Option<usize> = None;
++        // Something on the way drew before the next layer down. Inside a rendered layer it lands
++        // in that layer's target, which the copy doesn't hold; above the outermost one it is in
++        // the frame's pass before the copy is made, so it is read.
++        let mut drew_before = false;
 +        loop {
 +            let l = plan.get(index)?;
-+            // The copy holds the window alone: a layer on the way that draws before the next one
-+            // down would be missing under the blur.
-+            if let Some(b) = below && plan[b].begin != l.begin + 1 { return None; }
++            if let Some(b) = below && plan[b].begin != l.begin + 1 { drew_before = true; }
 +            match self.layers.planner.dispositions.get(index).copied() {
 +                Some(Disposition::Render { .. }) if self.layers.targets.get(index).is_some_and(Option::is_some) => {
-+                    if !see_through_layer(l) { return None; }
++                    if !see_through_layer(l) || drew_before { return None; }
 +                    if let Some(t) = l.turn { h = mul(t.to_homography(), h); }
 +                    root = index;
 +                }
@@ -749,9 +772,11 @@ index 000000000..7e6356bb2
 +    /// Makes the pipelines, the window copy's texture and this frame's uniforms (after the
 +    /// backdrops are sized). A frame whose copy can't be made keeps its layers drawn before the pass.
 +    pub(crate) fn prepare_see_through_gpu(&mut self, device: &wgpu::Device, staging: &rune_staging::Staging) {
++        self.layers.see_through.prepared = None;
 +        if self.layers.see_through.roots.is_empty() { return; }
 +        let layer_fmt = self.layer_format();
-+        let main_bd = self.backdrops.iter().find(|b| b.format == self.format).map(|b| b.origin);
++        let main_format = self.format;
++        let main_bd = self.backdrops.iter().find(|b| b.format == main_format).map(|b| b.origin);
 +        let layer_bd = self.backdrops.iter().find(|b| b.format == layer_fmt).map(|b| b.origin);
 +        let limits = device.limits();
 +        let st = &mut self.layers.see_through;
@@ -763,6 +788,7 @@ index 000000000..7e6356bb2
 +            st.clear_frame();
 +            return;
 +        };
++        st.prepared = Some([(main_format, main_bd), (layer_fmt, layer_bd)]);
 +        let gpu = st.gpu.get_or_insert_with(|| Gpu::new(device));
 +        gpu.ensure_under(layer_fmt);
 +        // Sized in steps (so a region that moves makes no texture), within the device's limit.
@@ -841,6 +867,9 @@ index 000000000..7e6356bb2
 +    pub(crate) fn begin_see_through(&self, view: &wgpu::TextureView, format: wgpu::TextureFormat) -> LiveFrame<'_> {
 +        let st = &self.layers.see_through;
 +        let ready = !st.roots.is_empty()
++            && !st.broken.load(Ordering::Relaxed)
++            // The split hands over the frame's backdrop of `format`: the one the copy was planned for.
++            && st.prepared.is_some_and(|[(f, _), _]| f == format)
 +            && st.gpu.as_ref().is_some_and(|g| {
 +                g.ext.is_some() && g.under_bind.is_some() && g.under.iter().any(|(f, _)| *f == self.layer_format())
 +            });
@@ -850,8 +879,7 @@ index 000000000..7e6356bb2
 +                let read = [[r.read[0] as f32, r.read[1] as f32, r.read[2] as f32, r.read[3] as f32]];
 +                pass::can_split_from(self, view.texture(), format, origin, size, Some(&read))
 +            });
-+        st.live.store(live, Ordering::Relaxed);
-+        LiveFrame(&st.live)
++        LiveFrame(&st.live, st.live.swap(live, Ordering::Relaxed))
 +    }
 +
 +    /// Whether the layer at `index` is in a root's subtree, drawn at the root's place in the
@@ -882,15 +910,21 @@ index 000000000..7e6356bb2
 +        let (origin, size) = self.target_frame(None);
 +        let read = [[root.read[0] as f32, root.read[1] as f32, root.read[2] as f32, root.read[3] as f32]];
 +        let done = pass.split_raw(self, format, origin, size, false, Some(&read), |encoder, bd| {
-+            if gpu.copy(encoder, bd, root) {
++            // Only into the backdrop the copy's uniforms were written for; otherwise the blurs
++            // read their layer alone, and the layers are drawn all the same.
++            if st.prepared.is_some_and(|[main, _]| main == (bd.format, bd.origin)) && gpu.copy(encoder, bd, root) {
 +                st.active.set(Some(index));
 +            }
 +            self.frame_draw_counters.add_pass();
 +            self.encode_layers_loop(encoder, None, hook, None, Some((root.layer, root.end)));
 +            st.active.set(None);
 +        });
-+        // `begin_see_through` ran the split's own planning on this target before deferring.
-+        debug_assert!(done.is_some(), "see-through: a split planned to succeed failed at layer {index}");
++        // `begin_see_through` ran the split's own planning on this target before deferring, so
++        // this is not expected. If it happens, the subtree wasn't drawn this frame: defer nothing
++        // more until the next release, so it is drawn from the next frame on.
++        if done.is_none() && !st.broken.swap(true, Ordering::Relaxed) {
++            eprintln!("[rune gpu] see-through: the frame's pass could not split at layer {index}; layers are drawn before the pass until the window rests");
++        }
 +    }
 +
 +    /// At a blur inside a layer whose root's window copy is current: draws the window, through
@@ -901,6 +935,7 @@ index 000000000..7e6356bb2
 +        let Some(root) = st.active.get() else { return };
 +        let Some(seen) = st.layers.iter().find(|s| s.layer == layer && s.root == root) else { return };
 +        let Some(gpu) = st.gpu.as_ref() else { return };
++        if !st.prepared.is_some_and(|[_, under]| under == (bd.format, bd.origin)) { return; }
 +        let Some((_, pipeline)) = gpu.under.iter().find(|(f, _)| *f == bd.format) else { return };
 +        let Some(bind) = gpu.under_bind.as_ref() else { return };
 +        let (w, h) = (bd.texture.width(), bd.texture.height());
@@ -941,6 +976,7 @@ index 000000000..7e6356bb2
 +impl SeeThrough {
 +    /// Forgets this frame's roots: every layer is drawn before the pass.
 +    fn clear_frame(&mut self) {
++        self.prepared = None;
 +        self.roots.clear();
 +        self.layers.clear();
 +        self.deferred.clear();
@@ -952,6 +988,7 @@ index 000000000..7e6356bb2
 +    /// makes them again.
 +    pub(crate) fn release(&mut self, all: bool) {
 +        self.clear_frame();
++        self.broken.store(false, Ordering::Relaxed);
 +        if all {
 +            self.gpu = None;
 +        } else if let Some(gpu) = self.gpu.as_mut() {
