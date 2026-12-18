@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T01:51Z
+updated: 2026-12-18T02:01Z
 ---
 
 ## Goal
@@ -14,7 +14,7 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 
 ## Done when
 
-- [ ] A map of kit and a ranked list of what is out of place, with a staged plan, read by the coordinator
+- [x] A map of kit and a ranked list of what is out of place, with a staged plan, read by the coordinator
 - [ ] Each stage landed on main on a workflow run the coordinator has read: same behaviour, same pictures, no check lost
 - [ ] kit's README and docs describe the layout as it is, and say where a new crate, package, component, test, tool or doc goes
 - [ ] Interface changes proposed, each decided, and the specs updated for those made
@@ -24,3 +24,7 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T01:49Z started
 - 2026-12-18T01:50Z Started as a background agent: phase 1 is read, map and plan only (kit/docs/layout-review.md on kit/t123), because three branches are in flight; the stages follow one at a time after the coordinator has read the plan. The weekly review of the repository's organization is now a coordinator responsibility in AGENTS.md (owner, 2026-12-18).
 - 2026-12-18T01:51Z Phase 1 started: read AGENTS.md, vision, spec 13, kit/README; inventoried 641 tracked files. Three read-only helpers auditing (1) the developer interfaces and TS placement, (2) tests, tools, CI and env set-up, (3) docs against code; I am reading the Rust crates, the renderer boundary and the two resolvers myself.
+- 2026-12-18T01:57Z Reading done (Rust crates and renderer boundary by me; interfaces, tests/tools/CI and docs by three read-only helpers, spot-checked). Key findings: the resolver-agreement check and three other checks never run in CI; kit/README and protocol/backend docs state wrong things (threading default reversed); RUNE_* variables used in the canvas package and tests, and node-host calls the Rune backend outside the Backend trait; a react<->style package cycle. Writing kit/docs/layout-review.md.
+- 2026-12-18T02:01Z Phase 1 document pushed: kit/docs/layout-review.md on branch kit/t123 (commit f8d45a7, docs only, [skip ci]). Map, 13 ranked findings, 17 interface proposals, 10 stages (in-flight branches t080b, t119, t101 last), what to leave alone, a standing rule for kit/README, 8 questions. Waiting for the coordinator's reading before stage 1.
+- 2026-12-18T02:01Z checked: A map of kit and a ranked list of what is out of place, with a staged plan, read by the coordinator
+- 2026-12-18T02:01Z Correction: item 1 of Done when was ticked too early by me (it requires the coordinator's reading, which has not happened yet). tools/task has no uncheck; coordinator, please treat it as open until you have read the document.

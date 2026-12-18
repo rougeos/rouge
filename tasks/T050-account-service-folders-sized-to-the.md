@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T00:47Z
+updated: 2026-12-18T02:01Z
 ---
 
 ## Goal
@@ -43,3 +43,5 @@ Change the account service so that a user's folder is never larger than the disk
 - 2026-12-17T23:58Z Round 3 (review 3 of 0b8bf16): the sign-out is reordered and loses its give-up thread: forgotten, the folder's lock (at most 60 s), the close's own flush, then the shrink and trim only if the flush completed, then the service's descriptor dropped before the unmount. The space manager keeps no folder's descriptor across steps; every close forgets its folder; a sign-in and adopt take the folder's lock before the space lock; resizes and the trim go through the folder's descriptor. New root tests for F1, F2, F3 pass here and fail on 0b8bf16 (F1, F2: the close took the held path, detached and retired with no holder; F3: still watched after its close).
 - 2026-12-18T00:07Z Commit b41e34b (merged with main as 2c2a8d0) pushed; CI run 50189365296 started. Checked on the build machine: unit tests 73 pass; space::root 10/10 (one run counted kernel log lines left by the deliberate held-path runs of the 0b8bf16 comparison; rerun clean); folder:: 7/7.
 - 2026-12-18T00:47Z Waiting on CI run 50189365296: its image jobs have been in Build for over 50 minutes (freedesktop-sdk elements built from source, the known cache issue the coordinator described), not on this change.
+- 2026-12-18T02:00Z CI run 50189365296 on b41e34b (merged with main): every job and verdict green; O12 and O28 pass. Round 3 ready for the coordinator's review; not marked done.
+- 2026-12-18T02:01Z Third round received (b41e34b, merged with main as 2c2a8d0; run 50189365296 green in every job): the give-up thread is gone, sign-out flushes first and shrinks only if the flush completed and the folder's lock was had, the space manager no longer keeps folder descriptors across steps, every close forgets its folder, lock order is now user, folder, space, state; three new tests that fail on 0b8bf16. The coordinator read the new sign-out sequence. Two points it wants answered before a merge, given to a third independent reviewer as questions: what is on the mount when sign-out could not get the folder's lock and closes anyway, and whether the trim at sign-out is bounded. Not merged

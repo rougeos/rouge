@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T01:40Z
+updated: 2026-12-18T01:58Z
 parent: T020
 ---
 
@@ -54,3 +54,5 @@ Scrolling as a native Mac list is the default everywhere and in your canvas. One
 - 2026-12-18T01:27Z started
 - 2026-12-18T01:27Z Owner chose the fitted launch: making it the default on kit/t080b (from origin/main 638a858); the earlier launch stays as the switch's other side.
 - 2026-12-18T01:40Z kit/t080b pushed (d37b2ae fitted launch default, 882fd85 docs, merged with main for the new ci tool). Local: native-flicks PASS with the default launch (distance ours/native median 1.006, 0.96 to 1.30; path rms median 0.48%), scroll.launch.default PASS (default = fitted on all 22 flicks; first launch carries 2.47x median, 1.31 to 4.05), regrab-bounce KNOWN with unchanged numbers (-6.12 vs -7), mac-list headless 24/24, kit-core tests, typecheck. Waiting on the workflow run.
+- 2026-12-18T01:58Z Run 50203148066 (kit/t080b at 1467f87) passed: every job on arm64 and x86_64, macOS compile included; conformance 188 PASS, 0 FAIL, 1 KNOWN (regrab-bounce, T098, unchanged numbers) on each. native-flicks with the default launch: distance ours/native median 1.006 (0.96 to 1.30); scroll.launch.default PASS (first launch 2.47x median). Ready for the coordinator.
+- 2026-12-18T01:58Z Coordinator: run 50203148066 on kit/t080b read (all 16 jobs passed, the macOS compile among them). Stacked with the window lights' edge (T124) on main as kit/land29 for one run on the combined tree before landing.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T00:49Z
+updated: 2026-12-18T01:56Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T00:07Z Read-only installation spike done (build/flatpak-plan/readonly-spike.md, untracked): stock 1.18.6 lists, runs and resolves runtimes and extensions from a read-only installation in installations.d with no write except one failed repo-lock open on 'flatpak update' (not reported, command succeeded); but with autodownload on, a user install downloads an extension again into the user installation even when the read-only one has it
 - 2026-12-18T00:15Z Pushed 92a0049 to base/flatpak: rouge/flatpak.bst (patched 1.18.6, replaces freedesktop-sdk's), rouge/xdg-desktop-portal.bst, rouge/flatpak-config.bst, session variables in the account service, config/cache subvolume, tests F1 to F3 (part FP, run with part O). Elements built locally on aarch64 (the patch applies, the binaries carry it). CI run started
 - 2026-12-18T00:49Z Merged origin/main (fff26a6, the freedesktop-sdk cache lookup fix) into base/flatpak locally; pushed after the run in flight (50190740008) ends, which is past its Build start and is left to finish
+- 2026-12-18T01:56Z CI run 50190740008: images on both architectures, accounts short, integrity, updates pass; accounts O fails on F2 only: /tmp's time changed (a temporary file made and removed) and /var/log/audit/audit.log. Fixed the check (audit log excluded as system logs; a directory that existed and holds nothing new is recorded, not judged). F1 and F3 pass on x86_64. Pushed with the merge of main.
