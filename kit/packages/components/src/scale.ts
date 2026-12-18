@@ -102,20 +102,20 @@ export function macosLineHeight(size: number, mono = false): number {
 }
 
 /**
- * The scale under macOS's line heights: each size's line is macOS's for its text. Its glyphs stay
- * on the pixel they had: a single line centred in a control puts its baseline where it was
- * whatever its height, but an odd line (15, 17) in an even control starts on a half point, and
- * the renderer rounds a text's box to the device pixel half up, so at scale 1 the text would stand
- * a pixel lower. Such a size's label is raised an eighth of a point (`lower`), which rounds to the
- * pixel it had at scales 1 and 2: the rule of T207's `fieldInset` for a field's line, the same
- * number for the same reason.
+ * The scale under macOS's line heights: each size's line is macOS's for its text, and its label's
+ * `lower` is chosen so that the glyphs draw on the device pixel they had on our line. A single line
+ * centred in a control has its baseline in the same place whatever its height, but the renderer
+ * rounds twice: the text's box to the device pixel (half up), then the baseline within the line.
+ * A shorter line moves both fractions, so the drawn baseline can land a pixel off, at one scale,
+ * or only where the control itself sits on a half point (a copy button in a code view's header).
+ * Each value below is the middle of the range that draws every control's text on its old pixel at
+ * scales 1 and 2, on a whole point and on a half point (Inter's metrics; measured in the canvas,
+ * `apps/canvas/test/line-scale.mjs --measure`): small 0.25 to 0.44, regular 0 to 0.19, large
+ * -0.25 to -0.06 (T207's `fieldInset` takes -0.125 for a field's 17 pt line, the same number).
  */
+const MACOS_LOWER: Record<ControlSize, number> = { small: 0.375, regular: 0.125, large: -0.125 };
 const MACOS_SIZES = Object.fromEntries(
-  Object.entries(SCALE.sizes).map(([k, m]) => {
-    const line = macosLineHeight(m.text), lower = m.lower ?? 0;
-    const nudge = ((m.height - line) / 2 + lower) % 1 === 0.5 ? 0.125 : 0;
-    return [k, { ...m, line, ...(lower - nudge ? { lower: lower - nudge } : {}) }];
-  }),
+  Object.entries(SCALE.sizes).map(([k, m]) => [k, { ...m, line: macosLineHeight(m.text), lower: MACOS_LOWER[k as ControlSize] }]),
 ) as Record<ControlSize, ControlMetrics>;
 
 /** The metrics of a control of `size` under the scale in effect, its line under the line scale

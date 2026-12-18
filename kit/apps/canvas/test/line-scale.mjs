@@ -77,7 +77,7 @@ try {
             for (const a of (f?.all ?? []).slice(0, PER_ROLE)) {
               const out = join(tmp, `${slug(e.id)}-${slug(a.id)}-${scale}-${lines}.png`);
               const r = await c.shot(`#${a.id}`, { scale, pad: 0, out }).catch(() => null);
-              if (r) shots.set(a.id, { role, path: r.path, h: a.points[3] });
+              if (r) shots.set(a.id, { role, path: r.path, h: a.points[3], grid: a.onPixelGrid, at: a.points.slice(0, 2) });
             }
           }
         }
@@ -85,18 +85,23 @@ try {
       }
       if (!seen.ours || !seen.macos) continue;
       // 2. Each control drawn the same, pixel for pixel, in both settings.
-      let checked = 0, differ = 0;
+      // What differs, by cause: only the translucent backdrop behind the control (at most a few
+      // levels: what is under a menu moved), the control itself moved off the pixel grid (its
+      // container changed height by a fraction: a centred dialog), or its text (the rest).
+      let checked = 0, differ = 0, backdrop = 0, offGrid = 0;
       for (const [id, a] of seen.ours.shots) {
         const b = seen.macos.shots.get(id);
         if (!b || a.h !== b.h) continue;
         checked++;
         const d = await c.diff(a.path, b.path).catch((err) => ({ error: err.message }));
-        if (!d.same) {
-          differ++;
-          console.log(`REPORT line-scale.control @${scale} ${e.group} / ${e.title} ${a.role}#${id} (${a.h} pt high): ${d.error ?? `${d.pixels} pixels differ, box ${JSON.stringify(d.box)}, at most ${d.maxDifference}`}`);
-        }
+        if (d.same) continue;
+        const why = d.error ? "error" : d.maxDifference <= 8 ? "backdrop" : a.grid && !b.grid ? "off-grid" : "text";
+        if (why === "backdrop") backdrop++;
+        else if (why === "off-grid") offGrid++;
+        else differ++;
+        console.log(`REPORT line-scale.control @${scale} ${e.group} / ${e.title} ${a.role}#${id} (${a.h} pt high, at ${a.at} then ${b.at}): ${why}: ${d.error ?? `${d.pixels} pixels differ, box ${JSON.stringify(d.box)}, at most ${d.maxDifference}`}`);
       }
-      if (checked) console.log(`${differ ? "REPORT" : "PASS"} line-scale.controls @${scale} ${e.group} / ${e.title}: ${checked} controls, ${differ} drawn differently under macOS's line heights`);
+      if (checked) console.log(`${differ ? "REPORT" : "PASS"} line-scale.controls @${scale} ${e.group} / ${e.title}: ${checked} controls; ${differ} with their text drawn differently, ${offGrid} moved off the pixel grid with their container, ${backdrop} with only their backdrop different`);
       // 3. What changes height (in points, so once).
       if (scale === 1) {
         let changed = 0, lowOurs = -Infinity, lowMac = -Infinity;
