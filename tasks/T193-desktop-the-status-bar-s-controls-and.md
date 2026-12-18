@@ -2,10 +2,10 @@
 id: T193
 title: Desktop: the status bar's controls and the panels they open
 status: queued
-owner: unassigned
+owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:26Z
+updated: 2026-12-18T11:11Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 - [ ] An inventory of the status items with, for each, what macOS shows and what we show, put to the owner to choose from, as the controls inventory was
 - [ ] The panels the owner chose, built from kit's components on the menu material, shown in a canvas prototype of the menu bar with made-up state; keyboard reachable
 - [ ] What each panel needs from the base system (the services it reads and commands) listed for the OS coordinator
+
+## Log
+
+- 2026-12-18T11:11Z assigned: kit coordinator
