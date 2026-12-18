@@ -1,7 +1,7 @@
 ---
 id: T202
 title: CI: every job fetches the fonts from the network, and one refusal failed a run on main
-status: in-progress
+status: done
 owner: reorganization agent
 area: kit
 created: 2026-12-18
@@ -41,3 +41,8 @@ Main's run 50373841161 failed in five jobs on both architectures with no check r
 - 2026-12-18T22:24Z Landed on main as 3b121b5f (run 50396720053 read: 13 jobs green on both architectures and the macOS compile; the five committed files compared by the coordinator with the files in use on the Mac: same SHA-256; the workflow's change and cargo-offline.sh read). From the main checkout: the fonts check passes, the canvas stayed healthy, the Mac build script parses. The stale marker file of the removed script deleted from the main checkout.
 - 2026-12-18T22:49Z Proven on main's run 50400987028 (on 3b121b5f): passed, both architectures and the macOS compile, with the fonts read from the repository and the unit job's cargo offline.
 - 2026-12-18T22:49Z checked: The fonts come with the prepared image; no job fetches them; the time and the downloads saved are measured
+- 2026-12-18T22:49Z done
+
+## Result
+
+Landed as c08ee0e1 (the retry) and 3b121b5f. By the owner's decision D97 the fonts are files of the repository and not part of the prepared image, as this task's second item first said: no job, build script or set-up downloads a font (a run on main made 24 downloads, about 290 MB). The unit job's cargo runs offline from an artifact the build job hands over (kept one day; cargo-test 38 s to about 22 s; the build job about 6 s longer). Proven on main's run 50400987028, both architectures; all 586 pictures identical.
