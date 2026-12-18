@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:19Z
+updated: 2026-12-18T22:29Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ The owner, 2026-12-18, adding to the explorations started the same day (notifica
 - 2026-12-18T22:16Z started
 - 2026-12-18T22:18Z Started: branch kit/t205 from main; reading the decisions on users and sign-in, the overlay exploration as the model, the renderer's loops (spin, pulse, ping, slide with any period and travel; no radial gradients, no shaders). Research of the other systems and of the console's background delegated to a helper, written into kit/design/lock-screen.md.
 - 2026-12-18T22:19Z The owner, 2026-12-18, on the hover rule: "No-hover is not a 100% rule. More of a general design principle. Notifications are not \"normal\" UI anyway." (D62, refined.) Hover may be used where the surface is not an ordinary control and it is the better design; each use is named with its reason in the report.
+- 2026-12-18T22:29Z First draft pushed to kit/t205 ([skip ci]): three candidates (A row, B clock first, C one person first), two renderer-drawn backgrounds (light bands; dunes) and a frozen fallback of each, five canvas entries, a behaviour part (lock_checks) and a frame bench (tests/bench/lock_frames.mjs). Remote: type check clean, structure test passes. Research written into kit/design/lock-screen.md.
