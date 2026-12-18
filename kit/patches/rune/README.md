@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and backdrop blurs that keep reading the window behind layers that only fade or move, so that a window's chrome stays blurred while it opens and closes (T182, `see-through-backdrop-blur.patch`, against the fork's `30d8d9a9`; the patch's message holds its notes, and `apps/prototypes/test/window-motion.mjs` lists its checks as gaps until the pin carries it).
+This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and backdrop blurs that keep reading the window behind layers that only fade or move, on the GPU, so that a window's chrome stays blurred while it opens and closes (T182, `see-through-backdrop-blur.patch`, against the fork's `30d8d9a9`; the patch's message holds its notes, and `apps/prototypes/test/window-motion.mjs` lists its checks as gaps until the pin carries it).
 
 ## Moving to a newer upstream
 

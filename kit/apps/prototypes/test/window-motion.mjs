@@ -51,6 +51,8 @@ const GAPS = {
     "stretch-drawn": "T156: the software painter does not draw a scale along one axis",
     // It draws a layer it cannot turn flat, and the blurs in it unblurred.
     ...Object.fromEntries(blurred.filter((name) => name.startsWith("blurred-top-")).map((name) => [name, "T156: the software painter does not draw a perspective turn, nor the blur inside one"])),
+    // The change is the GPU painter's: a blur inside a fading layer reads that layer alone here.
+    ...Object.fromEntries(blurred.filter((name) => name.startsWith("blurred-fade-")).map((name) => [name, "T182: the software painter still draws a blur inside a fading layer over that layer alone (the change is the GPU painter's)"])),
   } : {}),
 };
 const checkOrGap = (name, ok, detail) => {

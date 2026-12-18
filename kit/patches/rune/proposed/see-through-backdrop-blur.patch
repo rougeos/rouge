@@ -1,93 +1,108 @@
-From 3a852e079f0bb5ec67bd32a39bbc7a1d294bec04 Mon Sep 17 00:00:00 2001
+From e914a4a626f2f2c65421db5cfbd3634bc9a66289 Mon Sep 17 00:00:00 2001
 From: kit <kit@localhost>
-Date: Fri, 18 Dec 2026 02:58:53 -0800
-Subject: [PATCH] rune: a backdrop blur inside layers that only fade or move
- reads the window behind them
+Date: Fri, 18 Dec 2026 04:27:35 -0800
+Subject: [PATCH] rune-render: a backdrop blur inside layers that only fade or
+ move reads the window behind them
 
 What. A `KIND_BACKDROP_BLUR` inside a layer drawn into a target of its own (an ancestor below full
 opacity, a fade transition, a rotation, a 3D turn, a scale along one axis) used to see only what
 that layer had drawn so far, CSS's Backdrop Root, which is an empty target behind a window's
-chrome. When every layer from the blur's own up to the outermost one only fades or moves (no layer
-blur, shader, mask, motion or scroll-fade blur, cache, cut-out, blend mode or dissolve; Inline
-ancestors without a turn), the blur now reads the window behind them instead:
+chrome. On the GPU it now reads the window behind them, through their transforms
+(new `layers/see_through.rs`):
 
-- GPU (rune-render, new `layers/see_through.rs`): those outermost layers are not drawn before the
-  frame's pass. At their place in it the pass splits, the part of the window their blurs read is
-  copied out (a `textureLoad` pass into an `Rgba16Float` texture, kept while such a blur is drawn),
-  and their subtree is drawn then. At each blur's split, the copy is drawn into the blur's backdrop
-  under what the layer has drawn so far (`src * (1 - dst.a) + dst`), through the composed
-  homography of the layers' transforms, before the blur runs. So the blurred backdrop follows the
-  turned shape at every frame, and an ancestor's opacity fades the blurred surface with the rest,
-  as a window fades as one. Only entry points that own the frame's pass arm it (`draw/frame.rs`,
-  `scaled.rs`); a caller's pass keeps the old behaviour. While such a blur is on screen the
-  partial-damage path declines the frame (it is drawn whole), since what the blur reads is not
-  bounded by the damage, and its layers are drawn even when their contents are unchanged.
-- CPU painter (`cpu_boot`): a layer drawn apart only because it fades and holds a backdrop blur
-  (`bin::plan_layers`' backdrop root, not turned, blurred, cached, blended or holed) paints the
-  window behind it (every instance before it, its open scopes closed) into its target's frame,
-  only on the tiles its blurs sample, and its blurs read the layer's pixels over that. It draws
-  no turn (it draws a turned layer flat, without its blurs), so only opacity changes there.
+- Planning, per blur, after the layers are planned: every layer with a target of its own from
+  the blur's up to the outermost one only fades or moves (no layer blur, shader, mask, motion or
+  scroll-fade blur, cache, cut-out, blend mode, dissolve, drop shadow or `isolation`), inline
+  ancestors on the way have no turn, no layer on the way draws anything before the next one
+  down, and the outermost layer's subtree holds only plainly rendered, inline or skipped layers
+  (no blur atlas, tiles or caches). The blur's read region is the part of it its clips show, out
+  to its reach, mapped through the composed homography; a region with a corner behind the eye
+  reads the whole window, and that blur alone.
+- Deciding, per call: an entry point that owns the frame's pass (`draw/frame.rs`, `scaled.rs`)
+  calls `begin_see_through` with its target before encoding the layers. It runs the split's own
+  planning (`pass::can_split_from`, factored out of `try_plan_split`) for every outermost layer's
+  read region and defers them only if all succeed, for that call alone (a guard clears it).
+  Anywhere else (`encode_layers` then `draw_range` or `draw_target_range_with`, a target that
+  can't be copied, a copy that wasn't prepared, sizes past the device's limits) every layer is
+  drawn before the pass as it always was: the blur falls back, the layer is never left out.
+- Drawing: at a deferred layer's place, the pass splits, the region its blurs read is copied out
+  of the frame's backdrop copy (a `textureLoad` pass, decoding when the source holds
+  sRGB-encoded values) into an `Rgba8UnormSrgb` texture, and the subtree is drawn then. At each
+  blur's split, the copy is drawn once, over the union of the regions the batch reads, into the
+  blur's backdrop under what the layer has drawn so far (`src * (1 - dst.a) + dst`, encoding when
+  the backdrop holds sRGB-encoded values), through the homography. So the blurred backdrop
+  follows the turned shape at every frame, and an ancestor's opacity fades the blurred surface
+  with the rest, as a window fades as one. While such a blur is on screen, the partial-damage
+  path declines the frame, and its layers are drawn even when their contents are unchanged.
+- Resources: the copy is sized to the regions read in 64-pixel steps, released with the other
+  backdrop copies at idle and hidden rest, trim and park (and the pipelines too when hidden or
+  parked), and counted with them (`BlurSurfaces`, the pool report).
+- Apple's native Metal backend without the runtime WGSL compiler runs only precompiled built-in
+  shaders, and these two are not in the precompiled inventory: the feature is off there at
+  compile time (the default features include the compiler). Registering them means running
+  `scripts/precompile-metal-shaders.sh` on a Mac.
 
-Layers that filter or composite what is behind them stay Backdrop Roots, as in CSS.
-`El::backdrop_blur`'s doc says so.
+The CPU painter is unchanged: a blur inside a fading layer reads that layer alone there.
+`El::backdrop_blur`'s doc says which layers bound the backdrop.
+
+Known limit: the result is exact over an opaque window. Over a translucent one the window shows
+through the faded layer as well as in the blur. A blur whose untransformed rectangle lies outside
+the window is still dropped by the ordinary blur preparation, in this case as in any transformed
+layer.
 
 Why. A window that opens or closes with a fade and a turn lost its material for exactly as long
 as it moved: its sidebar and toolbar showed their tint over the sharp wallpaper, and were blurred
 again once it rested (kit's T182, reported on the GPU renderer on macOS).
 
-Measured. Probe, a frosted panel over black and white stripes 4 pt apart, local contrast in the
-panel (0 is fully blurred), light/dark:
-- GPU (macOS, Metal): ancestor scaleY 0.9 and rotateX 10 (perspective 800), on an ancestor or the
-  panel itself, 0.188/0.310 before, 0/0 after; ancestor opacity 0.7, 0.431/0.518 before,
-  0.298/0.302 after (the blurred panel at 70% over the stripes); at rest, a uniform scale, an
-  offset and perspective alone, 0 before and after.
-- CPU painter (Linux): ancestor opacity 0.7, 0.431/0.518 before, 0.302/0.302 after.
-Kit's window page, how much of the sharp wallpaper's detail shows through the sidebar, held part
-way (before / after; 1 - opacity is what the window's own opacity lets through):
-- GPU: top opening at 0.3, 11%/8% before, 1%/0% after (0%); top closing at 0.15, 36%/34%, 29%/29%
-  (28%); fade opening at 0.5, 16%/14%, 7%/7% (6%); fade closing at 0.1, 31%/29%, 23%/23% (23%).
-- CPU painter: the fade's, as on the GPU.
-Cost, kit's window page looping its opening and closing:
-- GPU (macOS VM, alternating runs, two rounds): CPU-side encode median 0.97 and 1.10 ms before,
-  1.28 and 1.13 ms after for the top kind; 1.42 and 1.48 before, 1.57 and 1.55 after for the fade;
-  frames kept the display's 16.5 ms interval throughout. Per frame with such a blur: one copy of
-  the region the blurs read and one underlay draw per blur, and no partial redraw.
-- CPU painter (Linux build machine, alternating runs, three rounds, encode median): the fade at
-  scale 1, 44.3, 47.1 and 49.1 ms before, 46.7, 47.8 and 65.4 after (the last at a load of 6.9
-  against 3.9); at scale 2, 212, 185 and 194 before, 178, 184 and 288 after (load 7.5 against
-  4.5): within the machine's noise. It paints only the tiles the blurs sample; painting the whole
-  window behind the layer cost 9 ms at scale 1 and 80 ms at scale 2. The top kind is unchanged
-  (that painter draws its turn flat).
+Measured (macOS VM, Metal, kit's live canvas, the fork at 30d8d9a9 before):
+- Kit's window page, how much of the sharp wallpaper's detail shows through the sidebar held part
+  way, light/dark (before / after; the limit is what the window's own opacity lets through, plus
+  0.03): top opening at 0.3, 11/8% / 1/0% (3%); top closing at 0.15, 36/34% / 29/29% (31%); fade
+  opening at 0.5, 16/14% / 7/7% (9%); fade closing at 0.1, 31/29% / 23/23% (26%).
+- Cost, the page looping its opening and closing, alternating runs, two rounds, CPU-side encode
+  median: material top 0.88 and 1.08 ms before, 1.18 and 0.99 after; material fade 1.30 and 1.36
+  before, 1.47 and 1.09 after; opaque chrome unchanged; the frame interval stayed at 16.3 to
+  16.7 ms. Per frame with such a blur: one copy of the region read per outermost layer and one
+  underlay draw per blur batch, and no partial redraw.
+- N overlapping windows at opacity 0.9, each with a blurred sidebar, repainted 30 times, encode
+  median for N = 1, 2, 4, 8, 12 (two runs each): before 0.52-0.62, 0.53-0.60, 0.77-0.80,
+  0.90-1.25, 1.24-1.41 ms; after 0.50-0.52, 0.55-0.57, 0.75-0.92, 1.14-1.62, 1.46-1.68 ms. The
+  top window's sidebar is blurred after (at N = 1, 25.7 of detail against 25.5 that its 0.9
+  opacity lets through; 33.9 before).
+- An `El::blur` subtree with a faded child beside a frosted panel in a fading layer: the child is
+  drawn, before and after (the subtree is not deferred). A frosted panel in a layer turned along
+  one axis inside a fading layer that paints red first: drawn as before the change (such a chain
+  is not deferred).
 
 Files: rune-render (layers.rs, layers/see_through.rs (new), layers/encode.rs, layers/rest.rs,
-backdrop_blur/draw.rs, damaged/draw_armed.rs, draw/frame.rs, scaled.rs) and rune (el/backdrop.rs,
-render/cpu_boot/raster.rs, raster/turn.rs, painter.rs, painter/patch.rs), and a changelog entry.
+backdrop_blur/draw.rs, damaged/draw_armed.rs, draw/frame.rs, scaled.rs, pass.rs, pass/split.rs,
+residency/layer_pools.rs, warm.rs), rune (el/backdrop.rs, doc only), and a changelog entry.
 ---
  .../2026-12-18-see-through-backdrop-blur.md   |   1 +
  crates/rune-render/src/backdrop_blur/draw.rs  |   4 +
  crates/rune-render/src/damaged/draw_armed.rs  |   6 +
- crates/rune-render/src/draw/frame.rs          |   2 +
+ crates/rune-render/src/draw/frame.rs          |   5 +-
  crates/rune-render/src/layers.rs              |   5 +
- crates/rune-render/src/layers/encode.rs       |  31 +-
- crates/rune-render/src/layers/rest.rs         |  10 +-
- crates/rune-render/src/layers/see_through.rs  | 679 ++++++++++++++++++
- crates/rune-render/src/scaled.rs              |   2 +
- crates/rune/src/el/backdrop.rs                |  12 +-
- crates/rune/src/render/cpu_boot/painter.rs    |   2 +-
- .../rune/src/render/cpu_boot/painter/patch.rs |   1 +
- crates/rune/src/render/cpu_boot/raster.rs     |  19 +-
- .../rune/src/render/cpu_boot/raster/turn.rs   |  34 +-
- 14 files changed, 795 insertions(+), 13 deletions(-)
+ crates/rune-render/src/layers/encode.rs       |  27 +-
+ crates/rune-render/src/layers/rest.rs         |  17 +-
+ crates/rune-render/src/layers/see_through.rs  | 800 ++++++++++++++++++
+ crates/rune-render/src/pass.rs                |   1 +
+ crates/rune-render/src/pass/split.rs          |  31 +-
+ .../rune-render/src/residency/layer_pools.rs  |   9 +
+ crates/rune-render/src/scaled.rs              |   4 +
+ crates/rune-render/src/warm.rs                |   1 +
+ crates/rune/src/el/backdrop.rs                |  13 +-
+ 14 files changed, 910 insertions(+), 14 deletions(-)
  create mode 100644 changelog/unreleased/2026-12-18-see-through-backdrop-blur.md
  create mode 100644 crates/rune-render/src/layers/see_through.rs
 
 diff --git a/changelog/unreleased/2026-12-18-see-through-backdrop-blur.md b/changelog/unreleased/2026-12-18-see-through-backdrop-blur.md
 new file mode 100644
-index 000000000..e191b21b7
+index 000000000..d337962f0
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-18-see-through-backdrop-blur.md
 @@ -0,0 +1 @@
-+- A backdrop blur inside ancestors that only fade or move (opacity below 1, a rotation, a 3D turn, a scale along one axis) now blurs the window behind them, through their transforms, on the GPU at every frame and on the CPU painter under opacity, instead of the empty layer: a window that opens or closes with a fade and a turn keeps its chrome blurred. Ancestors that filter or composite (`El::blur`, `El::cache`, masks, shaders, blend modes) still bound the backdrop as CSS's Backdrop Root does. While such a blur is on screen the GPU frame is drawn whole.
++- A backdrop blur inside ancestors that only fade or move (opacity below 1, a rotation, a 3D turn, a scale along one axis) now blurs the window behind them on the GPU, through their transforms, at every frame, instead of the empty layer: a window that opens or closes with a fade and a turn keeps its chrome blurred. Ancestors that filter or composite (`El::blur`, `El::cache`, masks, shaders, blend modes, drop shadows, `isolation`) still bound the backdrop as CSS's Backdrop Root does, as does a caller's own `wgpu::RenderPass` (`Renderer::draw_range`) and the CPU painter. While such a blur is on screen the GPU frame is drawn whole, and the window copy it reads (8 bits a channel, the size of the region read) is held until the window rests.
 diff --git a/crates/rune-render/src/backdrop_blur/draw.rs b/crates/rune-render/src/backdrop_blur/draw.rs
 index 98b9e27e7..66d81f1b7 100644
 --- a/crates/rune-render/src/backdrop_blur/draw.rs
@@ -128,25 +143,35 @@ index b242dcbb1..3623403d1 100644
          if slots && d.retained.target_size() == Some((dst.width(), dst.height())) {
              d.present_baseline.mark_hooked();
 diff --git a/crates/rune-render/src/draw/frame.rs b/crates/rune-render/src/draw/frame.rs
-index 5875e37a5..c126fc6a5 100644
+index 5875e37a5..8829b595a 100644
 --- a/crates/rune-render/src/draw/frame.rs
 +++ b/crates/rune-render/src/draw/frame.rs
 @@ -139,6 +139,7 @@ impl Renderer {
                  }
              }
          }
-+        self.layers.see_through.armed.store(true, std::sync::atomic::Ordering::Relaxed);
++        let _live = self.begin_see_through(view, self.format);
          let layers_wrote_begin = self.encode_layers_timed_inner(encoder, ts.as_ref(), hook);
          let pass_ts = ts.and_then(|mut t| {
              if layers_wrote_begin {
-@@ -283,6 +284,7 @@ impl Renderer {
+@@ -283,6 +284,9 @@ impl Renderer {
          rune_staging::track_encoder(encoder);
          #[cfg(feature = "media")]
          let timestamps = timestamps.or_else(|| self.surfaces.as_ref().and_then(|s| s.timestamp_writes()));
-+        self.layers.see_through.armed.store(true, std::sync::atomic::Ordering::Relaxed);
++        // Backdrop blurs need the frame pass owned (below); only then can it draw see-through layers.
++        let blurs = self.has_backdrop_blur();
++        let _live = blurs.then(|| self.begin_see_through(view, self.format));
          let layers_wrote_begin = self.encode_layers_timed_inner(encoder, timestamps.as_ref(), &mut |_, _| {});
          let timestamps = timestamps.and_then(|mut t| {
              if layers_wrote_begin { t.beginning_of_pass_write_index = None; }
+@@ -291,7 +295,6 @@ impl Renderer {
+         if owns_ring {
+             self.frame_draw_counters.mark_timestamps_written();
+         }
+-        let blurs = self.has_backdrop_blur();
+         let raw_range = 0..self.count;
+         let range = self.cleared_range(view, &load, self.format, raw_range.clone());
+         self.frame_draw_counters.add_pass();
 diff --git a/crates/rune-render/src/layers.rs b/crates/rune-render/src/layers.rs
 index 5d2d4f9dd..315856f9b 100644
 --- a/crates/rune-render/src/layers.rs
@@ -178,19 +203,15 @@ index 5d2d4f9dd..315856f9b 100644
              staging_cpu_gauge: std::sync::Mutex::new(procwatch::Lease::empty(&rest::STAGING_CPU_GAUGE)),
              #[cfg(any(test, feature = "test-hooks"))]
 diff --git a/crates/rune-render/src/layers/encode.rs b/crates/rune-render/src/layers/encode.rs
-index 0778a919a..3dd76e868 100644
+index 0778a919a..f9faa70ca 100644
 --- a/crates/rune-render/src/layers/encode.rs
 +++ b/crates/rune-render/src/layers/encode.rs
-@@ -214,13 +214,28 @@ impl Renderer {
+@@ -214,13 +214,24 @@ impl Renderer {
          #[cfg(any(test, feature = "test-hooks"))]
          self.layers.tiled.drawn_instances.store(0, std::sync::atomic::Ordering::Relaxed);
          self.flush_uploads(encoder);
 +        #[cfg(any(test, feature = "test-hooks"))]
 +        self.layers.blur_atlas.reset_encode_counters();
-+        // An entry point whose frame pass is the renderer's own leaves the subtrees of layers
-+        // with see-through blurs for that pass to draw, at their place (`see_through`).
-+        let st = &self.layers.see_through;
-+        st.live.store(st.armed.swap(false, std::sync::atomic::Ordering::Relaxed) && !st.roots.is_empty(), std::sync::atomic::Ordering::Relaxed);
 +        self.encode_layers_loop(encoder, timestamps, hook, damage_rects, None)
 +    }
 +
@@ -212,7 +233,7 @@ index 0778a919a..3dd76e868 100644
  
          let encode_mask = damage_rects.filter(|_| !self.layers.plan.is_empty()).map(|rects| {
              layer_encode_mask(
-@@ -280,7 +295,7 @@ impl Renderer {
+@@ -280,7 +291,7 @@ impl Renderer {
  
          for depth in (0..=max_depth).rev() {
          for (index, l) in self.layers.plan.iter().enumerate().rev() {
@@ -221,7 +242,7 @@ index 0778a919a..3dd76e868 100644
              let disposition = self.layers.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
              if matches!(disposition, Disposition::ScrollFadeBlur { .. }) {
                  if encode_mask.as_ref().is_none_or(|m| m[index]) {
-@@ -322,7 +337,8 @@ impl Renderer {
+@@ -322,7 +333,8 @@ impl Renderer {
              if !matches!(disposition, Disposition::Render { .. }) { continue; }
              if encode_mask.as_ref().is_some_and(|m| !m[index]) { continue; }
              let Some(target) = &self.layers.targets[index] else { continue };
@@ -231,7 +252,7 @@ index 0778a919a..3dd76e868 100644
              let rect = disposition.rect();
              let draw_view = target.shader.as_ref().filter(|s| s.active()).map_or(&target.view, |s| &s.view);
              self.layer_encode_passes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-@@ -377,7 +393,9 @@ impl Renderer {
+@@ -377,7 +389,9 @@ impl Renderer {
              target.encode_sync.on_record(seq);
              recorded_targets.push((Arc::clone(&target.encode_sync), seq));
          }
@@ -242,21 +263,33 @@ index 0778a919a..3dd76e868 100644
          }
          if !recorded_targets.is_empty() {
              self.layers.encode_tracker.record_encoder(encoder, recorded_targets);
-@@ -434,6 +452,9 @@ impl Renderer {
+@@ -434,6 +448,9 @@ impl Renderer {
              }
              assert!(l.end < range.end, "draw_range must not split a layer scope");
              self.draw_plain(pass, format, cursor..l.begin, target, true, hook);
-+            if target.is_none() && self.layers.see_through.deferred.get(index).copied().unwrap_or(false) {
++            if target.is_none() && self.is_see_through_root(index) {
 +                self.draw_see_through_root(pass, format, index, hook);
 +            }
              let disposition = self.layers.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
              if let (Disposition::Render { .. } | Disposition::Cached { .. }, Some(t)) = (disposition, &self.layers.targets[index]) {
                  let blend_mode = if !l.blend_mode.is_normal() {
 diff --git a/crates/rune-render/src/layers/rest.rs b/crates/rune-render/src/layers/rest.rs
-index b9c3eb06d..5c8d4ae28 100644
+index b9c3eb06d..3b72fd406 100644
 --- a/crates/rune-render/src/layers/rest.rs
 +++ b/crates/rune-render/src/layers/rest.rs
-@@ -268,6 +268,12 @@ impl Renderer {
+@@ -213,7 +213,10 @@ impl Renderer {
+                 &mut l.retained.iter().chain(l.tiled.retained.iter().map(|rt| &rt.target)).map(Self::target_bytes),
+             ),
+             pool("layer-spare", &mut l.spare.iter().map(Self::target_bytes)),
+-            pool("backdrops", &mut self.backdrops.iter().map(|b| texture_bytes(&b.texture))),
++            pool(
++                "backdrops",
++                &mut self.backdrops.iter().map(|b| texture_bytes(&b.texture)).chain(Some(self.see_through_bytes()).filter(|&b| b > 0)),
++            ),
+             pool(
+                 "glyph-atlas",
+                 &mut std::iter::once(self.atlas.as_ref()).chain(self.atlas_pages.iter().map(|p| p.0.as_ref())).map(texture_bytes),
+@@ -268,6 +271,12 @@ impl Renderer {
                  None => rect,
              });
          }
@@ -269,7 +302,7 @@ index b9c3eb06d..5c8d4ae28 100644
          let b = reads.unwrap_or([0, 0, 1, 1]);
          let need = [b[2].saturating_sub(b[0]), b[3].saturating_sub(b[1])]
              .map(|v| v.max(1).next_multiple_of(pass::BACKDROP_STEP));
-@@ -298,12 +304,14 @@ impl Renderer {
+@@ -298,12 +307,14 @@ impl Renderer {
      /// left it in `self.extra`. Unused copies age out via [`pass::BackdropRetention`], unbinding
      /// their `BackdropBlur` source bind groups so `wgpu` releases the GPU textures.
      pub fn prepare_backdrops(&mut self, device: &wgpu::Device, viewport: (u32, u32), cull_root_blurs: bool) {
@@ -285,12 +318,28 @@ index b9c3eb06d..5c8d4ae28 100644
          let mut layer_used = false;
          for &(at, ref i) in &self.effects {
              let is_blur = i.kind() == Some(Kind::BackdropBlur);
+@@ -472,6 +483,7 @@ impl Renderer {
+         // the lightweight `BackdropBlur` shell when a blur was active on screen (two-step contract).
+         let had_active_blur = self.has_backdrop_blur();
+         self.backdrops.clear();
++        self.layers.see_through.release(all);
+         if let Some(blur) = &mut self.backdrop_blur {
+             backdrop_blur::hooks::give_back(blur);
+         }
+@@ -589,6 +601,7 @@ impl Renderer {
+         self.layers.forget_descriptors();
+         if !self.backdrop_used {
+             self.backdrops.clear();
++            self.layers.see_through.release(false);
+             if let Some(blur) = &mut self.backdrop_blur {
+                 backdrop_blur::hooks::give_back(blur);
+             }
 diff --git a/crates/rune-render/src/layers/see_through.rs b/crates/rune-render/src/layers/see_through.rs
 new file mode 100644
-index 000000000..9eb4aeedc
+index 000000000..7e6356bb2
 --- /dev/null
 +++ b/crates/rune-render/src/layers/see_through.rs
-@@ -0,0 +1,679 @@
+@@ -0,0 +1,800 @@
 +//! Backdrop blurs inside layers that only move, turn or fade.
 +//!
 +//! A layer is drawn into a target of its own before the frame's pass, so a `KIND_BACKDROP_BLUR`
@@ -310,11 +359,24 @@ index 000000000..9eb4aeedc
 +//! follows the turned shape, and an opacity fades the blurred surface with the rest of the
 +//! window, as a window fades as one.
 +//!
++//! The decision is taken per frame by the entry point that owns the frame's pass
++//! ([`Renderer::begin_see_through`]), only when every outermost layer's split is known to succeed
++//! (the same planning the split itself runs), and it lasts for that entry point's call alone.
++//! Anywhere else (a caller's pass through [`Renderer::draw_range`], a target that can't be
++//! copied, a frame whose copy wasn't prepared) the layers are drawn before the pass as they
++//! always were, and the blur reads what its layer has drawn: a fallback that loses the blur,
++//! never the layer.
++//!
 +//! Layers that filter or blend what is behind them stay Backdrop Roots, as in CSS: a blur
 +//! (`El::blur`), an element shader, a mask, a motion or scroll-fade blur, a cache, a cutout hole,
-+//! a blend mode or a dissolve. So do layers drawn only when the frame's pass is the renderer's
-+//! own: a caller's pass ([`Renderer::draw_range`]) can't be split, and keeps the old behaviour.
-+//! Frames with such a blur are drawn whole (the partial-damage path declines them).
++//! a blend mode or a dissolve; so do layers isolated for a drop shadow or by `isolation`, and an
++//! outermost layer whose subtree holds anything drawn outside the plain layer passes (the blur
++//! atlas, tiles, caches). A layer on the way that draws something of its own before the next
++//! layer down the way does too, since the copy holds only the window. The result is exact over an
++//! opaque window; over a translucent one, the window shows through the faded layer as well as in
++//! the blur. Frames with such a blur are drawn whole (the partial-damage path declines them).
++//! On Apple's native Metal backend without the runtime WGSL compiler, whose shaders must all be
++//! precompiled, the feature is off.
 +use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 +
 +use super::plan::Disposition;
@@ -376,10 +438,8 @@ index 000000000..9eb4aeedc
 +    /// Per plan index: on a blurred layer's way to its root (drawn even when its contents are
 +    /// unchanged, since what it shows of the window behind it moves).
 +    pub chain: Vec<bool>,
-+    /// Set by an entry point whose frame pass is the renderer's own, just before it encodes the
-+    /// layers; taken by the encode.
-+    pub armed: AtomicBool,
-+    /// The encode left the roots' subtrees for the frame's pass to draw.
++    /// Set by [`Renderer::begin_see_through`] for one entry point's call, while the roots'
++    /// subtrees are left for the frame's pass to draw; cleared when its guard drops.
 +    pub live: AtomicBool,
 +    /// The root whose window copy the texture holds while its subtree is drawn.
 +    pub active: Active,
@@ -389,8 +449,10 @@ index 000000000..9eb4aeedc
 +pub struct Gpu {
 +    device: wgpu::Device,
 +    copy_layout: wgpu::BindGroupLayout,
-+    copy_pipeline: wgpu::RenderPipeline,
++    /// Plain, and decoding an sRGB-encoded source.
++    copy_pipelines: [wgpu::RenderPipeline; 2],
 +    under_layout: wgpu::BindGroupLayout,
++    /// Per backdrop format; one in an 8-bit `Unorm` format encodes to sRGB.
 +    under: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
 +    sampler: wgpu::Sampler,
 +    uniforms: wgpu::Buffer,
@@ -400,7 +462,21 @@ index 000000000..9eb4aeedc
 +    scratch: Vec<u8>,
 +}
 +
-+const EXT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
++/// The window copy holds linear premultiplied colour at 8 bits a channel with sRGB's curve: the
++/// precision of the window it copies, at half the memory of a float format.
++const EXT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
++
++/// Off on Apple's native Metal backend without a runtime WGSL compiler, which runs only
++/// precompiled built-in shaders.
++const SHADERS_AVAILABLE: bool =
++    !cfg!(all(any(target_os = "macos", target_os = "ios"), feature = "metal-backend", not(feature = "metal-wgsl-compiler")));
++
++/// Clears [`SeeThrough::live`] when the entry point that set it returns.
++pub(crate) struct LiveFrame<'a>(&'a AtomicBool);
++
++impl Drop for LiveFrame<'_> {
++    fn drop(&mut self) { self.0.store(false, Ordering::Relaxed); }
++}
 +
 +const COPY_WGSL: &str = r#"
 +@group(0) @binding(0) var source: texture_2d<f32>;
@@ -411,10 +487,18 @@ index 000000000..9eb4aeedc
 +    return vec4(points[index], 0.0, 1.0);
 +}
 +
++fn dec(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
++
 +@fragment fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 +    let size = vec2<i32>(textureDimensions(source));
 +    let p = clamp(vec2<i32>(floor(pos.xy)) + vec2<i32>(offset.xy), vec2(0), size - vec2(1));
-+    return textureLoad(source, p, 0);
++    var c = textureLoad(source, p, 0);
++    // The source holds sRGB-encoded values (an 8-bit `Unorm` target blended in sRGB): decode.
++    if (CONVERT && c.a > 0.0) {
++        let rgb = c.rgb / c.a;
++        c = vec4(vec3(dec(rgb.r), dec(rgb.g), dec(rgb.b)) * c.a, c.a);
++    }
++    return c;
 +}
 +"#;
 +
@@ -425,8 +509,7 @@ index 000000000..9eb4aeedc
 +    h2: vec4<f32>,
 +    // The copy's corner in the window, then its texture's size.
 +    ext: vec4<f32>,
-+    // The backdrop's corner in the window, then the colour conversion (0 none, 1 encode to sRGB,
-+    // 2 decode from it).
++    // The backdrop's corner in the window.
 +    bd: vec4<f32>,
 +    // The copy's size in the window.
 +    read: vec4<f32>,
@@ -441,7 +524,6 @@ index 000000000..9eb4aeedc
 +}
 +
 +fn enc(c: f32) -> f32 { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
-+fn dec(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
 +
 +@fragment fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 +    let p = vec3(pos.xy + u.bd.xy, 1.0);
@@ -451,18 +533,19 @@ index 000000000..9eb4aeedc
 +    // Past the copy (the window's edge), its edge repeats, as a blur at the window's edge does.
 +    s = clamp(s, u.ext.xy + vec2(0.5), u.ext.xy + u.read.xy - vec2(0.5));
 +    var c = textureSampleLevel(ext, samp, (s - u.ext.xy) / u.ext.zw, 0.0);
-+    if (u.bd.z > 0.5 && c.a > 0.0) {
-+        var rgb = c.rgb / c.a;
-+        if (u.bd.z < 1.5) {
-+            rgb = vec3(enc(rgb.r), enc(rgb.g), enc(rgb.b));
-+        } else {
-+            rgb = vec3(dec(rgb.r), dec(rgb.g), dec(rgb.b));
-+        }
-+        c = vec4(rgb * c.a, c.a);
++    // The copy is linear; a backdrop in an 8-bit `Unorm` format holds sRGB-encoded values.
++    if (CONVERT && c.a > 0.0) {
++        let rgb = c.rgb / c.a;
++        c = vec4(vec3(enc(rgb.r), enc(rgb.g), enc(rgb.b)) * c.a, c.a);
 +    }
 +    return c;
 +}
 +"#;
++
++/// `source` with its `CONVERT` constant.
++fn with_convert(source: &str, convert: bool) -> String {
++    format!("const CONVERT: bool = {convert};\n{source}")
++}
 +
 +/// Row-major 3×3 product `a · b` (`b` applied first).
 +fn mul(a: [f32; 9], b: [f32; 9]) -> [f32; 9] {
@@ -477,7 +560,8 @@ index 000000000..9eb4aeedc
 +
 +const IDENTITY: [f32; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
 +
-+/// The bounds of `r` (`[x0, y0, x1, y1]`) through `h`, or `None` if a corner goes behind the eye.
++/// The bounds of `r` (`[x0, y0, x1, y1]`) through `h`, or `None` if a corner goes behind the eye
++/// (the caller then reads the whole window: the visible part of such a region is unbounded).
 +fn mapped_bounds(h: [f32; 9], r: [f32; 4]) -> Option<[f32; 4]> {
 +    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
 +    for (x, y) in [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])] {
@@ -493,7 +577,9 @@ index 000000000..9eb4aeedc
 +/// Whether a layer that renders into a target of its own only moves, turns or fades its contents
 +/// (so a blur inside it may read the window behind it).
 +fn see_through_layer(l: &Layer) -> bool {
-+    l.blur <= 0.0
++    !l.isolated
++        && l.drop_shadow.is_none()
++        && l.blur <= 0.0
 +        && !l.blur_atlas
 +        && l.shader.is_none()
 +        && l.mask.is_none()
@@ -506,8 +592,14 @@ index 000000000..9eb4aeedc
 +        && l.turn.is_none_or(|t| t.is_finite() && !t.is_singular())
 +}
 +
++/// A format whose values the renderer keeps sRGB-encoded (an 8-bit `Unorm` target; `Renderer`
++/// blends in sRGB there). The `Srgb` and float formats hold linear values.
 +fn is_unorm8(f: wgpu::TextureFormat) -> bool {
 +    matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm)
++}
++
++fn union(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {
++    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 +}
 +
 +impl Renderer {
@@ -519,8 +611,12 @@ index 000000000..9eb4aeedc
 +        let mut h = IDENTITY;
 +        let mut index = layer;
 +        let mut root = layer;
++        let mut below: Option<usize> = None;
 +        loop {
 +            let l = plan.get(index)?;
++            // The copy holds the window alone: a layer on the way that draws before the next one
++            // down would be missing under the blur.
++            if let Some(b) = below && plan[b].begin != l.begin + 1 { return None; }
 +            match self.layers.planner.dispositions.get(index).copied() {
 +                Some(Disposition::Render { .. }) if self.layers.targets.get(index).is_some_and(Option::is_some) => {
 +                    if !see_through_layer(l) { return None; }
@@ -530,12 +626,28 @@ index 000000000..9eb4aeedc
 +                Some(Disposition::Inline) if l.turn.is_none() => {}
 +                _ => return None,
 +            }
++            below = Some(index);
 +            match l.parent {
 +                Some(p) => index = p,
 +                None => break,
 +            }
 +        }
-+        h.iter().all(|v| v.is_finite()).then_some((root, h))
++        (h.iter().all(|v| v.is_finite()) && self.root_subtree_plain(root)).then_some((root, h))
++    }
++
++    /// Whether everything in `root`'s subtree is drawn by the layer passes the frame's pass
++    /// re-runs for it: no blur atlas (its passes read layer targets at their depth, before the
++    /// subtree would be drawn), tiles or caches.
++    fn root_subtree_plain(&self, root: usize) -> bool {
++        let plan = &self.layers.plan;
++        let end = root + 1 + plan[root + 1..].partition_point(|l| l.begin < plan[root].end);
++        (root..end).all(|i| {
++            !plan[i].blur_atlas
++                && matches!(
++                    self.layers.planner.dispositions.get(i),
++                    Some(Disposition::Render { .. } | Disposition::Inline | Disposition::Skip)
++                )
++        })
 +    }
 +
 +    /// Finds this frame's blurs inside layers that only move, turn or fade (after the layers are
@@ -546,11 +658,23 @@ index 000000000..9eb4aeedc
 +        layers.clear();
 +        roots.clear();
 +        let mut reads: Vec<(usize, [f32; 4])> = Vec::new();
-+        if vw > 0 && vh > 0 && backdrop_blur::hooks::get().is_some() {
++        if SHADERS_AVAILABLE && vw > 0 && vh > 0 && backdrop_blur::hooks::get().is_some() {
 +            for (at, i) in &self.effects {
 +                if i.kind() != Some(Kind::BackdropBlur) { continue; }
-+                let Some((Some(layer), _)) = self.effect_target(*at) else { continue };
-+                let Some(plan) = backdrop_blur::plan_region(i, (vw, vh)) else { continue };
++                let Some((Some(layer), clip)) = self.effect_target(*at) else { continue };
++                // What it shows is its rectangle inside its clips; it reads that, out to its reach.
++                let shown = [
++                    i.rect[0].max(i.clip[0]),
++                    i.rect[1].max(i.clip[1]),
++                    (i.rect[0] + i.rect[2]).min(i.clip[2]),
++                    (i.rect[1] + i.rect[3]).min(i.clip[3]),
++                ];
++                let shown = clip.map_or(shown, |c| [shown[0].max(c[0]), shown[1].max(c[1]), shown[2].min(c[2]), shown[3].min(c[3])]);
++                if !(shown[2] > shown[0] && shown[3] > shown[1]) { continue; }
++                let mut visible = *i;
++                visible.rect = [shown[0], shown[1], shown[2] - shown[0], shown[3] - shown[1]];
++                let Some(plan) = backdrop_blur::plan_region(&visible, (vw, vh)) else { continue };
++                let region = plan.region;
 +                let seen = match layers.iter().find(|s| s.layer == layer) {
 +                    Some(s) => *s,
 +                    None => {
@@ -560,15 +684,10 @@ index 000000000..9eb4aeedc
 +                        s
 +                    }
 +                };
-+                let Some(b) = mapped_bounds(seen.h, plan.region) else {
-+                    layers.retain(|s| s.layer != layer);
-+                    continue;
-+                };
++                let b = mapped_bounds(seen.h, region).unwrap_or([0.0, 0.0, vw as f32, vh as f32]);
 +                reads.push((seen.root, b));
 +            }
 +        }
-+        // A layer whose blur region turned out unusable is gone from `layers`; its reads go too.
-+        reads.retain(|(root, _)| layers.iter().any(|s| s.root == *root));
 +        for &(root, b) in &reads {
 +            let edge = |v: f32, max: u32| v.clamp(0.0, max as f32);
 +            let r = [
@@ -578,7 +697,7 @@ index 000000000..9eb4aeedc
 +                edge((b[3] + 2.0).ceil(), vh) as u32,
 +            ];
 +            match roots.iter_mut().find(|s| s.layer == root) {
-+                Some(s) => s.read = [s.read[0].min(r[0]), s.read[1].min(r[1]), s.read[2].max(r[2]), s.read[3].max(r[3])],
++                Some(s) => s.read = union(s.read, r),
 +                None => {
 +                    let begin_end = self.layers.plan[root].end;
 +                    let end = root + 1 + self.layers.plan[root + 1..].partition_point(|l| l.begin < begin_end);
@@ -624,32 +743,34 @@ index 000000000..9eb4aeedc
 +
 +    /// The window region the frame's backdrop copies must also hold, for the roots' reads.
 +    pub(crate) fn see_through_reads(&self) -> Option<[u32; 4]> {
-+        self.layers.see_through.roots.iter().map(|r| r.read).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
++        self.layers.see_through.roots.iter().map(|r| r.read).reduce(union)
 +    }
 +
 +    /// Makes the pipelines, the window copy's texture and this frame's uniforms (after the
-+    /// backdrops are sized).
++    /// backdrops are sized). A frame whose copy can't be made keeps its layers drawn before the pass.
 +    pub(crate) fn prepare_see_through_gpu(&mut self, device: &wgpu::Device, staging: &rune_staging::Staging) {
 +        if self.layers.see_through.roots.is_empty() { return; }
 +        let layer_fmt = self.layer_format();
-+        let main_format = self.format;
-+        let main_bd = self.backdrops.iter().find(|b| b.format == main_format).map(|b| b.origin);
++        let main_bd = self.backdrops.iter().find(|b| b.format == self.format).map(|b| b.origin);
 +        let layer_bd = self.backdrops.iter().find(|b| b.format == layer_fmt).map(|b| b.origin);
++        let limits = device.limits();
 +        let st = &mut self.layers.see_through;
-+        let (Some(main_bd), Some(layer_bd)) = (main_bd, layer_bd) else {
-+            st.roots.clear();
-+            st.layers.clear();
-+            st.deferred.clear();
-+            st.chain.clear();
++        let need = st.roots.iter().fold([1u32, 1u32], |a, r| [a[0].max(r.read[2] - r.read[0]), a[1].max(r.read[3] - r.read[1])]);
++        let max = limits.max_texture_dimension_2d;
++        let slots = st.roots.len() + st.layers.len();
++        let fits_device = need[0] <= max && need[1] <= max && (slots as u64).next_power_of_two().max(4) * SLOT <= limits.max_buffer_size.min(u32::MAX as u64);
++        let (Some(main_bd), Some(layer_bd), true) = (main_bd, layer_bd, fits_device) else {
++            st.clear_frame();
 +            return;
 +        };
 +        let gpu = st.gpu.get_or_insert_with(|| Gpu::new(device));
 +        gpu.ensure_under(layer_fmt);
-+        let need = st.roots.iter().fold([1u32, 1u32], |a, r| [a[0].max(r.read[2] - r.read[0]), a[1].max(r.read[3] - r.read[1])]);
-+        let need = need.map(|v| v.next_multiple_of(STEP));
++        // Sized in steps (so a region that moves makes no texture), within the device's limit.
++        let need = need.map(|v| v.next_multiple_of(STEP).min(max));
 +        let have = gpu.ext.as_ref().map(|(t, _)| [t.width(), t.height()]);
 +        let fits = have.is_some_and(|h| h[0] >= need[0] && h[1] >= need[1] && (h[0] as u64 * h[1] as u64) <= (need[0] as u64 * need[1] as u64) * 4);
 +        if !fits {
++            gpu.ext = None;
 +            let texture = device.create_texture(&wgpu::TextureDescriptor {
 +                label: Some("see-through window copy"),
 +                size: wgpu::Extent3d { width: need[0], height: need[1], depth_or_array_layers: 1 },
@@ -664,7 +785,6 @@ index 000000000..9eb4aeedc
 +            gpu.ext = Some((texture, view));
 +            gpu.under_bind = None;
 +        }
-+        let slots = st.roots.len() + st.layers.len();
 +        if gpu.slots < slots {
 +            gpu.slots = slots.next_power_of_two().max(4);
 +            gpu.uniforms = Gpu::uniforms(device, gpu.slots);
@@ -690,13 +810,6 @@ index 000000000..9eb4aeedc
 +                ],
 +            }));
 +        }
-+        // What the copy holds (a texel of the main backdrop's format as sampled) and what the
-+        // layer's backdrop holds: sRGB-encoded values in an 8-bit `Unorm` target, linear otherwise.
-+        let mode = match (is_unorm8(main_format), is_unorm8(layer_fmt)) {
-+            (false, true) => 1.0f32,
-+            (true, false) => 2.0,
-+            _ => 0.0,
-+        };
 +        gpu.scratch.clear();
 +        gpu.scratch.resize(slots * SLOT as usize, 0);
 +        for r in &st.roots {
@@ -712,7 +825,7 @@ index 000000000..9eb4aeedc
 +                h[3], h[4], h[5], 0.0,
 +                h[6], h[7], h[8], 0.0,
 +                r.read[0] as f32, r.read[1] as f32, ext_size[0] as f32, ext_size[1] as f32,
-+                layer_bd[0] as f32, layer_bd[1] as f32, mode, 0.0,
++                layer_bd[0] as f32, layer_bd[1] as f32, 0.0, 0.0,
 +                (r.read[2] - r.read[0]) as f32, (r.read[3] - r.read[1]) as f32, 0.0, 0.0,
 +            ];
 +            let at = s.slot as usize * SLOT as usize;
@@ -721,10 +834,37 @@ index 000000000..9eb4aeedc
 +        staging.write_buffer(&gpu.uniforms, 0, &gpu.scratch);
 +    }
 +
-+    /// Whether the layer at `index` is a root drawn at its place in the frame's pass this frame.
++    /// Called by an entry point that owns the frame's pass, drawing into `view` in `format`, before
++    /// it encodes the layers: leaves the roots' subtrees for that pass to draw when every root's
++    /// split is known to succeed, for as long as the returned guard lives. Otherwise every layer
++    /// is drawn before the pass, as without this module.
++    pub(crate) fn begin_see_through(&self, view: &wgpu::TextureView, format: wgpu::TextureFormat) -> LiveFrame<'_> {
++        let st = &self.layers.see_through;
++        let ready = !st.roots.is_empty()
++            && st.gpu.as_ref().is_some_and(|g| {
++                g.ext.is_some() && g.under_bind.is_some() && g.under.iter().any(|(f, _)| *f == self.layer_format())
++            });
++        let (origin, size) = self.target_frame(None);
++        let live = ready
++            && st.roots.iter().all(|r| {
++                let read = [[r.read[0] as f32, r.read[1] as f32, r.read[2] as f32, r.read[3] as f32]];
++                pass::can_split_from(self, view.texture(), format, origin, size, Some(&read))
++            });
++        st.live.store(live, Ordering::Relaxed);
++        LiveFrame(&st.live)
++    }
++
++    /// Whether the layer at `index` is in a root's subtree, drawn at the root's place in the
++    /// frame's pass in this entry point's call.
 +    #[inline]
 +    pub(crate) fn is_deferred(&self, index: usize) -> bool {
 +        self.layers.see_through.live.load(Ordering::Relaxed) && self.layers.see_through.deferred.get(index).copied().unwrap_or(false)
++    }
++
++    /// Whether the layer at `index` is a root to draw here, in the frame's pass.
++    #[inline]
++    pub(crate) fn is_see_through_root(&self, index: usize) -> bool {
++        self.is_deferred(index) && self.layers.see_through.roots.iter().any(|r| r.layer == index)
 +    }
 +
 +    /// In the frame's pass, at a root's place: ends the pass, copies the window its blurs read and
@@ -749,13 +889,13 @@ index 000000000..9eb4aeedc
 +            self.encode_layers_loop(encoder, None, hook, None, Some((root.layer, root.end)));
 +            st.active.set(None);
 +        });
-+        if done.is_none() && st.live.load(Ordering::Relaxed) && crate::gpu_log_enabled() {
-+            eprintln!("[rune gpu] see-through: the frame's pass could not split at layer {index}; its subtree is not drawn");
-+        }
++        // `begin_see_through` ran the split's own planning on this target before deferring.
++        debug_assert!(done.is_some(), "see-through: a split planned to succeed failed at layer {index}");
 +    }
 +
 +    /// At a blur inside a layer whose root's window copy is current: draws the window, through
-+    /// the layers' transforms, into the blur's backdrop under what the layer has drawn so far.
++    /// the layers' transforms, into the blur's backdrop under what the layer has drawn so far,
++    /// once over the union of the regions the blurs read.
 +    pub(crate) fn underlay_see_through(&self, encoder: &mut wgpu::CommandEncoder, bd: &Backdrop, layer: usize, regions: &[[f32; 4]]) {
 +        let st = &self.layers.see_through;
 +        let Some(root) = st.active.get() else { return };
@@ -765,6 +905,12 @@ index 000000000..9eb4aeedc
 +        let Some(bind) = gpu.under_bind.as_ref() else { return };
 +        let (w, h) = (bd.texture.width(), bd.texture.height());
 +        let o = [bd.origin[0] as f32, bd.origin[1] as f32];
++        let Some(r) = regions.iter().copied().reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]) else { return };
++        let x0 = (r[0].floor() - o[0]).clamp(0.0, w as f32) as u32;
++        let y0 = (r[1].floor() - o[1]).clamp(0.0, h as f32) as u32;
++        let x1 = (r[2].ceil() - o[0]).clamp(0.0, w as f32) as u32;
++        let y1 = (r[3].ceil() - o[1]).clamp(0.0, h as f32) as u32;
++        if x1 <= x0 || y1 <= y0 { return; }
 +        self.frame_draw_counters.add_pass();
 +        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
 +            label: Some("see-through underlay"),
@@ -781,15 +927,36 @@ index 000000000..9eb4aeedc
 +        });
 +        pass.set_pipeline(pipeline);
 +        pass.set_bind_group(0, bind, &[(seen.slot as u64 * SLOT) as u32]);
-+        for r in regions {
-+            let x0 = (r[0].floor() - o[0]).clamp(0.0, w as f32) as u32;
-+            let y0 = (r[1].floor() - o[1]).clamp(0.0, h as f32) as u32;
-+            let x1 = (r[2].ceil() - o[0]).clamp(0.0, w as f32) as u32;
-+            let y1 = (r[3].ceil() - o[1]).clamp(0.0, h as f32) as u32;
-+            if x1 <= x0 || y1 <= y0 { continue; }
-+            pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
-+            self.frame_draw_counters.add_draws(1);
-+            pass.draw(0..3, 0..1);
++        pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
++        self.frame_draw_counters.add_draws(1);
++        pass.draw(0..3, 0..1);
++    }
++
++    /// Bytes the window copy holds (counted with the backdrop copies).
++    pub(crate) fn see_through_bytes(&self) -> u64 {
++        self.layers.see_through.gpu.as_ref().and_then(|g| g.ext.as_ref()).map_or(0, |(t, _)| crate::residency::texture_logical_bytes(t))
++    }
++}
++
++impl SeeThrough {
++    /// Forgets this frame's roots: every layer is drawn before the pass.
++    fn clear_frame(&mut self) {
++        self.roots.clear();
++        self.layers.clear();
++        self.deferred.clear();
++        self.chain.clear();
++    }
++
++    /// Gives back the window copy where the other backdrop copies are given back (a window at
++    /// rest, hidden or parked), and with `all` the pipelines too. The next frame with such a blur
++    /// makes them again.
++    pub(crate) fn release(&mut self, all: bool) {
++        self.clear_frame();
++        if all {
++            self.gpu = None;
++        } else if let Some(gpu) = self.gpu.as_mut() {
++            gpu.ext = None;
++            gpu.under_bind = None;
 +        }
 +    }
 +}
@@ -842,31 +1009,34 @@ index 000000000..9eb4aeedc
 +                uniform(2, UNDER_BYTES),
 +            ],
 +        });
-+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-+            label: Some("see-through copy"),
-+            source: wgpu::ShaderSource::Wgsl(COPY_WGSL.into()),
-+        });
 +        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
 +            label: Some("see-through copy"),
 +            bind_group_layouts: &[Some(&copy_layout)],
 +            immediate_size: 0,
 +        });
-+        let copy_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-+            label: Some("see-through copy"),
-+            layout: Some(&layout),
-+            vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-+            fragment: Some(wgpu::FragmentState {
-+                module: &module,
-+                entry_point: Some("fs"),
-+                compilation_options: Default::default(),
-+                targets: &[Some(wgpu::ColorTargetState { format: EXT_FORMAT, blend: None, write_mask: wgpu::ColorWrites::ALL })],
-+            }),
-+            primitive: wgpu::PrimitiveState::default(),
-+            depth_stencil: None,
-+            multisample: wgpu::MultisampleState::default(),
-+            multiview_mask: None,
-+            cache: None,
-+        });
++        let copy_pipeline = |convert: bool| {
++            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
++                label: Some("see-through copy"),
++                source: wgpu::ShaderSource::Wgsl(with_convert(COPY_WGSL, convert).into()),
++            });
++            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
++                label: Some("see-through copy"),
++                layout: Some(&layout),
++                vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
++                fragment: Some(wgpu::FragmentState {
++                    module: &module,
++                    entry_point: Some("fs"),
++                    compilation_options: Default::default(),
++                    targets: &[Some(wgpu::ColorTargetState { format: EXT_FORMAT, blend: None, write_mask: wgpu::ColorWrites::ALL })],
++                }),
++                primitive: wgpu::PrimitiveState::default(),
++                depth_stencil: None,
++                multisample: wgpu::MultisampleState::default(),
++                multiview_mask: None,
++                cache: None,
++            })
++        };
++        let copy_pipelines = [copy_pipeline(false), copy_pipeline(true)];
 +        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
 +            label: Some("see-through"),
 +            address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -878,7 +1048,7 @@ index 000000000..9eb4aeedc
 +        Self {
 +            device: device.clone(),
 +            copy_layout,
-+            copy_pipeline,
++            copy_pipelines,
 +            under_layout,
 +            under: Vec::new(),
 +            sampler,
@@ -895,7 +1065,7 @@ index 000000000..9eb4aeedc
 +        let device = &self.device;
 +        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
 +            label: Some("see-through underlay"),
-+            source: wgpu::ShaderSource::Wgsl(UNDER_WGSL.into()),
++            source: wgpu::ShaderSource::Wgsl(with_convert(UNDER_WGSL, is_unorm8(format)).into()),
 +        });
 +        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
 +            label: Some("see-through underlay"),
@@ -932,7 +1102,7 @@ index 000000000..9eb4aeedc
 +    }
 +
 +    /// Copies the window region `root` reads out of the frame's backdrop copy `bd` into the
-+    /// texture its blurs sample.
++    /// texture its blurs sample, as linear colour whatever `bd`'s format.
 +    fn copy(&self, encoder: &mut wgpu::CommandEncoder, bd: &Backdrop, root: SeenRoot) -> bool {
 +        let Some((_, ext_view)) = self.ext.as_ref() else { return false };
 +        let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -963,38 +1133,144 @@ index 000000000..9eb4aeedc
 +            occlusion_query_set: None,
 +            multiview_mask: None,
 +        });
-+        pass.set_pipeline(&self.copy_pipeline);
++        pass.set_pipeline(&self.copy_pipelines[usize::from(is_unorm8(bd.format))]);
 +        pass.set_bind_group(0, &bind, &[(root.slot as u64 * SLOT) as u32]);
 +        pass.set_scissor_rect(0, 0, root.read[2] - root.read[0], root.read[3] - root.read[1]);
 +        pass.draw(0..3, 0..1);
 +        true
 +    }
 +}
+diff --git a/crates/rune-render/src/pass.rs b/crates/rune-render/src/pass.rs
+index d421c5c6d..73ab99433 100644
+--- a/crates/rune-render/src/pass.rs
++++ b/crates/rune-render/src/pass.rs
+@@ -14,6 +14,7 @@ use super::*;
+ pub use copy_rect::{CopyRect, clamp_copy_rect};
+ pub use retention::{BACKDROP_IDLE_FRAMES, BackdropRetention, BackdropRetentionEffect, BackdropRetentionEvent};
+ pub use split::SplitFailure;
++pub(crate) use split::can_split_from;
+ pub(crate) use split::report_missing_backdrop_copy_usage;
+ 
+ pub struct Backdrop {
+diff --git a/crates/rune-render/src/pass/split.rs b/crates/rune-render/src/pass/split.rs
+index 7c31fa481..7dd8e12aa 100644
+--- a/crates/rune-render/src/pass/split.rs
++++ b/crates/rune-render/src/pass/split.rs
+@@ -321,9 +321,34 @@ impl<'a, 'p> ActivePass<'a, 'p> {
+         size: [u32; 2],
+         copy: Option<&'c [[f32; 4]]>,
+     ) -> Option<SplitPlan<'r, 'c>> {
+-        let bd = renderer.backdrops.iter().find(|b| b.format == format)?;
+         let ActivePass::Owned(owned) = self else { return None };
+-        let src_tex = owned.view.texture();
++        plan_split_from(renderer, owned.view.texture(), format, origin, size, copy)
++    }
++}
++
++/// Whether a pass the renderer owns, drawing into `target` in `format`, can split to copy `copy`
++/// (window device pixels) at a frame `origin` and `size`: what [`ActivePass::split_raw`] needs.
++pub(crate) fn can_split_from(
++    renderer: &Renderer,
++    target: &wgpu::Texture,
++    format: wgpu::TextureFormat,
++    origin: [f32; 2],
++    size: [u32; 2],
++    copy: Option<&[[f32; 4]]>,
++) -> bool {
++    plan_split_from(renderer, target, format, origin, size, copy).is_some()
++}
++
++fn plan_split_from<'r, 'c>(
++    renderer: &'r Renderer,
++    src_tex: &wgpu::Texture,
++    format: wgpu::TextureFormat,
++    origin: [f32; 2],
++    size: [u32; 2],
++    copy: Option<&'c [[f32; 4]]>,
++) -> Option<SplitPlan<'r, 'c>> {
++    {
++        let bd = renderer.backdrops.iter().find(|b| b.format == format)?;
+         let bd_size = [bd.texture.width(), bd.texture.height()];
+         let src_size = [size[0].min(src_tex.width()), size[1].min(src_tex.height())];
+         let plan = blit::plan_copy(copy, origin, src_size, bd.origin, bd_size);
+@@ -339,7 +364,9 @@ impl<'a, 'p> ActivePass<'a, 'p> {
+         }
+         Some(SplitPlan { bd, bd_size, src_size, size, plan, path })
+     }
++}
+ 
++impl<'a, 'p> ActivePass<'a, 'p> {
+     #[cold]
+     #[inline(never)]
+     pub(crate) fn diagnose_split_failure(
+diff --git a/crates/rune-render/src/residency/layer_pools.rs b/crates/rune-render/src/residency/layer_pools.rs
+index b011d5e45..dc1ae7f7a 100644
+--- a/crates/rune-render/src/residency/layer_pools.rs
++++ b/crates/rune-render/src/residency/layer_pools.rs
+@@ -366,6 +366,15 @@ impl Renderer {
+                 blur.add_evictable(alloc, 0, 1);
+             }
+         }
++        // The window copy of blurs inside layers that only move or fade (`layers::see_through`).
++        let copy = self.see_through_bytes();
++        if copy > 0 {
++            if self.layers.see_through.roots.is_empty() {
++                blur.add_evictable(copy, 0, 1);
++            } else {
++                blur.add_pinned(copy, copy, 1);
++            }
++        }
+         if let Some(bb) = &self.backdrop_blur {
+             let (pyr_bytes, pyr_allocs, persist, persist_used, persist_allocs) =
+                 bb.residency_bytes();
 diff --git a/crates/rune-render/src/scaled.rs b/crates/rune-render/src/scaled.rs
-index 8ac559f0e..2de7effcb 100644
+index 8ac559f0e..a9872bf54 100644
 --- a/crates/rune-render/src/scaled.rs
 +++ b/crates/rune-render/src/scaled.rs
-@@ -470,6 +470,7 @@ impl Renderer {
+@@ -470,8 +470,10 @@ impl Renderer {
          if self.layer_stats().targets > 0 {
              self.add_format(device, format);
          }
-+        self.layers.see_through.armed.store(true, std::sync::atomic::Ordering::Relaxed);
++        let live = self.begin_see_through(view, format);
          self.encode_layers_with_backdrop(encoder, hook);
          self.draw_target_range_with(encoder, view, format, load, range, hook);
++        drop(live);
  
-@@ -612,6 +613,7 @@ impl Renderer {
+         self.set_srgb_blend(prev_srgb);
+         self.set_fade_stops(prev_fade_stops);
+@@ -612,6 +614,7 @@ impl Renderer {
          let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
              label: Some("subtree capture"),
          });
-+        self.layers.see_through.armed.store(true, std::sync::atomic::Ordering::Relaxed);
++        let live = self.begin_see_through(&view, target_format);
          self.encode_layers(&mut encoder);
          self.draw_target_range_with(
              &mut encoder,
+@@ -621,6 +624,7 @@ impl Renderer {
+             0..self.count,
+             &mut |_, _| {},
+         );
++        drop(live);
+         readback.copy_from(&mut encoder, &texture);
+         self.submit(queue, encoder);
+ 
+diff --git a/crates/rune-render/src/warm.rs b/crates/rune-render/src/warm.rs
+index 7eb91b593..0b5193907 100644
+--- a/crates/rune-render/src/warm.rs
++++ b/crates/rune-render/src/warm.rs
+@@ -237,6 +237,7 @@ impl Renderer {
+         self.cancel_lcd_build();
+         self.layers.clear_all();
+         self.backdrops.clear();
++        self.layers.see_through.release(true);
+         let dropped_blur = self.backdrop_blur.take();
+         drop(dropped_blur);
+         self.drop_shader_modules();
 diff --git a/crates/rune/src/el/backdrop.rs b/crates/rune/src/el/backdrop.rs
-index 9361ed1fa..ccedac4c2 100644
+index 9361ed1fa..e097a311f 100644
 --- a/crates/rune/src/el/backdrop.rs
 +++ b/crates/rune/src/el/backdrop.rs
-@@ -236,10 +236,14 @@ impl El {
+@@ -236,10 +236,15 @@ impl El {
      /// default enter and exit fade) fades the blur with it while still blurring what sits behind
      /// the element, and its outer shadows leave the blurred interior clear. Blurs drawn into a
      /// target that can't be copied (no `COPY_SRC`, or a caller's own `wgpu::RenderPass` via
@@ -1004,143 +1280,16 @@ index 9361ed1fa..ccedac4c2 100644
 -    /// matching CSS's Backdrop Root. While [`Cx::system_reduced_transparency`](crate::Cx::system_reduced_transparency)
 +    /// `Renderer::draw_range`) draw only their fill. Inside ancestors drawn as layers only because
 +    /// they fade or move (opacity below 1, including a fade transition, `El::group_opacity`, a
-+    /// rotation, a 3D turn or a scale along one axis), the blur still reads the window behind
-+    /// them, mapped through their transforms, at every frame, as a window that opens or closes
-+    /// with its chrome blurred needs; the frame is then drawn whole. Inside an ancestor that
-+    /// filters or composites what it holds (`El::blur`, `El::cache`, a mask, a shader, a blend
-+    /// mode, a cut-out) the backdrop is what that layer has drawn so far, matching CSS's Backdrop
-+    /// Root. The CPU painter does the same for opacity; it draws no turn. While [`Cx::system_reduced_transparency`](crate::Cx::system_reduced_transparency)
++    /// rotation, a 3D turn or a scale along one axis), the GPU renderer's blur still reads the
++    /// window behind them, mapped through their transforms, at every frame, as a window that
++    /// opens or closes with its chrome blurred needs; the frame is then drawn whole. Inside an
++    /// ancestor that filters or composites what it holds (`El::blur`, `El::cache`, a mask, a
++    /// shader, a blend mode, a cut-out, a drop shadow, `isolation`), with a caller's own pass, and
++    /// on the CPU painter, the backdrop is what that layer has drawn so far, matching CSS's
++    /// Backdrop Root. While [`Cx::system_reduced_transparency`](crate::Cx::system_reduced_transparency)
      /// is true, the blur is skipped and the element draws only its fill, border and children.
      /// Inspection tools read the presented sigma via
      /// [`ElementInfo::backdrop_blur`](crate::ElementInfo::backdrop_blur) (and `backdropBlur` in
-diff --git a/crates/rune/src/render/cpu_boot/painter.rs b/crates/rune/src/render/cpu_boot/painter.rs
-index 1afd2706a..245f523fb 100644
---- a/crates/rune/src/render/cpu_boot/painter.rs
-+++ b/crates/rune/src/render/cpu_boot/painter.rs
-@@ -437,7 +437,7 @@ impl CpuPainter {
-         self.image_stamps.observe_scene(scene);
-         let hashed = crate::time::now();
-         let extra = raster_extra_threads(self.pool.threads(), &self.dirty, bins);
--        let ctx = raster::RunScratch { cached: Some(&self.layer_cache), blur: Some(&mut self.blur_scratch) };
-+        let ctx = raster::RunScratch { cached: Some(&self.layer_cache), blur: Some(&mut self.blur_scratch), under: None };
-         let mut report = raster::run_with_cache(scene, bins, target, &self.dirty, &Threads { pool: &self.pool, extra }, &Threads { pool: &self.pool, extra: self.pool.threads() - 1 }, ctx);
-         let done = crate::time::now();
-         report.bin_ns = super::ns(binned - start);
-diff --git a/crates/rune/src/render/cpu_boot/painter/patch.rs b/crates/rune/src/render/cpu_boot/painter/patch.rs
-index b1a8c8138..411dd9019 100644
---- a/crates/rune/src/render/cpu_boot/painter/patch.rs
-+++ b/crates/rune/src/render/cpu_boot/painter/patch.rs
-@@ -483,6 +483,7 @@ impl CpuPainter {
-         let ctx = raster::RunScratch {
-             cached: Some(&self.layer_cache),
-             blur: Some(&mut self.blur_scratch),
-+            under: None,
-         };
-         let mut report = if self.dirty.is_empty() {
-             Report::default()
-diff --git a/crates/rune/src/render/cpu_boot/raster.rs b/crates/rune/src/render/cpu_boot/raster.rs
-index d9cb2704b..11a198325 100644
---- a/crates/rune/src/render/cpu_boot/raster.rs
-+++ b/crates/rune/src/render/cpu_boot/raster.rs
-@@ -51,6 +51,9 @@ const TILE_PX: usize = (TILE_W * TILE_H) as usize;
- pub(super) struct RunScratch<'a> {
-     pub cached: Option<&'a LayerCache>,
-     pub blur: Option<&'a mut backdrop::BlurScratch>,
-+    /// The window's pixels under the target (a see-through layer's, `turn::prerender`): its
-+    /// backdrop blurs read the target's pixels over them.
-+    pub under: Option<&'a [u8]>,
- }
- 
- /// Paints tiles on exec's threads; backdrop blurs, taken between phases, go on wide's.
-@@ -69,7 +72,8 @@ pub(super) fn run_with_cache(
-     wide: &dyn Exec,
-     ctx: RunScratch<'_>,
- ) -> Report {
--    let RunScratch { cached, blur } = ctx;
-+    let RunScratch { cached, blur, under } = ctx;
-+    let mut over: Vec<u8> = Vec::new();
-     let surface = Surface { base: target.pixels.as_mut_ptr(), len: target.pixels.len(), stride: target.stride };
-     let clear = scene.clear.map(|c| c.clamp(0.0, 1.0) * 255.0);
-     let clear = [q(clear[2]), q(clear[1]), q(clear[0]), q(clear[3])];
-@@ -211,6 +215,10 @@ pub(super) fn run_with_cache(
-             });
-             let began = crate::time::now();
-             if shown {
-+                let px = match under {
-+                    Some(under) => { over_under(&mut over, px, under); &over[..] }
-+                    None => px,
-+                };
-                 blur.compute_or_keep(*n, rec, scene.size, wide, backdrop::Window { px, stride });
-             } else {
-                 blur.clear_current();
-@@ -505,6 +513,15 @@ impl Painter<'_, '_> {
- 
- }
- 
-+/// `out` = premultiplied `top` over `under`, byte by byte (both B, G, R, A rows alike).
-+fn over_under(out: &mut Vec<u8>, top: &[u8], under: &[u8]) {
-+    out.clear();
-+    out.extend(top.chunks_exact(4).zip(under.chunks_exact(4)).flat_map(|(t, u)| {
-+        let keep = 255 - t[3] as u32;
-+        std::array::from_fn::<u8, 4, _>(|k| (t[k] as u32 + (u[k] as u32 * keep + 127) / 255).min(255) as u8)
-+    }));
-+}
-+
- /// `hole_alpha`: a layer composite's round hole (`El::cutout_circle`).
- fn hole_alpha(p: [f32; 2], h: [f32; 4]) -> f32 {
-     if h[3] <= 0.0 { return 1.0; }
-diff --git a/crates/rune/src/render/cpu_boot/raster/turn.rs b/crates/rune/src/render/cpu_boot/raster/turn.rs
-index 4aff53831..d43695d64 100644
---- a/crates/rune/src/render/cpu_boot/raster/turn.rs
-+++ b/crates/rune/src/render/cpu_boot/raster/turn.rs
-@@ -41,7 +41,12 @@ pub(super) fn prerender(scene: &Scene<'_>, bins: &Bins, tiles: &[u32], exec: &dy
-         let part_bins = Bins::of(&part);
-         let mut px = vec![0u8; w as usize * h as usize * 4];
-         let all: Vec<u32> = (0..part_bins.tile_count() as u32).collect();
--        super::run(&part, &part_bins, &mut Target::new(&mut px, w, h), &all, exec, wide);
-+        // A layer drawn apart only to fade (or clip) what it holds lets the backdrop blurs in it
-+        // see the window behind it, as the GPU's see-through layers do: they read the layer's
-+        // pixels over what the window shows under it.
-+        let behind = (see_through(l, turn) && !part_bins.blurs.is_empty()).then(|| behind(scene, bins, l, d, (w, h), &part_bins, exec, wide));
-+        let ctx = super::RunScratch { under: behind.as_deref(), ..Default::default() };
-+        super::run_with_cache(&part, &part_bins, &mut Target::new(&mut px, w, h), &all, exec, wide, ctx);
-         if turn.blur > 0.0 { super::super::backdrop::blur_buffer(&mut px, w, h, turn.blur, wide); }
-         if out.is_empty() { out.resize_with(bins.layers.len(), || None); }
-         out[p] = Some(Turned { target: t, px });
-@@ -49,6 +54,33 @@ pub(super) fn prerender(scene: &Scene<'_>, bins: &Bins, tiles: &[u32], exec: &dy
-     out
- }
- 
-+/// Whether layer `l` paints apart only because it is a backdrop root (`bin::plan_layers`): not
-+/// turned, blurred, cached, plus-lighter, blended or holed.
-+fn see_through(l: &super::super::bin::Layer, turn: super::super::bin::Turn) -> bool {
-+    turn.cs == [1.0, 0.0] && turn.blur == 0.0 && l.cache.is_none() && !l.additive && l.blend_mode.is_normal() && l.hole[3] <= 0.0
-+}
-+
-+/// What the window shows under layer `l`, in its target's pixels (moved by `d`, `size`): every
-+/// instance before it, with the scopes it sits in closed where it begins, so their contents so
-+/// far composite as those scopes composite them. Only the tiles the layer's blurs (`blurs`, the
-+/// layer's own bins) sample are painted.
-+fn behind(scene: &Scene<'_>, bins: &Bins, l: &super::super::bin::Layer, d: [f32; 2], size: (u32, u32), blurs: &Bins, exec: &dyn Exec, wide: &dyn Exec) -> Vec<u8> {
-+    let mut moved: Vec<Instance> = scene.instances[..l.begin as usize].iter().map(|i| shifted(i, d)).collect();
-+    let mut open: Vec<&super::super::bin::Layer> = bins.layers.iter().filter(|o| o.begin < l.begin && l.end < o.end).collect();
-+    open.sort_unstable_by_key(|o| std::cmp::Reverse(o.begin));
-+    moved.extend(open.iter().map(|o| shifted(&scene.instances[o.end as usize], d)));
-+    let part = scene.part(&moved, size, 0);
-+    let part_bins = Bins::of(&part);
-+    let mut px = vec![0u8; size.0 as usize * size.1 as usize * 4];
-+    let mut sampled = vec![false; part_bins.tile_count()];
-+    for (_, rec) in &blurs.blurs {
-+        for t in super::super::bin::region_tiles(rec.region, part_bins.cols, part_bins.rows) { sampled[t] = true; }
-+    }
-+    let tiles: Vec<u32> = (0..sampled.len() as u32).filter(|&t| sampled[t as usize]).collect();
-+    super::run(&part, &part_bins, &mut Target::new(&mut px, size.0, size.1), &tiles, exec, wide);
-+    px
-+}
-+
- /// `i` moved by `d` (whole pixels): every position it holds (`Instance::translate`).
- fn shifted(i: &Instance, d: [f32; 2]) -> Instance {
-     let mut m = *i;
 -- 
 2.56.1
 

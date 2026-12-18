@@ -374,13 +374,15 @@ narrower by what the model says; it fails while the turn is not drawn.
 
 **The material while it moves** (T182): a backdrop blur inside a layer used to read only what
 that layer had drawn, so while the window faded or turned (both draw it as a layer) its chrome
-showed its tint over the sharp wallpaper, and was blurred again once it rested. The renderer now
-lets a blur read the window behind layers that only fade or move, through their transforms, at
-every frame (`kit/patches/rune/proposed/see-through-backdrop-blur.patch` until the pin carries
+showed its tint over the sharp wallpaper, and was blurred again once it rested. The GPU renderer
+now lets a blur read the window behind layers that only fade or move, through their transforms,
+at every frame (`kit/patches/rune/proposed/see-through-backdrop-blur.patch` until the pin carries
 it). The `blurred-*` checks of the same part hold the top kind's opening at 0.3 and closing at
 0.15, and the fade's at 0.5 and 0.1, light and dark, and measure how much of the sharp
 wallpaper's detail shows through the sidebar: at most what the window's opacity lets through,
-plus 0.03. The software painter draws no turn, so the top kind's are gaps there (T156).
+plus 0.03. The software painter is unchanged: it draws no turn (T156), and a blur inside a
+fading layer there still reads that layer alone, so all of them are gaps on it, and CI's
+pictures show the fade's material unblurred while it moves.
 
 ## Sources
 
