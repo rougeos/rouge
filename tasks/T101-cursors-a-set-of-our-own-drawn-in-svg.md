@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:20Z
+updated: 2026-12-18T00:22Z
 parent: T093
 ---
 
@@ -35,3 +35,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T00:17Z D83 (owner, 2026-12-17) settles the form: vector cursors drawn by the compositor, moving ones animated by our renderer at the display's rate, apps choosing a kind and supplying a picture only for a non-standard cursor; the compositor's part is T106, the recognisable bitmap set is Q98.
 - 2026-12-18T00:18Z Codex drew the arrow and the three hands (nine passes on its own renders): one continuous outline per hand, white fill, 1.1 px near-black outline with a thin white edge outside, no shadow; the arrow black with a 1 px white edge and slightly rounded corners. The coordinator looked at them enlarged and at true size on light and dark: a clear step up; the outline is on the heavy side and the open hand's last two fingers crowd at 24 px. Sources copied to build/t101/astra/; the first agent wires them into the page as the single draft of ours.
 - 2026-12-18T00:20Z Wired in the hand-drawn arrow, pointer, grab, grabbing (kit/design/cursors/ours/drawn/). Generated kinds restyled to match: no shadow, 1 pt white edge, copy/progress use the drawn arrow at 85%, not-allowed and wait made smaller; generated hands removed. Note: drawing rules as ours and a D83 paragraph. build/t093-page rebuilt with macOS and Windows rows (69 sprites, 4.0 MB; headless light/dark: no console errors, all files 200). Pushed to kit/t101; CI run not read yet.
+- 2026-12-18T00:22Z The review page now shows one draft of ours: the drawn arrow and three hands, and the generated text, crosshair, resizes, not-allowed, copy and busy cursors restyled to the same edge (no shadow). The coordinator viewed the sheet beside the macOS and Windows rows at 2x: arrow and hands hold up; the resizes, not-allowed and the spinner are heavier and plainer than the hands and are the next to redraw. Branch kit/t101 at 9f29ed2, its run 50191395849 in progress, not read yet.
