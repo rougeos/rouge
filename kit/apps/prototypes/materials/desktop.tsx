@@ -52,11 +52,14 @@ const FLOAT_BAR = "flex flex-row items-center gap-4 border-hairline border-line-
 
 const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl corner-continuous ${{ hue: { blue: "bg-[#3b82c4]", green: "bg-[#3faa5a]", orange: "bg-orange-400", violet: "bg-violet-500" } }}`;
 
-/** The desktop; `bar` is the menu bar's and the dock's paint (the entry's knobs). `answerMs`,
+/** The desktop; `bar` is the menu bar's and the dock's paint (the entry's knobs). `follow`: the
+ *  windows follow their title bars' drags on the interface thread; `followLimits` false, for the
+ *  behaviour test only, leaves out the declared limit below the menu bar, which this code still
+ *  keeps, so the test sees the app's placement win. `answerMs`,
  *  for the behaviour test only: each move of a drag holds the app's thread that long before it
  *  answers, as a busy app would, so the test sees the window still land where the pointer is.
  *  `plainChrome`, for the drag bench only: the windows' opaque chrome tone, as a baseline. */
-export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false, barFrame, windows, follow = true }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean; barFrame?: BarFrame; windows?: WindowPlaces; follow?: boolean }) {
+export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false, barFrame, windows, follow = true, followLimits = true }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean; barFrame?: BarFrame; windows?: WindowPlaces; follow?: boolean; followLimits?: boolean }) {
   const start: Record<WindowId, Place> = { files: windows?.files?.at ?? START.files, messages: windows?.messages?.at ?? START.messages };
   const [places, setPlaces] = useState(start);
   // The places as last set, which a press reads before any render shows them.
@@ -88,7 +91,7 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
 
   const front = order[order.length - 1];
   const win = (id: WindowId) => (
-    <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }} follow={follow ? { axes: "both", within: { y: [barBottom, null] } } : undefined}>
+    <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }} follow={follow ? { axes: "both", within: followLimits ? { y: [barBottom, null] } : undefined } : undefined}>
       <WindowChromeContext.Provider value={{ material: paint, onBarTrack: track(id) }}>
         {id === "files"
           ? <Files width={windows?.files?.w ?? 760} height={windows?.files?.h ?? 460} active={front === "files"} testID="mat-desk-files" />

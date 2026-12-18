@@ -755,6 +755,65 @@ def materials_checks(a):
         time.sleep(0.1)
         end = place("messages")
     check("materials.slow-cancel-restores", end[:2] == start[:2], [start, end])
+    # Following the pointer (T135, docs/drags.md), still answering 40 ms late: each frame shows
+    # the window where the pointer was when the frame started, not where the app had got to.
+    # Moves 4 pt right at 60 a second; for each frame drawn, the latest move written at least
+    # 8 ms before the frame started (time for the input to reach the window) must be shown, or
+    # one after it.
+    settle()
+    start = place("messages")
+    x, y = bar_point("messages")
+    pointer("move", x, y)
+    raw("down")
+    time.sleep(0.1)
+    a.inspect.call("lists", record=True)
+    sent = []
+    for i in range(1, 31):
+        raw("move", x + 4 * i, y)
+        sent.append((time.time() * 1000, 4 * i))
+        time.sleep(1 / 60)
+    time.sleep(0.1)
+    frames = a.inspect.call("lists", record=False)
+    raw("up")
+    behind = []
+    for f in frames.get("drawn", []):
+        r = f.get("nodes", {}).get("mat-desk-messages", {}).get("rect")
+        began = f.get("started") or f.get("at")
+        due = [t for (w, t) in sent if w <= began - 8]
+        if r and due and r[0] - start[0] < due[-1] - 0.01:
+            behind.append([round(r[0] - start[0], 1), due[-1]])
+    shown = len([f for f in frames.get("drawn", []) if f.get("nodes", {}).get("mat-desk-messages")])
+    check("materials.follow-first-frame", shown > 5 and not behind, [shown, behind[:6]])
+    # The window recorded the same: every move drawn by the interface thread in a frame of its
+    # own (`followed`), before the app answered it.
+    g = (a.inspect.call("drags").get("last") or {})
+    fol = (g.get("stages") or {}).get("input-followed") or {}
+    check("materials.follow-recorded", fol.get("n", 0) >= 30 and fol.get("median", 1e9) < 40, fol)
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until and end[0] != start[0] + 120:
+        time.sleep(0.1)
+        end = place("messages")
+    check("materials.follow-lands", end[0] == start[0] + 120 and end[1] == start[1], [start, end])
+    # An app that places the window elsewhere than the declaration said: `test-loose` drops the
+    # declared limit below the menu bar, which the app still keeps. Dragged up past the bar, the
+    # window ends where the app put it, and no frame shows it going back along x.
+    a.action("test-loose")
+    settle()
+    start = place("messages")
+    by = (120, -(start[1] + 100))
+    drawn = drag("messages", by, steps=20, pause=0.016)
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until:
+        time.sleep(0.25)
+        now = place("messages")
+        if now == end:
+            break
+        end = now
+    xs = [f["nodes"]["mat-desk-messages"]["rect"][0] for f in drawn if "mat-desk-messages" in f.get("nodes", {})]
+    back = [(p, q) for p, q in zip(xs, xs[1:]) if q < p - 0.01]
+    check("materials.follow-app-decides", end[0] == start[0] + 120 and end[1] == 28 and xs and not back,
+          {"start": start, "end": end, "frames": len(xs), "back": back[:5]})
+    a.action("test-loose")
     a.action("test-slow")
 
 
