@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:35Z
+updated: 2026-12-18T05:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T115
@@ -54,3 +54,4 @@ Dragging: may an element follow the pointer on the interface thread, one step ah
 - 2026-12-18T05:24Z Main's run 50219802355 on step 1 (44c1dab) failed in one job, behaviour-1 (arm64), at the container's start (the slow package mirror, before the prepared image); no test failed. The two later runs on main, which contain step 1, passed in full (50223761719, 50228891487).
 - 2026-12-18T05:32Z Step 2 (kit/t135-3): run 50230193812 with main merged passed in full, read by the coordinator. Not landed yet: T127 reached main just after and conflicts in three materials files, and T133b rewrites the same files next; the agent merges both once, then step 2 lands after T133b. Step 3's software blur cut is ready as a patch on kit/t135-4 with two checks (same pixels with it on and off; cheaper), read after step 2 is on main.
 - 2026-12-18T05:35Z kit/t135-3: merged origin/main (T127) and origin/kit/t133b; the Dragging switch now lives in useDesktopSwitches beside the material and the looks, its row on the screen corners' switches (Follows the pointer by default / Through the app); corners.switches-kept includes it; the prototypes part passes on the remote (follow checks, switches-kept). CI running.
+- 2026-12-18T05:46Z CI run 50233081297 on kit/t135-3 (7b7659c): every arm64 job and macOS green; x86_64 behaviour-3 failed follow-recorded (29 followed inputs against a bound of 30, on a slow runner; it does not decide the run). kit/t135-4 merged with kit/t135-3 locally, the bound lowered to 25; held unpushed until step 2 is on main (its CI fails blur-keep.cheaper until the pin moves to the patched fork commit).

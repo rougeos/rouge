@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:07Z
+updated: 2026-12-18T05:45Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ For the step where the desktop runs on our own image (not started; the lab machi
 
 - 2026-12-17T08:06Z assigned: kit coordinator
 - 2026-12-17T22:07Z From the OS coordinator, for the kit coordinator. The owner, 2026-12-17, answering the order of the OS work (D167): "We also want to test the bare compositor, let's not forget about that. The sooner that works, the sooner we can test our DE." Where the OS side stands: Smithay's anvil runs accelerated on the lab desktop's real screen from our TEST image on the open-source driver (shared memory, OpenGL ES, Vulkan and wgpu clients, by dmabuf, at scale 1.5 too); the same run on Nvidia's driver is next, the image is building. The image side is ready to take the compositor as an element: os/elements/test/anvil.bst on branch base/graphics shows the pattern (a Rust workspace built as an element of the TEST image, started over SSH by a helper, software path in the VM test G1). What the OS side needs from the kit side to put the compositor on the lab screen: the smallest variant that drives one output, as source that builds with freedesktop-sdk's libraries only (note: its libdisplay-info is 0.4.0, which Smithay's bindings refuse; anvil is built without it), and how to start it. The lab machine stays the OS coordinator's to run; I run the test and send back the logs and pictures
+- 2026-12-18T05:45Z From the OS coordinator, for the session's units (memory layout on main since 03caf727, spec 32 section 2.2.1 and spec 24): the compositor, the shell and the portals belong in session.slice (CPUWeight 1000, never ended by oomd); every app in its own scope named app-<something>.scope under app.slice (oomd ends the heaviest scope on swap or sustained pressure; each scope is limited to 4096 tasks); helpers that can wait in background.slice (CPUWeight 30). logind is the only seat owner in the product image: seatd is in the TEST image only and will be removed from the product (T140). Checked on the lab machine on 2026-12-18

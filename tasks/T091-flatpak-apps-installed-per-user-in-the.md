@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T05:42Z
+updated: 2026-12-18T05:44Z
 ---
 
 ## Goal
@@ -45,3 +45,5 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-18T05:33Z Review 1 round: CI run 50224588994 on f1bea2a5 green (images aarch64 and x86_64, accounts O with F1-F3 and F5-F7 all pass on x86_64, accounts short, integrity incl. graphics, updates). aarch64: same tests passed locally under HVF on the overlaid image (earlier entry). Answers for I to L and the list for H are in the report to the coordinator.
 - 2026-12-18T05:42Z Review 2 received: four fixes (thread instead of forked child, placeholder-only repair as the user, delete-data candidates, remotes unit) plus spec text. Starting with the merge of main.
 - 2026-12-18T05:42Z Fix round f1bea2a5 (run 50224588994 green) had a second outside review (Astra 6.3, Gemini Neon 4). Closed: the reset policy, the installation's place, the template parser, the generator. Sent back for one small round: the helper that makes the subvolume as the user becomes a thread with the user's file identity (a forked child can be stopped by the user's own programs, which hangs the sign-in, and carries the service's memory); the repair of a root-owned leftover is removed, so root never removes anything by name inside a folder; uninstall --delete-data lists only valid app IDs with a real data directory; the remotes unit gets a hard kill and no longer holds the session's start. Recorded for the owner with the first-launch dialog (Q141): the policy covers files only; an app that asks for the host-command interface or all devices gets them, as in stock Flatpak
+- 2026-12-18T05:44Z x
+- 2026-12-18T05:44Z Merged origin/main (base.yml list now in os/tools/own-elements: our three elements added there). Item 1+2: session.rs now acts as the user in a short-lived thread (unshare CLONE_FS, raw setfsgid/setfsuid, umask 077, ioctl or rmdir, joined with a 10 s bound); root-owned leftovers are left and reported, only the snapshot placeholder is removed, as the user. Root tests on a loop btrfs (kernel 7.2): 6 pass; made subvolume is the user's, 0700, inode 256; config owned by root 0755 is refused with EACCES; unit suite 68 pass.

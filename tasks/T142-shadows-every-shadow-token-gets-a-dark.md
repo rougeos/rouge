@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:40Z
+updated: 2026-12-18T05:43Z
 parent: T127
 ---
 
@@ -28,3 +28,4 @@ The owner, 2026-12-18: "For the request I had to strengthen the window shadow in
 - 2026-12-18T05:21Z Tokens: every shadow has light and dark layers (dark-only layers transparent in light and the reverse; the backend now skips a layer transparent in the drawn appearance, so each appearance draws only its own). Light unchanged; dark adds a dark outline (0.5 pt for 2xs/xs/sm, 1 pt above) and a darker, tighter lift; new shadow-menu (menus, popovers) and shadow-window / shadow-window-inactive (T127's dark values folded in, Window.tsx has no dark: special case). Entry 'Shadows: every elevation, before and after' (replaces T127's window entry) and test/shadows-elevation.mjs: 69/69 at scale 1 and 2. Dark, menu, levels darker right outside the edge before -> after: dark ground 3 -> 10, wallpaper 12.5 -> 40.5, over a window 4 -> 12; dialog 6 -> 13.8, 25.6 -> 55, 7.9 -> 16.8; light identical on all three grounds.
 - 2026-12-18T05:36Z Rebased on main (T127 landed as 8645bf2f): kit/t142 = origin/main + one commit e87e49ee, pushed. Local checks on the build machine: behaviour all parts 0 failures (516 PASS), snapshots.sh all checks pass, shadows.elevation 69/69 at both scales, components unit 18/18; style unit test for shadow-floating's layer count updated (3 -> 6 layers).
 - 2026-12-18T05:40Z Found while measuring: on main, tests/bench/window_drag.py no longer drags. It presses the middle of the Files window's top 12 pt, and since the unified toolbar (land38) that is the view control, so it records 0 frames: before and after, light and dark. For T142 a scratch copy grabs the bar 40 pt past the title instead. The tracked bench is left alone because T135 is changing it; the coordinator is told.
+- 2026-12-18T05:43Z Frame cost on the CPU painter, measured as the Materials desktop's median encode per frame while a window is dragged (scratch copy of window_drag.py), before/after pairs, interleaved. Dark, scale 1: 82.8/83.1, 94.5/92.2, 136.4/135.8 ms. Dark, scale 2: 379/350, 387/365, 400/405 ms. Light, one run each: 169/139 ms at scale 1 and 631/570 ms at scale 2. No difference beyond noise, as expected: the window's dark values are T127's and a transparent layer is skipped. The build machine was loaded (load 3 to 7).
