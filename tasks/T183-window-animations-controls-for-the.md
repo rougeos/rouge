@@ -5,7 +5,7 @@ status: in-progress
 owner: window fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:43Z
+updated: 2026-12-18T10:44Z
 parent: T146
 ---
 
@@ -40,3 +40,4 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 - 2026-12-18T10:43Z checked: A small plot of opacity against time beside the movement's progress, for the current settings; slow motion, the scrubber, the turn back midway and reduced motion all honor the new settings
 - 2026-12-18T10:43Z checked: A line of text with the current settings in full, which the owner can select and send, and which the coordinator can read from the running canvas; a way to set them back to the kind's defaults
 - 2026-12-18T10:43Z checked: Checks: at held points the opacity is the curve's value; the defaults unchanged; the page's labels fit; what the framework lacks to express these curves outside this page said in the report
+- 2026-12-18T10:44Z Landed on main as ce497170 (run 50276073467 read: arm64 green; the merged tree type-checks). Looked at on the Mac's renderer by the coordinator: the two opacity panels with their plots under the desktop, the settings line under them; the plots picture with a linear delayed opening and a custom closing curve read. The motion itself is the owner's to judge. For the core, from the agent: exact curves and a delay for a change are refused by the style compiler today; an app would need them to do this without stepping.
