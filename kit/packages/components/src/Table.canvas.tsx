@@ -179,7 +179,7 @@ function ResizableTable() {
   );
 }
 
-export const TableResizable = entry("Table: resizable columns", () => <ResizableTable />, { group: "Components/List and Table", size: [720, 520] });
+export const TableResizable = entry("Table: resizable columns", () => <ResizableTable />, { group: "Components/List and Table", size: [720, 580] });
 
 export const TableLooks = entry("Table: selection look (compare)", () => (
   <Preview>
