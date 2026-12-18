@@ -8,6 +8,12 @@ every sample must show the old entry or the settled picture of the new one, with
 entering, leaving or moving. What an entry declares as moving on purpose (`moving` in its
 settings: element ids, or `true` for an entry that plays by itself) is left out.
 
+A sample that breaks the rule keeps its pictures (the first five of a run, FAILURES_KEPT): the
+bad frame, the frame sampled before it and the settled picture, with `sample.json`, in a folder
+of its own under `first-frame-failures/`, in the CI job's log folder (`build/ci-logs` of the
+repository, uploaded as the job's logs artifact) when there is one, else in the check's run
+folder (docs/backend.md, "Motion").
+
 Used by tests/conformance/run.py (`--only first-frame`); run alone with
 `python3 tests/lib/first_frame.py ["part of a name|another"]` inside a session. Linux."""
 import json, os, shutil, signal, subprocess, time
@@ -17,6 +23,24 @@ from frames import Window, watch
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FOLDERS = [os.path.join(KIT, "packages", "components"), os.path.join(KIT, "apps", "prototypes")]
+# The CI job's log folder, as the container sees it (tests/ci/box.sh mounts the repository at
+# /src; the workflow makes the folder and uploads it as kit-logs-<suite>-<arch>).
+CI_LOGS = os.path.join(KIT, "..", "build", "ci-logs")
+FAILURES_KEPT = 5
+
+
+def keep_failure(folder, n, label, shown_before, k):
+    """Keeps bad sample `k` of a switch to entry `label` (frames.watch's `kept`) as folder
+    `n`: bad.png, previous.png, settled.png and sample.json."""
+    out = os.path.join(folder, f"{n:02}-{''.join(ch if ch.isalnum() else '_' for ch in label)[:60]}")
+    os.makedirs(out, exist_ok=True)
+    for src, dst in ((k["shot"], "bad.png"), (k["previous"], "previous.png"), (k["settled"], "settled.png")):
+        shutil.copyfile(src, os.path.join(out, dst))
+    with open(os.path.join(out, "sample.json"), "w") as f:
+        json.dump({"entry": label, "shown_before": shown_before, "sample": k["sample"], "t_ms": k["t"], "frame": k["frame"],
+                   "previous_is": "the picture before the switch" if k["sample"] == 1 else f"sample {k['sample'] - 1}",
+                   "difference_from_settled": k["between"], "unsettled": k["unsettled"]}, f, indent=1)
+    return out
 
 
 class Canvas:
@@ -145,6 +169,9 @@ def run(check,folders=FOLDERS, only=None, name="first-frame.entries"):
             c.call("act", id="canvas-show-hidden", action="press")
             c.call("idle", timeout=5)
         failed, passed, skipped, first = [], 0, [], True
+        failures = os.path.join(CI_LOGS if os.path.isdir(CI_LOGS) else c.win.out, "first-frame-failures")
+        shutil.rmtree(failures, ignore_errors=True)
+        kept, shown = 0, None
         for e in es:
             label = f"{e['group']}/{e['title']}"
             if e.get("moving") is True:
@@ -158,12 +185,18 @@ def run(check,folders=FOLDERS, only=None, name="first-frame.entries"):
                 c.call("idle", timeout=5)
                 time.sleep(0.5)
                 first = False
+                shown = label
                 continue
             fname = "".join(ch if ch.isalnum() else "_" for ch in label)[:80]
             try:
-                r = watch(c.win, lambda: c.call("act", id=row, action="press"), fname, e.get("moving") or ())
+                r = watch(c.win, lambda: c.call("act", id=row, action="press"), fname, e.get("moving") or (), keep=True)
             except Exception as x:  # noqa: BLE001
                 r = {"ok": False, "error": str(x)}
+            for k in r.pop("kept", []):
+                if kept < FAILURES_KEPT:
+                    kept += 1
+                    r.setdefault("pictures", []).append(os.path.relpath(keep_failure(failures, kept, label, shown, k), os.path.join(KIT, "..")))
+            shown = label
             if r["ok"]:
                 passed += 1
             else:
