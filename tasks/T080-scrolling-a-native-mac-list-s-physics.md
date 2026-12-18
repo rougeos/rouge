@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T01:58Z
+updated: 2026-12-18T02:20Z
 parent: T020
 ---
 
@@ -56,3 +56,4 @@ Scrolling as a native Mac list is the default everywhere and in your canvas. One
 - 2026-12-18T01:40Z kit/t080b pushed (d37b2ae fitted launch default, 882fd85 docs, merged with main for the new ci tool). Local: native-flicks PASS with the default launch (distance ours/native median 1.006, 0.96 to 1.30; path rms median 0.48%), scroll.launch.default PASS (default = fitted on all 22 flicks; first launch carries 2.47x median, 1.31 to 4.05), regrab-bounce KNOWN with unchanged numbers (-6.12 vs -7), mac-list headless 24/24, kit-core tests, typecheck. Waiting on the workflow run.
 - 2026-12-18T01:58Z Run 50203148066 (kit/t080b at 1467f87) passed: every job on arm64 and x86_64, macOS compile included; conformance 188 PASS, 0 FAIL, 1 KNOWN (regrab-bounce, T098, unchanged numbers) on each. native-flicks with the default launch: distance ours/native median 1.006 (0.96 to 1.30); scroll.launch.default PASS (first launch 2.47x median). Ready for the coordinator.
 - 2026-12-18T01:58Z Coordinator: run 50203148066 on kit/t080b read (all 16 jobs passed, the macOS compile among them). Stacked with the window lights' edge (T124) on main as kit/land29 for one run on the combined tree before landing.
+- 2026-12-18T02:20Z Landed on main (333ab45) on run 50205580668, read by the coordinator (16 of 16 jobs passed): the launch fitted to a native list is the default (our glide travels a median of 1.006 times the native list's distance over the owner's 22 recorded flicks, 0.96 to 1.30), the earlier launch a switch on the Glide and stretch entry. The Mac module rebuilt (189 s) and the owner's canvas restarted healthy (135 entries, every file loaded). Left open for the owner: the feel under a real trackpad.

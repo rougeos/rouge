@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:14Z
+updated: 2026-12-18T02:18Z
 ---
 
 ## Goal
@@ -22,3 +22,5 @@ The owner, 2026-12-18, after the coordinator explained why Lucide's share sits o
 
 - 2026-12-18T02:11Z started
 - 2026-12-18T02:14Z Rendered candidate A and three variants (shaft to 14, narrower box) beside folder-plus and download at 14-20 px, scale 1 and 2, light and dark, with CanvasKit in a Linux build machine. Chose A with the shaft shortened to y 14: the filled twin keeps 4 units of fill under the slot instead of 3, and the arrow sits 4 units into the box.
+- 2026-12-18T02:17Z Pushed kit/t132 (f4e48b3): overrides/share.svg (our outline), overrides/share.filled.svg constructed in twins.mjs 'own' and written by build.mjs, generator rerun (index.ts: 1 line, manifest: the share entry), icons test measures share against folder (passes in a Linux build machine), canvas entry ShareIcon.canvas.tsx.
+- 2026-12-18T02:18Z Pictures of main (before) downloaded from main's newest workflow run; waiting on the branch's workflow run for the after pictures and the new canvas entry's pictures.
