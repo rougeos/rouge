@@ -36,6 +36,7 @@ import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
+import { ROW_INKS, rowInk, selectionFamily, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
 import { useInWindowCard } from "./Window.tsx";
@@ -83,8 +84,10 @@ export interface TableProps<T> {
   /** A faint band on every other row. */
   alternating?: boolean;
   /** `fill`: a neutral selection, focused or not (the sidebar's default). `accent`: the accent
-   *  while the table has the focus, as macOS draws it. */
-  look?: "fill" | "accent";
+   *  while the table has the focus, as macOS draws it, under the accent's ink (`accent-ink`, chosen
+   *  by contrast); `tint` (selection-look.ts).
+   *  A SelectionLookContext above sets it for every table inside. */
+  look?: SelectionLook;
   /** The table's accessible name. */
   label: string;
   /** Shown when there are no rows. */
@@ -124,7 +127,7 @@ const MAX_COLUMNS = 8;
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 const HEADER_HEIGHT = 28;
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
-const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab"] as const;
+const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 
 interface Rec {
@@ -134,9 +137,9 @@ interface Rec {
   /** The cursor's row: it draws the table's focus ring. */
   cur: boolean;
   band: "even" | "odd";
-  /** The first column's icon, and whether the row is on the accent (the icon takes its ink). */
+  /** The first column's icon, and the ink it takes on a selection drawn in the accent. */
   g0: IconData | null;
-  on: boolean;
+  ink: RowInk;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -189,10 +192,14 @@ const Line = tiwi.view`
       ft: "rounded-t-md bg-fill-3 inactive:bg-fill-2",
       fm: "bg-fill-3 inactive:bg-fill-2",
       fb: "rounded-b-md bg-fill-3 inactive:bg-fill-2",
-      a1: "rounded-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
-      at: "rounded-t-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
-      am: "bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
-      ab: "rounded-b-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
+      a1: "rounded-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      at: "rounded-t-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      am: "bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      ab: "rounded-b-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
+      t1: "rounded-md bg-accent-tint inactive:bg-fill-2",
+      tt: "rounded-t-md bg-accent-tint inactive:bg-fill-2",
+      tm: "bg-accent-tint inactive:bg-fill-2",
+      tb: "rounded-b-md bg-accent-tint inactive:bg-fill-2",
     },
   }}
 `;
@@ -201,7 +208,7 @@ const Line = tiwi.view`
 const Cursor = tiwi.view`absolute inset-0 rounded-md corner-continuous ${{ cur: "group-focus-visible:ring-2 ring-focus-ring ring-inset" }}`;
 const Cell = tiwi.view`flex flex-row items-center h-full min-w-0 px-2`;
 // A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
-const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center me-1 text-secondary ${{ on: "text-on-accent inactive:text-secondary" }}`;
+const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center me-1 text-secondary ${{ ink: { none: "", contrast: "text-accent-ink inactive:text-secondary", primary: "text-primary inactive:text-secondary" } }}`;
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const CellText = tiwi.text`grow min-w-0 truncate`;
 const CellNumber = tiwi.text`grow min-w-0 truncate text-end tabular-nums`;
@@ -212,7 +219,7 @@ function widthStyle(c: TableColumn<unknown>, extra = 0) {
 
 export function Table<T>({
   rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
-  size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look = "fill", label, emptyText = defaultStrings.noItems,
+  size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look: ownLook = "fill", label, emptyText = defaultStrings.noItems,
   bounce = false, framed = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
 }: TableProps<T>) {
   const forced = useForced(forceState);
@@ -230,8 +237,10 @@ export function Table<T>({
     order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
-  const focused = s.focused || !!forced.forceState?.includes("focus");
-  const accent = look === "accent" && focused;
+  const preview = useFocusPreview();
+  const focused = s.focused || !!forced.forceState?.includes("focus") || preview;
+  const look = useSelectionLook(ownLook, "list");
+  const family = selectionFamily(look, focused);
   const iconOf = cols[0]?.icon;
 
   // The template's handlers are captured once: they reach the current props through this.
@@ -266,7 +275,7 @@ export function Table<T>({
     const out = rows.map((row, i) => {
       const key = order[i]!;
       const on = s.state.selected.has(key);
-      const sel: Sel = disabled.has(key) ? "off" : !on ? "rest" : (`${accent ? "a" : "f"}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
+      const sel: Sel = disabled.has(key) ? "off" : !on ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = alternating && i % 2 === 1 ? "odd" : "even";
       const cur = s.state.cursor === key;
       const sig = `${sel}${band}${cur ? "c" : ""}`;
@@ -274,7 +283,7 @@ export function Table<T>({
       if (old && old.row === row && old.sig === sig) { next.set(key, old); return old.rec; }
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
-        key, selected: on, sel, cur, band, g0: iconOf ? iconOf(row as never) : null, on: on && accent,
+        key, selected: on, sel, cur, band, g0: iconOf ? iconOf(row as never) : null, ink: on ? rowInk(family) : "none",
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -282,7 +291,7 @@ export function Table<T>({
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, accent, alternating, cols]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, alternating, cols]);
 
   const pressHeader = (c: TableColumn<unknown>) => {
     if (!c.sortable || !onSort) return;
@@ -380,7 +389,7 @@ export function Table<T>({
                         const T = c.numeric ? CellNumber : CellText;
                         return (
                           <Cell key={c.id} role="gridcell" style={widthStyle(c)}>
-                            {i === 0 && iconOf ? <CellIcon role="none" $on={r.on}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
+                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
                             <T style={lower}>{(r as any)[CELLS[i]!]}</T>
                           </Cell>
                         );

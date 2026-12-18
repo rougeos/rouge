@@ -92,11 +92,11 @@ export const SidebarRowHeights = entry("Sidebar: row height (compare)", () => (
 export const SidebarLooks = entry("Sidebar: selection look (compare)", () => (
   <Preview>
     <view className="flex flex-col gap-3">
-      <Note className="w-[700px]">For the owner to choose. Fill (the default, the reference app's): the selection is fill-3 with primary ink whether the list has the focus or not; the focus ring says where the keys go. Accent (macOS): the accent with on-accent ink while the list has the focus, fill-3 when it does not. Both draw fill-2 in an inactive window. Shown with the list focused by the keyboard.</Note>
+      <Note className="w-[700px]">For the owner to choose. Fill (the default, the reference app's): the selection is fill-3 with primary ink whether the list has the focus or not; the focus ring says where the keys go. Accent (macOS): the accent while the list has the focus, under the ink of higher contrast on it (accent-ink: near-black on this yellow), fill-3 when it does not. Both draw fill-2 in an inactive window. Tint (T127): a soft tint of the accent under primary ink, focused or not. Shown with the list focused by the keyboard.</Note>
       <view className="flex flex-row gap-4">
-        {(["fill", "accent"] as const).map((look) => (
+        {(["fill", "accent", "tint"] as const).map((look) => (
           <view key={look} className="flex flex-col gap-2">
-            <Caption>{look === "fill" ? "Fill, Focused" : "Accent, Focused"}</Caption>
+            <Caption>{{ fill: "Fill, Focused", accent: "Accent, Focused", tint: "Tint, Focused" }[look]}</Caption>
             <Pane className="h-[300px]"><Sidebar label={look} {...base} look={look} forceState={["focus"]} testID={`sb-${look}`} /></Pane>
           </view>
         ))}
@@ -107,7 +107,7 @@ export const SidebarLooks = entry("Sidebar: selection look (compare)", () => (
       </view>
     </view>
   </Preview>
-), { group: "Components/Sidebar", size: [740, 470] });
+), { group: "Components/Sidebar", size: [1220, 470] });
 
 export const SidebarChevrons = entry("Sidebar: where the chevron shows (compare)", () => (
   <Preview>

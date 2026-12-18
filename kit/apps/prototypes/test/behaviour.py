@@ -8,6 +8,7 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
 import math, os, sys, time
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -878,6 +879,88 @@ def materials_checks(a):
         end = place("messages")
     check("materials.slow-cancel-restores", end[:2] == start[:2], [start, end])
     a.action("test-slow")
+    settle()
+    looks_checks(a, settle, bar_point)
+
+
+def looks_checks(a, settle, bar_point):
+    """T127's switches on the Materials desktop example: each starts where it was (the window
+    material A, the selections Today), and each changes what is drawn when pressed, read from
+    pictures of the parts it paints."""
+    from collections import Counter
+    shots = os.path.join(KIT, "tests", "results", "looks")
+    os.makedirs(shots, exist_ok=True)
+
+    def checked(id):
+        return "checked" in (node(a, id).get("states") or [])
+
+    def colour(id, name):
+        """The most common colour of `id`'s picture: its fill, under its text."""
+        p = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=p, id=id)
+        im = Image.open(p).convert("RGB")
+        return Counter(im.getdata()).most_common(1)[0][0]
+
+    def mean(id, name):
+        p = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=p, id=id)
+        im = Image.open(p).convert("RGB")
+        px = list(im.getdata())
+        return tuple(round(sum(c[k] for c in px) / len(px)) for k in range(3))
+
+    def pick(id):
+        click(a, id)
+        settle()
+
+    # The defaults: nothing already seen changes.
+    check("looks.defaults", checked("mat-desk-chrome-a") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
+          [checked("mat-desk-chrome-a"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
+    # The window material: D (lighter) paints Files' sidebar lighter than A; back to A, as before.
+    side = "mat-desk-files-sidebar"
+    under_a = mean(side, "material-a")
+    pick("mat-desk-chrome-d")
+    under_d = mean(side, "material-d")
+    pick("mat-desk-chrome-a")
+    again = mean(side, "material-a-again")
+    check("looks.material-switches", checked("mat-desk-chrome-a") and sum(under_d) > sum(under_a) + 30 and max(abs(again[k] - under_a[k]) for k in range(3)) <= 2,
+          [under_a, under_d, again])
+    # Files in front, so its window is active; then a row of its table pressed (the table has the focus).
+    x, y = bar_point("files")
+    pointer("move", x, y)
+    pointer("click")
+    settle()
+    row = None
+    for n in walk(node(a, "mat-desk-files-table")):
+        if n.get("role") == "row" and str(n.get("id", "")).startswith("mat-desk-files-table-") and "header" not in str(n.get("id")):
+            row = n["id"]
+            break
+    pick(row)
+    today = colour(row, "row-today")
+    # Accent: the accent (#f0b100) while the table has the focus. The switch takes the press, so
+    # the row is pressed again to give the table the focus back.
+    pick("mat-desk-looks-list-accent")
+    pick(row)
+    accent = colour(row, "row-accent")
+    # Tint: a tint of the accent, focused or not.
+    pick("mat-desk-looks-list-tint")
+    tint = colour(row, "row-tint")
+    pick("mat-desk-looks-list-today")
+    back = colour(row, "row-today-again")
+    yellow = lambda c: c[0] - c[2]
+    check("looks.selection-switches",
+          yellow(today) < 12 and abs(accent[0] - 0xf0) <= 6 and abs(accent[1] - 0xb1) <= 6 and accent[2] <= 8
+          and yellow(tint) > 40 and sum(tint) > sum(accent) and back == today,
+          {"today": today, "accent": accent, "tint": tint, "today again": back})
+    # The sidebar's: Tint paints the selected place's row with the accent's tint; Today, as before.
+    # (Means: the row is over the translucent chrome, whose pixels vary with what is behind.)
+    place = next((n["id"] for n in walk(node(a, side)) if "selected" in (n.get("states") or []) and n.get("role") == "treeitem"), None)
+    s_today = mean(place, "side-today")
+    pick("mat-desk-looks-sidebar-tint")
+    s_tint = mean(place, "side-tint")
+    pick("mat-desk-looks-sidebar-today")
+    s_back = mean(place, "side-today-again")
+    check("looks.sidebar-switches", yellow(s_tint) > yellow(s_today) + 25 and max(abs(s_back[k] - s_today[k]) for k in range(3)) <= 2,
+          {"today": s_today, "tint": s_tint, "today again": s_back})
 
 
 def corners_checks(a):
@@ -959,6 +1042,26 @@ def corners_checks(a):
     a.action("corners-bar-clear")
     a.action("corners-radius-square")
     settle()
+    # The other switches hold across these (T127): a window material and the selection looks,
+    # chosen, stay chosen through a new corner and a new case, both of which draw the desktop
+    # again from scratch; then everything back as it was.
+    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent")
+    for id in picked:
+        a.action(id)
+    a.action("corners-radius-r16")
+    settle()
+    after_corner = [("checked" in states(id)) for id in picked]
+    a.action("corners-case-corners")
+    settle()
+    after_case = [("checked" in states(id)) for id in picked]
+    a.action("corners-case-free")
+    a.action("corners-radius-square")
+    a.action("mat-desk-chrome-a")
+    a.action("mat-desk-looks-list-today")
+    a.action("mat-desk-looks-sidebar-today")
+    settle()
+    check("corners.switches-kept", all(after_corner) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
+          {"after a new corner": after_corner, "after a new case": after_case})
 
 
 def corners():

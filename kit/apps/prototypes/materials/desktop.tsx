@@ -4,7 +4,9 @@
 // the example does it itself. Each window's background outside its content (the title bar, the
 // toolbar, the sidebar, the frame around the content) is a translucent material over a blur of
 // what is behind the window; the content stays opaque. The material is one of T061's candidates,
-// chosen with the control in the menu bar (A by default, as macOS's menu material measured).
+// chosen with the control in the menu bar (A by default, as macOS's menu material measured), or
+// one of T127's less gray ones (D to G). A palette at the top end switches how selected rows are
+// drawn in the windows' lists, tables and sidebars (looks.tsx; Today by default).
 //
 // A drag places the window at its place at the press plus the pointer's travel since the press
 // (`TrackEvent.dx`, `dy`, window points), never from where the window was last drawn, so a frame
@@ -15,10 +17,12 @@ import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl, WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/Files.tsx";
 import { Messages } from "../messages/Messages.tsx";
-import { CANDIDATES, POPUP, Poster, material } from "./material.tsx";
+import { CANDIDATES, MORE, POPUP, Poster, material } from "./material.tsx";
+import { Looks, LookSwitches, useLooks } from "./looks.tsx";
 
 export const DESKTOP_W = 1200, DESKTOP_H = 760;
 export const MENU_H = 28;
+const LOOKS_W = 268;
 
 type WindowId = "files" | "messages";
 type Place = [number, number];
@@ -31,13 +35,15 @@ export interface BarFrame { x: number; y: number; w: number; h: number; radius: 
 /** The windows' first places and sizes, for the screen corners' cases (corners.tsx). */
 export type WindowPlaces = Partial<Record<WindowId, { at: Place; w?: number; h?: number }>>;
 
-/** The chrome's material, by the control's value: T061's candidates (material.tsx). */
-export type ChromeChoice = "today" | "a" | "b" | "c";
+/** The chrome's material, by the control's value: T061's candidates and T127's (material.tsx). */
+export type ChromeChoice = "today" | "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h";
 const CHOICES: { value: ChromeChoice; label: string }[] = [
   { value: "today", label: "Today" }, { value: "a", label: "A" }, { value: "b", label: "B" }, { value: "c", label: "C" },
+  { value: "d", label: "D" }, { value: "e", label: "E" }, { value: "f", label: "F" }, { value: "g", label: "G" }, { value: "h", label: "H" },
 ];
+export const CHROME_MATERIALS = [...CANDIDATES, ...MORE];
 export function chromeMaterial(choice: ChromeChoice) {
-  const c = CANDIDATES[CHOICES.findIndex((x) => x.value === choice)]!;
+  const c = CHROME_MATERIALS[CHOICES.findIndex((x) => x.value === choice)]!;
   return material(c.base, c.opacity, c.radius, c.saturation);
 }
 
@@ -47,11 +53,21 @@ const FLOAT_BAR = "flex flex-row items-center gap-4 border-hairline border-line-
 
 const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl corner-continuous ${{ hue: { blue: "bg-[#3b82c4]", green: "bg-[#3faa5a]", orange: "bg-orange-400", violet: "bg-violet-500" } }}`;
 
+/** The desktop's switches: the window material and the selection looks. */
+export function useDesktopSwitches(initialChrome: ChromeChoice = "a") {
+  const [chrome, setChrome] = useState<ChromeChoice>(initialChrome);
+  const looks = useLooks();
+  return { chrome, setChrome, looks };
+}
+export type DesktopSwitches = ReturnType<typeof useDesktopSwitches>;
+
 /** The desktop; `bar` is the menu bar's and the dock's paint (the entry's knobs). `answerMs`,
  *  for the behaviour test only: each move of a drag holds the app's thread that long before it
  *  answers, as a busy app would, so the test sees the window still land where the pointer is.
- *  `plainChrome`, for the drag bench only: the windows' opaque chrome tone, as a baseline. */
-export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false, barFrame, windows }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean; barFrame?: BarFrame; windows?: WindowPlaces }) {
+ *  `plainChrome`, for the drag bench only: the windows' opaque chrome tone, as a baseline.
+ *  `switches`: the material's and the selection's state, held by the caller, so that a desktop
+ *  drawn again from scratch (a new case of the screen corners, corners.tsx) keeps them. */
+export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false, barFrame, windows, switches }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean; barFrame?: BarFrame; windows?: WindowPlaces; switches?: DesktopSwitches }) {
   const start: Record<WindowId, Place> = { files: windows?.files?.at ?? START.files, messages: windows?.messages?.at ?? START.messages };
   const [places, setPlaces] = useState(start);
   // The places as last set, which a press reads before any render shows them.
@@ -61,7 +77,8 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
   const [order, setOrder] = useState<WindowId[]>(["files", "messages"]);
   // The press being followed: read by the next event at once, before any render.
   const grab = useRef<{ id: WindowId; from: Place } | null>(null);
-  const [chrome, setChrome] = useState<ChromeChoice>(initialChrome);
+  const own = useDesktopSwitches(initialChrome);
+  const { chrome, setChrome, looks } = switches ?? own;
   // `plainChrome`, for the drag bench only: the frames' own opaque chrome, no material.
   const paint = plainChrome ? undefined : chromeMaterial(chrome);
 
@@ -95,7 +112,7 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
   return (
     <view className="relative overflow-hidden" style={{ w: DESKTOP_W, h: DESKTOP_H }}>
       <Poster w={DESKTOP_W} h={DESKTOP_H} seed={8} label="" />
-      {order.map(win)}
+      <Looks looks={looks}>{order.map(win)}</Looks>
       <view testID="mat-menubar" className={barFrame ? (barFrame.radius > 0 ? FLOAT_BAR : FRAMED_BAR) : "flex flex-row items-center gap-4 px-4 border-b-hairline border-line-1"}
         style={barFrame ? { abs: [barFrame.x, barFrame.y], w: barFrame.w, h: barFrame.h, pl: barFrame.ps, pr: barFrame.pe, radius: barFrame.radius, ...bar } : { abs: [0, 0], w: DESKTOP_W, h: MENU_H, ...bar }}>
         <text className="text-[13px] font-semibold text-primary">{front === "files" ? "Files" : "Messages"}</text>
@@ -103,6 +120,10 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
         <view className="grow" />
         <text className="text-xs text-secondary">Window material</text>
         <SegmentedControl options={CHOICES} value={chrome} onChange={setChrome} label="Window material" size="small" testID="mat-desk-chrome" />
+      </view>
+      {/* T127's selection switches, over the wallpaper at the top end, clear of both windows. */}
+      <view testID="mat-desk-looks" className="flex flex-col px-3 py-2.5 rounded-xl corner-continuous border-hairline border-line-1" style={{ abs: [DESKTOP_W - 12 - LOOKS_W, barBottom + 12], w: LOOKS_W, ...bar }}>
+        <LookSwitches looks={looks} testID="mat-desk-looks" />
       </view>
       <view testID="mat-dock" className="flex flex-row items-end gap-1.5 p-1.5 rounded-[18px] corner-continuous border-hairline border-line-1" style={{ abs: [470, 680], ...bar }}>
         <DockTile $hue="blue" /><DockTile $hue="green" /><DockTile $hue="orange" /><DockTile $hue="violet" />

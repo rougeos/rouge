@@ -477,7 +477,12 @@ export function checkFolder(dir) {
         // A slider knob's half-transparent ring lies over the knob's own drop shadow (below) and
         // the track (at the sides), so the colour the width is read from changes by side: read
         // 1.3 to 2 pt where it is drawn 2 pt all round (magnified, both modes, scale 1 and 2).
-        const ring = n.role === "slider" ? null : ringWidths(pic, box, ringColour);
+        // A borderless control on a fill of the ring's own colour (a row's action on a row drawn
+        // in a tint of the accent, T127) is on that fill, not inside a ring: its inside, 2 pt in
+        // from its start edge, reads as the ring's colour, which a control's own fill never does.
+        const [ix0, iy0, , iy1] = devBox(pic, box);
+        const onRingFill = dist(at(pic, ix0 + 2 * scale, Math.round((iy0 + iy1) / 2)), ringColour) <= 60;
+        const ring = n.role === "slider" || onRingFill ? null : ringWidths(pic, box, ringColour);
         if (ring) {
           row.ring = ring;
           if (Math.max(...ring) - Math.min(...ring) > TOL.ring) failures.push(`${what}: ring uneven ${ring.join(" / ")}`);
