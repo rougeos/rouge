@@ -1,0 +1,23 @@
+# Temporary (task T209): does a hosted arm64 Linux runner offer KVM?
+# Removed in the next commit.
+name: kvm-probe
+on:
+  push:
+    branches: [base/mac-vm]
+    paths: [.github/workflows/kvm-probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+    - run: |
+        uname -a
+        ls -l /dev/kvm || true
+        grep -c . /proc/cpuinfo
+        dmesg 2>/dev/null | grep -i kvm || sudo dmesg | grep -iE 'kvm|hyp|EL2' | head -20 || true
+        lsmod | grep -i kvm || true
+        sudo modprobe kvm 2>&1 || true
+        ls -l /dev/kvm || echo "no /dev/kvm"
+        cat /sys/module/kvm/parameters/* 2>/dev/null | head || true
