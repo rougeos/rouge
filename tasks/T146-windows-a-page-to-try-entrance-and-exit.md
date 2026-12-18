@@ -5,9 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:30Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-18T05:32Z
 ---
 
 ## Goal
@@ -22,6 +20,10 @@ The research could not find the iOS effect you describe (a subtle 3D arrival, to
 2. It is a sheet or card presentation inside an app
 3. It is a window or scene opening on iPad
 4. Build from my description; I will tune it on the page
+
+## Answer
+
+- 2026-12-18T05:31Z option 1: It is the app-open animation from the home screen; here's a reference: https://www.reddit.com/r/iOSBeta/comments/1mnjizh/ios_26_db6_new_app_openingclosing_animation/ But I'm sure you can find plenty others online.
 
 ## Done when
 
@@ -38,3 +40,5 @@ The research could not find the iOS effect you describe (a subtle 3D arrival, to
 - 2026-12-18T05:29Z checked: Research written up before any building: what the reference system's window and sheet transitions actually do (which properties move, in what order, over how long, with what curve, what the 3D part is: a tilt about which axis, how much perspective, how the top leads), from primary descriptions and frame-by-frame study of public recordings, with sources; what is known and what is inferred
 - 2026-12-18T05:30Z Research summary from the agent (kit/docs/proposals/window-animations.md on kit/t146): the reference effect is not established. No vendor documentation or write-up describes a 3D tilt or a top-first arrival in the current release of the phone system; what is observed there is a depth effect on the wallpaper, a possible small bounce on app open and close, and, one release earlier, an app launch that is a front-loaded zoom with a slight warp (a third party draws it as a mesh whose rows settle in turn: inferred). No frame-by-frame study was possible. Documented and read in source: KDE's Glide opens with a 3 degree tilt about the top edge with perspective over 160 ms and closes about the bottom edge; GNOME scales from the bottom centre in 150 ms; KDE's default scales 0.8 to 1 in 200 ms. The renderer already draws a rotation about X with perspective into a layer; the framework only lacked the style properties, which the agent adds (named as CSS names them, by the coordinator's correction). The page goes ahead with: none, fade and scale, top first (the agent's reading of the owner's words), Glide, from the dock. Asked of the owner: which transition they mean, or a recording of it.
 - 2026-12-18T05:30Z asked: The research could not find the iOS effect you describe (a subtle 3D arrival, top first) in any documentation or write-up, so the page is being built from your words: a small tilt about the window's top edge with perspective, the top landing first. Can you point at the exact transition so it can be matched? (1: It is the app-open animation from the home screen; 2: It is a sheet or card presentation inside an app; 3: It is a window or scene opening on iPad; 4: Build from my description; I will tune it on the page)
+- 2026-12-18T05:31Z answered: option 1 (It is the app-open animation from the home screen); here's a reference: https://www.reddit.com/r/iOSBeta/comments/1mnjizh/ios_26_db6_new_app_openingclosing_animation/ But I'm sure you can find plenty others online.
+- 2026-12-18T05:32Z The owner's answer passed to the agent: the effect is the app opening and closing animation from the home screen, with a public thread as a reference (the link is in the answer above). The research is reopened on that: what the 3D part is, its pivot, tilt, timing and how closing differs, from that thread and other recordings; the page's top-first animation follows what is found, opening from the dock icon's position.
