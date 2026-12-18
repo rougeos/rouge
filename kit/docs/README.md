@@ -59,7 +59,8 @@ reference; the parts dated in their text are records.
 
 | Document | Open question |
 | --- | --- |
-| [proposals/localization.md](proposals/localization.md) | How the framework meets D75 (Q86). Its sections 2 and 15 describe the code as it was when it was written (2026-12-15). |
+| [proposals/localization.md](proposals/localization.md) | The localization interface a developer writes (`<Tr>`, `tr`, `tr!`), the tooling and the catalog files, with a survey of the leading libraries; for the owner's review (Q86, T165, 2026-12-18) |
+| [proposals/localization-study.md](proposals/localization-study.md) | The first study for Q86: message syntax, formatting in the core, right-to-left layout, the canvas, costs. Its sections 2 and 15 describe the code as it was when it was written (2026-12-15); its sections 4 and 10 are superseded by the proposal above. |
 | [proposals/developer-experience-notes.md](proposals/developer-experience-notes.md) | Where writing an app is awkward today, in TSX and in Rust, found while writing the canvas's code examples; and the choices spec 13 leaves open for the Rust interface (T148, 2026-12-18) |
 
 ## The design language
