@@ -13,6 +13,13 @@ import { tiwi } from "@rouge-kit/style";
 import { TextArea, TextInput } from "../../src/index.ts";
 
 //
+// Constants.
+//
+
+// A paragraph that wraps onto a second line, a blank line, and a last line.
+const MULTI = "H the first line wraps onto a second\n\nH last";
+
+//
 // Props.
 //
 
@@ -28,13 +35,6 @@ interface AreaProps {
   readonly lines?: number;
   readonly size?: "small" | "regular" | "large";
 }
-
-//
-// Constants.
-//
-
-// A paragraph that wraps onto a second line, a blank line, and a last line.
-const MULTI = "H the first line wraps onto a second\n\nH last";
 
 //
 // Style.
