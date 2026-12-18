@@ -105,7 +105,7 @@ function AnimatedWindow({ pose, sy, springs, perspective, paint }: { pose: Pose;
     <view testID="wa-window" style={{ abs: [WIN.x, WIN.y], w: WIN.w, h: WIN.h }}>
       <view testID="wa-fade" style={{ opacity: pose.opacity }} spring={clampSpring(springs.fade)}>
         <view testID="wa-travel" style={{ off: [pose.dx, pose.dy] }} spring={clampSpring(springs.travel)}>
-          <view testID="wa-zoom" style={{ scale: pose.scale }} spring={clampSpring(springs.zoom)}>
+          <view testID="wa-zoom" style={{ scale: pose.scale, transformOrigin: pivot }} spring={clampSpring(springs.zoom)}>
             <view testID="wa-tilt" style={{ rotateX: pose.rotx, perspective, transformOrigin: pivot, scaleY: sy }} spring={clampSpring(springs.tilt)}>
               <WindowChromeContext.Provider value={{ material: paint }}>
                 <Files width={WIN.w} height={WIN.h} active testID="wa-files" />

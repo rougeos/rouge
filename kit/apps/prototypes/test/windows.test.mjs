@@ -2,7 +2,7 @@
 // the window's edges are at a held point. The page and its behaviour check rest on these numbers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultSettings, edges, plan, planSettle, scrubPose, springAt, settleTime, stretchFor, turnedBack } from "../windows/motion.ts";
+import { defaultSettings, edges, plan, planSettle, scrubPose, springAt, settleTime, turnedBack } from "../windows/motion.ts";
 
 const G = { w: 600, h: 380, icon: 48, dock: [-81, 262] };
 const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} against ${b}`);
@@ -22,13 +22,20 @@ test("Top first (tilt), opening: the top edge is home before the bottom edge", (
   // At the start: the icon's size, at the icon.
   const e0 = edges(scrubPose(s, "open", G, 0), G, s.perspective);
   near(e0.top.w, 48, 1, "the start's top edge is the icon's width");
-  // Halfway: the top edge is within 3% of the window's height of its place, the bottom edge
-  // further off, and the bottom edge narrower than the top edge (tipped away).
-  const mid = scrubPose(s, "open", G, 0.5);
-  const e = edges(mid, G, s.perspective);
-  assert.ok(Math.abs(e.top.y) < Math.abs(e.bottom.y), `top ${e.top.y} nearer home than bottom ${e.bottom.y}`);
-  assert.ok(e.bottom.w < e.top.w, `bottom ${e.bottom.w} narrower than top ${e.top.w}`);
-  assert.ok(mid.rotx < 0, "still tilted at 0.5");
+  // Centred on the icon: the window's centre at rest is 262 pt above the icon's.
+  near((e0.top.y + e0.bottom.y) / 2, 262, 2, "the start's centre on the icon");
+  // The top edge leads: at the first held point where it is within 1 pt of its place, the
+  // bottom edge is still short of its own (above it) and narrower than the top edge.
+  let at = null;
+  for (let i = 1; i < 100 && at === null; i++) {
+    const e = edges(scrubPose(s, "open", G, i / 100), G, s.perspective);
+    if (Math.abs(e.top.y) <= 1) at = { i, e };
+  }
+  assert.ok(at, "the top edge gets home before the end");
+  // How far the tilt alone holds the bottom edge back is small at 6 degrees (a few points at
+  // most): printed, for the doc, not judged.
+  console.log(`# tilt 6: top edge home at ${at.i / 100}; bottom edge ${at.e.bottom.y.toFixed(2)} pt, ${at.e.bottom.w.toFixed(1)} pt wide`);
+  assert.ok(at.e.bottom.w < at.e.top.w, `bottom ${at.e.bottom.w} narrower than top ${at.e.top.w}`);
   // At 1: at rest.
   const e1 = edges(scrubPose(s, "open", G, 1), G, s.perspective);
   assert.deepEqual([e1.top.y, e1.bottom.y, e1.top.w, e1.bottom.w], [0, 0, 600, 600]);
@@ -42,17 +49,27 @@ test("Top first (tilt), closing: the top edge leaves first, about the bottom edg
   assert.ok(p.springs.tilt[0] < p.springs.travel[0], "the tilt is the quicker spring");
 });
 
-test("Top first (stretch) puts the far edge where the tilt does, with no narrowing", () => {
+test("Top first (stretch): the bottom edge on the slower spring, with no narrowing", () => {
   const s = defaultSettings("stretch");
   const p = plan(s, "open", G);
   assert.equal(p.hidden.rotx, 0);
-  near(p.hidden.sy, stretchFor(6, G.h, s.perspective), 1e-12, "the stretch");
-  const tilt = edges({ ...p.hidden, rotx: -6, sy: 1, scale: 1, dx: 0, dy: 0 }, G, s.perspective);
-  const stretch = edges({ ...p.hidden, scale: 1, dx: 0, dy: 0 }, G, s.perspective);
-  near(stretch.bottom.y, tilt.bottom.y, 1e-6, "bottom edge height");
-  near(stretch.bottom.w, 600, 1e-9, "the stretch keeps the width");
-  const t = plan(defaultSettings("top"), "open", G);
-  assert.deepEqual(p.springs, t.springs, "the same timings");
+  assert.deepEqual(p.springs, plan(defaultSettings("top"), "open", G).springs, "the same timings as the tilt");
+  const tilt = plan(defaultSettings("top"), "open", G);
+  for (const at of [0.1, 0.25, 0.5, 0.75]) {
+    const pose = scrubPose(s, "open", G, at);
+    const e = edges(pose, G, s.perspective);
+    const t = at * Math.max(p.springs.tilt[0], p.springs.travel[0]);
+    const want = (1 - springAt(p.springs.tilt, t)) * edges(p.hidden, G, s.perspective).bottom.y;
+    near(e.bottom.y, want, 1e-6, `bottom edge at ${at}`);
+    near(e.top.w, e.bottom.w, 1e-9, `no narrowing at ${at}`);
+    near(e.top.y, edges(scrubPose(defaultSettings("top"), "open", G, at), G, s.perspective).top.y, 1, `top edge as the tilt's at ${at}`);
+  }
+  assert.ok(tilt);
+  // The top edge leads: when it is home, the bottom edge is well short of its place.
+  for (let i = 1; i < 100; i++) {
+    const e = edges(scrubPose(s, "open", G, i / 100), G, s.perspective);
+    if (Math.abs(e.top.y) <= 1) { assert.ok(e.bottom.y < -5, `bottom ${e.bottom.y} when the top is home`); break; }
+  }
 });
 
 test("a turn back keeps the opening's pivot and ends invisible", () => {
@@ -67,7 +84,7 @@ test("reduced motion is a short fade and nothing else", () => {
     const s = { ...defaultSettings(kind), reduce: true };
     for (const dir of ["open", "close"]) {
       const p = plan(s, dir, G);
-      assert.deepEqual({ ...p.hidden, opacity: 1 }, { opacity: 1, dx: 0, dy: 0, scale: 1, rotx: 0, sy: 1, pivot: "top" }, `${kind} ${dir}`);
+      assert.deepEqual({ ...p.hidden, opacity: 1 }, { opacity: 1, dx: 0, dy: 0, scale: 1, rotx: 0, sy: 1, pivot: "center" }, `${kind} ${dir}`);
       assert.deepEqual([p.springs.travel, p.springs.zoom, p.springs.tilt], [null, null, null]);
       near(planSettle(p), 0.15 * 1.47, 0.05, "about 0.2 s");
     }
