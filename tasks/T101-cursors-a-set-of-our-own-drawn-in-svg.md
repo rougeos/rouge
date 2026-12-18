@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T01:50Z
+updated: 2026-12-18T01:54Z
 parent: T093
 ---
 
@@ -46,3 +46,5 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T01:25Z Diagonal resizes replaced by the ew pair turned 45 degrees; build/t093-page rebuilt (headless clean); sheets build/t101/resize-r5-*.png. They read as two heads at 1x and 2x; 1x softer than the straight pair, white edge grey on dark. Pushed to kit/t101; CI not read yet.
 - 2026-12-18T01:40Z The owner on round 4 (2026-12-18): much better than before, the resize arrows are good for now. What remains: one consistent way to show a small sign next to the pointer (today the plus and the spinner do it in two ways): try the pointer without its tail and a circle in that place, the same for every cursor of that kind; and the plus and the 'minus' (read as the not-allowed sign) redrawn, with some color, perhaps the accent on the plus alone. Round 5 started on exactly that: copy, not-allowed and progress from one head and one disc.
 - 2026-12-18T01:50Z Round 5 drawn and looked at by the coordinator: copy, not-allowed, progress, alias, help and context-menu from one tailless head and one disc in the tail's place, all 15 x 18 at 1x with the same hot spot; the plus on an accent disc, not-allowed red (a neutral one kept beside it), the spinner inside the disc. Weak at 1x: the progress ring inside the disc and the question mark; white on the yellow accent is low in contrast. Being put into the set and the review page.
+- 2026-12-18T01:53Z Round 5: the pointer-with-a-sign family (copy, not-allowed, progress, alias, help, context-menu) is in ours/drawn, replacing the generated copy/not-allowed/progress; progress turns about (15, 16) from progress.json (960 ms, clockwise, linear), checked: only pixels inside the disc change between frames. copy/progress take the accent (checked in the files and on the accent rows); not-allowed fixed #ff453a. Merged origin/main first. build/t093-page rebuilt (72 files, 69 sprites, 4.1 MB; headless clean). Sheets build/t101/badges-r5-*.png. Pushed f1a9c8d; run 50204741884 in progress (previous push 31e7efb passed, run 50200962164).
+- 2026-12-18T01:54Z Round 5 is in the set on kit/t101 (f1a9c8d) and on the owner's review page (updated by the coordinator after reading the sheets and scanning the page). Seen beside the Mac's: our disc is about half the width of the Mac's badge (the whole cursor 15 x 18 at 1x against the Mac's 19 x 31), which is why the ring, the question mark and the curved arrow are soft at 1x; everything reads at 2x. Open for the owner: whether the disc should grow.
