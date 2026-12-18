@@ -9,9 +9,8 @@
 //   node tests/bench/blur_frames.mjs [--sizes 800x600,1600x1000] [--scale 2] [--radii 0,8,20,30,60]
 //                                    [--over "bar,popup,bar in a layer,self"] [--seconds 3]
 import { resolve, join } from "node:path";
-import { canvas } from "@rouge-kit/canvas/control";
-import { inspectClient } from "../../packages/canvas/node/control/inspect-client.mjs";
-import { stopHeadless } from "../../packages/canvas/node/control/session.mjs";
+import { canvas, stopHeadless } from "@rouge-kit/canvas/control";
+import { inspectClient } from "@rouge-kit/inspect";
 import { loadavg } from "node:os";
 
 const kit = resolve(import.meta.dirname, "../..");

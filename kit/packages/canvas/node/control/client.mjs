@@ -12,9 +12,11 @@
 // `{ sync: { updated, ms }, entryError, ms }`.
 import { createConnection } from "node:net";
 import { resolve } from "node:path";
-import { findSession, startHeadless, stopHeadless, listSessions, KIT } from "./session.mjs";
+import { findSession, startHeadless, stopHeadless, listSessions, runDir, KIT } from "./session.mjs";
 
-export { startHeadless, stopHeadless, listSessions, findSession };
+// The headless sessions, for checks and benches that start and stop one themselves; `runDir` is
+// where each keeps its log.
+export { startHeadless, stopHeadless, listSessions, findSession, runDir };
 
 export class Canvas {
   constructor(record, { live = false } = {}) {

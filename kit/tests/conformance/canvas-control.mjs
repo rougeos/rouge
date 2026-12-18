@@ -8,10 +8,9 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, copyFileSync, rmSy
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { Canvas, canvas, startHeadless, stopHeadless } from "../../packages/canvas/node/control/client.mjs";
-import { runDir } from "../../packages/canvas/node/control/session.mjs";
-import { readPng } from "../../packages/canvas/node/control/png.mjs";
-import { inspectClient } from "../../packages/canvas/node/control/inspect-client.mjs";
+import { Canvas, canvas, startHeadless, stopHeadless, runDir } from "@rouge-kit/canvas/control";
+import { readPng } from "@rouge-kit/inspect/png";
+import { inspectClient } from "@rouge-kit/inspect";
 
 const KIT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLI = join(KIT, "packages", "canvas", "node", "cli.mjs");

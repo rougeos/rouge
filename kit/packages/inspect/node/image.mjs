@@ -1,4 +1,4 @@
-// Picture operations for the control API: crop, pad, place side by side, magnify with a pixel
+// Picture operations for the canvas's control API and the checks: crop, pad, place side by side, magnify with a pixel
 // grid, overlays, labels, pixel diff, ink bounds, colour samples and contrast. All on RGBA
 // pictures (png.mjs) in device pixels.
 import { Img } from "./png.mjs";
