@@ -38,8 +38,9 @@ const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl c
 
 /** The desktop; `bar` is the menu bar's and the dock's paint (the entry's knobs). `answerMs`,
  *  for the behaviour test only: each move of a drag holds the app's thread that long before it
- *  answers, as a busy app would, so the test sees the window still land where the pointer is. */
-export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0 }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number }) {
+ *  answers, as a busy app would, so the test sees the window still land where the pointer is.
+ *  `plainChrome`, for the drag bench only: the windows' opaque chrome tone, as a baseline. */
+export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean }) {
   const [places, setPlaces] = useState(START);
   // The places as last set, which a press reads before any render shows them.
   const latest = useRef(START);
@@ -48,7 +49,8 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
   // The press being followed: read by the next event at once, before any render.
   const grab = useRef<{ id: WindowId; from: Place } | null>(null);
   const [chrome, setChrome] = useState<ChromeChoice>(initialChrome);
-  const paint = chromeMaterial(chrome);
+  // `plainChrome`, for the drag bench only: the frames' own opaque chrome, no material.
+  const paint = plainChrome ? undefined : chromeMaterial(chrome);
 
   const track = (id: WindowId) => (e: TrackEvent) => {
     if (e.phase === "down") {
