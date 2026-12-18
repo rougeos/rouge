@@ -5,7 +5,7 @@ status: in-progress
 owner: inline text agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:35Z
+updated: 2026-12-18T07:39Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ A text element today holds one string. Localization (D95) needs a sentence with 
 - 2026-12-18T07:35Z Design note written (kit/docs/proposals/inline-text.md) and sent to the coordinator: the renderer at the pin has styled ranges, links and inline elements, so no fork patch is needed for v1; runs are nodes, the core flattens a paragraph, slots and arrangements for localization. Building styled runs next.
 - 2026-12-18T07:35Z checked: A short design, read by the coordinator before the wide build: what a developer writes in TSX and in Rust (a text element inside a text element is an inline run), which styles a run may carry, how a run is pressed and focused (a link), how an inline icon sits on the line, how it wraps, truncates and is selected, what the accessibility tree says, and what the protocol and the core carry; nothing specific to the renderer outside the backend crate
 - 2026-12-18T07:35Z Correction: the first Done-when item was ticked by mistake; it holds only once the coordinator has read the design (the tool has no untick).
+- 2026-12-18T07:39Z Core: paragraph.rs flattens a text with runs (stretches, pressable runs, icons), drops a run's box properties with a warning naming property and source, and builds from an arrangement of slots (reorder, a dropped slot, a slot with no run: its words drawn plainly). 12 unit tests pass in the build machine. underline/no-underline mapped in both resolvers (ul).

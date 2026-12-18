@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:32Z
+updated: 2026-12-18T07:39Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T07:06Z Stage 1 per the coordinator's answers: style-conformance fixture and conformance apps out of scope (list now 114); a listed path that no longer exists fails with 'moved or removed: update or drop this line'; isInitiallyChecked recorded as the owner's point. Pushed again to kit/t161-1. Remote build machine unreachable today (coordinator): picture comparisons will run in the local build machine through the lock.
 - 2026-12-18T07:30Z Stage 1 run 50245333682 on 7db1a19a: every arm64 job and macOS passed (unit included); x86_64 conformance was still running. Ready to land.
 - 2026-12-18T07:32Z Stage 1 landed on main as 8b9ebfc7 (signed) on run 50245333682 (arm64 and macOS green, read by the coordinator). The check run on main after the Messages landing: 4 of 4 pass.
+- 2026-12-18T07:39Z Stage 2 (kit/t161-2): toggles.tsx split into switch.tsx (git mv), checkbox.tsx, radioGroup.tsx, segmentedControl.tsx and useControlled.ts; each control names its own props (isChecked, isInitiallyChecked, isMixed, isDisabled, hasEqualSegments; options' isDisabled and isIconOnly) and maps them to pressable(); Button.tsx untouched. Template classes identical to before, token for token (script comparison, 17 elements). tsc clean, components unit tests 30/30. Remote build machine unreachable (coordinator): native module built in the local build machine through the lock; pictures of every entry before and after now rendering there.
