@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:01Z
+updated: 2026-12-18T12:07Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T11:58Z Stage 5: run 50287854322 on kit/t161-5 (21322f74) passed, arm64 and the macOS compile (added because a Rust example changed), 8 jobs. Ready for the coordinator to land. Next: stage 6 (Table and List) after T191 lands.
 - 2026-12-18T12:00Z Stage 5 landed on main as d5215d71 (run 50287854322 read: arm64 and the macOS compile green; merged tree type-checked, structure test 4 of 4, no use of the removed props or of layout.tsx left).
 - 2026-12-18T12:01Z Stage 6 (Table and List) started on kit/t161-6 from origin/main.
+- 2026-12-18T12:07Z Stage 6: table.tsx and list.tsx in sections with named styles; props readonly, predicates (isNumeric, isSortable, isAlternating, isFramed, shouldBounce, shouldAutoFocus, ListItem.isDisabled), undefined for sort and reveal; callers changed only where TypeScript forced it. tsc clean. Native module being rebuilt (the build machine's predates T176 and T191's crate changes) before the checks.
