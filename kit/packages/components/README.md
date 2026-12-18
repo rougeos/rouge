@@ -24,7 +24,9 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
 | List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFrame, WindowContent | `windowFrame.tsx`, `windowContent.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
-| Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (`shortcut-notation.ts`) |
+| Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (the one notation, `@rouge-kit/commands`) |
+| CommandButton, CommandIconButton | `commandButton.tsx`, `commandIconButton.tsx` | A button that runs a command: its title, its shortcut, disabled while it cannot run ([commands](../../docs/commands.md)) |
+| CommandMenu, CommandContextMenu, CommandMenuBar | `commandMenu.tsx`, `commandContextMenu.tsx`, `commandMenuBar.tsx` | Menu, ContextMenu and MenuBar drawn from a tree of commands (`command-menu.ts`); an item that cannot run is disabled, never hidden |
 | CodeView | `codeView.tsx` | Source text in the monospace font, colored by our own tokenizer for TSX and Rust (`syntax.ts`) with the `syntax-*` tokens; a header with a badge, a note and a Copy button when the caller gives `onCopy`; long lines scroll sideways. Its text is not selectable (a colored line is several text elements) |
 
 Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes and

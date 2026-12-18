@@ -95,6 +95,36 @@ Object.assign(exampleCases, (() => {
 Object.assign(exampleCases, (() => {
   const Layout = tiwi(Column)`
     items-start
+    gap-3
+  `;
+  const Controls = tiwi(Row)`
+    items-center
+    gap-3
+  `;
+  const Area = tiwi(Row)`
+    items-center
+    justify-center
+    w-48
+    h-20
+    rounded-lg
+    corner-continuous
+    bg-fill-2
+  `;
+  const Caption = tiwi.text`
+    text-xs
+    text-secondary
+  `;
+  return {
+    "commands.Layout.default": <Layout />,
+    "commands.Controls.default": <Controls />,
+    "commands.Area.default": <Area />,
+    "commands.Caption.default": <Caption />,
+  };
+})());
+
+Object.assign(exampleCases, (() => {
+  const Layout = tiwi(Column)`
+    items-start
     gap-2
   `;
   return {

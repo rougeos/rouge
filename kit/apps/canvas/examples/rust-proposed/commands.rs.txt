@@ -1,0 +1,133 @@
+use kit::commands::{command, input, item, separator, submenu, shortcuts, Command, CommandScope, CommandWindow, MenuBarMenu, MenuItem};
+use kit::components::{Button, Column, CommandButton, CommandContextMenu, CommandIconButton, CommandMenu, CommandMenuBar, Row};
+use kit::icons;
+use kit::prelude::*;
+
+//
+// Constants.
+//
+
+// Three commands: what the app can do, declared once. An input is a type.
+static NEW_NOTE: Command = command("file.new-note", "New Note");
+static TOGGLE_STAR: Command = command("note.toggle-star", "Star");
+static SET_COLOR: Command<Color> = command("note.set-color", "Color").input::<Color>();
+
+#[derive(Clone)]
+pub struct Color(pub &'static str);
+
+// The shortcut table: a match over the commands, so the compiler says which one is missing.
+fn keymap() -> Keymap {
+    shortcuts![
+        NEW_NOTE => "Mod+N",
+        TOGGLE_STAR => { default: "Mod+Shift+S", mac: "Mod+Ctrl+S" },
+        SET_COLOR => none,
+    ]
+}
+
+fn colors() -> Vec<MenuItem> {
+    vec![
+        item(&SET_COLOR).input(Color("red")).title("Red"),
+        item(&SET_COLOR).input(Color("blue")).title("Blue"),
+    ]
+}
+
+fn menus() -> Vec<MenuBarMenu> {
+    vec![
+        MenuBarMenu::new("File", vec![item(&NEW_NOTE)]),
+        MenuBarMenu::new("Note", vec![item(&TOGGLE_STAR), separator(), submenu("Color", colors())]),
+    ]
+}
+
+fn context() -> Vec<MenuItem> {
+    vec![item(&TOGGLE_STAR), submenu("Color", colors())]
+}
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Column "
+        items-start
+        gap-3
+    "
+
+    Controls = Row "
+        items-center
+        gap-3
+    "
+
+    Area = Row "
+        items-center
+        justify-center
+        w-48
+        h-20
+        rounded-lg
+        corner-continuous
+        bg-fill-2
+    "
+
+    Caption = text "
+        text-xs
+        text-secondary
+    "
+}
+
+//
+// Component.
+//
+
+// A handler is a hook in a scope: here, the note's.
+fn note_handlers(is_starred: bool, on_star: Callback<()>, on_color: Callback<Color>) -> Element {
+    use_command_handler(&TOGGLE_STAR, move |_| on_star.call(())).is_checked(is_starred);
+    use_command_handler(&SET_COLOR, move |to| on_color.call(to));
+    Element::empty()
+}
+
+// The window: its handler of New Note, the note's scope, and the controls and menus.
+fn notes() -> Element {
+    let count = use_state(|| 1);
+    let is_starred = use_state(|| false);
+    let color = use_state(|| "none");
+    use_command_handler(&NEW_NOTE, move |_| count.update(|n| n + 1));
+
+    Layout::new()
+        .child(
+            CommandScope::new("note")
+                .child(note_handlers(
+                    is_starred.get(),
+                    Callback::new(move |_| is_starred.update(|s| !s)),
+                    Callback::new(move |to: Color| color.set(to.0)),
+                ))
+                .child(
+                    Controls::new()
+                        .child(CommandButton::new(&NEW_NOTE))
+                        .child(CommandIconButton::new(&TOGGLE_STAR, icons::STAR))
+                        .child(CommandMenu::new("Color", colors()).trigger(|props| Button::new("Color").opens(props))),
+                )
+                .child(
+                    CommandContextMenu::new("Note", context())
+                        .child(Area::new().child(Caption::new().child("Secondary-click here"))),
+                ),
+        )
+        .child(Caption::new().child(format!(
+            "{} notes, {}, color {}",
+            count.get(),
+            if is_starred.get() { "starred" } else { "not starred" },
+            color.get(),
+        )))
+        .into()
+}
+
+// One registry for the window; its menu bar is drawn from it.
+pub fn note_commands() -> Element {
+    let registry = use_command_registry(keymap(), menus());
+
+    CommandWindow::new(registry.clone())
+        .child(
+            Layout::new()
+                .child(CommandMenuBar::new(registry).title(|menu, props| Button::new(menu.title()).opens(props)))
+                .child(notes()),
+        )
+        .into()
+}
