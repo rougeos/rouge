@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T19:18Z
+updated: 2026-12-18T19:31Z
 ---
 
 ## Goal
@@ -88,3 +88,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T19:08Z Stage 9, Rust part: on kit/t123-9-rust (0f61cca1, from ff3d8152), as pure moves out of view.rs (869 to 681 lines): Host and its impl to host.rs; on_key and key_name to keys.rs; multiline_split and multiline_box to multiline.rs. view.rs re-exports Host and on_key, so the 15 places that name crate::view::Host and lib.rs's view::on_key are unchanged. Widened: Host.built (private to pub(crate), since build_inner and view still count into it), and multiline_split/multiline_box (private to pub(crate)). A line check shows every line of the old file present, apart from those three lines and the imports. Not done: 'split view.rs by element kind' as the plan meant it. build_inner is one 533-line function whose per-kind parts are match arms inside it, so splitting them out means making new functions with parameters (an edit, not a move). The coordinator can decide whether that is a later stage. cargo check and tests are running on the remote (20261218-190756-aed3).
 - 2026-12-18T19:12Z Stage 9 Rust: a first remote compile found key_name also used in build_inner; widened it to pub(crate) and imported it in view.rs (amended, unpushed). Remote run 20261218-191006-3b5b: cargo check of kit-backend-rune and kit-node-host (all targets) gives the same two warnings as main, both from before (scroll_record's unused 'start', an unneeded mut); kit-backend-rune tests ok. Pushed kit/t123-9-rust.
 - 2026-12-18T19:18Z Stage 7c is proven on main's run 50359714166 (on f6fcfd4e): passed, both architectures.
+- 2026-12-18T19:31Z Stage 9 Rust: workflow run 50368720331 on ec74a32b passed: 7 arm64 jobs, plus the macOS compile (macos (arm64) success, 3m11s). Pictures: 586/586 byte-identical to main's latest green run 50366621741 (480080f8; between it and the branch's base only stage 3b's 18 files, none drawn). Conformance switch, lists, first-frame and one-pass before/after running on the remote.
