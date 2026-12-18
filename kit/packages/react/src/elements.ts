@@ -148,6 +148,11 @@ export interface TrackEvent {
   /** The element's size. */
   w: number;
   h: number;
+  /** The pointer's travel since the press, in window points (toward the end edge for `dx`, as
+   *  `x`), whatever the element does meanwhile: an element that moves under its own drag (a
+   *  window by its title bar) goes to its place at the press plus the travel. */
+  dx: number;
+  dy: number;
   /** On `up`: the gesture was taken away (Escape, focus lost); put back what it moved. */
   canceled: boolean;
 }

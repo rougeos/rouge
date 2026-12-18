@@ -25,6 +25,7 @@
 // window's: the window radius less the inset, 10 (`rounded-window-card`), with a 0.5 px line-1
 // hairline. An app's sidebar asks `useWindowLayout()` whether to draw its own background and edge.
 import { createContext, useContext, useState, type ReactNode } from "react";
+import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { x, minus, plus } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
@@ -40,7 +41,7 @@ const Shadow = tiwi.view`rounded-window corner-continuous ${{ active: "shadow-di
 // have yet); `surface-3` is a lighter alternative, for the canvas's comparison only.
 const Frame = tiwi.view`
   flex flex-col w-full h-full overflow-hidden rounded-window corner-continuous ring-[0.5px] ring-line-2
-  ${{ layout: { divided: "bg-surface-1", unified: "bg-chrome", "unified-surface-3": "bg-surface-3" }, $defaultVariants: { layout: "divided" } }}
+  ${{ layout: { divided: "bg-surface-1", unified: "bg-chrome", "unified-surface-3": "bg-surface-3", "unified-material": "" }, $defaultVariants: { layout: "divided" } }}
 `;
 // The first light's centre is the controls' left padding + 6 (the group's -4 margin, then half
 // its 20 px hit area): 13 puts it 19 from the left in the 38 px bar, 20 puts it 26 in the 52.
@@ -73,6 +74,17 @@ export type WindowChromePreview = "surface-3" | "no-card-line";
 const PreviewContext = createContext<WindowChromePreview | undefined>(undefined);
 
 export type WindowLayout = "divided" | "unified";
+
+/** What a desktop that draws its windows itself (the canvas's desktop example; a window
+ *  manager's own windows are moved by the window manager) gives the frames inside it: a
+ *  material to paint the unified layout's background with (a style: a translucent fill over a
+ *  backdrop blur), in place of the chrome tone, and the title bar's pointer press, followed
+ *  until release, to move the window by. Nothing by default. */
+export interface WindowChrome {
+  material?: Record<string, unknown>;
+  onBarTrack?: (e: TrackEvent) => void;
+}
+export const WindowChromeContext = createContext<WindowChrome>({});
 const LayoutContext = createContext<WindowLayout>("divided");
 const CardContext = createContext(false);
 
@@ -148,6 +160,8 @@ export interface WindowFrameProps {
 
 export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, controls = "start", menuBar, layout = "divided", chromePreview, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
   const [over, setOver] = useState(false);
+  const chrome = useContext(WindowChromeContext);
+  const material = layout === "unified" && !chromePreview ? chrome.material : undefined;
   const glyphs = over || !!showGlyphs;
   const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
     const off = !active && !glyphs;
@@ -169,8 +183,8 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
   );
   return (
     <Shadow $active={active} $inactive={!active} style={{ w: width, h: height }}>
-    <Frame role="window" aria-label={title} testID={testID} inactive={!active} $layout={layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}>
-      <Bar $toolbar={toolbar ? "yes" : "no"} $pad={`${toolbar ? "yes" : "no"}-${controls}`} $layout={layout}>
+    <Frame role="window" aria-label={title} testID={testID} inactive={!active} $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout} style={material}>
+      <Bar $toolbar={toolbar ? "yes" : "no"} $pad={`${toolbar ? "yes" : "no"}-${controls}`} $layout={layout} onTrack={chrome.onBarTrack}>
         {/* The controls' corner is physical, a design choice (D62), not a reading direction:
             when right to left is mapped (Q86), this row must keep them where `controls` says. */}
         {controls === "start" ? lights : null}
