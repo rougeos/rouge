@@ -5,7 +5,7 @@ status: in-progress
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:22Z
+updated: 2026-12-18T02:56Z
 ---
 
 ## Goal
@@ -22,3 +22,5 @@ The owner, 2026-12-18: "On desktop with the top bar, we still have drop downs th
 - 2026-12-18T02:03Z started
 - 2026-12-18T02:07Z Read the menus, overlays, select, tooltip and desktop menu bar code. Plan: menu rows from the regular control size (24 pt) everywhere, rowSize removed; a select's rows follow its trigger's size and open over it by default; MenuBar component (switch on pointer and Left/Right) for the desktop prototype, with live hit areas over the titles inside the open menu's overlay (no Rust change); shortcuts tertiary; submenu 1 pt gap; tooltip on the regular metrics.
 - 2026-12-18T02:22Z Pushed kit/t125 (3 commits). Remote run of the parts main, menus, prototypes, settled, prototypes-settled plus typecheck and npm test: 0 failures. New part 'menus' (replaces 'menus24', shard 1): menu bar switching by pointer and keys, one row size over 12 surfaces, select over its trigger (within 0.5 pt at scale 1) and at both window edges, submenu gap, tooltip size. No Rust change.
+- 2026-12-18T02:35Z Workflow run 50208824382: behaviour (all three shards), unit and the macOS build green on both architectures; pictures failed on four canvas entries whose stage was too small for the longer notes (fixed, pushed again).
+- 2026-12-18T02:56Z Pictures job: the alignment checks measured a menu bar's other titles under an open menu's shadow and a window's controls under another window; checks.mjs now leaves out what an open popup covers or shadows (12 pt), and the desktop's open-menu entry shows the Files window alone. Pushed.

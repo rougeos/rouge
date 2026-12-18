@@ -23,6 +23,10 @@ The base system's part now has a proposed design: [32-guarantees-base-system.md]
 - **The app framework:** offers an app no way to bind or suppress the reserved action, to set a picture for a standard cursor, or to hide from the indicator. It gives an app a way to ask who holds a file, a port or a device, and its standard error dialog says it (D88).
 - **The base system** (the OS coordinator's): the app model that tells which processes belong to which app (`03-app-model.md`), the limits that put the desktop ahead of apps for processor, memory and graphics time, and the services through which an app reaches the microphone and the camera, which is where their use is seen. It also answers who holds a file, a port or a device (D88).
 
+## How they are kept: decided 2026-12-18 (D173)
+
+The owner settled eight choices in how the system keeps these guarantees: devices by permission, an automatic restart of a desktop that stops answering, a dialog when memory runs out, starting at sign-in only through a system dialog with "no" as the default, running with no window only with a status icon, the holder of a thing named by the system and not told to apps, plain names for system parts, and the indicator for screen recording and location too. The record is [D173](../decisions/D173-how-the-guarantees-are-kept-eight-choices.md); the design is [spec 32](32-guarantees-base-system.md), section 7.
+
 ## Open
 
 - **Q99:** what the action that always returns to the desktop is, on a keyboard, a touchpad and a touch screen, and what it shows.

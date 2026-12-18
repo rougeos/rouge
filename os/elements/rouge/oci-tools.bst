@@ -15,5 +15,10 @@ variables:
 config:
   install-commands:
   - install -Dm755 normalize-layers.py "%{install-root}%{libexecdir}/rouge/normalize-layers"
+  # Which firmware the kernel can use, and the image's check of it
+  # (rouge/firmware.bst, include/oci-image.yml).
+  - install -Dm755 firmware.py "%{install-root}%{libexecdir}/rouge/firmware"
+  # Identical compiled locales stored once (include/oci-image.yml).
+  - install -Dm755 link-identical.py "%{install-root}%{libexecdir}/rouge/link-identical"
   # How the image is cut into layers (spec 29).
   - install -Dm644 -t "%{install-root}%{datadir}/rouge/layers" layers/config.json

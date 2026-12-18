@@ -7,12 +7,13 @@
 // Their defaults are today's popup material (`bg-frosted-2 backdrop-blur-popup`: white or #262626
 // at 80% over a 30 pt blur, no saturation). The tokens and components are not changed here: the
 // last entry puts candidates beside today's values for the owner to choose.
-import { entry, knob, useKnobs } from "@rouge-kit/canvas";
+import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 import { BAR, CANDIDATES, POPUP, Poster, material } from "./material.tsx";
-import { DESKTOP_H, DESKTOP_W, MaterialsDesktop } from "./desktop.tsx";
+import { DESKTOP_H, DESKTOP_W } from "./desktop.tsx";
+import { BAR_FITS, CORNER_CHOICES, CORNER_SCENES, CornersDesktop, type BarFit, type CornerChoice, type CornerScene } from "./corners.tsx";
 
 const GROUP = "Materials";
 const RADII = [0, 8, 20, 30, 60] as const;
@@ -116,11 +117,23 @@ export const SidebarOverContent = entry("Materials: a sidebar over content", () 
 // ---------------------------------------------------------------- the desktop's bar and dock
 
 // Two windows that move by their title bars, their chrome in a material chosen in the menu bar
-// (desktop.tsx); the knobs paint the menu bar and the dock.
+// (desktop.tsx); the knobs paint the menu bar and the dock. Under it, the screen's corners to try
+// (T133, corners.tsx): square by default; rounded, the top bar adapts, and the cases show what
+// else meets the corners. Its knobs: corners, topBar, scene.
 export const DesktopBarAndDock = entry("Materials: the desktop's menu bar and dock", () => {
-  const k = useMaterialKnobs();
-  return <MaterialsDesktop bar={material(POPUP, k.opacity, k.radius, k.saturation)} />;
-}, { group: GROUP, size: [DESKTOP_W + 48, DESKTOP_H + 48], db: `${FILES}\n${MESSAGES}`, now: NOW });
+  const k = useKnobs({
+    radius: knob<number>(30, RADII),
+    opacity: knob<number>(0.8, OPACITIES),
+    saturation: knob<number>(1, SATURATIONS),
+    corners: knob<CornerChoice>("square", CORNER_CHOICES.map((c) => c.value)),
+    topBar: knob<BarFit>("clear", BAR_FITS.map((c) => c.value)),
+    scene: knob<CornerScene>("free", CORNER_SCENES.map((c) => c.value)),
+  });
+  return (
+    <CornersDesktop bar={material(POPUP, k.opacity, k.radius, k.saturation)} corner={k.corners} fit={k.topBar} scene={k.scene}
+      onCorner={(v) => setKnobs({ corners: v })} onFit={(v) => setKnobs({ topBar: v })} onScene={(v) => setKnobs({ scene: v })} />
+  );
+}, { group: GROUP, size: [DESKTOP_W + 48, DESKTOP_H + 48 + 40], db: `${FILES}\n${MESSAGES}`, now: NOW });
 
 // ---------------------------------------------------------------- today and candidates
 

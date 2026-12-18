@@ -109,7 +109,7 @@ jobs:
         # base.yml's entries are cumulative, named after the run that saved
         # them, and found by prefix.
         key: ${{ env.FDSDK_KEY }}-none
-        restore-keys: ${{ env.FDSDK_KEY }}
+        restore-keys: ${{ env.FDSDK_KEY }}-run-
     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: matrix.s.fdsdk == ''
       with:

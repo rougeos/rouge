@@ -5,7 +5,7 @@ status: in-progress
 owner: layout agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:21Z
+updated: 2026-12-18T02:53Z
 ---
 
 ## Goal
@@ -21,3 +21,5 @@ The owner, 2026-12-18: "For the button groups, I'd like to see a design where mu
 
 - 2026-12-18T02:03Z started
 - 2026-12-18T02:21Z Branch kit/t126. Toolbar: bar = control height + 2 x 8 (44 pt with large controls, 40 regular; was 52), lights centred on the controls and on the diagonal (22 pt, was 26); measured in the Files prototype: controls 8 above, 8 below, 8 from the end edge (were 12, 12, 8). Table: header edge to edge (was 10 pt in from each side), Files' table at the card's top (was 4 pt below), new framed option for a table set in a page. JoinedButtons: new component (one shape, short separators, each member its own button and Tab stop). Checks added in the desktop and prototypes parts; TS only, no Rust change.
+- 2026-12-18T02:33Z Pushed kit/t126 (commit 124e154 and a merge of origin/main). Local targeted runs on the build machine: behaviour parts desktop and prototypes pass (joined.* 7 checks, files.layout.* 9 checks), typecheck clean. Workflow run pending.
+- 2026-12-18T02:53Z Run 50210304217 (arm64): unit failed on the focus rule (Member's ring-inset, now allowed as Segment's, focus.ts says why), pictures failed on the label check ("Larger": descender-only word tips the ink band, renamed Zoom Out / Actual Size / Zoom In) and a note off its row's centre (moved). Fixed locally (style-rules 6/6, checks.mjs clean on both entries); pushed.
