@@ -11,7 +11,8 @@ import { Switch } from "./switch.tsx";
 import { Checkbox } from "./checkbox.tsx";
 import { RadioGroup } from "./radioGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
-import { TextInput, TextArea } from "./fields.tsx";
+import { TextInput } from "./textInput.tsx";
+import { TextArea } from "./textArea.tsx";
 
 const Stage = tiwi.view`flex flex-col gap-6 p-6`;
 const Cell = tiwi.view`flex flex-col items-start gap-2`;
@@ -47,8 +48,8 @@ export const InvalidFocus = entry("Text input: invalid and focused", () => (
       ] as const).map(([name, ring]) => (
         <Column key={ring} $gap="2">
           <Text $weight="medium">{name}</Text>
-          <Wide><TextInput label={`Title, ${ring} ring`} value="Quarterly report" invalid invalidRing={ring} forceState={["focus"]} /></Wide>
-          <Wide><TextInput label={`Title, ${ring} ring, not focused`} value="Quarterly report" invalid invalidRing={ring} /></Wide>
+          <Wide><TextInput label={`Title, ${ring} ring`} value="Quarterly report" isInvalid invalidRing={ring} forceState={["focus"]} /></Wide>
+          <Wide><TextInput label={`Title, ${ring} ring, not focused`} value="Quarterly report" isInvalid invalidRing={ring} /></Wide>
         </Column>
       ))}
     </Row>

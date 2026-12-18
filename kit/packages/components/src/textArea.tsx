@@ -1,0 +1,114 @@
+// TextArea (components.md, section 8): the text input's look and focus over several lines
+// (textInput.tsx says how a field shows focus, invalid text and Escape).
+import type { FC } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { useForced } from "./preview.tsx";
+import { useMetrics, type ControlSize } from "./scale.ts";
+
+//
+// Props.
+//
+
+export interface TextAreaProps {
+  /** Required: the field's accessible name (visible labels are the caller's). */
+  readonly label: string;
+  readonly value?: string;
+  readonly defaultValue?: string;
+  readonly placeholder?: string;
+  /** The control scale's text size (scale.ts); the area's height follows its lines. */
+  readonly size?: ControlSize;
+  /** Height bounds in lines; between them it grows with its content, then scrolls. Default 3 and
+   *  16; growing, 1 and 5. */
+  readonly minLines?: number;
+  readonly maxLines?: number;
+  /** The growing form (a message's compose field): at one line exactly as tall as a text input
+   *  of the same size, with its padding, then a line taller for each line of text up to
+   *  `maxLines`, where it scrolls inside. */
+  readonly isGrowing?: boolean;
+  /** Return calls `onSubmit`; Shift+Return or Option+Return starts a new line (a compose
+   *  field). Without it Return starts a line and Command+Return submits. */
+  readonly shouldReturnSubmit?: boolean;
+  readonly isInvalid?: boolean;
+  readonly isDisabled?: boolean;
+  readonly shouldAutoFocus?: boolean;
+  /** Previews only: show the field focused. */
+  readonly forceState?: ("focus")[];
+  readonly testID?: string;
+  readonly onChange?: (text: string) => void;
+  readonly onSubmit?: (text: string) => void;
+  /** Escape in the field; it then stops there. Without it, Escape goes on (a dialog's Cancel). */
+  readonly onCancel?: () => void;
+}
+
+//
+// Style.
+//
+
+const Area = tiwi.input`
+  w-full
+  min-w-0
+  shrink
+  corner-continuous
+  border
+  py-1.5
+
+  bg-surface-2
+  border-line-0
+  text-primary-solid
+  focus:ring-2
+  ring-focus-ring
+
+  placeholder:text-placeholder
+  selection:bg-selection
+  disabled:opacity-disabled
+
+  ${{
+    invalid: `
+      border-danger
+      caret-danger
+    `,
+  }}
+`;
+
+//
+// Component.
+//
+
+export const TextArea: FC<TextAreaProps> = props => {
+  const { label, value, defaultValue, placeholder, size = "regular", isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
+  const forced = useForced(forceState);
+  const m = useMetrics(size);
+  const line = m.line;
+  // The space around the lines, hairlines included: the box form's 6 pt above and below; the
+  // growing form's makes one line as tall as a text input, its text where a text input puts it
+  // (the same padding inside the hairlines, lowered where the scale says).
+  const around = isGrowing ? m.height - line : 14;
+  const pad = (m.height - 2 - line) / 2, lower = m.lower ?? 0;
+
+  return (
+    <Area
+      $invalid={isInvalid}
+      aria-invalid={isInvalid}
+      multiline
+      returnSubmits={shouldReturnSubmit}
+      role="textbox"
+      aria-label={label}
+      value={value}
+      defaultValue={defaultValue}
+      placeholder={placeholder}
+      onChangeText={onChange}
+      onSubmit={onSubmit}
+      keys={onCancel ? ["Escape"] : undefined}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          onCancel?.();
+        }
+      }}
+      disabled={isDisabled}
+      autoFocus={shouldAutoFocus}
+      forceState={forced.forceState}
+      testID={testID}
+      style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, pt: isGrowing ? pad + lower : 6, pb: isGrowing ? pad - lower : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
+    />
+  );
+};
