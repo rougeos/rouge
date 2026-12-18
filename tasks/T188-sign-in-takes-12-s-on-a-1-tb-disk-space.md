@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T11:50Z
+updated: 2026-12-18T12:11Z
 ---
 
 ## Goal
@@ -39,3 +39,7 @@ Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small dis
 - 2026-12-18T11:50Z checked: Sign-in's space step takes well under a second on a 1 TB disk, with nothing leaked per sign-in
 - 2026-12-18T11:50Z checked: A VM test on a large sparse disk bounds the time of sign-in and sign-out, so this cannot come back unseen
 - 2026-12-18T11:50Z checked: The reserve reading after sign-in, the 2 GiB back-and-forth and the 3.4 s deactivate are explained, and fixed if they are faults
+- 2026-12-18T11:50Z Round 2 started (worktree build/worktrees/shrink, branch base/shrink): the shrink ladder that left 127 GiB.
+- 2026-12-18T11:54Z Round 2, E8 (a 1 TB btrfs grown from 1 GiB, 8 MiB then 24 MiB written): after the second growth btrfs made a 1 GiB data chunk at 139 MiB on the device; every shrink below its end (1164 MiB) is refused with ENOSPC, even from a 1164 MiB fs, and 1164 MiB passes. The 264 MiB try in the CI runs was refused for that chunk. A refused try costs 0.04-0.06 s. Fix: first try max(target, the device's chunk bytes from DEV_INFO), then +256 MiB, doubling.
+- 2026-12-18T12:05Z Round 2: reading the device's chunk bytes (DEV_INFO) as a floor for the first try was wrong and is dropped: the 1 TB root test had 1152 MiB in chunks with 119 MiB used and shrank to 256 MiB (btrfs moves a nearly empty chunk), and two_folders_share_and_hand_back failed with it. The root test now writes incompressible data (8 MiB, then 32 MiB) and reproduces the CI refusal: old code closed at 130,624 MiB; the new ladder (target, +256 MiB, +512 MiB, +1 GiB, ...) closed at 1344 MiB for 159 MiB used, 0.36 s for the shrink with 4 refusals and the removal of empty chunks.
+- 2026-12-18T12:11Z Round 2: pushed 677275ec to base/shrink (ladder, root test and O29 closed-folder bound of used + 2 GiB, spec 26). Local: space::root 21/21; unit tests 38 fail here on main's code and this alike (the build machine now has uid 1000, which the record tests use); waiting on base run.
