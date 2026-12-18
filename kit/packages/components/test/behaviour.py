@@ -983,7 +983,7 @@ def table_checks(a):
 
 def tables():
     """The list and the table (test/app/tables.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420", env={"KIT_WATCH_NODES": "out-long", "KIT_WATCH_DRAWN": "t"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x620", env={"KIT_WATCH_NODES": "out-long", "KIT_WATCH_DRAWN": "t"})
     try:
         a.wait_first_frame()
         a.wait_sockets()

@@ -330,6 +330,9 @@ pub struct Props {
     pub moves_window: bool,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
+    /// The pointer's shape while it is over this element (or a descendant that names none) and
+    /// while a press on it is held: a column's resize handle. Absent: what the role gives.
+    pub cursor: Option<crate::surface::Cursor>,
 }
 
 /// Where the window's own controls (macOS's three buttons) go, in a window opened without its

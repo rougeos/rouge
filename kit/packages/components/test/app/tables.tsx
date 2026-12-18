@@ -13,6 +13,19 @@ const COLUMNS: TableColumn<Row>[] = [
   { id: "name", title: "Name", value: (r) => r.name, sortable: true },
   { id: "size", title: "Size", value: (r) => `${r.size} KB`, width: 90, numeric: true, sortable: true },
 ];
+// Four columns over 10,000 rows (T191): a press on a middle header hides the two separators
+// beside it and leaves the third; the first three are resizable, their widths held here and shown
+// in `out-widths`; Kind takes what is left.
+interface Doc { id: string; name: string; modified: string; size: number; kind: string }
+const DOCS: Doc[] = Array.from({ length: 10000 }, (_, i) => ({ id: `d${i}`, name: `${NAMES[i % 10]} ${i}`, modified: `Dec ${(i % 28) + 1}, 2026`, size: (i * 53) % 900, kind: i % 3 ? "Document" : "Folder" }));
+const WIDTHS = { name: 150, modified: 130, size: 80 };
+const docColumns = (w: typeof WIDTHS): TableColumn<Doc>[] => [
+  { id: "name", title: "Name", value: (d) => d.name, width: w.name, sortable: true, isResizable: true },
+  { id: "modified", title: "Date Modified", value: (d) => d.modified, width: w.modified, sortable: true, isResizable: true },
+  { id: "size", title: "Size", value: (d) => `${d.size} KB`, width: w.size, numeric: true, isResizable: true, maxWidth: 120 },
+  { id: "kind", title: "Kind", value: (d) => d.kind, sortable: true },
+];
+
 const ITEMS: ListItem[] = [
   { id: "a", title: "Alpha", icon: fileText, accessory: 3 },
   { id: "b", title: "Bravo", icon: folder },
@@ -37,23 +50,41 @@ function App() {
     const out = [...base].sort((a, b) => k(a) - k(b));
     return sort.direction === "ascending" ? out : out.reverse();
   }, [base, sort]);
+  const [docSort, setDocSort] = useState<TableSort | null>({ column: "name", direction: "ascending" });
+  const [widths, setWidths] = useState(WIDTHS);
+  const [mount, setMount] = useState(0);
   return (
-    <view className="flex flex-row gap-6 p-6 bg-surface-1 w-full h-full">
-      <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
-        <Table testID="t" label="Files" rows={sorted} rowKey={(r) => r.id} columns={COLUMNS} isDisabled={(r) => !!r.locked}
-          onSelectionChange={setSel} sort={sort} onSort={setSort} />
-      </view>
-      <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
-        <Table testID="tl" label="Many" rows={long} rowKey={(r) => r.id} columns={COLUMNS} onSelectionChange={setLongSel} />
-      </view>
-      <view className="flex flex-col gap-4">
-        <view className="flex flex-col w-[200px] h-[140px] bg-surface-2 rounded-lg">
-          <List testID="l" label="Things" items={ITEMS} onSelectionChange={setLsel} />
+    <view className="flex flex-col gap-6 p-6 bg-surface-1 w-full h-full">
+      <view className="flex flex-row gap-6">
+        <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
+          <Table testID="t" label="Files" rows={sorted} rowKey={(r) => r.id} columns={COLUMNS} isDisabled={(r) => !!r.locked}
+            onSelectionChange={setSel} sort={sort} onSort={setSort} />
         </view>
-        <Out id="out-tsel" v={sel.join(",")} />
-        <Out id="out-sort" v={sort ? `${sort.column}:${sort.direction}` : ""} />
-        <Out id="out-long" v={longSel.length > 3 ? `${longSel.length} rows` : longSel.join(",")} />
-        <Out id="out-lsel" v={lsel.join(",")} />
+        <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
+          <Table testID="tl" label="Many" rows={long} rowKey={(r) => r.id} columns={COLUMNS} onSelectionChange={setLongSel} />
+        </view>
+        <view className="flex flex-col gap-4">
+          <view className="flex flex-col w-[200px] h-[140px] bg-surface-2 rounded-lg">
+            <List testID="l" label="Things" items={ITEMS} onSelectionChange={setLsel} />
+          </view>
+          <Out id="out-tsel" v={sel.join(",")} />
+          <Out id="out-sort" v={sort ? `${sort.column}:${sort.direction}` : ""} />
+          <Out id="out-long" v={longSel.length > 3 ? `${longSel.length} rows` : longSel.join(",")} />
+          <Out id="out-lsel" v={lsel.join(",")} />
+        </view>
+      </view>
+      <view className="flex flex-row gap-6">
+        <view className="flex flex-col w-[560px] h-[240px] bg-surface-2 rounded-lg">
+          <Table key={mount} testID="r" label="Documents" rows={DOCS} rowKey={(d) => d.id} columns={docColumns(widths)} sort={docSort} onSort={setDocSort}
+            onColumnResize={(column, width) => setWidths((w) => ({ ...w, [column]: width }))} />
+        </view>
+        <view className="flex flex-col gap-4">
+          <Out id="out-docsort" v={docSort ? `${docSort.column}:${docSort.direction}` : ""} />
+          <Out id="out-widths" v={`${widths.name},${widths.modified},${widths.size}`} />
+          <view testID="remount" role="button" aria-label="Remount" className="px-2 py-1 bg-fill-2 rounded-md" onPress={() => setMount((m) => m + 1)}>
+            <text className="text-xs">Remount</text>
+          </view>
+        </view>
       </view>
     </view>
   );

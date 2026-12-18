@@ -64,6 +64,8 @@ pub enum Effect {
     /// An input's `secure` or `multiline` changed.
     InputConfigured(NodeId),
     InputRemoved(NodeId),
+    /// The interface set a shared value (the `sv` op).
+    Value(String, f32),
 }
 
 #[derive(Default)]
@@ -293,6 +295,10 @@ impl Tree {
                 if let Some(n) = self.nodes.get(&id) {
                     self.effects.push(Effect::Show(n.key.clone(), id, place))
                 }
+                Ok(false)
+            }
+            Op::SetValue { name, value } => {
+                self.effects.push(Effect::Value(name, value));
                 Ok(false)
             }
         }

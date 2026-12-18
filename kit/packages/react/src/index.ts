@@ -4,7 +4,7 @@ export type { KeyPress } from "./reconciler.ts";
 export { VirtualList } from "./VirtualList.tsx";
 export { WebView } from "./WebView.tsx";
 export type { WebViewHandle, WebViewProps, WebViewState } from "./WebView.tsx";
-export type { Binding, Role, CompiledStyle, Intrinsics, ZoomEvent, AdjustEvent, TrackEvent, Glyph, KeyDownEvent, PressEvent, IconProps, BaseProps, TextProps, OverlaySpec, ScrollPlace } from "./elements.ts";
+export type { Binding, Cursor, Role, CompiledStyle, Intrinsics, ZoomEvent, AdjustEvent, TrackEvent, Glyph, KeyDownEvent, PressEvent, IconProps, BaseProps, TextProps, OverlaySpec, ScrollPlace } from "./elements.ts";
 export { TemplateList } from "./TemplateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
 export { log, runtimeName, heapBytes } from "./platform.ts";
