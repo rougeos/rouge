@@ -1,7 +1,7 @@
 ---
 id: T199
 title: Overlay compare entry: the picture changes after the first frame, now and then
-status: queued
+status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
@@ -17,3 +17,7 @@ The entry 'Desktop: system change overlay (compare)' sometimes changes after its
 
 - [ ] The cause is named, with the frame that shows it
 - [ ] The entry's first frame is its content: first-frame.entries passes for it 20 times in a row on a runner, and the other overlay entries with it
+
+## Log
+
+- 2026-12-18T15:42Z started

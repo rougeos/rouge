@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T15:42Z
+updated: 2026-12-18T15:51Z
 ---
 
 ## Goal
@@ -72,3 +72,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T15:08Z Stage 10 (menus) on kit/t161-10: menus.tsx split into menu.tsx (Menu, MenuTriggerProps), menuBar.tsx, contextMenu.tsx, select.tsx, the shared list menuList.tsx (MenuList, the highlight, keys, submenus and safe triangle, unchanged but for names), menu-hold.ts (useHold, useAnchorKey, the held press's handle) and menu-entry.ts (MenuEntry, MENU_SIZE, the submenu timings). MenuEntry's disabled, checked, destructive and SelectOption's disabled are isDisabled, isChecked, isDestructive; Menu's and Select's boolean defaultOpen is isInitiallyOpen (MenuBar's defaultOpen is a title and keeps its name); Select names its own props (isDisabled, forceState, testID) instead of extending PressableProps. Forced lines: apps/prototypes/desktop/menus.ts (23), apps/canvas/examples/tsx/editMenus.tsx (1), apps/tasks NewTask (1). Uncontrolled forms renamed so far: Switch and Checkbox isInitiallyChecked, Tooltip, Menu and Select isInitiallyOpen. tsc clean, unit 31/31; menu.tsx stays on the list only for MenuTriggerProps.open.
 - 2026-12-18T15:32Z Stage 10 checks on the build machine: behaviour parts apart, all passing: main 135 (144 s), menus alone 43 (114 s; 43 on main's tree too, 116 s), desktop+tables 116 (122 s), prototypes+lists+fade 305 (451 s). Pictures 643/648 identical: the 4 others are the menus code example (its shown source reads isDestructive) and 1 of the loops entry; trees 322/324, the 2 others the loops. Style conformance 700/700 and 67 components; conformance scroll-bar, lists, first-frame 112, 0 failed. Pushed kit/t161-10 (dbfa1982, merged with main as 816a03ef).
 - 2026-12-18T15:42Z Main's run 50322059254 on stage 9 (c43eb7b0) failed in one check only, arm64 conformance's first-frame.entries, on the overlay compare entry of T194 (a late change of the whole picture in 1 sample of 3), which stage 9 does not touch; filed as its own task. Everything else passed, x86_64 and the macOS compile included. Stage 9 is judged again on the next run on main.
+- 2026-12-18T15:51Z Stage 10 run 50327464493 passed (build, unit-pictures, conformance, behaviour shards 1 and 2, all arm64). Ready for the coordinator.
