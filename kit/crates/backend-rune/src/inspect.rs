@@ -242,6 +242,17 @@ impl Inspector for RuneInspector {
         crate::present::request(timeout_s)
     }
 
+    fn window(&self) -> Result<Value, String> {
+        // Read on the drawing thread (macOS's main thread, where AppKit is).
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let (tx_r, rx) = std::sync::mpsc::channel();
+        h.update_if(move |_s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let _ = tx_r.send(crate::window::report());
+            false
+        });
+        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())
+    }
+
     fn frames(&self) -> Result<u64, String> {
         let r = self.call("hello", Value::Null, Duration::from_secs(3))?;
         r.get("frame").and_then(Value::as_u64).ok_or_else(|| "no frame counter".into())

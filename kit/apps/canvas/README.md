@@ -265,7 +265,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 
 **What the preview does not tell you about our OS:**
 
-- **Window management:** the title bar and window behaviour are macOS's, and the Dock shows "node".
+- **Window management:** the title bar and window behaviour are macOS's, and the Dock shows "node". The canvas keeps macOS's title bar; the Tasks app opens without it, its own bar under macOS's three buttons (docs/protocol.md, "The window's title bar").
 - **Keyboard:** key repeat rate, the Command-key shortcuts and the input-method bridge are macOS's. The renderer's AppKit input bridge is known to drop some Japanese input (specs/02-desktop-environment.md, 10.28).
 - **Pointer and trackpad:**
   - Pointer acceleration and the trackpad's raw deltas come from macOS, so the same physics is fed a different input than on Linux.

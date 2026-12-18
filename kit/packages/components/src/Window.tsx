@@ -28,6 +28,16 @@
 // right and the bottom (and at the left without a sidebar), its corner concentric with the
 // window's: the window radius less the inset, 10 (`rounded-window-card`), with a 0.5 px line-1
 // hairline. An app's sidebar asks `useWindowLayout()` whether to draw its own background and edge.
+//
+// The app's own window (`isAppWindow`): the frame fills the window the platform opened, with no
+// edge, corners, shadow or size of its own, and the bar moves the window (`movesWindow`). It
+// draws no lights: in a window opened without its title bar (`titleBar: "hidden"`,
+// docs/protocol.md, "The window's title bar"), the window's own controls (macOS's three buttons)
+// are placed where the drawn lights would be, the first one's start edge and their center line
+// the drawn lights' (barMetrics, for every toolbar size), and the bar leaves their room, as wide
+// as they are (`windowControls`); where the window has none over the content (its title bar is
+// the platform's, full screen, Linux until our compositor draws such a window's frame), the room
+// goes and the bar starts 12 in, as a bar with no controls at its start does.
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -47,8 +57,12 @@ const Shadow = tiwi.view`rounded-window corner-continuous ${{ active: "shadow-wi
 // light, where the reference app's bar and sidebar sit on a translucent gray material we do not
 // have yet); `surface-3` is a lighter alternative, for the canvas's comparison only.
 const Frame = tiwi.view`
-  flex flex-col w-full h-full overflow-hidden rounded-window corner-continuous ring-[0.5px] ring-line-2
-  ${{ layout: { divided: "bg-surface-1", unified: "bg-chrome", "unified-surface-3": "bg-surface-3", "unified-material": "" }, $defaultVariants: { layout: "divided" } }}
+  flex flex-col w-full h-full overflow-hidden
+  ${{
+    layout: { divided: "bg-surface-1", unified: "bg-chrome", "unified-surface-3": "bg-surface-3", "unified-material": "" },
+    edge: "rounded-window corner-continuous ring-[0.5px] ring-line-2",
+    $defaultVariants: { layout: "divided" },
+  }}
 `;
 // The first light's centre is the controls' start padding + 6 (the group's -4 margin, then half
 // its 20 px hit area): 13 puts it 19 from the start in the 38 px bar; with a toolbar the padding
@@ -71,6 +85,17 @@ const Bar = tiwi.view`
 /** The toolbar inset: the space above and below a toolbar's controls, between its last control
  *  and the window's end edge, and round the unified layout's card (`me-2 mb-2`, Content below). */
 export const TOOLBAR_INSET = 8;
+
+/** Where a bar starts its content when no controls are at its start (the app's own window, whose
+ *  title bar is the platform's or which is in full screen): the bar's gap. */
+const APP_BAR_START = 12;
+
+// The room of the window's own controls in the app's own window: as wide as they are, set by the
+// window, or none.
+const ControlsRoom = tiwi.view`
+  shrink-0
+  self-stretch
+`;
 
 /** The bar of a window whose toolbar controls are `controlHeight` tall: its height (above the
  *  divided layout's line), and the window lights' centre from the top and from the start edge. */
@@ -160,6 +185,11 @@ export interface WindowFrameProps {
   onZoom?: () => void;
   /** Previews only: show the glyphs, as when the pointer is over the controls. */
   showGlyphs?: boolean;
+  /** The frame is the app's own window, filling it (see the top of this file): no drawn edge,
+   *  shadow or size, no drawn lights, the window's own controls in their place, and a bar that
+   *  moves the window. `active`, `width`, `height`, `controls` and the handlers of the drawn
+   *  lights are for drawn frames only. */
+  readonly isAppWindow?: boolean;
   /** Where the window controls sit: at the top start (the default, as on macOS) or at the top
    *  end, mirrored in order as well (close outermost), as a taskbar layout puts them. The title
    *  stays centred on the window either way. */
@@ -186,7 +216,7 @@ export interface WindowFrameProps {
   controlsLabel?: string;
 }
 
-export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, controls = "start", menuBar, layout = "divided", chromePreview, toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
+export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, isAppWindow, controls = "start", menuBar, layout = "divided", chromePreview, toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
   const [over, setOver] = useState(false);
   const chrome = useContext(WindowChromeContext);
   const material = layout === "unified" && !chromePreview ? chrome.material : undefined;
@@ -195,7 +225,12 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
   // With a toolbar: as tall as the controls and the inset above and below them (the divided
   // layout's line under that), the lights' padding putting the first one's centre on the
   // diagonal, the inset at the other end. pl and pr are the core's padding names (D75).
-  const barStyle = toolbar
+  // The first light's start edge: the padding, less the group's margin, plus the hit area's
+  // margin round the light (13 in the 38 px bar; with a toolbar, the padding).
+  const lightStart = toolbar ? bar.lightCentre - 6 : 13;
+  const barStyle = isAppWindow && toolbar
+    ? { h: bar.height + (layout === "divided" ? 1 : 0), pl: APP_BAR_START, pr: TOOLBAR_INSET }
+    : toolbar
     ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: bar.lightCentre - 6, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: bar.lightCentre - 6 }) }
     : undefined;
   const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
@@ -211,18 +246,24 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
   };
   // Close outermost: first at the start, last at the end.
   const order = [light("close", closeLabel, x, onClose), light("minimize", minimizeLabel, minus, onMinimize), light("zoom", zoomLabel, plus, onZoom)];
-  const lights = (
+  const lights = isAppWindow ? (
+    // The window's own controls, where the drawn lights would be: their start edge and center
+    // line, from the window's top-start corner, which the bar's is.
+    <ControlsRoom role="none" windowControls={{ start: lightStart, center: toolbar ? bar.lightCentre : 19 }}
+      style={{ ml: lightStart - (toolbar ? APP_BAR_START : 13) }} testID={testID && `${testID}-controls`} />
+  ) : (
     <view className="flex flex-row items-center shrink-0 -mx-1" onHoverChange={setOver} role="group" aria-label={controlsLabel}>
       {controls === "end" ? order.reverse() : order}
     </view>
   );
-  return (
-    <Shadow $active={active} $inactive={!active} style={{ w: width, h: height }}>
-    <Frame role="window" aria-label={title} testID={testID} inactive={!active} $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout} style={material}>
-      <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${controls}`} $layout={layout} $nudge={!toolbar && layout === "divided"} style={barStyle} onTrack={chrome.onBarTrack}>
+  // The app's own window keeps its controls at the start, where the platform puts them.
+  const at = isAppWindow ? "start" : controls;
+  const frame = (
+    <Frame role="window" aria-label={title} testID={testID} inactive={isAppWindow ? undefined : !active} $edge={!isAppWindow} $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout} style={material}>
+      <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} style={barStyle} onTrack={chrome.onBarTrack} movesWindow={isAppWindow}>
         {/* The controls' corner is physical, a design choice (D62), not a reading direction:
             when right to left is mapped (Q86), this row must keep them where `controls` says. */}
-        {controls === "start" ? lights : null}
+        {at === "start" ? lights : null}
         {toolbar ? (
           <ToolbarSizeContext.Provider value={toolbarSize}>
             <view className="flex flex-row items-center flex-1 min-w-0 h-full">{toolbar}</view>
@@ -234,13 +275,13 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
                 first (shrink-100) when the title is long, so a long title runs to the window's
                 edge before it is cut. */}
             <view className="flex-1 min-w-0" />
-            {controls === "end" ? <view className="w-[52px] shrink-100 min-w-0" /> : null}
-            <Title $inactive={!active}>{title}</Title>
-            {controls === "start" ? <view className="w-[52px] shrink-100 min-w-0" /> : null}
+            {at === "end" ? <view className="w-[52px] shrink-100 min-w-0" /> : null}
+            <Title $inactive={!isAppWindow && !active}>{title}</Title>
+            {at === "start" ? <view className="w-[52px] shrink-100 min-w-0" /> : null}
             <view className="flex-1 min-w-0" />
           </>
         )}
-        {controls === "end" ? lights : null}
+        {at === "end" ? lights : null}
       </Bar>
       {menuBar}
       <LayoutContext.Provider value={layout}>
@@ -249,6 +290,8 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
         </PreviewContext.Provider>
       </LayoutContext.Provider>
     </Frame>
-    </Shadow>
+  );
+  return isAppWindow ? frame : (
+    <Shadow $active={active} $inactive={!active} style={{ w: width, h: height }}>{frame}</Shadow>
   );
 }

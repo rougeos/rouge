@@ -7,13 +7,14 @@
 // so a change to a file is one pass of the interface: its row moves, the counts change and the
 // details redraw in the same frame.
 //
-// `TasksView` fills its container (the app's window); `TasksWindow` puts it in the drawn window
+// `TasksView` is the app's own window (WindowFrame's `isAppWindow`: opened without its title bar,
+// the window's own controls where the drawn lights are); `TasksWindow` puts it in the drawn window
 // frame, at a size, for the canvas. Both in the unified window layout the Files and Messages
 // prototypes use (Window.tsx): the toolbar and the sidebar on the window's chrome tone with no
 // lines, the task list and the details on the content card, the list's end edge a line.
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { tiwi } from "@rouge-kit/style";
-import { barMetrics, IconButton, SearchField, SegmentedControl, Sidebar, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
+import { IconButton, SearchField, SegmentedControl, Sidebar, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
 import { folder as folderIcon, inbox, listTodo, squarePen } from "@rouge-kit/icons";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Details } from "./Details.tsx";
@@ -67,17 +68,6 @@ const Empty = tiwi.view`flex flex-col grow w-full items-center justify-center ga
 const EmptyTitle = tiwi.text`text-sm font-semibold text-tertiary`;
 const EmptyText = tiwi.text`text-xs text-tertiary whitespace-normal text-center`;
 const SearchBox = tiwi.view`w-[180px] shrink`;
-const Column = tiwi.view`flex flex-col w-full h-full bg-chrome`;
-// The real window's toolbar strip and content card. The window frame (WindowFrame) draws a frame
-// of a fixed size, with its own controls, for previews; it has no form that fills a window the
-// platform draws, and its unified layout (which WindowContent reads) cannot be set without it. So
-// the app gives the strip the unified bar as it is (its controls' height and the toolbar inset
-// above and below, barMetrics; on the chrome tone, no line; the platform's title bar holds the
-// window's controls; the height set in TasksView) and the card WindowContent's look in the
-// unified layout, copied from Window.tsx (a gap, in T128's log: a layout provider, or a frame that
-// fills a platform window, would let this go).
-const Strip = tiwi.view`flex flex-row items-center shrink-0 ps-3`;
-const Card = tiwi.view`flex flex-col grow min-w-0 min-h-0 me-2 mb-2 rounded-window-card corner-continuous bg-surface-1 overflow-hidden ring-[0.5px] ring-line-1`;
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: strings.all },
@@ -183,17 +173,16 @@ function sectionsOf(s: State): SidebarSection[] {
 
 export type Panels = "one" | "two";
 
+/** The app in its own window: the frame fills it, and the window's own controls sit where the
+ *  drawn frame's lights are (WindowFrame's `isAppWindow`). */
 export function TasksView(props: TasksProps) {
   const { folder, now, offset = 0, testID = "tasks" } = props;
   const s = useTasks(props);
-  // As WindowFrame sets its bar for its default toolbar size (large).
-  const bar = barMetrics(useMetrics("large").height);
   return (
-    <Column role="none">
-      <Strip role="none" style={{ h: bar.height, pr: TOOLBAR_INSET }}>{toolbarOf(s, testID)}</Strip>
+    <WindowFrame title={strings.appName} isAppWindow testID={testID} layout="unified" toolbar={toolbarOf(s, testID)}>
       <TasksBody s={s} folder={folder} now={now} offset={offset} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID}
-        panels={props.panels ?? "two"} card={(c, id) => <Card role="none" testID={id}>{c}</Card>} />
-    </Column>
+        panels={props.panels ?? "two"} card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} />
+    </WindowFrame>
   );
 }
 

@@ -3,6 +3,9 @@
 //   launch({ bundle })              the production bundle
 //   launch({ dev, css })            dev mode: Vite and React Fast Refresh (dev-worker.mjs)
 //   launch({ bundle, thread })      thread: "worker" (the default), "interface" or "single"
+//   launch({ ..., titleBar })       titleBar: "shown" (the default) or "hidden": the window without
+//                                   its title bar, the app drawing its own bar (docs/protocol.md,
+//                                   "The window's title bar"; KIT_TITLE_BAR says the same)
 //
 // Where the app's JavaScript runs (docs/threads.md):
 //
@@ -19,7 +22,8 @@
 //   patches/rune/README.md): the drawing loop on a thread of the native module's own and the app
 //   here, on the main thread; kept for comparison.
 //
-// Environment: KIT_TITLE sets the window title; KIT_INSPECT serves the inspect interface;
+// Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
+// (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
@@ -43,7 +47,7 @@ function defaultFonts() {
 }
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
-export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, backendArgs = [], devOptions = {} }) {
+export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const [w, h] = size.split("x").map(Number);
@@ -54,6 +58,11 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   process.env.KIT_ADDON = addon; // the worker finds it here
   const host = createRequire(import.meta.url)(addon);
   const title = process.env.KIT_TITLE ?? "kit";
+  // Read by the native module when it opens the window (kit_core::backend::TitleBar).
+  if (titleBar !== undefined) {
+    if (titleBar !== "shown" && titleBar !== "hidden") throw new Error(`titleBar: expected "shown" or "hidden", got ${titleBar}`);
+    process.env.KIT_TITLE_BAR = titleBar;
+  }
 
   if (thread === "interface") {
     if (dev) throw new Error("dev mode runs the app in a worker for now (docs/threads.md)");
