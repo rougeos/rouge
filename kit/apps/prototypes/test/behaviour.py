@@ -7,14 +7,14 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import math, os, sys, time
+import json, math, os, sys, time
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, Others, bar_grab, find, centre, pointer, window_rect  # noqa: E402
 from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW  # noqa: E402
 import rings  # noqa: E402
 
@@ -1080,11 +1080,13 @@ def materials_checks(a):
     raw("down")
     time.sleep(0.1)
     a.inspect.call("lists", record=True)
+    o = Others(os.getpgid(a.p.pid))
     # At 30 moves a second, so that a slow runner still draws several frames meanwhile.
     for i in range(1, 31):
         raw("move", x + 4 * i, y)
         time.sleep(1 / 30)
     time.sleep(0.1)
+    o.stop()
     frames = a.inspect.call("lists", record=False)
     raw("up")
     time.sleep(0.2)
@@ -1104,7 +1106,17 @@ def materials_checks(a):
         due = [t for (w, t) in handled if w < began]
         if due and r[0] - start[0] < due[-1] - 0.01:
             behind.append([round(r[0] - start[0], 1), due[-1]])
-    check("materials.follow-first-frame", len(moves) == 30 and shown >= 4 and not behind, [len(moves), shown, behind[:6]])
+    # A frame behind its moves, or moves lost, fail whatever the load. How many frames were drawn
+    # in the second of moves is a timing: judged only with two cores free and the window's threads
+    # waiting at most 15 ms a move for one (the rule of canvas.switch, tests/conformance/run.py);
+    # a loaded arm64 runner drew 3 (run 50239108478).
+    free = None if o.cores is None else round(o.cpus - o.cores, 2)
+    wait = None if o.waited_ms is None else round(o.waited_ms / 30, 1)
+    seen = {"moves": len(moves), "shown": shown, "behind": behind[:6], "free_cores": free, "wait_ms_per_move": wait}
+    if len(moves) == 30 and not behind and shown < 4 and (free is None or free < 2 or wait is None or wait > 15):
+        print(f"UNJUDGED materials.follow-first-frame: not judged (too few frames on a loaded machine) {json.dumps(seen)}", flush=True)
+    else:
+        check("materials.follow-first-frame", len(moves) == 30 and shown >= 4 and not behind, seen)
     # The record says the same. What this guards: that the moves of a followed drag go through
     # the interface thread's own placement (`followed`), not only through the app, and that this
     # is the shorter way to the screen. Judged in proportions, so that a runner several times
@@ -1383,6 +1395,152 @@ def corners():
         a.stop()
 
 
+def blur_keep():
+    """The software painter keeps a backdrop blur's result while the pixels under it are unchanged
+    (kit/patches/rune: the CPU blur keep, T135): the Materials desktop's windows dragged through
+    a fixed sequence twice, with the keep off (RUNE_CPU_BLUR_KEEP=0) and on, a screenshot of the
+    window mid-drag and after each drag. The shots must be byte-identical, and with the keep on
+    the frames must cost less (the still window's blurs are not computed again while the other
+    moves under nothing of theirs): a timing check, not judged on a busy machine."""
+    from kitapp import SESSION, screenshot, Others
+    import filecmp, shutil, tempfile
+
+    def raw(*c):
+        with open(os.path.join(SESSION, "vinput"), "w") as f:
+            f.write(" ".join(str(x) for x in c) + "\n")
+
+    def run(keep, out):
+        os.makedirs(out, exist_ok=True)
+        a = App(bundle=os.path.join(HERE, "app", "dist", "materials.mjs"), size="1200x760", env={"RUNE_CPU_BLUR_KEEP": keep})
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            time.sleep(0.5)
+            o = Others(os.getpgid(a.p.pid))
+            k = 0
+            places = []  # both windows' bounds at each shot, from the tree
+            moving = []  # shots taken while frames were still being drawn
+
+            def shot():
+                # The compositor's picture once the window has stopped drawing: idle, then no new
+                # frame for two and a half of its recent frames' time (50 ms to 0.8 s) on either
+                # side of the capture. A fixed wait was not enough: on a loaded machine a frame
+                # takes 270 to 800 ms, and the capture showed a frame from before the press, with
+                # the tree already at the new places (run 50237974860, and on a build machine
+                # with the app on one core).
+                a.inspect.idle(5)
+                recent = (a.inspect.call("drags").get("frames") or {}).get("recent", [])[-5:]
+                hold = min(0.8, max(0.05, 2.5 * max([f.get("busy") or 0 for f in recent] or [0]) / 1000))
+                give_up = time.time() + 20
+                while True:
+                    f0 = a.frame()
+                    time.sleep(hold)
+                    screenshot(a, os.path.join(out, f"{k:02d}.png"))
+                    time.sleep(hold)
+                    if a.frame() == f0:
+                        break
+                    if time.time() > give_up:
+                        moving.append(k)
+                        break
+                t = a.tree()
+                places.append([find(t, f"mat-desk-{w}")["bounds"] for w in ("files", "messages")])
+            # The back window (Files) moves under nothing; the front one (Messages) stays still
+            # over the wallpaper and over Files, then moves itself.
+            for id, by in (("files", (60, 40)), ("files", (-30, 90)), ("messages", (-120, -50)), ("files", (200, 10)), ("messages", (90, 120))):
+                tree = a.tree()
+                other = find(tree, f"mat-desk-{'messages' if id == 'files' else 'files'}")["bounds"]
+                # Off the other window wherever it overlaps, in case it is in front.
+                g = bar_grab(tree, f"mat-desk-{id}", avoid=[other]) or bar_grab(tree, f"mat-desk-{id}")
+                w = window_rect(a.p.pid)
+                x, y = int(w["x"] + g[0]), int(w["y"] + g[1])
+                pointer("move", x, y)
+                raw("down")
+                time.sleep(0.1)
+                for i in range(1, 21):
+                    raw("move", x + round(by[0] * i / 20), y + round(by[1] * i / 20))
+                    time.sleep(1 / 60)
+                    if i == 10:
+                        shot()
+                        k += 1
+                raw("up")
+                shot()
+                k += 1
+            o.stop()
+            # The cost, on one long drag of Messages (in front, dragged last; over the still Files,
+            # menu bar and dock): the drags above draw one or two frames each where a frame takes
+            # 400 ms, and a drag's first frame computes every blur, kept or not. 16 frames after
+            # the first, or 20 s, moving back and forth at 60 moves a second.
+            seq0 = max([f["seq"] for f in (a.inspect.call("drags").get("frames") or {}).get("recent", [])] or [0])
+            o = Others(os.getpgid(a.p.pid))
+            g = bar_grab(a.tree(), "mat-desk-messages")
+            w = window_rect(a.p.pid)
+            x, y = int(w["x"] + g[0]), int(w["y"] + g[1])
+            pointer("move", x, y)
+            raw("down")
+            time.sleep(0.1)
+            end, i, drawn = time.time() + 20, 0, []
+            while time.time() < end:
+                i += 1
+                raw("move", x + 4 * (i % 60 if i % 120 < 60 else 60 - i % 60), y)
+                time.sleep(1 / 60)
+                if i % 30 == 0:
+                    drawn = [f for f in (a.inspect.call("drags").get("frames") or {}).get("recent", []) if f["seq"] > seq0]
+                    if len(drawn) >= 17:
+                        break
+            raw("up")
+            o.stop()
+            a.inspect.idle(5)
+            costs = sorted(f["encode"] for f in drawn[1:] if f.get("encode") is not None)
+            encode = round(costs[len(costs) // 2], 1) if costs else None
+            return k, encode, o, places, moving
+        finally:
+            a.stop()
+
+    tmp = tempfile.mkdtemp(prefix="blur-keep-")
+    n0, off, o0, p0, m0 = run("0", os.path.join(tmp, "off"))
+    n1, on, o1, p1, m1 = run("1", os.path.join(tmp, "on"))
+    names = sorted(os.listdir(os.path.join(tmp, "off")))
+    differ = [f for f in names if not filecmp.cmp(os.path.join(tmp, "off", f), os.path.join(tmp, "on", f), shallow=False)]
+    seen = {"shots": len(names), "differ": differ}
+    if differ:
+        # How much and where, and the pictures kept beside the CI logs, so that a difference can
+        # be told from a timing one without running it again.
+        from PIL import Image, ImageChops
+        logs = os.path.join(HERE, "..", "..", "..", "..", "build", "ci-logs")
+        for f in differ:
+            x, y = (Image.open(os.path.join(tmp, s, f)).convert("RGBA") for s in ("off", "on"))
+            if x.size != y.size:
+                seen[f] = {"sizes": [x.size, y.size]}
+                continue
+            d = ImageChops.difference(x, y)
+            px = [max(p) for p in d.getdata()]
+            k = int(f[:2])
+            # Windows in other places mean the two drags ended differently, which is not the keep's.
+            seen[f] = {"pixels": sum(1 for p in px if p), "box": d.getbbox(), "most": max(px),
+                       "windows": p0[k] if p0[k] == p1[k] else {"off": p0[k], "on": p1[k]}}
+            if os.path.isdir(logs):
+                for s in ("off", "on"):
+                    shutil.copy(os.path.join(tmp, s, f), os.path.join(logs, f"blur-keep-{s}-{f}"))
+    unsettled = sorted(set(m0) | set(m1))
+    if unsettled:
+        seen["still drawing"] = unsettled
+    judged = len(names) - len(unsettled)
+    print(f"blur-keep.same-pixels: {judged} of {len(names)} shots judged", flush=True)
+    if judged < len(names) / 2:
+        print(f"NOTE blur-keep.same-pixels: fewer than half the shots were judged ({judged} of {len(names)}): the window was still drawing at {unsettled}", flush=True)
+    if n0 == n1 == len(names) == 10 and differ and all(int(f[:2]) in unsettled for f in differ):
+        print(f"UNJUDGED blur-keep.same-pixels: not judged (the window was still drawing at those shots) {json.dumps(seen, default=str)[:600]}", flush=True)
+    else:
+        check("blur-keep.same-pixels", n0 == n1 == len(names) == 10 and not differ, seen)
+    seen = {"encode_ms_off": off, "encode_ms_on": on, "other_cores": [o0.cores, o1.cores], "cpus": o0.cpus}
+    busy = max(o0.cores or 0, o1.cores or 0) > o0.cpus - 2
+    if busy or off is None or on is None:
+        print(f"UNJUDGED blur-keep.cheaper: not judged ({'the machine is busy' if busy else 'no frames recorded'}) {seen}", flush=True)
+    else:
+        check("blur-keep.cheaper", on <= 0.9 * off, seen)
+
+
 def materials():
     a = App(bundle=os.path.join(HERE, "app", "dist", "materials.mjs"), size="1200x760",
             env={"KIT_WATCH_DRAWN": "mat-desk-files,mat-desk-messages"})
@@ -1401,6 +1559,7 @@ def main():
     messages()
     desktop()
     materials()
+    blur_keep()
     corners()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))

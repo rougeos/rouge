@@ -471,6 +471,32 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **In the pin since** 2026-12-17: on the fork it is `e969bf634` (tag `pin-2026-12-17g`), one
   commit on `bb1be3717`, the pinned commit.
 
+### Rendering: the CPU painter keeps a backdrop blur while nothing under it changed
+
+- **What**: the CPU painter's `BlurScratch` keeps up to 8 backdrop-blur results (48 MiB at most,
+  counting the sampled pixels and the results; trimmed and released with its other blur
+  buffers). A record is looked up by its plan (levels, share, region, origin, pyramid size) and
+  the viewport; when the window pixels it samples (its region plus the taps' one pixel) are byte
+  for byte the ones it last blurred, the kept result is copied in instead of blurring again. The
+  pyramid is a pure function of those pixels and that plan, so the frame is bit-identical. A
+  record that moves pays one comparison of its plan (its pixels are kept only once the plan has
+  held for a frame); one over pixels that change every frame pays a comparison and two copies.
+  One new file, `render/cpu_boot/backdrop/keep.rs`, and a call in `raster.rs`; the GPU path is
+  untouched.
+- **Why**: a dragged window with translucent chrome spent most of its frame on blurs that were
+  computed again every frame, the still window's chrome, the menu bar and the dock included
+  (T135, step 3; `kit/docs/drags.md`). Measured on Linux, the Materials desktop's Files window
+  dragged for 3 s, median per frame, keep off against on: encode 41.9 to 28.8 ms at scale 1 and
+  102.6 to 82.2 ms at scale 2 with translucent chrome; the delay from a move to its frame 50.6 to
+  39.0 ms and 112.5 to 92.5 ms.
+- **Who uses it**: every window the CPU painter draws (Linux pictures and the software path); it
+  is on by default. `RUNE_CPU_BLUR_KEEP=0` turns it off (every record blurred every frame, as
+  before). The prototypes' `blur-keep` checks run the Materials desktop both ways: the same
+  pixels in ten pictures, and encode at most 0.9 times as long with the keep on.
+- **Upstream**: a candidate to offer upstream with the CPU painter's other work.
+- **In the pin since** 2026-12-17: `4ea55727318b85b263cfedba8dbfc12b935b81f9` on `patched`, one
+  commit on `5132c7ee3`.
+
 ### Scrolling: an edge fade whose length grows with the scroll
 
 - **What**: `ScrollFade::reveal(width, rest, distance)`, a third scroll fade mode beside
