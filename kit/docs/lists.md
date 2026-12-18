@@ -101,7 +101,7 @@ Which list to use, and why, is in the next section.
    inside the frame.
 
 Files: `crates/backend-rune/src/rows.rs` (the wait and the small tree), the `vlist` arm of
-`crates/backend-rune/src/view.rs`, `packages/react/src/VirtualList.tsx`, and the `rows` case in
+`crates/backend-rune/src/view.rs`, `packages/react/src/virtualList.tsx`, and the `rows` case in
 `packages/react/src/reconciler.ts`.
 
 ### A template list: rows the core builds
@@ -153,7 +153,7 @@ a slot to a React child with `index` over the template (as in a `vlist`), so a l
 its special rows in React at the old cost, for those rows only. The component prop for it
 (`escape={(item) => …}`) is designed, not built.
 
-Files: `packages/react/src/template.ts` (the walk), `packages/react/src/TemplateList.tsx`,
+Files: `packages/react/src/template.ts` (the walk), `packages/react/src/templateList.tsx`,
 `crates/core/src/template.rs` (expressions and formats), `crates/backend-rune/src/template.rs`
 (building rows), the demo's "Template rows" tab and the canvas's "Lab/Template lists" group
 (`apps/canvas/entries/lists.canvas.tsx`: a file row, a message row with an avatar, two lines
@@ -209,7 +209,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | kind `tlist` | A list whose rows the core builds. Props: `template`, `key` (the record field that names a record), `estimate`. |
 | op `["rd", id, start, delete, records]` | Splice records into a `tlist`. |
 | prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), or `{"row": key}`. Its first frame is already there. |
-| prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. When its viewport changes height (a compose field below it grows) and it was at its end, its end stays in view in the frame of the change. React: `followEnd`. Checked by `lists.follow-end`. |
+| prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. When its viewport changes height (a compose field below it grows) and it was at its end, its end stays in view in the frame of the change. React: `shouldFollowEnd` on `<TemplateList>`. Checked by `lists.follow-end`. |
 | op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
 | event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1 | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |

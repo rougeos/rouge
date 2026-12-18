@@ -22,7 +22,7 @@ function normalise(s: string) {
 
 export function App({ start, side }: { start: string; side: string }) {
   const page = useRef<WebViewHandle>(null);
-  const [state, setState] = useState<WebViewState>({ url: start, title: "", loading: true, canGoBack: false, canGoForward: false });
+  const [state, setState] = useState<WebViewState>({ url: start, title: "", isLoading: true, canGoBack: false, canGoForward: false });
   const [address, setAddress] = useState(start);
   const [editing, setEditing] = useState(false);
   const [popover, setPopover] = useState(false);
@@ -35,7 +35,7 @@ export function App({ start, side }: { start: string; side: string }) {
         <view className="flex-row items-center gap-1 h-9">
           <Tool testID="back" label="‹" disabled={!state.canGoBack} onPress={() => page.current?.back()} />
           <Tool testID="forward" label="›" disabled={!state.canGoForward} onPress={() => page.current?.forward()} />
-          <Tool testID="reload" label={state.loading ? "×" : "↻"} onPress={() => (state.loading ? page.current?.stop() : page.current?.reload())} />
+          <Tool testID="reload" label={state.isLoading ? "×" : "↻"} onPress={() => (state.isLoading ? page.current?.stop() : page.current?.reload())} />
           <input
             testID="address"
             className="grow h-8 px-3 rounded-lg bg-surface text-sm text-ink border border-line focus:border-accent"

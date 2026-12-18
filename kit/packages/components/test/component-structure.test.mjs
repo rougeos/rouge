@@ -94,7 +94,6 @@ const NOT_CONVERTED = new Set([
   // Its MenuTriggerProps keeps Button's PressableProps names (`open`) until stage 12 renames them.
   "packages/components/src/menu.tsx",
   "packages/components/src/overlays.canvas.tsx",
-  "packages/components/src/preview.tsx",
   "packages/components/src/toggles.canvas.tsx",
   "packages/components/test/app/caret.tsx",
   "packages/components/test/app/desktop.tsx",
@@ -104,9 +103,6 @@ const NOT_CONVERTED = new Set([
   "packages/components/test/app/menus.tsx",
   "packages/components/test/app/tables.tsx",
   "packages/components/test/perf/main.tsx",
-  "packages/react/src/TemplateList.tsx",
-  "packages/react/src/VirtualList.tsx",
-  "packages/react/src/WebView.tsx",
   "tests/bench/onepass/main.tsx",
   "tests/bench/scrollref/main.tsx",
   "tests/bench/threads/main.tsx",
@@ -210,6 +206,13 @@ test("each rule catches what it names", () => {
   // A component's own className, passed on to a styled component, but not to a host element.
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace('className="grow"', "className={className}")), []);
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><view className={className} />")), ["class strings"]);
+  // ...except in the renderer's own components, whose host element is where a caller's classes land.
+  assert.deepEqual(rulesOf("packages/react/src/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><view className={className} />")), []);
+  assert.deepEqual(rulesOf("packages/react/src/switchRow.tsx", GOOD.replace("<Layout>", '<Layout><view className="grow" />')), ["class strings"]);
+  // A memoised generic component: exactly `memo(NameBody) as typeof NameBody`.
+  const generic = GOOD + "\nfunction SwitchRowListBody<T>(props: { readonly items: T[] }) { return <Label />; }\n";
+  assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody) as typeof SwitchRowListBody;\n"), []);
+  assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody);\n"), ["shape"]);
   // The pressable helper's host props may be spread (open for the owner).
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...pressable(p)}>")), []);
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("const { label, isChecked, isDisabled, onChange } = props;", "const { label, isChecked, isDisabled, onChange } = props;\n  const host = pressable(p);").replace("<Layout>", "<Layout {...host}>")), []);

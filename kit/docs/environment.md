@@ -27,7 +27,7 @@ the backend, whatever the app.
 | `KIT_SCROLL_PHYSICS` | `crates/core/src/backend.rs` | `mac-list` (the default, D62 as refined) or `renderer` (the renderer's own feel, for comparison). |
 | `KIT_BUSY_MS` | `crates/backend-rune/src/busy.rs` | How long the app may not answer before the window is drawn busy. Default 1000 ms (`docs/threads.md`). |
 | `KIT_ROWS_WAIT_MS` | `crates/backend-rune/src/rows.rs` | How long a frame waits for a virtual list's rows before it gives up and logs a line. Default 1000 ms (`docs/lists.md`). |
-| `KIT_VLIST_MAX` | `packages/react/src/VirtualList.tsx` | The most rows a virtual list keeps mounted. Default 200; `0` means no limit. |
+| `KIT_VLIST_MAX` | `packages/react/src/virtualList.tsx` | The most rows a virtual list keeps mounted. Default 200; `0` means no limit. |
 | `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
 | `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | The web view's profile folder. Default: `kit-web` in the system's temporary folder. |
 | `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
@@ -46,7 +46,7 @@ behavior for comparison.
 | `KIT_HERE_TRACE` | `crates/node-host/src/here.rs`, `launch.mjs` | Logs the interface-thread model's turns of Node's event loop. |
 | `KIT_LIST_TRACE` | `tests/bench/threads.py` (passed to the app) | Logs list waits for the threads benchmark. |
 | `KIT_ROWS_SYNC` | `crates/backend-rune/src/rows.rs` | `0`: a frame does not wait for missing rows (the behavior before D70), for comparison in `tests/bench/lists.py`. Default on. |
-| `KIT_VLIST_AHEAD` | `VirtualList.tsx` | `fixed`: the proof's fixed 20 rows rendered ahead, for comparison. |
+| `KIT_VLIST_AHEAD` | `virtualList.tsx` | `fixed`: the proof's fixed 20 rows rendered ahead, for comparison. |
 | `KIT_WATCH_NODES` | `crates/backend-rune/src/rows.rs` | Keys (comma-separated) whose props each recorded frame lists. |
 | `KIT_WATCH_DRAWN` | `crates/backend-rune/src/rows.rs`, set by the behaviour checks | Test ids (a trailing `*` matches a prefix) whose paint each drawn frame records while recording, for the checks on drawn frames. |
 | `KIT_SCROLL_RECORD`, `KIT_SCROLL_RECORD_KEYS` | `crates/backend-rune/src/scroll_record.rs` | Record every scroll event and drawn offset to a file, for the listed test ids (`docs/scrolling.md`). |

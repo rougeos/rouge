@@ -18,30 +18,39 @@ import { capture, withRecord, type Captured, type Fields } from "./template.ts";
 import { toWire, type HostNode } from "./reconciler.ts";
 import type { CompiledStyle, ScrollPlace } from "./elements.ts";
 
+//
+// Props.
+//
+
 export interface TemplateListProps<T extends object> {
-  items: readonly T[];
+  readonly items: readonly T[];
   /** The record field that identifies a record: events report it, and a row keeps its identity by it. */
-  keyField: keyof T & string;
-  rowHeight: number;
+  readonly keyField: keyof T & string;
+  readonly rowHeight: number;
   /** The row, written once; `r` stands for any record. */
-  row: (r: Fields<T>) => ReactNode;
-  className?: string;
+  readonly row: (r: Fields<T>) => ReactNode;
+  readonly className?: string;
   /** Inline style, merged after `className` (the same properties). */
-  style?: CompiledStyle;
-  testID?: string;
+  readonly style?: CompiledStyle;
+  readonly testID?: string;
   /** `false`: no scroll bar. */
-  scrollBar?: boolean;
+  readonly hasScrollBar?: boolean;
   /** The list's node, for `native.scroll`, `native.rect`, `native.scrollTo` and `native.show`. */
-  listRef?: Ref<HostNode>;
+  readonly listRef?: Ref<HostNode>;
   /** Where the list shows from when it is built, before its first frame: its start, its end, or
    *  a row by key. Later moves: `native.show` from a layout effect. */
-  initialScroll?: ScrollPlace;
+  readonly initialScroll?: ScrollPlace;
   /** Follows its end, as a conversation does: opens at its end, and while it is there, records
    *  added at the end stay in view in the frame that draws them; scrolled away, it stays put. */
-  followEnd?: boolean;
+  readonly shouldFollowEnd?: boolean;
 }
 
-function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, style, testID, scrollBar, listRef, initialScroll, followEnd }: TemplateListProps<T>) {
+//
+// Component.
+//
+
+function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
+  const { items, keyField, rowHeight, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd } = props;
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -62,8 +71,8 @@ function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, c
   }, [byKey]);
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
-      onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={scrollBar} initialScroll={initialScroll} followEnd={followEnd} />
+      onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} />
   );
 }
 
-export const TemplateList = memo(TemplateListImpl) as typeof TemplateListImpl;
+export const TemplateList = memo(TemplateListBody) as typeof TemplateListBody;

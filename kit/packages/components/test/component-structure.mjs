@@ -5,6 +5,9 @@
 //
 // The rules judged here, exactly:
 //
+// - class strings, in the renderer's own components (`packages/react`): a caller's `className`
+//   passed on whole to the host element, `className={className}`, is allowed, since that element
+//   is where a caller's classes land; elsewhere a look goes through a named style.
 // - sections: the separators `//`, `// Name.`, `//` (Name one of Types, Constants, Props, Style,
 //   Component) appear at most once each and in that order. A file that declares a `…Props`
 //   interface or type has `// Props.` and declares them all in it; a file that declares Tiwi
@@ -35,7 +38,9 @@
 //   canvas `entry(…)` is not one.
 // - shape: a function component is `const Name: FC<…> = props => { const { … } = props; … }`
 //   (`FC` without props and no parameter when it takes none), or a function declaration with
-//   type parameters.
+//   type parameters. A generic component that is memoised is exactly
+//   `const Name = memo(NameBody) as typeof NameBody`, with `NameBody` such a declaration in the
+//   same file.
 //
 // Counted for the audit only, not judged by the check: `null` written for an absent value, and
 // optional props (booleans and `children` aside) that every call site in kit/ passes.
@@ -89,6 +94,17 @@ function kindOf(init) {
   if (n.type === "TaggedTemplateExpression" && isTiwiTag(n.tag)) return "tiwi";
   if (n.type === "CallExpression" && ["memo", "forwardRef"].includes(calleeName(n.callee))) return "function";
   return undefined;
+}
+
+/** `const Name = memo(NameBody) as typeof NameBody`: a memoised generic component, whose body
+ *  is a generic function declaration of the file (checked as a component of its own). */
+function isMemoOfBody(d, name) {
+  const init = d.init;
+  if (init?.type !== "TSAsExpression") return false;
+  const call = init.expression, t = init.typeAnnotation, body = `${name}Body`;
+  return call.type === "CallExpression" && calleeName(call.callee) === "memo" && call.arguments.length === 1
+    && call.arguments[0].type === "Identifier" && call.arguments[0].name === body
+    && t.type === "TSTypeQuery" && t.exprName.type === "Identifier" && t.exprName.name === body;
 }
 
 const isBooleanType = (t) => {
@@ -191,6 +207,7 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
     const n = c.node;
     let ok;
     if (n.type === "FunctionDeclaration") ok = !!n.typeParameters;
+    else if (isMemoOfBody(n, c.name)) ok = true;
     else {
       const ann = n.id.typeAnnotation?.typeAnnotation;
       const fn = unwrap(n.init);
@@ -250,7 +267,10 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
       // A component's own `className` prop, passed on whole to the element it styles, is how a
       // caller's single adjustment reaches it (`<Icon className="text-accent" />`).
       const forwarded = v?.type === "Identifier" && v.name === "className";
-      if (host) { counts.classStrings++; flag("class strings", n.start, `className on <${tag}>`); }
+      // The renderer's own components are where a caller's classes land: they pass it on whole to
+      // their host element (in packages/react only; elsewhere a look goes through a named style).
+      if (host && forwarded && path.startsWith("packages/react/")) { /* allowed */ }
+      else if (host) { counts.classStrings++; flag("class strings", n.start, `className on <${tag}>${forwarded ? " (a forwarded className reaches a host element only in packages/react)" : ""}`); }
       else if (forwarded) { /* allowed */ }
       else if (plain === undefined || classCount(plain) > 1) { counts.classStrings++; flag("class strings", n.start, plain === undefined ? "a computed className" : `${classCount(plain)} classes in className`); }
     }
