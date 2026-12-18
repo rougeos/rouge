@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T08:18Z
+updated: 2026-12-18T09:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -78,3 +78,4 @@ Lean: 1
 - 2026-12-18T08:03Z Round 6: items 1 (no discards; adopt refuses a mapping that passes them), 2 (flush threads counted per folder, slot waited for, held path shut down/retire/wait/unmount), 4 (rewatch without walk or sync, retried by the space loop), 5, 6, parts of 8 written; tests next.
 - 2026-12-18T08:08Z Round 6 tests: new root tests pass (no_trim_reaches_an_open_folder; each_check_of_rule_3_stops_the_punch; a_flush_past_the_ceiling_with_a_holder_elsewhere_takes_the_held_path: holder found, mapping retired in 7.7 s). Removing each rule-3 check (resize, commit, punch) makes the rule-3 test fail. Unit tests 76 pass.
 - 2026-12-18T08:18Z Round 6: spec 26 section 10 'What is assumed' (A1-A5) and the spec/comment fixes written; root suites: space::root 21/21 (the old-sparse-image test rerun after its image is punched directly), folder:: 7/7, unit 76; builds with only earlier warnings. Committed cae38dc6, merged with main as 02e2fef3, pushed.
+- 2026-12-18T09:06Z Round 6: base run 50255460272 on 02e2fef3 completed success. Ready for the coordinator's reading.
