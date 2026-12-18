@@ -50,6 +50,10 @@ Bricks 1, 2 and 2b do not depend on each other and run side by side; 2's tool an
 - **"Who holds this?" (T113).** The owner, 2026-12-18: "I don't think I said we needed a whole dedicated service for that. This was more of a guiding principles for OS dialogs (like deleting a file in the files app)." The coordinator had turned the principle (D88) into a privileged service that any local process can reach, and three review rounds went into hardening a surface the principle does not need. Kept on its branch; to be reworked as a library that a system app runs with the user's own rights, probably in the desktop layer. Its caller check and its rule from a process to an app are the part worth keeping: they go into brick 5 as a library (T198 is folded into it).
 - **Later, in this order when the bricks stand:** what the status items need from the base system (T197), the account storage hardening pass (T178, before a first release), swap on disk and hibernation (T086), the sleep rules (T090), localization (T172), a machine that crashes at every start (T054), SMB (T104), stress-test agents (T072).
 
+## Beside the plan, asked by the owner as not on the critical path
+
+- **A full-resolution picture early in start-up (T217).** The owner, 2026-12-18: "it would be nice to have full resolution video earlier on than most PCs do. macOS on macs is able to display a full resolution Apple Logo very early in the boot process. Let's investigate what we can do." A desk study and one small experiment; it takes no build slot from the bricks.
+
 ## Kept running, small
 
 The weekly reviews of performance and of the repository's organization, the board watch, and answers to the desktop coordinator.
