@@ -221,7 +221,7 @@ A native list stops its glide when the system's momentum events end, which in al
 before its own curve's end (at 0.6 to 0.9 of T); ours runs to T. What that leaves is the curve's
 tail, under a thousandth of the distance.
 
-**Checks.** `--only mac-list` (tests/lib/mac_list.py): headless, through scroll_trace at 1000
+**Checks.** `--only mac-list` (tests/conformance/mac_list.py): headless, through scroll_trace at 1000
 frames a second, against the formulas: 15 flicks from the owner's recording (300 to 4,700 pt/s
 of launch) and one past the speed limit, every frame within half a point of the cubic from the
 launch the average gives for the same events, and at rest within half a point of `v0 T / 4`;

@@ -14,7 +14,7 @@ frames at 60 Hz, so it cannot fall between two samples. The rule each sample mus
 The renderer's own clock cannot be held in a window (its virtual clock is for headless runs), so
 samples are in wall time; each says which frame it saw.
 
-Used by tests/lib/first_frame.py (every canvas entry) and the prototypes' behaviour checks.
+Used by tests/conformance/first_frame.py (every canvas entry) and the prototypes' behaviour checks.
 Linux, in the headless session (tests/lib/session.sh)."""
 import json, os, subprocess, time
 
