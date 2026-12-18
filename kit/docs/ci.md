@@ -19,7 +19,8 @@ with its next piece of work, and reads the result when it is ready. The workflow
    ```sh
    kit/tests/tools/ci status            # newest run of this branch: queued, running, passed, failed
    kit/tests/tools/ci status main       # of another branch
-   kit/tests/tools/ci wait              # blocks until it ends; exits 1 if it failed
+   kit/tests/tools/ci wait              # blocks until the arm64 and macOS jobs have ended; exits 1 if one failed
+   kit/tests/tools/ci wait --all        # blocks until the whole run has ended, x86_64 included
    kit/tests/tools/ci pictures shots    # pictures (arm64) of the newest finished run, into build/shots
    ```
 

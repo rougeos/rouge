@@ -1,13 +1,13 @@
 //! The Node-API module Node loads (napi-rs): the protocol's calls over the core and a backend.
 //!
-//! Process model (specs/13-app-framework.md, section 4). The default: the launcher calls
-//! `runHere` on Node's main thread, the backend's drawing loop runs there, and the app's
-//! JavaScript runs on the same thread, Node's event loop run from inside the drawing loop
-//! (`here.rs`). The worker model, on request: the launcher calls `run` on the main thread,
-//! where the drawing loop blocks until the window closes, and the app's JavaScript runs in a
-//! worker thread that calls `connect` and then `apply` once per commit. On Linux, with the
-//! backend built against the patched renderer, `runOnThread` starts the drawing loop on a
-//! thread of the backend's own instead (the single-context variant, kept for comparison).
+//! Process model (specs/13-app-framework.md, section 4; docs/threads.md). The default (D76): the
+//! launcher calls `run` on Node's main thread, where the backend's drawing loop blocks until the
+//! window closes, and the app's JavaScript runs in a worker thread that calls `connect` and then
+//! `apply` once per commit. The interface-thread model, an option: the launcher calls `runHere`
+//! on the main thread, and the app's JavaScript runs on the drawing thread, Node's event loop run
+//! from inside the drawing loop (`here.rs`). On Linux, with the backend built against the patched
+//! renderer, `runOnThread` starts the drawing loop on a thread of the backend's own instead (the
+//! single-context variant, kept for comparison).
 //!
 //! Batches and requests are decoded here, on the JavaScript thread, so the drawing thread never
 //! parses JSON; events are encoded on the drawing thread and handed to JavaScript through a

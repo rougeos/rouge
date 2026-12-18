@@ -289,9 +289,14 @@ frame.
 
 ## Differences from what we had measured
 
-Against `kit/docs/scrolling.md`.
+Against `kit/docs/scrolling.md` as it stood when this was written. The column "Ours so far" is
+the first fit to classic macOS, which was removed on 2026-12-17 when the owner chose the native
+list's physics (D62 as refined; scrolling.md, "History"): its rows (glide model, glide length,
+stretch, return, carry) compare against physics that no longer exists, and are kept as the
+record of what changed. What we draw now is this document's column, as `docs/backend.md`
+("Scrolling physics") states it. The scroll bar's rows still hold.
 
-| Item | Ours so far | This document |
+| Item | Ours so far (the removed first fit, for the physics rows) | This document |
 |---|---|---|
 | Glide model | one exponential, deceleration 4.0/s (tau 0.25 to 0.30 s), launch 1.55 x the last delta | the native list draws its own cubic ease-out, T = 0.063 v0^(1/3); the system's glide events decay by speed (r(v), 2.25/s fast to 5.16/s slow), launch 1.44 x the filtered finger speed |
 | Glide length | follows the momentum events (up to 2 s) | a native list stops at T (0.6 to 1.1 s typically), however long the events run: matches the measured "AppKit's glide stops a second sooner" |
