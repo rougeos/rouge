@@ -5,12 +5,24 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T07:44Z
+updated: 2026-12-18T07:45Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 Change the account service so that a user's folder is never larger than the disk space set aside for it (D155, specs/31-folders-and-free-space.md). A full disk then gives an ordinary 'disk full' error at the moment an app writes, and nothing is accepted and then lost. Branch base/accounts-space, in stages; the first stage alone removes the data loss.
+
+## Choice
+
+Account storage, the one call for you from this round (work goes on meanwhile). To stop the data-loss risks the reviews kept finding, I removed the trim at sign-out: space now returns to the disk only by shrinking the folder. Measured cost on one case (write 4 GiB, delete 3 GiB, sign out): the signed-out folder keeps 1957 MiB on disk instead of 1116, so about 840 MiB more, until that user signs in again. On a machine with one user this changes nothing in practice. With several users, each signed-out user can hold several hundred MiB that others and updates cannot use. The other result: the feared hole in the design is not there (a write the folder accepted was never lost when the disk around it was full). A safe trim is possible later: after the folder is closed, on a mount only the service has; it adds a step and a failure mode to every sign-out.
+
+1. Accept the cost now; build the safe trim later as its own task
+2. Build the safe trim before this lands
+3. Accept the cost for good; no trim
+
+Lean: 1
 
 ## Done when
 
@@ -59,3 +71,5 @@ Change the account service so that a user's folder is never larger than the disk
 - 2026-12-18T06:14Z Round 5 measurements: C1 cost (root test measure_trim_cost, 8 GiB partition, write 4 GiB, delete 3 GiB, sign out): with the trim (6ba5a8a code) 1116/1110 MiB still allocated after sign-out; without it, after this round's shrink fixes (a commit before reading free space, ladder never below the target, empty-chunk removal via BTRFS_IOC_SYNC after an ENOSPC), 1957 MiB: about 840 MiB held until the next sign-in. New root tests pass: a_close_never_runs_under_our_own_step, an_unreaped_program_holds_the_close_until_it_ends, an_operation_under_way_stops_resizes_punches_and_adoption, a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly, an_open_folder_never_has_holes, a_stop_between_pieces_ends_the_allocation_there. Seen flaky on the build machine: a /dev/dm-0 node removed by udev under a new mapping (no_space_leaks_over_cycles), and a libcryptsetup keyring entry still listed right after a held close (kernel key GC is asynchronous); both passed on rerun.
 - 2026-12-18T06:39Z Round 5 committed (ddf9c74, merged with main as 7779113) and pushed to base/accounts-space. The five new root tests that exercise the cut fail on 6ba5a8a (ported in a scratch worktree, since removed): a_close_never_runs_under_our_own_step (old sign-out Ok past the ceiling), a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly (old waited 119 s), an_open_folder_never_has_holes (old had holes before the unmount), an_operation_under_way_stops_resizes_punches_and_adoption (old adopted under a running resize), an_unreaped_program_holds_the_close_until_it_ends (old closed with its program still alive). On this round's code: unit 73 pass, space::root all pass (two seen flaky on the build machine's udev and dmesg ring, fixed in the tests), folder:: 7/7, builds clean. Waiting for the base run.
 - 2026-12-18T07:44Z Base run 50241766627 on 7779113 (round 5): all jobs green. Round 5 ready for review.
+- 2026-12-18T07:45Z Round 5 (ddf9c742, merged with main as 7779113) read by the coordinator; base run 50241766627 green. The experiment owed: with the outer file system filled until it refused new files and attributes, writes into the inner one (200 MiB new plus a 100 MiB rewrite; then 400 MiB new, refused by the inner file system itself at 331 MiB at write time) were all read back identical after a remount, with no kernel error: no write accepted and then lost (one kernel, 7.2, one workload). Removed: the trim, the re-allocation after a failed close, the stall rule, the stray list. The cost of removing the trim, measured (write 4 GiB, delete 3 GiB, sign out): 1116 MiB still allocated with the trim, 1957 MiB without, so about 840 MiB kept by the closed folder until its next sign-in; put to the owner. The background shrink of open folders stays (its steps now match the grow's). Three independent reviews started (ours with the whole tree, Astra 6.3, Gemini Neon 4); not merged until they are read. The leftover test mapping the agent reported on the build machine is gone (checked)
+- 2026-12-18T07:45Z asked: Account storage, the one call for you from this round (work goes on meanwhile). To stop the data-loss risks the reviews kept finding, I removed the trim at sign-out: space now returns to the disk only by shrinking the folder. Measured cost on one case (write 4 GiB, delete 3 GiB, sign out): the signed-out folder keeps 1957 MiB on disk instead of 1116, so about 840 MiB more, until that user signs in again. On a machine with one user this changes nothing in practice. With several users, each signed-out user can hold several hundred MiB that others and updates cannot use. The other result: the feared hole in the design is not there (a write the folder accepted was never lost when the disk around it was full). A safe trim is possible later: after the folder is closed, on a mount only the service has; it adds a step and a failure mode to every sign-out. (1: Accept the cost now; build the safe trim later as its own task; 2: Build the safe trim before this lands; 3: Accept the cost for good; no trim)
