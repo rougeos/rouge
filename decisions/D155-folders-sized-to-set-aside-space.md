@@ -50,7 +50,7 @@ The owner chose A after those answers and did not state further reasons. The rea
 - **It keeps shared free space** (D101): nobody chooses a size, and space returns to the pool at sign-out.
 - **It needs no kernel patch** and no change to the disk layout or the encryption. It uses two standard features: setting space aside in a file, and resizing a btrfs file system while it is in use.
 - **Evidence, measured on the build machine** (kernel 7.2): a fully set-aside image lost nothing over five rounds of heavy writing with the partition's data and metadata space both exhausted; a folder limited to its set-aside space returned "no space" at the write with no kernel error; growing took milliseconds; setting aside 16 GiB took 58 ms.
-- **systemd-homed makes the same choice** for the same reason (verified from its documentation and source). The space leak seen when we ran homed came from setting space aside in one large piece; in 1 MiB pieces nothing leaked over ten cycles.
+- **systemd-homed makes the same choice** for the same reason (verified from its documentation and source). The space leak seen when we ran homed came from setting space aside in one large piece; in 1 MiB pieces nothing leaked over ten cycles. (Understood better on 2026-12-18, experiment E7 in spec 31: the leak is not about the size of the piece. btrfs keeps a disk extent whole while any part of it is still in use, so freeing part of an extent frees nothing; pieces of any size leak nothing as long as the image is only ever freed at a piece's boundary.)
 
 ## What was decided, as it was explained to the owner
 
@@ -81,6 +81,8 @@ The decision is unchanged. The way it is carried out differs from the study in [
 - **What the guarantee assumes** is written down (spec 26 section 10, "What is assumed"): only the service resizes or trims a user's file system; no program of the service outlives it; an outer disk that returns errors is reported, not survived.
 - **Checked by experiment, not proven:** with the disk around a folder filled until it refused new files, every write the folder accepted was read back identical after a remount (kernel 7.2, one workload). Enforced headroom for the outer file system's own bookkeeping is not built.
 - **Dividing free space between people signed in at once** is built in a first form (equal shares, rebalanced every 5 s and at each sign-in, sign-out and account creation).
+
+- **Space is set aside in 64 MiB pieces, and freed only at their boundaries** (changed on 2026-12-18, task T188). The first build used 1 MiB pieces. On the lab machine's 1 TB disk that was about 965,000 calls: signing in took 12.7 s, and the bookkeeping for a million pieces took 2 GiB out of the system's reserve. With 64 MiB pieces the same step takes a fraction of a second; a closed folder keeps at most 63 MiB beyond its file system.
 
 Left for a hardening pass before the first release: the items the sixth review listed and this round did not take (task list in T050's log).
 

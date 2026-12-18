@@ -1315,8 +1315,8 @@ impl Images for Disk {
         let f = unsafe { std::fs::File::from_raw_fd(fd) };
         set_nocow(&f)?;
         f.set_len(size).map_err(|e| format!("size {n}: {e}"))?;
-        // The header region and the first file system, allocated in 1 MiB
-        // pieces (D155): the file system is made at that size, so every
+        // The header region and the first file system, allocated in pieces
+        // (D155, `space::STEP`): the file system is made at that size, so every
         // block it can use is set aside.
         let mut fs = initial_fs(size);
         // One hold of the space lock across the room made, the measure and
