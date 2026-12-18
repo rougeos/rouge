@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T18:07Z
+updated: 2026-12-18T18:12Z
 ---
 
 ## Goal
@@ -75,3 +75,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T17:58Z Stage 7c: server.mjs split into eight section files plus helpers.mjs under packages/canvas/node/control/ (updates, stage, pictures, measuring, comparing, adjusting, motion, health), each 'export function name(cx)' returning its handlers; startControl makes one plain cx object and keeps OPS, the requests helpers, status and the socket. A line check shows every body line of the old file present unchanged apart from cx. prefixes on calls between sections. Remote run 20261218-175816-bcee: canvas + canvas-control before (main) and after, the canvas-control checks one by one, unit tests, typecheck.
 - 2026-12-18T18:05Z Stage 7c: remote run 20261218-175816-bcee found one fault the line check could not, a spread call (...bounds in relate) left without cx.; fixed, and a scan of every section for names used without being defined found no other. Remote run 20261218-180301-0d06 on the fixed tree: typecheck 0; canvas unit tests 23/23; conformance canvas + canvas-control 0 failed (72 checks, as on main: 72/72); canvas-control.mjs directly 70 ok, 0 failed, the same 70 check names as main. Pushed kit/t123-7c (ca8cdb8d); waiting for its workflow run.
 - 2026-12-18T18:07Z Stage 7c: workflow run 50356539418 on ca8cdb8d started.
+- 2026-12-18T18:12Z Coordinator's decision on the candidates (for the stage after 7c, one branch, kit/t123-3b). Delete: 1 to 4 (lists_smoke.py, lists_shots.py, mem_baseline.py, block_control.py: aids nothing refers to); 7 to 9 (the scrollref fixture and the two AppKit gesture scripts, whose driver is already gone so none can run), with the KIT_SCROLLREF rows in docs/environment.md and the structure test's exception entry, keeping the numbers in docs/scrolling.md with one line saying the scripts are in the history before this commit. Remove 13 (the 'fixed' look-ahead mode in virtualList.tsx, its environment row and the two benches' mode), as no default changes. Keep: 5 (typing_frames.py, cited as a source of numbers), 6 (switch_load, calibrates a live rule), 10 (symbols.swift, beside the other AppKit references), 11 (window_drag.py, live). Not in this stage: 12 (retiring the single-thread variant needs a refinement of D76 and a change on the fork: its own task); 16 (the icon fitting study waits for the owner's answer on T041); 17 (the other thirty benches: the next weekly review asks the same question of each).
