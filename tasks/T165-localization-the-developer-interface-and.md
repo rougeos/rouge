@@ -5,12 +5,22 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:19Z
+updated: 2026-12-18T07:21Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The owner, 2026-12-18: "For localization, I want to review the API before we ship anything. I want a devX where we can just specify components directly with an enlish text, and have tooling that can generate the translation files from this, so that agents can then just fill the files with other languages. Something like: <Tr>Hello</Tr> Or <Tr id=\"hello-message\">Hello</Tr> in cases where an ID makes sense. Similar to how js-lingui works. I'm not set on component name, so let me know if you have better. And feel free to also review the leading react frameworks. There might be better ways since JS lingui that I don't know about. I haven't been following the space." A proposal for the owner to review, and nothing shipped: the interface a developer writes (TSX and Rust), the tooling that makes the translation files, and the files themselves.
+
+## Choice
+
+The localization proposal is ready for your review: kit/docs/proposals/localization.md (section 1 is the short version, section 3 the TSX interface case by case, section 8 your sixteen choices with a recommendation each). Nothing is built. Which way on the main ones?
+
+1. Go with the recommendations (Tr / tr / tr!, generated ids, JSON files per language, formatting in the core)
+2. I will read it and answer in detail
+3. Use Trans / t as the names, the rest as recommended
 
 ## Done when
 
@@ -18,7 +28,7 @@ The owner, 2026-12-18: "For localization, I want to review the API before we shi
 - [x] A proposed interface on the owner's sketch, written as real code for the cases an app meets: plain text, values inside a sentence, components inside a sentence, plurals and choices, dates and numbers, text that is not an element (an accessible name, a menu item, a window title), an explicit id and a note for the translator; in TSX and in Rust, with names proposed for the component and its siblings and the reasons
 - [x] The tooling proposed: how messages are found in the source and written to files, how an id is made when none is given, the file format (chosen so that an agent can fill it and a check can prove it complete and well-formed), what happens to a changed or removed message, pseudo-localization, and what runs when the app is built against what runs when it starts
 - [x] How it fits what exists: D75's rules, the component library's own strings, start and end in layouts, the style compilers' build step; what would have to change
-- [ ] The decisions that are the owner's listed as questions with a recommendation each; nothing built beyond a throwaway spike if one is needed to prove a point; the proposal in kit/docs/proposals/ and read by the coordinator
+- [x] The decisions that are the owner's listed as questions with a recommendation each; nothing built beyond a throwaway spike if one is needed to prove a point; the proposal in kit/docs/proposals/ and read by the coordinator
 
 ## Log
 
@@ -32,3 +42,10 @@ The owner, 2026-12-18: "For localization, I want to review the API before we shi
 - 2026-12-18T07:19Z checked: A proposed interface on the owner's sketch, written as real code for the cases an app meets: plain text, values inside a sentence, components inside a sentence, plurals and choices, dates and numbers, text that is not an element (an accessible name, a menu item, a window title), an explicit id and a note for the translator; in TSX and in Rust, with names proposed for the component and its siblings and the reasons
 - 2026-12-18T07:19Z checked: The tooling proposed: how messages are found in the source and written to files, how an id is made when none is given, the file format (chosen so that an agent can fill it and a check can prove it complete and well-formed), what happens to a changed or removed message, pseudo-localization, and what runs when the app is built against what runs when it starts
 - 2026-12-18T07:19Z checked: How it fits what exists: D75's rules, the component library's own strings, start and end in layouts, the style compilers' build step; what would have to change
+- 2026-12-18T07:21Z Proposal read by the coordinator (sections 1 to 8) and landed on main as 9e4a43b1 with the tracker's row for Q86 updated; the first study is now localization-study.md. Nothing built. Next: the owner's review of kit/docs/proposals/localization.md and its sixteen choices (section 8).
+- 2026-12-18T07:21Z checked: A survey of the leading ways to localize a React app today (the one the owner names and at least five others, the compile-time ones included), each read from its own documentation and source at a stated version: what a developer writes, how messages are extracted, the file format, plurals and rich text, what it costs at run time, how it is maintained; a table, and what each does better than the owner's sketch
+- 2026-12-18T07:21Z checked: A proposed interface on the owner's sketch, written as real code for the cases an app meets: plain text, values inside a sentence, components inside a sentence, plurals and choices, dates and numbers, text that is not an element (an accessible name, a menu item, a window title), an explicit id and a note for the translator; in TSX and in Rust, with names proposed for the component and its siblings and the reasons
+- 2026-12-18T07:21Z checked: The tooling proposed: how messages are found in the source and written to files, how an id is made when none is given, the file format (chosen so that an agent can fill it and a check can prove it complete and well-formed), what happens to a changed or removed message, pseudo-localization, and what runs when the app is built against what runs when it starts
+- 2026-12-18T07:21Z checked: How it fits what exists: D75's rules, the component library's own strings, start and end in layouts, the style compilers' build step; what would have to change
+- 2026-12-18T07:21Z checked: The decisions that are the owner's listed as questions with a recommendation each; nothing built beyond a throwaway spike if one is needed to prove a point; the proposal in kit/docs/proposals/ and read by the coordinator
+- 2026-12-18T07:21Z asked: The localization proposal is ready for your review: kit/docs/proposals/localization.md (section 1 is the short version, section 3 the TSX interface case by case, section 8 your sixteen choices with a recommendation each). Nothing is built. Which way on the main ones? (1: Go with the recommendations (Tr / tr / tr!, generated ids, JSON files per language, formatting in the core); 2: I will read it and answer in detail; 3: Use Trans / t as the names, the rest as recommended)

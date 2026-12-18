@@ -5,7 +5,7 @@ status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:19Z
+updated: 2026-12-18T07:21Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ The owner, 2026-12-18, on the code example pages (T148): "I can't pan in the cod
 - 2026-12-18T07:05Z checked: Every code example page can be moved in both directions with a trackpad in the canvas at the owner's window size, with the pointer anywhere on the page (over a code view included); a long line still scrolls sideways inside its code view
 - 2026-12-18T07:05Z checked: A behaviour check with real scroll input holds it: over the code, over the live result and over the margins
 - 2026-12-18T07:19Z Workflow run 50245192442 on 7de06ba6 (started by dispatch: the branch's commits carry [skip ci] so that CI ran once): every job passed on arm64 and x86_64, including behaviour-3 with the new part canvas-pan, conformance (canvas.switch) and pictures. Ready for the coordinator's review; branch kit/t159.
+- 2026-12-18T07:21Z Landed on main as a2e1e7ff (signed) on run 50245192442, read by the coordinator (16 of 16). One conflict in the behaviour script's list of parts (the scroll fade's part landed meanwhile) resolved keeping every part. TSX only: the owner's canvas reloaded it, healthy, 155 entries. Not proven on the Mac by the coordinator: panning needs a real trackpad gesture, which is not sent on the owner's Mac; the proof is the check's real swipes on Linux at the owner's window size, and the owner's own try. Left as known: a diagonal swipe that starts over a code view moves the page on one axis only (the renderer locks a gesture to the axis of a one-way scroller under the pointer); at a zoom other than 100% a content-sized entry keeps the old path.
