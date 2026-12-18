@@ -401,11 +401,11 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
             </ControlRow>
             <SliderRow role="none">
               <ControlName>{S.sound}</ControlName>
-              <Slider label={S.sound} defaultValue={56} size="small" testID={`${testID}-sound`} />
+              <Slider label={S.sound} defaultValue={56} min={0} max={100} size="small" testID={`${testID}-sound`} />
             </SliderRow>
             <SliderRow role="none">
               <ControlName>{S.display}</ControlName>
-              <Slider label={S.display} defaultValue={75} size="small" testID={`${testID}-display`} />
+              <Slider label={S.display} defaultValue={75} min={0} max={100} size="small" testID={`${testID}-display`} />
             </SliderRow>
           </Controls>
           {list}

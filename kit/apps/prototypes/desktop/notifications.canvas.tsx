@@ -251,7 +251,14 @@ const CenterBox = tiwi(Column)`
   gap-2
 `;
 
+// A caption on the wallpaper: white on a dark chip, legible over its bright and dark parts.
 const OnWall = tiwi.text`
+  self-start
+  px-2
+  py-0.5
+  rounded-md
+  corner-continuous
+  bg-black/60
   text-xs
   font-semibold
   text-white
@@ -421,7 +428,7 @@ const noop = () => undefined;
 const BannerCases: FC = () => {
   const singles: { notice: Notice; close: NotificationCardClose }[] = [
     { notice: NOTICES.message, close: "always" },
-    { notice: NOTICES.event, close: "hover" },
+    { notice: NOTICES.event, close: "always" },
     { notice: NOTICES.download, close: "always" },
     { notice: NOTICES.update, close: "always" },
     { notice: NOTICES.battery, close: "always" },
@@ -435,7 +442,7 @@ const BannerCases: FC = () => {
 
   return (
     <Cases>
-      <CasesNote>Every kind of banner, 360 pt wide, on the popup material over the wallpaper: a message with Reply (answered in place) and Mark as Read; a calendar event (its close control set to show under the pointer, so it is hidden at rest); a finished download; a system notice; a critical one, the desktop's own (a red tile and edge, an alert for assistive technology, no time limit); one with a picture; a long title and body, cut to one and two lines; and two without actions. The same card is the center's row, with four lines of body.</CasesNote>
+      <CasesNote>Every kind of banner, 360 pt wide, on the popup material over the wallpaper: a message with Reply (answered in place) and Mark as Read; a calendar event; a finished download; a system notice; a critical one, the desktop's own (a red tile and edge, an alert for assistive technology, no time limit); one with a picture; a long title and body, cut to one and two lines; and two without actions. Each close control is shown here (in the first entry it shows only under the pointer, the proposal). The same card is the center's row, with four lines of body.</CasesNote>
       <Wall style={{ w, h }}>
         <Poster w={w} h={h} seed={8} label="" />
         <Cards style={{ abs: [0, 0], w, h }}>
