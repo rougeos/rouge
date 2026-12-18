@@ -64,7 +64,7 @@ const SOME = files(14).map((f, i) => (i === 5 ? { ...f, name: "Locked Archive", 
 
 export const Tables = entry("Table", () => (
   <view className="flex flex-row gap-6">
-    <Pane className="w-[560px] h-[380px]"><FilesTable data={SOME} defaultSelected={["f2", "f1", "f8"]} testID="table" /></Pane>
+    <view className="flex flex-col w-[560px] h-[380px]"><FilesTable framed data={SOME} defaultSelected={["f2", "f1", "f8"]} testID="table" /></view>
     <view className="flex flex-col gap-2 w-[300px]">
       <Note>Click selects a row; Shift-click selects from the anchor, Command-click (Control elsewhere) toggles a row; Up and Down move, with Shift they extend from the anchor, with Option they go to the ends; Command-A selects all; typing selects by name. Home, End and the Page keys scroll and leave the selection, as AppKit's. A click on a header sorts by it, again to reverse; the app sorts, the table shows the chevron. Locked Archive is disabled. Numbers align to the end with digits of equal width.</Note>
       <Note>Measured on macOS (NSTableView, inset style, and Finder's list view): rows 24 pt; the header 28 pt with 11 pt titles in line with the cells' text; a 1 pt separator 16 pt tall at each column's end; the selection inset 10 pt from the sides, adjacent selected rows merged into one shape; no lines between rows. Ours: rows 20, 24 or 28 pt by control size; header titles 12 pt in secondary ink; the selection fill-3 (fill-2 in an inactive window) with the 8 pt continuous corner; the chevron a 16 pt Lucide chevron at stroke 2.</Note>
@@ -123,7 +123,7 @@ export const TableStates = entry("Table: states", () => (
           <view key={name} className="flex flex-col gap-2">
             <Caption>{name}</Caption>
             <view inactive={inactive}>
-              <Pane className="w-[480px] h-[220px]"><FilesTable data={SOME} defaultSelected={["f2", "f1", "f8"]} {...p} testID={`ts-${name}`} /></Pane>
+              <view className="flex flex-col w-[480px] h-[220px]"><FilesTable framed data={SOME} defaultSelected={["f2", "f1", "f8"]} {...p} testID={`ts-${name}`} /></view>
             </view>
           </view>
         ))}
@@ -131,15 +131,15 @@ export const TableStates = entry("Table: states", () => (
       <view className="flex flex-row gap-4">
         <view className="flex flex-col gap-2">
           <Caption>Empty</Caption>
-          <Pane className="w-[480px] h-[160px]"><FilesTable data={[]} testID="ts-empty" /></Pane>
+          <view className="flex flex-col w-[480px] h-[160px]"><FilesTable framed data={[]} testID="ts-empty" /></view>
         </view>
         <view className="flex flex-col gap-2">
           <Caption>Unsorted, Small</Caption>
-          <Pane className="w-[480px] h-[160px]"><FilesTable data={SOME} initialSort={null} size="small" defaultSelected={["f1"]} testID="ts-small" /></Pane>
+          <view className="flex flex-col w-[480px] h-[160px]"><FilesTable framed data={SOME} initialSort={null} size="small" defaultSelected={["f1"]} testID="ts-small" /></view>
         </view>
         <view className="flex flex-col gap-2">
           <Caption>Sorted by Size, Descending, Large</Caption>
-          <Pane className="w-[480px] h-[160px]"><FilesTable data={SOME} initialSort={{ column: "size", direction: "descending" }} size="large" testID="ts-large" /></Pane>
+          <view className="flex flex-col w-[480px] h-[160px]"><FilesTable framed data={SOME} initialSort={{ column: "size", direction: "descending" }} size="large" testID="ts-large" /></view>
         </view>
       </view>
     </view>
@@ -147,7 +147,7 @@ export const TableStates = entry("Table: states", () => (
 ), { group: "Components/List and Table", size: [1520, 500] });
 
 export const TableLong = entry("Table: 10,000 rows", () => (
-  <Pane className="w-[620px] h-[420px]"><FilesTable count={10000} defaultSelected={["f3"]} testID="table-long" /></Pane>
+  <view className="flex flex-col w-[620px] h-[420px]"><FilesTable framed count={10000} defaultSelected={["f3"]} testID="table-long" /></view>
 ), { group: "Components/List and Table", size: [660, 460] });
 
 export const TableLooks = entry("Table: selection look (compare)", () => (
@@ -158,12 +158,12 @@ export const TableLooks = entry("Table: selection look (compare)", () => (
         {(["fill", "accent", "tint"] as const).map((look) => (
           <view key={look} className="flex flex-col gap-2">
             <Caption>{{ fill: "Fill, Focused", accent: "Accent, Focused", tint: "Tint, Focused" }[look]}</Caption>
-            <Pane className="w-[480px] h-[240px]"><FilesTable data={SOME} look={look} forceState={["focus"]} defaultSelected={["f2", "f1", "f8"]} testID={`tl-${look}`} /></Pane>
+            <view className="flex flex-col w-[480px] h-[240px]"><FilesTable framed data={SOME} look={look} forceState={["focus"]} defaultSelected={["f2", "f1", "f8"]} testID={`tl-${look}`} /></view>
           </view>
         ))}
         <view className="flex flex-col gap-2">
           <Caption>Accent, Not Focused</Caption>
-          <Pane className="w-[480px] h-[240px]"><FilesTable data={SOME} look="accent" defaultSelected={["f2", "f1", "f8"]} testID="tl-accent-rest" /></Pane>
+          <view className="flex flex-col w-[480px] h-[240px]"><FilesTable framed data={SOME} look="accent" defaultSelected={["f2", "f1", "f8"]} testID="tl-accent-rest" /></view>
         </view>
       </view>
     </view>
@@ -186,7 +186,7 @@ export const FocusRingPlacements = entry("Lists: the focus ring and the selectio
         <view key={`${c.look}-${c.sel}`} className="flex flex-row gap-4">
           <view className="flex flex-col gap-2">
             <Caption>{`${c.caption}: Table`}</Caption>
-            <Pane className="w-[480px] h-[160px]"><FilesTable data={SOME} look={c.look} forceState={["focus"]} defaultSelected={c.sel ? ["f1", "f2"] : []} testID={`fr-t-${c.look}${c.sel ? "" : "-none"}`} /></Pane>
+            <view className="flex flex-col w-[480px] h-[160px]"><FilesTable framed data={SOME} look={c.look} forceState={["focus"]} defaultSelected={c.sel ? ["f1", "f2"] : []} testID={`fr-t-${c.look}${c.sel ? "" : "-none"}`} /></view>
           </view>
           <view className="flex flex-col gap-2">
             <Caption>{`${c.caption}: List`}</Caption>

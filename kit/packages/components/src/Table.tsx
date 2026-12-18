@@ -223,9 +223,12 @@ export function Table<T>({
   bounce = false, framed = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
 }: TableProps<T>) {
   const forced = useForced(forceState);
-  // In the unified window's card, the list may reach the card's rounded corners, which are not
-  // its own: its scroll bar keeps clear of them (Window.tsx, useInWindowCard).
-  const inCard = useInWindowCard();
+  // In the unified window's card, or framed, the list's bottom meets the rounded corners of a
+  // frame that clips it: its scroll bar keeps clear of them at that end (10 pt corners, 10 - 5.5;
+  // docs/scrolling.md, "The corner's clearance"). Its top is under the header, where nothing is
+  // rounded: no inset there (T176; the owner: "When there are no rounded corners, the scrollbar
+  // insets should be 0.").
+  const rounded = useInWindowCard() || framed;
   const m = SCALE.sizes[size];
   const rowHeight = rowHeightProp ?? ROW_HEIGHTS[size];
   const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
@@ -365,8 +368,8 @@ export function Table<T>({
             listRef={s.listRef}
             initialScroll={shown != null ? { row: shown } : undefined}
             className={
-              inCard
-                ? (bounce ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]")
+              rounded
+                ? (bounce ? "grow min-h-0 w-full scroll-bar-inset-b-[4.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-b-[4.5px]")
                 : (bounce ? "grow min-h-0 w-full bounce-always-y" : "grow min-h-0 w-full")
             }
             testID={`${testID}-list`}

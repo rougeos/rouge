@@ -220,8 +220,8 @@ function TasksBody({ s, folder, now, offset, onAnswer, onCreate, testID, panels,
         <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
       ) : (
         /* The details reach the card's rounded corners at its end: the scroll bar keeps clear
-           of them (scroll-bar-inset-y-[1.5px], as the table in the card; Window.tsx). */
-        <scroll key={s.shown} className="grow min-h-0 w-full scroll-bar-inset-y-[1.5px]" testID={`${testID}-details-scroll`}>
+           of them (scroll-bar-inset-y-[4.5px], the card's 10 pt corner; Window.tsx). */
+        <scroll key={s.shown} className="grow min-h-0 w-full scroll-bar-inset-y-[4.5px]" testID={`${testID}-details-scroll`}>
           <Details folder={folder} file={s.shown} now={now} offset={offset} onSelect={s.select} onAnswer={onAnswer} testID={`${testID}-details`} />
         </scroll>
       )}
