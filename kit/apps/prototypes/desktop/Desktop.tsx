@@ -44,6 +44,11 @@ const Place = tiwi.view`absolute ${{
     "messages-bar-and-dock": "left-[600px] top-[212px]",
     "files-taskbar": "left-[48px] top-[32px]",
     "messages-taskbar": "left-[600px] top-[184px]",
+    // A window shown alone under an open menu-bar menu (a preview): clear of the menu, which
+    // would otherwise lie over the window's controls and be measured in their place by the
+    // picture checks (a snapshot's tree does not say what an overlay covers).
+    "files-alone": "left-[264px] top-[56px]",
+    "messages-alone": "left-[600px] top-[212px]",
   },
 }}`;
 // An unfocused window's cover: it takes the first press, which focuses the window.
@@ -157,7 +162,7 @@ export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", op
       ? <Files width={880} height={540} active={active} controls={controls} menuBar={menuBar} menuRef={handlers.current.files} testID={`${testID}-files`} />
       : <Messages start={4} width={780} height={520} active={active} controls={controls} menuBar={menuBar} replyAfterMs={1500} testID={`${testID}-messages`} />;
     return (
-      <Place key={app} $at={`${app}-${layout}`} role="none">
+      <Place key={app} $at={focusedOnly && layout === "bar-and-dock" ? `${app}-alone` : `${app}-${layout}`} role="none">
         {win}
         {active ? null : <Cover role="button" aria-label={strings.activate(MENUS[app].name)} focusable={false} onPress={() => focus(app)} testID={`${testID}-${app}-cover`} />}
       </Place>
