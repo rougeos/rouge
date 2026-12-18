@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T12:49Z
+updated: 2026-12-18T22:41Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ Three services of ours now decide who is on the other end of a socket, each with
 - [ ] One crate holds the peer check and the cgroup rule; the account service, the who service and the file index use it and keep no copy
 - [ ] Its tests cover the cases the reviews found, and each service's own tests still pass
 - [ ] Spec 32 section 1 names the crate as the one place this rule lives
+
+## Log
+
+- 2026-12-18T22:41Z Parked with T113: without the who service, and with the file index parked, the account service is the only one of the three in the image

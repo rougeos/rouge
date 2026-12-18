@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-17T23:27Z
+updated: 2026-12-18T22:46Z
 ---
 
 ## Goal
@@ -21,3 +21,4 @@ For the desktop's vision, not for now. The owner, 2026-12-17: "To add to the DE 
 
 - 2026-12-17T23:27Z assigned: kit coordinator
 - 2026-12-17T23:27Z Taken by the kit coordinator, who coordinates apps for now; queued, not started. It shares its rendering of each kind of file with Quick Look (T102).
+- 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator." This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
