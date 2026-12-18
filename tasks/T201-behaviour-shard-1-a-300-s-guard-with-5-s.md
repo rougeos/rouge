@@ -1,0 +1,22 @@
+---
+id: T201
+title: Behaviour shard 1: a 300 s guard with 5 s of margin fails main
+status: in-progress
+owner: coordinator
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T19:02Z
+---
+
+## Goal
+
+Main's run 50361012610 (on stage 13 of T161) failed with nothing failing: the first behaviour shard's first run (the components' main, menus and tables parts in one process) was stopped by its own 300 s guard after 230 of its checks. Read from two passing runs of the same day: that run takes 295 s on a runner (builds end to its '0 failures': 18:47:06 to 18:52:01 and 18:26:59 to 18:31:54), so the guard had 5 s of margin and any slower runner fails the whole run. The guard is there to stop a hang, not to budget the checks. Raise it, and say where the 295 s go so the weekly performance review can cut them.
+
+## Done when
+
+- [ ] The guard is raised; a run on main passes with it
+- [ ] The time of that run is in the performance review's list, with what it is spent on
+
+## Log
+
+- 2026-12-18T19:02Z started
