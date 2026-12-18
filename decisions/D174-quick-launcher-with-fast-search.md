@@ -26,16 +26,21 @@ And on its form, the same day:
 
 > "Haven't decided yet if we'll go more for a spotlight type thing, or more of a gnome type UI."
 
+And on what comes first in its design:
+
+> "Spotlight these days on mac is extremely slow, we'll have to design the whole thing for speed speed speed from the ground up."
+
 ## Options considered, and why
 
-The owner stated this as a need and gave no reason with it. One choice was named and left open: a launcher in the manner of macOS's Spotlight (a panel over whatever is on screen) or in the manner of GNOME (an overview of the whole screen, with search in it). The desktop's reference for behaviour is the classic macOS guidelines ([D063](D063-the-classic-macos-guidelines-are-the-ux-reference.md)); the owner has not said that this settles the form, so it does not.
+The owner stated this as a need. The one reason given is about how it is built, not whether: today's Spotlight on macOS is "extremely slow", so ours is designed for speed from the ground up. Speed is therefore the first constraint of the design, ahead of how much it can search. One choice was named and left open: a launcher in the manner of macOS's Spotlight (a panel over whatever is on screen) or in the manner of GNOME (an overview of the whole screen, with search in it). The desktop's reference for behaviour is the classic macOS guidelines ([D063](D063-the-classic-macos-guidelines-are-the-ux-reference.md)); the owner has not said that this settles the form, so it does not.
 
 ## What it costs, and what is not known
 
 The orchestrator's observations.
 
+- **Speed is the first constraint, by the owner's words, so every later addition is judged against it.** A source of results that cannot answer within the target is not shown late in the same list; it is left out, or shown apart, or made fast first. The slowness the owner names in Spotlight is the usual end of a launcher that gained sources one at a time.
 - **"Blazing fast" needs a number.** The launcher is judged from the key press to results on screen, and from each key typed to updated results. Those times have to be targets that are measured in every build, as the desktop's other speed targets are; otherwise it gets slower one feature at a time.
-- **Being that fast means being ready before it is asked.** The list of apps and the index of files have to be in memory or a step away from it when the key is pressed. That is a standing cost in memory, and for files a standing cost in disk and battery, which sleep and power management are not to be traded away for ([D119](../specs/open-questions.md)).
+- **Being that fast means being ready before it is asked.** The list of apps and the index of files have to be in memory or a step away from it when the key is pressed. That is a standing cost in memory, and for files a standing cost in disk and battery, which sleep and power management are not to be traded away for ([D119](D119-sleep-and-power.md)).
 - **The file index is a service of the base system, and it holds private data.** An index of a person's file names, and more so of their contents, is a summary of everything they have. It belongs inside that person's encrypted folder, so that it cannot be read while they are signed out, and it is per user.
 - **What is indexed is a product choice.** Names only is small and quick to build. Contents (text inside documents, PDFs, mail) is what makes such a search feel complete, and is where most of the cost and the risk are: parsers run on every file, including files from the network.
 - **What is left out has to be said.** Other users, system files, caches, apps' private data, and shares on the network (SMB, [D169](D169-great-built-in-smb.md)), where scanning a large shared volume is slow and is noticed by the people who run it.
