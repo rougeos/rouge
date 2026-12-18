@@ -408,6 +408,12 @@ ESP_TIMELINE = (
     "left=$(systemctl show -P InactiveExitTimestampMonotonic $u) active=$(systemctl show -P ActiveEnterTimestampMonotonic $u) "
     "exec=$(systemctl show -P ExecMainStartTimestampMonotonic $u)-$(systemctl show -P ExecMainExitTimestampMonotonic $u)\"; done; "
     "echo '[boot.mount after]'; systemctl show -P After boot.mount; "
+    "echo '[devices and targets]'; for u in $(systemctl list-units --all --plain --no-legend 'dev-vda*' 'blockdev@*' "
+    "systemd-udevd.service systemd-udev-trigger.service | awk '{print $1}'); do "
+    "echo \"$u $(systemctl show -P ActiveState \"$u\") left=$(systemctl show -P InactiveExitTimestampMonotonic \"$u\") "
+    "active=$(systemctl show -P ActiveEnterTimestampMonotonic \"$u\")\"; done; "
+    "echo '[everything from the request to the mount]'; journalctl -b -o short-monotonic --no-pager 2>&1 "
+    "| sed -n '/Got automount request for \\/boot/,/Mounted EFI System Partition/p' | grep -v ' audit' | head -120; "
     "echo '[journal]'; journalctl -b -o short-monotonic --no-pager -u boot.automount -u boot.mount -u 'systemd-fsck@*' "
     "-u systemd-boot-update.service -u systemd-boot-random-seed.service -u systemd-tpm2-setup.service 2>&1 | head -60; "
     "echo '[tpm2 setup state]'; ls -l /run/systemd/tpm2-srk-public-key.* /var/lib/systemd/tpm2-srk-public-key.* "
@@ -426,6 +432,50 @@ ESP_EXPERIMENT = (
 # initrd unit to the first units of the real root.
 SWITCH_TIMELINE = ("journalctl -b -o short-monotonic --no-pager _PID=1 2>&1 "
                    "| sed -n '/Starting.*Switch Root/,/Reached target.*Local File Systems/p' | head -40")
+
+
+# The start-up measurement S1 keeps for every boot (T096): systemd-analyze's
+# stages, and the activation time of the units start-up work has touched.
+# Recorded in results.json as `startup`; one bound only, USERSPACE_LIMIT.
+WATCHED_UNITS = ("systemd-boot-update.service", "systemd-boot-random-seed.service",
+                 "systemd-tpm2-setup.service", "systemd-tpm2-setup-early.service",
+                 "initrd-switch-root.service", "rouge-machine-area.service", "boot.mount")
+WATCHED_CMD = ("systemd-analyze blame --no-pager 2>/dev/null | grep -E ' (" +
+               "|".join(u.replace(".", "\\.") for u in WATCHED_UNITS) + ")$'")
+# Userspace (switch from the initramfs to graphical.target) above this, in
+# any boot of S1, fails it. Generous on purpose: shared runners vary single
+# boots by about 3 s (spec 24 section 12.6), userspace was 4.1 to 4.4 s on
+# main on 2026-12-18 and 10.9 s before the start-up work began (12.6), so
+# only a regression of the size that work removed trips it.
+USERSPACE_LIMIT = 12.0
+
+
+def span(t):
+    """Seconds in one of systemd's time spans ('1min 2.5s', '990ms', '5us')."""
+    total = 0.0
+    for n, u in re.findall(r"([\d.]+)\s*(min|ms|us|µs|s)\b", t):
+        total += float(n) * {"min": 60, "s": 1, "ms": 1e-3, "us": 1e-6, "µs": 1e-6}[u]
+    return round(total, 3)
+
+
+def startup_record(texts):
+    """One entry per boot from systemd-analyze's line and the watched units'
+    blame lines, in the order the texts give them."""
+    boots = []
+    for t in texts:
+        b = {}
+        m = re.search(r"Startup finished in (.*?)= ", t)
+        if m:
+            for val, stage in re.findall(r"([^+]+?) \((\w+)\)", m.group(1)):
+                b[stage] = span(val)
+        units = {}
+        for line in t.splitlines():
+            f = line.strip().rsplit(" ", 1)
+            if len(f) == 2 and f[1] in WATCHED_UNITS:
+                units[f[1]] = span(f[0])
+        b["units"] = units
+        boots.append(b)
+    return boots
 
 
 # Restarts after the first boot in S1, for the spread of start-up times.
@@ -493,7 +543,9 @@ def t_startup():
             "any *-wait-online.service unit was started before the boot finished; every enabled system and user unit "
             "is enabled by a rule of our preset files, every 'enable' rule of ours names an enabled unit, and our "
             "10-rouge.preset files end with 'disable *'; none of the ConditionNeedsUpdate units (" + ", ".join(NEEDS_UPDATE) +
-            ") ran, and the journal's catalog is readable; the systemd-analyze line, the top 15 of "
+            ") ran, and the journal's catalog is readable; the login banner names Rouge and its version, not the "
+            "platform (T076); userspace start-up is at most " + str(USERSPACE_LIMIT) + " s in each of the boots; "
+            "the systemd-analyze line, the top 15 of "
             "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold")
     d = overlay("S1")
     with vm(d, "S1") as v:
@@ -548,6 +600,7 @@ def t_startup():
             # systemd-gpt-auto-generator) and the TPM setup left the inactive
             # state and became active, and their own messages; then the same
             # trigger and the same programs again on the running system.
+            ("watched units", WATCHED_CMD),
             ("esp timeline", ESP_TIMELINE),
             ("esp experiment", ESP_EXPERIMENT),
             ("switch-root timeline", SWITCH_TIMELINE),
@@ -563,6 +616,7 @@ def t_startup():
         # shared runner vary by seconds, and the first boot also creates the
         # machine area. Restarts, not new disks.
         again = []
+        boot_texts = [out["systemd-analyze"] + "\n" + out["watched units"]]
         for i in range(STARTUP_REBOOTS):
             mark = v.mark()
             v.send("\nsystemctl reboot\n")
@@ -573,12 +627,15 @@ def t_startup():
                 _, o = v.run("systemctl is-system-running --wait >/dev/null; systemd-analyze 2>&1 | head -1; "
                              "systemd-analyze blame --no-pager 2>&1 | grep -v '\\.device$' | head -8; "
                              "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
+                             + WATCHED_CMD + "; "
                              "echo \"nsresourced $(systemctl show -P ActiveState systemd-nsresourced.service)\"; "
                              "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"", timeout=300)
             except vmtest.Timeout as e:
                 o = f"timeout: {e}"
             again.append(f"boot {i + 2}:\n{o}")
+            boot_texts.append(o)
         out["more boots"] = "\n".join(again)
+        named, named_ev = banner(v)
         v.poweroff()
     started, later = [], []
     seen, finish = 0, 0
@@ -594,6 +651,10 @@ def t_startup():
             if left > 0:
                 (started if finish == 0 or left <= finish else later).append(" ".join(f[1:]))
     problems, enabled_table = check_enabled(out["our presets"], out["enable links"])
+    startup = startup_record(boot_texts)
+    slow = [f"boot {i + 1}: {b['userspace']} s" for i, b in enumerate(startup)
+            if b.get("userspace", 0) > USERSPACE_LIMIT]
+    measured = all("userspace" in b for b in startup)
     ran, catalog, checked = [], 0, 0
     for line in out["needs-update units"].splitlines():
         f = line.split()
@@ -606,14 +667,19 @@ def t_startup():
     # The check must have seen network-online.target and the boot's end, or
     # it proves nothing; likewise the preset rules and the needs-update units.
     ok = (seen > 0 and finish > 0 and not started and "Startup finished" in out["systemd-analyze"]
-          and bool(enabled_table) and not problems and checked == len(NEEDS_UPDATE) and not ran and catalog > 0)
+          and bool(enabled_table) and not problems and checked == len(NEEDS_UPDATE) and not ran and catalog > 0 and named
+          and measured and not slow)
     ev = (f"login after {secs:.0f} s\n"
           f"network-waiting units started by the boot: {', '.join(started) if started else 'none'} ({seen} checked)\n"
           f"started after the boot finished (not counted): {', '.join(later) if later else 'none'}\n"
           f"enabled units not on our list, or rules of ours that enable nothing: {len(problems)}\n"
           + "".join(f"  {p}\n" for p in problems)
           + f"ConditionNeedsUpdate units that ran: {', '.join(ran) if ran else 'none'} ({checked} checked); "
-          f"journal catalog lines: {catalog}\n"
+          f"journal catalog lines: {catalog}\n{named_ev}\n"
+          f"start-up per boot (s; userspace over {USERSPACE_LIMIT} s fails: {', '.join(slow) if slow else 'none'}):\n"
+          + "".join(f"  boot {i + 1}: " + ", ".join(f"{k} {v}" for k, v in b.items() if k != "units")
+                    + "; " + ", ".join(f"{u.split('.')[0]} {t}" for u, t in sorted(b["units"].items())) + "\n"
+                    for i, b in enumerate(startup))
           + "[enabled units and the file of ours that enables each]\n" + "\n".join(enabled_table) + "\n"
           + fmt_state(out))
     record("S1", title, crit, ok, ev, boot_seconds=round(secs, 1),
@@ -621,7 +687,8 @@ def t_startup():
            blame_top15_without_devices=out["blame without devices (top 15)"],
            critical_chain=out["critical-chain"], network_waits_started=started,
            network_waits_started_later=later, enabled_units=enabled_table,
-           enabled_problems=problems, needs_update_ran=ran, counts=out["counts"], more_boots=out["more boots"])
+           enabled_problems=problems, needs_update_ran=ran, counts=out["counts"], more_boots=out["more boots"],
+           startup=startup, userspace_limit=USERSPACE_LIMIT)
 
 
 # Written by E1 and expected to survive a reboot: the users' folders and the
@@ -986,9 +1053,11 @@ def t_product():
     with vm(d, "P0", vars_file=pvars) as v:
         p, _ = v.wait([r"login:"], 300)
         auto = bool(re.search(r"automatic login", v.text()))
+        named, named_ev = banner(v)
         record("P0", "Product image, sealed, Secure Boot on: boots to a login prompt, no automatic login",
-               "A login prompt appears; no automatic login", p is not None and not auto,
-               f"login prompt: {p is not None}; automatic login: {auto}\n{tail(v, 12)}")
+               "A login prompt appears; no automatic login; the banner above it names Rouge and its version (T076)",
+               p is not None and not auto and named,
+               f"login prompt: {p is not None}; automatic login: {auto}\n{named_ev}\n{tail(v, 12)}")
         # P2 (D157): the product image restarts 10 s after a kernel panic and
         # keeps the crash log. It has no shell, so no panic can be caused in
         # it from the test (SysRq's crash key is off by systemd's default
@@ -1171,6 +1240,25 @@ def sleep_vars(st):
         out["panic"] = int(m.group(1))
     out["enabled"] = "watchdog enabled: Y" in st
     return out
+
+
+# T076: the login banner (agetty's issue file, `\\S \\n \\l`) names the OS
+# and its version from os-release, not the platform the image is built on.
+BANNER = re.compile(r"^Rouge \d+(\.\d+)* .*\btty\S+$")
+
+
+def banner(v):
+    """The banner lines agetty printed on the serial console, and whether
+    each names Rouge and a version, with no line naming freedesktop-sdk's
+    platform. Returns (ok, evidence)."""
+    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", v.text().replace("\r", ""))
+    lines = text.splitlines()
+    shown = [lines[i - 1].strip() for i, l in enumerate(lines)
+             if i > 0 and re.search(r"\blogin:", l) and lines[i - 1].strip()]
+    upstream = [l for l in lines if "Freedesktop Platform" in l]
+    ok = bool(shown) and all(BANNER.match(l) for l in shown) and not upstream
+    return ok, (f"banner lines before a login prompt: {shown[:3]}"
+                + (f"; upstream name seen: {upstream[:2]}" if upstream else ""))
 
 
 def relogin(v, since, timeout=300):
