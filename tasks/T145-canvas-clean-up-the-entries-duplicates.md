@@ -5,7 +5,7 @@ status: in-progress
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:23Z
+updated: 2026-12-18T05:33Z
 parent: T123
 ---
 
@@ -24,3 +24,5 @@ The owner, 2026-12-18: "Have a agent perform a cleanup of the canvas. We have du
 ## Log
 
 - 2026-12-18T05:23Z started
+- 2026-12-18T05:32Z Step 1 done, nothing changed: all 145 entries on main (efa9872b) read and rendered (workflow pictures; remote snapshots of apps/canvas and apps/prototypes, 0 failed) and classified: keep 71, open 13, hold 39 (in T127/T128/T133b/T135/T139/T141/T142 files), merge 3, update 5, remove 14. The list, the proposed five groups (Foundations, Components, Patterns, Prototypes, Lab) and their rule, and the stages are with the coordinator; no deletion until its reply. Findings: the canvas has no hidden setting (fixtures cannot be hidden); the two Performance entries are dead (their test/perf.mjs is gone); five compares were never put to the owner.
+- 2026-12-18T05:33Z started
