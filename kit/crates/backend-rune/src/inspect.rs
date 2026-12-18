@@ -238,6 +238,10 @@ impl Inspector for RuneInspector {
         ))
     }
 
+    fn present(&self, timeout_s: f64) -> Result<Value, String> {
+        crate::present::request(timeout_s)
+    }
+
     fn frames(&self) -> Result<u64, String> {
         let r = self.call("hello", Value::Null, Duration::from_secs(3))?;
         r.get("frame").and_then(Value::as_u64).ok_or_else(|| "no frame counter".into())

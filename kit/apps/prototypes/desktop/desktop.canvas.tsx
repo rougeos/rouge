@@ -42,7 +42,7 @@ export const BarAndDock = entry("Desktop: global menu bar and dock (compare)", (
         </Control>
         <Control>
           <Label>Top bar</Label>
-          <SegmentedControl options={BAR_FITS} value={k.topBar} onChange={(v) => setKnobs({ topBar: v })} label="Top bar" size="small" disabled={k.corners === "square"} testID="bar-corners-bar" />
+          <SegmentedControl options={BAR_FITS} value={k.topBar} onChange={(v) => setKnobs({ topBar: v })} label="Top bar" size="small" isDisabled={k.corners === "square"} testID="bar-corners-bar" />
         </Control>
       </Controls>
     </view>

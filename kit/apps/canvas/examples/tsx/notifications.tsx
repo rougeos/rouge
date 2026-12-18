@@ -22,8 +22,8 @@ export const Notifications: FC = () => {
 
   return (
     <Layout>
-      <Switch checked={shouldPlaySounds} onChange={setShouldPlaySounds}>Play sounds</Switch>
-      <Checkbox checked={shouldShowBadges} onChange={setShouldShowBadges}>Show badges</Checkbox>
+      <Switch isChecked={shouldPlaySounds} onChange={setShouldPlaySounds}>Play sounds</Switch>
+      <Checkbox isChecked={shouldShowBadges} onChange={setShouldShowBadges}>Show badges</Checkbox>
     </Layout>
   );
 };

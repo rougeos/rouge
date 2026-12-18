@@ -54,8 +54,8 @@ GUEST = os.path.join(HERE, "accounts-guest.py")
 # Part P (spec 26 section 12): password changes interrupted, half at each
 # step boundary of spec 26 section 6.1 in turn, half at random moments.
 # Full: 100 power cuts in each of three jobs, 350 kills of the service.
-FULL = {"A": 1000, "B": 100, "C": 1, "D": 200, "E": 100, "F": 100, "F_power": 10, "P_power": 100, "P_kill": 350}
-SHORT = {"A": 50, "B": 7, "C": 1, "D": 14, "E": 7, "F": 7, "F_power": 2, "P_power": 14, "P_kill": 14}
+FULL = {"A": 1000, "B": 100, "C": 1, "C_meta": 25, "D": 200, "E": 100, "F": 100, "F_power": 10, "P_power": 100, "P_kill": 350}
+SHORT = {"A": 50, "B": 7, "C": 1, "C_meta": 3, "D": 14, "E": 7, "F": 7, "F_power": 2, "P_power": 14, "P_kill": 14}
 B_SHORT_SPLIT = {"power": 7, "restart": 7, "frontend": 6}
 # Where a password change (spec 26 section 6.1) is interrupted: after each
 # step 1 to 7, and "in7", inside step 7 (the old slot's destruction): the
@@ -400,6 +400,20 @@ def part_o():
             b.ag("prep", "u2", "in")
         b.ag("write", u)
         b.ag("write", u)
+    # D158: with both signed in, u2 cannot read or write anything of u1's,
+    # even after u1 opens it all up.
+    x = b.ag("crossuser", "u1", "u2", timeout=600)["result"]
+    record("O26", "One account cannot read or write another's folder (D158)",
+           "with u1 and u2 signed in, after u1 sets mode 777 (666 on files) and an ACL naming u2 on the tops "
+           "of apps, config and user and on a file in each (and tries the same on the folder's top), u2 cannot "
+           "list, stat, open, create, make a directory in, rename or delete anything under /home/u1, its top "
+           "included",
+           x.get("judged_ok") is True, json.dumps(x, indent=1)[:12000])
+    sw = b.ag("sharedwritable", timeout=1200)["result"]
+    record("O27", "Recorded (D158 finding): places that survive a restart where two accounts could both write",
+           "recorded, not judged: group- or world-writable entries on the persistent file systems (users' "
+           "folders excluded), and what /etc, /var and /tmp are mounted as",
+           "recorded", json.dumps(sw, indent=1)[:12000])
     b.ag("prep", "u1", "out")
     b.ag("prep", "u2", "out")
     # A password change and the administrator flag, before the reboot.
@@ -497,11 +511,44 @@ def part_o():
     # Disk use (spec 26 section 10, Q121): recorded, and the folder must give
     # back what it freed by the time it is signed out.
     du = b.ag("diskuse", "u1", timeout=1200)["result"]
-    ok = du.get("grew_mib", 0) >= 200 and du.get("given_back_mib", 0) >= 200
-    record("O12", "Disk use: a sparse folder grows as it fills and gives space back",
-           "writing 256 MiB in the folder takes at least 200 MiB more on the partition; deleting it gives at "
-           "least 200 MiB back by the time the user is signed out (discard, and a trim at sign-out)",
+    sp = du.get("space_signed_in") or {}
+    shrink = (du.get("signout") or {}).get("shrink") or {}
+    ok = (sp.get("rule_gap") == 0 and du.get("allocated_signed_in", 0) >= sp.get("fs_size", 1 << 62)
+          and du.get("grew_mib", 1 << 30) <= 16 and du.get("given_back_mib", 0) >= 200
+          and shrink.get("to", 1 << 62) < shrink.get("from", 0))
+    record("O12", "Disk use (D155): a folder's file system is set aside while open and given back at sign-out",
+           "signed in, every byte of the folder's file system is allocated in its image (rule_gap 0); writing "
+           "256 MiB takes at most 16 MiB more on the partition (the space was already set aside); after deleting "
+           "it and signing out, the image holds at least 200 MiB less than while signed in (the shrink and the punch of the image's tail; there is no trim since review 5); "
+           "the sign-out's shrink ran in the service as shipped (not dumpable; the btrfs program reaches the "
+           "folder through /proc/PID/fd/N): its reply's shrink.to is below shrink.from",
            ok, json.dumps(du, indent=1))
+
+    # Review 2 of D155, finding 2: a sign-out that fails after the folder
+    # was forgotten and shrunk does not leave it open, unwatched and
+    # with holes (the test hook makes the close, then the re-adoption, fail).
+    sf = b.ag("signoutfail", "u1", timeout=1200)["result"]
+    a_sp, b_sp = sf.get("a_space") or {}, sf.get("b_space_after") or {}
+    b_in = sf.get("b_signin") or {}
+    ok = ((sf.get("a_signout") or {}).get("ok") is False and sf.get("a_open") is True and a_sp.get("rule_gap") == 0
+          and (sf.get("b_signout") or {}).get("ok") is False and sf.get("b_open") is True and sf.get("b_space_before") is None
+          and b_in.get("ok") is True and b_in.get("already") is True and b_in.get("adopted_bytes") == 0
+          and b_sp.get("rule_gap") == 0
+          and (sf.get("final_signout") or {}).get("ok") is True and sf.get("final_open") is False)
+    record("O28", "A failed sign-out does not leave the folder open with holes and unwatched (D155, review 2)",
+           "when the close fails after the shrink, the folder stays open, watched, with every block of its "
+           "file system allocated (rule_gap 0); when the re-adoption fails too, the folder has no holes to "
+           "allocate (no trim since review 5), so the next sign-in finds it open with nothing left to "
+           "allocate (adopted_bytes 0) and watches it (rule_gap 0); the sign-out after that succeeds",
+           ok, json.dumps(sf, indent=1))
+
+    # The system reserve (D155, spec 26 section 10) is sized from what one
+    # OS image takes on the partition: measured here, on the image as built.
+    sz = b.ag("imagesize", timeout=600)["result"]
+    record("O25", "Measured: what one OS image takes on the partition (for the system reserve)",
+           "the sizes are read (du of the image stores, btrfs usage) and the service reports its reserve",
+           bool(sz.get("space", {}).get("reserve")) and any(k.startswith("/sysroot") for k in sz),
+           json.dumps(sz, indent=1))
 
     # Security review finding 1: what a disk holder plants on the users'
     # partition does not reach the running system.
@@ -681,22 +728,28 @@ def part_a():
     finish(b, "A", counts, extra_fail=res["rounds"] != n, note=note)
 
 
-def part_c_ended(p):
-    """Part C's partition case reached one of its two ends (see part_cde):
-    refused while full and signed in after freeing; or signed in while full,
-    then a sign-out after a write that kept it or said so."""
-    if p.get("signin_full", "ok") != "ok":
-        return p.get("signin_after_free") in ("old", "new")
-    so = p.get("signout_after_write") or {}
-    if so.get("outcome") == "closed":
-        return p.get("late_kept") is True
-    return so.get("outcome") == "closed_data_may_be_lost" and so.get("ok") is True
+def part_c_ended(cr):
+    """Part C's D155 cases reached their ends (spec 31 section 5): every
+    large write into a full partition stopped at write() with ENOSPC, with
+    fsync and syncfs succeeding; every sign-out said `closed`; every file
+    accepted was there at the next sign-in; the second user got back what
+    the first gave; the metadata rounds all ran; no kernel error. (Each
+    failure is also an event of its own; this catches a case that did not
+    run at all.)"""
+    p, two, snap, meta = (cr.get(k) or {} for k in ("partition", "two", "snapshot", "meta"))
+    clean = lambda w: isinstance(w, dict) and w.get("stopped_by") == "ENOSPC" and w.get("fsync") == 0 and w.get("syncfs") == 0
+    return (clean(p.get("write")) and p.get("kept") is True and (p.get("signout") or {}).get("outcome") == "closed"
+            and clean((two.get("write") or {}).get("c1")) and clean((two.get("write") or {}).get("c2"))
+            and all(two.get(k) is True for k in ("kept_c1_c-two", "kept_c2_c-two", "kept_c2_c-two-more", "kept_c2_c-two-last"))
+            and clean(snap.get("write")) and snap.get("kept") is True and snap.get("kept_in_snapshot") is True
+            and meta.get("rounds") == COUNTS["C_meta"] and meta.get("failed_rounds") == 0
+            and not any(x.get("kernel") for x in (p, two, snap)))
 
 
 def part_cde():
     b = new_box("CDE")
     t0 = time.time()
-    c = b.ag("partC", timeout=3600)
+    c = b.ag("partC", str(COUNTS["C_meta"]), timeout=3600 + COUNTS["C_meta"] * 900)
     b.crashscan("0")
     ev_c = list(b.events())
     b.state["events"] = []
@@ -708,8 +761,9 @@ def part_cde():
     full_refused = sum(1 for v in cases for k in ("passwd", "update", "signout_full", "signin_full")
                        if k in v and v[k] != "ok")
     after = [v["signin_after_free"] for v in cases if "signin_after_free" in v]
-    after_ok = sum(1 for x in after if x in ("old", "new"))
-    rk = sum(1 for v in cases if isinstance(v.get("check"), dict) and v["check"].get("recovery_key_opens"))
+    after_ok = sum(1 for x in after if x in ("old", "new", "ok"))
+    checked = [v for v in cases if isinstance(v.get("check"), dict)]
+    rk = sum(1 for v in checked if v["check"].get("recovery_key_opens"))
     finish_sub(b, "C", {"cases": len(cases), "refused_while_full": full_refused,
                         "signin_while_full_refused": sum(1 for v in cases if v.get("signin_full", "ok") != "ok"),
                         "signin_after_free": f"{after_ok}/{len(after)}",
@@ -718,11 +772,15 @@ def part_cde():
                         # or the sign-in working while full, then a write and a
                         # sign-out that either keep the write or say
                         # closed_data_may_be_lost (a silent loss is fail 2).
-                        "partition_path": ("refused" if (cr.get("partition") or {}).get("signin_full", "ok") != "ok"
-                                           else (((cr.get("partition") or {}).get("signout_after_write") or {}).get("outcome") or "none")),
-                        "recovery_key_opens": f"{rk}/{len(cases)}",
+                        "full_write_stopped_by": ((cr.get("partition") or {}).get("write") or {}).get("stopped_by"),
+                        "full_signout": ((cr.get("partition") or {}).get("signout") or {}).get("outcome"),
+                        "full_signin_while_full": (cr.get("partition") or {}).get("signin_full"),
+                        "two_users_handed_back_mib": (((cr.get("two") or {}).get("write_after") or {}).get("bytes", 0)) >> 20,
+                        "meta_rounds": f"{(cr.get('meta') or {}).get('rounds')}/{COUNTS['C_meta']}",
+                        "meta_failed_rounds": (cr.get("meta") or {}).get("failed_rounds"),
+                        "recovery_key_opens": f"{rk}/{len(checked)}",
                         "seconds": round(time.time() - t0)},
-               ev_c, json.dumps(c["result"], indent=1), extra_fail=after_ok != len(after) or len(cases) != 2 or not part_c_ended(cr.get("partition") or {}))
+               ev_c, json.dumps(c["result"], indent=1), extra_fail=after_ok != len(after) or not part_c_ended(cr))
     t0 = time.time()
     d = b.ag("partD", str(COUNTS["D"]), timeout=COUNTS["D"] * 120 + 1800)
     b.crashscan("0")

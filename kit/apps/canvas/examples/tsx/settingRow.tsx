@@ -57,7 +57,7 @@ export const SettingRow: FC<SettingRowProps> = props => {
         <Title $disabled={isDisabled}>{title}</Title>
         {detail ? <Detail>{detail}</Detail> : undefined}
       </Labels>
-      <Switch label={title} checked={isOn} disabled={isDisabled} onChange={onChange} />
+      <Switch label={title} isChecked={isOn} isDisabled={isDisabled} onChange={onChange} />
     </Layout>
   );
 };

@@ -7,7 +7,7 @@ import { chevronLeft, chevronRight, panelLeft, share } from "@rouge-kit/icons";
 import { Column } from "./layout.tsx";
 import { WindowFrame } from "./Window.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
-import { SegmentedControl } from "./toggles.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
 import { SearchField } from "./SearchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle, type ToolbarSubtitleSize } from "./Toolbar.tsx";
 

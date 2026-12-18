@@ -5,7 +5,7 @@ import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, folderPlus, layoutGrid, layoutList, galleryVertical, panelLeft, share } from "@rouge-kit/icons";
 import { WindowFrame } from "./Window.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
-import { SegmentedControl } from "./toggles.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
 import { SearchField, type SearchFieldProps } from "./SearchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
 import { Sidebar } from "./Sidebar.tsx";
@@ -17,9 +17,9 @@ const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
 const Caption = tiwi.text`text-xs text-secondary`;
 
 const VIEWS = [
-  { value: "grid", label: "Icons", icon: layoutGrid, iconOnly: true },
-  { value: "list", label: "List", icon: layoutList, iconOnly: true },
-  { value: "gallery", label: "Gallery", icon: galleryVertical, iconOnly: true },
+  { value: "grid", label: "Icons", icon: layoutGrid, isIconOnly: true },
+  { value: "list", label: "List", icon: layoutList, isIconOnly: true },
+  { value: "gallery", label: "Gallery", icon: galleryVertical, isIconOnly: true },
 ];
 
 /** A file browser's toolbar: navigation, the title, then the view, actions and search at the end. */

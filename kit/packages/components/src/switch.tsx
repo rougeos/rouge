@@ -1,0 +1,129 @@
+// Switch: the reference's (components.md, section 9).
+//
+// Turning on or off, the thumb travels on the reference's curve, 250 ms of
+// cubic-bezier(0.34, 1.4, 0.64, 1) (--motion-toggle, `ease-overshoot`: about 5% past its rest,
+// then back), the same both ways (owner, 2026-12-18), and the track's colour fades between the
+// off fill and the accent over the same 250 ms, with no bounce: the thumb may overshoot, a
+// colour must not pass the accent (owner, 2026-12-16: "the accent color of the switch should
+// fade"), whether by pointer or keyboard. The thumb moves by its inline-start inset, not a
+// translation: the renderer moves its frame at paint without laying out again, and an inset
+// follows the reading direction where a translation would not. A press shows on the thumb only,
+// at once: it turns knob-pressed while the switch (its track, or the row with its label) is
+// pressed; the track's colour does not change (owner, 2026-12-16; macOS measured in the test VM:
+// only the knob changes). The track and the labelled row are groups (`group`), the thumb follows
+// their press (`group-active:`, group_press in the core).
+import type { FC } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { pressable } from "./Button.tsx";
+import { useForced, type ForcedState } from "./preview.tsx";
+import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useControlled } from "./useControlled.ts";
+
+//
+// Props.
+//
+
+export interface SwitchProps {
+  /** Names the setting; required when there is no visible label. */
+  readonly label?: string;
+  /** A visible label before the switch, part of its click target (as a checkbox's). */
+  readonly children?: string;
+  readonly isChecked?: boolean;
+  readonly isInitiallyChecked?: boolean;
+  /** Takes no input, is skipped by Tab, and fades. */
+  readonly isDisabled?: boolean;
+  /** The control scale (scale.ts): with a label, the row's height and text. The switch itself
+   *  keeps one size. */
+  readonly size?: ControlSize;
+  /** Previews only: paint as pressed or keyboard focused (see preview.tsx). */
+  readonly forceState?: ForcedState[];
+  readonly testID?: string;
+  readonly onChange?: (isChecked: boolean) => void;
+}
+
+//
+// Style.
+//
+
+const Track = tiwi.view`
+  group
+  w-[38px]
+  h-5
+  shrink-0
+  rounded-full
+  corner-continuous
+  bg-fill-4
+  transition
+  duration-250
+  ease-out
+  checked:bg-accent
+  focus-visible:ring-2
+  ring-focus-ring
+  disabled:opacity-disabled
+`;
+
+const Thumb = tiwi.view`
+  absolute
+  top-0.5
+  inset-s-0.5
+  w-[22px]
+  h-4
+  rounded-full
+  corner-continuous
+  bg-knob
+  group-active:bg-knob-pressed
+  shadow-sm
+  transition
+  duration-250
+  ease-overshoot
+
+  ${{
+    on: `inset-s-3.5`,
+  }}
+`;
+
+// The labelled switch: the row is the pressable (its label is part of the target), so it is a
+// group and the thumb inside it shows the row's press.
+const LabelledRow = tiwi.view`
+  group
+  flex
+  flex-row
+  items-center
+  min-w-0
+  disabled:opacity-disabled
+  text-primary
+`;
+
+const Label = tiwi.text`
+  truncate
+  flex-1
+`;
+
+//
+// Component.
+//
+
+export const Switch: FC<SwitchProps> = props => {
+  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isDisabled, size = "regular", forceState, testID, onChange } = props;
+  const [isChecked, setIsChecked] = useControlled(isCheckedGiven, isInitiallyChecked, onChange);
+  const forced = useForced(forceState);
+  const m = useMetrics(size);
+  const host = pressable({ disabled: isDisabled, forceState, testID, label: label ?? children, role: "switch", onPress: () => setIsChecked(!isChecked) }, forced);
+
+  if (!children) {
+    return (
+      <Track {...host} aria-checked={isChecked}>
+        <Thumb $on={isChecked} testID={testID && `${testID}-thumb`} />
+      </Track>
+    );
+  }
+
+  return (
+    <LabelledRow style={controlStyle(m, { pad: false })} {...host} forceState={undefined} aria-checked={isChecked}>
+      <Label style={labelStyle(m)}>{children}</Label>
+      <Track aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-track`}>
+        <Thumb $on={isChecked} testID={testID && `${testID}-thumb`} />
+      </Track>
+    </LabelledRow>
+  );
+};

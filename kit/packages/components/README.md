@@ -13,7 +13,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Link | `link.tsx` | A pressable run inside a sentence: a text element inside a text element is a run of one paragraph, which wraps and truncates as one text (`kit/docs/proposals/inline-text.md`); primary, underlined, no change under the pointer, the focus ring from the keyboard around each line |
 | Icon | `Icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `filled` only for icons with a twin (a type error otherwise) |
 | Button, IconButton, ButtonGroup, ToolbarGroup | `Button.tsx` | The shared pressable behavior is `pressable()` |
-| Switch, Checkbox, RadioGroup, SegmentedControl | `toggles.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
+| Switch, Checkbox, RadioGroup, SegmentedControl | `switch.tsx`, `checkbox.tsx`, `radioGroup.tsx`, `segmentedControl.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
 | TextInput, TextArea | `fields.tsx` | Focus shown by the border; Escape stops at the field |
 | SearchField | `SearchField.tsx` | A text input with the magnifier and a clear button; Escape clears |
 | Menu, ContextMenu, Select | `menus.tsx` | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select |

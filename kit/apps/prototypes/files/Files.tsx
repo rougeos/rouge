@@ -290,10 +290,10 @@ export function Files({ start = PLACES.documents, bars = "none", navigation = "s
         label={strings.view}
         value="list"
         options={[
-          { value: "icons", label: strings.icons, icon: layoutGrid, iconOnly: true, disabled: true },
-          { value: "list", label: strings.list, icon: layoutList, iconOnly: true },
-          { value: "columns", label: strings.columns, icon: columns3, iconOnly: true, disabled: true },
-          { value: "gallery", label: strings.gallery, icon: galleryVertical, iconOnly: true, disabled: true },
+          { value: "icons", label: strings.icons, icon: layoutGrid, isIconOnly: true, isDisabled: true },
+          { value: "list", label: strings.list, icon: layoutList, isIconOnly: true },
+          { value: "columns", label: strings.columns, icon: columns3, isIconOnly: true, isDisabled: true },
+          { value: "gallery", label: strings.gallery, icon: galleryVertical, isIconOnly: true, isDisabled: true },
         ]}
         testID={`${testID}-view`}
       />

@@ -275,6 +275,17 @@ export function textPart(pic, box, trailing = false) {
   while (x < x1 && inkAt(x)) x++;
   const gapStart = x;
   while (x < x1 && !inkAt(x)) x++;
+  // The icon's width with its edges counted by coverage: each column's strongest ink against the
+  // run's own, so a column half covered counts half, and the edge column next to the run counts
+  // too. At a fractional position an edge column reads either side of the ink threshold (42 in
+  // light, 37 in dark, for the same icon), and a count of whole columns put a 10 pt icon at 9.5 pt
+  // in one mode and 10 in the other: the icon was skipped in one and measured as text in the
+  // other (T174: "Search, B small" at x 570.6 at scale 2, 0.21 pt against 0.03).
+  const colInk = (cx) => { let m = 0; for (let y = y0; y < y1; y++) m = Math.max(m, dist(at(pic, cx, y), fill)); return m; };
+  let peak = 0;
+  for (let cx = first; cx < gapStart; cx++) peak = Math.max(peak, colInk(cx));
+  let covered = 0;
+  for (let cx = Math.max(x0, first - 1); cx < Math.min(x1, gapStart + 1); cx++) covered += Math.min(1, colInk(cx) / peak);
   // An icon is 12 points or more wide (a caret, or the first letter, is not), then a gap. It ends
   // within 26 points of the edge (further in, a first word followed by a space looks the same),
   // unless its ink is 18 points tall or more, which no letter is (an app's tile in a taskbar).
@@ -283,7 +294,7 @@ export function textPart(pic, box, trailing = false) {
     for (let cx = first; cx < gapStart; cx++) for (let y = y0; y < y1; y++) if (dist(at(pic, cx, y), fill) > 40) { top = Math.min(top, y); bottom = Math.max(bottom, y + 1); }
     return bottom - top >= 18 * s;
   };
-  if (gapStart - first < 10 * s || x - gapStart < 3 * s || x >= x1 || (gapStart - x0 > 26 * s && !tall())) return trimmed;
+  if (covered < 10 * s || x - gapStart < 3 * s || x >= x1 || (gapStart - x0 > 26 * s && !tall())) return trimmed;
   const from = (gapStart + x) / 2 / s;
   return [from, box[1], end - from, box[3]];
 }

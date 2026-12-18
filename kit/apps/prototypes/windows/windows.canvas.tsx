@@ -80,7 +80,7 @@ function SideControls({ dir, side, kind, onChange }: { dir: Direction; side: Sid
       {kind !== "none" ? <NumberRow label={dir === "open" ? "Rise" : "Drop"} value={side.rise} min={0} max={40} step={1} unit=" pt" onChange={set("rise")} testID={id("rise")} /> : null}
       {kind !== "none" ? (
         <Row label="Curve">
-          <SegmentedControl options={CURVES.map((c) => ({ value: c.value, label: c.label }))} value={side.curve} onChange={(v) => set("curve")(v)} label={`${dir === "open" ? "Opening" : "Closing"} curve`} size="small" equal testID={id("curve")} />
+          <SegmentedControl options={CURVES.map((c) => ({ value: c.value, label: c.label }))} value={side.curve} onChange={(v) => set("curve")(v)} label={`${dir === "open" ? "Opening" : "Closing"} curve`} size="small" hasEqualSegments testID={id("curve")} />
         </Row>
       ) : null}
     </view>
@@ -320,24 +320,24 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
           <Button onPress={() => setKnobs({ hold: null, shown: true })} testID="wa-open">Open</Button>
           <Button onPress={() => setKnobs({ hold: null, shown: false })} testID="wa-close">Close</Button>
           <view className="grow" />
-          <Switch checked={k.loop} onChange={(v) => setKnobs({ loop: v, hold: null })} size="small" testID="wa-loop">Loop</Switch>
+          <Switch isChecked={k.loop} onChange={(v) => setKnobs({ loop: v, hold: null })} size="small" testID="wa-loop">Loop</Switch>
         </view>
         <Row label="Opens from">
-          <SegmentedControl options={ORIGINS} value={k.from} onChange={(v) => setKnobs({ from: v })} label="Opens from" size="small" equal testID="wa-from" disabled={!(k.kind === "top" || k.kind === "stretch" || k.kind === "dock")} />
+          <SegmentedControl options={ORIGINS} value={k.from} onChange={(v) => setKnobs({ from: v })} label="Opens from" size="small" hasEqualSegments testID="wa-from" isDisabled={!(k.kind === "top" || k.kind === "stretch" || k.kind === "dock")} />
         </Row>
         <RadioGroup options={KINDS} value={k.kind} onChange={(v) => setKnobs({ kind: v, open: null, close: null })} label="Animation" size="small" testID="wa-kind" />
         <Row label="Slow motion">
-          <SegmentedControl options={SLOWS} value={String(k.slow)} onChange={(v) => setKnobs({ slow: Number(v) })} label="Slow motion" size="small" equal testID="wa-slow" />
+          <SegmentedControl options={SLOWS} value={String(k.slow)} onChange={(v) => setKnobs({ slow: Number(v) })} label="Slow motion" size="small" hasEqualSegments testID="wa-slow" />
         </Row>
-        <Row label="Close halfway through">
-          <Switch checked={k.turnBack} onChange={(v) => setKnobs({ turnBack: v })} label="Close halfway through an opening" testID="wa-turn-back" />
+        <Row label="Close midway">
+          <Switch isChecked={k.turnBack} onChange={(v) => setKnobs({ turnBack: v })} label="Close halfway through an opening" testID="wa-turn-back" />
         </Row>
         <Row label="Reduce motion">
-          <Switch checked={k.reduce} onChange={(v) => setKnobs({ reduce: v })} label="Reduce motion" testID="wa-reduce" />
+          <Switch isChecked={k.reduce} onChange={(v) => setKnobs({ reduce: v })} label="Reduce motion" testID="wa-reduce" />
         </Row>
         <Row label="Hold a point">
           <view className="flex flex-row items-center gap-2">
-            <Switch checked={k.hold !== null} onChange={(v) => setKnobs({ hold: v ? 0.5 : null })} label="Hold a point" testID="wa-hold-on" />
+            <Switch isChecked={k.hold !== null} onChange={(v) => setKnobs({ hold: v ? 0.5 : null })} label="Hold a point" testID="wa-hold-on" />
             <SegmentedControl options={SIDES} value={k.holdSide} onChange={(v) => setKnobs({ holdSide: v })} label="Hold which" size="small" testID="wa-hold-side" />
           </view>
         </Row>
@@ -350,13 +350,13 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
           <NumberRow label="Perspective" value={k.perspective} min={300} max={3000} step={50} unit=" pt" onChange={(v) => setKnobs({ perspective: v })} testID="wa-perspective" />
         ) : null}
         <Row label="Chrome">
-          <SegmentedControl options={[...CHROMES]} value={k.chrome} onChange={(v) => setKnobs({ chrome: v })} label="Chrome" size="small" equal testID="wa-chrome" />
+          <SegmentedControl options={[...CHROMES]} value={k.chrome} onChange={(v) => setKnobs({ chrome: v })} label="Chrome" size="small" hasEqualSegments testID="wa-chrome" />
         </Row>
         <Row label="Wallpaper">
-          <SegmentedControl options={[...WALLPAPERS]} value={k.wallpaper} onChange={(v) => setKnobs({ wallpaper: v })} label="Wallpaper" size="small" equal testID="wa-wallpaper" />
+          <SegmentedControl options={[...WALLPAPERS]} value={k.wallpaper} onChange={(v) => setKnobs({ wallpaper: v })} label="Wallpaper" size="small" hasEqualSegments testID="wa-wallpaper" />
         </Row>
         <Row label="Dim behind">
-          <Switch checked={k.dim} onChange={(v) => setKnobs({ dim: v })} label="Dim what is behind while open" testID="wa-dim" />
+          <Switch isChecked={k.dim} onChange={(v) => setKnobs({ dim: v })} label="Dim what is behind while open" testID="wa-dim" />
         </Row>
       </Panel>
     </view>
@@ -365,7 +365,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
 
 const KIND_NOTES: Record<Kind, string> = {
   none: "None: the window appears whole and is gone at once, as today.",
-  fade: "Fade and scale: opacity and a small scale about the centre, the plain baseline (KDE's Scale and GNOME's close are of this kind).",
+  fade: "Fade and scale: opacity and a small scale about the center, the plain baseline (KDE's Scale and GNOME's close are of this kind).",
   top: "Top first (tilt): out of the dock icon, the bottom edge tipped away about the top edge; the tilt settles slower than the zoom, so the top edge is home first. Closing, the top edge leaves first. Inspired by the phone's app launch (the research, section 2.2).",
   stretch: "Top first (stretch): the same timings, with the top edge on the quicker spring and the bottom edge on the slower one, by a vertical stretch about the top edge with no perspective. The recording studied shows the top edge leading but not which of the two this is.",
   glide: "Glide: KDE's effect with its numbers: a 3° tilt about the top edge, pushed back a little, from 40% opacity, 160 ms; closing about the bottom edge.",

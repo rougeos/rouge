@@ -1,0 +1,161 @@
+// SegmentedControl: not in the reference (inventory.md); ours, drawn in the same language as the
+// switch, with classic macOS behaviour. A 26 px fill-2 track with a 2 px inset; the selected
+// segment is a raised surface-1 (dark: fill-4) pill with shadow-xs, radius 8 inside the track's
+// 10, so the corners stay concentric. Arrow keys move focus between segments; Space selects
+// (macOS: selection does not follow focus in a segmented control; Return stays the window's
+// default button). A proposal for the owner to judge in the canvas.
+import type { Icon as IconData } from "@rouge-kit/icons";
+import { tiwi } from "@rouge-kit/style";
+import { Icon } from "./Icon.tsx";
+import { pressable } from "./Button.tsx";
+import { useForced } from "./preview.tsx";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useInToolbar } from "./toolbar-context.ts";
+import { useControlled } from "./useControlled.ts";
+
+//
+// Props.
+//
+
+export interface SegmentOption<V extends string> {
+  readonly value: V;
+  /** The text, or the accessible name of an icon segment. */
+  readonly label: string;
+  readonly icon?: IconData;
+  /** Show only the icon (the label names it). */
+  readonly isIconOnly?: boolean;
+  /** This segment cannot be chosen (the rest of the control can): its ink turns tertiary, as
+   *  AppKit draws a disabled segment's (the whole control disabled fades instead). */
+  readonly isDisabled?: boolean;
+}
+
+export interface SegmentedControlProps<V extends string> {
+  readonly label: string;
+  readonly options: SegmentOption<V>[];
+  readonly value?: V;
+  readonly defaultValue?: V;
+  /** Takes no input, is skipped by Tab, and fades. */
+  readonly isDisabled?: boolean;
+  /** Segments share the control's width equally; the control fills its container's width. */
+  readonly hasEqualSegments?: boolean;
+  /** The control scale (scale.ts). */
+  readonly size?: ControlSize;
+  /** Previews only: per option value, states to force (each as a control's `forceState`). */
+  readonly forceOptionState?: Partial<Record<V, ("press" | "focus")[]>>;
+  readonly testID?: string;
+  readonly onChange?: (value: V) => void;
+}
+
+interface SegmentItemProps<V extends string> {
+  readonly option: SegmentOption<V>;
+  readonly isSelected: boolean;
+  readonly isDisabled?: boolean;
+  /** This segment alone is disabled: its ink turns tertiary. */
+  readonly isOff?: boolean;
+  readonly hasEqualSegments?: boolean;
+  readonly size: ControlSize;
+  readonly force?: ("press" | "focus")[];
+  readonly testID?: string;
+  readonly onPick: () => void;
+}
+
+//
+// Style.
+//
+
+// The box keeps the track at its own width in a column and centred on a row's centre line (a
+// track that set its own alignment would override the row's).
+const SegBox = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+`;
+
+const SegTrack = tiwi.view`
+  flex
+  flex-row
+  items-stretch
+  p-0.5
+  gap-0.5
+  corner-continuous
+  bg-fill-2
+  shrink-0
+  disabled:opacity-disabled
+
+  ${{
+    equal: `flex-1`,
+  }}
+`;
+
+const Segment = tiwi.view`
+  flex
+  flex-row
+  items-center
+  justify-center
+  corner-continuous
+
+  text-secondary
+  active:bg-fill-2
+
+  selected:text-primary
+  selected:bg-surface-1
+  selected:shadow-xs
+  dark:selected:bg-fill-4
+  selected:active:bg-surface-1
+  dark:selected:active:bg-fill-4
+
+  focus-visible:ring-2
+  ring-focus-ring
+  ring-inset
+
+  ${{
+    equal: `
+      flex-1
+      min-w-0
+    `,
+    dim: `
+      inactive:text-tertiary
+      selected:inactive:text-tertiary
+    `,
+    off: `text-tertiary`,
+  }}
+`;
+
+const Label = tiwi.text`
+  truncate
+`;
+
+//
+// Component.
+//
+
+export function SegmentedControl<V extends string>(props: SegmentedControlProps<V>) {
+  const { label, options, value, defaultValue, isDisabled, hasEqualSegments, size: sizeGiven, forceOptionState, testID, onChange } = props;
+  const [selected, setSelected] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
+  const size = useControlSize(sizeGiven);
+  const m = useMetrics(size);
+
+  return (
+    <SegBox>
+      <SegTrack style={{ h: m.height, radius: m.radius }} $equal={hasEqualSegments} role="radiogroup" aria-label={label} focusGroup disabled={isDisabled} testID={testID}>
+        {options.map((o) => (
+          <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
+        ))}
+      </SegTrack>
+    </SegBox>
+  );
+}
+
+function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
+  const { option, isSelected, isDisabled, isOff, hasEqualSegments, size, force, testID, onPick } = props;
+  const forced = useForced(force);
+  const isInToolbar = useInToolbar();
+  const m = useMetrics(size);
+
+  return (
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} {...pressable({ label: option.label, role: "radio", disabled: isDisabled, onPress: onPick, testID }, forced)} aria-checked={isSelected} aria-selected={isSelected}>
+      {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
+      {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
+    </Segment>
+  );
+}

@@ -67,10 +67,10 @@ function App() {
         <Button testID="btn-cancel" variant="light" isCancel onPress={() => setCancels((n) => n + 1)}>Cancel</Button>
       </view>
       <view className="flex flex-row gap-4 items-center">
-        <Switch testID="switch" label="Wi-Fi" checked={sw} onChange={setSw} />
+        <Switch testID="switch" label="Wi-Fi" isChecked={sw} onChange={setSw} />
         <Switch testID="switch-l">Bluetooth</Switch>
-        <Checkbox testID="checkbox" checked={cb} onChange={setCb}>Remember Me</Checkbox>
-        <Checkbox testID="mixed" mixed>Some</Checkbox>
+        <Checkbox testID="checkbox" isChecked={cb} onChange={setCb}>Remember Me</Checkbox>
+        <Checkbox testID="mixed" isMixed>Some</Checkbox>
       </view>
       <RadioGroup testID="radios" label="Size" value={radio} onChange={setRadio} options={[{ value: "a", label: "Small" }, { value: "b", label: "Medium" }, { value: "c", label: "Large" }]} />
       <SegmentedControl testID="segments" label="View" value={seg} onChange={setSeg} options={[{ value: "one", label: "One" }, { value: "two", label: "Two" }, { value: "three", label: "Three" }]} />

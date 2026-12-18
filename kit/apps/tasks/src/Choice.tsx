@@ -88,7 +88,7 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
               options={choice.options.map((o) => ({ value: String(o.n), label: label(o.n, o.text) }))}
               value={pick}
               onChange={setPick}
-              disabled={sending}
+              isDisabled={sending}
               testID={`${testID}-options`}
             />
           ) : null}

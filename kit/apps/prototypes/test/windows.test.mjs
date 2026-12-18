@@ -22,8 +22,8 @@ test("Top first (tilt), opening: the top edge is home before the bottom edge", (
   // At the start: the icon's size, at the icon.
   const e0 = edges(scrubPose(s, "open", G, 0), G, s.perspective);
   near(e0.top.w, 48, 1, "the start's top edge is the icon's width");
-  // Centred on the icon: the window's centre at rest is 262 pt above the icon's.
-  near((e0.top.y + e0.bottom.y) / 2, 262, 2, "the start's centre on the icon");
+  // Centered on the icon: the window's center at rest is 262 pt above the icon's.
+  near((e0.top.y + e0.bottom.y) / 2, 262, 2, "the start's center on the icon");
   // The top edge leads: at the first held point where it is within 1 pt of its place, the
   // bottom edge is still short of its own (above it) and narrower than the top edge.
   let at = null;
@@ -104,8 +104,8 @@ test("origins: in place the top edge starts just below its place, from the cente
   const place = edges(scrubPose({ ...defaultSettings("top"), from: "place" }, "open", g, 0), g, 1200);
   near(place.top.y, 8, 0.5, "in place, the top edge starts 8 pt below its place");
   assert.ok(place.bottom.y < -40, `in place, the bottom edge starts well above its place (${place.bottom.y})`);
-  const centre = edges(scrubPose({ ...defaultSettings("stretch"), from: "center" }, "open", g, 0), g, 1200);
-  assert.ok(centre.top.y > 150 && centre.bottom.y < -150, `from the center, the top edge starts below its place and the bottom edge above (${centre.top.y}, ${centre.bottom.y})`);
+  const center = edges(scrubPose({ ...defaultSettings("stretch"), from: "center" }, "open", g, 0), g, 1200);
+  assert.ok(center.top.y > 150 && center.bottom.y < -150, `from the center, the top edge starts below its place and the bottom edge above (${center.top.y}, ${center.bottom.y})`);
   // The dock is the default.
   const dock = edges(scrubPose(defaultSettings("top"), "open", g, 0), g, 1200);
   const dockToo = edges(scrubPose({ ...defaultSettings("top"), from: "dock" }, "open", g, 0), g, 1200);
