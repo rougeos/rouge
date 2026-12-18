@@ -159,7 +159,7 @@ jobs:
       run: |
         ref=ghcr.io/rougeos/rouge-lab
         printf '%s\n' "$GH_TOKEN" | sudo skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
-        sudo skopeo copy --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"
+        sudo skopeo copy --retry-times 3 --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"
         # The moving tag `lab` follows main only; a work branch's image is
         # taken by its commit tag. Runs on main may overlap (base.yml), so
         # an older commit's run can finish after a newer one's: the tag
@@ -176,7 +176,7 @@ jobs:
             newer=unknown
           fi
           if [ -z "$newer" ]; then
-            sudo skopeo copy "docker://$ref:${{ github.sha }}" "docker://$ref:lab"
+            sudo skopeo copy --retry-times 3 "docker://$ref:${{ github.sha }}" "docker://$ref:lab"
             echo "lab_tag=moved to ${{ github.sha }}" | tee -a out/lab-tag.txt
           else
             echo "lab_tag=not moved (newer published commit: $newer)" | tee -a out/lab-tag.txt

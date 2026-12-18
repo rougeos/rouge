@@ -52,7 +52,9 @@ export const BarOverScrolling = entry("Materials: a bar over scrolling content",
   const k = useMaterialKnobs();
   return (
     <view testID="mat-bar-window" className="relative rounded-xl overflow-hidden bg-surface-1 border-hairline border-line-1" style={{ w: 720, h: 480 }}>
-      <scroll testID="mat-bar-scroller" style={{ abs: [0, 0], w: 720, h: 480 }}>
+      {/* The window's 12 pt corners clip the list at both ends of its bar: the bar keeps clear
+          of them (12 - 5.5; kit/docs/scrolling.md, "The corner's clearance"). */}
+      <scroll testID="mat-bar-scroller" className="scroll-bar-inset-y-[6.5px]" style={{ abs: [0, 0], w: 720, h: 480 }}>
         <view className="flex flex-row flex-wrap gap-4 p-4" style={{ w: 720 }}>
           {CARDS.map((i) => <Card key={i} i={i} />)}
         </view>

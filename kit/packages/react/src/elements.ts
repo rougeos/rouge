@@ -162,6 +162,17 @@ export interface BaseProps {
   onTrack?: (e: TrackEvent) => void;
   /** The pointer moved over the element, to a point in the window (window points). */
   onPointerMove?: (at: { x: number; y: number }) => void;
+  /** In a window opened without its title bar (`titleBar: "hidden"`, docs/protocol.md, "The
+   *  window's title bar"): pressing and dragging this element moves the window, as a title bar
+   *  does (an app's own bar); the controls and fields inside it keep their presses, and a double
+   *  press does what the platform does on a title bar. Elsewhere it does nothing. */
+  movesWindow?: boolean;
+  /** In a window opened without its title bar: the window's own controls (macOS's three
+   *  buttons) go here, the first one's start edge at `start` and their vertical center at
+   *  `center`, in window points from the window's top and start edge. The element is as wide as
+   *  they are, and takes no room when the window has none over its content (a title bar of the
+   *  platform's, full screen, a platform where the request changes nothing). */
+  windowControls?: { start: number; center: number };
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */

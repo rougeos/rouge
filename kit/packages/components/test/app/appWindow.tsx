@@ -1,0 +1,67 @@
+// The app's own window without its title bar (WindowFrame's `isAppWindow`, T175), for the macOS
+// check (apps/tasks/test/mac_window.py): a toolbar with a button that counts its presses and a
+// search field, and in the content a switch between the toolbar's control sizes, so one window
+// shows where the window's own controls go at each size.
+import { useState, type FC } from "react";
+import { render } from "@rouge-kit/react";
+import { squarePen } from "@rouge-kit/icons";
+import { tiwi } from "@rouge-kit/style";
+import { IconButton, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ControlSize } from "../../src/index.ts";
+
+//
+// Constants.
+//
+
+const SIZES: { value: ControlSize; label: string }[] = [
+  { value: "small", label: "Small" },
+  { value: "regular", label: "Regular" },
+  { value: "large", label: "Large" },
+];
+
+//
+// Style.
+//
+
+const Body = tiwi.view`
+  flex
+  flex-col
+  gap-3
+  p-4
+`;
+
+const Readout = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+//
+// Component.
+//
+
+const AppWindow: FC = () => {
+  const [size, setSize] = useState<ControlSize>("large");
+  const [presses, setPresses] = useState(0);
+  const [search, setSearch] = useState("");
+
+  return (
+    <WindowFrame title="Window" isAppWindow layout="unified" toolbarSize={size} testID="win"
+      toolbar={
+        <Toolbar label="Window" testID="win-toolbar">
+          <IconButton icon={squarePen} label="New" onPress={() => setPresses((n) => n + 1)} testID="win-new" />
+          <ToolbarTitle title="Window" testID="win-title" />
+          <ToolbarSpace />
+          <SearchField value={search} onChange={setSearch} testID="win-search" />
+        </Toolbar>
+      }>
+      <WindowContent alone testID="win-content">
+        <Body role="none">
+          <SegmentedControl label="Toolbar size" options={SIZES} value={size} onChange={setSize} testID="win-size" />
+          <Readout role="status" testID="win-presses" aria-label={`presses=${presses}`}>{`presses=${presses}`}</Readout>
+          <Readout role="status" testID="win-searched" aria-label={`search=${search}`}>{`search=${search}`}</Readout>
+        </Body>
+      </WindowContent>
+    </WindowFrame>
+  );
+};
+
+render(<AppWindow />);

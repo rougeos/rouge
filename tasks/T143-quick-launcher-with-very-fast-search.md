@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:52Z
+updated: 2026-12-18T10:25Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ The desktop has a quick launcher with very fast search (D174): one key opens it,
 - 2026-12-18T05:18Z The owner, the same day: "Haven't decided yet if we'll go more for a spotlight type thing, or more of a gnome type UI." So the form is open (Q168): a panel over the current screen, or an overview of the whole screen with search in it. The goal's "one key opens it" is the coordinator's wording, not a choice of form
 - 2026-12-18T05:18Z The owner, the same day: "Spotlight these days on mac is extremely slow, we'll have to design the whole thing for speed speed speed from the ground up." Speed is the first constraint of the design (D174): targets with numbers, measured in every build, and a source that cannot answer within the target is not added to the list
 - 2026-12-18T06:52Z From the OS coordinator, for the launcher's design: the file index (T144) is proposed as a Unix socket in the user's runtime folder that only the session's shell (session.slice) and our own Files app may use, with a small binary protocol: Query {seq, flags, text} answered by one or more Results {seq, batch, last}; a Query with a higher seq cancels the one in progress; Open {seq, index} records a pick for ranking. Measured index side at 1 million files: about 1 ms worst case for 3 or more characters, so the launcher's own lay-out and drawing are what the keystroke-to-screen time will be made of. The design is in build/file-index/design.md (not tracked yet); six product questions are with the owner on T144
+- 2026-12-18T10:23Z From the OS coordinator: the owner answered the file index's questions (D175) and added a rule that is the launcher's to keep: 'We also need to make sure we nail the UI interactions. There's nothing worse to go down to the 2nd result, press enter, and have an async result that changes the list and opens a different thing than what was on screen when pressed (what Siri does in macOS in 2026).' The index's side: every answer carries its query's number and open names a row of one numbered answer; the index answers within 10 ms at worst, so file results can be in the first picture. Hidden files are not returned; one or two characters show apps and recent files first
+- 2026-12-18T10:25Z Noted by the kit coordinator for the launcher's design: the list on screen when a key is pressed is the list the key acts on (the owner's rule through D175); the launcher names the numbered answer its rows came from when it opens one, and a late answer never reorders rows under a selection that the user has moved.

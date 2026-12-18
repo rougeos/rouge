@@ -1,23 +1,23 @@
 // Slider: continuous and with tick marks, every state and size.
 import { useState, type ReactNode } from "react";
 import { entry, knob, useKnobs, variants } from "@rouge-kit/canvas";
-import { Slider } from "./Slider.tsx";
+import { Slider } from "./slider.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 import { CONTROL_SIZES } from "./scale.ts";
 
-const states: Record<string, { forceState?: ForcedState[]; disabled?: boolean }> = {
+const states: Record<string, { forceState?: ForcedState[]; isDisabled?: boolean }> = {
   Rest: {},
   Pressed: { forceState: ["press"] },
   Focus: { forceState: ["focus"] },
-  Disabled: { disabled: true },
+  Disabled: { isDisabled: true },
 };
 
 const kinds = {
   Continuous: { defaultValue: 0.4 },
   Start: { defaultValue: 0 },
   End: { defaultValue: 1 },
-  "Ticks (5)": { min: 0, max: 100, defaultValue: 50, ticks: 5, ticksOnly: true },
-  "Ticks (11)": { min: 0, max: 10, defaultValue: 3, ticks: 11, ticksOnly: true },
+  "Ticks (5)": { min: 0, max: 100, defaultValue: 50, ticks: 5, shouldSnapToTicks: true },
+  "Ticks (11)": { min: 0, max: 10, defaultValue: 3, ticks: 11, shouldSnapToTicks: true },
 };
 
 export const Sliders = entry("Slider", () => (
@@ -36,7 +36,7 @@ export const SliderSizes = entry("Slider sizes", () => (
   <Preview>
     {variants(
       Object.fromEntries(CONTROL_SIZES.map((s) => [s[0].toUpperCase() + s.slice(1), s])),
-      { Continuous: {}, Ticks: { ticks: 5, ticksOnly: true, max: 4, defaultValue: 2 }, Focus: { forceState: ["focus"] as ForcedState[] } },
+      { Continuous: {}, Ticks: { ticks: 5, shouldSnapToTicks: true, max: 4, defaultValue: 2 }, Focus: { forceState: ["focus"] as ForcedState[] } },
       (size, k) => <Slider label="Size" size={size} defaultValue={0.6} {...k} />,
       { columnWidth: 180 },
     )}
@@ -49,8 +49,8 @@ export const SliderBehaviour = entry("Slider: behavior", () => (
   <view className="flex flex-col gap-4 w-[240px]">
     <Slider label="Continuous" testID="slider-c" defaultValue={0.5} />
     <Slider label="Stepped" testID="slider-s" min={0} max={100} step={1} defaultValue={50} />
-    <Slider label="Ticks" testID="slider-t" min={0} max={4} ticks={5} ticksOnly defaultValue={2} />
-    <Slider label="Off" testID="slider-d" defaultValue={0.3} disabled />
+    <Slider label="Ticks" testID="slider-t" min={0} max={4} ticks={5} shouldSnapToTicks defaultValue={2} />
+    <Slider label="Off" testID="slider-d" defaultValue={0.3} isDisabled />
   </view>
 ), { group: "Components/Slider", size: "content" });
 
@@ -67,9 +67,9 @@ export const SliderFollow = entry("Slider: follows the pointer / today", () => {
   );
   return (
     <view className="flex flex-col gap-4 p-4">
-      {row("Follows the pointer", <Slider label="Follows" testID="slider-follow" follow value={a} onChange={(v) => { busy(); setA(v); }} />)}
+      {row("Follows the pointer", <Slider label="Follows" testID="slider-follow" shouldFollowPointer value={a} onChange={(v) => { busy(); setA(v); }} />)}
       {row("Today", <Slider label="Today" testID="slider-today" value={b} onChange={(v) => { busy(); setB(v); }} />)}
-      {row("Follows, steps of 10", <Slider label="Follows, steps" testID="slider-follow-step" follow min={0} max={100} step={10} value={c} onChange={(v) => { busy(); setC(v); }} />)}
+      {row("Follows, steps of 10", <Slider label="Follows, steps" testID="slider-follow-step" shouldFollowPointer min={0} max={100} step={10} value={c} onChange={(v) => { busy(); setC(v); }} />)}
       {row("Today, steps of 10", <Slider label="Today, steps" testID="slider-today-step" min={0} max={100} step={10} value={d} onChange={(v) => { busy(); setD(v); }} />)}
       <text className="text-xs text-tertiary whitespace-normal w-[440px]">The first slider of each pair draws its knob and fill where the pointer is, in the frame of each move; the app still sets the value, and where it disagrees its value wins. Answer adds that many milliseconds to each change, as a busy app would.</text>
     </view>

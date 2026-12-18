@@ -243,7 +243,8 @@ pub struct ScrollBar {
     pub width_hover: f32,
     /// The thumb's gap from the edge it runs along.
     pub edge: f32,
-    /// The track's gap from each end of the scrolling element.
+    /// The track's least gap from an end of the scrolling element where it has a rounded corner
+    /// of its own; at an end without one the track has no gap of its own (T176).
     pub inset: f32,
     /// The thumb's least length.
     pub min_length: f32,

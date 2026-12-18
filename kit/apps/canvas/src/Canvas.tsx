@@ -316,7 +316,7 @@ export function Canvas({ files }: { files: EntryFile[] }) {
               // bottom corner (16 points: kit/docs/scrolling.md). An entry sized to its content
               // is in it too, kept centred across the stage while it is narrower: one larger
               // than the stage (a code example page) would otherwise be cut by it (T159).
-              <scroll ref={zoom.stage} testID="canvas-stage" horizontal vertical panning="free" className="grow min-h-0 bg-surface-3 scroll-bar-inset-b-[7.5px]" onScroll={zoom.onScroll}>
+              <scroll ref={zoom.stage} testID="canvas-stage" horizontal vertical panning="free" className="grow min-h-0 bg-surface-3 scroll-bar-inset-b-[10.5px]" onScroll={zoom.onScroll}>
                 <view className={sized ? "flex flex-row p-8" : fit && !freeZoom ? "flex flex-col items-center min-w-full" : "flex flex-row"}>
                   <Frame item={current} settings={settings} version={version} size={freeZoom ? freeSize : null} />
                 </view>

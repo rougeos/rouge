@@ -323,9 +323,27 @@ pub struct Props {
     pub overlay: Option<crate::overlay::Overlay>,
     /// A range control's value, for assistive technology (a slider's, a progress bar's).
     pub range: Option<RangeValue>,
+    // The window's own bar (a window opened without its title bar, `backend::TitleBar`)
+    /// Pressing and dragging this element moves the window, as a title bar does; the controls and
+    /// fields inside it keep their presses, and a double press does what the platform does on a
+    /// title bar.
+    pub moves_window: bool,
+    /// The window's own controls go here ([`WindowControls`]).
+    pub window_controls: Option<WindowControls>,
     /// The pointer's shape while it is over this element (or a descendant that names none) and
     /// while a press on it is held: a column's resize handle. Absent: what the role gives.
     pub cursor: Option<crate::surface::Cursor>,
+}
+
+/// Where the window's own controls (macOS's three buttons) go, in a window opened without its
+/// title bar: the first one's start edge and their vertical center, in window points from the
+/// window's top and start edge. The element holding them is as wide as they are, and takes no
+/// room when the window has none over its content (a title bar of the platform's, full screen,
+/// a platform where the request changes nothing).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct WindowControls {
+    pub start: f32,
+    pub center: f32,
 }
 
 /// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time.

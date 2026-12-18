@@ -246,12 +246,13 @@ def shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade):
 def insets(c, check, inset, hold, fade):
     """The bar's insets, on the "Scroll bar: insets" entry: the knob never enters the room its
     track leaves at either end, at rest, dragged against an end and stretched past one. A list
-    with 20 point continuous corners keeps its knob 3 + 11.5 points from each end (the corner's
-    clearance, 20 - 5.5 - 3: kit/docs/scrolling.md, "Insets"); a list under a 44 point bar keeps
-    it 3 below the bar and 3 from the bottom."""
+    with 20 point continuous corners keeps its knob 14.5 points from each end (the corner's
+    clearance, 20 - 5.5: kit/docs/scrolling.md, "Insets"); a list under a 44 point bar
+    (scroll-bar-inset-t-11) starts it on the bar's edge and, with no corner of its own, ends it on
+    its bottom edge (T176)."""
     c.open("Scroll bar: insets", ["bar-round", "bar-under"])
     time.sleep(0.5)
-    for list_id, ends in (("bar-round", (3 + 11.5, 3 + 11.5)), ("bar-under", (44 + 3, 3))):
+    for list_id, ends in (("bar-round", (14.5, 14.5)), ("bar-under", (44, 0))):
         b = c.node(list_id)["bounds"]
         H = b[3]
         lo, hi = ends[0], H - ends[1]
@@ -297,6 +298,64 @@ def insets(c, check, inset, hold, fade):
         check(f"scroll-bar.inset.{list_id}", not bad and pinned, {"want_between": [lo, hi], "knob_ends": out, "outside": bad})
         pointer("move", *c.screen(b, b[2] / 2, H / 2))
         time.sleep(hold + fade + 0.3)
+
+
+def corners(c, check):
+    """`scroll-bar.corner.<list>` (T176): a list whose bottom meets the rounded corners of a frame
+    that clips it keeps its knob clear of them, so no pixel of the knob is cut by the curve: on
+    the materials entry (a 12 point window, `scroll-bar-inset-y-[6.5px]`) and a framed table
+    (10 point corners, `scroll-bar-inset-b-[4.5px]`, the 10,000-row entry). The knob is pictured
+    in the middle of its track, away from any corner and below the materials entry's bar, and at
+    the end. At the end its tip is the corner's clearance from the bottom (max(3, r - 5.5)), and
+    its rounded tip is drawn as in the middle, pixel for pixel: the last rows of the knob, placed
+    from its top (which no corner reaches) and the middle knob's length, in the knob's columns,
+    within 0.15 of coverage. A curve that cuts the tip leaves pixels of it missing or covered by
+    the frame's edge (0.25 and 0.5 apart with the clearance taken out; at most 0.1 with it)."""
+    def picture(b, list_id, name):
+        t0, t1, a, s = c.strip(b, keep=os.environ.get("KIT_KEEP_INSETS") and f"corner-{list_id}-{name}", darker_only=True)
+        kn = knob(a, s, floor=0.1)
+        if not kn:
+            return None
+        mid = a[round((kn["top"] + kn["len"] / 2) * s)]
+        cols = [x for x, v in enumerate(mid) if v > 0.15 * kn["alpha"]]
+        return {"knob": kn, "alpha": a, "s": s, "cols": range(max(0, cols[0] - 1), min(len(mid), cols[-1] + 2)),
+                "from_bottom": round(len(a) / s - kn["top"] - kn["len"], 2)}
+
+    def tip(p, length):
+        """The last rows of a knob `length` device pixels long from the knob's top in picture p."""
+        last = round(p["knob"]["top"] * p["s"]) + length - 1
+        return [[p["alpha"][y][x] if 0 <= y < len(p["alpha"]) else 0.0 for x in p["cols"]] for y in range(last - 4, last + 2)]
+
+    def show(list_id, y, step):
+        """The list scrolled to y (or as far as it goes), then a wheel step to show the bar."""
+        c.call("scroll", id=list_id, y=y)
+        time.sleep(0.2)
+        pointer("scroll", -step)
+        time.sleep(0.1)
+        pointer("scroll", step)
+        time.sleep(0.25)
+
+    for title, list_id, clear, mid_y in (("Materials: a bar over scrolling content", "mat-bar-scroller", 6.5, 400),
+                                         ("Table: 10,000 rows", "table-long-list", 4.5, 120000)):
+        c.open(title, [list_id])
+        time.sleep(0.5)
+        b = c.node(list_id)["bounds"]
+        pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
+        time.sleep(0.15)
+        show(list_id, mid_y, 15)
+        mid = picture(b, list_id, "middle")
+        time.sleep(1.5)
+        show(list_id, 10_000_000, 15)
+        end = picture(b, list_id, "end")
+        diff = None
+        if mid and end:
+            n = round(mid["knob"]["len"] * mid["s"])
+            diff = round(max(abs(u - v) for ru, rv in zip(tip(mid, n), tip(end, n)) for u, v in zip(ru, rv)), 3)
+        away = mid and mid["from_bottom"] > clear + 20
+        check(f"scroll-bar.corner.{list_id}", bool(end and away and abs(end["from_bottom"] - clear) <= 1.0 and diff is not None and diff <= 0.15),
+              {"clearance": clear, "end_from_bottom": end and end["from_bottom"], "tip_differs_by": diff,
+               "knob_middle": mid and mid["knob"], "knob_at_end": end and end["knob"]})
+        time.sleep(1.5)
 
 
 def bounces(c, check, hold, fade, entry="Bounce when it fits", on=("bounce-on",), off=("bounce-off",), long="bounce-long", name="bounce.always"):
@@ -377,7 +436,11 @@ def panning(c, check, hold, fade):
 
 def run(check):
     k = tokens()
-    w, hw, edge, inset, minlen = k["width"], k["width-hover"], k["edge"], k["inset"], k["min-length"]
+    w, hw, edge, minlen = k["width"], k["width-hover"], k["edge"], k["min-length"]
+    # The lists here have no rounded corners of their own and no content inset: the track runs
+    # to both ends (T176: "When there are no rounded corners, the scrollbar insets should be 0").
+    # The token --scroll-bar-inset is the gap at an end with a rounded corner (the insets entry).
+    inset = 0.0
     hold, fade = k["hold"], k["fade-out"]
     hold_glide, hold_leave, page, page_glide = k["hold-glide"], k["hold-leave"], k["page"], k["page-glide"]
     slack = 0.12
@@ -608,6 +671,7 @@ def run(check):
         c.call("appearance", dark=False)
         time.sleep(0.4)
         insets(c, check, inset, hold, fade)
+        corners(c, check)
         bounces(c, check, hold, fade)
         bounces(c, check, hold, fade, "Bounce when it fits: lists", ("bl-on", "bt-on"), ("bl-off", "bt-off"), "bl-long", "bounce.always.lists")
         panning(c, check, hold, fade)

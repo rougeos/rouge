@@ -4,7 +4,7 @@ import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Row, Column, Text } from "./layout.tsx";
-import { Icon } from "./Icon.tsx";
+import { Icon } from "./icon.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
 import { Preview } from "./preview.tsx";
 
@@ -67,7 +67,7 @@ export const Icons = entry("Icons", () => (
           {shown.map((n) => <Icon key={n} icon={icons[n]} size={size} />)}
         </Row>
         <Row $gap="3" className="flex-wrap">
-          {shown.map((n) => <Icon key={n} icon={icons[n]} filled size={size} />)}
+          {shown.map((n) => <Icon key={n} icon={icons[n]} isFilled size={size} />)}
         </Row>
         <Row $gap="3">
           {lines.map((n) => <Icon key={n} icon={icons[n]} size={size} />)}
@@ -75,7 +75,7 @@ export const Icons = entry("Icons", () => (
       </Column>
     ))}
     <Row $gap="4">
-      <view className="text-accent"><Icon icon={icons.star} filled size={16} /></view>
+      <view className="text-accent"><Icon icon={icons.star} isFilled size={16} /></view>
       <view className="text-danger"><Icon icon={icons.triangleAlert} size={16} /></view>
       <view className="text-tertiary"><Icon icon={icons.info} size={16} /></view>
       <Icon icon={icons.folder} size={48} stroke={1} />
@@ -117,7 +117,7 @@ export const IconTwins = entry("Icon twins", () => (
           {[14, 16, 20, 24].map((s) => (
             <Row key={s} $gap="1">
               <Icon icon={i} size={s} label={`${i.name}@${s}`} />
-              <Icon icon={i} filled size={s} label={`${i.name}-filled@${s}`} />
+              <Icon icon={i} isFilled size={s} label={`${i.name}-filled@${s}`} />
             </Row>
           ))}
         </Row>
@@ -189,7 +189,7 @@ export const IconReference = entry("Icons against resvg", () => (
     {[14, 16].map((size) => (
       <Row key={size} $gap="4">
         {compared.map((n) => <Icon key={n} icon={icons[n]} size={size} label={`${n}@${size}`} />)}
-        {compared.map((n) => icons[n].f ? <Icon key={`${n}-f`} icon={icons[n] as icons.FilledIcon} filled size={size} label={`${n}-filled@${size}`} /> : null)}
+        {compared.map((n) => icons[n].f ? <Icon key={`${n}-f`} icon={icons[n] as icons.FilledIcon} isFilled size={size} label={`${n}-filled@${size}`} /> : null)}
       </Row>
     ))}
   </Column>

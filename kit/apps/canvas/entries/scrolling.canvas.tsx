@@ -91,7 +91,8 @@ export const Bar = entry("Scroll bar", () => (
 // The bar's insets (kit/docs/scrolling.md, "Insets"): a list with rounded corners of its own
 // keeps its bar clear of them; one rounded by a frame around it has corners that are not its own,
 // so its bar runs into them unless it is told (scroll-bar-inset-y-*); a list under a bar laid
-// over it starts its bar below the bar (scroll-bar-inset-t-11, 44 points). The lists are a
+// over it starts its bar on the bar's edge (scroll-bar-inset-t-11, 44 points) and, with no
+// rounded corner of its own, ends it on its bottom edge (T176). The lists are a
 // fixed 364 points tall.
 export const BarInsets = entry("Scroll bar: insets", () => (
   <view className="flex flex-row w-full gap-4 p-4">

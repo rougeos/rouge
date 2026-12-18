@@ -6,7 +6,7 @@
 // default button). A proposal for the owner to judge in the canvas.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { Icon } from "./Icon.tsx";
+import { Icon } from "./icon.tsx";
 import { pressable } from "./Button.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";

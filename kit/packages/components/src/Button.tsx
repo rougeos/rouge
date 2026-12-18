@@ -10,7 +10,7 @@ import { Children, createContext, Fragment, isValidElement, useContext, type Rea
 import { tiwi } from "@rouge-kit/style";
 import type { TrackEvent } from "@rouge-kit/react";
 import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
-import { Icon, IconContext } from "./Icon.tsx";
+import { Icon, IconContext } from "./icon.tsx";
 import { useForced, useInPreview, type ForcedState } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
@@ -67,7 +67,7 @@ export function pressable(p: PressableProps & { label?: string; pressed?: boolea
  *  solid and raised (try)"): `today`, the translucent fills; `solid`, an opaque fill, white in
  *  light (the segmented control's selected segment, surface-1) and in dark the selected
  *  segment's fill made opaque (#6a6a6a: fill-4 over the track's fill-2 over the window tone), pressed, open and on one rung darker (light) or lighter (dark), opaque
- *  too, and the icon or label in the primary ink (as IconButtonInkContext's `primary`); `raised`, the same with the selected segment's shadow and edge (shadow-xs). It applies to
+ *  too, and the icon or label in the primary ink; `raised`, the same with the selected segment's shadow and edge (shadow-xs). It applies to
  *  the base and light buttons, icon buttons filled or bare, and joined buttons; the accent,
  *  primary and danger variants keep their look. Only that entry sets it. */
 export type ButtonSurface = "today" | "solid" | "raised";
@@ -124,11 +124,11 @@ export function Button({ children, variant, size, pill, icon, iconFilled, label,
   const m = useMetrics(useControlSize(size ?? joined?.size));
   if (joined) {
     return (
-      <Member $ink="text" $dim={joined.dim} style={{ ...controlStyle(m), ...corners(joined.at, m.radius) }} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
+      <Member $dim={joined.dim} style={{ ...controlStyle(m), ...corners(joined.at, m.radius) }} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
         <PressEdges at={joined.at} />
         {icon ? (
           <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
-            {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
+            {iconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
           </IconContext.Provider>
         ) : null}
         <text className="truncate" style={labelStyle(m)}>{children}</text>
@@ -144,7 +144,7 @@ export function Button({ children, variant, size, pill, icon, iconFilled, label,
       style={controlStyle(m, { pill })} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
       {icon ? (
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
-          {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
+          {iconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
         </IconContext.Provider>
       ) : null}
       <text className="truncate" style={labelStyle(m)}>{children}</text>
@@ -156,21 +156,16 @@ export function Button({ children, variant, size, pill, icon, iconFilled, label,
 
 export type IconButtonVariant = "light" | "base" | "primary" | "danger";
 
-/** The resting ink of an icon button's icon, base variant and joined members (T180, a proposal
- *  shown in "Icon buttons: the icon's ink (compare)"): `secondary`, today's, darkening to primary
- *  while pressed, open or on; `primary`, the text button's ink at every state, the fill alone
- *  marking pressed, open and on. Only that entry sets it. */
-export type IconButtonInk = "secondary" | "primary";
-export const IconButtonInkContext = createContext<IconButtonInk>("secondary");
 const IconButtonFrame = tiwi.view`
   flex flex-row items-center justify-center shrink-0 corner-continuous
   focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled open:text-primary
   ${{
     variant: {
       light: "text-tertiary active:text-secondary",
-      base: "text-secondary active:text-primary",
-      // The base variant in the primary ink (IconButtonInkContext).
-      strong: "text-primary",
+      // The primary ink at every state, as a text button's label: the fill alone marks pressed,
+      // open and on (owner, 2026-12-18, T180: "I still want the icon of icon buttons at rest to be
+      // darker. Maybe the same color as the selected icon.").
+      base: "text-primary",
       primary: "text-on-accent bg-accent active:bg-accent-active open:bg-accent-active open:text-on-accent",
       danger: "text-danger active:bg-danger/15 open:bg-danger/15 open:text-danger",
     },
@@ -211,15 +206,14 @@ export interface IconButtonProps extends PressableProps {
 export function IconButton({ icon, iconFilled, label, variant, size, checked, round, bare, ...p }: IconButtonProps) {
   const forced = useForced(p.forceState);
   const joined = useContext(JoinedContext);
-  const ink = useContext(IconButtonInkContext);
   const surface = useContext(ButtonSurfaceContext);
   const m = useMetrics(useControlSize(size ?? joined?.size));
   if (joined) {
     return (
-      <Member $ink={ink === "primary" || surface !== "today" ? "text" : "icon"} $dim={joined.dim} $selected={checked} style={{ w: m.height, h: m.height, ...corners(joined.at, m.radius) }} {...pressable({ ...p, label, pressed: checked }, forced)}>
+      <Member $dim={joined.dim} $selected={checked} style={{ w: m.height, h: m.height, ...corners(joined.at, m.radius) }} {...pressable({ ...p, label, pressed: checked }, forced)}>
         <PressEdges at={joined.at} selected={checked} />
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
-          {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
+          {iconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
         </IconContext.Provider>
       </Member>
     );
@@ -228,7 +222,7 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
   const dim = useInToolbar() && fill !== "none";
   return (
     <IconButtonFrame
-      $variant={(ink === "primary" || surface !== "today") && (variant ?? "base") === "base" ? "strong" : variant}
+      $variant={variant}
       $dim={dim}
       style={{ w: m.height, h: m.height, radius: round ? m.height / 2 : m.radius }}
       $fill={fill}
@@ -238,7 +232,7 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
       {...pressable({ ...p, label, pressed: checked }, forced)}
     >
       <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
-        {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
+        {iconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
       </IconContext.Provider>
     </IconButtonFrame>
   );
@@ -295,14 +289,12 @@ const Shape = tiwi.view`
   }}
 `;
 const Member = tiwi.view`
-  group flex flex-row items-center justify-center shrink-0 corner-continuous
+  group flex flex-row items-center justify-center shrink-0 corner-continuous text-primary
   active:bg-fill-3 dark:active:bg-fill-2 open:bg-fill-3 dark:open:bg-fill-2
   focus-visible:ring-2 ring-focus-ring ring-inset disabled:opacity-disabled
   ${{
-    ink: { icon: "text-secondary active:text-primary open:text-primary", text: "text-primary" },
     selected: "text-primary bg-fill-3 dark:bg-fill-2 active:bg-fill-4 dark:active:bg-fill-3",
     dim: "inactive:text-tertiary",
-    $defaultVariants: { ink: "icon" },
   }}
 `;
 /** A member's pressed fill over the column beside it: 1 pt outside its box, at its start or its

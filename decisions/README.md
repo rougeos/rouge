@@ -235,6 +235,7 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D93](D093-server-side-window-frames-and-no-stuck-windows.md) | The compositor draws window frames for apps that accept it, and a window whose app draws its own can never leave the user stuck | decided | 2026-12-18 |
 | [D94](D094-one-structure-for-every-component.md) | Every component is written to one structure, and styled only through Tiwi components | decided | 2026-12-18 |
 | [D95](D095-localization-from-the-first-release-our-own.md) | Localization ships with the first release, on an implementation of our own: English written in the code with Tr, t and t! | decided | 2026-12-18 |
+| [D96](D096-on-macos-an-app-window-has-no-title-bar.md) | On macOS an app's window has no title bar, and the system's window buttons sit where our own are drawn | decided | 2026-12-18 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
@@ -251,3 +252,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D172](D172-window-layout-principles.md) | Window layouts remembered per monitor, never off screen, snapping, a tiling mode; principles first | decided | 2026-12-18 |
 | [D173](D173-how-the-guarantees-are-kept-eight-choices.md) | How the guarantees D84 to D88 are kept: eight choices (devices by permission, automatic restart of a stalled desktop, a dialog when memory runs out, and five more) | decided | 2026-12-18 |
 | [D174](D174-quick-launcher-with-fast-search.md) | A quick launcher with very fast search: apps first, then files through an index service, with arithmetic and unit conversion | decided | 2026-12-18 |
+| [D175](D175-file-search-names-first.md) | File search in the quick launcher: names first, contents later, and a result never changes under the user's hand | decided | 2026-12-18 |

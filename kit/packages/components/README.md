@@ -11,20 +11,20 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | --- | --- | --- |
 | Row, Column, Text | `layout.tsx` | Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
 | Link | `link.tsx` | A pressable run inside a sentence: a text element inside a text element is a run of one paragraph, which wraps and truncates as one text (`kit/docs/proposals/inline-text.md`); primary, underlined, no change under the pointer, the focus ring from the keyboard around each line |
-| Icon | `Icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `filled` only for icons with a twin (a type error otherwise) |
+| Icon | `icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `isFilled` only for icons with a twin (a type error otherwise) |
 | Button, IconButton, ButtonGroup, ToolbarGroup | `Button.tsx` | The shared pressable behavior is `pressable()` |
 | Switch, Checkbox, RadioGroup, SegmentedControl | `switch.tsx`, `checkbox.tsx`, `radioGroup.tsx`, `segmentedControl.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
 | TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field |
 | SearchField | `SearchField.tsx` | A text input with the magnifier and a clear button; Escape clears |
 | Menu, ContextMenu, Select | `menus.tsx` | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select |
 | Tooltip, Popover, Dialog | `overlays.tsx` | On the core's overlay layer (`kit/docs/overlays.md`) |
-| Slider | `Slider.tsx` | A range control: the core's adjust and track events |
+| Slider | `slider.tsx` | A range control: the core's adjust and track events |
 | Toolbar, ToolbarTitle, ToolbarSpace | `Toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
 | Sidebar | `Sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
 | Table | `Table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
 | List | `List.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFrame, WindowContent | `Window.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
-| Shortcut | `Shortcut.tsx` | Key caps or text, in the platform's notation (`shortcut-notation.ts`) |
+| Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (`shortcut-notation.ts`) |
 | CodeView | `CodeView.tsx` | Source text in the monospace font, colored by our own tokenizer for TSX and Rust (`syntax.ts`) with the `syntax-*` tokens; a header with a badge, a note and a Copy button when the caller gives `onCopy`; long lines scroll sideways. Its text is not selectable (a colored line is several text elements) |
 
 Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes and

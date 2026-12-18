@@ -43,7 +43,7 @@
 @utility corner-continuous { --ui-corner: continuous; }
 @utility corner-circular { --ui-corner: circular; }
 
-/* A scrolling element's scroll bar: room its track leaves at each end beyond the bar's own gap
+/* A scrolling element's scroll bar: room its track leaves at each end, from the element's edge
    (a bar laid over the list, a rounded corner), as a scroll indicator inset does, and how much
    further in from its edge it runs. t/b are the vertical bar's top and bottom, s/e the
    horizontal bar's start and end, y and x both of one bar's ends, the bare form all four.
