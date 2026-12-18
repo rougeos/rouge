@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T14:20Z
+updated: 2026-12-18T14:41Z
 ---
 
 ## Goal
@@ -64,3 +64,5 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T14:19Z Stage 8 run 50310300581 on kit/t161-8 (42dcd061, merged with main) passed: build, unit and pictures, conformance, both behaviour shards. Locally: tsc clean, unit 31/31, examples 8/8; pictures 645/648 identical (the 3 others the motion loops), trees the same but the loops; conformance scroll-bar, lists and first-frame (112 entries) pass; behaviour prototypes, lists and fade pass, and main (135) and menus+desktop+tables (159) pass on both trees run apart. Run together, main, menus, desktop and tables exceed behaviour.sh's 300 s limit for that one python process on the build machine (exit 124, nothing failed, on both trees' parts alike); the workflow splits them into shards. No .rs example changed. Ready for the coordinator.
 - 2026-12-18T14:20Z Stage 8 (the toolbar) landed on main as 9e055d2f (run 50310300581 read: arm64 green; merged tree type-checked, structure test 4 of 4). The canvas stayed healthy; the Files window rendered from main on the Mac's renderer compared with its picture from before the stage.
 - 2026-12-18T14:20Z Stage 7 is proven on main's run 50306551443 (on 30609488): passed, both architectures and the macOS compile.
+- 2026-12-18T14:22Z Stage 9 (overlays) on kit/t161-9: overlays.tsx split into tooltip.tsx, popover.tsx and dialog.tsx. Renamed: Tooltip defaultOpen -> isInitiallyOpen; Dialog confirmDisabled -> isConfirmDisabled, destructive -> isDestructive, wide -> isWide. One forced word in apps/canvas/examples/tsx/deleteConfirmation.tsx (coordinator, option A). The toolbar header comment no longer shows a ToolbarGroup (now JoinedButtons, as the Files toolbar does). Uncontrolled forms renamed so far, an open naming point for the owner: Switch and Checkbox isInitiallyChecked (stage 2), Tooltip isInitiallyOpen (stage 9); menus' defaultOpen (Menu, Select boolean; MenuBar a string) come in stage 10.
+- 2026-12-18T14:41Z Stage 8 is proven on main's run 50314121402 (on 9e055d2f): passed, both architectures and the macOS compile.
