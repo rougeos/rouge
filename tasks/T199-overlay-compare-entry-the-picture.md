@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T15:42Z
+updated: 2026-12-18T15:55Z
 parent: T194
 ---
 
@@ -21,3 +21,4 @@ The entry 'Desktop: system change overlay (compare)' sometimes changes after its
 ## Log
 
 - 2026-12-18T15:42Z started
+- 2026-12-18T15:55Z Not reproduced on the remote machine: first_frame.py on the overlay entries (after the desktop's menu entry) 15 times idle and 25 times with every core busy, and on all 16 prototype entries 10 times under load: all passed. Main's failure log says sample 3 of 3 (275 ms, frame 3) differed everywhere from both the entry before and the settled picture. Next: a temporary stage on kit/t199 that runs the check on the prototypes' entries twenty times in the conformance job on a runner, keeping the pictures of any failure.
