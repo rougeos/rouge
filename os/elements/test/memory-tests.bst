@@ -17,3 +17,4 @@ variables:
 config:
   install-commands:
   - install -Dm755 rouge-test-memload "%{install-root}%{libexecdir}/rouge/test-memload"
+  - install -Dm755 rouge-test-memory "%{install-root}%{libexecdir}/rouge/test-memory"

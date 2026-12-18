@@ -54,11 +54,17 @@ session)
   id "$U" >/dev/null 2>&1 || useradd -m "$U"
   # A signed-in user: a PAM session (pam_systemd registers it with logind,
   # which starts user@UID.service), as the sign-in screen will open one.
-  systemd-run -q --unit=rouge-mtest-session -p PAMName=login -p User="$U" sleep infinity
+  # Without a terminal or a display logind would class it as background;
+  # the sign-in screen's session is class user, so ask for that.
+  systemd-run -q --unit=rouge-mtest-session -p PAMName=login -p User="$U" \
+    -E XDG_SESSION_CLASS=user -E XDG_SESSION_TYPE=unspecified sleep infinity
   for _ in $(seq 100); do [ "$(systemctl is-active "user@$(uid).service")" = active ] && break; sleep 0.2; done
   echo "user_manager=$(systemctl is-active "user@$(uid).service")"
-  # The PAM session; logind also counts the user manager's own session.
-  echo "logind_user_sessions=$(loginctl list-sessions --no-legend | awk -v u="$U" '$3 == u' | while read -r id _; do loginctl show-session -P Class "$id"; done | grep -c '^user$')"
+  # The PAM session; logind also counts the user manager's own session
+  # (class manager), which is not a sign-in.
+  classes=$(loginctl list-sessions --no-legend | awk -v u="$U" '$3 == u { print $1 }' | while read -r id; do loginctl show-session -P Class "$id"; done | tr '\n' ' ')
+  echo "session_classes=$classes"
+  echo "logind_user_sessions=$(printf '%s\n' $classes | grep -c '^user')"
   for s in session.slice app.slice background.slice; do
     echo "$s: $(US show -p CPUWeight -p ManagedOOMMemoryPressure -p ManagedOOMMemoryPressureLimit -p ManagedOOMMemoryPressureDurationUSec -p ManagedOOMSwap -p TasksMax "$s" | tr '\n' ' ')"
   done
