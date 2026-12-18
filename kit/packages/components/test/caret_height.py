@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The caret's height and place against the text, in every text field size and a text area,
-compared with where AppKit draws its insertion point for the same font and size (measured in the
-macOS test VM with tests/bench/appkit/caret.swift; kit/docs/caret.md, "Height").
+"""The caret, a line's selection highlight and the line box, in every text field size and in text
+areas: one height, at one place (T207; kit/docs/caret.md, "Height" and "Selection"). A text
+field's line is the font's own (scale.ts `fieldLine`: 15, 16, 17 pt at 12, 13, 14 pt), and the
+caret and each line's highlight are the line box, as AppKit draws both.
 
 For each field it clicks the field (the caret goes to the end of its text, "H "), takes a picture
 of it through the inspect interface while the caret is solid, and reads from the picture:
@@ -10,25 +11,24 @@ of it through the inspect interface while the caret is solid, and reads from the
     the area's centroid, so a soft end pixel counts for what it covers;
   - the baseline: the foot of the H's stems, and the cap height from their top, to sub-pixel
     precision the same way (each edge row counts for its share of a full stem row).
-It prints the caret's top above and bottom below the baseline, in points, and fails a field
-where either is more than half a point from AppKit's. An empty field must put its caret on the
-same rows as a field of its size with text, and a text area's caret on a blank line on the same
-rows as on a line with text (where no glyph gives the baseline).
+It fails a field whose caret's top or bottom is more than a third of a device pixel from its line
+box's (the lines are centred in the field), and reports the caret's top above and bottom below
+the baseline beside AppKit's (until T207 it held those to AppKit's within half a point: the caret
+was then hung from the baseline). An empty field must put its caret on the same rows as a field
+of its size with text, and a text area's caret on a blank line on the same rows as on a line with
+text.
 
-The selection's highlight (T181; kit/docs/caret.md, "Selection"): selecting a field's text, the
-highlight's top and bottom must be the caret's within a quarter point, in every field size and
-the text area, light and dark; over several lines (a paragraph that wraps, a blank line, a
-selection ending at a line's start, a line of two boxes in mixed directions) the highlight must
-have no unpainted row between lines, its top the first line's caret top and its bottom the last
-selected line's caret bottom. The pictures go to tests/results/caret-height, and beside the CI
-logs.
-
-The line (T207; kit/docs/caret.md, "Selection"): a text field's line is the font's own (scale.ts
-`fieldLine`), so in a text area of every control size (f-multi, f-multi-small, f-multi-large) the
-caret on each line must stand on that line's box, to the device pixel, and a selection over
-several lines must be equal bands that touch: highlighted rows from the first line box's top to the
-last selected line box's bottom, none unpainted and none painted twice (a row where two lines'
-highlights overlap is darker). In single-line fields the line box is reported beside the caret.
+The selection's highlight: selecting a field's text, the highlight's top and bottom must be the
+caret's within a quarter point (half a device pixel more where the line box lies between two
+rows), light and dark; over several lines (a paragraph that wraps, a blank line, a selection
+ending at a line's start, a line of two boxes in mixed directions) the highlight must have no
+unpainted row between lines, its top the first line's caret top and its bottom the last selected
+line's caret bottom. In a text area of every control size (f-multi, f-multi-small,
+f-multi-large) the caret on each line must stand on that line's box, to the device pixel, and a
+selection of everything must be equal bands that touch: highlighted rows from the first line
+box's top to the last line box's bottom, none unpainted and none painted twice (a row where two
+lines' highlights overlap is darker). The pictures go to tests/results/caret-height, and beside
+the CI logs.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
 and at scale 2.
   python3 caret_height.py"""
@@ -42,9 +42,8 @@ from kitapp import App, centre, pointer, find  # noqa: E402
 from behaviour import check, failures, key  # noqa: E402
 import caret as C  # noqa: E402
 
-# (text size, AppKit's caret top above and bottom below the baseline, in points). The text
-# area is compared with an NSTextView at the font's own line height (AppKit's default; with an
-# 18 pt paragraph line height AppKit's caret grows upwards to 15 above and 3 below).
+# (text size, AppKit's caret top above and bottom below the baseline, in points), reported beside
+# ours. AppKit's text view at the font's own line height: its caret is the line fragment.
 FIELDS = {"f-small": (12, 12.0, 3.0), "f-regular": (13, 13.0, 3.0), "f-large": (14, 14.0, 3.0), "f-area": (13, 13.0, 3.0),
           "f-area2": (13, 13.0, 3.0)}
 # Fields with no glyph beside the caret, and the field with text whose caret rows theirs must
@@ -200,7 +199,10 @@ def selection_check(a, fid, tag, base_px, caret_px, scale, shots):
     caret = [round((base_px - caret_px[0]) / scale, 2), round((caret_px[1] - base_px) / scale, 2)]
     # f-area2's selection runs over two lines (its caret is on the second): its bottom is the
     # caret's, its top the first line's (multi_check judges tops over several lines).
-    ok = (fid == "f-area2" or abs(got[0] - caret[0]) <= 0.25) and abs(got[1] - caret[1]) <= 0.25
+    # The highlight's edges are whole rows; the caret's may lie between two where the line box
+    # does (a 17 pt line centred in a 28 pt field at scale 1): half a device pixel more then.
+    tol = max(0.25, 0.55 / scale)
+    ok = (fid == "f-area2" or abs(got[0] - caret[0]) <= tol) and abs(got[1] - caret[1]) <= tol
     check(f"selection.{tag}", ok, {"above, below the baseline": got, "caret": caret, "scale": round(scale, 3)})
     return got
 
@@ -394,11 +396,13 @@ def main():
                 bs, nl, single, at = BOXES[fid]
                 box = line_boxes(bs, nl, single, len(rows), scale)[at]
                 m["line box px"] = box
-                if not single:
-                    d = [round(m["caret px"][0] - box[0], 2), round(m["caret px"][1] - box[1], 2)]
-                    check(f"line-caret.{tag}", all(abs(v) <= 0.3 for v in d), {"caret px": m["caret px"], "line box px": box, "scale": round(scale, 3)})
-                ok = abs(m["caret top"] - top) <= 0.5 and abs(m["caret bottom"] - bottom) <= 0.5
-                check(f"caret-height.{tag}", ok, m)
+                # The caret is the line box (T207): its top and bottom the box's, within a
+                # third of a device pixel (the reading is the bar's centroid). Where it lands
+                # against the baseline is reported beside AppKit's (13 above and 3 below at 13 pt,
+                # in a line of the font's own height), not judged.
+                d = [round(m["caret px"][0] - box[0], 2), round(m["caret px"][1] - box[1], 2)]
+                m["caret less line box px"] = d
+                check(f"caret-height.{tag}", all(abs(v) <= 0.3 for v in d), m)
                 # The caret's width is still the token's, and the selection is as tall as the caret.
                 width = C.tokens()["width"]
                 check(f"caret-width.{tag}", abs(m["caret width"] - width) <= 0.35, {"drawn": m["caret width"], "token": width})

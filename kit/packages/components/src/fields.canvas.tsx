@@ -276,7 +276,7 @@ export const TextAreaGrowing = entry("Text area: growing", () => (
 export const TextAreaLine = entry("Text area: line height, before and now", () => (
   <Preview>
     <GrowStack>
-      <GrowNote>A text field's line is now the font's own (12 pt text on 15, 13 on 16, 14 on 17), as tall as the caret, so that the caret, each line's selection highlight and the line are one height, as on macOS. Before, it was the control's line (12 on 16, 13 on 18, 14 on 20): over several lines the first band was the caret's height and each later one 2 to 3 points taller, with the text at its bottom. Click a field and press Command-A to see the selection: an entry cannot start with text selected (the renderer draws a field's selection only while the field has focus).</GrowNote>
+      <GrowNote>A text field's line is now the font's own (12 pt text on 15, 13 on 16, 14 on 17), as on macOS at the same text size. The caret and each line's selection highlight are the line box, on both sides here, as macOS draws them, so the caret, the highlight and the line are one height. On the left, the line as it was (12 on 16, 13 on 18, 14 on 20). Click a field and press Command-A to see a selection over several lines: an entry cannot start with text selected (the renderer draws a field's selection only while the field has focus).</GrowNote>
       {CONTROL_SIZES.map((s) => {
         const m = SCALE.sizes[s];
         const name = `${s[0].toUpperCase()}${s.slice(1)}`;
