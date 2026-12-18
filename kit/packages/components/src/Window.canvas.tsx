@@ -3,10 +3,10 @@
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { panelLeft, share, plus } from "@rouge-kit/icons";
-import { WindowFrame } from "./Window.tsx";
+import { WindowFrame } from "./windowFrame.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
 import { SearchField } from "./SearchField.tsx";
-import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
+import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
 import { Text } from "./text.tsx";
 
 const SideRow = tiwi.view`h-7 px-2.5 rounded-lg corner-continuous flex flex-row items-center ${{ on: "bg-fill-2" }}`;
@@ -22,10 +22,10 @@ function Body({ lines }: { lines: number }) {
 export const Desktop = entry("Windows on a desktop", () => (
   <view className="w-full h-full bg-linear-to-br from-[#3d4a5c] via-[#5b4a6b] to-[#8a6a52]">
     <view className="absolute left-10 top-8">
-      <WindowFrame title="Notes (inactive)" active={false} width={420} height={300}><Body lines={6} /></WindowFrame>
+      <WindowFrame title="Notes (inactive)" isActive={false} width={420} height={300}><Body lines={6} /></WindowFrame>
     </view>
     <view className="absolute left-[520px] top-14">
-      <WindowFrame title="Inactive, pointer over its controls: a long title runs to the edge before it is cut" active={false} width={360} height={240} showGlyphs><Body lines={4} /></WindowFrame>
+      <WindowFrame title="Inactive, pointer over its controls: a long title runs to the edge before it is cut" isActive={false} width={360} height={240} shouldShowGlyphs><Body lines={4} /></WindowFrame>
     </view>
     <view className="absolute left-48 top-48">
       <WindowFrame
@@ -63,9 +63,9 @@ export const Desktop = entry("Windows on a desktop", () => (
 export const Controls = entry("Window controls", () => (
   <view className="flex flex-col gap-6 p-6">
     <WindowFrame title="Active" width={320} height={90} />
-    <WindowFrame title="Pointer over controls" width={320} height={90} showGlyphs />
-    <WindowFrame title="Inactive" active={false} width={320} height={90} />
-    <WindowFrame title="Inactive, pointer over controls" active={false} width={320} height={90} showGlyphs />
+    <WindowFrame title="Pointer over controls" width={320} height={90} shouldShowGlyphs />
+    <WindowFrame title="Inactive" isActive={false} width={320} height={90} />
+    <WindowFrame title="Inactive, pointer over controls" isActive={false} width={320} height={90} shouldShowGlyphs />
     <WindowFrame title="A long title runs past the center to the edge before it is cut" width={320} height={90} />
   </view>
 ), { group: "Components/Window frame", size: "content", background: "sunken" });
@@ -75,8 +75,8 @@ export const Controls = entry("Window controls", () => (
 export const ControlsAtEnd = entry("Window controls at the end", () => (
   <view className="flex flex-col gap-6 p-6">
     <WindowFrame title="Divided, controls at the end" width={360} height={90} controls="end" testID="end-divided" />
-    <WindowFrame title="Pointer over controls" width={360} height={90} controls="end" showGlyphs />
-    <WindowFrame title="Inactive" active={false} width={360} height={90} controls="end" />
+    <WindowFrame title="Pointer over controls" width={360} height={90} controls="end" shouldShowGlyphs />
+    <WindowFrame title="Inactive" isActive={false} width={360} height={90} controls="end" />
     <WindowFrame title="Unified" width={360} height={90} controls="end" layout="unified" testID="end-unified" />
     <WindowFrame title="With a toolbar" width={420} height={90} controls="end" toolbar={<SampleToolbar title="With a toolbar" />} testID="end-toolbar" />
     <WindowFrame title="Unified, with a toolbar" width={420} height={90} controls="end" layout="unified" toolbar={<SampleToolbar title="Unified, with a toolbar" />} />

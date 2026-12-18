@@ -72,7 +72,7 @@ Overlays carry no enter or exit styles. Removal is immediate.
 ## How the components use them
 
 - Every row of a menu, context menu, submenu or menu bar menu is a regular control's height and
-  text (24 pt, 13 / 18; `MENU_SIZE` in `menus.tsx`; the owner, 2026-12-18, T125). A select's
+  text (24 pt, 13 / 18; `MENU_SIZE` in `menu-entry.ts`; the owner, 2026-12-18, T125). A select's
   rows are its trigger's size, so that the chosen row lies over the trigger with its text in the
   same place and the same size.
 - Menu: the trigger opens it with a press, Return, Space or Down (first item highlighted) or Up

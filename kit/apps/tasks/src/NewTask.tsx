@@ -67,10 +67,10 @@ export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, on
       title={strings.newTask}
       description={strings.newTaskHint}
       confirmLabel={strings.create}
-      confirmDisabled={busy || !onCreate || !title.trim() || !area}
+      isConfirmDisabled={busy || !onCreate || !title.trim() || !area}
       onConfirm={create}
       onCancel={() => { if (!busy) onCancel(); }}
-      wide
+      isWide
       testID={testID}
     >
       <Form role="none">
@@ -82,7 +82,7 @@ export function NewTaskDialog({ areas, area: preset, files, onCreate, onDone, on
         <Field role="none">
           <Label>{strings.area}</Label>
           <Select label={strings.area} options={areas.map((a) => ({ value: a.aid, label: a.name }))} value={area} onChange={setArea}
-            disabled={busy} testID={`${testID}-area`} />
+            isDisabled={busy} testID={`${testID}-area`} />
         </Field>
         <Field role="none">
           <Label>{strings.goal}</Label>

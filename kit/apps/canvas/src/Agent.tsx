@@ -20,7 +20,7 @@ export function AgentCanvas({ files, initial }: { files: EntryFile[]; initial?: 
   const items = loaded.items;
   const current = items.find((i) => i.id === settings.selected) ?? items[0];
   const size = current ? frameSize(current, settings) ?? FREE : FREE;
-  useControl({ files, loaded, version, settings, current, frameSize: size, set });
+  useControl({ loaded, version, settings, current, frameSize: size, set });
   useEffect(() => { request({ op: "appearance", dark: settings.dark }); }, [settings.dark]);
   const z = settings.scale;
   const frameSettings = useMemo(() => ({ ...settings, size: frameSize(current ?? ({ entry: {} } as any), settings) ? settings.size : ([...FREE] as any) }), [settings, current]);

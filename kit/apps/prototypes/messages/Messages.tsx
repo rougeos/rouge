@@ -72,7 +72,7 @@ const STAMP_TEXT = { size: 11, lh: 14 } as const;
 // ------------------------------------------------------------------ the window
 
 const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
-// Unified, the sidebar is on the window's own background, with no edge (Window.tsx).
+// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx).
 const SidePane = tiwi.view`flex flex-col w-[280px] shrink-0 h-full ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
 // Under the New Message button (owner, T163: "the same spacing under the button before the bar
 // that we have above the button"), the field starts at the side pane's top, the bar's bottom:
@@ -239,7 +239,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
   const wrap = (content: ReactNode) => (unified && !menuBar ? <Column role="none" style={{ mt: -bar.height }}>{content}</Column> : content);
 
   return (
-    <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
+    <WindowFrame title={person || strings.appName} isActive={active} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           {hasCompose ? (

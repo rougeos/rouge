@@ -5,11 +5,11 @@ import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, panelLeft, share } from "@rouge-kit/icons";
 import { Column } from "./column.tsx";
-import { WindowFrame } from "./Window.tsx";
+import { WindowFrame } from "./windowFrame.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { SearchField } from "./SearchField.tsx";
-import { Toolbar, ToolbarSpace, ToolbarTitle, type ToolbarSubtitleSize } from "./Toolbar.tsx";
+import { Toolbar, ToolbarSpace, ToolbarTitle, type ToolbarSubtitleSize } from "./toolbar.tsx";
 
 //
 // Constants.
@@ -61,7 +61,7 @@ export const ToolbarSubtitleSizes: FC = () => {
       {[true, false].map(isActive => (
         <Column key={String(isActive)} className="gap-2">
           <Caption>{isActive ? "Active" : "Inactive"}</Caption>
-          <WindowFrame title="Documents" active={isActive} width={720} height={120} toolbar={
+          <WindowFrame title="Documents" isActive={isActive} width={720} height={120} toolbar={
             <Toolbar label="Documents">
               <ToolbarGroup label="Navigation">
                 <IconButton icon={panelLeft} label="Sidebar" />

@@ -8,8 +8,14 @@ import { Row } from "./row.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Button, IconButton, pressable } from "./Button.tsx";
-import { Menu, MenuBar, ContextMenu, Select, type MenuEntry, type MenuTriggerProps } from "./menus.tsx";
-import { Tooltip, Popover, Dialog } from "./overlays.tsx";
+import { ContextMenu } from "./contextMenu.tsx";
+import { Menu, type MenuTriggerProps } from "./menu.tsx";
+import type { MenuEntry } from "./menu-entry.ts";
+import { MenuBar } from "./menuBar.tsx";
+import { Select } from "./select.tsx";
+import { Dialog } from "./dialog.tsx";
+import { Popover } from "./popover.tsx";
+import { Tooltip } from "./tooltip.tsx";
 import { TextInput } from "./textInput.tsx";
 import { Preview, useForced } from "./preview.tsx";
 
@@ -25,16 +31,16 @@ const FILE: MenuEntry[] = [
   { separator: true },
   { group: "Share" },
   { value: "link", label: "Copy Link", icon: icons.link },
-  { value: "export", label: "Export…", icon: icons.share, disabled: true },
+  { value: "export", label: "Export…", icon: icons.share, isDisabled: true },
   { separator: true },
-  { value: "delete", label: "Move to Trash", icon: icons.trash2, shortcut: "Mod+Backspace", destructive: true },
+  { value: "delete", label: "Move to Trash", icon: icons.trash2, shortcut: "Mod+Backspace", isDestructive: true },
 ];
 
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>
     <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and check column; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
     <Row className="items-center gap-4">
-      <Menu label="File" entries={FILE} onAction={() => {}} defaultOpen testID="file"
+      <Menu label="File" entries={FILE} onAction={() => {}} isInitiallyOpen testID="file"
         trigger={(t) => <Button {...t}>File</Button>} />
     </Row>
     <view className="h-[260px]" />
@@ -57,7 +63,7 @@ const ARRANGE: MenuEntry[] = [
     { value: "h", label: "Horizontally" },
     { value: "v", label: "Vertically" },
   ] },
-  { value: "lock", label: "Lock", disabled: true, submenu: [{ value: "x", label: "X" }] },
+  { value: "lock", label: "Lock", isDisabled: true, submenu: [{ value: "x", label: "X" }] },
   { separator: true },
   { value: "group", label: "Group", shortcut: "Mod+G" },
 ];
@@ -124,13 +130,13 @@ export const SelectOpen = entry("Select: open", () => (
       <Column className="gap-2">
         <Text $weight="medium">Regular</Text>
         <view className="h-[64px]" />
-        <Select label="Size" options={SIZES} defaultValue="medium" width={140} defaultOpen testID="over" />
+        <Select label="Size" options={SIZES} defaultValue="medium" width={140} isInitiallyOpen testID="over" />
       </Column>
       <view className="w-16" />
       <Column className="gap-2">
         <Text $weight="medium">Small</Text>
         <view className="h-[64px]" />
-        <Select label="Size, small" options={SIZES} defaultValue="medium" width={120} size="small" defaultOpen testID="over-small" />
+        <Select label="Size, small" options={SIZES} defaultValue="medium" width={120} size="small" isInitiallyOpen testID="over-small" />
       </Column>
     </Row>
     <view className="h-[140px]" />
@@ -139,14 +145,14 @@ export const SelectOpen = entry("Select: open", () => (
 
 const VIEW: MenuEntry[] = [
   { value: "icons", label: "As Icons", icon: icons.layoutGrid, shortcut: "Mod+1" },
-  { value: "list", label: "As List", icon: icons.list, shortcut: "Mod+2", checked: true },
-  { value: "gallery", label: "As Gallery", icon: icons.image, shortcut: "Mod+3", disabled: true },
+  { value: "list", label: "As List", icon: icons.list, shortcut: "Mod+2", isChecked: true },
+  { value: "gallery", label: "As Gallery", icon: icons.image, shortcut: "Mod+3", isDisabled: true },
   { separator: true },
   { group: "Arrange" },
   { value: "sort", label: "Sort By", icon: icons.arrowUpDown, submenu: [
-    { value: "name", label: "Name", checked: true },
-    { value: "date", label: "Date Modified", checked: false },
-    { value: "size", label: "Size", checked: false },
+    { value: "name", label: "Name", isChecked: true },
+    { value: "date", label: "Date Modified", isChecked: false },
+    { value: "size", label: "Size", isChecked: false },
   ] },
   { value: "preview", label: "Show Preview", icon: icons.eye, shortcut: "Mod+Shift+P" },
 ];
@@ -157,7 +163,7 @@ export const SelectClosed = entry("Select", () => (
       <Select label="Size" options={SIZES} defaultValue="medium" />
       <Select label="Font" options={LONG} defaultValue="i" />
       <Select label="Size, small" options={SIZES} defaultValue="small" size="small" />
-      <Select label="Size, disabled" options={SIZES} defaultValue="medium" disabled />
+      <Select label="Size, disabled" options={SIZES} defaultValue="medium" isDisabled />
       <Select label="Size, focused" options={SIZES} defaultValue="medium" forceState={["focus"]} />
     </Row>
   </Stage>
@@ -192,11 +198,11 @@ export const TooltipOpen = entry("Tooltip", () => (
     <Note>A regular control's height, corner, text and side padding: 24 pt, radius 9, 13 / 18, 8 pt (it was 27 pt, radius 10, 8 by 4 pt); a shortcut's key caps keep their size (16 pt). Opens after 700 ms of rest on the trigger, at once on another trigger within 400 ms of one closing, and closes when the pointer leaves. 2 pt from the trigger, centered.</Note>
     <view className="h-10" />
     <Row className="items-center gap-6">
-      <Tooltip label="Share" defaultOpen><IconButton icon={icons.share} label="Share" /></Tooltip>
+      <Tooltip label="Share" isInitiallyOpen><IconButton icon={icons.share} label="Share" /></Tooltip>
       <view className="w-16" />
-      <Tooltip label="New Folder" shortcut="Mod+Shift+N" defaultOpen><IconButton icon={icons.folder} label="New Folder" /></Tooltip>
+      <Tooltip label="New Folder" shortcut="Mod+Shift+N" isInitiallyOpen><IconButton icon={icons.folder} label="New Folder" /></Tooltip>
       <view className="w-24" />
-      <Tooltip label="Below, when there is no room above" side="bottom" defaultOpen><Button>Below</Button></Tooltip>
+      <Tooltip label="Below, when there is no room above" side="bottom" isInitiallyOpen><Button>Below</Button></Tooltip>
     </Row>
   </Stage>
 ), { group: "Components/Tooltip", size: [720, 260] });
@@ -233,7 +239,7 @@ function DialogDemo({ destructive }: { destructive?: boolean }) {
       <Button onPress={() => setOpen(true)}>Open</Button>
       {open ? (
         destructive ? (
-          <Dialog title="Move “Quarterly report” to the Trash?" description="You can restore it from the Trash until it is emptied." confirmLabel="Move to Trash" destructive onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
+          <Dialog title="Move “Quarterly report” to the Trash?" description="You can restore it from the Trash until it is emptied." confirmLabel="Move to Trash" isDestructive onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog" />
         ) : (
           <Dialog title="Rename" description="Names may use any character but a slash." confirmLabel="Rename" onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} testID="dialog">
             <TextInput label="Name" defaultValue="Quarterly report" />

@@ -53,7 +53,7 @@ const AppWindow: FC = () => {
           <SearchField value={search} onChange={setSearch} testID="win-search" />
         </Toolbar>
       }>
-      <WindowContent alone testID="win-content">
+      <WindowContent isAlone testID="win-content">
         <Body role="none">
           <SegmentedControl label="Toolbar size" options={SIZES} value={size} onChange={setSize} testID="win-size" />
           <Readout role="status" testID="win-presses" aria-label={`presses=${presses}`}>{`presses=${presses}`}</Readout>

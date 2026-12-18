@@ -1037,7 +1037,7 @@ def press_shows_inside(a):
         time.sleep(0.4)
 
 
-MENU_ROW = 24  # a menu row: the regular control's height (scale.ts; menus.tsx MENU_SIZE)
+MENU_ROW = 24  # a menu row: the regular control's height (scale.ts; menu-entry.ts MENU_SIZE)
 
 
 def item_rows(a):
@@ -1075,7 +1075,7 @@ def menus():
 
 
 def triangle_checks(a):
-    """The safe triangle toward an open submenu (menus.tsx, T141), with real pointer moves in
+    """The safe triangle toward an open submenu (menuList.tsx, T141), with real pointer moves in
     small steps (the pointer's own path, not jumps), read from the tree and the drawn frames."""
     import math
     o = window_rect(a.p.pid)
@@ -1194,7 +1194,7 @@ def triangle_checks(a):
 
 
 def gesture_checks(a, titles, bar_open):
-    """Menus in one gesture (menus.tsx, useHold; T137): press a trigger, drag into its menu with
+    """Menus in one gesture (menu-hold.ts, useHold; T137): press a trigger, drag into its menu with
     the button held, release on an item. Real pointer input in small steps."""
     import math
     o = window_rect(a.p.pid)

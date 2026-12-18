@@ -27,6 +27,8 @@ config:
     m="%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-machine-id"
     install -Dm755 -t "$m" dracut/90rouge-machine-id/module-setup.sh dracut/90rouge-machine-id/rouge-machine-id.sh
     install -Dm644 -t "$m" dracut/90rouge-machine-id/rouge-machine-id.service
+  - install -Dm755 -t "%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-tpm2-hwdb" dracut/90rouge-tpm2-hwdb/module-setup.sh
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-tpm2-hwdb" dracut/90rouge-tpm2-hwdb/60-tpm2.hwdb
   (?):
   - kernel == "rouge":
       install-commands:

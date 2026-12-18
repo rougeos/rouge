@@ -316,5 +316,6 @@ In [experiments/31-disk-full](experiments/31-disk-full/), with the scratch path 
 | E5: `fallocate` and punch timing, 1 to 64 GiB | `e5-fallocate-time.sh` | `e5.out` |
 | E6: allocate at sign-in and trim at sign-out, one piece against 1 MiB pieces | `e6-allocate-at-signin-leak.sh` | `e6-whole.out`, `e6-steps.out` |
 | E7 (T188): piece size against time and metadata on 1 TB, against the leak over 30 cycles (punch at the exact end, or from the next multiple of the piece), and the partition's metadata nearly full | `e7-piece-size.py` | `e7.out` |
+| E8 (T188, round two): why a folder grown to 1 TB refuses a shrink to its target (a 1 GiB data chunk made while it was large, which btrfs does not move to a size that cannot hold it whole), and what a refused try costs | `e8-shrink-floor.sh` | `e8.out` |
 
-The environment: a Linux build machine (an OrbStack machine on a Mac), kernel 7.2.12, as root, with loop-mounted scratch file systems of 4 to 70 GiB (sparse; E7: 64 GiB and 1 TB) under a scratch folder in the machine's home. That folder was deleted afterwards, with no loop device, mapping or mount left.
+The environment: a Linux build machine (an OrbStack machine on a Mac), kernel 7.2.12, as root, with loop-mounted scratch file systems of 4 to 70 GiB (sparse; E7: 64 GiB and 1 TB; E8: 1 TB) under a scratch folder in the machine's home. That folder was deleted afterwards, with no loop device, mapping or mount left.

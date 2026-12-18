@@ -16,27 +16,27 @@ export type AppId = "files" | "messages";
 const edit: AppMenu = {
   title: s.edit,
   entries: [
-    { value: "undo", label: s.undo, shortcut: "Mod+Z", disabled: true },
-    { value: "redo", label: s.redo, shortcut: "Mod+Shift+Z", disabled: true },
+    { value: "undo", label: s.undo, shortcut: "Mod+Z", isDisabled: true },
+    { value: "redo", label: s.redo, shortcut: "Mod+Shift+Z", isDisabled: true },
     { separator: true },
-    { value: "cut", label: s.cut, shortcut: "Mod+X", disabled: true },
-    { value: "copy", label: s.copy, shortcut: "Mod+C", disabled: true },
-    { value: "paste", label: s.paste, shortcut: "Mod+V", disabled: true },
-    { value: "select-all", label: s.selectAll, shortcut: "Mod+A", disabled: true },
+    { value: "cut", label: s.cut, shortcut: "Mod+X", isDisabled: true },
+    { value: "copy", label: s.copy, shortcut: "Mod+C", isDisabled: true },
+    { value: "paste", label: s.paste, shortcut: "Mod+V", isDisabled: true },
+    { value: "select-all", label: s.selectAll, shortcut: "Mod+A", isDisabled: true },
   ],
 };
 
 const windowMenu: AppMenu = {
   title: s.window,
   entries: [
-    { value: "minimize", label: s.minimize, shortcut: "Mod+M", disabled: true },
-    { value: "zoom", label: s.zoom, disabled: true },
+    { value: "minimize", label: s.minimize, shortcut: "Mod+M", isDisabled: true },
+    { value: "zoom", label: s.zoom, isDisabled: true },
     { separator: true },
-    { value: "bring-all", label: s.bringAllToFront, disabled: true },
+    { value: "bring-all", label: s.bringAllToFront, isDisabled: true },
   ],
 };
 
-const help = (app: string): AppMenu => ({ title: s.help, entries: [{ value: "help", label: s.help_(app), disabled: true }] });
+const help = (app: string): AppMenu => ({ title: s.help, entries: [{ value: "help", label: s.help_(app), isDisabled: true }] });
 
 export const MENUS: Record<AppId, { name: string; menus: AppMenu[] }> = {
   files: {
@@ -45,24 +45,24 @@ export const MENUS: Record<AppId, { name: string; menus: AppMenu[] }> = {
       {
         title: s.file,
         entries: [
-          { value: "new-window", label: s.newWindow, shortcut: "Mod+N", disabled: true },
+          { value: "new-window", label: s.newWindow, shortcut: "Mod+N", isDisabled: true },
           { value: "new-folder", label: s.newFolder, shortcut: "Mod+Shift+N" },
           { value: "open", label: s.open, shortcut: "Mod+O" },
           { separator: true },
-          { value: "close", label: s.closeWindow, shortcut: "Mod+W", disabled: true },
+          { value: "close", label: s.closeWindow, shortcut: "Mod+W", isDisabled: true },
         ],
       },
       edit,
       {
         title: s.view,
         entries: [
-          { value: "as-icons", label: s.asIcons, shortcut: "Mod+1", disabled: true },
-          { value: "as-list", label: s.asList, shortcut: "Mod+2", checked: true },
-          { value: "as-columns", label: s.asColumns, shortcut: "Mod+3", disabled: true },
-          { value: "as-gallery", label: s.asGallery, shortcut: "Mod+4", disabled: true },
+          { value: "as-icons", label: s.asIcons, shortcut: "Mod+1", isDisabled: true },
+          { value: "as-list", label: s.asList, shortcut: "Mod+2", isChecked: true },
+          { value: "as-columns", label: s.asColumns, shortcut: "Mod+3", isDisabled: true },
+          { value: "as-gallery", label: s.asGallery, shortcut: "Mod+4", isDisabled: true },
           { separator: true },
-          { value: "path-bar", label: s.showPathBar, disabled: true },
-          { value: "status-bar", label: s.showStatusBar, disabled: true },
+          { value: "path-bar", label: s.showPathBar, isDisabled: true },
+          { value: "status-bar", label: s.showStatusBar, isDisabled: true },
         ],
       },
       {
@@ -87,19 +87,19 @@ export const MENUS: Record<AppId, { name: string; menus: AppMenu[] }> = {
       {
         title: s.file,
         entries: [
-          { value: "new-message", label: s.newMessage, shortcut: "Mod+N", disabled: true },
+          { value: "new-message", label: s.newMessage, shortcut: "Mod+N", isDisabled: true },
           { separator: true },
-          { value: "close", label: s.closeWindow, shortcut: "Mod+W", disabled: true },
+          { value: "close", label: s.closeWindow, shortcut: "Mod+W", isDisabled: true },
         ],
       },
       edit,
       {
         title: s.conversation,
         entries: [
-          { value: "mark-read", label: s.markAsRead, disabled: true },
-          { value: "mark-unread", label: s.markAsUnread, disabled: true },
+          { value: "mark-read", label: s.markAsRead, isDisabled: true },
+          { value: "mark-unread", label: s.markAsUnread, isDisabled: true },
           { separator: true },
-          { value: "delete", label: s.deleteConversation, destructive: true, disabled: true },
+          { value: "delete", label: s.deleteConversation, isDestructive: true, isDisabled: true },
         ],
       },
       windowMenu,

@@ -146,7 +146,7 @@ const SMALL_TEXT = { size: 12, lh: 16, pt: 1 } as const;
 // ------------------------------------------------------------------ the window
 
 const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
-// Unified, the sidebar is on the window's own background, with no edge (Window.tsx).
+// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx).
 const SidePane = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-1 ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
 // The table fills the content area: its header starts at the area's top, with no margin (T126).
 const TablePane = tiwi.view`flex flex-col grow min-h-0`;
@@ -189,11 +189,11 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   const shownSelected = selected.filter((k) => byId.has(k));
 
   const columns = useMemo<TableColumn<FileItem>[]>(() => [
-    { id: "name", title: strings.name, value: (f) => f.name, sortable: true, icon: iconFor },
+    { id: "name", title: strings.name, value: (f) => f.name, isSortable: true, icon: iconFor },
     // The columns beside the name in a lighter ink (owner, T191).
-    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, sortable: true, tone: "secondary" },
-    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, numeric: true, sortable: true, tone: "secondary" },
-    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, sortable: true, tone: "secondary" },
+    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, isSortable: true, tone: "secondary" },
+    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, isNumeric: true, isSortable: true, tone: "secondary" },
+    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, isSortable: true, tone: "secondary" },
   ], [now]);
 
   // ---------------------------------------------------------------- navigation
@@ -313,7 +313,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   );
 
   return (
-    <WindowFrame title={title} active={active} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
+    <WindowFrame title={title} isActive={active} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           <Sidebar
@@ -342,7 +342,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
                 if (e.cmd && e.key === "ArrowUp") { enclosing(); return true; }
                 return false;
               }}
-              reveal={reveal}
+              reveal={reveal ?? undefined}
               emptyText={search ? strings.noMatches : strings.emptyFolder}
               testID={`${testID}-table`}
             />

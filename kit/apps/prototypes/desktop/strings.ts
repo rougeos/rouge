@@ -52,4 +52,20 @@ export const strings = {
   help_: (app: string) => `${app} Help`,
   /** The fixed clock (the fixture's time, 2026-01-15 16:40 UTC). */
   clockText: "Thu Jan 15  4:40 PM",
+  // The system change overlay (systemOverlay.tsx): what each change says, shown and announced.
+  overlay: {
+    percent: (level: number) => `${Math.round(level * 100)}%`,
+    volume: (level: string) => `Volume, ${level}`,
+    volumeMuted: "Volume, muted",
+    brightness: (level: string) => `Brightness, ${level}`,
+    keyboardBrightness: (level: string) => `Keyboard brightness, ${level}`,
+    microphoneOff: "Microphone Off",
+    microphoneOffSaid: "Microphone off",
+    headphones: "Headphones",
+    output: (name: string, level: string) => `Output: ${name}, volume ${level}`,
+    capsLockOn: "Caps Lock On",
+    capsLockOnSaid: "Caps Lock on",
+    discEjected: "Disc Ejected",
+    discEjectedSaid: "Disc ejected",
+  },
 };

@@ -25,6 +25,16 @@ The line is taken out again when the branch is merged. A new push to the branch 
 
 A branch's runs restore `main`'s cache entries and save their own (below); a branch never saves a second copy of the freedesktop-sdk artifacts that `main` already holds.
 
+## A change to the test scripts alone: one job, not a whole run
+
+A fix that touches only `os/tests` does not need the image built again. The accounts workflow, started by hand, takes its scripts from the branch it is started on and its image from the base run it is given:
+
+```sh
+gh workflow run accounts.yml --ref base/<name> -f run-id=<a base run that built this image> -f mode=full -f 'parts=["O"]'
+```
+
+Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is a JSON list of the full test's jobs (`O` holds the ordinary tests and the parts of the services tested with it; `CDE`, `P-kill-1` and the others are the stress test's). One job takes 20 to 40 minutes against about 45 for a base run, and uses one runner instead of twenty. It holds only while nothing that goes into the image has changed since that base run; the proof before a merge is still one green base run on the head commit. First used on 2026-12-18 (run 50325519871, after a branch had spent three base runs on faults in its test script).
+
 ## By hand, with a lab image
 
 The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package) runs on `main`, or when `base.yml` is started by hand with `lab-disk`:

@@ -5,11 +5,11 @@
 import { useEffect, useRef } from "react";
 import { instantly, native, stats } from "@rouge-kit/react";
 import { knobStore, setKnobs } from "@rouge-kit/canvas";
-import type { EntryFile, Loaded, Item } from "./entries.ts";
+import type { Loaded, Item } from "./entries.ts";
 import type { Settings } from "./state.ts";
 
 export interface Bridge {
-  files: EntryFile[];
+  /** What the entries were loaded from, the entry files with them (`loaded.files`). */
   loaded: Loaded;
   version: number;
   settings: Settings;
@@ -45,7 +45,7 @@ export function useControl(b: Bridge) {
         return {
           loaded: c.version > 0,
           version: c.version,
-          files: c.files.map((f) => ({ file: f.file, rel: f.rel })),
+          files: c.loaded.files.map((f) => ({ file: f.file, rel: f.rel })),
           items: c.loaded.items.map((i) => ({ id: i.id, title: i.title, group: i.group, file: i.rel, size: i.entry.size ?? "free", background: i.entry.background ?? "window", moving: i.entry.moving ?? [], hidden: i.entry.hidden ?? false })),
           errors: c.loaded.errors.map((e) => ({ file: e.rel, message: e.message })),
           settings: c.settings,

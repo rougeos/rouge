@@ -1,4 +1,4 @@
-// PNG in and out for the control API's pictures, with Node's zlib only: 8-bit greyscale, RGB and
+// PNG in and out for the canvas's control API and the checks, with Node's zlib only: 8-bit greyscale, RGB and
 // RGBA (with or without alpha), non-interlaced, which is what the renderer writes; RGBA out.
 import { deflateSync, inflateSync } from "node:zlib";
 import { readFileSync, writeFileSync } from "node:fs";

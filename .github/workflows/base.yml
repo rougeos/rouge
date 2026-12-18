@@ -672,6 +672,18 @@ jobs:
           echo "oci_archive_zst_bytes_$v=$(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | sed 's/.*zst_bytes=//')" | tee -a out/image-${{ matrix.arch }}.txt
         done
         grep '^seal_tools_zst_bytes=' in/report/archives-$arch.txt | tee -a out/image-${{ matrix.arch }}.txt
+        # The initramfs, by part, and the guard of spec 24 section 12.12:
+        # every driver for a disk or its controller in the list, and every
+        # module's dependencies, are in it. The file list is kept for a diff.
+        for v in $products rouge-test; do
+          sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
+          sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
+          echo "initramfs_$v:" | tee -a out/image-$arch.txt
+          python3 -I os/tools/initramfs-check --required os/files/bootc/initramfs-required-$arch \
+            --modules-dep /tmp/modules.dep --list out/initramfs-files-$v-$arch.txt /tmp/initramfs.img \
+            | tee out/initramfs-$v-$arch.txt | tee -a out/image-$arch.txt
+          rm -f /tmp/initramfs.img /tmp/modules.dep
+        done
     - name: Record time and disk
       if: always()
       run: |

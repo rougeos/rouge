@@ -53,23 +53,27 @@ import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
-import { useInWindowCard } from "./Window.tsx";
+import { useInWindowCard } from "./window-context.ts";
+
+//
+// Types.
+//
 
 export interface TableColumn<T> {
-  id: string;
-  title: string;
+  readonly id: string;
+  readonly title: string;
   /** The cell's text for a row. */
-  value: (row: T) => string;
+  readonly value: (row: T) => string;
   /** A fixed width in points. Without it the column shares the width left with the other
    *  flexible columns, in proportion to `flex` (1 by default). */
-  width?: number;
-  flex?: number;
+  readonly width?: number;
+  readonly flex?: number;
   /** Numbers: aligned to the end, with digits of equal width. */
-  numeric?: boolean;
+  readonly isNumeric?: boolean;
   /** A click on the header asks to sort by this column (`onSort`). */
-  sortable?: boolean;
+  readonly isSortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
-  icon?: (row: T) => IconData;
+  readonly icon?: (row: T) => IconData;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -85,89 +89,26 @@ export interface TableColumn<T> {
 }
 
 export type SortDirection = "ascending" | "descending";
-export interface TableSort { column: string; direction: SortDirection }
 
-export interface TableProps<T> {
-  rows: readonly T[];
-  /** A row's key: selection and events name rows by it. */
-  rowKey: (row: T) => string;
-  /** Fixed for the table's life. */
-  columns: readonly TableColumn<T>[];
-  /** Rows that cannot be selected. */
-  isDisabled?: (row: T) => boolean;
-  selectionMode?: SelectionMode;
-  /** The selected rows' keys (controlled). */
-  selected?: readonly string[];
-  defaultSelected?: readonly string[];
-  onSelectionChange?: (keys: string[]) => void;
-  /** The column and direction the rows are sorted by; the header shows it. The app sorts. */
-  sort?: TableSort | null;
-  /** A header was clicked: sort by `column` in `direction` (ascending first, then toggling). */
-  onSort?: (sort: TableSort) => void;
-  /** A resizable column's width changed, by a drag on its separator or by assistive technology:
-   *  on every move, in whole points. The app stores it and gives it back as the column's
-   *  `width`; a width it does not give back is not drawn. */
-  onColumnResize?: (column: string, width: number) => void;
-  size?: ControlSize;
-  /** Overrides the size's row height (the canvas's comparison). */
-  rowHeight?: number;
-  /** A faint band on every other row. */
-  alternating?: boolean;
-  /** `fill`: a neutral selection, focused or not (the sidebar's default). `accent`: the accent
-   *  while the table has the focus, as macOS draws it, under the accent's ink (`accent-ink`, chosen
-   *  by contrast); `tint` (selection-look.ts).
-   *  A SelectionLookContext above sets it for every table inside. */
-  look?: SelectionLook;
-  /** The table's accessible name. */
-  label: string;
-  /** Shown when there are no rows. */
-  emptyText?: string;
-  /** Its own edge, for a table set in a page rather than filling its area: the surface inside a
-   *  0.5 pt line-1 hairline with 10 pt corners, which clip the header's press. Off by default: the
-   *  table fills its area edge to edge (a window's content card), the area's edge its own. */
-  framed?: boolean;
-  /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
-   *  its rows). Off by default: a table with nothing to scroll does not move. */
-  bounce?: boolean;
-  className?: string;
-  testID?: string;
-  /** Where the keyboard's focus ring goes: on the cursor's row (default) or around the table. */
-  focusRing?: FocusRingPlacement;
-  /** Previews only: `focus` draws the table as keyboard-focused. */
-  forceState?: readonly ForcedState[];
-  /** The selected rows were opened: a double press on a row (AppKit's double action). */
-  onOpen?: (keys: string[]) => void;
-  /** A key the table takes while it has the focus, before the table acts on it; return true to
-   *  say the app used it (the shortcut modifier with an arrow: Finder's open and enclosing
-   *  folder). */
-  onKeyDown?: (e: KeyDownEvent) => boolean | void;
-  /** Take the focus when the table appears. */
-  autoFocus?: boolean;
-  /** Keep this row in view: the table is built showing it (its first frame is already there),
-   *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
-   *  or came back to). Centred unless it is already in view. */
-  reveal?: string | null;
-  /** What the table shows, by a value the app chooses (a folder's id): when it changes, the
-   *  table shows its start, or the `reveal` row, in the frame that draws the new rows, as a new
-   *  table would, without being built again. */
-  contentKey?: string | number;
+export interface TableSort {
+  readonly column: string;
+  readonly direction: SortDirection;
 }
 
-const MAX_COLUMNS = 8;
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
-const HEADER_HEIGHT = 28;
-const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
 const TONES = ["rest", "contrast", "primary", "off"] as const;
 type Tone = (typeof TONES)[number];
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 
+// A row's record, as the template's row reads it. Its icon is `null` when it has none: a record's
+// fields all go to the core, which reads a missing one as unset.
 interface Rec {
   key: string;
-  selected: boolean;
+  isSelected: boolean;
   sel: Sel;
   /** The cursor's row, when it draws the table's focus ring (not on a selection in the accent). */
-  cur: boolean;
+  isCursor: boolean;
   band: "even" | "odd";
   /** The first column's icon, and the ink it takes on a selection drawn in the accent. */
   g0: IconData | null;
@@ -178,116 +119,17 @@ interface Rec {
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
-// ------------------------------------------------------------------ the frame and header
+//
+// Constants.
+//
 
-// The focus ring (keyboard only) runs inside the table's edge.
-// The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
-// list marked `group` for it; or inside the list's edge (`focusRing="list"`).
-const Rows = tiwi.view`
-  flex flex-col min-h-0 grow rounded-lg corner-continuous
-  ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset", quiet: "group outline-none" }, framed: "bg-surface-1 border-hairline border-line-1 overflow-hidden" }}
-`;
-// Edge to edge: no padding of its own. The titles keep in line with the cells' text (the rows'
-// 10 pt inset and the cell's 8): the first cell starts its title 18 in, the last ends 10 further
-// in, so a press on either fills its corner of the table.
-const Header = tiwi.view`flex flex-row shrink-0 w-full border-b border-line-1`;
-// A sortable header is pressable and fills while pressed; one that does not sort takes no press
-// and shows none. Marked `group` so the separators beside it follow its press (below).
-const HeaderCell = tiwi.view`
-  group flex flex-row items-center h-full min-w-0 text-secondary active:bg-fill-2 inactive:text-tertiary
-  ${{ start: { first: "ps-[18px]", other: "ps-2" }, end: "pe-2.5" }}
-`;
+const MAX_COLUMNS = 8;
+const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
 // The table's edge inset beside the first and last header cells (the rows' Outer padding).
 const EDGE = 10;
-// The title takes its own width (measured for a column's minimum), the gap the rest.
-const HeaderTitle = tiwi.text`shrink min-w-0 truncate`;
-const HeaderGap = tiwi.view`grow`;
 // Around a title, what a column cannot do without: its start padding, the sort mark with its
 // margin, the space at its end and the separator (8 + 4 + 16 + 3 + 1; a number's 8 + 16 + 4 + 7 + 1).
 const TITLE_CHROME = { text: 32, numeric: 36 } as const;
-// The grab zone of a resizable column's separator: 7 pt centred on its 1 pt line (it sits just
-// before the next header cell; drawn above it, as that cell's child, so the cell does not take
-// its half).
-const ResizeHandle = tiwi.view`absolute top-0 bottom-0 -start-1 w-[7px]`;
-// The sort indicator's place: a chevron, up for ascending (measured), kept when unsorted so the
-// title does not move.
-const Indicator = tiwi.view`w-4 h-4 shrink-0 items-center justify-center`;
-const INDICATOR = { w: 16, h: 16, shrink: 0 } as const;
-// Header titles: 12 pt on a 16 pt line, centred in the 27 pt above the hairline and lowered
-// half a point, as the small controls' 12 pt labels are (Inter sits 0.37 pt high there).
-const HEADER_TEXT = { size: 12, lh: 16, pt: 1 } as const;
-// The column's end: 1 pt, 16 pt tall, centred (measured). Between two header cells, not inside
-// either, so that it hides while the header on either side of it is pressed (`adjacent-active:`,
-// as the separators of joined buttons do, group_press.rs): AppKit draws a pressed header's fill
-// with no line at its edges (owner, T191: "Pressed header should hide separators"). Hidden by
-// ink, its column kept, so nothing moves; it shows the header's ground meanwhile.
-const Separator = tiwi.view`w-px h-4 shrink-0 self-center bg-line-1 adjacent-active:bg-transparent`;
-const Body = tiwi.view`flex flex-col grow min-h-0 w-full`;
-const Empty = tiwi.text`text-tertiary`;
-
-// ------------------------------------------------------------------ the row, written once
-
-// The selection is inset 10 pt from each edge (measured).
-const Outer = tiwi.view`flex flex-row px-2.5 w-full h-full`;
-const Band = tiwi.view`flex flex-row grow h-full rounded-md corner-continuous ${{ band: { even: "", odd: "bg-fill-1" } }}`;
-// The selection: one shape over a run of selected rows, its corners at the run's ends.
-const Line = tiwi.view`
-  flex flex-row items-center grow min-w-0 h-full corner-continuous text-primary
-  ${{
-    sel: {
-      rest: "",
-      off: "text-tertiary",
-      f1: "rounded-md bg-fill-3 inactive:bg-fill-2",
-      ft: "rounded-t-md bg-fill-3 inactive:bg-fill-2",
-      fm: "bg-fill-3 inactive:bg-fill-2",
-      fb: "rounded-b-md bg-fill-3 inactive:bg-fill-2",
-      a1: "rounded-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
-      at: "rounded-t-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
-      am: "bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
-      ab: "rounded-b-md bg-accent text-accent-ink inactive:bg-fill-2 inactive:text-primary",
-      t1: "rounded-md bg-accent-tint inactive:bg-fill-2",
-      tt: "rounded-t-md bg-accent-tint inactive:bg-fill-2",
-      tm: "bg-accent-tint inactive:bg-fill-2",
-      tb: "rounded-b-md bg-accent-tint inactive:bg-fill-2",
-    },
-  }}
-`;
-// The cursor's ring, over the row in the row's shape (a template row's style depends on one field
-// only, so it is its own element): drawn while the list has focus from the keyboard.
-const Cursor = tiwi.view`absolute inset-0 rounded-md corner-continuous ${{ cur: "group-focus-visible:ring-2 ring-focus-ring ring-inset" }}`;
-const Cell = tiwi.view`flex flex-row items-center h-full min-w-0 px-2`;
-// A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
-const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center me-1 text-secondary ${{ ink: { none: "", contrast: "text-accent-ink inactive:text-secondary", primary: "text-primary inactive:text-secondary" } }}`;
-const ICON = { w: 16, h: 16, shrink: 0 } as const;
-const CellText = tiwi.text`grow min-w-0 truncate`;
-const CellNumber = tiwi.text`grow min-w-0 truncate text-end tabular-nums`;
-// A secondary column's text (`tone: "secondary"`; owner, T191: "the columns other than icon and
-// name should be slightly lighter color"): secondary ink at rest and on the neutral selection
-// (fill-3 keeps it readable, as on the sidebar); the accent's ink on the accent and primary on
-// the tint, as the row's icon (selection-look.ts, RowInk), each going back to secondary in an
-// inactive window, where the selection turns gray; tertiary in a disabled row, as its name.
-const CellTextSecondary = tiwi.text`
-  grow min-w-0 truncate
-  ${{
-    tone: {
-      rest: "text-secondary",
-      contrast: "text-accent-ink inactive:text-secondary",
-      primary: "text-primary inactive:text-secondary",
-      off: "text-tertiary",
-    },
-  }}
-`;
-const CellNumberSecondary = tiwi.text`
-  grow min-w-0 truncate text-end tabular-nums
-  ${{
-    tone: {
-      rest: "text-secondary",
-      contrast: "text-accent-ink inactive:text-secondary",
-      primary: "text-primary inactive:text-secondary",
-      off: "text-tertiary",
-    },
-  }}
-`;
 
 function widthStyle(c: TableColumn<unknown>, extra = 0) {
   return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
@@ -295,20 +137,508 @@ function widthStyle(c: TableColumn<unknown>, extra = 0) {
 
 let tableCount = 0;
 
-export function Table<T>({
-  rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort, onColumnResize,
-  size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look: ownLook = "fill", label, emptyText = defaultStrings.noItems,
-  bounce = false, framed = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
-}: TableProps<T>) {
+//
+// Props.
+//
+
+export interface TableProps<T> {
+  /** The table's accessible name. */
+  readonly label: string;
+  readonly rows: readonly T[];
+  /** A row's key: selection and events name rows by it. */
+  readonly rowKey: (row: T) => string;
+  /** Fixed for the table's life. */
+  readonly columns: readonly TableColumn<T>[];
+  /** Rows that cannot be selected. */
+  readonly isDisabled?: (row: T) => boolean;
+  readonly selectionMode?: SelectionMode;
+  /** The selected rows' keys (controlled). */
+  readonly selected?: readonly string[];
+  readonly defaultSelected?: readonly string[];
+  /** The column and direction the rows are sorted by; the header shows it. The app sorts. */
+  readonly sort?: TableSort;
+  readonly size?: ControlSize;
+  /** Overrides the size's row height (the canvas's comparison). */
+  readonly rowHeight?: number;
+  /** A faint band on every other row. */
+  readonly isAlternating?: boolean;
+  /** `fill`: a neutral selection, focused or not (the sidebar's default). `accent`: the accent
+   *  while the table has the focus, as macOS draws it, under the accent's ink (`accent-ink`, chosen
+   *  by contrast); `tint` (selection-look.ts).
+   *  A SelectionLookContext above sets it for every table inside. */
+  readonly look?: SelectionLook;
+  /** Shown when there are no rows. */
+  readonly emptyText?: string;
+  /** Its own edge, for a table set in a page rather than filling its area: the surface inside a
+   *  0.5 pt line-1 hairline with 10 pt corners, which clip the header's press. Off by default: the
+   *  table fills its area edge to edge (a window's content card), the area's edge its own. */
+  readonly isFramed?: boolean;
+  /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
+   *  its rows). Off by default: a table with nothing to scroll does not move. */
+  readonly shouldBounce?: boolean;
+  /** Take the focus when the table appears. */
+  readonly shouldAutoFocus?: boolean;
+  /** Keep this row in view: the table is built showing it (its first frame is already there),
+   *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
+   *  or came back to). Centred unless it is already in view. */
+  readonly reveal?: string;
+  /** What the table shows, by a value the app chooses (a folder's id): when it changes, the
+   *  table shows its start, or the `reveal` row, in the frame that draws the new rows, as a new
+   *  table would, without being built again. */
+  readonly contentKey?: string | number;
+  /** Where the keyboard's focus ring goes: on the cursor's row (default) or around the table. */
+  readonly focusRing?: FocusRingPlacement;
+  /** Previews only: `focus` draws the table as keyboard-focused. */
+  readonly forceState?: readonly ForcedState[];
+  readonly className?: string;
+  readonly testID?: string;
+  readonly onSelectionChange?: (keys: string[]) => void;
+  /** A header was clicked: sort by `column` in `direction` (ascending first, then toggling). */
+  readonly onSort?: (sort: TableSort) => void;
+  /** A resizable column's width changed, by a drag on its separator or by assistive technology:
+   *  on every move, in whole points. The app stores it and gives it back as the column's
+   *  `width`; a width it does not give back is not drawn. */
+  readonly onColumnResize?: (column: string, width: number) => void;
+  /** The selected rows were opened: a double press on a row (AppKit's double action). */
+  readonly onOpen?: (keys: string[]) => void;
+  /** A key the table takes while it has the focus, before the table acts on it; return true to
+   *  say the app used it (the shortcut modifier with an arrow: Finder's open and enclosing
+   *  folder). */
+  readonly onKeyDown?: (e: KeyDownEvent) => boolean | void;
+}
+
+//
+// Style.
+//
+
+// The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
+// list marked `group` for it; or inside the list's edge (`focusRing="list"`).
+const Rows = tiwi.view`
+  flex
+  flex-col
+  min-h-0
+  grow
+  rounded-lg
+  corner-continuous
+
+  ${{
+    ring: {
+      row: "group",
+      list: `
+        focus-visible:ring-2
+        ring-focus-ring
+        ring-inset
+      `,
+      quiet: `
+        group
+        outline-none
+      `,
+    },
+    framed: `
+      bg-surface-1
+      border-hairline
+      border-line-1
+      overflow-hidden
+    `,
+  }}
+`;
+
+// Edge to edge: no padding of its own. The titles keep in line with the cells' text (the rows'
+// 10 pt inset and the cell's 8): the first cell starts its title 18 in, the last ends 10 further
+// in, so a press on either fills its corner of the table.
+const Header = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+  w-full
+  h-7
+  border-b
+  border-line-1
+`;
+
+// A sortable header is pressable and fills while pressed; one that does not sort takes no press
+// and shows none. Marked `group` so the separators beside it follow its press (below).
+const HeaderCell = tiwi.view`
+  group
+  flex
+  flex-row
+  items-center
+  h-full
+  min-w-0
+  text-secondary
+  active:bg-fill-2
+  inactive:text-tertiary
+
+  ${{
+    start: {
+      first: "ps-[18px]",
+      other: "ps-2",
+    },
+    end: "pe-2.5",
+  }}
+`;
+
+// Header titles: 12 pt on a 16 pt line, centred in the 27 pt above the hairline and lowered
+// half a point, as the small controls' 12 pt labels are (Inter sits 0.37 pt high there). The
+// title takes its own width (measured for a column's minimum), the gap the rest.
+const HeaderTitle = tiwi.text`
+  shrink
+  min-w-0
+  truncate
+  text-[12px]
+  leading-4
+  pt-px
+`;
+
+const HeaderGap = tiwi.view`
+  grow
+`;
+
+// The grab zone of a resizable column's separator: 7 pt centred on its 1 pt line (it sits just
+// before the next header cell; drawn above it, as that cell's child, so the cell does not take
+// its half).
+const ResizeHandle = tiwi.view`
+  absolute
+  top-0
+  bottom-0
+  -start-1
+  w-[7px]
+`;
+
+// The sort indicator's place: a chevron, up for ascending (measured), kept when unsorted so the
+// title does not move; on the title's side away from the gap.
+const Indicator = tiwi.view`
+  w-4
+  h-4
+  shrink-0
+  items-center
+  justify-center
+
+  ${{
+    side: {
+      before: "me-1",
+      after: "ms-1",
+    },
+  }}
+`;
+
+const Glyph = tiwi.icon`
+  w-4
+  h-4
+  shrink-0
+`;
+
+// A number's title ends where the numbers do, 8 pt before the column's end; a text column's
+// indicator ink about 6 pt before it (measured).
+const HeaderEnd = tiwi.view`
+  shrink-0
+
+  ${{
+    kind: {
+      text: "w-[3px]",
+      numeric: "w-[7px]",
+    },
+  }}
+`;
+
+// The last header cell's 1 pt, where the others give theirs to the separator after them.
+const HeaderEdge = tiwi.view`
+  w-px
+  shrink-0
+`;
+
+// The column's end: 1 pt, 16 pt tall, centred (measured). Between two header cells, not inside
+// either, so that it hides while the header on either side of it is pressed (`adjacent-active:`,
+// as the separators of joined buttons do, group_press.rs): AppKit draws a pressed header's fill
+// with no line at its edges (owner, T191: "Pressed header should hide separators"). Hidden by
+// ink, its column kept, so nothing moves; it shows the header's ground meanwhile.
+const Separator = tiwi.view`
+  w-px
+  h-4
+  shrink-0
+  self-center
+  bg-line-1
+  adjacent-active:bg-transparent
+`;
+
+const Body = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-h-0
+  w-full
+`;
+
+const EmptyLayout = tiwi.view`
+  grow
+  items-center
+  justify-center
+`;
+
+const Empty = tiwi.text`
+  text-tertiary
+`;
+
+// In a window's card or framed, the scroll bar keeps clear of the rounded corners at the list's
+// bottom (`isRounded`, below).
+const Scroller = tiwi(TemplateList<Rec>)`
+  grow
+  min-h-0
+  w-full
+
+  ${{
+    rounded: "scroll-bar-inset-b-[4.5px]",
+    bounce: "bounce-always-y",
+  }}
+`;
+
+const RowFrame = tiwi.view`
+  w-full
+`;
+
+// The selection is inset 10 pt from each edge (measured).
+const Outer = tiwi.view`
+  flex
+  flex-row
+  px-2.5
+  w-full
+  h-full
+`;
+
+const Band = tiwi.view`
+  flex
+  flex-row
+  grow
+  h-full
+  rounded-md
+  corner-continuous
+
+  ${{
+    band: {
+      even: "",
+      odd: "bg-fill-1",
+    },
+  }}
+`;
+
+// The selection: one shape over a run of selected rows, its corners at the run's ends.
+const Line = tiwi.view`
+  flex
+  flex-row
+  items-center
+  grow
+  min-w-0
+  h-full
+  corner-continuous
+  text-primary
+
+  ${{
+    sel: {
+      rest: "",
+      off: "text-tertiary",
+      f1: `
+        rounded-md
+        bg-fill-3
+        inactive:bg-fill-2
+      `,
+      ft: `
+        rounded-t-md
+        bg-fill-3
+        inactive:bg-fill-2
+      `,
+      fm: `
+        bg-fill-3
+        inactive:bg-fill-2
+      `,
+      fb: `
+        rounded-b-md
+        bg-fill-3
+        inactive:bg-fill-2
+      `,
+      a1: `
+        rounded-md
+        bg-accent
+        text-accent-ink
+        inactive:bg-fill-2
+        inactive:text-primary
+      `,
+      at: `
+        rounded-t-md
+        bg-accent
+        text-accent-ink
+        inactive:bg-fill-2
+        inactive:text-primary
+      `,
+      am: `
+        bg-accent
+        text-accent-ink
+        inactive:bg-fill-2
+        inactive:text-primary
+      `,
+      ab: `
+        rounded-b-md
+        bg-accent
+        text-accent-ink
+        inactive:bg-fill-2
+        inactive:text-primary
+      `,
+      t1: `
+        rounded-md
+        bg-accent-tint
+        inactive:bg-fill-2
+      `,
+      tt: `
+        rounded-t-md
+        bg-accent-tint
+        inactive:bg-fill-2
+      `,
+      tm: `
+        bg-accent-tint
+        inactive:bg-fill-2
+      `,
+      tb: `
+        rounded-b-md
+        bg-accent-tint
+        inactive:bg-fill-2
+      `,
+    },
+  }}
+`;
+
+// The cursor's ring, over the row in the row's shape (a template row's style depends on one field
+// only, so it is its own element): drawn while the list has focus from the keyboard.
+const Cursor = tiwi.view`
+  absolute
+  inset-0
+  rounded-md
+  corner-continuous
+
+  ${{
+    cur: `
+      group-focus-visible:ring-2
+      ring-focus-ring
+      ring-inset
+    `,
+  }}
+`;
+
+const Cell = tiwi.view`
+  flex
+  flex-row
+  items-center
+  h-full
+  min-w-0
+  px-2
+`;
+
+// A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
+const CellIcon = tiwi.view`
+  w-[22px]
+  h-full
+  shrink-0
+  items-center
+  justify-center
+  me-1
+  text-secondary
+
+  ${{
+    ink: {
+      none: "",
+      contrast: `
+        text-accent-ink
+        inactive:text-secondary
+      `,
+      primary: `
+        text-primary
+        inactive:text-secondary
+      `,
+    },
+  }}
+`;
+
+const CellText = tiwi.text`
+  grow
+  min-w-0
+  truncate
+`;
+
+const CellNumber = tiwi.text`
+  grow
+  min-w-0
+  truncate
+  text-end
+  tabular-nums
+`;
+
+// A secondary column's text (`tone: "secondary"`; owner, T191: "the columns other than icon and
+// name should be slightly lighter color"): secondary ink at rest and on the neutral selection
+// (fill-3 keeps it readable, as on the sidebar); the accent's ink on the accent and primary on
+// the tint, as the row's icon (selection-look.ts, RowInk), each going back to secondary in an
+// inactive window, where the selection turns gray; tertiary in a disabled row, as its name.
+const CellTextSecondary = tiwi.text`
+  grow
+  min-w-0
+  truncate
+
+  ${{
+    tone: {
+      rest: "text-secondary",
+      contrast: `
+        text-accent-ink
+        inactive:text-secondary
+      `,
+      primary: `
+        text-primary
+        inactive:text-secondary
+      `,
+      off: "text-tertiary",
+    },
+  }}
+`;
+
+const CellNumberSecondary = tiwi.text`
+  grow
+  min-w-0
+  truncate
+  text-end
+  tabular-nums
+
+  ${{
+    tone: {
+      rest: "text-secondary",
+      contrast: `
+        text-accent-ink
+        inactive:text-secondary
+      `,
+      primary: `
+        text-primary
+        inactive:text-secondary
+      `,
+      off: "text-tertiary",
+    },
+  }}
+`;
+
+//
+// Component.
+//
+
+export function Table<T>(props: TableProps<T>) {
+  const {
+    label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = defaultStrings.noItems,
+    isFramed = false, shouldBounce = false, shouldAutoFocus, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
+    onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown,
+  } = props;
   const forced = useForced(forceState);
   // In the unified window's card, or framed, the list's bottom meets the rounded corners of a
   // frame that clips it: its scroll bar keeps clear of them at that end (10 pt corners, 10 - 5.5;
   // docs/scrolling.md, "The corner's clearance"). Its top is under the header, where nothing is
   // rounded: no inset there (T176; the owner: "When there are no rounded corners, the scrollbar
   // insets should be 0.").
-  const rounded = useInWindowCard() || framed;
+  const isRounded = useInWindowCard() || isFramed;
   const m = SCALE.sizes[size];
-  const rowHeight = rowHeightProp ?? ROW_HEIGHTS[size];
+  const rowHeight = rowHeightGiven ?? ROW_HEIGHTS[size];
   const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
@@ -318,34 +648,43 @@ export function Table<T>({
     order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
-  const preview = useFocusPreview();
-  const focused = s.focused || !!forced.forceState?.includes("focus") || preview;
+  const isPreview = useFocusPreview();
+  const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
-  const family = selectionFamily(look, focused);
+  const family = selectionFamily(look, isFocused);
   const iconOf = cols[0]?.icon;
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef(onOpen);
   open.current = onOpen;
   const onKey = (e: KeyDownEvent) => {
-    if (onKeyDown?.(e) === true) return;
+    if (onKeyDown?.(e) === true) {
+      return;
+    }
     s.onKey(e);
   };
   useEffect(() => {
-    if (autoFocus && s.wrapRef.current) native.focus(s.wrapRef.current);
+    if (shouldAutoFocus && s.wrapRef.current) {
+      native.focus(s.wrapRef.current);
+    }
   }, []);
   // The row to show: given to the list when it is built (`initialScroll`, before its first frame),
   // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
   // batch), so no frame shows the list elsewhere first.
-  const shown = reveal != null && order.includes(reveal) ? reveal : null;
-  const sent = useRef<{ list: unknown; row: string | null; content: unknown }>({ list: null, row: shown, content: contentKey });
+  const shown = reveal !== undefined && order.includes(reveal) ? reveal : undefined;
+  const sent = useRef<{ list: unknown; row: string | undefined; content: unknown }>({ list: undefined, row: shown, content: contentKey });
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
     sent.current = { list, row: shown, content: contentKey };
-    if (!list || was.list !== list) return;
-    if (was.content !== contentKey) native.show(list, shown != null ? { row: shown } : "start");
-    else if (shown != null && shown !== was.row) native.show(list, { row: shown });
+    if (!list || was.list !== list) {
+      return;
+    }
+    if (was.content !== contentKey) {
+      native.show(list, shown !== undefined ? { row: shown } : "start");
+    } else if (shown !== undefined && shown !== was.row) {
+      native.show(list, { row: shown });
+    }
   }, [shown, contentKey, rows.length === 0]);
 
   // A record keeps its identity while its row and its selection are unchanged, so a change of
@@ -355,18 +694,21 @@ export function Table<T>({
     const next = new Map<string, { row: T; sig: string; rec: Rec }>();
     const out = rows.map((row, i) => {
       const key = order[i]!;
-      const on = s.state.selected.has(key);
-      const sel: Sel = disabled.has(key) ? "off" : !on ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
-      const band = alternating && i % 2 === 1 ? "odd" : "even";
+      const isOn = s.state.selected.has(key);
+      const sel: Sel = disabled.has(key) ? "off" : !isOn ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
+      const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus.
-      const cur = s.state.cursor === key && !(on && selectionShowsFocus(look));
-      const sig = `${sel}${band}${cur ? "c" : ""}`;
+      const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
+      const sig = `${sel}${band}${isCursor ? "c" : ""}`;
       const old = cache.current.get(key);
-      if (old && old.row === row && old.sig === sig) { next.set(key, old); return old.rec; }
+      if (old && old.row === row && old.sig === sig) {
+        next.set(key, old);
+        return old.rec;
+      }
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
-        key, selected: on, sel, cur, band, g0: iconOf ? iconOf(row as never) : null, ink: on ? rowInk(family) : "none",
-        tone: sel === "off" ? "off" : on ? ({ none: "rest", contrast: "contrast", primary: "primary" } as const)[rowInk(family)] : "rest",
+        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, ink: isOn ? rowInk(family) : "none",
+        tone: sel === "off" ? "off" : isOn ? ({ none: "rest", contrast: "contrast", primary: "primary" } as const)[rowInk(family)] : "rest",
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -374,12 +716,12 @@ export function Table<T>({
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, alternating, cols]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
   const resizeName = useRef(`table-${++tableCount}`).current;
-  const built = useRef<Map<string, number> | null>(null);
+  const built = useRef<Map<string, number> | undefined>(undefined);
   built.current ??= new Map(cols.filter((c) => c.isResizable && c.width != null).map((c) => [c.id, c.width!]));
   const sentWidths = useRef(new Map<string, number>());
   const widthBind = (c: TableColumn<unknown>, extra: number) => {
@@ -389,7 +731,9 @@ export function Table<T>({
   useLayoutEffect(() => {
     for (const c of cols) {
       const b = built.current!.get(c.id);
-      if (b == null || c.width == null) continue;
+      if (b == null || c.width == null) {
+        continue;
+      }
       if (sentWidths.current.get(c.id) !== c.width) {
         sentWidths.current.set(c.id, c.width);
         native.setValue(`${resizeName}:${c.id}`, c.width - b);
@@ -399,15 +743,17 @@ export function Table<T>({
   const titles = useRef(new Map<string, HostNode>());
   // A column's narrowest: its own, or its title (as drawn, untruncated) with its chrome.
   const minWidthOf = (c: TableColumn<unknown>) => {
-    if (c.minWidth != null) return c.minWidth;
+    if (c.minWidth != null) {
+      return c.minWidth;
+    }
     const t = titles.current.get(c.id);
-    const r = t ? native.rect(t) : null;
-    return Math.ceil((r?.[2] ?? 0) + (c.numeric ? TITLE_CHROME.numeric : TITLE_CHROME.text));
+    const r = t ? native.rect(t) : undefined;
+    return Math.ceil((r?.[2] ?? 0) + (c.isNumeric ? TITLE_CHROME.numeric : TITLE_CHROME.text));
   };
   // A column's widest: its own, and what the table leaves once every other column has its width
   // and every flexible one its minimum.
   const maxWidthOf = (c: TableColumn<unknown>) => {
-    const body = s.bodyRef.current ? native.rect(s.bodyRef.current) : null;
+    const body = s.bodyRef.current ? native.rect(s.bodyRef.current) : undefined;
     const others = cols.filter((o) => o !== c).reduce((sum, o) => sum + (o.width ?? minWidthOf(o)), 0);
     const room = body ? body[2] - 2 * EDGE - others : Infinity;
     return Math.min(c.maxWidth ?? Infinity, room);
@@ -418,9 +764,11 @@ export function Table<T>({
     const w = c.width ?? 0, max = maxWidthOf(c);
     return { v: w, min: Math.min(minWidthOf(c), w), max: Number.isFinite(max) ? Math.max(max, w) : w };
   };
-  const resizing = useRef<{ start: number; min: number; max: number } | null>(null);
+  const resizing = useRef<{ start: number; min: number; max: number } | undefined>(undefined);
   const resize = (c: TableColumn<unknown>, width: number) => {
-    if (width !== c.width) onColumnResize?.(c.id, width);
+    if (width !== c.width) {
+      onColumnResize?.(c.id, width);
+    }
   };
   const trackResize = (c: TableColumn<unknown>, e: TrackEvent) => {
     if (e.phase === "down") {
@@ -429,8 +777,12 @@ export function Table<T>({
       resizing.current = { start, min: Math.min(minWidthOf(c), start), max: Math.max(maxWidthOf(c), start) };
     }
     const r = resizing.current;
-    if (!r) return;
-    if (e.phase === "up") resizing.current = null;
+    if (!r) {
+      return;
+    }
+    if (e.phase === "up") {
+      resizing.current = undefined;
+    }
     resize(c, e.phase === "up" && e.canceled ? r.start : Math.min(r.max, Math.max(r.min, Math.round(r.start + e.dx))));
   };
   // Assistive technology's increment and decrement (1 pt), page steps (10) and limits.
@@ -442,23 +794,26 @@ export function Table<T>({
   };
 
   const pressHeader = (c: TableColumn<unknown>) => {
-    if (!c.sortable || !onSort) return;
+    if (!c.isSortable || !onSort) {
+      return;
+    }
     const direction: SortDirection = sort?.column === c.id && sort.direction === "ascending" ? "descending" : "ascending";
     onSort({ column: c.id, direction });
   };
-  const indicator = (c: TableColumn<unknown>): IconData | null =>
-    sort?.column === c.id ? (sort.direction === "ascending" ? chevronUp : chevronDown) : null;
+  const indicator = (c: TableColumn<unknown>): IconData | undefined =>
+    sort?.column === c.id ? (sort.direction === "ascending" ? chevronUp : chevronDown) : undefined;
 
   const text = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
   const lower = labelStyle(m);
+
   return (
     <Rows
       ref={s.wrapRef}
       // With a row selected in a look that shows the focus, no ring of the list's own, not even
       // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
       $ring={s.state.selected.size > 0 && selectionShowsFocus(look) ? "quiet" : focusRing}
-      $framed={framed}
+      $framed={isFramed}
       className={className}
       role="grid"
       aria-label={label}
@@ -471,18 +826,18 @@ export function Table<T>({
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
     >
-      <Header role="row" style={{ h: HEADER_HEIGHT }} testID={`${testID}-header`}>
+      <Header role="row" testID={`${testID}-header`}>
         {cols.map((c, i) => {
           const sorted = sort?.column === c.id ? sort.direction : undefined;
           const ind = indicator(c);
-          const first = i === 0, last = i === cols.length - 1;
+          const isFirst = i === 0, isLast = i === cols.length - 1;
           // The column this cell's leading separator ends, when it can be resized from there.
-          const before = first ? undefined : cols[i - 1];
-          const resizes = !!before?.isResizable && before.width != null && built.current!.has(before.id) && !!onColumnResize;
+          const before = isFirst ? undefined : cols[i - 1];
+          const isResizing = !!before?.isResizable && before.width != null && built.current!.has(before.id) && !!onColumnResize;
           // The separator before this cell ends the column before it: the 1 pt that column's
           // header cell gives up, so the cells and their separators cover the columns exactly.
           return [
-            first ? null : <Separator key={`${c.id}-sep`} role="none" testID={`${testID}-sep-${i}`} />,
+            isFirst ? undefined : <Separator key={`${c.id}-sep`} role="none" testID={`${testID}-sep-${i}`} />,
             <HeaderCell
               key={c.id}
               role="columnheader"
@@ -490,13 +845,13 @@ export function Table<T>({
               aria-sort={sorted ?? "none"}
               testID={`${testID}-h-${c.id}`}
               focusable={false}
-              onPress={c.sortable && onSort ? () => pressHeader(c) : undefined}
-              $start={first ? "first" : "other"}
-              $end={last}
-              style={widthStyle(c, (first ? EDGE : 0) + (last ? EDGE : -1))}
-              bind={widthBind(c, (first ? EDGE : 0) + (last ? EDGE : -1))}
+              onPress={c.isSortable && onSort ? () => pressHeader(c) : undefined}
+              $start={isFirst ? "first" : "other"}
+              $end={isLast}
+              style={widthStyle(c, (isFirst ? EDGE : 0) + (isLast ? EDGE : -1))}
+              bind={widthBind(c, (isFirst ? EDGE : 0) + (isLast ? EDGE : -1))}
             >
-              {resizes && before ? (
+              {isResizing && before ? (
                 <ResizeHandle
                   role="separator"
                   aria-label={defaultStrings.columnWidth.replace("{name}", before.title)}
@@ -507,66 +862,68 @@ export function Table<T>({
                   onTrack={(e: TrackEvent) => trackResize(before, e)}
                   onAdjust={(e: AdjustEvent) => adjustResize(before, e)}
                 />
-              ) : null}
-              {c.numeric ? <Indicator role="none" className="me-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator> : null}
-              {c.numeric ? <HeaderGap role="none" /> : null}
+              ) : undefined}
+              {c.isNumeric ? <Indicator role="none" $side="before">{ind ? <Glyph glyph={ind} stroke={2} /> : undefined}</Indicator> : undefined}
+              {c.isNumeric ? <HeaderGap role="none" /> : undefined}
               <HeaderTitle
-                ref={(n: HostNode | null) => { if (n) titles.current.set(c.id, n); else titles.current.delete(c.id); }}
+                ref={(n: HostNode | null) => {
+                  if (n) {
+                    titles.current.set(c.id, n);
+                  } else {
+                    titles.current.delete(c.id);
+                  }
+                }}
                 measure={!!onColumnResize}
-                style={HEADER_TEXT}
               >
                 {c.title}
               </HeaderTitle>
-              {c.numeric ? null : <HeaderGap role="none" />}
-              {c.numeric ? null : <Indicator role="none" className="ms-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator>}
-              {/* A number's title ends where the numbers do, 8 pt before the column's end; a text
-                  column's indicator ink about 6 pt before it (measured). */}
-              <view role="none" className={c.numeric ? "w-[7px] shrink-0" : "w-[3px] shrink-0"} />
-              {last ? <view role="none" className="w-px shrink-0" /> : null}
+              {c.isNumeric ? undefined : <HeaderGap role="none" />}
+              {c.isNumeric ? undefined : <Indicator role="none" $side="after">{ind ? <Glyph glyph={ind} stroke={2} /> : undefined}</Indicator>}
+              <HeaderEnd role="none" $kind={c.isNumeric ? "numeric" : "text"} />
+              {isLast ? <HeaderEdge role="none" /> : undefined}
             </HeaderCell>,
           ];
         })}
       </Header>
       <Body ref={s.bodyRef} measure role="none">
         {rows.length === 0 ? (
-          <view role="none" className="grow items-center justify-center"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></view>
+          <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
-          <TemplateList
+          <Scroller
             items={records}
             keyField="key"
             rowHeight={rowHeight}
             listRef={s.listRef}
-            initialScroll={shown != null ? { row: shown } : undefined}
-            className={
-              rounded
-                ? (bounce ? "grow min-h-0 w-full scroll-bar-inset-b-[4.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-b-[4.5px]")
-                : (bounce ? "grow min-h-0 w-full bounce-always-y" : "grow min-h-0 w-full")
-            }
+            initialScroll={shown !== undefined ? { row: shown } : undefined}
+            $rounded={isRounded}
+            $bounce={shouldBounce}
             testID={`${testID}-list`}
             row={(r) => (
-              <view role="none" className="w-full" style={{ h: rowHeight }}>
+              <RowFrame role="none" style={{ h: rowHeight }}>
                 <Outer role="none">
                   <Band role="none" $band={r.band.is("even", "odd")}>
                     <Line
                       $sel={r.sel.is(...SELS)}
                       role="row"
                       testID={`${testID}-${r.key}`}
-                      aria-selected={r.selected}
+                      aria-selected={r.isSelected}
                       focusable={false}
                       style={text}
                       onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
                         s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
                         // The second press of a double press opens what the first selected.
-                        if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) open.current?.([String(r.key)]);
+                        if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
+                          open.current?.([String(r.key)]);
+                        }
                       }}
                     >
-                      <Cursor role="none" $cur={r.cur} />
+                      <Cursor role="none" $cur={r.isCursor} />
                       {cols.map((c, i) => {
-                        const T = c.numeric ? CellNumber : CellText;
-                        const Soft = c.numeric ? CellNumberSecondary : CellTextSecondary;
+                        const T = c.isNumeric ? CellNumber : CellText;
+                        const Soft = c.isNumeric ? CellNumberSecondary : CellTextSecondary;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
-                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
+                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><Glyph glyph={r.g0} stroke={1.75} /></CellIcon> : undefined}
                             {c.tone === "secondary"
                               ? <Soft style={lower} $tone={r.tone.is(...TONES)}>{(r as any)[CELLS[i]!]}</Soft>
                               : <T style={lower}>{(r as any)[CELLS[i]!]}</T>}
@@ -576,7 +933,7 @@ export function Table<T>({
                     </Line>
                   </Band>
                 </Outer>
-              </view>
+              </RowFrame>
             )}
           />
         )}

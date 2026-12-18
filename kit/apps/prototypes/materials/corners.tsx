@@ -24,7 +24,7 @@ export const CORNER_SCENES: { value: CornerScene; label: string }[] = [
 // window-material control (small, 20 pt), as measured in the inspect tree.
 export const MATERIALS_BAR: BarMetrics = { w: DESKTOP_W, h: MENU_H, pad: 16, firstH: 17, lastH: 20 };
 // A window's frame and its content card: their bottom curves reach 1.25 x 18 and 1.25 x 10 pt up
-// (Window.tsx: rounded-window 18, the card 10 inset 8). A window that takes the screen's corners
+// (windowFrame.tsx and windowContent.tsx: rounded-window 18, the card 10 inset 8). A window that takes the screen's corners
 // is drawn this much taller, so its own bottom corners fall below the screen and the screen's
 // mask is what rounds it (a stand-in for a window frame with the screen's radius).
 const FILL_PAST = 24;
