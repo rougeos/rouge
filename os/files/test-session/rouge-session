@@ -15,6 +15,9 @@
 #   rouge-session stop USER
 #                     ends the session (the compositor first); sign-out
 #                     (rouge-accounts signout) also ends it
+#
+# ROUGE_SESSION_ENV="K=V ..." passes more environment to the TEST compositor
+# (anvil), as ROUGE_GFX_ANVIL_ENV does for rouge-test-graphics.
 set -u
 die() { echo "rouge-session: $*" >&2; exit 1; }
 
@@ -60,8 +63,11 @@ cmd_start() {
   mountpoint -q "/home/$user" || die "$user is not signed in (rouge-accounts signin $user)"
   systemctl -q is-active "$unit" && die "$user's session is already running"
   mkdir -p /run/rouge-test-session
-  { [ -n "$soft" ] && echo ROUGE_SESSION_SOFTWARE=1; [ -n "$scale" ] && echo "ANVIL_SCALE=$scale"; } \
-    > /run/rouge-test-session/compositor.env
+  {
+    [ -n "$soft" ] && echo ROUGE_SESSION_SOFTWARE=1
+    [ -n "$scale" ] && echo "ANVIL_SCALE=$scale"
+    for kv in ${ROUGE_SESSION_ENV:-}; do echo "$kv"; done
+  } > /run/rouge-test-session/compositor.env
   chmod 644 /run/rouge-test-session/compositor.env
   systemctl reset-failed "$unit" 2>/dev/null
   systemctl start --no-block "$unit" || die "cannot start $unit"

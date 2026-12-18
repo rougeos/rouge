@@ -11,16 +11,27 @@
 # libseat's logind backend on that session; once its socket listens it puts
 # WAYLAND_DISPLAY into the manager's environment and then reports ready
 # (Type=notify), so that everything ordered after graphical-session.target,
-# and every app started later, finds it.
+# and every app started later, finds it; when it stops it takes
+# WAYLAND_DISPLAY out again, so nothing is pointed at a dead socket.
+#
+# A crash: restarted, in the same logind session, up to the start limit
+# (three starts within a minute); past it the unit fails and the leader
+# ends the session.
 [Unit]
 Description=Compositor (TEST image: anvil)
-# Active exactly while the compositor runs: the desktop's helpers hang off
-# graphical-session.target (systemd.special(7)).
-BindsTo=graphical-session.target
+# graphical-session.target (systemd.special(7)) is up while the compositor
+# is: pulled in by it, and stopped by ExecStopPost each time it stops,
+# restarts included, so that what hangs off the target (PartOf=) is
+# restarted with it. Not BindsTo=: with it the target stayed up through an
+# automatic restart and a PartOf= helper was not restarted (seen with
+# systemd 259, T208).
+Wants=graphical-session.target
 Before=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
 CollectMode=inactive-or-failed
+StartLimitBurst=3
+StartLimitIntervalSec=60
 
 [Service]
 Slice=session.slice
@@ -31,5 +42,8 @@ NotifyAccess=all
 EnvironmentFile=-/run/rouge-test-session/compositor.env
 ExecStart=/usr/libexec/rouge-test/session/compositor
 ExecStopPost=-/usr/bin/systemctl --user unset-environment WAYLAND_DISPLAY
+ExecStopPost=-/usr/bin/systemctl --user --no-block stop graphical-session.target
+Restart=on-failure
+RestartSec=1
 TimeoutStartSec=60
 TimeoutStopSec=10

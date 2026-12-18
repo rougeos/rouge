@@ -1853,15 +1853,25 @@ def t_session():
             "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
             "running, `rouge-accounts signout` alone exits 0 and leaves no process of the user, no session and the "
             "folder unmounted")
+    title5 = "The compositor's crash: restarted in the same session up to the start limit, then the session ends"
+    crit5 = ("anvil killed (SIGKILL) is started again by rouge-compositor.service (NRestarts 1) in the same logind "
+             "session, which stays active, holding the DRM device and an input device again, with the same leader "
+             "and the session unit still active; graphical-session.target is active again and a unit PartOf= and "
+             "WantedBy= it was stopped and started (new process, 'Stopped' in the journal); our client draws again "
+             "(its colour on 90 to 101 % of its window, 10 frames or more). In a new session, the third death within "
+             "a minute (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
+             "display session for the user, the screen on virtual terminal 1, and sign-out exits 0 and unmounts")
     user = "s1"
     pw = f"s1-{random.getrandbits(32):08x}"
     size = (280, 176)
-    colours = {"client": "e01b24", "flatpak": "2ec27e"}
+    colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
     qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
     d = overlay("G3")
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-qmp", f"unix:{qsock},server=on,wait=off"])
     ev, checks = [], {}
+    ev5, rchecks = [], {}
+    uid = mgr = U = ""
 
     def rcrun(cmd, timeout=300, lines=8):
         """A command's own exit status, and the end of its output."""
@@ -1874,7 +1884,26 @@ def t_session():
         rc, out = v.run(cmd, timeout=timeout)
         return rc, out, dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
 
-    def draw(name, cmd):
+    def snap():
+        """The session's state, the compositor's and the helper's, in one call."""
+        _, _, f = facts(
+            f"sid=$(loginctl show-user {uid} -p Display --value 2>/dev/null); echo sid=$sid; "
+            f"[ -n \"$sid\" ] && loginctl show-session \"$sid\" -p Active -p State; "
+            f"echo leader=$([ -n \"$sid\" ] && loginctl show-session \"$sid\" -p Leader --value); "
+            f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
+            f"pid=$(pgrep -u {uid} -x anvil | head -1); echo anvil_pid=$pid; "
+            f"echo anvil_session=$([ -n \"$pid\" ] && tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
+            f"echo anvil_drm=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
+            f"echo anvil_input=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
+            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P SubState rouge-compositor.service 2>/dev/null | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo restarts=$({mgr} systemctl --user show -P NRestarts rouge-compositor.service 2>/dev/null); "
+            f"echo target=$({mgr} systemctl --user is-active graphical-session.target 2>/dev/null); "
+            f"echo helper=$({mgr} systemctl --user is-active g3-helper.service 2>/dev/null); "
+            f"echo helper_pid=$({mgr} systemctl --user show -P MainPID g3-helper.service 2>/dev/null); "
+            f"echo vt=$(cat /sys/class/tty/tty0/active)")
+        return f
+
+    def draw(name, cmd, into=None, evs=None):
         """Run a drawing command as the user (in the background), read the
         screen while it draws, then its result line."""
         log = f"/run/g3/{name}.log"
@@ -1897,8 +1926,8 @@ def t_session():
         exp = size[0] * size[1]
         m = re.search(r"result mode=\S+ frames=(\d+)", out)
         frames = int(m.group(1)) if m else 0
-        checks[f"{name} draws"] = 0.9 * exp <= n <= 1.01 * exp and frames >= 10
-        ev.append(f"--- {name}: {n} pixels of #{colours[name]} for {exp} ({n / exp:.3f}); {frames} frames\n{out}")
+        (checks if into is None else into)[f"{name} draws"] = 0.9 * exp <= n <= 1.01 * exp and frames >= 10
+        (ev if evs is None else evs).append(f"--- {name}: {n} pixels of #{colours[name]} for {exp} ({n / exp:.3f}); {frames} frames\n{out}")
 
     try:
         v.start()
@@ -1996,6 +2025,40 @@ def t_session():
         record("G4", "What else a user's graphical session has today (bus, PipeWire, portals)",
                "Recorded, not judged: the list of what spec 34 says the image still lacks", "recorded", have)
 
+        # G5 (a, b): the compositor killed is restarted by its unit in the same
+        # logind session, the leader keeps the session, graphical-session.target
+        # goes down and up with it and a unit PartOf= it is restarted.
+        v.run("mkdir -p /run/systemd/user/graphical-session.target.wants && printf '[Unit]\\nPartOf=graphical-session.target\\n"
+              "After=graphical-session.target\\n[Service]\\nExecStart=/bin/sleep infinity\\n[Install]\\n"
+              "WantedBy=graphical-session.target\\n' > /run/systemd/user/g3-helper.service && "
+              "ln -sf ../g3-helper.service /run/systemd/user/graphical-session.target.wants/g3-helper.service")
+        v.run(f"{mgr} systemctl --user daemon-reload; {mgr} systemctl --user start g3-helper.service")
+        r1 = snap()
+        v.run(f"kill -KILL {r1.get('anvil_pid') or 0}; date +%s > /run/g3/kill1")
+        r2 = r1
+        end = time.time() + 60
+        while time.time() < end:
+            time.sleep(2)
+            r2 = snap()
+            if (r2.get("anvil_pid") not in ("", r1.get("anvil_pid")) and r2.get("compositor") == "active running"
+                    and r2.get("target") == "active" and r2.get("helper") == "active"):
+                break
+        _, tj = v.run("journalctl -b USER_UNIT=graphical-session.target -o short-monotonic --no-pager | cut -c1-160 | tail -6; "
+                      "journalctl -b USER_UNIT=g3-helper.service -o short-monotonic --no-pager | cut -c1-160 | tail -6",
+                      timeout=60)
+        rchecks["(a) same session, restarted, seat taken again"] = (
+            bool(r1.get("sid")) and r2.get("sid") == r1.get("sid") and r2.get("Active") == "yes"
+            and r2.get("anvil_pid") not in ("", r1.get("anvil_pid")) and r2.get("anvil_session") == r1.get("sid")
+            and int(r2.get("anvil_drm") or 0) >= 1 and int(r2.get("anvil_input") or 0) >= 1
+            and r2.get("leader") == r1.get("leader") != "" and r2.get("unit") == "active"
+            and r2.get("compositor") == "active running" and r2.get("restarts") == "1")
+        rchecks["(b) target down and up, PartOf unit restarted"] = (
+            r1.get("helper") == "active" and r2.get("helper") == "active" and r2.get("target") == "active"
+            and r2.get("helper_pid") not in ("", "0", r1.get("helper_pid")) and "Stopped" in tj)
+        ev5.append(f"--- before the kill\n{r1}\n--- after\n{r2}\n--- the target's and the helper's journal\n{tj}")
+        draw("restarted", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
+                          f"--size {size[0]}x{size[1]} --seconds 8", rchecks, ev5)
+
         rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
         time.sleep(1)
         rc2, out2, g = facts(
@@ -2013,6 +2076,34 @@ def t_session():
         rc3, _ = v.run(f"mountpoint -q /home/{user}")
         checks["sign-out after stop"] = rc == 0 and rc3 != 0
         ev.append(f"--- sign-out after the session ended\n{out}")
+
+        # G5 (c): deaths within the start limit end the session cleanly.
+        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
+        rc, out = rcrun(f"rouge-session start {user} --software", timeout=150, lines=3)
+        ev5.append(f"--- session for the start limit (rc {rc})\n{out}")
+        deaths, t0, last = 0, time.time(), snap()
+        while deaths < 5 and last.get("unit") == "active":
+            v.run(f"kill -KILL {last.get('anvil_pid') or 0}")
+            deaths += 1
+            end = time.time() + 40
+            prev = last.get("anvil_pid")
+            while time.time() < end:
+                time.sleep(2)
+                last = snap()
+                if last.get("unit") != "active" or (last.get("anvil_pid") not in ("", prev)
+                                                    and last.get("compositor") == "active running"):
+                    break
+        took = round(time.time() - t0)
+        time.sleep(3)  # the leader notices within a second; then chvt 1
+        last = snap()
+        _, lj = v.run(f"journalctl -b -u rouge-session@{user}.service -o cat --no-pager | tail -4 | cut -c1-200")
+        rc, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
+        rc3, _ = v.run(f"mountpoint -q /home/{user}")
+        rchecks["(c) three deaths in a minute end the session"] = (
+            deaths == 3 and took < 60 and last.get("compositor", "").startswith("failed")
+            and last.get("unit") in ("inactive", "failed") and last.get("sid") == "" and last.get("vt") == "tty1"
+            and rc == 0 and rc3 != 0)
+        ev5.append(f"--- start limit: {deaths} deaths in {took} s; last state {last}\n{lj}\n--- sign-out (rc {rc})\n{so}")
 
         # Sign-out alone ends a running session.
         v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
@@ -2038,6 +2129,8 @@ def t_session():
             v.stop()
     ok = all(checks.values()) and bool(checks)
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
+    ok5 = all(rchecks.values()) and len(rchecks) == 4
+    record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
 
 
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
@@ -2045,7 +2138,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
-TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3 and G4
+TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 
 
 def main():
