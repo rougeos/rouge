@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T17:21Z
+updated: 2026-12-18T17:23Z
 ---
 
 ## Goal
@@ -63,3 +63,5 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T17:01Z Stage 6a pushed on kit/t123-6a (70f01da1), run 50344377107. Remote machine on the tree first: typecheck clean; conformance canvas and canvas-control 0 failed (canvas.throwing-entry reads broken.canvas.txt from its new place; canvas-control copies control.canvas.txt). Waiting on the run only, reading it with ci wait in the background (no long foreground call).
 - 2026-12-18T17:20Z Stage 6a run 50344377107 (kit/t123-6a at 70f01da1) passed, all 7 arm64 jobs; merges current main cleanly. Ready for the coordinator to read and land. Next free stage in my order: 7a (pure splits of crates/style-resolve/src/lib.rs, crates/core/src/style.rs, packages/style's resolve.mjs and tiwi-transform.mjs, the canvas control server.mjs), not started: waiting for the coordinator's word.
 - 2026-12-18T17:21Z Stage 6a landed on main as 2a1136f1 (run 50344377107 read: 7 arm64 jobs green; merged tree type-checked; the control export gives stopHeadless; no reference to the fixtures' old place is left). The canvas stayed healthy.
+- 2026-12-18T17:21Z Stage 7a, Rust part, started on kit/t123-7a-rust from origin/main fd192019: crates/style-resolve/src/lib.rs (1189 lines) and crates/core/src/style.rs (901 lines), pure moves of whole items into modules.
+- 2026-12-18T17:23Z 7a Rust, split done locally (not committed): style-resolve lib.rs 1189 -> lib.rs 399 (constants, Issue, Resolver, resolve, resolve_in_context, pick) + variants.rs 70 (VARIANTS, rank, pseudo, state_props, variant_error, split_variants) + ease.rs 54 (bounce_for_overshoot, bezier_for_ease, timed_ease, spring_for_ease) + utility.rs 687 (shadow_list and the Resolver methods from spacing to shadow_theme, utility included); public names re-exported at the crate root, unchanged. Made pub(crate): VARIANTS, rank, pseudo, state_props, variant_error, Resolver::utility (resolve() calls them). core style.rs 901 -> style.rs 369 (Style, BREAKPOINTS, States, Env) + style/values.rs 440 (Color .. Ring) + style/text.rs 103 (Inherited, TextStyle, the text constants, single_line_input_padding), re-exported with pub use, so kit_core::style::X paths do not change; no visibility widened. A line-multiset comparison old vs new shows only the module lines, headers and the pub(crate) words. Nothing names the renderer. Remote: tests, check of backend-rune and node-host, style conformance (20261218-172303-3a54).
