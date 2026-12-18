@@ -5,7 +5,7 @@ status: in-progress
 owner: initramfs agent
 area: os
 created: 2026-12-18
-updated: 2026-12-18T15:40Z
+updated: 2026-12-18T16:00Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ From T096 (spec 24 section 12.11). The initramfs is 44.2 MB inside the signed ke
 
 - [x] The initramfs holds only what finds the disk and switches to it, with every disk and controller driver of today kept; its size before and after, per part
 - [x] The image build fails if a driver for the test VM's or the lab desktop's disk is missing from the initramfs
-- [ ] Boots in the VM tests on both architectures' images and, before landing, on the lab desktop
+- [x] Boots in the VM tests on both architectures' images and, before landing, on the lab desktop
 - [x] Start-up measured before and after; what is given up (a root on LVM, RAID or LUKS, a prompt in the initramfs, network boot) written in spec 24
 
 ## Log
@@ -38,3 +38,10 @@ From T096 (spec 24 section 12.11). The initramfs is 44.2 MB inside the signed ke
 - 2026-12-18T15:39Z checked: The image build fails if a driver for the test VM's or the lab desktop's disk is missing from the initramfs
 - 2026-12-18T15:39Z checked: Start-up measured before and after; what is given up (a root on LVM, RAID or LUKS, a prompt in the initramfs, network boot) written in spec 24
 - 2026-12-18T15:40Z Correction by the coordinator: the third item was ticked by mistake and is open again. The x86_64 image boots in the VM tests and on the lab desktop; no aarch64 image boots in CI, so the aarch64 initramfs is proven by the guard and a dracut trial only. To close it: one boot of main's aarch64 image under QEMU on the Mac
+- 2026-12-18T15:40Z started
+- 2026-12-18T15:44Z aarch64 boot proof started: downloading image-aarch64 of run 50319489143 into build/aarch64-boot/ (gitignored). Plan: seal with fresh throwaway TEST keys and install in the OrbStack machine rouge-base (through the heavy lock), boot on the Mac with QEMU 11.1.4 + swtpm: once under HVF with Homebrew edk2 (no Secure Boot, for timings), once under TCG with Fedora's qemuvars edk2 and the throwaway keys enrolled (Secure Boot), as in spec 08 section 9.3.
+- 2026-12-18T15:55Z aarch64 boot, HVF without Secure Boot (Homebrew edk2, QEMU 11.1.4 + swtpm on the Mac): the image of run 50319489143 sealed with throwaway keys (3001 modules signed, initramfs rebuilt 87.6 MB, guard: 833 modules, 58 required storage modules present) booted to the autologin in 13.4 s. Found device /dev/gpt-auto-root at 1.59 s, root mounted, bootc setup root done, PCR 11 enter/leave-initrd, early SRK setup (4 NvPCRs), machine ID derived from the TPM, Switching root at 1.81 s; systemd-analyze initrd 1.874 s, userspace 2.231 s; 0 failed units, state running. Modules loaded from the initramfs before the switch: btrfs (+xor, raid6_pq, libblake2b), erofs, overlay; virtio_blk built in. Now the Secure Boot boot under TCG (Fedora qemuvars edk2, throwaway keys enrolled).
+- 2026-12-18T15:58Z Secure Boot boot under TCG (Fedora qemuvars edk2, throwaway PK/KEK/db enrolled): 'Secure Boot: enabled (user)', integrity: secureboot mode enabled, both throwaway module certificates loaded, login 52.7 s; gpt-auto-root found, PCR extensions, SRK setup, TPM machine ID, Switching root at 12.85 s (TCG). One failed unit, rouge-machine-area ('No key available with this passphrase'): the disk had first been booted under HVF with another software TPM, so its machine area was sealed to that TPM; an artifact of reusing the disk, not of the initramfs. Reinstalling a fresh disk for a clean Secure Boot boot.
+- 2026-12-18T16:00Z aarch64 boot proven (Secure Boot path): fresh disk and TPM, TCG, Fedora qemuvars edk2 with throwaway PK/KEK/db enrolled: Secure Boot enabled (user), login 52.2 s; initrd journal: enter-initrd PCR 11, early SRK setup (4 NvPCRs), Found device /dev/gpt-auto-root 9.68 s, root mounted, bootc setup root, machine ID derived from the TPM, leave-initrd, Switching root 11.85 s; systemd-analyze initrd 10.867 s + userspace 18.603 s (emulated); systemctl --failed empty, state running. Modules loaded from the initramfs before the switch: btrfs (xor, raid6_pq, libblake2b), erofs, overlay; virtio_blk built in. HVF without Secure Boot: login 13.4 s, initrd 1.874 s. Not covered: aarch64 hardware other than QEMU virt (NVMe, MMC/UFS, Qualcomm). Keys, disk and artifact deleted; evidence in build/aarch64-boot/results/ (5.7 MB, gitignored). Done from my side; for the coordinator to check the item.
+- 2026-12-18T16:00Z checked: Boots in the VM tests on both architectures' images and, before landing, on the lab desktop
+- 2026-12-18T16:00Z aarch64 boot read by the coordinator (evidence under the gitignored build/aarch64-boot/results): the aarch64 TEST image of run 50319489143, sealed with throwaway keys, boots under QEMU on the Mac with Secure Boot enforced (emulated processor) and without it (HVF: initrd 1.87 s, userspace 2.23 s); the root device is found, the PCR extensions, the TPM set-up and the machine-id step run in the initrd, no unit fails. Proven on QEMU's virtio disk only: no real aarch64 disk hardware has started it. Waiting for main's run on the merge before closing
