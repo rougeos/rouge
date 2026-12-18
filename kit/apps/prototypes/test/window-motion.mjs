@@ -68,15 +68,17 @@ try {
         for (const tilt of kind === "top" ? [3, 6] : [null]) {
           const s = defaultSettings(kind);
           const open = tilt === null ? null : { ...s.open, tilt };
-          for (const side of ["open", "close"]) for (const hold of [0.15, 0.3, 0.5, 0.75]) {
-            await c.knobs({ kind, open, close: null, holdSide: side, hold, wallpaper: "picture", chrome: "material" });
-            const name = `${kind}${tilt === null ? "" : `-${tilt}deg`}-${side}-${hold.toFixed(2)}-${appearance}.png`;
-            await c.shot("#wa-desktop", { pad: 0, out: join(out, name) });
+          for (const from of kind === "top" || kind === "stretch" ? ["dock", "place", "center"] : ["dock"]) {
+            for (const side of from === "dock" ? ["open", "close"] : ["open"]) for (const hold of [0.15, 0.3, 0.5, 0.75]) {
+              await c.knobs({ kind, from, open, close: null, holdSide: side, hold, wallpaper: "picture", chrome: "material" });
+              const name = `${kind}${tilt === null ? "" : `-${tilt}deg`}${from === "dock" ? "" : `-from-${from}`}-${side}-${hold.toFixed(2)}-${appearance}.png`;
+              await c.shot("#wa-desktop", { pad: 0, out: join(out, name) });
+            }
           }
         }
       }
     }
-    await c.knobs({ hold: null });
+    await c.knobs({ hold: null, from: "dock" });
     console.log(`pictures in ${out}`);
   } else {
     await c.stage({ appearance: "light", scale: 1 });
@@ -104,7 +106,19 @@ try {
       const ok = !!d && Math.abs(d.top - want.top) <= 2.5 && Math.abs(d.bottom - want.bottom) <= 2.5 && Math.abs(d.topW - want.topW) <= 4 && Math.abs(d.bottomW - want.bottomW) <= 4;
       check(`held-${hold}`, ok, `drawn ${fmt(d) ?? "nothing"}; motion.ts ${fmt(want)} (points)`);
     }
-    await c.knobs({ hold: null });
+    // From the center of the screen, at 0.3: the top edge still below its place and the bottom
+    // edge above its own (both edges travel outward, as on the phone), where motion.ts says.
+    {
+      const sc = { ...s, from: "center" };
+      await c.knobs({ from: "center", holdSide: "open", hold: 0.3 });
+      const shot = await c.shot("#wa-desktop", { pad: 0, scale: 1, out: join(out, "held-center-0.3.png") });
+      const d = drawnEdges(silhouette(shot.path, 1));
+      const e = edges(scrubPose(sc, "open", GEOMETRY, 0.3), GEOMETRY, sc.perspective);
+      const want = { top: WIN.y + e.top.y, bottom: WIN.y + WIN.h + e.bottom.y };
+      check("held-center-0.3", !!d && Math.abs(d.top - want.top) <= 2.5 && Math.abs(d.bottom - want.bottom) <= 2.5 && d.top > WIN.y + 10 && d.bottom < WIN.y + WIN.h - 10,
+        `drawn top ${d?.top.toFixed(1)}, bottom ${d?.bottom.toFixed(1)}; motion.ts top ${want.top.toFixed(1)}, bottom ${want.bottom.toFixed(1)}; at rest ${WIN.y} and ${WIN.y + WIN.h} (points)`);
+      await c.knobs({ hold: null, from: "dock" });
+    }
 
     // An opening closed halfway through, ten times slower: the window's zoom and place move on
     // from where they are drawn, with no sample jumping. (The control's knobs request waits for

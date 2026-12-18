@@ -68,6 +68,9 @@ export interface Settings {
   slow: number;
   /** Reduced motion: a short fade and nothing else, whatever the kind. */
   reduce: boolean;
+  /** Where the kinds that grow out of something (Top first, From the dock) open from and close
+   *  into; the dock icon if not given. */
+  from?: Origin;
 }
 
 /** Per kind, the defaults of each side: restrained, as the owner asked ("subtle"). */
@@ -106,6 +109,21 @@ export const DEFAULTS: Record<Kind, { open: Side; close: Side }> = {
   },
 };
 
+/** Where a window opens from: the dock icon below it; its own place (a slightly smaller card
+ *  whose top edge is just below the window's, so the top edge has a short way to go and the
+ *  bottom edge a long one); or a small card at the screen's centre (a launcher's result: the top
+ *  edge goes up and the bottom edge down, as on the phone). */
+export type Origin = "dock" | "place" | "center";
+export const ORIGINS: { value: Origin; label: string }[] = [
+  { value: "dock", label: "Dock icon" },
+  { value: "place", label: "In place" },
+  { value: "center", label: "Center of the screen" },
+];
+/** In place: the card's scale when a side's start scale is 0, and how far below the window's top
+ *  edge its top edge starts. */
+export const PLACE_SCALE = 0.85;
+export const PLACE_DROP = 8;
+
 export const PERSPECTIVE = 1200;
 /** Reduced motion's fade, opening and closing. */
 export const REDUCED_FADE = 0.15;
@@ -142,6 +160,9 @@ export interface Geometry {
   /** The dock icon's centre minus the window's centre, and its size. */
   dock: [number, number];
   icon: number;
+  /** The screen's centre minus the window's centre (Center of the screen); the dock's if not
+   *  given. */
+  center?: [number, number];
 }
 
 /** A side's animation: the hidden end's pose (where an opening starts, where a closing ends) and
@@ -166,7 +187,9 @@ export function plan(s: Settings, dir: Direction, g: Geometry): Plan {
     return { hidden: { ...REST, opacity: 0 }, springs: { ...none, fade: sp(REDUCED_FADE, 0) } };
   }
   const d = side.duration;
-  const iconScale = side.scale > 0 ? side.scale : g.icon / g.w;
+  const from = s.from ?? "dock";
+  const iconScale = side.scale > 0 ? side.scale : from === "place" ? PLACE_SCALE : g.icon / g.w;
+  const fromDock = (g: Geometry, p: Pose) => fromOrigin(g, from, p);
   switch (s.kind) {
     case "none":
       return { hidden: { ...REST, opacity: 0 }, springs: none };
@@ -207,13 +230,16 @@ export function plan(s: Settings, dir: Direction, g: Geometry): Plan {
   }
 }
 
-/** A pose out of (or into) the dock icon: the offset that puts the shrunk window's centre on
- *  the icon's centre, given its pivot, scale and stretch, plus the pose's own offset. */
-function fromDock(g: Geometry, p: Pose): Pose {
+/** A pose out of (or into) its origin: the offset that puts the shrunk window's centre on the
+ *  origin's centre, given its pivot, scale and stretch, plus the pose's own offset. */
+function fromOrigin(g: Geometry, from: Origin, p: Pose): Pose {
   const py = p.pivot === "top" ? 0 : p.pivot === "bottom" ? 1 : 0.5;
   // The shrunk window's centre, from the window's centre at rest.
   const centre = (py - 0.5) * g.h * (1 - p.scale * p.sy);
-  return { ...p, dx: g.dock[0] + p.dx, dy: g.dock[1] - centre + p.dy };
+  const o: [number, number] = from === "dock" ? g.dock
+    : from === "center" ? (g.center ?? g.dock)
+    : [0, PLACE_DROP - 0.5 * g.h * (1 - p.scale * p.sy)];
+  return { ...p, dx: o[0] + p.dx, dy: o[1] - centre + p.dy };
 }
 
 /** Where a window turned back during its opening goes: the opening's start, invisible (Glide

@@ -98,3 +98,16 @@ test("slow motion stretches every spring", () => {
   near(b.springs.tilt[0], a.springs.tilt[0] * 10, 1e-9, "tilt");
   near(planSettle(b), planSettle(a) * 10, 0.05, "settle");
 });
+
+test("origins: in place the top edge starts just below its place, from the center both edges travel outward", () => {
+  const g = { ...G, center: [0, 21] };
+  const place = edges(scrubPose({ ...defaultSettings("top"), from: "place" }, "open", g, 0), g, 1200);
+  near(place.top.y, 8, 0.5, "in place, the top edge starts 8 pt below its place");
+  assert.ok(place.bottom.y < -40, `in place, the bottom edge starts well above its place (${place.bottom.y})`);
+  const centre = edges(scrubPose({ ...defaultSettings("stretch"), from: "center" }, "open", g, 0), g, 1200);
+  assert.ok(centre.top.y > 150 && centre.bottom.y < -150, `from the center, the top edge starts below its place and the bottom edge above (${centre.top.y}, ${centre.bottom.y})`);
+  // The dock is the default.
+  const dock = edges(scrubPose(defaultSettings("top"), "open", g, 0), g, 1200);
+  const dockToo = edges(scrubPose({ ...defaultSettings("top"), from: "dock" }, "open", g, 0), g, 1200);
+  assert.deepEqual(dock, dockToo);
+});

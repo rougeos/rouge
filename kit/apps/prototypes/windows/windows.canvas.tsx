@@ -24,8 +24,8 @@ import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { Poster, POPUP, material } from "../materials/material.tsx";
 import { chromeMaterial } from "../materials/desktop.tsx";
 import {
-  CURVES, DEFAULTS, KINDS, PERSPECTIVE, REST, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
-  type Curve, type Direction, type Kind, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
+  CURVES, DEFAULTS, KINDS, ORIGINS, PERSPECTIVE, REST, edges, movePose, plan, planSettle, scrubPose, scrubSpan, turnedBack,
+  type Curve, type Direction, type Kind, type Origin, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
 } from "./motion.ts";
 import { DESK_H, DESK_W, DOCK, GEOMETRY, MENU_H, PLAIN, WIN } from "./layout.ts";
 
@@ -117,6 +117,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     shown: knob<boolean>(true, [true, false]),
     loop: knob<boolean>(false, [true, false]),
     turnBack: knob<boolean>(false, [true, false]),
+    from: knob<Origin>("dock", ["dock", "place", "center"]),
     hold: null as number | null,
     holdSide: knob<Direction>("open", ["open", "close"]),
     slow: knob<number>(1, [1, 5, 10]),
@@ -130,7 +131,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
   });
   const settings: Settings = {
     kind: k.kind, open: k.open ?? DEFAULTS[k.kind].open, close: k.close ?? DEFAULTS[k.kind].close,
-    perspective: k.perspective, slow: k.slow, reduce: k.reduce,
+    perspective: k.perspective, slow: k.slow, reduce: k.reduce, from: k.from,
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -312,6 +313,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
         </view>
         <Note testID="wa-geometry" style={{ w: DESK_W }}>{geometryLine}</Note>
         <Note style={{ w: DESK_W }}>{kindNote}</Note>
+        {k.kind === "top" || k.kind === "stretch" ? <Note style={{ w: DESK_W }}>{ORIGIN_NOTE}</Note> : null}
       </view>
       <Panel style={{ w: PANEL_W }}>
         <view className="flex flex-row items-center gap-2">
@@ -320,6 +322,9 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
           <view className="grow" />
           <Switch checked={k.loop} onChange={(v) => setKnobs({ loop: v, hold: null })} size="small" testID="wa-loop">Loop</Switch>
         </view>
+        <Row label="Opens from">
+          <SegmentedControl options={ORIGINS} value={k.from} onChange={(v) => setKnobs({ from: v })} label="Opens from" size="small" equal testID="wa-from" disabled={!(k.kind === "top" || k.kind === "stretch" || k.kind === "dock")} />
+        </Row>
         <RadioGroup options={KINDS} value={k.kind} onChange={(v) => setKnobs({ kind: v, open: null, close: null })} label="Animation" size="small" testID="wa-kind" />
         <Row label="Slow motion">
           <SegmentedControl options={SLOWS} value={String(k.slow)} onChange={(v) => setKnobs({ slow: Number(v) })} label="Slow motion" size="small" equal testID="wa-slow" />
@@ -366,3 +371,8 @@ const KIND_NOTES: Record<Kind, string> = {
   glide: "Glide: KDE's effect with its numbers: a 3° tilt about the top edge, pushed back a little, from 40% opacity, 160 ms; closing about the bottom edge.",
   dock: "From the dock: a plain zoom out of the icon and back into it, no tilt.",
 };
+
+// The comparison the research gives (docs/proposals/window-animations.md, section 4): what is
+// left of each edge's way at 0.3 of the opening, with the defaults. The shares are the springs'
+// and the same from every origin; the points are not.
+const ORIGIN_NOTE = "At 0.3 of the opening, the top edge has 23% of its way left; the bottom edge 18% with the tilt, 40% with the stretch, from every origin. In points: from the dock icon (top 445 pt up, bottom 80 pt up) 103 pt left for the top, 14 or 33 for the bottom; in place (top 8 pt up, bottom 51 pt down, 63 with the tilt) 2 pt, 17 or 20; from the center of the screen (top 203 pt up, bottom 162 pt down) 47 pt, 42 or 65.";

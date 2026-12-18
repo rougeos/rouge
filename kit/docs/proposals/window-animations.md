@@ -208,18 +208,38 @@ Readings 1 and 2 are both on the page at the same timings ("Top first (tilt)" an
 (stretch)"), for the owner to say which is the one they saw. KDE's Glide is reading 1 without the
 growth from an icon: the top edge does not move at all.
 
-One difference from the phone matters more than the choice between the two. There the app fills
-the screen and the icon lies inside it, so the top edge moves up to its place while the bottom
-edge moves down to its: both have a long way to go, and the top edge visibly gets there first. On
-our desktop the dock is below the window, so both edges rise, and the bottom edge starts close to
-its place: on the page, the top edge rises 445 pt and the bottom edge 80 pt. In points, the
-bottom edge is nearer its place for the whole opening, whichever reading; what makes the top edge
-lead is the share of the way gone. At 0.3 of the opening, the top edge has 23% of its way left;
-the bottom edge 18% with the 6° tilt, and 40% with the stretch (at 0.5: 9% for the top edge, 2%
-and 13%). So on a desktop with the dock below, only the stretch reading shows "the top arrives
-first" in a way one can see, and then mostly as the window being drawn a little taller than at
-rest while the bottom edge catches up. Growing out of an icon placed elsewhere (a launcher in the
-middle of the screen, a dock on a side) would change this; we have not tried it. **(I)**
+One difference from the phone matters more than the choice between the two: where the window
+grows from. There the app fills the screen and the icon lies inside it, so the top edge moves up
+to its place while the bottom edge moves down to its: both have a long way to go, and the top
+edge visibly gets there first. On our desktop the dock is below the window, so from the dock icon
+both edges rise, and the bottom edge starts close to its place. The page offers three origins
+("Opens from") to show it:
+
+- **Dock icon** (the default): a card the icon's size at the icon.
+- **In place**: a card 0.85 of the window's size whose top edge is 8 pt below the window's, so the
+  top edge has a short way to go up and the bottom edge a long way down. We chose this geometry
+  because it puts the top edge home early (at 0.38 of the opening) while the bottom edge is still
+  visibly short; the reverse proportions (the top edge with the long way) would hide the lead as
+  the dock does.
+- **Center of the screen**: a card the icon's size at the screen's centre, a launcher's result:
+  the top edge goes up and the bottom edge down, as on the phone.
+
+What is left of each edge's way at 0.3 of the opening, with the defaults (tilt 6°, the bottom
+edge's spring 1.35 times slower), computed from the page's own model and checked against the
+renderer's pictures (section 7) **(I)**:
+
+| Opens from | Way to go: top edge, bottom edge | Left at 0.3: top edge | bottom edge, tilt | bottom edge, stretch |
+| --- | --- | --- | --- | --- |
+| Dock icon | 445 pt up, 80 pt up | 103 pt (23%) | 14 pt (18%) | 33 pt (40%) |
+| In place | 8 pt up, 51 pt down (63 with the tilt) | 2 pt (23%) | 17 pt (27%) | 20 pt (40%) |
+| Center of the screen | 203 pt up, 162 pt down | 47 pt (23%) | 42 pt (26%) | 65 pt (40%) |
+
+The shares come from the springs and are about the same from every origin; the points are not.
+From the dock icon the bottom edge is nearer its place in points for the whole opening, so only
+the stretch shows the top edge leading, and then mostly as the window drawn a little taller than
+at rest. In place and from the centre the top edge's lead can be seen in both readings, and
+plainly with the stretch: in place the top edge is home at 0.38 with the bottom edge still 10 pt
+(tilt) or 14 pt (stretch) short; from the centre, at 0.65, 1.4 pt or 7.5 pt short.
 
 ## 5. The page
 
@@ -237,14 +257,17 @@ and a dock on today's popup material) with one window (the Files prototype in it
 | Glide | KDE's numbers: 3° about the top edge, pushed back 30 (a scale of 0.976 about the top edge, which is what a push back with the vanishing point there draws), from 40% opacity, 160 ms | 3° about the bottom edge, to 0 | KDE Glide |
 | From the dock | a plain zoom out of the icon, with a fade | back into it | the reference without its lag, macOS's dock |
 
-Controls (our components): for each direction, the duration, the tilt (0 to 12°), how much the
+Controls (our components): where the window opens from (the dock icon, in place, or the centre
+of the screen; section 4), for the kinds that grow out of something; for each direction, the duration, the tilt (0 to 12°), how much the
 bottom edge lags (or the top edge leads, closing), the start scale (0: the icon's size), a rise or
 drop, and the curve (springs: smooth, slight, snappy, bouncy); the perspective distance; slow
 motion (5 and 10 times slower); reduced motion (a 150 ms fade only, as Apple's guidance replaces
 movement with a fade); a loop; translucent or opaque chrome; a picture or a plain wallpaper; dim
-what is behind; Open and Close buttons and the key O; and a scrubber that holds the opening or the
+what is behind; a switch that closes an opening halfway through, to see an interruption; Open and
+Close buttons and the key O; and a scrubber that holds the opening or the
 closing at any point from 0 to 1 (0 to 1 spans the longest spring's duration; 0 and 1 are the
-ends), with the window's edges given in numbers under the desktop.
+ends; let go, an opening held while the window is to be shown plays on from there), with the
+window's edges given in numbers under the desktop.
 
 A close during an opening turns back the way it came, from where the window is drawn: the
 renderer's springs keep their speed (section 2.4). The stretch is the exception: the renderer sets

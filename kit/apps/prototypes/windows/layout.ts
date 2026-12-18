@@ -12,6 +12,8 @@ export const ICON_CENTRE: [number, number] = [DOCK.x + DOCK_PAD + TILE / 2, DOCK
 export const GEOMETRY: Geometry = {
   w: WIN.w, h: WIN.h, icon: TILE,
   dock: [ICON_CENTRE[0] - (WIN.x + WIN.w / 2), ICON_CENTRE[1] - (WIN.y + WIN.h / 2)],
+  // A launcher's result in the middle of the screen: a card the size of a dock icon there.
+  center: [DESK_W / 2 - (WIN.x + WIN.w / 2), DESK_H / 2 - (WIN.y + WIN.h / 2)],
 };
 /** The plain wallpaper's colour (the checks find the window against it). */
 export const PLAIN = "#6b7a8f";
