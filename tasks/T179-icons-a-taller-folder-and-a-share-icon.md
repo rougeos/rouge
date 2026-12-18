@@ -5,7 +5,7 @@ status: in-progress
 owner: share icon agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:48Z
+updated: 2026-12-18T09:51Z
 ---
 
 ## Goal
@@ -26,3 +26,6 @@ The owner, 2026-12-18: "I'm still not a big fan of the share icon. The box is to
 - 2026-12-18T09:28Z Pushed kit/t179 at b75a3b93 (the run to land on; the two commits before it were [skip ci] for the remote machine). Remote checks on the branch: typecheck clean, icons test 7/7, component-structure test 4/4; the compare entry rendered at scale 1 and 2, light and dark. Measured from those pictures: the share's bottom equals the folder's within 0.43 unit at every size and scale (0.00 at scale 2), folder-plus sits 0.6 to 1.07 units higher (left at 20).
 - 2026-12-18T09:30Z The previous push (an empty commit) started no run: the workflow's path filter saw no change under kit/. Pushed c719062f with a one-line note change; run 50266754066 started.
 - 2026-12-18T09:48Z Run 50266754066 on c719062f passed (arm64, 7 jobs). Pictures read: compare entry at scale 1 and 2, light and dark; Files prototype shows the taller folder in its rows and share C in its toolbar beside the unchanged folder-plus. Finished; ready for the coordinator's review.
+- 2026-12-18T09:51Z started
+- 2026-12-18T09:51Z Follow-up: folder-plus takes the taller folder, on branch kit/t179-2.
+- 2026-12-18T09:51Z Landed on main as 7c5e5850 (run 50266754066 read; the old share entry's deletion resolved against the canvas cleanup; the entry moved to Foundations/Icons; American spelling in its text). Looked at on the Mac's GPU renderer at scale 3: share C sits on the folder's bottom line and its box reads close to square; folder-plus stands a unit short beside it, as the agent reported. Follow-up on branch kit/t179-2: folder-plus takes the taller folder (the reference app's taller folder is itself a new-folder icon). The new entry needs a canvas restart to appear in the owner's canvas.
