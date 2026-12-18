@@ -5,7 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:35Z
+updated: 2026-12-18T22:42Z
 ---
 
 ## Goal
@@ -24,3 +24,6 @@ The owner, 2026-12-18, on the change of T181: "You've fixed the text selection h
 - 2026-12-18T22:25Z checked: The analysis and the options given to the owner (macOS: caret, highlight and line are one height on every line; ours: a 16 pt caret on 18 pt lines)
 - 2026-12-18T22:35Z The owner, 2026-12-18, on the options: "Yes so I think we need to match carret + selection + line height. The question then is whether we should lower the line height on inputs, including textareas, right? Let's try it and see how it feels." Given to an agent on kit/t207: a field's line becomes the font's own (15, 16, 17 pt for 12, 13, 14 pt text), in text inputs and text areas only; single-line fields must not move at rest; a compare of 13 on 18 against 13 on 16 in the fields entry.
 - 2026-12-18T22:35Z assigned: selection agent
+- 2026-12-18T22:40Z Started (selection agent). Branch kit/t207. A field's line goes in the control scale as fieldLine (15, 16, 17 pt at 12, 13, 14 pt text); buttons, labels and menus keep line. caret_height.py extended first, on the old line, to read each text area line's box against its caret and the selection's bands, with four- and five-line areas at small and large too; remote run 20261218-224019-3d4a measures the old line at scales 1 and 2 before the change.
+- 2026-12-18T22:42Z Change of plan from the owner (via the coordinator): 'Could we match the macOS line heights at a same given font size?' and 'ANd revert the carret/selection changes, so that they again match line height.' Now: fields' line 15/16/17 (scale fieldLine, kept); in kit, the caret is again the line box (T048's baseline hanging off) and a line's highlight is again its line box (selection_follows no longer asked for); renderer untouched. caret_height.py to hold caret and highlight against the line box.
+- 2026-12-18T22:42Z The owner, 2026-12-18, after the table of our line heights against macOS: "Could we match the macOS line heights at a same given font size?" and "ANd revert the carret/selection changes, so that they again match line height." So the caret and the highlight go back to being the line box (what T048 and T181 turned on is turned off in the backend; the renderer keeps the abilities, unused), and the fields' line is the font's own. The agent has the change. Matching macOS's line heights for all text is T208.

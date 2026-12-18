@@ -5,7 +5,7 @@ status: in-progress
 owner: launcher agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:29Z
+updated: 2026-12-18T22:37Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ The desktop has a quick launcher with very fast search (D174): one key opens it,
 - 2026-12-18T22:19Z The owner, 2026-12-18, on the hover rule: "No-hover is not a 100% rule. More of a general design principle. Notifications are not \"normal\" UI anyway." (D62, refined.) Hover may be used where the surface is not an ordinary control and it is the better design; each use is named with its reason in the report.
 - 2026-12-18T22:19Z Started on branch kit/t143. Plan: research in kit/design/launcher.md; three candidates in kit/apps/prototypes/launcher/ (A a centered panel with a preview pane, B a drop-down from a search item at the menu bar's end, C a bar under the middle of the menu bar that grows as results come); a results list of its own on the library's template list so T204's overview can host it. Hover: per the owner's refinement, decided per case; the rows will not follow the pointer (reasons in the doc).
 - 2026-12-18T22:29Z Research written (kit/design/launcher.md draft): Spotlight in three eras, GNOME, Windows Start, Run box and PowerToys, KRunner, ChromeOS, Alfred, Raycast, LaunchBar, rofi, fuzzel, Albert, Ulauncher; sizes, keys, grouping, and why each is slow or jumpy (late providers taking the first place: GNOME issues 104 and 7076). Candidates built in kit/apps/prototypes/launcher/ (field, results list, preview, panel, the state hook with the late-answer rule) with 7 canvas entries; one additive prop on desktop.tsx (statusEnd, an item after the clock, for B's search item). Remote: type check, structure test (3 pass) and 8 new unit tests pass at b5d2a581. Hover decided: result rows do not track the pointer (reasons in the doc).
+- 2026-12-18T22:37Z Behaviour check launcher_checks (17 checks: focus on open and on reopen, roles and names, arrows, Return on the row shown, a calculation copied, No Results, Escape clears then closes, late files appended under the apps with the selection and the opened row unchanged) passes on the remote machine at the branch head; the 7 entries render in light and dark there (snapshot 0 failed). Found on the way: an input's autoFocus does not move the focus to a field mounted after the window's first frame; the field focuses itself in a layout effect (native.focus).
