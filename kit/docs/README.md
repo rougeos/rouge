@@ -59,6 +59,7 @@ reference; the parts dated in their text are records.
 | Document | Open question |
 | --- | --- |
 | [proposals/localization.md](proposals/localization.md) | How the framework meets D75 (Q86). Its sections 2 and 15 describe the code as it was when it was written (2026-12-15). |
+| [proposals/developer-experience-notes.md](proposals/developer-experience-notes.md) | Where writing an app is awkward today, in TSX and in Rust, found while writing the canvas's code examples; and the choices spec 13 leaves open for the Rust interface (T148, 2026-12-18) |
 
 ## The design language
 

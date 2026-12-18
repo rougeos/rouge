@@ -5,6 +5,9 @@
 import type { ReactNode } from "react";
 import { act, create } from "react-test-renderer";
 import { tiwi } from "@rouge-kit/style";
+// The canvas's styling example (Code examples/Styling): its Rust twin is
+// crates/kit-macros/examples/styling.rs, compared in ts_equality.rs.
+import { Card as ExampleCard, CardBody as ExampleCardBody, CardTitle as ExampleCardTitle } from "../../apps/canvas/examples/tsx/styling.tsx";
 
 const Card = tiwi.view`
   p-2 bg-neutral-100 rounded-lg shadow-md shadow-neutral-200
@@ -66,6 +69,10 @@ const cases: Record<string, ReactNode> = {
   popover: <Popover />,
   label: <Label />,
   label_code: <Label $code />,
+  example_card: <ExampleCard />,
+  example_card_compact_warning: <ExampleCard $size="compact" $warning />,
+  example_card_title: <ExampleCardTitle />,
+  example_card_body: <ExampleCardBody />,
 };
 const out: Record<string, unknown> = {};
 for (const [k, el] of Object.entries(cases)) out[k] = styleOf(el);

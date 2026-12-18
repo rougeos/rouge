@@ -1,0 +1,12 @@
+use kit::components::{Icon, Row, RowGap};
+use kit::icons;
+use kit::prelude::*;
+
+pub fn icons_row() -> Element {
+    Row::new()
+        .gap(RowGap::G3)
+        .child(Icon::new(icons::FOLDER))
+        .child(Icon::new(icons::FOLDER).filled(true).class(tw!("text-accent")))
+        .child(Icon::new(icons::STAR).size(24.0).stroke(1.5).label("Favorite"))
+        .into()
+}
