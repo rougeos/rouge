@@ -70,7 +70,7 @@ const Surface = tiwi(Column)`
 
 const Divider = tiwi.view`
   w-full
-  h-hairline
+  h-[0.5px]
   shrink-0
   bg-line-1
 `;
@@ -86,7 +86,7 @@ const ResultsColumn = tiwi.view`
 `;
 
 const Upright = tiwi.view`
-  w-hairline
+  w-[0.5px]
   shrink-0
   bg-line-1
 `;
