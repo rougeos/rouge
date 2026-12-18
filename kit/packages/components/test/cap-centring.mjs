@@ -12,7 +12,7 @@
 // PASS or FAIL line.
 import { Canvas, startHeadless, stopHeadless } from "../../canvas/node/control/client.mjs";
 import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
-import { describeFonts, requireFonts } from "../../react/node/fonts.mjs";
+import { describeFonts, requireFonts } from "@rouge-kit/cli/fonts";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 

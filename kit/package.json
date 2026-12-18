@@ -7,6 +7,7 @@
   "workspaces": [
     "packages/react",
     "packages/style",
+    "packages/cli",
     "packages/live-query",
     "apps/demo",
     "packages/icons",

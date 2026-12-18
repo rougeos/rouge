@@ -42,10 +42,10 @@ if [[ -f $pidfile ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
 fi
 
 cd "$kit"
-node packages/react/node/cli.mjs build --entry apps/tasks/src/main.tsx --css apps/tasks/src/app.css --out "$state/app.mjs" >&2
+node packages/cli/node/cli.mjs build --entry apps/tasks/src/main.tsx --css apps/tasks/src/app.css --out "$state/app.mjs" >&2
 rm -f "$state/inspect.sock"
 TASKS_DIR=$dir KIT_TITLE=Tasks KIT_INSPECT=$state/inspect.sock \
-  nohup node packages/react/node/cli.mjs start --bundle "$state/app.mjs" --size "$size" > "$state/tasks.log" 2>&1 < /dev/null &
+  nohup node packages/cli/node/cli.mjs start --bundle "$state/app.mjs" --size "$size" > "$state/tasks.log" 2>&1 < /dev/null &
 echo $! > "$pidfile"
 for _ in $(seq 100); do
   grep -q '\[tasks\] showing' "$state/tasks.log" 2>/dev/null && [[ -S $state/inspect.sock ]] && break

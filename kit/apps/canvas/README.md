@@ -281,7 +281,7 @@ With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-
 
 `kit/fonts/fetch.sh` downloads Inter (the interface) and Fira Code (code) into the gitignored `kit/fonts/files/`. Both are under the SIL Open Font License, and the downloads are pinned by hash.
 
-The launcher (`packages/react/node/launch.mjs`) passes them to every app through `KIT_FONT_INTERFACE` and `KIT_FONT_CODE`. These are core-level settings (`WindowSpec.fonts`), each a `:`-separated list of font files. Monospace text is shaped with ligatures off by the renderer, so Fira Code needs nothing more.
+The launcher (`packages/cli/node/launch.mjs`) passes them to every app through `KIT_FONT_INTERFACE` and `KIT_FONT_CODE`. These are core-level settings (`WindowSpec.fonts`), each a `:`-separated list of font files. Monospace text is shaped with ligatures off by the renderer, so Fira Code needs nothing more.
 
 ## Not done
 

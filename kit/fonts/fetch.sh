@@ -8,7 +8,7 @@
 #
 # Every download is checked against the SHA-256 below. Needs curl and python3.
 # The framework finds the files through KIT_FONT_INTERFACE and KIT_FONT_CODE, which the
-# launcher (packages/react/node/launch.mjs) sets to these files when they exist.
+# launcher (packages/cli/node/launch.mjs) sets to these files when they exist.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=$here/files

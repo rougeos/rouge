@@ -3,8 +3,8 @@
 // renderer draws with its own default font, which has other metrics: pictures and measurements
 // would differ from another machine's with nothing saying why.
 //
-//   node packages/react/node/fonts.mjs check      exit 1, naming fetch.sh, if a file is missing
-//   node packages/react/node/fonts.mjs describe   one line: the fonts in use, file and short hash
+//   node packages/cli/node/fonts.mjs check      exit 1, naming fetch.sh, if a file is missing
+//   node packages/cli/node/fonts.mjs describe   one line: the fonts in use, file and short hash
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";

@@ -16,7 +16,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { entriesModule } from "./discover.mjs";
-import { describeFonts, fontsProblem } from "../../react/node/fonts.mjs";
+import { describeFonts, fontsProblem } from "@rouge-kit/cli/fonts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KIT = resolve(here, "../../..");
@@ -179,7 +179,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   const mac = process.platform === "darwin";
   const headless = mac ? ["--", "--realtime", "--scale", String(scale)] : [];
   const painter = process.env.RUNE_CPU_FIRST ?? (mac ? undefined : "only");
-  app = spawn(process.execPath, [join(KIT, "packages/react/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`, ...headless], {
+  app = spawn(process.execPath, [join(KIT, "packages/cli/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`, ...headless], {
     env: { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_TITLE: "Canvas snapshots", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) },
     stdio: ["ignore", "ignore", "pipe"],
   });
