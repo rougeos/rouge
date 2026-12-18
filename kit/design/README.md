@@ -12,6 +12,7 @@ The look of our framework's component library, written for someone who will neve
 | [gray.md](gray.md) | Where the interface's gray comes from, measured surface by surface, and the switches that try other looks (T127) |
 | [status-items.md](status-items.md) | The menu bar's status items and the menus they open: what macOS, Windows and GNOME show, what we would show, what each needs from the base system; a proposal for the owner (T193) |
 | [app-grid.md](app-grid.md) | The launcher that shows every installed app as a grid: what Launchpad, macOS 26, GNOME, the iPad, Windows 11, ChromeOS, KDE and Android do, four candidates in the canvas, a recommendation; a proposal for the owner (T204) |
+| [notifications.md](notifications.md) | Notifications and where they are kept: what macOS, GNOME, Windows 11, KDE, iOS and Android do, three banner places and three centers in the canvas, each use of hover named; a proposal for the owner (T203) |
 | [launcher.md](launcher.md) | The quick launcher: how the main systems and launchers do it, measured and described; three candidates, the rule on late answers, the speed targets; a proposal for the owner (T143) |
 | [cursors.md](cursors.md) | Open pointer cursor sets reviewed beside macOS's, with a shortlist; the comparison page is built by `cursors/fetch.mjs` |
 | [icons/](icons/README.md) | The icon research (a record; D68 decided the set) and the drawings our icon package is generated from: the filled twins in `icons/lucide-filled/`, our overrides in `icons/overrides/` |

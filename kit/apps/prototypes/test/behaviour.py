@@ -1914,6 +1914,93 @@ def app_grid():
         a.stop()
 
 
+def notification_checks(a):
+    """Notifications (desktop/notificationCard.tsx and notificationCenter.tsx, T203): a banner is
+    announced (a polite status; a critical one an assertive alert) and named by its app and title,
+    it arrives without taking the focus, its actions and its close control are named buttons, and
+    the center is a list that the keyboard reaches from the clock and leaves by Escape, where
+    clearing one, a group and all removes what it says."""
+    # The field has the focus when the banners arrive (3 s after the window opened).
+    a.inspect.act("notify-field", "focus")
+    time.sleep(0.2)
+    had = focused(a)
+    for _ in range(30):
+        if node(a, "notify-banner-battery"):
+            break
+        time.sleep(0.2)
+    time.sleep(0.3)
+    check("notify.arrives-without-focus", bool(node(a, "notify-banner-message")) and had and focused(a) == had
+          and all(str(i).startswith("notify-field") for i in had), [had, focused(a)])
+    msg, crit = node(a, "notify-banner-message"), node(a, "notify-banner-battery")
+    check("notify.banner.status", msg.get("role") == "status" and msg.get("label") == "Messages: Ana Lima"
+          and "live-polite" in (msg.get("states") or []) and "focusable" not in (msg.get("states") or []),
+          [msg.get("role"), msg.get("label"), msg.get("states")])
+    check("notify.critical.alert", crit.get("role") == "alert" and crit.get("label") == "System: Battery low"
+          and "focusable" not in (crit.get("states") or []), [crit.get("role"), crit.get("label"), crit.get("states")])
+    buttons = {n.get("label") for n in walk(msg) if n.get("role") == "button"}
+    want = {"Open Messages: Ana Lima", "Reply", "Mark as Read", "Close Ana Lima"}
+    check("notify.banner.named-buttons", want <= buttons and all(buttons), sorted(str(b) for b in buttons))
+    # The close control dismisses the banner.
+    click(a, "notify-banner-battery-close")
+    time.sleep(0.3)
+    check("notify.banner.close", not node(a, "notify-banner-battery") and bool(node(a, "notify-banner-message")), None)
+
+    # The clock from the keyboard: the center opens with the focus inside it, as a list.
+    a.inspect.act("notify-clock", "focus")
+    time.sleep(0.2)
+    key("space")
+    time.sleep(0.4)
+    center = node(a, "notify-center")
+    lst = node(a, "notify-center-list")
+    items = [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
+    inside = lambda: {n.get("id") for n in walk(node(a, "notify-center"))}
+    check("notify.center.opens-focused", center.get("role") == "dialog" and center.get("label") == "Notification Center"
+          and any(i in inside() for i in focused(a)), [center.get("role"), focused(a)])
+    check("notify.center.list", lst.get("role") == "list" and len(items) >= 3 and all(n.get("label") for n in items),
+          [(n.get("id"), n.get("label")) for n in items])
+    # Tab walks it and stays inside.
+    seen = []
+    for _ in range(6):
+        key("Tab")
+        time.sleep(0.15)
+        seen.append(focused(a))
+    check("notify.center.tab-inside", all(f and all(i in inside() for i in f) for f in seen) and len({tuple(f) for f in seen}) > 2, seen)
+    # Escape closes it and gives the focus back to the clock.
+    key("Escape")
+    time.sleep(0.4)
+    check("notify.center.escape", not node(a, "notify-center") and "notify-clock" in focused(a), focused(a))
+
+    # Clearing, with the center open again.
+    key("space")
+    time.sleep(0.4)
+    labels = lambda: [n.get("label") for n in walk(node(a, "notify-center-list")) if n.get("role") == "listitem"]
+    before = labels()
+    click(a, "notify-center-event-close")
+    time.sleep(0.3)
+    after = labels()
+    check("notify.clear-one", "Calendar: Design review" in before and "Calendar: Design review" not in after and len(after) == len(before) - 1, [before, after])
+    group = node(a, "notify-center-group-messages")
+    click(a, "notify-center-group-messages-clear")
+    time.sleep(0.3)
+    check("notify.clear-group", bool(group) and not node(a, "notify-center-group-messages")
+          and not any(str(l).startswith("Messages:") for l in labels()), labels())
+    click(a, "notify-center-clear-all")
+    time.sleep(0.3)
+    said = [n.get("label") for n in walk(node(a, "notify-center")) if n.get("label")]
+    check("notify.clear-all", not node(a, "notify-center-list") and "No Notifications" in said, [labels(), said])
+
+
+def notifications():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "notifications.mjs"), size="1100x760")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        notification_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     files_ink()
@@ -1925,6 +2012,7 @@ def main():
     overlay()
     app_grid()
     launcher()
+    notifications()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 

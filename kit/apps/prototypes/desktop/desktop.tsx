@@ -19,7 +19,7 @@
 // fill-2; the in-window menu row 28 pt. The menus' rows are the library's one menu size (24 pt).
 import { createContext, useContext, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { batteryFull, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
+import { batteryFull, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
 import { Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
@@ -62,10 +62,24 @@ interface MenuTitlesProps {
   readonly onAction: (action: string) => void;
 }
 
+interface StatusProps {
+  readonly clock: DesktopClock | undefined;
+  readonly end?: ReactNode;
+  readonly testID: string;
+}
+
 interface AppButtonProps {
   readonly app: AppId;
   readonly kind: "dock" | "taskbar";
   readonly isFocused: boolean;
+  readonly onPress: () => void;
+}
+
+/** The clock as a control that opens a panel (T203, the notification center): whether the panel
+ *  is open, whether Do Not Disturb is on (its glyph before the clock), and the press. */
+export interface DesktopClock {
+  readonly isOpen: boolean;
+  readonly isDoNotDisturb: boolean;
   readonly onPress: () => void;
 }
 
@@ -84,11 +98,9 @@ export interface DesktopProps {
   readonly dockStart?: ReactNode;
   /** Previews only: an item drawn after the clock, at the bar's end (the launcher's search item, T143). */
   readonly statusEnd?: ReactNode;
+  /** The clock opens a panel (T203); without it, the clock is text, as before. */
+  readonly clock?: DesktopClock;
   readonly testID?: string;
-}
-
-interface StatusProps {
-  readonly end?: ReactNode;
 }
 
 //
@@ -421,14 +433,22 @@ const MenuTitles: FC<MenuTitlesProps> = props => {
 };
 
 const Status: FC<StatusProps> = props => {
-  const { end } = props;
+  const { clock, end, testID } = props;
   const isBlack = useContext(OnBlack);
+  const forced = useForced(undefined);
   return (
     <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"}>
       <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} stroke={1.75} /></view>
       <view role="image" aria-label={strings.volume}><Icon icon={volume2} size={16} stroke={1.75} /></view>
       <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
-      <Text aria-label={strings.clock} testID="desktop-clock" $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
+      {clock?.isDoNotDisturb ? <view role="image" aria-label={strings.notifications.doNotDisturbOn}><Icon icon={bellOff} size={16} stroke={1.75} /></view> : null}
+      {clock ? (
+        <MenuTitleBox {...pressable({ onPress: clock.onPress, label: strings.notifications.center, isOpen: clock.isOpen, popup: "dialog", testID: `${testID}-clock` }, forced)} $look={`${isBlack ? "black" : "plain"}${clock.isOpen ? "-open" : ""}`}>
+          <Text $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
+        </MenuTitleBox>
+      ) : (
+        <Text aria-label={strings.clock} testID="desktop-clock" $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
+      )}
       {end}
     </StatusRow>
   );
@@ -456,7 +476,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, statusEnd, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, statusEnd, clock, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -506,7 +526,7 @@ export const Desktop: FC<DesktopProps> = props => {
             </>
           ) : null}
           <Spacer role="none" />
-          <Status end={statusEnd} />
+          <Status clock={clock} end={statusEnd} testID={testID} />
         </TopBar>
         </OnBlack.Provider>
       ) : null}
@@ -529,7 +549,7 @@ export const Desktop: FC<DesktopProps> = props => {
           <AppsIcon role="image" aria-label={strings.apps}><Icon icon={layoutGrid} size={16} stroke={1.75} /></AppsIcon>
           {APPS.map((a) => <AppButton key={a} app={a} kind="taskbar" isFocused={focused === a} onPress={() => focus(a)} />)}
           <Spacer role="none" />
-          <Status />
+          <Status clock={clock} testID={testID} />
         </TaskBar>
       )}
     </Screen>
