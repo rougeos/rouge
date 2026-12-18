@@ -120,7 +120,6 @@ const Body = tiwi(Column)`
 
 const Label = tiwi.text`
   text-primary
-  whitespace-nowrap
 
   ${{
     design: {
