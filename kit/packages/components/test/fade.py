@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""The scroll fade (`scroll-fade-*`; kit_core::scroll_fade, packages/style/README.md, "Scroll
+fade"), read from drawn frames of test/app/fade.tsx: scrollers of solid black content on white.
+
+- `fade.length.*`: each scroller is moved to a set of offsets (0, 48, 96, the middle, 48 before
+  the end, the end) and pictured; the fade's length at each end is the run of rows from the edge
+  that are not yet fully black (a linear ramp of w device pixels leaves about w such rows). It
+  must be the rule's length for that end's hidden extent, within a device pixel and a half.
+- `fade.fits`: a scroller whose content fits shows the two minimums (4 pt).
+- `fade.zero`: with a minimum of 0, the edge at rest is hard: its first row is fully black.
+- `fade.inset`: with scroll-fade-inset-e-4, the 16 pt above the bottom edge are clear (white),
+  and the fade ends there (its share is of the 184 pt left inside the inset).
+- `fade.plain`: a scroller without the fade keeps hard edges.
+- `fade.horizontal`: a horizontal scroller fades at its start and end.
+- `fade.still`: with the fade on and nothing moving, no frame is drawn.
+- `fade.bar`: the scroll bar shown over the faded top is drawn whole (not faded).
+- `fade.reveal`: in a sidebar with the fade, the keyboard moving the selection down and back up
+  leaves the selected row clear of the full fade at both ends (the ends of the list excepted).
+Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
+and at scale 2 (with SESS_RES=2600x2000: the window is 1200 by 900). Pictures: tests/results/fade/.
+  python3 fade.py"""
+import json, os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, HERE)
+from kitapp import App, centre, pointer, find  # noqa: E402
+from behaviour import check, failures, key  # noqa: E402
+import caret as C  # noqa: E402
+
+SHOTS = os.path.join(KIT, "tests", "results", "fade")
+
+
+def ease_in_out(t):
+    """CSS's ease-in-out, cubic-bezier(0.42, 0, 0.58, 1)."""
+    t = min(1.0, max(0.0, t))
+    if t in (0.0, 1.0):
+        return t
+    bez = lambda u, a, b: 3 * (1 - u) ** 2 * u * a + 3 * (1 - u) * u * u * b + u ** 3
+    lo, hi = 0.0, 1.0
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if bez(mid, 0.42, 0.58) < t else (lo, mid)
+    return bez((lo + hi) / 2, 0.0, 1.0)
+
+
+def rule(hidden, viewport, cap=40.0, share=0.12, rest=4.0, reveal=96.0):
+    """The fade's length at an end, in points (kit_core::scroll_fade::FadeEnd::length)."""
+    full = min(cap, share * viewport) if share > 0 else cap
+    rest = min(rest, full)
+    t = min(1.0, max(0.0, hidden / reveal)) if reveal > 0 else 1.0
+    return rest + (full - rest) * ease_in_out(t)
+
+
+def lum(p):
+    return 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
+
+
+def shot(a, fid, tag):
+    p = os.path.join(SHOTS, f"{tag}.png")
+    a.inspect.call("snapshot", path=p, id=fid)
+    w, h, rows = C.read_png(p)
+    return w, h, rows
+
+
+def column(rows, x):
+    return [lum(r[x]) for r in rows]
+
+
+def ramp(values):
+    """The run of samples from the start that are not fully black (lum above 2)."""
+    n = 0
+    for v in values:
+        if v <= 2:
+            break
+        n += 1
+    return n
+
+
+def scroll_to(a, fid, y):
+    a.inspect.call("scroll", id=fid, y=y)
+    a.inspect.idle(5)
+    time.sleep(0.15)
+
+
+def ends(a, fid, tag, scale):
+    """The fade's length at the top and at the bottom, in points, read down a column a quarter
+    in from the left (away from the scroll bar)."""
+    w, h, rows = shot(a, fid, tag)
+    col = column(rows, w // 4)
+    return ramp(col) / scale, ramp(col[::-1]) / scale, col
+
+
+def lengths(a, scale):
+    cases = [("fd-tall", 400.0, {}), ("fd-short", 250.0, {}),
+             ("fd-custom", 400.0, {"end": dict(cap=24.0, rest=2.0, reveal=48.0)})]
+    tol = 1.5 / scale
+    for fid, vp, ov in cases:
+        top_k, bot_k = ov.get("start", {}), ov.get("end", {})
+        mx = 2000.0 - vp
+        for y in (0.0, 48.0, 96.0, round(mx / 2), mx - 48.0, mx):
+            scroll_to(a, fid, y)
+            tag = f"{fid}.y{int(y)}"
+            top, bottom, _ = ends(a, fid, tag, scale)
+            want = (rule(y, vp, **top_k), rule(mx - y, vp, **bot_k))
+            ok = abs(top - want[0]) <= tol and abs(bottom - want[1]) <= tol
+            check(f"fade.length.{tag}", ok, {"drawn pt": [round(top, 2), round(bottom, 2)], "rule pt": [round(want[0], 2), round(want[1], 2)], "scale": scale})
+
+
+def fixed(a, scale):
+    tol = 1.5 / scale
+    top, bottom, _ = ends(a, "fd-fits", "fd-fits", scale)
+    check("fade.fits", abs(top - 4) <= tol and abs(bottom - 4) <= tol, {"drawn pt": [top, bottom], "rule pt": [4, 4]})
+
+    scroll_to(a, "fd-zero", 0)
+    w, h, rows = shot(a, "fd-zero", "fd-zero.y0")
+    col = column(rows, w // 4)
+    check("fade.zero", col[0] <= 2 and ramp(col) == 0, {"first rows' lum": [round(v) for v in col[:4]]})
+
+    for y in (0.0, 900.0, 1800.0):
+        scroll_to(a, "fd-inset", y)
+        w, h, rows = shot(a, "fd-inset", f"fd-inset.y{int(y)}")
+        col = column(rows, w // 4)
+        inset = int(16 * scale)
+        # Every row in the inset is the white page (the content fully clear) but the one that may
+        # hold the edge of the ramp's start.
+        clear = min(col[h - inset + 1:]) if inset > 1 else 255
+        above = ramp(col[: h - inset][::-1]) / scale
+        want = rule(1800.0 - y, 200.0 - 16.0)  # the share is of the length left inside the insets
+        check(f"fade.inset.y{int(y)}", clear >= 253 and abs(above - want) <= tol,
+              {"least lum in the inset": round(clear, 1), "fade above it pt": round(above, 2), "rule pt": round(want, 2)})
+
+    scroll_to(a, "fd-plain", 800)
+    top, bottom, _ = ends(a, "fd-plain", "fd-plain.y800", scale)
+    check("fade.plain", top <= 1 / scale and bottom <= 1 / scale, {"drawn pt": [top, bottom]})
+
+    w, h, rows = shot(a, "fd-x", "fd-x")
+    line = [lum(p) for p in rows[h // 4]]
+    start, end = ramp(line) / scale, ramp(line[::-1]) / scale
+    want = (rule(0, 300), rule(1200, 300))
+    check("fade.horizontal", abs(start - want[0]) <= tol and abs(end - want[1]) <= tol, {"drawn pt": [start, end], "rule pt": want})
+
+
+def still(a):
+    a.inspect.idle(5)
+    time.sleep(1.2)  # past the scroll bar's hold and fade
+    f0 = a.frame()
+    time.sleep(1.0)
+    f1 = a.frame()
+    check("fade.still", f1 == f0, {"frames drawn in 1 s at rest": f1 - f0})
+
+
+def bar(a, scale):
+    """The scroll bar is drawn whole over the faded content. At offset 96 the top fade is 40 pt
+    and the thumb (80 pt long) starts about 22 pt down, so it runs through the fade. The thumb is
+    black at half opacity (light): over content of brightness c it draws about c / 2 whatever c
+    is, so the share it darkens the content beside it, 1 - thumb / c, is the same at 24 pt (the
+    content 60% faded) as at 36 pt (10% faded). Were the thumb faded with the content, that share
+    would follow the content's opacity (0.4 against 0.9). The bar shows on the scroll, so the
+    picture is taken at once."""
+    a.inspect.call("scroll", id="fd-tall", y=0)
+    a.inspect.idle(5)
+    time.sleep(1.5)
+    a.inspect.call("scroll", id="fd-tall", y=96)
+    time.sleep(0.15)
+    w, h, rows = shot(a, "fd-tall", "fd-tall.bar")
+    xt, xc = w - int(6 * scale) - 1, w - int(20 * scale)
+
+    def share(pt):
+        ys = range(int(pt * scale), int((pt + 2) * scale))
+        t = sum(lum(rows[y][xt]) for y in ys) / len(ys)
+        c = sum(lum(rows[y][xc]) for y in ys) / len(ys)
+        return 1 - t / c if c > 8 else None, round(t, 1), round(c, 1)
+
+    near, far = share(24), share(34)
+    ok = near[0] is not None and far[0] is not None and near[0] >= 0.3 and abs(near[0] - far[0]) <= 0.15
+    check("fade.bar", ok, {"at 24 pt (share, thumb, content)": near, "at 34 pt": far})
+
+
+def reveal(a, scale):
+    tol = 1.0
+    x, y = centre(a, "fd-sidebar-r0-2")
+    pointer("move", int(x), int(y))
+    pointer("click")
+    time.sleep(0.3)
+    full = rule(1000, 420 - 2 * 0)  # the list's height is the pane's
+    worst = []
+    seen = 0
+    for keyname, n in (("Down", 30), ("Up", 30)):
+        for i in range(n):
+            key(keyname)
+            a.inspect.idle(5)
+            t = a.tree()
+            lst = find(t, "fd-sidebar-list")["bounds"]
+            sel = [n_ for n_ in walk(t) if "selected" in (n_.get("states") or []) and str(n_.get("id") or "").startswith("fd-sidebar-r")]
+            if not sel:
+                continue
+            seen += 1
+            b = sel[0]["bounds"]
+            above, below = b[1] - lst[1], (lst[1] + lst[3]) - (b[1] + b[3])
+            sid = sel[0]["id"]
+            at_end = sid in ("fd-sidebar-r0-0", "fd-sidebar-r5-7")
+            # The fade's length is the list's: 12% of its height, up to 40.
+            fl = rule(1000, lst[3])
+            ok = at_end or (above >= fl - tol and below >= fl - tol)
+            if not ok:
+                worst.append({"row": sid, "above": round(above, 1), "below": round(below, 1), "fade": round(fl, 1)})
+    check("fade.reveal", seen >= 50 and not worst, {"moves read": seen, "rows within the fade": worst[:4], "full fade pt": round(full, 1)})
+
+
+def walk(n):
+    yield n
+    for c in n.get("children", []) or []:
+        yield from walk(c)
+
+
+def main():
+    os.makedirs(SHOTS, exist_ok=True)
+    a = App(bundle=os.path.join(HERE, "app", "dist", "fade.mjs"), size="1200x900")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        w, _, _ = shot(a, "fd-tall", "fd-tall.first")
+        scale = round(w / find(a.tree(), "fd-tall")["bounds"][2], 3)
+        lengths(a, scale)
+        fixed(a, scale)
+        still(a)
+        bar(a, scale)
+        reveal(a, scale)
+    finally:
+        a.stop()
+    print(f"{len(failures)} failures", flush=True)
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

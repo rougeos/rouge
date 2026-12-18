@@ -395,6 +395,7 @@ impl Resolver {
                         if v != "x" { out.push(Set("bounce_y", json!(true))) }
                     }
                     "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
+                    "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
                     _ => return no(&format!("{p} in @utility {u}")),
                 }
             }
@@ -515,6 +516,23 @@ impl Resolver {
             if let Some(v) = after(p) {
                 let px = self.spacing(v).ok_or_else(bad)?;
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
+            }
+        }
+        // The edge fade of a scrolling element (utilities.css): any of these turns it on.
+        // `scroll-fade-[12%]` is the full fade's share of the scroller's length.
+        if let Some(v) = after("scroll-fade-") && v.starts_with('[') && v.ends_with("%]") {
+            let x = arbitrary(v).and_then(|a| eval_num(&a)).filter(|x| x.unit == "%" && (0.0..=100.0).contains(&x.n)).ok_or_else(bad)?;
+            return Ok(vec![Set("fade", json!(true)), Set("fade_share", n(round3(x.n / 100.0)))]);
+        }
+        for (p, keys) in [
+            ("scroll-fade-min-s-", &["fade_min_s"][..]), ("scroll-fade-min-e-", &["fade_min_e"]), ("scroll-fade-min-", &["fade_min_s", "fade_min_e"]),
+            ("scroll-fade-reveal-s-", &["fade_reveal_s"]), ("scroll-fade-reveal-e-", &["fade_reveal_e"]), ("scroll-fade-reveal-", &["fade_reveal_s", "fade_reveal_e"]),
+            ("scroll-fade-inset-s-", &["fade_inset_s"]), ("scroll-fade-inset-e-", &["fade_inset_e"]),
+            ("scroll-fade-s-", &["fade_s"]), ("scroll-fade-e-", &["fade_e"]), ("scroll-fade-", &["fade_s", "fade_e"]),
+        ] {
+            if let Some(v) = after(p) {
+                let px = self.spacing(v).ok_or_else(bad)?;
+                return Ok(std::iter::once(Set("fade", json!(true))).chain(keys.iter().map(|k| Set(k, n(px)))).collect());
             }
         }
         for (p, keys) in [

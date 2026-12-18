@@ -749,6 +749,16 @@ export const PROPS = {
     return r(a === "x" ? { bounce_x: true } : a === "y" ? { bounce_y: true } : { bounce_x: true, bounce_y: true });
   },
   "--ui-bar-corners": (v) => r({ bar_corners: v.trim() !== "none" }),
+  // The edge fade of a scrolling element (utilities.css, scroll-fade-*).
+  "--ui-fade": (v) => r({ fade: v.trim() !== "none" }),
+  "--ui-fade-s": spacing("fade_s"), "--ui-fade-e": spacing("fade_e"),
+  "--ui-fade-min-s": spacing("fade_min_s"), "--ui-fade-min-e": spacing("fade_min_e"),
+  "--ui-fade-reveal-s": spacing("fade_reveal_s"), "--ui-fade-reveal-e": spacing("fade_reveal_e"),
+  "--ui-fade-inset-s": spacing("fade_inset_s"), "--ui-fade-inset-e": spacing("fade_inset_e"),
+  "--ui-fade-share": (v) => {
+    const n = evalNum(v);
+    return n && n.unit === "%" && n.n >= 0 && n.n <= 100 ? r({ fade_share: n.n / 100 }) : no(`fade share ${v.trim()} (a percentage)`);
+  },
 };
 
 /** Families for the coverage report, by Tailwind's documentation sections. */
