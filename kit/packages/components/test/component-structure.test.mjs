@@ -16,8 +16,6 @@ const OUT_OF_SCOPE = [/^packages\/style\/test\//, /^tests\/style-conformance\//,
 // change that converts it, and nothing is added to it. A listed file that passes fails the test,
 // so that the list cannot go stale.
 const NOT_CONVERTED = new Set([
-  "apps/canvas/examples/examples.canvas.tsx",
-  "apps/canvas/examples/page.tsx",
   "apps/demo/src/App.tsx",
   "apps/demo/src/Basics.tsx",
   "apps/demo/src/Bench.tsx",
