@@ -623,9 +623,16 @@ export const PROPS = {
     const out = {};
     for (const p of splitSpace(v).filter(Boolean)) {
       const m = p.match(/^blur\((.*)\)$/);
+      const sat = p.match(/^saturate\((.*)\)$/);
       if (m) out.bblur = px(m[1]) ?? 0;
+      else if (sat) {
+        const t = sat[1].trim();
+        const k = t.endsWith("%") ? Number(t.slice(0, -1)) / 100 : Number(t);
+        if (!Number.isFinite(k)) return no(`backdrop-filter ${p}`);
+        if (k !== 1) out.bsat = k;
+      }
       else if (p === "none") out.bblur = 0;
-      else return no(`backdrop-filter ${p} (only blur)`);
+      else return no(`backdrop-filter ${p} (only blur and saturate)`);
     }
     return r(out);
   },

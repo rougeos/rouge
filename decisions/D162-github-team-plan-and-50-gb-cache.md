@@ -48,6 +48,8 @@ Option 1, by the owner, after confirming that minutes stay free and unlimited on
 
 The 50 GB limit had no effect on its own. Only the first 10 GB of cache are free, and the organization's spending budget did not allow paid use, so when the cache reached 10 GB GitHub made all of it read-only: every save failed with the warning "Cache reservation failed: You have reached your configured budget, your cache is now read only to prevent additional charges", and for about 16 hours runs rebuilt what they should have restored. The coordinator found it while looking for why builds were slow, deleted 28 stale entries to bring the cache back under 10 GB, and told the owner. The owner then raised the budget: "I've updated the budget to be $40." Whether a save now succeeds above 10 GB is to be confirmed in a run. The workflows are being changed to delete old entries themselves and to report a refused save (board task T084).
 
+**Seen to work (2026-12-18, 00:03 UTC).** With the budget at 40 dollars, a run on `main` saved a 2.8 GB entry while 11 GB were already stored, and the entries added up to 13.9 GB afterwards. The cache is no longer read-only above 10 GB.
+
 ## Links
 
 - Refines [D105](D105-github-cache-for-our-elements.md). Earlier: [D020](D020-public-build-caches.md).

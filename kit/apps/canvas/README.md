@@ -233,7 +233,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 
 **What "pure renderer mode" means.** Everything inside the window is drawn by our renderer, as on Linux. The platform supplies only the window, the Metal surface, raw input, the clipboard and the input-method bridge. There are no native views, controls, scroll views or system menus in the window. Each part that macOS would otherwise substitute is set to ours (`PlatformBehaviour` in `crates/core/src/backend.rs`, mapped in `crates/backend-rune/src/platform.rs`):
 
-- **Scrolling:** ours. The momentum and the elastic edges are computed from the raw finger deltas with the framework's own physics, which are the same as on Linux (`kit/docs/backend.md`, "Scrolling physics"). macOS's momentum events are ignored. `KIT_PLATFORM_SCROLLING=platform` gives AppKit-driven momentum instead.
+- **Scrolling:** ours, as on Linux: the glide and the elastic edges are computed from the raw finger deltas with a native Mac list's physics (`kit/docs/backend.md`, "Scrolling physics"). macOS's momentum events are ignored. A mouse-wheel line is AppKit's, 10 points at once.
 - **Text:** Inter and Fira Code from `kit/fonts/`. They are rasterised by the renderer's own rasteriser with the weights it uses on Linux, never CoreText. `KIT_PLATFORM_TEXT=platform` gives the renderer's reproduction of CoreText's smoothing.
 - **Menus:** a menu the renderer would open by itself, such as a text field's context menu, is dismissed, as on Linux.
 - **Light and dark:** the canvas's own control (D). The system setting is only the initial value.
@@ -244,7 +244,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 - **Keyboard:** key repeat rate, the Command-key shortcuts and the input-method bridge are macOS's. The renderer's AppKit input bridge is known to drop some Japanese input (specs/02-desktop-environment.md, 10.28).
 - **Pointer and trackpad:**
   - Pointer acceleration and the trackpad's raw deltas come from macOS, so the same physics is fed a different input than on Linux.
-  - A mouse wheel notch is 40 pt on macOS and 120 pt on Linux.
+  - A mouse wheel line is 10 pt on macOS (AppKit's, at once) and 120 pt on Linux (eased).
 - **Font fallback:** glyphs that Inter and Fira Code lack come from the system's fonts (CoreText's list), not fontconfig's, so they differ.
 - **Colour:** the window is colour-managed as sRGB on a wide-gamut display.
 - **Rasterisation:** light text on dark backgrounds comes out slightly brighter at its edges than in the Linux snapshots. Light entries match within one level on average.
@@ -253,30 +253,29 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 
 Snapshots on the Mac use the renderer's own offscreen host (no window appears). They are written to `build/kit-mac/snapshots` (from a worktree, `snapshots-<name>`) unless `--out` is given.
 
-### Scrolling: compare
+### Glide and stretch
 
-The entry "Scrolling: compare" shows four lists side by side, and the window switches as the pointer moves over each:
+The entry "Scrolling / Glide and stretch" shows our scrolling, the one every scrolling element has on every platform, beside what it is: a long list (60 rows, to flick, glide and reach its ends) and a short one (12 rows in a view 7 rows tall, which a flick takes to its end at once and which stretches less than the long one, as a native list does). It was chosen in this canvas against a native list (T020; kit/docs/scrolling.md, "As a native Mac list", which also says what the earlier four-list comparison held).
 
-- "A: all ours": our physics, the glide after the fingers lift included, computed from the finger deltas.
-- "B: macOS glide, our bounce": the system's momentum moves the list after the fingers lift (on macOS), and where it reaches an end it turns into our stretch and return.
-- "C: all macOS": the system's momentum, stopping dead at the ends.
-- "D: as a Mac list": ours, with the glide, stretch and return of a native Mac list (a candidate; kit/docs/scrolling.md, "As a native Mac list").
+The entry's "Launch" switch sets how fast a flick's glide starts, for the whole window, until the owner chooses (T080): "as you chose it" (the default, what was felt when list D was chosen) or "as a native list (fitted)" (fitted on recordings of a native list under a real trackpad), with which the same flick carries about 2.5 times less far. `kit-canvas knobs launch=native` sets it from a tool; opening another entry puts the default back.
 
-To record what your hands do, open the canvas with a recording file, scroll in each list, then stop it and analyse the file:
+`kit/apps/canvas/dev/open-appkit-ref` opens a native AppKit list in a small window of its own, the size of the long list, to scroll beside it; it records its events and frames to `build/scroll/appkit-ref-*.jsonl`.
+
+To record what your hands do in ours, open the canvas with a recording file, scroll each list, then stop it and analyse the file:
 
 ```sh
 KIT_SCROLL_RECORD=$PWD/build/scroll.jsonl kit/apps/canvas/dev/open-mac
 python3 kit/tests/bench/scroll_analyze.py build/scroll.jsonl
 ```
 
-The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of the four lists in every drawn frame. The script reports each gesture:
+The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. The script reports each gesture:
 
 - the delay from the event to the window and to the drawn frame;
 - the finger's travel and its speed at lift;
 - the glide after lift, as drawn and as the system's momentum would have made it;
 - the stretch past an end.
 
-With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics. A gesture made in the platform's list can then be compared with ours for the same fingers.
+With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics headless. `kit/tests/bench/scroll_native_flicks.py` reads the native list's recordings.
 
 ## Fonts
 

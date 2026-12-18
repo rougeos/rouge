@@ -1,11 +1,11 @@
 ---
 id: T089
 title: Accessibility update: fix the slow walk in the library's shared core, carried in our renderer fork
-status: in-progress
+status: done
 owner: accessibility agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:10Z
+updated: 2026-12-17T23:47Z
 parent: T088
 ---
 
@@ -15,10 +15,10 @@ The owner chose option 1 of T088 (2026-12-17). With an assistive client reading 
 
 ## Done when
 
-- [ ] The patch, with a test that the old and the new filter give the same result over deep trees with hidden ancestors, applied to the fork by the coordinator, with its patch note.
-- [ ] The tree an assistive client reads is unchanged (the a11y checks pass; a dump before and after is identical).
-- [ ] First visits with accessibility on, before and after, on hosted runners, with the numbers.
-- [ ] Checked by the coordinator and on main.
+- [x] The patch, with a test that the old and the new filter give the same result over deep trees with hidden ancestors, applied to the fork by the coordinator, with its patch note.
+- [x] The tree an assistive client reads is unchanged (the a11y checks pass; a dump before and after is identical).
+- [x] First visits with accessibility on, before and after, on hosted runners, with the numbers.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -36,3 +36,12 @@ The owner chose option 1 of T088 (2026-12-17). With an assistive client reading 
 - 2026-12-17T22:40Z kit/sess-path (6270f30, from origin/main, pushed), asked by the coordinator: session.sh puts its state and sockets under /tmp/kit-sess-<checksum of the workspace's path> when the folder beside the workspace is too long for a socket (107 bytes), and stops with a clear message if SESS_STATE itself is; kitapp's RUN moves to /tmp/kit-run-<checksum> in the same case and an app's sockets are checked before binding. Verified from this worktree's long path in rouge-de-ts with no SESS_STATE and no bind mount: conformance --only assistive,inspect, 0 failed; a too-long SESS_STATE exits 2 with the message.
 - 2026-12-17T23:09Z Run 50174996905 on kit/t089 (0e2598a, pin bb1be3717) green, all ten jobs, no FAIL or UNJUDGED; conformance 188 PASS on both architectures. Hosted first visits, what accessibility adds to the same run's first visit with it off, before (run 50171532904 on kit/land21, pin fe37b7e24) -> after, ms: arm64 Bar 8.6->4.9, BarInsets 12.2->9.0, Compare 10.6->4.3, BounceLists 6.7->3.5, BigListScreen 15.3->12.4, BigListTemplateScreen 6.4->4.7; x86_64 Bar 10.5->3.9, BarInsets 15.1->7.1, Compare 8.7->1.8, BounceLists 6.6->2.9, BigListScreen 4.2->5.0, BigListTemplateScreen 7.8->3.8. With it on, absolute: arm64 Bar 35.3->30.9, BarInsets 44.5->37.8, Compare 35.8->28.5, BounceLists 33.7->28.3. About 3 to 8 ms less on the toolbar screens, roughly half of accessibility's cost; one run each side. Numbers added to the patch note (60792aa, pushed; a new run). kit/sess-path run 50175317748 green, all ten jobs.
 - 2026-12-17T23:10Z Coordinator: the agent's run 50174996905 (pin bb1be3717 on the land21 tree) is green on both architectures; hosted first visits with accessibility on fell by about 3 to 8 ms on the toolbar screens (arm64 Bar 8.6 to 4.9 ms added, Compare 10.6 to 4.3; x86_64 Bar 10.5 to 3.9, Compare 8.7 to 1.8). Stacked with the scrolling, load-measure, icon and remote-tool commits and the session socket path fix as kit/land25 for one landing; its run and a macOS type-check at the new pin are in progress.
+- 2026-12-17T23:47Z checked: The patch, with a test that the old and the new filter give the same result over deep trees with hidden ancestors, applied to the fork by the coordinator, with its patch note.
+- 2026-12-17T23:47Z checked: The tree an assistive client reads is unchanged (the a11y checks pass; a dump before and after is identical).
+- 2026-12-17T23:47Z checked: First visits with accessibility on, before and after, on hosted runners, with the numbers.
+- 2026-12-17T23:47Z checked: Checked by the coordinator and on main.
+- 2026-12-17T23:47Z done
+
+## Result
+
+On main since 2026-12-17 (e7832dc), landed on run 50180392011, read by the coordinator: all ten jobs green on arm64 and x86_64, 189 conformance and 570 behaviour checks pass on each, one known difference (T098). On the Mac the native module rebuilt at the new pin in 136 s and the canvas reopened from main with 125 entries from 27 files and no errors. The accessibility library's filter finds a node's hidden ancestors in one walk (our fork, bb1be3717, with a test over 1,500 generated trees); the tree an assistive client reads is byte-identical before and after on four screens. On hosted runners what accessibility adds to a first visit fell by about 3 to 8 ms on the toolbar screens (arm64 Bar 8.6 to 4.9 ms, Compare 10.6 to 4.3; x86_64 Bar 10.5 to 3.9, Compare 8.7 to 1.8), about half. Not measured on macOS. Also landed with it: the test session's sockets go under a short path when the checkout's path is long (the crash once reported as a broken session), and tests/tools/a11y-dump.py.

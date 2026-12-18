@@ -13,7 +13,7 @@
 #                   backing scale of the display it is on and the renderer has no override for a
 #                   live window, so other values are refused; snapshots take any (snapshot-mac --scale)
 #   --background    open without taking focus (for automated checks)
-# Environment: KIT_PLATFORM_SCROLLING, KIT_PLATFORM_TEXT, KIT_PLATFORM_MENUS = own (default) or
+# Environment: KIT_PLATFORM_TEXT, KIT_PLATFORM_MENUS = own (default) or
 # platform, to compare with macOS's own behaviour. Logs and state: build/kit-mac/ in the main checkout.
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"

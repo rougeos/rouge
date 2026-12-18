@@ -5,6 +5,7 @@
 #
 #   kit/tests/ci/box.sh start [--rust]   # pull, start, install (tests/ci/setup-fedora.sh)
 #   kit/tests/ci/box.sh run COMMAND...   # a bash command in kit/, as the user `ci`
+#                                        # (KIT_IN_BOX=1: already inside, run it here)
 #   kit/tests/ci/box.sh stop
 #
 # The repository is mounted at /src and cargo's home at /cargo (CARGO_HOME_HOST on the runner,
@@ -29,6 +30,11 @@ start)
   ;;
 run)
   shift
+  # Already inside such a machine (the remote build machine runs a whole suite inside one
+  # container; kit/docs/remote.md): the command runs here, as the current user.
+  if [ -n "${KIT_IN_BOX:-}" ]; then
+    cd "$repo/kit" && exec bash -lc "set -eo pipefail; $*"
+  fi
   env=()
   for v in GITHUB_ACTIONS CI TASK_TOOL KIT_SCROLL_TRACE CARGO_BUILD_JOBS; do
     [ -n "${!v:-}" ] && env+=(-e "$v=${!v}")
