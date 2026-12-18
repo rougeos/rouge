@@ -8,6 +8,7 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
 import math, os, sys, time
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -950,87 +951,229 @@ def materials_checks(a):
           {"start": start, "end": end, "frames": len(xs), "back": back[:5]})
     a.action("test-loose")
     a.action("test-slow")
+    settle()
+    looks_checks(a, settle, bar_point)
+
+
+def looks_checks(a, settle, bar_point):
+    """T127's switches on the Materials desktop example: each starts where it was (the window
+    material A, the selections Today), and each changes what is drawn when pressed, read from
+    pictures of the parts it paints."""
+    from collections import Counter
+    shots = os.path.join(KIT, "tests", "results", "looks")
+    os.makedirs(shots, exist_ok=True)
+
+    def checked(id):
+        return "checked" in (node(a, id).get("states") or [])
+
+    def colour(id, name):
+        """The most common colour of `id`'s picture: its fill, under its text."""
+        p = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=p, id=id)
+        im = Image.open(p).convert("RGB")
+        return Counter(im.getdata()).most_common(1)[0][0]
+
+    def mean(id, name):
+        p = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=p, id=id)
+        im = Image.open(p).convert("RGB")
+        px = list(im.getdata())
+        return tuple(round(sum(c[k] for c in px) / len(px)) for k in range(3))
+
+    def pick(id):
+        click(a, id)
+        settle()
+
+    # The defaults: nothing already seen changes.
+    check("looks.defaults", checked("mat-desk-chrome-a") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
+          [checked("mat-desk-chrome-a"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
+    # The window material: D (lighter) paints Files' sidebar lighter than A; back to A, as before.
+    side = "mat-desk-files-sidebar"
+    under_a = mean(side, "material-a")
+    pick("mat-desk-chrome-d")
+    under_d = mean(side, "material-d")
+    pick("mat-desk-chrome-a")
+    again = mean(side, "material-a-again")
+    check("looks.material-switches", checked("mat-desk-chrome-a") and sum(under_d) > sum(under_a) + 30 and max(abs(again[k] - under_a[k]) for k in range(3)) <= 2,
+          [under_a, under_d, again])
+    # Files in front, so its window is active; then a row of its table pressed (the table has the focus).
+    x, y = bar_point("files")
+    pointer("move", x, y)
+    pointer("click")
+    settle()
+    row = None
+    for n in walk(node(a, "mat-desk-files-table")):
+        if n.get("role") == "row" and str(n.get("id", "")).startswith("mat-desk-files-table-") and "header" not in str(n.get("id")):
+            row = n["id"]
+            break
+    pick(row)
+    today = colour(row, "row-today")
+    # Accent: the accent (#f0b100) while the table has the focus. The switch takes the press, so
+    # the row is pressed again to give the table the focus back.
+    pick("mat-desk-looks-list-accent")
+    pick(row)
+    accent = colour(row, "row-accent")
+    # Tint: a tint of the accent, focused or not.
+    pick("mat-desk-looks-list-tint")
+    tint = colour(row, "row-tint")
+    pick("mat-desk-looks-list-today")
+    back = colour(row, "row-today-again")
+    yellow = lambda c: c[0] - c[2]
+    check("looks.selection-switches",
+          yellow(today) < 12 and abs(accent[0] - 0xf0) <= 6 and abs(accent[1] - 0xb1) <= 6 and accent[2] <= 8
+          and yellow(tint) > 40 and sum(tint) > sum(accent) and back == today,
+          {"today": today, "accent": accent, "tint": tint, "today again": back})
+    # The sidebar's: Tint paints the selected place's row with the accent's tint; Today, as before.
+    # (Means: the row is over the translucent chrome, whose pixels vary with what is behind.)
+    place = next((n["id"] for n in walk(node(a, side)) if "selected" in (n.get("states") or []) and n.get("role") == "treeitem"), None)
+    s_today = mean(place, "side-today")
+    pick("mat-desk-looks-sidebar-tint")
+    s_tint = mean(place, "side-tint")
+    pick("mat-desk-looks-sidebar-today")
+    s_back = mean(place, "side-today-again")
+    check("looks.sidebar-switches", yellow(s_tint) > yellow(s_today) + 25 and max(abs(s_back[k] - s_today[k]) for k in range(3)) <= 2,
+          {"today": s_today, "tint": s_tint, "today again": s_back})
 
 
 def corners_checks(a):
-    """The screen corners to try (T133, materials/corners.tsx): the switch is there and square by
-    default (the desktop drawn as before: its corner pixels are the menu bar's and the
-    wallpaper's); with a radius chosen, the four corner pixels are black and the top bar's first
-    and last items lie inside the corner's curve, clear of it by at least their own distance from
-    the screen's top edge (the floating strip's: by at least its gap to the edge). The curve is
-    the renderer's continuous corner: a quarter superellipse of 1.25 r, exponent 2^1.5."""
+    """The screen corners to try (T133, desktop/screen-corners.tsx, materials/corners.tsx): the
+    switch is there and square by default (the desktop drawn as before: its corner pixels are the
+    menu bar's and the wallpaper's). With a radius chosen, for each of the top bar's five fits:
+    the four corner pixels are black; the bar's first and last items lie inside the screen's
+    curve, clear of it by at least their own distance from the top edge (a floating strip's: by
+    at least the strip's gap to the edge), and a strip's items clear its own rounded ends by their
+    distance from its top. The capsule's ends are half its height. The black bar: the band is
+    black edge to edge, and the area under it has rounded corners at its top too (the pixels just
+    under the bar at the screen's sides are black). The curves are the renderer's continuous
+    corners: a quarter superellipse of 1.25 r, exponent 2^1.5; once 1.25 r reaches half the
+    shorter side, of that half side, exponent 2.1435."""
     import tempfile
     from PIL import Image
-    W, H = 1200, 760
-    n = 2 ** 1.5
+    W, H, BAR_H = 1200, 760, 28
 
-    def curve(r, steps=96):
-        e = 1.25 * r
-        pts = []
-        for k in range(steps + 1):
-            t = k / steps * math.pi / 2
-            pts.append((e - e * math.cos(t) ** (2 / n), e - e * math.sin(t) ** (2 / n)))
-        return pts
+    def shape(r, side=float("inf")):
+        m = side / 2
+        return (m, 2.14354693) if r >= m else (min(1.25 * r, m), 2 ** 1.5)
 
-    def inside(r, x, y):
-        e = 1.25 * r
+    def curve(c, steps=96):
+        e, n = c
+        return [(e - e * math.cos(k / steps * math.pi / 2) ** (2 / n), e - e * math.sin(k / steps * math.pi / 2) ** (2 / n)) for k in range(steps + 1)]
+
+    def inside(c, x, y):
+        e, n = c
         if x < 0 or y < 0:
             return False
         if x >= e or y >= e:
             return True
         return ((e - x) / e) ** n + ((e - y) / e) ** n <= 1
 
-    def clear(r, x0, y0, x1, y1):
-        # The rect (corner frame) against the curve: -1 when its corner is outside the screen.
-        if not inside(r, x0, y0):
+    def clear(c, x0, y0, x1, y1):
+        # The rect (corner frame) against the curve: -1 when its corner is outside the shape.
+        if not inside(c, x0, y0):
             return -1
-        return min(math.hypot(max(x0 - px, 0, px - x1), max(y0 - py, 0, py - y1)) for px, py in curve(r))
+        return min(math.hypot(max(x0 - px, 0, px - x1), max(y0 - py, 0, py - y1)) for px, py in curve(c))
 
     def ends():
         # The bar's first and last items, by their place in the bar (the inspect tree's children).
         items = [c for c in node(a, "mat-menubar").get("children", []) if (c.get("bounds") or [0, 0, 0, 0])[3] > 0]
         return items[0]["bounds"], items[-1]["bounds"]
 
-    def corner_pixels():
+    def picture():
         p = os.path.join(tempfile.mkdtemp(prefix="kit-corners-"), "screen.png")
         a.inspect.call("snapshot", path=p, rect=[0, 0, W, H])
         im = Image.open(p).convert("RGB")
-        sx = im.width / W
-        return [im.getpixel((x, y)) for x, y in ((0, 0), (im.width - 1, 0), (0, round(H * sx) - 1), (im.width - 1, round(H * sx) - 1))]
+        s = im.width / W
+        return lambda x, y: im.getpixel((min(round(x * s), im.width - 1), min(round(y * s), im.height - 1)))
+
+    def corner_pixels(px):
+        return [px(0, 0), px(W, 0), px(0, H), px(W, H)]
 
     def settle():
         a.inspect.idle(5)
         time.sleep(0.3)
 
-    black = lambda px: max(px) <= 8
+    black = lambda p: max(p) <= 8
     states = lambda id: node(a, id).get("states") or []
     check("corners.switch", node(a, "corners-radius").get("role") == "radiogroup" and node(a, "corners-radius").get("label") == "Screen corners"
-          and [c.get("label") for c in node(a, "corners-radius").get("children", [])] == ["Square", "10", "16", "22"],
-          [node(a, "corners-radius").get("label"), [c.get("label") for c in node(a, "corners-radius").get("children", [])]])
-    px = corner_pixels()
+          and [c.get("label") for c in node(a, "corners-radius").get("children", [])] == ["Square", "10", "16", "22"]
+          and [c.get("label") for c in node(a, "corners-bar").get("children", [])] == ["Items clear the curve", "On the corner's centre", "Floating strip", "Capsule", "Black bar"],
+          [node(a, "corners-radius").get("label"), [c.get("label") for c in node(a, "corners-radius").get("children", [])],
+           [c.get("label") for c in node(a, "corners-bar").get("children", [])]])
+    px = corner_pixels(picture())
     first, last = ends()
     check("corners.default-square", "checked" in states("corners-radius-square") and not any(black(p) for p in px)
           and bounds(a, "mat-menubar") == [0.0, 0.0, 1200.0, 28.0] and first[0] == 16.0 and abs(W - (last[0] + last[2]) - 16) < 0.01,
           {"square": states("corners-radius-square"), "corners": px, "bar": bounds(a, "mat-menubar"), "first": first, "last": last})
     for radius in (10, 16, 22):
         a.action(f"corners-radius-r{radius}")
-        for fit in ("clear", "centre", "float"):
+        for fit in ("clear", "centre", "float", "capsule", "black"):
             a.action(f"corners-bar-{fit}")
             settle()
-            px = corner_pixels()
+            pic = picture()
+            px = corner_pixels(pic)
             first, last = ends()
             bar = bounds(a, "mat-menubar")
+            strip = fit in ("float", "capsule")
             # Each end item in its own corner's frame (the end one mirrored).
             f = (first[0], first[1], first[0] + first[2], first[1] + first[3])
             l = (W - last[0] - last[2], last[1], W - last[0], last[1] + last[3])
-            need = (lambda rect: (bar[1] if fit == "float" else rect[1]) - 0.25)
-            cf, cl = clear(radius, *f), clear(radius, *l)
-            check(f"corners.r{radius}-{fit}", "checked" in states(f"corners-radius-r{radius}") and all(black(p) for p in px)
-                  and cf >= need(f) and cl >= need(l),
-                  {"corners": px, "bar": bar, "first": [round(v, 1) for v in f], "clear": round(cf, 2), "last": [round(v, 1) for v in l], "clear_last": round(cl, 2)})
+            need = (lambda rect: (bar[1] if strip else rect[1]) - 0.25)
+            screen = shape(radius)
+            cf, cl = clear(screen, *f), clear(screen, *l)
+            seen = {"corners": px, "bar": bar, "first": [round(v, 1) for v in f], "clear": round(cf, 2), "last": [round(v, 1) for v in l], "clear_last": round(cl, 2)}
+            ok = "checked" in states(f"corners-radius-r{radius}") and "checked" in states(f"corners-bar-{fit}") and all(black(p) for p in px) and cf >= need(f) and cl >= need(l)
+            if strip:
+                # Against the strip's own ends: its radius the screen's less the gap (float, at
+                # most half its height) or half its height (capsule).
+                sr = bar[3] / 2 if fit == "capsule" else min(max(radius - bar[1], 0), bar[3] / 2)
+                own = shape(sr, bar[3])
+                sf = clear(own, f[0] - bar[0], f[1] - bar[1], f[2] - bar[0], f[3] - bar[1])
+                sl = clear(own, l[0] - bar[0], l[1] - bar[1], l[2] - bar[0], l[3] - bar[1])
+                seen.update({"strip_radius": sr, "clear_strip": round(sf, 2), "clear_strip_last": round(sl, 2)})
+                ok = ok and sf >= f[1] - bar[1] - 0.25 and sl >= l[1] - bar[1] - 0.25
+                if fit == "capsule":
+                    ok = ok and bar[3] == BAR_H and bar[1] >= 6
+            if fit == "black":
+                # The band: black at its middle and its ends; the area's top corners: black just
+                # under the band at the screen's sides, the wallpaper further in.
+                band = [pic(W / 2, 2), pic(1, BAR_H / 2), pic(W - 1, BAR_H / 2)]
+                area = [pic(0.5, BAR_H + 0.5), pic(W - 0.5, BAR_H + 0.5)]
+                inner = pic(1.25 * radius + 4, BAR_H + 1.25 * radius + 4)
+                seen.update({"band": band, "area_top_corners": area, "inside": inner})
+                ok = ok and bar == [0.0, 0.0, 1200.0, 28.0] and all(black(p) for p in band + area) and not black(inner)
+            check(f"corners.r{radius}-{fit}", ok, seen)
     a.action("corners-bar-clear")
     a.action("corners-radius-square")
     settle()
+    # The other switches hold across these (T127): a window material and the selection looks,
+    # chosen, stay chosen through a new corner, the two newer top bars (the black bar moves the
+    # window material's control off the band) and a new case, which draw the desktop again from
+    # scratch; then everything back as it was.
+    # The Dragging switch (T135) is held with them.
+    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
+    for id in picked:
+        a.action(id)
+    a.action("corners-radius-r16")
+    settle()
+    after_corner = [("checked" in states(id)) for id in picked]
+    after_bars = []
+    for fit in ("capsule", "black"):
+        a.action(f"corners-bar-{fit}")
+        settle()
+        after_bars += [("checked" in states(id)) for id in picked]
+    a.action("corners-bar-clear")
+    a.action("corners-case-corners")
+    settle()
+    after_case = [("checked" in states(id)) for id in picked]
+    a.action("corners-case-free")
+    a.action("corners-radius-square")
+    a.action("mat-desk-chrome-a")
+    a.action("mat-desk-looks-list-today")
+    a.action("mat-desk-looks-sidebar-today")
+    a.action("desk-dragging-follows")
+    settle()
+    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
+          {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})
 
 
 def corners():

@@ -181,11 +181,11 @@ export const TableAlternating = entry("Table: alternating rows (compare)", () =>
 export const TableLooks = entry("Table: selection look (compare)", () => (
   <Preview>
     <view className="flex flex-col gap-3">
-      <Note className="w-[820px]">For the owner to choose, as for the sidebar. Fill (the default): fill-3 with primary ink whether the table has the focus or not. Accent (macOS): the accent with on-accent ink while the table has the focus, fill-3 when it does not. Shown with the table focused by the keyboard, then accent unfocused.</Note>
-      <view className="flex flex-row gap-4">
-        {(["fill", "accent"] as const).map((look) => (
+      <Note className="w-[820px]">For the owner to choose, as for the sidebar. Fill (the default): fill-3 with primary ink whether the table has the focus or not. Accent (macOS): the accent while the table has the focus, under the ink of higher contrast on it (accent-ink: near-black on this yellow, where white would be 1.9:1), fill-3 when it does not. Tint (T127): a soft tint of the accent under the usual ink, focused or not. Shown with the table focused by the keyboard, then accent unfocused.</Note>
+      <view className="flex flex-row flex-wrap gap-4" style={{ w: 1480 }}>
+        {(["fill", "accent", "tint"] as const).map((look) => (
           <view key={look} className="flex flex-col gap-2">
-            <Caption>{look === "fill" ? "Fill, Focused" : "Accent, Focused"}</Caption>
+            <Caption>{{ fill: "Fill, Focused", accent: "Accent, Focused", tint: "Tint, Focused" }[look]}</Caption>
             <Pane className="w-[480px] h-[240px]"><FilesTable data={SOME} look={look} forceState={["focus"]} defaultSelected={["f2", "f1", "f8"]} testID={`tl-${look}`} /></Pane>
           </view>
         ))}
@@ -196,7 +196,7 @@ export const TableLooks = entry("Table: selection look (compare)", () => (
       </view>
     </view>
   </Preview>
-), { group: "Components/List and Table", size: [1520, 360] });
+), { group: "Components/List and Table", size: [1520, 720] });
 
 export const FocusRingPlacements = entry("Lists: where the focus ring goes (compare)", () => (
   <Preview>

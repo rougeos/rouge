@@ -3,6 +3,7 @@
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Text } from "./layout.tsx";
+import { WindowFrame } from "./Window.tsx";
 const Line = tiwi.view`flex flex-row items-start gap-[280px]`;
 
 const Pad = tiwi.view`px-[140px] pt-[60px] pb-[180px]`;
@@ -56,4 +57,36 @@ export const ShadowTokens = entry("Shadow tokens", () => (
       {SHADOW_TOKENS.map((t) => <Box key={t} $token={t} role="image" aria-label={`shadow@${t}`} />)}
     </Line>
   </Pad>
+), { group: "Components/Foundations", size: "content" });
+
+// Window shadows in dark, before and after (T127). After: the window frame as it draws itself now
+// (Window.tsx: shadow-window-dark when active, shadow-window-dark-inactive when not, under dark;
+// light unchanged). Before: the same frame's shape and edge under the old shadows (shadow-dialog
+// active, shadow-lg inactive, the same in both appearances). Over a dark and a mid backdrop, so the
+// outline and the lift show where a dark window meets a dark wallpaper, and where it meets a light
+// one. test/shadows-window.mjs reads the pixels outside each window's bottom edge.
+const Backdrop = tiwi.view`flex flex-row gap-[120px] px-[100px] pt-[60px] pb-[130px] ${{ tone: { dark: "bg-[#1e1e1e]", mid: "bg-[#6b7280]" } }}`;
+const OldWindow = tiwi.view`flex flex-col items-center pt-3 w-60 h-36 rounded-window corner-continuous bg-chrome ring-[0.5px] ring-line-2 ${{ shadow: { active: "shadow-dialog", inactive: "shadow-lg" } }}`;
+const Caption = tiwi.text`text-xs text-secondary`;
+export const WindowShadows = entry("Window shadows: dark, before and after", () => (
+  <view className="flex flex-col">
+    {(["dark", "mid"] as const).map((tone) => (
+      <Backdrop key={tone} $tone={tone} testID={`shadow-backdrop-${tone}`}>
+        {([true, false] as const).map((active) => (
+          <view key={String(active)} className="flex flex-row gap-[120px]">
+            <view className="flex flex-col gap-2">
+              <Caption>{`Before, ${active ? "active" : "inactive"}`}</Caption>
+              <OldWindow $shadow={active ? "active" : "inactive"} testID={`shadow-before-${active ? "active" : "inactive"}-${tone}`}>
+                <Text $weight="semibold">Before</Text>
+              </OldWindow>
+            </view>
+            <view className="flex flex-col gap-2">
+              <Caption>{`After, ${active ? "active" : "inactive"}`}</Caption>
+              <WindowFrame title="After" active={active} width={240} height={144} layout="unified" testID={`shadow-after-${active ? "active" : "inactive"}-${tone}`} />
+            </view>
+          </view>
+        ))}
+      </Backdrop>
+    ))}
+  </view>
 ), { group: "Components/Foundations", size: "content" });
