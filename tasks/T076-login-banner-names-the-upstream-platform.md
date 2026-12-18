@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T09:10Z
+updated: 2026-12-18T09:16Z
 ---
 
 ## Goal
@@ -20,3 +20,4 @@ The text console's login banner says 'Freedesktop Platform 26.08': the image's /
 ## Log
 
 - 2026-12-18T09:10Z started
+- 2026-12-18T09:16Z Read: fdsdk's components/os-release.bst installs /etc/issue ('Freedesktop Platform 26.08 \n \l'); /etc is rebuilt from the image's /etc at each boot. util-linux 2.42.4's agetty reads /etc/issue, else /run/issue, else /usr/lib/issue (UAPI config order), and \S prints os-release's PRETTY_NAME. Change on base/startup: the image step (os/include/oci-image.yml, beside os-release) removes fdsdk's /etc/issue and /etc/issue.net and writes /usr/lib/issue = '\S \n \l'. Checks: S1 (TEST image) and P0 (product) now fail unless every banner line above a login prompt matches 'Rouge <version> ... tty*' and none says Freedesktop Platform; the check was run against base run 50254138052's serial log (fails, as it should) and against the same log with the name replaced (passes).

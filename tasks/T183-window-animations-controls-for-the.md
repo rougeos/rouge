@@ -1,0 +1,22 @@
+---
+id: T183
+title: Window animations: controls for the opacity's curve and timing
+status: queued
+owner: window fade agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T09:23Z
+parent: T146
+---
+
+## Goal
+
+The owner, 2026-12-18, after trying the window animations page: "There are some configurations that I like of the window entrance, but I need more control over the opacity curve and timing to nail the feel." Today the window's opacity is a spring whose duration is a fixed share of the movement's (0.3, 0.7, 0.9 or 1, by kind) from a fixed start (0, or 0.4 for the stretch); the page offers no control of it. Wanted: the opacity's curve and timing set from the page, separately for opening and closing, with everything else on the page as it is.
+
+## Done when
+
+- [ ] Opening and closing each have opacity controls: the start value (the end value when closing), a delay before the fade starts, the fade's own duration, and its curve (today's spring, linear, ease in, ease out, ease in and out, and a custom curve with two control points); untouched, every kind looks exactly as today
+- [ ] A small plot of opacity against time beside the movement's progress, for the current settings; slow motion, the scrubber, the turn back midway and reduced motion all honor the new settings
+- [ ] A line of text with the current settings in full, which the owner can select and send, and which the coordinator can read from the running canvas; a way to set them back to the kind's defaults
+- [ ] Checks: at held points the opacity is the curve's value; the defaults unchanged; the page's labels fit; what the framework lacks to express these curves outside this page said in the report
+- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer

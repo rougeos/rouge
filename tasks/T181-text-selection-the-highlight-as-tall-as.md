@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:13Z
+updated: 2026-12-18T09:22Z
 parent: T048
 ---
 
@@ -24,3 +24,4 @@ The owner, 2026-12-18: "I see that we've decreased the caret size, but not the t
 
 - 2026-12-18T09:11Z started
 - 2026-12-18T09:13Z macOS measured (VM, macOS 27.0.1, scale 1, tests/bench/appkit/selection.swift; the selection line views' frames and the window's pixels down a column): in a field (system 11/13, Inter 12/13/14) the highlight is the line fragment, which is exactly the caret: 11+3, 13+3, 12+3, 13+3, 14+3 pt about the baseline. In a text view at the font's own line height the caret and each line's highlight are 13 above, 3 below; at line height 18 both 15 above, 3 below; at 24 both 21 above, 3 below (the extra goes above). Over several lines AppKit draws one rectangle for the middle lines and the pixels are one run with no stripe (0..64, 0..72, 0..96). So the highlight always has the caret's height and place, and lines join. Also seen: a line whose selection runs past its end is highlighted to the container's right edge (not in scope).
+- 2026-12-18T09:22Z Fork patch committed on a local branch from 950b7f0a4 (kit/patches/rune/proposed/selection-follows-caret.patch): CaretStyle::selection_follows(), default off; each line's highlight takes the caret's span on that line (caret_line_span, the caret's own rounding), joined upward to the line above's bottom. Kit: backend asks for it through a stand-in trait method that changes nothing until the pin has it; inspect op features reports selectionFollowsCaret; caret_height.py judges the highlight against the caret per field (light and dark) and selections over several lines in a new 4-line text area (all, ending at a line's start, from the blank line), else holds the old line-box values. WIP pushed to kit/t181 [skip ci]. Building kit against the patched renderer locally; remote run 20261218-092150-8b48 checks the caret part at today's pin.
