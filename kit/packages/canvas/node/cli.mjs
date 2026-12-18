@@ -88,7 +88,9 @@ switch (cmd) {
         // Entry files hand their updates to the list of entries, which re-reads them.
         bubble: "\\.canvas\\.tsx$",
         plugins: join(here, "vite-plugin.mjs"),
-        watch: folders.filter((f) => !isInside(f, KIT)),
+        // The shown folders outside the workspace, and the Rust code examples the examples'
+        // pages read as text (crates/ is not watched otherwise).
+        watch: [...folders.filter((f) => !isInside(f, KIT)), join(KIT, "crates/kit-macros/examples")],
       },
     });
     break;
