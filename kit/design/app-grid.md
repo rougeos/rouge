@@ -222,7 +222,7 @@ Sources were read on 2026-12-18; each item gives its source's date. Sizes marked
 
 ## 2. The candidates in the canvas
 
-All four are under Prototypes / Desktop, over the desktop prototype at 1440 by 900 (the menu bar 28 pt, the dock's top 68 pt above the bottom). The code is in `kit/apps/prototypes/app-grid/`.
+All four are under Prototypes / Desktop, over the desktop prototype at 1440 by 900 (the menu bar 28 pt, the dock's top 76 pt above the bottom, its dots included). The code is in `kit/apps/prototypes/app-grid/`.
 
 **The entries:**
 - "Desktop: app grid launcher (compare)" is live. It has switches for the design, the set of apps, open or closed, and the pointer highlight. The dock's Apps button, the keys and the pointer all work, and the app "opened" is named under the screen.

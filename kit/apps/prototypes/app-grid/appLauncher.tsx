@@ -1,5 +1,5 @@
 // The app grid launcher's three grid candidates (T204), drawn over the desktop prototype's screen
-// (1440 by 900, the menu bar 28 pt, the dock's top 68 pt above the bottom):
+// (1440 by 900, the menu bar 28 pt, the dock's top 76 pt above the bottom, its dots included):
 // - `full` (A, after Launchpad): the whole screen, the menu bar and the dock included, under the
 //   popup material and a 40 pt blur; a small search field at the top; 7 by 5 tiles of 80 pt icons
 //   a page; typing filters the grid in place.
@@ -123,7 +123,7 @@ const Plate = tiwi(Column)`
       `,
       panel: `
         absolute
-        bottom-[76px]
+        bottom-[84px]
         start-[448px]
         w-[544px]
         gap-4

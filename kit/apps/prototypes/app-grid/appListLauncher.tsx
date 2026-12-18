@@ -41,7 +41,7 @@ const Backdrop = tiwi.view`
 
 const Plate = tiwi(Column)`
   absolute
-  bottom-[76px]
+  bottom-[84px]
   start-[360px]
   w-[720px]
   h-[560px]
