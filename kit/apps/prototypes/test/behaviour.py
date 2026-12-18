@@ -756,10 +756,10 @@ def materials_checks(a):
         end = place("messages")
     check("materials.slow-cancel-restores", end[:2] == start[:2], [start, end])
     # Following the pointer (T135, docs/drags.md), still answering 40 ms late: each frame shows
-    # the window where the pointer was when the frame started, not where the app had got to.
-    # Moves 4 pt right at 60 a second; for each frame drawn, the latest move written at least
-    # 8 ms before the frame started (time for the input to reach the window) must be shown, or
-    # one after it.
+    # the window at every move the interface thread had handled before the frame started, not
+    # where the app had got to. Moves 4 pt right at 60 a second; the times are the window's own
+    # (its record of the drag, `drags`, and of its frames, `lists`), so the input's trip to the
+    # window is not counted.
     settle()
     start = place("messages")
     x, y = bar_point("messages")
@@ -767,28 +767,33 @@ def materials_checks(a):
     raw("down")
     time.sleep(0.1)
     a.inspect.call("lists", record=True)
-    sent = []
     for i in range(1, 31):
         raw("move", x + 4 * i, y)
-        sent.append((time.time() * 1000, 4 * i))
         time.sleep(1 / 60)
     time.sleep(0.1)
     frames = a.inspect.call("lists", record=False)
     raw("up")
-    behind = []
+    time.sleep(0.2)
+    rec = a.inspect.call("drags")
+    moves = [m for m in rec.get("inputs", []) if m.get("phase") == "move"][-30:]
+    # Each move's travel, in order, and when the interface thread handled it.
+    handled = [(m["input"] + m["ui"], 4 * (k + 1)) for k, m in enumerate(moves)]
+    behind, shown = [], 0
     for f in frames.get("drawn", []):
         r = f.get("nodes", {}).get("mat-desk-messages", {}).get("rect")
-        began = f.get("started") or f.get("at")
-        due = [t for (w, t) in sent if w <= began - 8]
-        if r and due and r[0] - start[0] < due[-1] - 0.01:
+        began = f.get("started")
+        if not r or began is None:
+            continue
+        shown += 1
+        due = [t for (w, t) in handled if w < began]
+        if due and r[0] - start[0] < due[-1] - 0.01:
             behind.append([round(r[0] - start[0], 1), due[-1]])
-    shown = len([f for f in frames.get("drawn", []) if f.get("nodes", {}).get("mat-desk-messages")])
-    check("materials.follow-first-frame", shown > 5 and not behind, [shown, behind[:6]])
-    # The window recorded the same: every move drawn by the interface thread in a frame of its
-    # own (`followed`), before the app answered it.
-    g = (a.inspect.call("drags").get("last") or {})
-    fol = (g.get("stages") or {}).get("input-followed") or {}
-    check("materials.follow-recorded", fol.get("n", 0) >= 30 and fol.get("median", 1e9) < 40, fol)
+    check("materials.follow-first-frame", len(moves) == 30 and shown > 5 and not behind, [len(moves), shown, behind[:6]])
+    # The record says the same: each move drawn by the interface thread (`followed`) well before
+    # the app's own frame showed it (`presented`, a 40 ms answer and more later).
+    st = ((rec.get("last") or {}).get("stages") or {})
+    fol, delay = st.get("input-followed") or {}, ((rec.get("last") or {}).get("delay") or {})
+    check("materials.follow-recorded", fol.get("n", 0) >= 30 and fol.get("median", 1e9) < delay.get("median", 0) - 30, {"followed": fol, "delay": delay})
     end, until = place("messages"), time.time() + 5
     while time.time() < until and end[0] != start[0] + 120:
         time.sleep(0.1)
