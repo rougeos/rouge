@@ -5,7 +5,7 @@ status: in-progress
 owner: window fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:26Z
+updated: 2026-12-18T09:30Z
 parent: T146
 ---
 
@@ -25,3 +25,4 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 
 - 2026-12-18T09:24Z started
 - 2026-12-18T09:26Z Branch kit/t183 from origin/main. Read the page, motion.ts and window-motion.mjs. Starting a baseline on the remote machine at main: every kind's plans and held poses as JSON, and the held frames of every animation (window-motion.mjs --pictures), hashed, to compare after the change.
+- 2026-12-18T09:30Z Baseline at main (remote run 20261218-092659-8627): the plans and held poses of every kind, origin, reduced motion and slow motion hashed (one JSON); 144 held frames of window-motion.mjs --pictures hashed. Kept under build/t183/ to compare after the change.

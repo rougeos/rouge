@@ -22,3 +22,4 @@ The owner, 2026-12-18: "Let's used joined buttons in the file app for the back f
 
 - 2026-12-18T09:30Z started
 - 2026-12-18T09:30Z Added by the owner, 2026-12-18: "For the buttons in the files toolbar, there's no reason new folder and share to be spaced closer." Today the two are in a toolbar group, 4 pt apart, while the toolbar's own items are 10 pt apart. They take the toolbar's own spacing; a check holds the gaps after the title equal. Other uses of the closer group are listed and shown, not changed.
+- 2026-12-18T09:30Z Addition from the owner via the coordinator: "For the buttons in the files toolbar, there's no reason new folder and share to be spaced closer." New Folder and Share get the toolbar's own gap instead of the group's 4 pt; a check that the gaps after the title are all equal is added.
