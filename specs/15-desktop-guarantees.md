@@ -16,6 +16,8 @@ Related, decided elsewhere: an app chooses a pointer cursor by kind and supplies
 
 ## What they ask of each part (the desktop coordinator's first reading; the OS coordinator's to design)
 
+The base system's part now has a proposed design: [32-guarantees-base-system.md](32-guarantees-base-system.md) (not decided, not built).
+
 - **The compositor:** takes input first and keeps the reserved action for itself; never blocks on an app; can always draw its own frame; bounds what one app can ask of it.
 - **The shell:** runs no app code; takes what apps contribute (menus, status icons) as data; shows what is running without a window and what starts at login.
 - **The app framework:** offers an app no way to bind or suppress the reserved action, to set a picture for a standard cursor, or to hide from the indicator. It gives an app a way to ask who holds a file, a port or a device, and its standard error dialog says it (D88).
