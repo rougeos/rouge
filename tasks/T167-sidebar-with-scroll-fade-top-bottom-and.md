@@ -1,11 +1,11 @@
 ---
 id: T167
 title: Sidebar with scroll fade: top, bottom and scroll bar on the content panel's edges
-status: in-progress
+status: done
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:45Z
+updated: 2026-12-18T08:16Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ The owner, 2026-12-18, after trying the scroll fade in the canvas: "Two small ch
 - [x] Measured first, from the renderer's boxes: where the faded sidebar's scroll area and its scroll bar start and end today, against the top and bottom edges of the content panel beside it
 - [x] In a sidebar with the scroll fade, the scroll area's top edge is on the line of the content panel's top edge and its bottom edge on the line of the panel's bottom edge, so the fades end exactly there; the scroll bar's track starts and ends on the same two lines
 - [x] A sidebar without the scroll fade is unchanged, and nothing else about the fade changes; a check holds the four edges, in light and dark; the three entries updated
-- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer
+- [x] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer
 
 ## Log
 
@@ -29,3 +29,12 @@ The owner, 2026-12-18, after trying the scroll fade in the canvas: "Two small ch
 - 2026-12-18T07:45Z checked: Measured first, from the renderer's boxes: where the faded sidebar's scroll area and its scroll bar start and end today, against the top and bottom edges of the content panel beside it
 - 2026-12-18T07:45Z checked: In a sidebar with the scroll fade, the scroll area's top edge is on the line of the content panel's top edge and its bottom edge on the line of the panel's bottom edge, so the fades end exactly there; the scroll bar's track starts and ends on the same two lines
 - 2026-12-18T07:45Z checked: A sidebar without the scroll fade is unchanged, and nothing else about the fade changes; a check holds the four edges, in light and dark; the three entries updated
+- 2026-12-18T08:16Z checked: Measured first, from the renderer's boxes: where the faded sidebar's scroll area and its scroll bar start and end today, against the top and bottom edges of the content panel beside it
+- 2026-12-18T08:16Z checked: In a sidebar with the scroll fade, the scroll area's top edge is on the line of the content panel's top edge and its bottom edge on the line of the panel's bottom edge, so the fades end exactly there; the scroll bar's track starts and ends on the same two lines
+- 2026-12-18T08:16Z checked: A sidebar without the scroll fade is unchanged, and nothing else about the fade changes; a check holds the four edges, in light and dark; the three entries updated
+- 2026-12-18T08:16Z checked: The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer
+- 2026-12-18T08:16Z done
+
+## Result
+
+On main (65c318c1). A faded sidebar's list starts and ends on the content panel's edges, and the scroll bar's track runs between them. Main's run 50251534595 on b9b31acd passed (arm64 and macOS; the x86_64 build too; x86_64 tests did not run there, see T152). Looked at magnified on the Mac's GPU renderer in dark, both ends. Open for the owner: whether sidebars without the fade should follow.

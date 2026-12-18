@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:51Z
+updated: 2026-12-18T08:00Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ Found on 2026-12-18 while a blur check failed in the workflow (T135): a screensh
 
 - 2026-12-18T07:51Z started
 - 2026-12-18T07:51Z assigned: drag agent
+- 2026-12-18T08:00Z Kit side written (kit/t173, not pushed): inspect request `present` in the core (default: not supported) and the Rune backend (present.rs: on the interface thread after every earlier batch, notes the last batch applied, queues Tx::after_presented, which forces a frame even with nothing changed; the frame hook names the frame; answers {frame, batch, shown: display|sent} or discarded). kitapp.screenshot presents first and returns the answer (50 ms grace only when 'sent'). Remote: present answers in 1.3-2.1 ms, 'sent' with today's renderer; core inspect test passes. Finding: the renderer already has the mechanism (Tx::after_presented with wp_presentation feedback) on its GPU path; the CPU painter on Wayland never requests the feedback and completes on the next loop turn. Fork patch written: request wp_presentation feedback before the CPU commit when something waits, wait on it in frame_host, rearm and register for on_frame_presented (2 files, +43 -2); building kit against it on the local build machine.

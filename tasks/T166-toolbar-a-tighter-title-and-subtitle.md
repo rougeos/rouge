@@ -5,7 +5,7 @@ status: in-progress
 owner: toolbar title agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:53Z
+updated: 2026-12-18T08:13Z
 ---
 
 ## Goal
@@ -29,3 +29,5 @@ The owner, 2026-12-18: "The title/subtitle pair for windows doesn't really work 
 - 2026-12-18T07:35Z checked: The gap between the title and the subtitle is smaller, so that the pair sits in the bar with room above and below; the default changes for the gap only
 - 2026-12-18T07:35Z checked: A smaller subtitle is shown as a choice in a compare entry (today's size and one or two smaller ones, each with the new gap), not made the default, since the owner said maybe; the pair stays centered on the line of the bar's controls
 - 2026-12-18T07:53Z Workflow run 50249141395 on cd1b1a71 (the old 16-job workflow) passed every job, arm64, x86_64 and macOS. Then merged origin/main into kit/t166 (ac5ba7de, pushed [skip ci], no conflicts); on the remote, on the merged tree, the component structure check passes with the new compare entry and no line added to its list, and the typecheck passes. No run of the merged tree has been started yet; the coordinator decides whether to start one. Done-when items 1 to 3 met; item 4 waits on the coordinator.
+- 2026-12-18T07:54Z Coordinator: the merged tree (ac5ba7de, pushed with a skip mark) had no run, so one was started by hand on kit/t166. It is also the first branch run under the new workflow (T152): expected 7 jobs.
+- 2026-12-18T08:13Z Coordinator: the branch's run 50252013181 read (green on arm64, and macOS where it ran). Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together. Run 50254704658.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T07:48Z
+updated: 2026-12-18T08:09Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ Three things left by the build-run work (T084) so that a run stays at about 40 m
 
 ## Done when
 
-- [ ] The entry holding every freedesktop-sdk artifact used is saved again when a run pulled something new (today it is saved once per pin, and later additions are pulled in every run)
-- [ ] A crate download that fails is tried again before the build fails (run 50210484107 failed on one download in the graphics test client; the plugin returns nothing on a failed download)
-- [ ] A waiting helper in os/tools that keeps the shared API rule (one call per pass, no sooner than every two minutes, a failed call means not known), and a page of OS CI notes that names it
+- [x] The entry holding every freedesktop-sdk artifact used is saved again when a run pulled something new (today it is saved once per pin, and later additions are pulled in every run)
+- [x] A crate download that fails is tried again before the build fails (run 50210484107 failed on one download in the graphics test client; the plugin returns nothing on a failed download)
+- [x] A waiting helper in os/tools that keeps the shared API rule (one call per pass, no sooner than every two minutes, a failed call means not known), and a page of OS CI notes that names it
 
 ## Log
 
@@ -31,3 +31,8 @@ Three things left by the build-run work (T084) so that a run stays at about 40 m
 - 2026-12-18T07:01Z Coordinator asked to prove the save-again path before merge. Local check (rouge-base, through heavy, build/bst-cache, aarch64, kernel rouge): bst show --deps all on the three targets lists 753 freedesktop-sdk keys; the cache holds 536 freedesktop-sdk ref files = 268 artifacts. All 268 artifacts are listed, each listed key on disk is a ref file named with the artifact's strong key, no listed key is missing as a file while its artifact exists; the 268 ref files not listed are the weak-key refs of those same artifacts, which own-cache.py copies with them (it walks every ref and matches the artifact's strong key). A strict build (BuildStream's default, ours) looks artifacts up by strong key; weak-key refs serve only non-strict builds.
 - 2026-12-18T07:22Z Proof run 1, 50244675792 (e8c2c241, forced save again; cancelled after both image jobs ended): restored main's plain entries, 0 elements pulled, mode resave; bst show listed 605 (aarch64) and 601 (x86_64) freedesktop-sdk keys; exported 391 and 387 artifacts, 782 and 774 refs, exactly the refs restored (guard: 100 %); raw 12.48 GB and 10.25 GB (x86_64 byte-identical in size to main's first export, 10,247,684,503 B); saved and checked: 4.18 GB and 4.29 GB against main's 4.18 GB and 4.29 GB. Temporary commit reverted, pushed for run 2.
 - 2026-12-18T07:48Z Proof run 2, 50247625306 (5d448cf3, temporary commit reverted): 0 elements pulled on both, save none, BUT it restored main's plain fdsdk-all-ARCH-<pin> entries, not the branch's run-named ones: with the plain key listed as a restore key GitHub preferred its exact match to the '-run-' prefix of the first line. On main that would have ignored every save again while the plain entry existed. Fixed (plain key dropped from restore-keys; fallback fdsdk-all-ARCH- still finds the plain entry when no run-named one exists); pushed for run 3, which must restore the branch's run-named entry.
+- 2026-12-18T08:08Z Proof run 3, 50251237677 (c45ba93d, final state; cancelled after both image jobs ended): restored the branch's run-named entries fdsdk-all-ARCH-<pin>-run-50244675792-1 (774 and 782 refs imported), 0 elements pulled on both, save none (aarch64's Pull Queue shows 1, cryptsetup in 0 s, a ref the entry already holds, as on main). After the cancels the branch's entries are all full size (own entries 0.91 and 1.05 GB, nothing empty); its two fdsdk-all entries deleted. Final state c45ba93d on base/ci-followups (temporary commit reverted in 5d448cf3). Finished; for the coordinator's review.
+- 2026-12-18T08:09Z checked: The entry holding every freedesktop-sdk artifact used is saved again when a run pulled something new (today it is saved once per pin, and later additions are pulled in every run)
+- 2026-12-18T08:09Z checked: A crate download that fails is tried again before the build fails (run 50210484107 failed on one download in the graphics test client; the plugin returns nothing on a failed download)
+- 2026-12-18T08:09Z checked: A waiting helper in os/tools that keeps the shared API rule (one call per pass, no sooner than every two minutes, a failed call means not known), and a page of OS CI notes that names it
+- 2026-12-18T08:09Z Proof read by the coordinator and merged into main (6d2e68df). The forced save on the branch (run 50244675792) wrote entries equal to main's (782 and 774 ref files, 4.18 and 4.29 GB); the first restore test (50247625306) showed a real fault: with the plain key among the restore keys GitHub restored the first entry by exact match, so on main every later save would have been ignored; fixed, and run 50251237677 restored the new entries and pulled nothing on both architectures. The guard (no save under 90 % of what was restored) has not been seen to trip. Spec 08 section 4.4 and AGENTS.md updated. Branch, worktree and cache entries deleted. Done once main's own run with these changes is read

@@ -5,7 +5,7 @@ status: in-progress
 owner: inline text agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:48Z
+updated: 2026-12-18T08:13Z
 ---
 
 ## Goal
@@ -28,3 +28,6 @@ A text element today holds one string. Localization (D95) needs a sentence with 
 - 2026-12-18T07:35Z Correction: the first Done-when item was ticked by mistake; it holds only once the coordinator has read the design (the tool has no untick).
 - 2026-12-18T07:39Z Core: paragraph.rs flattens a text with runs (stretches, pressable runs, icons), drops a run's box properties with a warning naming property and source, and builds from an arrangement of slots (reorder, a dropped slot, a slot with no run: its words drawn plainly). 12 unit tests pass in the build machine. underline/no-underline mapped in both resolvers (ul).
 - 2026-12-18T07:48Z Coordinator's answers taken in: no hover change on a link (compare knob linkHover in the entry), focus ring 2 pt off the glyphs recorded, Rust via t! noted. Built: backend paragraph (spans, links, inline icons), Link (link.tsx), entry 'Text: inline runs', behaviour part inline-text, picture check inline-text.mjs, docs. Local checks in the build machine: tsc clean, style and components unit tests (structure test included) pass, style conformance 695/695 lines match. Remote run 20261218-074529-35dc queued behind others; addon building locally meanwhile.
+- 2026-12-18T07:54Z Pushed 6f597e16 (main merged; inline-text in behaviour shard 2): workflow run 50251863825. Build machine: tsc, unit (structure included), conformance 695/695, core 16, behaviour inline-text 15 PASS, picture check inline-text.mjs pass at scales 1 and 2. Pictures in the worktree's build/t169/pictures.
+- 2026-12-18T08:10Z Workflow run 50251863825 passed (arm64: build, unit-pictures, conformance, behaviour 1 and 2; macOS compile). Step 2 is complete on kit/t169 at 6f597e16; it is the coordinator's to review and land.
+- 2026-12-18T08:13Z Coordinator: the branch's run 50251863825 read (green on arm64, and macOS where it ran). Combined with four other passed branches (T166, T157, T146, T169, T162, in that order) into five signed commits, one a task, pushed as kit/land46 so the workflow runs once on the combination before it reaches main: T146 and T169 both extend the same line of the core's style merge (resolved keeping both sets of fields), and three branches change Rust that was never compiled together. Run 50254704658.

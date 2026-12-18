@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:50Z
+updated: 2026-12-18T08:16Z
 ---
 
 ## Goal
@@ -36,3 +36,5 @@ Bottleneck, measured by the kit coordinator on 2026-12-18 at 06:27 UTC: eight ki
 - 2026-12-18T07:49Z checked: ci status, wait and pictures and the task tool understand a run without x86_64 jobs; kit/docs/ci.md and the AGENTS.md pointer say what runs where and why, with the measurement
 - 2026-12-18T07:49Z checked: Looked at and stated: what else would cut job-minutes per run without losing a check (jobs that could share a runner, the build artifact's hand-off, the shard count against queueing), as a short ranked list with numbers from recent runs; nothing of it done without the coordinator's word
 - 2026-12-18T07:50Z Landed on main as b14f2b6f (signed) on run 50248934686, read by the coordinator through the agent's report and the status tool (arm64, macOS and x86_64 green). Two conflicts resolved by the coordinator: the shard list (the parts added on main since, switch, fade and canvas-pan, go in the second shard; the shard guard passes on the merged tree: 15 parts in 2 shards) and the docs' table. AGENTS.md's pointer rewritten in the same commit. To prove after landing: the first branch run that merges main is 7 jobs.
+- 2026-12-18T08:13Z Proof after landing: the first branch run under the new workflow, 50252013181 on kit/t166, was 7 jobs (plan, build, unit-pictures, conformance, two shards, the shard guard), x86_64 and macOS skipped with the reason printed; green 16 minutes after it was started.
+- 2026-12-18T08:16Z Found by the coordinator reading main's first run under the new workflow (50251534595, green): the x86_64 build ran and passed, but the four x86_64 test jobs were skipped. On main the planning job is skipped, the x86_64 build needs it, and GitHub skips a job downstream of a skipped one unless its condition holds a status function; the two x86_64 test jobs' conditions have none. So main ran 8 jobs, not 12, and nothing tested x86_64 there. Fix: '!cancelled() &&' in those two conditions; it goes to main with the next landing, and that run is the proof.
