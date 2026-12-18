@@ -1,6 +1,6 @@
 // The "light bands" background (T205), in the manner of a game console's home screen that the
 // owner named: a deep field of one color, wide soft crests of light curving across it, fine bright
-// threads along them, a few large out-of-focus glows that breathe, and small particles rising and
+// threads along them, a few large out-of-focus glows that drift, and small particles rising and
 // twinkling. The curves are the tops of very large circles (the renderer has no free curves and no
 // radial gradient): a crest is a circle a few screens wide filled with a gradient that is light at
 // its top edge and clear a few hundred points below; a thread is such a circle's hairline edge; a
@@ -121,7 +121,7 @@ export const BandsBackground: FC<BandsBackgroundProps> = props => {
         const d = g.d * w;
         return (
           <Layer key={`g-${i}`} role="none" style={{ abs: [g.x * w - d / 2, g.y * h - d / 2], w: d, h: d, ...slide(g.drift, [0.4 * (i % 2 === 0 ? 1 : -1), 0.15]) }}>
-            <Round role="none" style={{ abs: [0, 0], w: d, h: d, fill: tint(color, 0.3, 0.1), shadow: [[0, 0, d, d * 0.2, tint(color, 0.2, 0.22)]], ...pulse(g.p) }} />
+            <Round role="none" style={{ abs: [0, 0], w: d, h: d, fill: tint(color, 0.3, 0.1), shadow: [[0, 0, d, d * 0.2, tint(color, 0.2, 0.22)]] }} />
           </Layer>
         );
       })}

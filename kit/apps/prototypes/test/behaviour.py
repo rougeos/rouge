@@ -1795,11 +1795,14 @@ def lock_checks(a):
             break
         time.sleep(0.15)
     check("lock.accepted", ok, node(a, "lock-unlocked"))
-    # A person is chosen by pressing their button too.
+    # A person is chosen by pressing their button too, and the field keeps the keys.
     a.inspect.act("lock-again", "press")
     time.sleep(0.3)
-    a.inspect.act("lock-user-mei", "press")
+    click(a, "lock-user-mei")
     check("lock.press-chooses", wait_label("Password for Mei Tanaka"), named())
+    typed("x")
+    check("lock.typing-after-press", "lock-field" in focused(a) and (node(a, "lock-submit").get("states") or []) == [s for s in (node(a, "lock-submit").get("states") or []) if s != "disabled"],
+          [focused(a), node(a, "lock-submit").get("states")])
 
 
 def lock():

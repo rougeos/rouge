@@ -1,6 +1,6 @@
-# The lock screen and animated backgrounds: research
+# The lock screen and animated backgrounds: research and candidates
 
-Status: research for a proposal, nothing decided (task T205, written 2026-12-18).
+Status: **a proposal, nothing decided** (task T205, first two items; written 2026-12-18). Research (sections 1 to 3), then our candidates in the canvas (section 4), the animated backgrounds and what they cost (section 5), a recommendation (section 6), what the screen needs from the base system (section 7), the proposed questions for the owner (section 8) and what was not checked (section 9). Nothing is built into a real session.
 
 This note describes how the main desktop, tablet and console systems draw the screen shown before anyone is signed in (the sign-in screen) and the screen shown over a locked session (the lock screen), and how animated backgrounds such as the PlayStation 5's are made to stay quiet. It ends with lessons for our own candidates.
 
