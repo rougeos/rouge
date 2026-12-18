@@ -59,6 +59,8 @@ Why the cgroup and not the process name: a process cannot leave its cgroup witho
 
 ### 1.2 The interface: one small service for the system, `rouge-who`
 
+Status of this section (OS coordinator, T113, 2026-12-18): **built and reviewed on its branch (`base/who`), parked: not merged into the image, to be reworked as a library, probably in the desktop layer.** The owner did not ask for a service: D88 is a principle for the system's own dialogs ("I don't think I said we needed a whole dedicated service for that. This was more of a guiding principles for OS dialogs (like deleting a file in the files app)"). A privileged service that any local process can reach is more than that principle needs. Most of what is below (the walk of `/proc`, the cgroup rule, naming, Identify) works as a library that a system app runs with the user's own rights, about the user's own programs; the socket, the caller check, the capabilities and the budgets then fall away. The rework is not started. What follows records the service as built and tested on the branch.
+
 A system service, socket-activated, running as root with only `CAP_SYS_PTRACE` and `CAP_DAC_READ_SEARCH` (needed to read other users' and services' `/proc/<pid>/fd`). Varlink on `/run/rouge/who.socket`, like the account service's userdb socket (spec 26 section 9). A Rust client crate is the library the system's own parts link; a small command `who-holds` wraps it for our services, tools and tests. Two calls:
 
 ```
