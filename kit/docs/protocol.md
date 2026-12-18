@@ -109,7 +109,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 
 | Op | Meaning |
 | --- | --- |
-| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtual list whose rows the interface renders), `tlist` (a template list whose rows the core builds from a template and records, [lists.md](lists.md)), `raw` (a bare text run inside a `text`), `icon` (a vector glyph, below), `surface` (pictures made outside the tree, such as a web page, [web-view.md](web-view.md)). |
+| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtual list whose rows the interface renders), `tlist` (a template list whose rows the core builds from a template and records, [lists.md](lists.md)), `raw` (a bare text run inside a `text`; a `text` inside a `text` is a styled or pressable run of the same paragraph, [proposals/inline-text.md](proposals/inline-text.md)), `icon` (a vector glyph, below), `surface` (pictures made outside the tree, such as a web page, [web-view.md](web-view.md)). |
 | `["u", id, {prop: value or null}]` | Patch props; `null` removes a prop. |
 | `["t", id, text]` | Set a raw node's text. |
 | `["v", id, value, ack]` | Set an input's text. Dropped if the user has edited the field since the input event numbered `ack`, or if the value equals the field's (see "Inputs"). |
@@ -172,7 +172,8 @@ Props are defined by what they mean, not by any renderer's types.
 | `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384. |
 | `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
-| `text` | A `text` node's own text (instead of `raw` children). |
+| `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
+| `slot` | A run's name for its place in a message: an arrangement the core gives the paragraph (localization) fills this run with its words by this name (`kit_core::paragraph`). |
 | `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
 | `return_submits` | A multi-line input where Return submits and Shift+Return or Option+Return starts a new line (a compose field); without it Return starts a line and Command+Return submits. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
@@ -214,6 +215,26 @@ and `focus` are painted by the backend without a rebuild, and may change only co
 opacity, scale, offsets, the ring and the shadow (`STATE_PROPS` in `packages/style/src/resolve.mjs`).
 Values the core does not know fall back to a documented default (a bad colour draws magenta,
 so it is seen).
+
+**Transforms.** `scale` (uniform), `rot` (degrees about the axis facing the viewer) and `off`
+(`[x, y]` points) come from the classes (`scale-*`, `rotate-*`, `translate-*`). Six more are
+inline style properties for now, named as CSS names them (T146): `rotateX` and `rotateY`
+(degrees, with perspective; CSS's signs: a positive `rotateX` tips the top edge away from the
+viewer, a positive `rotateY` the end edge), `perspective` (the viewing distance in points,
+default 1000, with the vanishing point on the origin; smaller foreshortens more), `scaleX` and
+`scaleY` (a scale along one axis, multiplied with `scale`), and `transformOrigin` (the point
+`scale`, `scaleX`, `scaleY`, `rot`, `rotateX` and `rotateY` turn about: CSS's keywords `top`,
+`bottom`, `center`, `start`, `end`, `left`, `right` and percentages, one or two of them, as
+`"top"` or `"50% 100%"`; anything else is the centre; `start` and `end` are the left and right
+edges until right-to-left layout is mapped). In an animated batch `scale`, `rot`, `off`,
+`rotateX` and `rotateY` move on the element's curve like its other changes; `scaleX`, `scaleY`,
+`perspective` and `transformOrigin` land at once. An element turned about X or Y, or scaled along
+one axis, is drawn into a layer of its own and composited as a projected quad (hit testing follows
+the projection). The GPU painter draws them (checked on macOS, 2026-12-18). One gap, T156: the
+software painter (Linux without a GPU, and so the workflow's pictures and checks) takes `rotateX`,
+`rotateY`, `rot`, `scaleX` and `scaleY` into the element's bounds but does not draw them; uniform
+`scale`, `off` and `opacity` it draws. Frame costs and the measurements are in
+`docs/proposals/window-animations.md`, section 7.
 
 ### Bindings on the drawing thread
 

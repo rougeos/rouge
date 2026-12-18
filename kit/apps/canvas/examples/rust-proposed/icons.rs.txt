@@ -1,0 +1,26 @@
+use kit::components::{Icon, Row};
+use kit::icons;
+use kit::prelude::*;
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Row "
+        items-center
+        gap-3
+    "
+}
+
+//
+// Component.
+//
+
+pub fn icons_row() -> Element {
+    Layout::new()
+        .child(Icon::new(icons::FOLDER))
+        .child(Icon::new(icons::FOLDER).is_filled(true).class(tw!("text-accent")))
+        .child(Icon::new(icons::STAR).size(24.0).stroke(1.5).label("Favorite"))
+        .into()
+}

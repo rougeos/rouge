@@ -1,0 +1,19 @@
+[Unit]
+Description=Add the system's Flatpak remotes to the user's installation
+Documentation=file:/usr/libexec/rouge/flatpak-remotes
+# Only in a session that has the user's folder layout (its variables are
+# set by the account service's generator, 50-rouge-session).
+ConditionEnvironment=FLATPAK_USER_DIR
+
+[Service]
+# exec, not oneshot: the start job ends once the script is running, so the
+# session's target (default.target) does not wait for the network.
+Type=exec
+ExecStart=/usr/libexec/rouge/flatpak-remotes
+# Each remote's network fetch is cut at a minute (see the script); the
+# whole run is bounded as well, and killed if it does not stop.
+RuntimeMaxSec=5min
+TimeoutStopSec=10s
+
+[Install]
+WantedBy=default.target

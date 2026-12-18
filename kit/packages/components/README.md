@@ -10,6 +10,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Component | File | Notes |
 | --- | --- | --- |
 | Row, Column, Text | `layout.tsx` | Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
+| Link | `link.tsx` | A pressable run inside a sentence: a text element inside a text element is a run of one paragraph, which wraps and truncates as one text (`kit/docs/proposals/inline-text.md`); primary, underlined, no change under the pointer, the focus ring from the keyboard around each line |
 | Icon | `Icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `filled` only for icons with a twin (a type error otherwise) |
 | Button, IconButton, ButtonGroup, ToolbarGroup | `Button.tsx` | The shared pressable behavior is `pressable()` |
 | Switch, Checkbox, RadioGroup, SegmentedControl | `switch.tsx`, `checkbox.tsx`, `radioGroup.tsx`, `segmentedControl.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
@@ -62,7 +63,8 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   `main`, `menus24`, `desktop`, `tables` (`test/behaviour.py`, with `interrupted.py`,
   `rings.py`, `chevron.py`, `spacepress.py`), `settled` (`settled.py`: popups open and close with
   no frame between), `lists` (`lists.py`: lists change in one frame), `caret`
-  (`caret_height.py`), `blur` (`blur.py`), and the prototypes' `prototypes` and
+  (`caret_height.py`), `inline-text` (`inline_text.py`: links pressed and focused, the
+  accessibility tree of a paragraph, a refused run's warning), `blur` (`blur.py`), and the prototypes' `prototypes` and
   `prototypes-settled` (`kit/apps/prototypes/test`). The test apps are in `test/app/`. In the
   workflow the parts are spread over shards (`kit/tests/ci/behaviour-shards`).
 - **Pictures** (`test/snapshots.sh`, in a session): every entry of this package, the prototypes

@@ -126,6 +126,9 @@ jobs:
           short-1) args=(--parts P-power,A --short) ;;
           short-2) args=(--parts B-power,F,B-frontend --short) ;;
           short-3) args=(--parts P-kill,CDE,B-restart --short) ;;
+          # The ordinary path, then the Flatpak tests (F1 to F3, spec 03),
+          # which need the same signed-in users.
+          O) args=(--parts O,FP) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \

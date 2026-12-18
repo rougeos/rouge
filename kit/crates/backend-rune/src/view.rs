@@ -160,6 +160,18 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
     kit_core::motion::own_curve(p, &st)
 }
 
+/// Whether a node is marked `group`, from its style before resolution (enough for its
+/// neighbours' `adjacent-active:`; a group is not made one by a variant).
+fn is_group(n: &kit_core::tree::Node) -> bool {
+    [&n.props.tw, &n.props.style].into_iter().flatten().any(|s| s.group == Some(true))
+}
+
+/// Whether a node follows its neighbours' press (`adjacent-active:`, in light or dark), from its
+/// style before resolution.
+fn follows_neighbours(n: &kit_core::tree::Node) -> bool {
+    [&n.props.tw, &n.props.style].into_iter().flatten().any(|s| s.adjacent_press.is_some() || s.dark.as_ref().is_some_and(|d| d.adjacent_press.is_some()))
+}
+
 /// `flow`: the curve this node's size and place follow when it has none of its own.
 pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     // Taken first, so a cached subtree cannot leave it set for the next element.
@@ -174,6 +186,15 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // outside the tree; any such change invalidates what was built (they are rare).
         ver = mix(ver, crate::surface::revision());
         ver = mix(ver, row_root as u64);
+        // An element beside groups starts as their forced press says (a preview's pressed
+        // neighbour), which its own version does not see.
+        if follows_neighbours(n)
+            && let Some(parent) = h.tree.nodes.get(&n.parent)
+        {
+            for s in crate::group_press::neighbours(&parent.children, id, |s| h.tree.nodes.get(&s).is_some_and(is_group)) {
+                ver = mix(ver, h.tree.nodes[&s].props.forced().press as u64 + 1);
+            }
+        }
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
         if h.tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
@@ -286,8 +307,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
         Kind::Surface => crate::surface::element(p.source.as_deref().unwrap_or("")),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
+        // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
+        // never built on their own.
+        Kind::Text if kit_core::paragraph::Paragraph::is_paragraph(&h.tree, id) => {
+            let e = crate::paragraph::element(h, id, &inh2, &ts, env);
+            paint::apply_text(e, &st, &inh2, dark)
+        }
         Kind::Text | Kind::Raw => {
-            let e = text(p.text.clone().unwrap_or_default()).font(paint::text_style(&ts));
+            let t = p.text.clone().unwrap_or_default();
+            let mut e = text(t.clone()).font(paint::text_style(&ts));
+            // An underlined text: the underline in its own colour, under all of it.
+            if inh2.ul == Some(true) && !t.is_empty() {
+                let ink = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
+                e = e.spans(vec![rune::Span::new(0, t.len()).underline(color(ink))]);
+            }
             paint::apply_text(e, &st, &inh2, dark)
         }
         Kind::Icon => {
@@ -616,6 +649,24 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         let border = pair(st.bc.as_ref(), g.bc.as_ref());
         if fill.is_some() || border.is_some() {
             e = crate::group_press::member(e, id, fill, border, p.forced().press);
+        }
+    }
+    // `adjacent-active:`: this element's fill and border while the group just before or just
+    // after it among its parent's children is pressed (group_press.rs).
+    if let Some(a) = st.adjacent_press.as_ref() {
+        let pair = |rest: Option<&kit_core::style::ColorValue>, pressed: Option<&kit_core::style::ColorValue>| {
+            pressed.map(|c| (rest.map(|r| paint::cv(r, dark)).unwrap_or(rune::Color::TRANSPARENT), paint::cv(c, dark)))
+        };
+        let fill = pair(st.fill.as_ref(), a.fill.as_ref());
+        let border = pair(st.bc.as_ref(), a.bc.as_ref());
+        if (fill.is_some() || border.is_some())
+            && let Some(parent) = h.tree.nodes.get(&n.parent)
+        {
+            let groups: Vec<_> = crate::group_press::neighbours(&parent.children, id, |s| h.tree.nodes.get(&s).is_some_and(is_group))
+                .into_iter()
+                .map(|s| (s, h.tree.nodes[&s].props.forced().press))
+                .collect();
+            e = crate::group_press::adjacent(e, id, &groups, fill, border, p.forced().press);
         }
     }
     // `group-focus-visible:`: this element's ring while a group around it has keyboard focus

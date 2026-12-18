@@ -72,8 +72,9 @@ const HAIRLINE_RINGS = new Set(["Frame", "Content"]);
 
 test("one focus ring for every component", () => {
   assert.ok(FOCUS_RING && FIELD_FOCUS_RING && ROW_FOCUS_RING, "src/focus.ts exports FOCUS_RING, FIELD_FOCUS_RING and ROW_FOCUS_RING");
-  // A shared string counts where it stands as whole classes (FOCUS_RING is inside ROW_FOCUS_RING).
-  const has = (text, r) => new RegExp(`(?<![\\w:-])${r.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?![\\w-])`).test(text);
+  // A shared string counts where it stands as whole classes (FOCUS_RING is inside ROW_FOCUS_RING),
+  // on one line or one class a line (the converted files, kit/docs/component-style.md).
+  const has = (text, r) => new RegExp(`(?<![\\w:-])${r.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&").replace(/ /g, "\\s+")}(?![\\w-])`).test(text);
   const bad = [];
   for (const f of files(components)) {
     if (f.endsWith(".canvas.tsx")) continue;
@@ -83,8 +84,7 @@ test("one focus ring for every component", () => {
       // not a focus style.
       const ringClasses = (t.text.match(/(?<![\w:-])ring-[^\s"'`]+/g) ?? []).filter((c) => !(HAIRLINE_RINGS.has(t.name) && /^ring-(\[0\.5px\]|line-\d)$/.test(c)));
       if (!focusClasses.length && !ringClasses.length) continue;
-      // One utility a line (component-style.md): a ring string counts across lines.
-      const one = [FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING].filter((r) => has(t.text.replace(/\s+/g, " "), r));
+      const one = [FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING].filter((r) => has(t.text, r));
       const expected = one.length === 1 ? one[0].split(" ") : [];
       const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !(t.name === "Field" && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "Member" || t.name === "List" || t.name === "Rows") && c === "ring-inset"));
       if (one.length !== 1 || extra.length) bad.push(`${relative(kit, f)}: ${t.name} (${one.length ? "" : "no shared ring; "}${extra.join(" ")})`);
@@ -96,6 +96,20 @@ test("one focus ring for every component", () => {
 // One control scale (src/scale.ts): the controls take their height, radius, text and padding
 // from the scale, so no control template has size variants or a height class of its own.
 const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle", "OptionRow", "LabelledRow"]);
+// No ring of its own (focus.ts, NO_FOCUS_RING) only on a list, a table or a sidebar whose selection
+// shows the focus by itself: anything else that takes the focus keeps its ring.
+test("no element turns its focus ring off but the lists", () => {
+  const allowed = new Set(["List.tsx", "Table.tsx", "Sidebar.tsx"]);
+  const bad = [];
+  for (const f of files(components)) {
+    if (f.endsWith(".canvas.tsx")) continue;
+    for (const t of templates(readFileSync(f, "utf8"))) {
+      if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop())) bad.push(`${relative(kit, f)}: ${t.name}`);
+    }
+  }
+  assert.deepEqual(bad, [], `outline-none outside the lists:\n${bad.join("\n")}`);
+});
+
 test("controls take their metrics from the one control scale", () => {
   const bad = [];
   for (const f of files(components)) {
@@ -113,8 +127,9 @@ test("controls take their metrics from the one control scale", () => {
 
 // Hover is allowed only here: the window controls' glyphs appear when the pointer is over the
 // group, as on macOS. Nothing else reacts to the pointer (rows neither); menu items will, when
-// menus exist.
-const HOVER_ALLOWED = [/packages\/components\/src\/Window\.tsx$/];
+// menus exist. The inline runs entry shows a link's secondary ink under the pointer beside the
+// rule's none, as a choice put to the owner (T169), not as a look of the library.
+const HOVER_ALLOWED = [/packages\/components\/src\/Window\.tsx$/, /packages\/components\/src\/inlineText\.canvas\.tsx$/];
 
 test("no hover change in the components or the apps", () => {
   const bad = [];

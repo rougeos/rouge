@@ -43,6 +43,7 @@ const VARIANTS = {
   hover: "hover", "group-hover": "hover",
   active: "press",
   "group-active": "group_press",
+  "adjacent-active": "adjacent_press",
   "group-focus-visible": "group_focus_visible",
   focus: "focus",
   "focus-visible": "focus_visible",
@@ -50,7 +51,7 @@ const VARIANTS = {
   selection: "selection",
 };
 /** Nesting order of a path, outermost first: as Tailwind's CSS applies them, later wins. */
-const RANK = { dark: 0, inactive: 0, sm: 1, md: 1, lg: 1, xl: 1, xxl: 1, open: 2, checked: 2, selected: 2, highlighted: 2, invalid: 2, disabled: 2, hover: 3, press: 3, group_press: 3, group_focus_visible: 3, focus: 3, focus_visible: 3, placeholder: 4, selection: 4 };
+const RANK = { dark: 0, inactive: 0, sm: 1, md: 1, lg: 1, xl: 1, xxl: 1, open: 2, checked: 2, selected: 2, highlighted: 2, invalid: 2, disabled: 2, hover: 3, press: 3, group_press: 3, adjacent_press: 3, group_focus_visible: 3, focus: 3, focus_visible: 3, placeholder: 4, selection: 4 };
 /** Pseudo-element variants of a text field: the one property each may set, and where it goes. */
 const PSEUDO = { placeholder: ["color", "ph"], selection: ["fill", "sel"] };
 /** What each interaction state can change: the backend paints these without rebuilding the node. */
@@ -58,16 +59,17 @@ export const STATE_PROPS = {
   hover: new Set(["fill", "bc", "scale"]),
   press: new Set(["fill", "bc", "scale", "color", "off"]),
   group_press: new Set(["fill", "bc"]),
+  adjacent_press: new Set(["fill", "bc"]),
   group_focus_visible: new Set(["ring"]),
   focus: new Set(["fill", "bc", "ring"]),
   focus_visible: new Set(["ring"]),
 };
 /** Every nested key of a style object. */
-export const NESTED = new Set(["hover", "press", "group_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"]);
+export const NESTED = new Set(["hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"]);
 
 function variantError(v) {
   if (v === "focus-within") return "a descendant's focus is not available; style the focused element itself";
-  if (v.startsWith("peer")) return "peer-* variants need sibling state, which is not available";
+  if (v.startsWith("peer")) return "peer-* variants are not mapped; a neighbour's press is adjacent-active:";
   if (v.startsWith("group-")) return "only group-hover, group-active and group-focus-visible are mapped";
   if (["first", "last", "odd", "even", "only"].includes(v)) return "structural variants (first:, odd: ...) are not mapped; use the index in code";
   if (["before", "after", "marker", "file"].includes(v)) return "pseudo-elements";
@@ -722,7 +724,8 @@ export const PROPS = {
   "-webkit-line-clamp": (v) => r({ lines: v.trim() === "unset" ? 0 : parseInt(v) }),
   "line-clamp": (v) => r({ lines: v.trim() === "unset" ? 0 : parseInt(v) }),
   "-webkit-box-orient": () => IGNORE,
-  "text-decoration-line": () => no("underline and strike-through"),
+  // An underline in the text's colour; the other lines are not drawn.
+  "text-decoration-line": (v) => (v.trim() === "underline" ? r({ ul: true }) : v.trim() === "none" ? r({ ul: false }) : no("overline and strike-through")),
   "text-transform": () => no("text-transform (transform the string in code)"),
   // Digits of equal width (tabular-nums) or the font's own (proportional-nums, normal-nums);
   // the other numeric variants are not drawn.
@@ -739,7 +742,8 @@ export const PROPS = {
   "pointer-events": () => no("pointer-events"),
   visibility: (v) => (v.trim() === "visible" ? IGNORE : no("invisible but still laid out (use opacity-0, or render nothing)")),
   "box-sizing": () => IGNORE,
-  "outline-style": (v) => (v.trim() === "none" ? IGNORE : no("outlines (use ring-*)")),
+  // `outline-none`: no focus ring of the element's own (core style.rs, `ring_off`).
+  "outline-style": (v) => (v.trim() === "none" ? r({ ring_off: true }) : no("outlines (use ring-*)")),
   outline: () => no("outlines (use ring-*)"), "outline-offset": () => no("outlines (use ring-*)"), "outline-width": () => no("outlines (use ring-*)"), "outline-color": () => no("outlines (use ring-*)"),
   "will-change": () => no("will-change has no meaning here"), isolation: () => IGNORE, "content-visibility": () => no("content-visibility"), appearance: () => IGNORE,
   "object-fit": () => no("no image element yet"), "object-position": () => no("no image element yet"),
@@ -863,7 +867,7 @@ export async function createResolver({ cssFile, css } = {}) {
     let out;
     // `group` and `peer` are markers with no CSS of their own.
     if (utility === "group" || utility.startsWith("group/")) out = { decls: [["--ui-group", "1"]] };
-    else if (utility === "peer" || utility.startsWith("peer/")) out = { unsupported: "peer markers: sibling state is not available", decls: [] };
+    else if (utility === "peer" || utility.startsWith("peer/")) out = { unsupported: "peer markers are not mapped; a neighbour's press is adjacent-active:", decls: [] };
     else if (!css) out = { error: "Tailwind does not know this class" };
     else {
       const rule = parseRule(css);

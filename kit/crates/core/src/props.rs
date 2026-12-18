@@ -290,6 +290,9 @@ pub struct Props {
     pub measure: bool,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
     pub source: Option<String>,
+    /// A run's name for its place in a message (a paragraph's arrangement names it;
+    /// [`crate::paragraph`]).
+    pub slot: Option<String>,
     // The icon element
     /// What an `icon` element draws.
     pub glyph: Option<Glyph>,

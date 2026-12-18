@@ -108,7 +108,7 @@ Rootless Podman's default store is `$XDG_DATA_HOME/containers/storage` ([contain
 | The environment's `$HOME`, a container-only path such as `/home/agent` | `~/apps/<agent-manager>/envs/<env>/home` | Read-write, private to this environment |
 | Nested container storage | `~/apps/<agent-manager>/envs/<env>/containers` | Read-write |
 | `/run/secrets/…` | Injected by envd | Read-only, per environment |
-| Flatpak app code and runtimes (Q29 proposal) | The user's Flatpak installation, `~/config/cache/flatpak/` ([03](03-app-model.md) section 4.1): downloaded code only, no user data | Read-only |
+| Flatpak app code and runtimes (Q29 proposal) | The user's Flatpak installation, `~/config/flatpak/` ([03](03-app-model.md) section 4.1): downloaded code only, no user data | Read-only |
 | Anything granted in `policy.toml` | A named path under `~/apps/<id>` or a named area of `~/config` | As granted |
 | The rest of `~/apps` and `~/config`, `~/apps/<agent-manager>` outside this environment's folder, host `/run/user`, the user's session bus, the host Wayland socket | — | **Not mounted** |
 

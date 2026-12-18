@@ -36,7 +36,7 @@ The owner separated what belongs to the user, an app's data, from the code, whic
 
 - The folder holds the app's data and a small record of the app (its ID, origin, version and the permissions the user granted). Deleting the folder removes the app: the store notices and uninstalls the code.
 - Backup can skip app code and reinstall apps from those records ([20-backup.md](../specs/20-backup.md) section 1.2).
-- Placement as it stands after [D34](D034-no-shared-cache.md): app code and runtimes are in one ordinary Flatpak installation per user, under `config/cache/flatpak`, treated as a cache that can be deleted and downloaded again.
+- Placement as it stands after [D34](D034-no-shared-cache.md): app code and runtimes are in one ordinary Flatpak installation per user, under `config/flatpak` (its own subvolume, left out of snapshots), treated as a cache that can be deleted and downloaded again. It was first placed under `config/cache/flatpak`; it moved on 2026-12-18 (task T091), because an app granted the user's cache folder would otherwise have reached the installation: every app's code and the permission overrides.
 
 ## Supersedes and superseded by
 

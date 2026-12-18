@@ -1,0 +1,43 @@
+use kit::components::{Button, Column, Dialog};
+use kit::prelude::*;
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Column "
+        items-start
+        gap-2
+    "
+
+    Status = text "
+        text-xs
+        text-secondary
+    "
+}
+
+//
+// Component.
+//
+
+pub fn delete_confirmation() -> Element {
+    let is_open = use_state(|| false);
+    let deleted = use_state(|| 0);
+
+    Layout::new()
+        .child(Button::new("Delete Report…").on_press(move || is_open.set(true)))
+        .child(Status::new().child(format!("Deleted {} times", deleted.get())))
+        .child(is_open.get().then(|| {
+            Dialog::new("Delete “Report”?")
+                .description("This cannot be undone.")
+                .confirm_label("Delete")
+                .is_destructive(true)
+                .on_confirm(move || {
+                    deleted.update(|n| n + 1);
+                    is_open.set(false);
+                })
+                .on_cancel(move || is_open.set(false))
+        }))
+        .into()
+}

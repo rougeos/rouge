@@ -1,0 +1,114 @@
+use kit::components::{Column, List, ListItem, Row, Sidebar, SidebarItem, SidebarSection, Toolbar, ToolbarTitle, WindowContent, WindowFrame, WindowLayout};
+use kit::icons;
+use kit::live_query::{params, use_live_query, QueryRow};
+use kit::prelude::*;
+
+//
+// Types.
+//
+
+#[derive(Clone, PartialEq, QueryRow)]
+struct Note {
+    id: i64,
+    title: String,
+    body: String,
+}
+
+//
+// Constants.
+//
+
+fn folders() -> Vec<SidebarSection> {
+    vec![SidebarSection::new("folders").items([
+        SidebarItem::new("all", "All Notes").icon(icons::INBOX),
+        SidebarItem::new("work", "Work").icon(icons::FILE_TEXT),
+        SidebarItem::new("home", "Home").icon(icons::FILE_TEXT),
+    ])]
+}
+
+//
+// Style.
+//
+
+tiwi! {
+    Split = Row "
+        items-stretch
+        w-full
+        h-full
+    "
+
+    FolderPane = view "
+        w-48
+        shrink-0
+    "
+
+    ListPane = view "
+        w-60
+        shrink-0
+        border-r
+        border-line-0
+    "
+
+    Detail = Column "
+        grow
+        gap-2
+        p-6
+    "
+
+    NoteTitle = text "
+        text-lg
+        font-semibold
+        text-primary
+    "
+
+    NoteBody = text "
+        text-xs
+        text-secondary
+        whitespace-normal
+    "
+}
+
+//
+// Component.
+//
+
+pub fn notes_app() -> Element {
+    let folder = use_state(|| String::from("all"));
+    let selected = use_state(Vec::<String>::new);
+    let notes = use_live_query::<Note>(
+        "SELECT id, title, body FROM notes WHERE ? = 'all' OR folder = ? ORDER BY title",
+        params![folder.get(), folder.get()],
+        &["notes"],
+    );
+    let note = selected.with(|s| notes.iter().find(|n| s.first() == Some(&n.id.to_string())).cloned());
+
+    WindowFrame::new("Notes")
+        .width(760.0)
+        .height(420.0)
+        .layout(WindowLayout::Unified)
+        .toolbar(Toolbar::new().child(ToolbarTitle::new("Notes")))
+        .child(
+            Split::new()
+                .child(FolderPane::new().child(
+                    Sidebar::new("Folders", folders()).selected(folder.get()).on_select(move |id| folder.set(id)),
+                ))
+                .child(WindowContent::new().child(
+                    Split::new()
+                        .child(ListPane::new().child(
+                            List::new("Notes", notes.iter().map(|n| ListItem::new(n.id.to_string(), &n.title).subtitle(&n.body)))
+                                .selected(selected.get())
+                                .on_selection_change(move |ids| selected.set(ids)),
+                        ))
+                        .child(
+                            Detail::new()
+                                .child(NoteTitle::new().child(note.as_ref().map_or("No Note Selected", |n| &n.title)))
+                                .child(note.as_ref().map(|n| NoteBody::new().child(&n.body))),
+                        ),
+                )),
+        )
+        .into()
+}
+
+fn main() {
+    kit::run(notes_app);
+}

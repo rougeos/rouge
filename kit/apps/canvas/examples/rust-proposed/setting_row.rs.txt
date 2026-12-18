@@ -1,0 +1,60 @@
+use kit::components::{Column, Row, Switch};
+use kit::prelude::*;
+
+//
+// Props.
+//
+
+pub struct SettingRowProps {
+    pub title: String,
+    pub detail: Option<String>,
+    pub is_on: bool,
+    pub is_disabled: bool,
+    pub on_change: Callback<bool>,
+}
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Row "
+        items-center
+        justify-between
+        gap-4
+        w-80
+    "
+
+    Labels = Column "
+        gap-0.5
+    "
+
+    Title = text "
+        text-xs
+        text-primary
+    " {
+        disabled: "text-tertiary",
+    }
+
+    Detail = text "
+        text-xs
+        text-secondary
+    "
+}
+
+//
+// Component.
+//
+
+pub fn setting_row(props: SettingRowProps) -> Element {
+    let SettingRowProps { title, detail, is_on, is_disabled, on_change } = props;
+
+    Layout::new()
+        .child(
+            Labels::new()
+                .child(Title::new().disabled(is_disabled).child(&title))
+                .child(detail.map(|d| Detail::new().child(d))),
+        )
+        .child(Switch::new(&title).is_checked(is_on).is_disabled(is_disabled).on_change(on_change))
+        .into()
+}

@@ -273,7 +273,9 @@ jobs:
     name: ${{ matrix.suite }} (x86_64)
     needs: build-x86_64
     # build-x86_64 counts as a success even when it fails (continue-on-error).
-    if: needs.build-x86_64.outputs.built == 'success'
+    # !cancelled(): on main the plan job is skipped, and without a status function here GitHub
+    # skips every job downstream of a skipped one (found 2026-12-18: main ran no x86_64 test).
+    if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
@@ -299,7 +301,9 @@ jobs:
   behaviour-x86_64:
     name: ${{ matrix.suite }} (x86_64)
     needs: build-x86_64
-    if: needs.build-x86_64.outputs.built == 'success'
+    # !cancelled(): on main the plan job is skipped, and without a status function here GitHub
+    # skips every job downstream of a skipped one (found 2026-12-18: main ran no x86_64 test).
+    if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true

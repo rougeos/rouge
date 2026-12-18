@@ -337,6 +337,27 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(r) = s.rot {
         e = e.rotate(r.to_radians())
     }
+    // A turn about the horizontal or vertical axis with perspective: the renderer draws the
+    // subtree into a layer of its own and composites it as a perspective-projected quad
+    // (`rotate_x`, `rotate_y`, `perspective`; CSS's signs). The origin is set whenever it is
+    // given, so that a turn springing back to 0 keeps its pivot; it also moves `rot` and `scale`.
+    if let Some(o) = s.transform_origin {
+        e = e.origin(o.0[0], o.0[1])
+    }
+    if let Some(r) = s.rotate_x {
+        e = e.rotate_x(r.to_radians())
+    }
+    if let Some(r) = s.rotate_y {
+        e = e.rotate_y(r.to_radians())
+    }
+    if let Some(d) = s.perspective {
+        e = e.perspective(d)
+    }
+    // A scale along one axis: the renderer composites the subtree through a layer with an affine
+    // transform (`scale_xy`); it lands at once.
+    if s.scale_x.is_some() || s.scale_y.is_some() {
+        e = e.scale_xy(s.scale_x.unwrap_or(1.0), s.scale_y.unwrap_or(1.0))
+    }
     if let Some(k) = s.scale {
         e = e.scale(k)
     }
@@ -367,6 +388,10 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     }
     if s.group == Some(true) {
         e = e.hover_group()
+    }
+    // No ring of its own, not even the renderer's default; a member's ring for it still shows.
+    if s.ring_off == Some(true) {
+        e = e.no_focus_ring()
     }
     // Interaction states: Rune paints them without a view run.
     if let Some(h) = &s.hover {

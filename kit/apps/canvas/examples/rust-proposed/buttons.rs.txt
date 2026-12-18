@@ -1,0 +1,45 @@
+use kit::components::{Button, ButtonGroup, ButtonVariant, Column, ControlSize};
+use kit::icons;
+use kit::prelude::*;
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Column "
+        items-start
+        gap-3
+    "
+
+    Status = text "
+        text-xs
+        text-secondary
+    "
+}
+
+//
+// Component.
+//
+
+pub fn buttons() -> Element {
+    let count = use_state(|| 0);
+    let save = move || count.update(|n| n + 1);
+
+    Layout::new()
+        .child(
+            ButtonGroup::new()
+                .child(Button::new("Save").on_press(save))
+                .child(Button::new("Save").variant(ButtonVariant::Primary).on_press(save))
+                .child(Button::new("Save").variant(ButtonVariant::Light).on_press(save))
+                .child(Button::new("Delete").icon(icons::TRASH).is_disabled(true)),
+        )
+        .child(
+            ButtonGroup::new()
+                .child(Button::new("Small").size(ControlSize::Small))
+                .child(Button::new("Regular").size(ControlSize::Regular))
+                .child(Button::new("Large").size(ControlSize::Large)),
+        )
+        .child(Status::new().child(format!("Saved {} times", count.get())))
+        .into()
+}

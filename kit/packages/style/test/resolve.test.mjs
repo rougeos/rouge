@@ -53,6 +53,18 @@ test("focus-visible is its own state; focus-within is an error", () => {
   assert.deepEqual(errorsOf("focus-within:bg-black"), ["focus-within:bg-black"]);
 });
 
+test("adjacent-active is a neighbour group's press: fill and border only; peer-* stays an error", () => {
+  const { style, issues } = resolve("bg-black adjacent-active:bg-transparent dark:adjacent-active:border-white");
+  assert.deepEqual(issues, []);
+  assert.equal(style.fill, "#000000ff");
+  assert.equal(style.adjacent_press.fill, "#00000000");
+  assert.equal(style.dark.adjacent_press.bc, "#ffffffff");
+  assert.equal(style.group_press, undefined);
+  assert.deepEqual(errorsOf("adjacent-active:text-white"), ["adjacent-active:text-white"]);
+  const peer = resolve("peer-active:bg-black").issues;
+  assert.match(peer.map((i) => i.message ?? String(i)).join(" "), /adjacent-active:/);
+});
+
 test("component states", () => {
   const { style, issues } = resolve("open:bg-black checked:bg-black selected:bg-black highlighted:bg-black invalid:bg-black aria-expanded:opacity-50");
   assert.deepEqual(issues, []);

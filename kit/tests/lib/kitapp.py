@@ -199,6 +199,14 @@ class App:
         except subprocess.TimeoutExpired:
             self.p.kill()
             self.p.wait()
+        # What the core refused in a paragraph's runs, and what it could not place in one
+        # (crates/core/src/paragraph.rs): printed with the checks, so that it cannot hide in the log.
+        try:
+            for line in open(self.err_path, errors="replace"):
+                if line.startswith("kit: a ") and ("inside a text" in line or "names a slot" in line):
+                    print(f"WARN {line.strip()}", flush=True)
+        except OSError:
+            pass
         check_seat()
 
 

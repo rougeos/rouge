@@ -1,11 +1,11 @@
 ---
 id: T140
 title: seatd out of the product image, and gamemode dropped or tamed
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T07:34Z
+updated: 2026-12-18T08:20Z
 ---
 
 ## Goal
@@ -28,3 +28,6 @@ Two leftovers of the session layout (T085, spec 32 C1 and C5). Decided by the co
 - 2026-12-18T07:33Z checked: seatd is out of the product image: the graphics test tool starts its compositor inside a logind session, and seatd is either gone or only in the TEST image
 - 2026-12-18T07:33Z checked: gamemode is dropped from the image, or shipped with our own settings that leave the processor governor and the split-lock protection alone; the choice and its reason are in spec 24
 - 2026-12-18T07:34Z Reviewed by the coordinator and merged into main (6707b4e4) on the green run 50243334193: the compositor in a logind session (active, wayland, class user, seat0, its own terminal), seatd not running, both product images without seatd or gamemode's daemon. The gamemode proposal is settled in spec 24 section 12.10: dropped. The branch, its worktree and its cache entries are deleted. Still to do before done: the lab machine with Nvidia's driver (picture, the session as logind shows it, keyboard and mouse), on the lab image main's run builds
+- 2026-12-18T08:14Z Lab check on the x86_64 test machine with Nvidia's driver, by the coordinator, on the lab image built from the merge (6707b4e4; update 83 MiB in 5 s, back after 56 s, 0 failed units, start-up 15.3 s): seatd is present in the TEST image but disabled and not running, no socket; gamemode's daemon and its unit are absent. The graphics run passed as before the change (the compositor on the RTX 5080 through OpenGL ES 3.2, the shared-memory, EGL, Vulkan and wgpu-on-Vulkan clients at 60 frames a second; wgpu on OpenGL still finds no adapter, which is T129). The compositor's session as logind shows it: active, wayland, class user, seat0, its own terminal (tty7), not remote, in its own session scope. Input through logind: the compositor opened 11 input devices; the pointer moved to the middle of the screen through the KVM shows there in a screenshot; the quit key combination sent through the KVM ended the compositor (its log: Quitting). Machine left on its console, 0 failed units. Results in build/lab/results/seat-20261218 and graphics-seat-20261218-001135 (not tracked)
+- 2026-12-18T08:20Z Main's run on the merge (50249149448, 6707b4e4) read by the coordinator: every job green, 47 min from start to last result (07:33 to 08:20 UTC), the graphics group with the logind session checks included
+- 2026-12-18T08:20Z done

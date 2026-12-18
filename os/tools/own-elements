@@ -29,6 +29,7 @@ cache_elements() {
   else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst; fi
   printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst \
     rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst \
+    rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
     test/autologin.bst test/sleep-evidence.bst test/memory-tests.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst

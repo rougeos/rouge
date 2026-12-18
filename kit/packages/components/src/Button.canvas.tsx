@@ -152,26 +152,48 @@ export const Groups = entry("Button group and toolbar group", () => (
 ), { group: "Components/Button", size: "content" });
 
 // Buttons joined in one shape with short separators (T126): a group of two, three and five, at
-// the small and regular control sizes, at rest, with a member pressed, focused from the keyboard
-// and disabled, and a toggle checked; then in a window's toolbar at its size (large) and regular.
+// the small and regular control sizes, at rest, with a member pressed, on (its popup open, or
+// two neighbours on), focused from the keyboard and disabled, and a toggle checked; then in a
+// window's toolbar at its size (large) and regular. A separator beside a pressed or on member is
+// not drawn (T157).
 const JNote = tiwi.text`text-xs text-tertiary whitespace-normal`;
-type JState = { press?: number; focus?: number; disabled?: number; checked?: number };
-const jstates: Record<string, JState> = {
+/** A member by index: from the end when negative, "mid" the middle one (n / 2, rounded down). */
+type JAt = number | "mid";
+type JState = { press?: JAt; focus?: JAt; disabled?: JAt; on?: JAt[] };
+// Two rows of states, so that each size fits the canvas's width: the separators beside a
+// pressed or on member (T157), then focus and disabled.
+const jpressed: Record<string, JState> = {
   Rest: {},
   "First pressed": { press: 0 },
+  "Middle pressed": { press: "mid" },
   "Last pressed": { press: -1 },
+  "Middle open": { on: ["mid"] },
+  "Two on": { on: [0, 1] },
+};
+const jother: Record<string, JState> = {
+  // The second member pressed: in Five it is Italic, which is on.
+  "Second pressed": { press: 1 },
   "Middle focused": { focus: 1 },
   "One disabled": { disabled: 1 },
 };
-const at = (i: number, n: number, k?: number) => k != null && (k < 0 ? n + k : k) === i;
-const force = (i: number, n: number, s: JState) => [...(at(i, n, s.press) ? ["press" as const] : []), ...(at(i, n, s.focus) ? ["focus" as const] : [])];
+const jstates: Record<string, JState> = { ...jpressed, ...jother };
+const idx = (k: JAt, n: number) => (k === "mid" ? Math.floor(n / 2) : k < 0 ? n + k : k);
+const at = (i: number, n: number, k?: JAt) => k != null && idx(k, n) === i;
+const isOnAt = (i: number, n: number, s: JState) => !!s.on?.some((k) => idx(k, n) === i);
+const force = (i: number, n: number, s: JState) => [
+  ...(at(i, n, s.press) ? ["press" as const] : []),
+  ...(at(i, n, s.focus) ? ["focus" as const] : []),
+  // One on is shown open (its popup); two on, as toggles where the members are (icons).
+  ...(isOnAt(i, n, s) && (s.on!.length === 1 || n === 3) ? ["open" as const] : []),
+];
+const checkedAt = (i: number, n: number, s: JState) => isOnAt(i, n, s) && s.on!.length > 1 && n !== 3;
 
 function JoinedSet({ kind, size, s, id }: { kind: "two" | "three" | "five"; size: ControlSize; s: JState; id?: string }) {
   if (kind === "two") {
     return (
       <JoinedButtons label="Navigation" size={size} testID={id}>
         {[chevronLeft, chevronRight].map((icon, i) => (
-          <IconButton key={i} icon={icon} label={i === 0 ? "Back" : "Forward"} forceState={force(i, 2, s)} disabled={at(i, 2, s.disabled)} testID={id && `${id}-${i}`} />
+          <IconButton key={i} icon={icon} label={i === 0 ? "Back" : "Forward"} checked={checkedAt(i, 2, s)} forceState={force(i, 2, s)} disabled={at(i, 2, s.disabled)} testID={id && `${id}-${i}`} />
         ))}
       </JoinedButtons>
     );
@@ -190,7 +212,7 @@ function JoinedSet({ kind, size, s, id }: { kind: "two" | "three" | "five"; size
   return (
     <JoinedButtons label="Format" size={size} testID={id}>
       {icons.map((icon, i) => (
-        <IconButton key={i} icon={icon} label={labels[i]!} checked={i === 1} forceState={force(i, 5, s)} disabled={at(i, 5, s.disabled)} testID={id && `${id}-${i}`} />
+        <IconButton key={i} icon={icon} label={labels[i]!} checked={i === 1 || checkedAt(i, 5, s)} forceState={force(i, 5, s)} disabled={at(i, 5, s.disabled)} testID={id && `${id}-${i}`} />
       ))}
     </JoinedButtons>
   );
@@ -202,12 +224,16 @@ export const Joined = entry("Joined buttons", () => (
       {(["small", "regular"] as const).map((size) => (
         <view key={size} className="flex flex-col gap-2">
           <text className="text-xs text-secondary">{size === "small" ? "Small (20)" : "Regular (24)"}</text>
-          {variants(
-            { "Two (icons)": "two" as const, "Three (text)": "three" as const, "Five (icons, Italic on)": "five" as const },
-            jstates,
-            (kind, s) => <JoinedSet kind={kind} size={size} s={s} id={`j-${size}-${kind}-${Object.keys(jstates).find((k) => jstates[k] === s)!.toLowerCase().replace(/ /g, "-")}`} />,
-            { columnWidth: 300, labelWidth: 150 },
-          )}
+          {[jpressed, jother].map((states, k) => (
+            <view key={k} className={k ? "mt-3" : undefined}>
+              {variants(
+                { "Two (icons)": "two" as const, "Three (text)": "three" as const, "Five (icons, Italic on)": "five" as const },
+                states,
+                (kind, s) => <JoinedSet kind={kind} size={size} s={s} id={`j-${size}-${kind}-${Object.keys(jstates).find((k) => jstates[k] === s)!.toLowerCase().replace(/ /g, "-")}`} />,
+                { columnWidth: 280, labelWidth: 150 },
+              )}
+            </view>
+          ))}
         </view>
       ))}
       {([undefined, "regular"] as const).map((size) => (
@@ -230,7 +256,7 @@ export const Joined = entry("Joined buttons", () => (
           }
         />
       ))}
-      <JNote className="w-[1100px]">For the owner to look at; an option, used where it fits (nothing existing changed). One shape, the standard button's (fill-2, the control's height and corner); each member its own button and Tab stop, its press filling its own part (the first and last take the shape's corners), the keyboard's ring inside its part. A 1 pt line-2 separator, half the control's height, between members only; it stays while a neighbour is pressed. A disabled member fades its ink, the shape stays whole. A member may be a toggle (Italic, Align Left): one rung up while on. Not a segmented control: nothing is selected.</JNote>
+      <JNote className="w-[1100px]">For the owner to look at; an option, used where it fits (nothing existing changed). One shape, the standard button's (fill-2, the control's height and corner); each member its own button and Tab stop, its press filling its own part (the first and last take the shape's corners), the keyboard's ring inside its part. A 1 pt line-2 separator, half the control's height, between members only; its column draws the separator when both neighbours are at rest, nothing when exactly one is active (pressed, on or open), and the active fill when both are, so nothing moves and no gap shows; a pressed member's fill covers the column beside it (T157; Five: Middle pressed, Italic on beside Underline pressed; Second pressed, Italic pressed while on). A disabled member fades its ink, the shape stays whole. A member may be a toggle (Italic, Align Left): one rung up while on. Not a segmented control: nothing is selected.</JNote>
     </view>
   </Preview>
 ), { group: "Components/Button", size: "content" });

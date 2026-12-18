@@ -1,0 +1,45 @@
+use kit::components::{Column, TextInput};
+use kit::prelude::*;
+
+//
+// Style.
+//
+
+tiwi! {
+    Layout = Column "
+        gap-1.5
+        w-72
+    "
+
+    Label = text "
+        text-xs
+        font-medium
+        text-primary
+    "
+
+    Problem = text "
+        text-xs
+        text-danger
+    "
+}
+
+//
+// Component.
+//
+
+pub fn email_field() -> Element {
+    let email = use_state(String::new);
+    let is_invalid = email.with(|e| !e.is_empty() && !e.contains('@'));
+
+    Layout::new()
+        .child(Label::new().child("Email"))
+        .child(
+            TextInput::new("Email")
+                .placeholder("name@example.com")
+                .value(email.get())
+                .is_invalid(is_invalid)
+                .on_change(move |text| email.set(text)),
+        )
+        .child(is_invalid.then(|| Problem::new().child("An email address needs an @.")))
+        .into()
+}

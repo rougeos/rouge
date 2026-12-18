@@ -20,6 +20,11 @@ export const FIELD_FOCUS_RING = "focus:ring-2 ring-focus-ring";
  *  has focus from the keyboard (the owner, 2026-12-16: "only on a row"). */
 export const ROW_FOCUS_RING = "group-focus-visible:ring-2 ring-focus-ring ring-inset";
 
+/** A list, a table or a sidebar whose selection shows the keyboard focus by itself (the accent
+ *  look, selection-look.ts, selectionShowsFocus): no ring of its own, not even the renderer's
+ *  default one, while a row is selected. Only those three write it (style-rules.test.mjs). */
+export const NO_FOCUS_RING = "outline-none";
+
 /** Where a list's or a table's focus ring goes: on the keyboard's row (decided for the sidebar),
  *  or around the whole list (before; kept for the compare entry). */
 export type FocusRingPlacement = "row" | "list";

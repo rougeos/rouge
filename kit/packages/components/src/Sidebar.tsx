@@ -37,7 +37,7 @@ import { useForced, type ForcedState } from "./preview.tsx";
 import { TOOLBAR_INSET, useWindowLayout } from "./Window.tsx";
 import { strings as defaultStrings } from "./strings.ts";
 import { useKeepInView } from "./selectable.ts";
-import { ROW_INKS, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
+import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 
 export interface SidebarItem {
   id: string;
@@ -191,9 +191,11 @@ const Pill = tiwi.view`
   ${{
     tone: {
       rest: "text-secondary",
-      // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING).
+      // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING),
+      // except in the accent, which shows the focus by itself (selection-look.ts,
+      // selectionShowsFocus).
       selected: "text-primary bg-fill-3 inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
-      focused: "text-accent-ink bg-accent inactive:text-primary inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
+      focused: "text-accent-ink bg-accent inactive:text-primary inactive:bg-fill-2",
       tint: "text-primary bg-accent-tint inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
       disabled: "text-tertiary",
     },
@@ -216,8 +218,9 @@ const Header = tiwi.view`flex flex-row items-end w-full h-full px-2.5 pb-1`;
 const HeaderText = tiwi.text`grow min-w-0 truncate px-[6px] text-xs font-semibold text-tertiary`;
 
 // The sidebar takes the focus as a whole; its ring is drawn on the selected row, the one the
-// keyboard is on (focus.ts, ROW_FOCUS_RING), never around the sidebar.
-const List = tiwi.view`group flex flex-col min-h-0 grow rounded-lg corner-continuous`;
+// keyboard is on (focus.ts, ROW_FOCUS_RING), never around the sidebar. With a row selected in a
+// look that shows the focus by itself, it draws none at all (`quiet`; focus.ts, NO_FOCUS_RING).
+const List = tiwi.view`group flex flex-col min-h-0 grow rounded-lg corner-continuous ${{ quiet: "outline-none" }}`;
 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const SMALL = { w: 12, h: 12, shrink: 0 } as const;
@@ -359,6 +362,7 @@ export function Sidebar({
   return (
     <List
       ref={wrapRef}
+      $quiet={selectionShowsFocus(look) && flat.some((f) => f.item && f.item.id === sel)}
       measure
       className={className}
       role="tree"

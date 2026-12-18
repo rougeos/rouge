@@ -35,6 +35,9 @@ function App() {
   const [q, setQ] = useState("");
   const [found, setFound] = useState("");
   const [joined, setJoined] = useState("");
+  // T157: a toggle and a popup's trigger, side by side, to turn a member on.
+  const [dOn, setDOn] = useState(false);
+  const [dOpen, setDOpen] = useState(false);
   // A slider that follows the pointer (T135, docs/drags.md), its app answering each change 40 ms
   // late, as a busy app would.
   const [fs, setFs] = useState(50);
@@ -77,6 +80,13 @@ function App() {
           <Button testID="jc-1" onPress={() => setJoined((j) => j + "1")}>Actual Size</Button>
           <Button testID="jc-2" onPress={() => setJoined((j) => j + "2")}>Larger</Button>
         </JoinedButtons>
+        {/* T157: separators beside a member that is on (a toggle, a popup open). */}
+        <view className="h-2" />
+        <JoinedButtons label="View" size="small" testID="jd">
+          <IconButton testID="jd-0" icon={star} label="Favorite" checked={dOn} onPress={() => setDOn((v) => !v)} />
+          <IconButton testID="jd-1" icon={ellipsis} label="More" popup="menu" open={dOpen} onPress={() => setDOpen((v) => !v)} />
+          <IconButton testID="jd-2" icon={share} label="Share" />
+        </JoinedButtons>
       </view>
     </view>
     {/* A row of its own, below everything else, so that it moves nothing above it. */}
@@ -85,6 +95,13 @@ function App() {
         onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></view>
       <Out id="out-fs" v={fs} />
       <Out id="out-fs-end" v={fsEnd} />
+      {/* A title with no subtitle, for the toolbar_title checks (T166); at the end of the last row, so that it moves nothing above it. */}
+      <WindowFrame testID="win2" title="Notes" width={340} height={44} toolbar={
+        <Toolbar label="Notes" testID="tb2">
+          <ToolbarGroup label="Navigation"><IconButton testID="tb2-sidebar" icon={panelLeft} label="Sidebar" onPress={() => setToggles((n) => n + 1)} /></ToolbarGroup>
+          <ToolbarTitle title="Notes" testID="tb2-title" />
+        </Toolbar>
+      } />
     </view>
     </view>
   );

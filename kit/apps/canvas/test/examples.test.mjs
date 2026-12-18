@@ -7,6 +7,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { EXAMPLES, PAGES } from "../examples/catalog.ts";
 import { END, START, shown } from "../examples/region.ts";
+import { BASES, RUST_OUT, TS_OUT, generate, rustPath, rustStyles, shape, tsxStyles } from "../examples/styles.mjs";
 
 const kit = new URL("../../../", import.meta.url).pathname;
 const dir = join(kit, "apps/canvas/examples");
@@ -79,12 +80,65 @@ test("compiled Rust is a file cargo builds; proposed Rust is never presented as 
 });
 
 test("every Rust example is in a crate the workflow tests", () => {
-  // The unit job runs `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (docs/ci.md).
+  // The unit job runs `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (docs/ci.md),
+  // and tests/style-conformance/run.sh compares the styles with the TypeScript's.
   const ci = readFileSync(join(kit, "docs/ci.md"), "utf8");
   assert.match(ci, /cargo test -p kit-core -p kit-style-resolve -p kit-macros/);
-  // And the styling example's styles are compared with the TypeScript's (tests/style-conformance).
   const eq = readFileSync(join(kit, "crates/kit-macros/tests/ts_equality.rs"), "utf8");
-  assert.match(eq, /include!\("\.\.\/examples\/styling\.rs"\)/);
+  assert.match(eq, /#\[path = "generated\/examples\.rs"\]\s*mod examples;/);
+  assert.match(eq, /examples::cases\(\)/);
   const ts = readFileSync(join(kit, "tests/style-conformance/components.tsx"), "utf8");
-  assert.match(ts, /apps\/canvas\/examples\/tsx\/styling\.tsx/);
+  assert.match(ts, /import \{ exampleCases \} from "\.\/examples\.tsx";/);
+  assert.match(ts, /\.\.\.exampleCases/);
+});
+
+// ------------------------------------------------------------------ the structure (T162)
+
+const sourceOf = (e) => readFileSync(join(dir, "tsx", e.tsx), "utf8");
+const rustOf = (e) => readFileSync(rustPath(e), "utf8");
+
+test("each TSX example is written to the structure: sections in order, looks as named Tiwi components", () => {
+  for (const e of EXAMPLES) {
+    const text = sourceOf(e);
+    const seps = [...text.matchAll(/^\/\/\n\/\/ (\w+)\.\n\/\/$/gm)].map((m) => m[1]);
+    const order = ["Types", "Constants", "Props", "Style", "Component"];
+    assert.ok(seps.includes("Component"), `${e.tsx}: no Component section`);
+    assert.deepEqual(seps, order.filter((s) => seps.includes(s)), `${e.tsx}: sections out of order: ${seps}`);
+    // No class strings on host elements, and no look passed as a variant prop of a library
+    // component (a look is a named Tiwi component of the file).
+    assert.doesNotMatch(text, /<(view|text|scroll|input)\b[^>]*className=/, `${e.tsx}: a class string in JSX`);
+    assert.doesNotMatch(text, /\$(gap|align|tone|weight)=/, `${e.tsx}: a layout or text variant prop`);
+    assert.doesNotMatch(text, /<Text\b/, `${e.tsx}: the library's Text with variants, not a text element of the file's own`);
+    // Every multi-class className on a component is gone: one class at most, written plainly.
+    for (const m of text.matchAll(/className="([^"]*)"/g)) assert.ok(!/\s/.test(m[1].trim()), `${e.tsx}: className="${m[1]}"`);
+    // The component is a typed const.
+    assert.match(text, /^export const [A-Z]\w*: FC(<\w+>)? = /m, `${e.tsx}: the component is not \`export const Name: FC = …\``);
+    // One utility a line in every template.
+    for (const d of tsxStyles(text)) {
+      for (const line of d.source.split("\n").slice(1)) {
+        const bare = line.replace(/\$\{\{|\}\}|`;?|^\s*\w+:\s*`?|`,?$/g, "").trim();
+        assert.ok(!bare || bare.startsWith("//") || bare.startsWith("$defaultVariants") || /^[{},]*$/.test(bare) || !/\s/.test(bare), `${e.tsx}: ${d.name}: several classes on a line: ${line.trim()}`);
+      }
+    }
+    // The shown region holds the Style section when there is one.
+    if (/^\/\/ Style\.$/m.test(text)) assert.match(shown(text), /^\/\/ Style\.$/m, `${e.tsx}: the Style section is not shown`);
+  }
+});
+
+test("each Rust example declares the same Tiwi components as its TSX twin, in tiwi!, in the same three parts", () => {
+  for (const e of EXAMPLES) {
+    if (e.rust === "none") continue;
+    const t = tsxStyles(sourceOf(e)).map(shape), r = rustStyles(rustOf(e)).map(shape);
+    assert.deepEqual(r, t, `${e.id}: the tiwi! declarations of ${e.rustFile} differ from ${e.tsx}'s Tiwi components`);
+    for (const d of r) assert.ok(d.base === "view" || d.base === "text" || d.base === "scroll" || d.base === "input" || d.base === "icon" || BASES.includes(d.base) || r.some((o) => o.name === d.base), `${e.id}: ${d.name} extends ${d.base}`);
+    const rust = rustOf(e);
+    const seps = [...rust.matchAll(/^\/\/\n\/\/ ([\w ]+)\.\n\/\/$/gm)].map((m) => m[1]);
+    if (t.length) assert.ok(seps.includes("Style"), `${e.rustFile}: no Style section`);
+  }
+});
+
+test("the style equality test's two halves are the examples' Style sections as they are", async () => {
+  const [ts, rs] = await generate();
+  assert.equal(readFileSync(TS_OUT, "utf8"), ts, "tests/style-conformance/examples.tsx is out of date: run `node apps/canvas/examples/styles.mjs --write`");
+  assert.equal(readFileSync(RUST_OUT, "utf8"), rs, "crates/kit-macros/tests/generated/examples.rs is out of date: run `node apps/canvas/examples/styles.mjs --write`");
 });

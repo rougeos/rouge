@@ -12,7 +12,8 @@
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
-parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan blur)
+parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
+  windows inline-text blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -34,9 +35,11 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css a
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry menus.tsx --css app.css --out dist/menus.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusring.tsx --css app.css --out dist/focusring.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx --css app.css --out dist/inlineText.mjs
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
@@ -59,6 +62,12 @@ if want fade; then timeout 300 python3 packages/components/test/fade.py || faile
 # The code example pages move under two fingers from anywhere on them, in the owner's window
 # size; a long line still scrolls inside its code view (T159).
 if want canvas-pan; then timeout 300 python3 apps/canvas/test/pan.py || failed=$((failed + $?)); fi
+# The window animations' page opens, closes, holds the expected geometry, turns back without a
+# jump, and only fades with reduced motion (T146; a headless canvas of its own).
+if want windows; then timeout 300 node apps/prototypes/test/window-motion.mjs "$kit/tests/results/window-motion" || failed=$((failed + $?)); fi
+# Runs inside a text: links pressed and focused with real input, the accessibility tree, a refused
+# run's warning (T169).
+if want inline-text; then timeout 300 python3 packages/components/test/inline_text.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

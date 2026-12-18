@@ -1,6 +1,7 @@
 export { Preview, useForced, type ForcedState } from "./preview.tsx";
 export type { FocusRingPlacement } from "./focus.ts";
 export { Row, Column, Text } from "./layout.tsx";
+export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./Icon.tsx";
 export {
   Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons, pressable,
@@ -18,7 +19,7 @@ export { strings, type Strings } from "./strings.ts";
 export { Menu, MenuBar, ContextMenu, Select, MENU_SIZE, SUBMENU_GAP, type MenuBarProps, type MenuBarMenu, type MenuProps, type MenuTriggerProps, type MenuEntry, type ContextMenuProps, type SelectProps, type SelectOption } from "./menus.tsx";
 export { Tooltip, Popover, Dialog, TOOLTIP_DELAY_MS, type TooltipProps, type PopoverProps, type DialogProps } from "./overlays.tsx";
 export { Slider, type SliderProps } from "./Slider.tsx";
-export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps } from "./Toolbar.tsx";
+export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarSubtitleSize } from "./Toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./SearchField.tsx";
 export { Sidebar, SIDEBAR_ROW_HEIGHT, scrollFadeStyle, type ScrollFadeSizes, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./Sidebar.tsx";
 export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./Table.tsx";

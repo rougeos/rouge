@@ -170,6 +170,51 @@ impl<'de> Deserialize<'de> for Edge {
     }
 }
 
+/// The point an element's transforms turn and scale about, as fractions of its own size: CSS's
+/// `transform-origin`. JSON: one or two keywords (`"top"`, `"bottom"`, `"center"`, `"start"`,
+/// `"end"`, `"left"`, `"right"`), percentages (`"50% 0%"`), or a mix (`"center top"`, `"top 25%"`),
+/// as CSS reads them (one keyword names the other axis's centre; with two plain values the first
+/// is across). `start` and `end` are the left and right edges until right-to-left layout is
+/// mapped (Q86). A value that cannot be read is the centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransformOrigin(pub [f32; 2]);
+
+impl TransformOrigin {
+    pub const CENTER: TransformOrigin = TransformOrigin([0.5, 0.5]);
+
+    pub fn parse(s: &str) -> Option<TransformOrigin> {
+        // Each word: an axis it must be on (if a keyword names one) and a fraction.
+        let word = |w: &str| -> Option<(Option<bool>, f32)> {
+            Some(match w {
+                "left" | "start" => (Some(true), 0.0),
+                "right" | "end" => (Some(true), 1.0),
+                "top" => (Some(false), 0.0),
+                "bottom" => (Some(false), 1.0),
+                "center" => (None, 0.5),
+                _ => (None, w.strip_suffix('%')?.parse::<f32>().ok().filter(|v| v.is_finite())? / 100.0),
+            })
+        };
+        let words: Vec<_> = s.split_whitespace().map(word).collect::<Option<_>>()?;
+        match words.as_slice() {
+            [(axis, v)] => Some(match axis {
+                Some(false) => TransformOrigin([0.5, *v]),
+                _ => TransformOrigin([*v, 0.5]),
+            }),
+            // Two words: a vertical keyword first is read the other way round ("top 25%").
+            [(Some(false), a), (b_axis, b)] if *b_axis != Some(false) => Some(TransformOrigin([*b, *a])),
+            [(a_axis, a), (b_axis, b)] if *a_axis != Some(false) && *b_axis != Some(true) => Some(TransformOrigin([*a, *b])),
+            _ => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for TransformOrigin {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let v = serde_json::Value::deserialize(d)?;
+        Ok(v.as_str().and_then(TransformOrigin::parse).unwrap_or(TransformOrigin::CENTER))
+    }
+}
+
 /// Where an out-of-flow element is placed in its parent: each edge pinned (`Some`) or free.
 /// Pinning two opposite edges stretches the element between them. JSON: `[left, top]` or
 /// `[left, top, right, bottom]`, with `null` for a free edge; `false` puts the element back
@@ -472,7 +517,29 @@ pub struct Style {
     pub bsat: Option<f32>,
     /// Rotation in degrees.
     pub rot: Option<f32>,
+    /// Turn about the horizontal axis through `transformOrigin`, in degrees, drawn with
+    /// perspective, as CSS's `rotateX()`: a positive angle tips the top edge away from the viewer.
+    #[serde(rename = "rotateX")]
+    pub rotate_x: Option<f32>,
+    /// Turn about the vertical axis through `transformOrigin`, in degrees, drawn with
+    /// perspective, as CSS's `rotateY()`: a positive angle tips the end (right) edge away.
+    #[serde(rename = "rotateY")]
+    pub rotate_y: Option<f32>,
+    /// The perspective distance for `rotateX` and `rotateY`, in points (CSS's `perspective()`,
+    /// with the vanishing point on the origin; default 1000): smaller foreshortens more.
+    pub perspective: Option<f32>,
+    /// The point `scale`, `rot`, `rotateX` and `rotateY` turn about (CSS's `transform-origin`;
+    /// [`TransformOrigin`]). Default: the centre.
+    #[serde(rename = "transformOrigin")]
+    pub transform_origin: Option<TransformOrigin>,
     pub scale: Option<f32>,
+    /// A scale along one axis about `transformOrigin`, as CSS's `scaleX()` and `scaleY()`;
+    /// multiplies with `scale`. The subtree is drawn into a layer of its own and stretched (text
+    /// included), and lands at once: it does not move on the element's spring.
+    #[serde(rename = "scaleX")]
+    pub scale_x: Option<f32>,
+    #[serde(rename = "scaleY")]
+    pub scale_y: Option<f32>,
     /// Offset `[x, y]` in points, after layout.
     pub off: Option<[f32; 2]>,
     /// Clip children to the element's rounded rectangle.
@@ -526,6 +593,9 @@ pub struct Style {
     pub liga: Option<bool>,
     /// Digits of equal width (OpenType `tnum`), for counts and columns of figures; inherited.
     pub tabular: Option<bool>,
+    /// Underlined in the text's colour (`underline`; `no-underline` sets `false`). Carried down
+    /// to the runs of a paragraph, as CSS's text decoration reaches its descendants.
+    pub ul: Option<bool>,
     pub align: Option<TextAlign>,
     // Text (not inherited)
     /// One line, cut with an ellipsis where it does not fit. Clipping to the element's box is
@@ -552,12 +622,20 @@ pub struct Style {
     pub loop_: Option<Loop>,
     /// Descendants' `hover` states follow this element's hover (Tailwind's `group`).
     pub group: Option<bool>,
+    /// No focus ring of its own, not even the renderer's default one (`outline-none`): a list
+    /// whose selection shows the focus by itself (focus.ts, NO_FOCUS_RING). A ring a descendant
+    /// draws for it (`group-focus-visible:`) still shows.
+    pub ring_off: Option<bool>,
     // Conditional parts
     pub hover: Option<Box<Style>>,
     pub press: Option<Box<Style>>,
     /// While an ancestor marked `group` is pressed (`group-active:`): a switch's thumb while its
     /// track is pressed. The fill and the border only.
     pub group_press: Option<Box<Style>>,
+    /// While the element just before or just after this one, among its parent's children, is a
+    /// group and is pressed (`adjacent-active:`): the separator between two joined buttons hides
+    /// beside a pressed one. Immediate neighbours only. The fill and the border only.
+    pub adjacent_press: Option<Box<Style>>,
     /// While an ancestor marked `group` has focus that shows, from the keyboard
     /// (`group-focus-visible:`): the row a list's keyboard is on draws the list's ring. The ring
     /// only.
@@ -609,9 +687,9 @@ impl Style {
     pub fn merge(&mut self, o: &Style) {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
-            blur bblur bsat rot scale off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e size weight lh lhr tracking color italic mono liga tabular align truncate
-            wrap_text lines select caret ph sel motion presence enter exit loop_ group);
-        merge_boxes!(self, o; hover press group_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
+            blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e size weight lh lhr tracking color italic mono liga tabular ul align truncate
+            wrap_text lines select caret ph sel motion presence enter exit loop_ group ring_off);
+        merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);
     }
 
@@ -736,6 +814,7 @@ pub struct Inherited {
     pub mono: Option<bool>,
     pub liga: Option<bool>,
     pub tabular: Option<bool>,
+    pub ul: Option<bool>,
     pub align: Option<TextAlign>,
 }
 
@@ -771,7 +850,7 @@ impl TextStyle {
 impl Inherited {
     pub fn with(&self, s: &Style) -> Inherited {
         let mut i = self.clone();
-        merge_fields!(i, s; size weight lh lhr tracking color italic mono liga tabular align);
+        merge_fields!(i, s; size weight lh lhr tracking color italic mono liga tabular ul align);
         // A size set here resets an inherited absolute line height to the ratio, as CSS's
         // unitless leading does.
         if s.size.is_some() && s.lh.is_none() && s.lhr.is_some() {
@@ -788,7 +867,7 @@ impl Inherited {
             f.map(f32::to_bits).hash(&mut h)
         }
         self.color.hash(&mut h);
-        (self.italic, self.mono, self.liga, self.tabular, self.align).hash(&mut h);
+        (self.italic, self.mono, self.liga, self.tabular, self.ul, self.align).hash(&mut h);
         h.finish()
     }
 

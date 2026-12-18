@@ -60,7 +60,7 @@ const VARIANTS: &[(&str, &str)] = &[
     ("disabled", "disabled"), ("aria-disabled", "disabled"), ("open", "open"), ("aria-expanded", "open"),
     ("checked", "checked"), ("aria-checked", "checked"), ("selected", "selected"), ("aria-selected", "selected"),
     ("highlighted", "highlighted"), ("invalid", "invalid"), ("aria-invalid", "invalid"),
-    ("hover", "hover"), ("group-hover", "hover"), ("active", "press"), ("group-active", "group_press"), ("group-focus-visible", "group_focus_visible"), ("focus", "focus"), ("focus-visible", "focus_visible"),
+    ("hover", "hover"), ("group-hover", "hover"), ("active", "press"), ("group-active", "group_press"), ("adjacent-active", "adjacent_press"), ("group-focus-visible", "group_focus_visible"), ("focus", "focus"), ("focus-visible", "focus_visible"),
     ("placeholder", "placeholder"), ("selection", "selection"),
 ];
 /// Nesting order, outermost first (as in resolve.mjs).
@@ -85,7 +85,7 @@ fn state_props(s: &str) -> Option<&'static [&'static str]> {
     match s {
         "hover" => Some(&["fill", "bc", "scale"]),
         "press" => Some(&["fill", "bc", "scale", "color", "off"]),
-        "group_press" => Some(&["fill", "bc"]),
+        "group_press" | "adjacent_press" => Some(&["fill", "bc"]),
         "group_focus_visible" => Some(&["ring"]),
         "focus" => Some(&["fill", "bc", "ring"]),
         "focus_visible" => Some(&["ring"]),
@@ -94,7 +94,7 @@ fn state_props(s: &str) -> Option<&'static [&'static str]> {
 }
 fn variant_error(v: &str) -> &'static str {
     if v == "focus-within" { "a descendant's focus is not available; style the focused element itself" }
-    else if v.starts_with("peer") { "peer-* variants need sibling state, which is not available" }
+    else if v.starts_with("peer") { "peer-* variants are not mapped; a neighbour's press is adjacent-active:" }
     else if v.starts_with("group-") { "only group-hover, group-active and group-focus-visible are mapped" }
     else if ["first", "last", "odd", "even", "only"].contains(&v) { "structural variants (first:, odd: ...) are not mapped; use the index in code" }
     else if ["before", "after", "marker", "file"].contains(&v) { "pseudo-elements" }
@@ -460,7 +460,9 @@ impl Resolver {
             "aspect-video" => Some(ok(vec![Set("aspect", n(16.0 / 9.0))])),
             "aspect-auto" => Some(no("aspect-ratio auto")),
             "cursor-default" => Some(ok(vec![])),
-            "outline-none" | "outline-hidden" => Some(ok(vec![])),
+            // No focus ring of the element's own (core style.rs, `ring_off`).
+            "outline-none" => Some(ok(vec![Set("ring_off", json!(true))])),
+            "outline-hidden" => Some(ok(vec![])),
             "animate-none" => Some(ok(vec![])),
             "blur" => Some(ok(vec![Set("blur", n(self.named_px("--blur-sm").unwrap_or(8.0)))])),
             "transform-none" => Some(ok(vec![])),
@@ -831,7 +833,11 @@ impl Resolver {
         if after("outline").is_some() { return no("outlines (use ring-*)") }
         if after("pointer-events-").is_some() { return no("pointer-events") }
         if ["uppercase", "lowercase", "capitalize", "normal-case"].contains(&u) { return no("text-transform (transform the string in code)") }
-        if ["underline", "overline", "line-through", "no-underline"].contains(&u) { return no("underline and strike-through") }
+        // An underline in the text's colour; the other lines, and the decoration's colour,
+        // thickness and offset, are not drawn.
+        if u == "underline" { return ok(vec![Set("ul", json!(true))]) }
+        if u == "no-underline" { return ok(vec![Set("ul", json!(false))]) }
+        if ["overline", "line-through"].contains(&u) { return no("overline and strike-through") }
         // Digits of equal width, or the font's own; the other numeric variants are not drawn.
         if u == "tabular-nums" { return ok(vec![Set("tabular", json!(true))]) }
         if u == "proportional-nums" || u == "normal-nums" { return ok(vec![Set("tabular", json!(false))]) }
@@ -1154,7 +1160,7 @@ fn is_empty(v: &Value) -> bool {
     v.as_object().is_none_or(|m| m.values().all(|x| x.is_object() && is_empty(x)))
 }
 
-const NESTED: &[&str] = &["hover", "press", "group_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"];
+const NESTED: &[&str] = &["hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"];
 
 /// `pickInContext`: what `both` sets that the part sets itself or that differs from the context.
 pub fn pick(both: &Value, own: &Value, base: &Value) -> Value {

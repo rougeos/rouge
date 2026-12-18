@@ -170,25 +170,33 @@ export const TableLooks = entry("Table: selection look (compare)", () => (
   </Preview>
 ), { group: "Components/List and Table", size: [1520, 720] });
 
-export const FocusRingPlacements = entry("Lists: where the focus ring goes (compare)", () => (
+// The focus ring and the selection's look (T164; this was the compare entry "where the focus ring
+// goes", never put to the owner: the owner's rule answers it for the accent).
+const RING_CASES = [
+  { look: "fill", sel: true, caption: "Gray: the Ring on the Keyboard's Row" },
+  { look: "accent", sel: true, caption: "Accent: No Ring, the Accent Shows the Focus" },
+  { look: "accent", sel: false, caption: "Accent, Nothing Selected: the Ring Around the List" },
+] as const;
+
+export const FocusRingPlacements = entry("Lists: the focus ring and the selection", () => (
   <Preview>
     <view className="flex flex-col gap-3">
-      <Note className="w-[800px]">For the owner to choose for lists and tables; the sidebar is decided (on the row). On the row (the default): while the list or the table has focus from the keyboard, the ring is drawn on the row the keyboard is on (the cursor), inside the row's shape, and the list draws none. Around the list (before): the ring runs inside the list's edge. Either way it shows for keyboard focus only, never after a click. Shown focused from the keyboard, the cursor on the last row selected.</Note>
-      {(["row", "list"] as const).map((at) => (
-        <view key={at} className="flex flex-row gap-4">
+      <Note className="w-[800px]">The owner, 2026-12-18: "For item lists that have a very clear keyboard focus state already (the item selection becomes accent when focused) we don't need the list to have an outline on keyboard focus." Shown focused from the keyboard. Gray (and Tint) look the same with and without the focus, so the ring stays on the keyboard's row: it is the only sign. Accent turns the selection to the accent while the list has the focus, so no ring is drawn on it (a cursor moved off the selection still gets one). With nothing selected no row shows the focus, so the list keeps a ring around itself: today the renderer's default one (3 pt, the system's blue), not our focus ring (an open question for the owner). To try: Tab into a list in the Messages prototype (Accent), then into the Files table (Gray).</Note>
+      {RING_CASES.map((c) => (
+        <view key={`${c.look}-${c.sel}`} className="flex flex-row gap-4">
           <view className="flex flex-col gap-2">
-            <Caption>{at === "row" ? "On the Row: Table" : "Around the Table"}</Caption>
-            <Pane className="w-[480px] h-[200px]"><FilesTable data={SOME} focusRing={at} forceState={["focus"]} defaultSelected={["f1", "f2"]} testID={`fr-t-${at}`} /></Pane>
+            <Caption>{`${c.caption}: Table`}</Caption>
+            <Pane className="w-[480px] h-[160px]"><FilesTable data={SOME} look={c.look} forceState={["focus"]} defaultSelected={c.sel ? ["f1", "f2"] : []} testID={`fr-t-${c.look}${c.sel ? "" : "-none"}`} /></Pane>
           </view>
           <view className="flex flex-col gap-2">
-            <Caption>{at === "row" ? "On the Row: List" : "Around the List"}</Caption>
-            <Pane className="w-[300px] h-[200px]"><List label="Files" items={PLAIN} focusRing={at} className="py-1" forceState={["focus"]} defaultSelected={["photos"]} testID={`fr-l-${at}`} /></Pane>
+            <Caption>{`${c.caption}: List`}</Caption>
+            <Pane className="w-[300px] h-[160px]"><List label="Files" items={PLAIN} look={c.look} className="py-1" forceState={["focus"]} defaultSelected={c.sel ? ["photos"] : []} testID={`fr-l-${c.look}${c.sel ? "" : "-none"}`} /></Pane>
           </view>
         </view>
       ))}
     </view>
   </Preview>
-), { group: "Components/List and Table", size: [860, 560] });
+), { group: "Components/List and Table", size: [860, 760] });
 
 // A table's edges (T126): filling its area, the header from the area's top edge to edge, the
 // area's rounded clip its corners (a window's content card); and framed, set in a page with its

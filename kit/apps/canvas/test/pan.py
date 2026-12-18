@@ -30,8 +30,8 @@ from kitapp import line_call, pointer, window_rect  # noqa: E402
 NODE = os.environ.get("KIT_NODE", "node")
 CANVAS = os.path.join(KIT, "packages", "canvas", "node", "cli.mjs")
 WINDOW = (1567, 935)  # the owner's canvas window, in points
-PAGE = "Code examples/Button"  # TSX lines that fit, a Rust line longer than its column
-ID = "example-button"
+PAGE = "Code examples/Select"  # TSX lines that fit, a Rust line longer than its column (100 characters)
+ID = "example-select"
 SMALL = "Components/Focus/Focus ring"  # a small entry sized to its content
 STEP, MOVES = 12, 10  # a swipe: 10 moves of 12 points
 MOVED = 60  # a swipe moved a thing when it went at least half its 120 points
@@ -190,6 +190,13 @@ def main():
         for where, at in spots.items():
             for axis, name in ((1, "vertical"), (0, "horizontal")):
                 s = state(c)
+                # On a page taller than one swipe, the live result at the top can be scrolled out
+                # of view by the swipes before: bring the stage back to its top first.
+                if where == "live" and c.node(f"{ID}-live")["bounds"][1] + 48 > s["stage"][1] + s["stage"][3] or \
+                        where == "live" and c.node(f"{ID}-live")["bounds"][1] + c.node(f"{ID}-live")["bounds"][3] < s["stage"][1] + 48:
+                    c.call("scroll", id="canvas-stage", y=0)
+                    time.sleep(0.6)
+                    s = state(c)
                 d = room(s, axis) * STEP
                 before, after = swipe(c, at(s), d if axis == 0 else 0, d if axis == 1 else 0)
                 m = moved(before, after, "scroll", axis)

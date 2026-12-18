@@ -16,6 +16,66 @@ There is no interface review document in the repository to cite (`kit/docs/layou
 does not exist on `main` as of this note); the one numbered proposal that exists in code is I14
 (icons declared with `tiwi!`, its first part landed in T123).
 
+## What the structure changed (T162)
+
+On 2026-12-18 the owner decided that every component is written to one structure, styled only
+through Tiwi components (D94, `kit/docs/component-style.md`), and the examples were rewritten to it:
+each is a component file with its Props, Style and Component sections; every element's look is a
+named Tiwi component in its Style section (`tiwi(Row)`, `tiwi(Column)`, `tiwi.view`, `tiwi.text`),
+one utility a line; no class string in JSX; no `$gap`, `$align` or `$tone` prop. The Rust column
+is the same file in Rust, with a `tiwi!` block declaring the same components, and every example's
+`tiwi!` block is now compiled and checked against the TSX, variant by variant
+(`crates/kit-macros/tests/generated/examples.rs`, made from the example files by
+`apps/canvas/examples/styles.mjs`; the unit test fails when it is stale).
+
+What it took off this list:
+
+- **6, two spellings of a variant**: the examples no longer pass a look to a library component as a
+  `$`-prop. An arrangement is `` const Layout = tiwi(Column)`items-start gap-3` ``, and only the
+  controls' own props remain (`variant`, `size`).
+- **7, three spellings of text**: one now: each file declares its text elements with `tiwi.text`.
+- **R1, a variant option cannot be a number**: no example names `$gap="1.5"` any more; the gap is
+  a class (`gap-1.5`), which Rust writes the same way. (`Row` and `Column` still declare the
+  group; T161 removes it.)
+- **10 of the Rust choices, variant enums of the library's layout components** (`ColumnGap::G3`):
+  gone with them.
+
+What it added, each a question for the owner (also on the Overview page):
+
+- **A control cannot be given a Tiwi component.** Select, Button, Switch and SegmentedControl take
+  no `className`, so `tiwi(Select)` does not work: the select's width stays a number
+  (`width={160}`), where the rest of a file's looks are classes. Should every control take a
+  `className` (its outer box), so that `` const SizeChoice = tiwi(Select)`w-40` `` works?
+- **Wrappers become named components.** A table, a sidebar, a search field and the template list
+  take their size from a wrapper, which is now a Tiwi component of its own
+  (`` const Frame = tiwi.view`w-96 h-44` ``, `` const Search = tiwi.view`w-48` ``). Clearer than a class
+  string, but still a wrapper. Extending them (`` tiwi(Table)`w-96 h-44` ``) would need them to take a
+  `className`. The template list takes one, but a call site may only add a single class, so its
+  rounded frame is a wrapper too.
+- **The menu button's render prop spreads props**, which the rules forbid (no spreading):
+  `trigger={(props) => <Button {...props}>Edit</Button>}`. Item 5's proposal (the trigger as a
+  child, or a `MenuButton`) removes it.
+- **The same small text is declared again in each file.** Six examples declare
+  `` tiwi.text`text-xs text-secondary` `` under their own name (`Status`, `Caption`, `Placeholder`,
+  `Detail`). The rules prefer a file's own declaration (`component-style.md`, "Open"); the
+  alternative is a few named text components in the library for the common roles.
+- **Row's default alignment.** `Row` centres its children unless told otherwise, so every
+  `tiwi(Row)` in the examples writes `items-center` (or `items-start`) to say so; T161 removes the
+  default.
+- **Longer code.** The examples show their Style sections, one utility a line: the button example
+  went from 24 lines to 44. The look is now read in one place, above the component.
+- **Rust: `tiwi!` across crates.** `tiwi!` extends a component through a `macro_rules!` macro that
+  is visible in its own crate only, so an app crate could not write `Layout = Column "…"` against
+  the library's `Column` unless the library exports those macros (`#[macro_export]`, or a
+  re-export the macro generates). It cannot extend a component that is not a `tiwi!` one (Select,
+  Table) at all. The compiled test declares `Row` and `Column` beside the examples for this reason.
+- **Library props are still bare adjectives.** The TSX uses today's names (`disabled`, `checked`,
+  `invalid`, `destructive`, `framed`, `sortable`, `numeric`, `filled`, `separator`); T161 renames
+  them. The Rust column writes predicates already (`is_disabled(true)`).
+
+Items 1 to 14 below quote the code as it was written for T148; where the structure changed the
+code, the change is above.
+
 ## TSX
 
 ### 1. One idea, several spellings: selection and row identity
@@ -290,6 +350,17 @@ proposed examples are written; the alternatives are the ones seen.
 16. **Elements.** Written: functions in lower case, `view()` and `text()`, as the TSX's
     intrinsic `<view>` and `<text>`.
 17. **Numbers.** Written: points as `f32` (`.width(640.0)`), as the core's style values are.
+18. **The three parts in Rust.** Written: the same separators as the TSX (`//`, `// Style.`,
+    `//`), a `tiwi!` block as the Style section, and `tiwi!` in the prelude rather than imported.
+19. **Props.** Written: a struct named after the component with `pub` fields, booleans as
+    predicates (`is_on`, `is_disabled`), an absent value as `Option<_>`, a handler as
+    `Callback<bool>`; the component is a function taking the struct by value and destructuring it
+    on its first line (`let SettingRowProps { title, .. } = props;`), as the TSX does.
+20. **Booleans on the library's builders.** Written: predicates, `.is_disabled(true)`,
+    `.is_checked(on)`, `.is_destructive(true)`, ahead of the TSX's rename.
+21. **A Tiwi component as an element.** Written: `Layout::new().child(…)`: the struct `tiwi!`
+    generates is also the element, with its variants as methods (`From::new().unread(m.is_unread)`).
+    Today it only has `style()`.
 
 ## What the examples could not show
 

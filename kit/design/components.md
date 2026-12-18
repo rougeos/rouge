@@ -54,7 +54,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **States:** rest, hover, pressed, open (looks pressed), keyboard focus (ring), disabled (faded, no hover). No loading state in the reference (see open points).
 - **Behaviour and accessibility:** as the button base.
 - **Groups:** a button group is a row with 8 px gaps; a toolbar group is a non-shrinking row with 4 px gaps.
-- **Joined buttons (ours, not in the reference; T126):** several buttons or icon buttons in one shape (the standard button's fill-2, the control's height and corner), each member its own button and Tab stop, abutting a 1 pt line-2 separator half the control's height, centred, between members only. A member's press fills its own part only (fill-3 in light, fill-2 in dark over the shape: the standalone pressed fill-4), the first and last taking the shape's outer corners; the keyboard ring is inside the member; a disabled member fades its ink only; a member may be a toggle. The separator stays beside a pressed member (the core gives no style for a sibling's press). `JoinedButtons` in `packages/components/src/Button.tsx`.
+- **Joined buttons (ours, not in the reference; T126):** several buttons or icon buttons in one shape (the standard button's fill-2, the control's height and corner), each member its own button and Tab stop, abutting a 1 pt line-2 separator half the control's height, centred, between members only. A member's press fills its own part only (fill-3 in light, fill-2 in dark over the shape: the standalone pressed fill-4), the first and last taking the shape's outer corners; the keyboard ring is inside the member; a disabled member fades its ink only; a member may be a toggle. A separator is not drawn beside a member that is pressed (pointer or Space) or on (a toggle on, its popup open), so a middle member loses both and an end member its one (owner, T157); hidden by ink, its 1 pt column kept, so nothing moves: a column between two members draws the separator when both are at rest, nothing when exactly one is active (pressed, on or open), and the active fill, as tall as the shape, when both are. The press reaches it with `adjacent-active:` (packages/style). `JoinedButtons` in `packages/components/src/Button.tsx`.
 
 ## 3. Icon button
 
@@ -233,8 +233,19 @@ Shared by menus, selects and dialogs. When a popup closes, focus goes back to th
 
 **For:** an inline link in text.
 
-- **Look:** primary text, underlined with a 2 px offset; secondary on hover. No visited state.
-- **Accessibility:** role link.
+- **Look:** primary text, underlined (the font's own underline position: the renderer takes no
+  offset); the secondary ink while pressed; no change under the pointer, only the hand cursor. No
+  visited state. This section said "secondary on hover" until 2026-12-18; that is against the
+  owner's rule that nothing changes on hover (D63; the exceptions are a sidebar row's disclosure
+  button, a menu item's highlight and switching menus in the menu bar), so it was taken out. The
+  secondary ink under the pointer is kept as a compare in the canvas entry "Text: inline runs"
+  (knob `linkHover`) for the owner to confirm.
+- **Focus:** from the keyboard only, the one focus ring's colour and width, around each line of
+  the link's words: 2 pt beyond the glyphs on each side, 1 pt above and below, 4 pt corners (where
+  the renderer draws a range's ring; a ring flush with the glyphs would cut the descenders).
+- **Where:** a run of the sentence around it, wrapping and truncating with it
+  (`packages/components/src/link.tsx`, `docs/proposals/inline-text.md`).
+- **Accessibility:** role link, its words as its name, a child of the paragraph's text node.
 
 ## 17. Banner
 
@@ -292,7 +303,7 @@ These are built in the reference's feature code from the same parts, generically
 - **Popover:** a floating panel anchored to a trigger, with the `shadow-floating` lift, radius 14, opaque `surface-1`; in one place it morphs its size and corner shape between a collapsed pill and an expanded panel over 300 ms.
 - **Combobox list:** a search field above a bordered, virtualised list (8 rows of 28 px visible), with highlighted (`fill-2`) and selected (`fill-3`) rows, inline loading, error with retry, and empty messages.
 - **Option list (single choice):** full-width option rows with a transparent border, accent-tinted on hover (`accent` at 20%; dark 40%) and press (30%; dark 60%).
-- **Toolbar and tab bar:** frosted rows that content scrolls under, 5 px padding, 4 px gaps; the tab strip scrolls horizontally with edge fades and no scroll bar. Ours, a window's toolbar (T126): 8 pt above and below its controls and between the last one and the window's end edge (the bar is the controls' height + 16: 44 pt with large controls); tables fill their content area with no outer margin, the header edge to edge (`Table.tsx`).
+- **Toolbar and tab bar:** frosted rows that content scrolls under, 5 px padding, 4 px gaps; the tab strip scrolls horizontally with edge fades and no scroll bar. Ours, a window's toolbar (T126): 8 pt above and below its controls and between the last one and the window's end edge (the bar is the controls' height + 16: 44 pt with large controls); tables fill their content area with no outer margin, the header edge to edge (`Table.tsx`). The title in the toolbar (T166): 13 pt semibold, with a subtitle under it in tertiary ink, 13 pt by default (12 and 11 pt on trial in "Toolbar title: subtitle size (compare)"); 4 pt from the title's baseline to the subtitle's cap height, as macOS 27 draws its own pair (13 pt bold over 11 pt, 4 pt; measured), down from 8. Each line keeps its ladder line box and the subtitle's box overlaps the title's (a top margin of −4, −3 at 12 pt), since a tighter leading would cut descenders where `truncate` clips the line to its box. The pair's ink is 24.5 pt tall, centred on the controls' line within half a point, about 10 pt clear of the bar's top and bottom with large controls; the title alone does not move. Checked from the pixels by `test/toolbar_title.py` (behaviour part `desktop`).
 - **Scroll edge treatments:** an edge fade (content masked to transparent at the edges, the fade growing as you scroll away from an edge) for translucent backgrounds, and a glaze (an overlay gradient to the surface colour, pinned to the scroll port, that leaves pinned controls unfaded) for opaque ones.
   - **Ours, the edge fade on a window's sidebar** (T149, the Sidebar's `scrollFade`; the sizes in packages/style/README.md, "Scroll fade"). In a window, the faded list's edges are the content panel's (T167). The owner, 2026-12-18: "Two small changes to the sidebar with scrollfade: - Align the top with the black panel to the right. - Align the bottom with the black panel to the right. - That also means aligning the scrollbar start/end." The list's scroll area starts on the line of the content panel's top edge and, in the unified layout, ends on the line of its bottom edge, the toolbar inset (8 pt) above the window's bottom, as the panel does. Rows are clipped, and the fades end, exactly on those lines; the strip below the bottom line is the pane alone. The scroll bar's track runs between the same lines, its thumb at rest the bar's own gap inside them (3 pt, and the Sidebar's 1.5). The rows keep the place they had: the 4 pt a pane gave above its sidebar is the faded list's own content inset, so a pane holding a faded sidebar has no top padding of its own. A sidebar without the fade is unchanged. Held by the `fade.edges.*` checks (packages/components/test/fade.py), in light and dark.
 

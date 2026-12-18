@@ -79,6 +79,11 @@ env:
   ACCOUNTS_SERVICE: ${{ inputs.accounts-service || 'own' }}
   OWN_CACHE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || inputs.own-cache }}
   OWN_CACHE_SAVE: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.own-cache) }}
+  # A run on main saves freedesktop-sdk's artifacts again (fdsdk-all) when
+  # it pulled at least this many of its elements from the public cache that
+  # the restored entry lacked: a pull costs about 0.8 s an element (387 in
+  # 5.1 min, run 50221684577), a save 2.5 to 4 minutes (task T138).
+  FDSDK_ALL_RESAVE_MIN: 10
 
 jobs:
   # One job per architecture, so that the x86_64 tests start as soon as the
@@ -169,16 +174,27 @@ jobs:
         restore-keys: ${{ env.FDSDK_KEY }}-run-
     # Every freedesktop-sdk artifact this build used, which it would
     # otherwise pull from freedesktop-sdk's public cache (437 artifacts,
-    # about 3 minutes, on 2026-12-17; task T084). Saved once per
-    # freedesktop-sdk key; a stale entry is harmless (BuildStream's keys).
+    # about 3 minutes, on 2026-12-17; task T084). Saved when nothing for
+    # this freedesktop-sdk key was restored, and again on main when a run
+    # pulled elements the entry lacked (task T138); a stale entry is
+    # harmless (BuildStream's keys). Named after the run that saved it, as
+    # the entry above and for the same reason: the newest is restored by
+    # the "-run-" prefix, else the newest of the architecture (the first
+    # entry, named with the plain key before T138, or another
+    # freedesktop-sdk version's). The plain key is never listed: GitHub
+    # prefers an exact match to any prefix, so with it the first entry was
+    # restored over a newer one saved by its run (seen in base run
+    # 50247625306, task T138).
     - name: Restore freedesktop-sdk's artifacts from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: fdsdk-all-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: fdsdk-all-cache
-        key: ${{ env.FDSDK_ALL_KEY }}
-        restore-keys: fdsdk-all-${{ matrix.arch }}-
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_ALL_KEY }}-run-
+          fdsdk-all-${{ matrix.arch }}-
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
@@ -203,7 +219,10 @@ jobs:
         # images side by side was tried (task T084, base run 50188942226):
         # on x86_64 each took 17 to 18 minutes instead of 3.5, so 18 in all
         # instead of about 11; on aarch64 two took 5.5 instead of 7.
-        sudo -E $BST build oci/image.bst oci/test/image.bst ${NVIDIA_IMAGE:-} rouge/seal-tools.bst
+        # Run again, up to three attempts in all, when it failed while
+        # fetching sources: what was fetched, pulled and built is kept
+        # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
+        sudo -E os/tools/bst-fetch-retry $BST build oci/image.bst oci/test/image.bst ${NVIDIA_IMAGE:-} rouge/seal-tools.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # freedesktop-sdk's public cache lists artifacts it can no longer serve,
     # so some of its elements are built here from source (spec 08 section
@@ -269,23 +288,81 @@ jobs:
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+    # Whether to save the entry of every freedesktop-sdk artifact used:
+    # "first" when nothing for this freedesktop-sdk key was restored (on
+    # any ref, as before); "resave" on main only, when the build pulled at
+    # least FDSDK_ALL_RESAVE_MIN elements from the public cache that the
+    # restored entries lacked (a change started to use more of
+    # freedesktop-sdk); otherwise "none". A branch never saves a second
+    # copy: it prints what a run on main would do (task T138).
+    - name: Decide whether to save freedesktop-sdk's artifacts again
+      id: fdsdk-all-decide
+      if: steps.build.outcome == 'success' && env.OWN_CACHE_SAVE == 'true'
+      env:
+        MATCHED: ${{ steps.fdsdk-all-cache.outputs.cache-matched-key }}
+      run: |
+        f=out/cache-${{ matrix.arch }}.txt
+        # Held: the refs of both restored entries, with what this run built
+        # (added to fdsdk-cache above). Any other freedesktop-sdk ref in the
+        # cache now was pulled from the public cache in this run.
+        { for d in fdsdk-all-cache fdsdk-cache; do sudo find "$d/buildstream/artifacts/refs" -type f -printf '%f\n' 2>/dev/null || true; done; } | sort -u > /tmp/fdsdk-held
+        sudo find "$BST_CACHE/buildstream/artifacts/refs/freedesktop-sdk" -type f -printf '%f %h\n' \
+          | awk 'NR == FNR { held[$1] = 1; next } !($1 in held) { print $2 }' /tmp/fdsdk-held - | sort -u > /tmp/fdsdk-pulled
+        n=$(wc -l < /tmp/fdsdk-pulled)
+        case "$MATCHED" in
+          "$FDSDK_ALL_KEY"|"$FDSDK_ALL_KEY"-run-*) held=yes ;;
+          *) held=no ;;
+        esac
+        if [ "$held" = no ]; then mode=first
+        elif [ "$n" -lt "$FDSDK_ALL_RESAVE_MIN" ]; then mode=none
+        elif [ "$GITHUB_REF" = refs/heads/main ]; then mode=resave
+        else
+          mode=none
+          echo "::notice title=freedesktop-sdk entry (${{ matrix.arch }})::$n elements pulled that ${MATCHED} lacks; a run on main would save the entry again (at least $FDSDK_ALL_RESAVE_MIN); a branch does not"
+        fi
+        echo "fdsdk_all_restored=${MATCHED:-none} fdsdk_all_pulled_elements=$n fdsdk_all_save=$mode" | tee -a "$f"
+        sed -n '1,50s|.*/refs/freedesktop-sdk/|pulled |p' /tmp/fdsdk-pulled
+        echo "mode=$mode" >> "$GITHUB_OUTPUT"
     - name: Export the freedesktop-sdk artifacts used
       id: fdsdk-all-export
-      if: steps.build.outcome == 'success' && env.OWN_CACHE_SAVE == 'true' && steps.fdsdk-all-cache.outputs.cache-hit != 'true'
+      if: steps.build.outcome == 'success' && env.OWN_CACHE_SAVE == 'true' && (steps.fdsdk-all-decide.outputs.mode == 'first' || steps.fdsdk-all-decide.outputs.mode == 'resave')
       run: |
         t0=$(date +%s)
-        # Those the entry above holds (built here or restored) left out.
+        # Only the artifacts this build used, by their keys now: so neither
+        # an entry restored from another freedesktop-sdk version nor what a
+        # change stopped using is carried into the new entry, and it does
+        # not grow from one save to the next. Those the entry above holds
+        # (built here or restored) left out.
         { sudo find fdsdk-cache/buildstream/artifacts/refs -type f -printf '%f\n' 2>/dev/null || true; } | sort -u > /tmp/fdsdk-kept-keys
-        sudo find "$BST_CACHE/buildstream/artifacts/refs/freedesktop-sdk" -type f -printf '%f\n' | sort -u | comm -23 - /tmp/fdsdk-kept-keys > /tmp/fdsdk-all-keys
+        sudo -E $BST show --deps all --format '%{name} %{full-key}' oci/image.bst oci/test/image.bst ${NVIDIA_IMAGE:-} rouge/seal-tools.bst \
+          | { grep -E '^freedesktop-sdk\.bst:[^ ]+ [0-9a-f]{64}$' || true; } | cut -d' ' -f2 | sort -u | comm -23 - /tmp/fdsdk-kept-keys > /tmp/fdsdk-all-keys
+        echo "fdsdk_all_keys=$(wc -l < /tmp/fdsdk-all-keys)" | tee -a out/cache-${{ matrix.arch }}.txt
+        if [ ! -s /tmp/fdsdk-all-keys ]; then
+          echo "::warning title=Cache not saved::fdsdk_all_cache: bst show listed no freedesktop-sdk key; nothing exported"
+          exit 0
+        fi
+        # What the restored entry held, counted before the export replaces
+        # the directory (ref files: strong and weak key of each artifact).
+        before=$({ sudo find fdsdk-all-cache/buildstream/artifacts/refs -type f 2>/dev/null || true; } | wc -l)
         sudo -E os/tools/own-cache export-keys fdsdk-all-cache /tmp/fdsdk-all-keys | tail -1 | tee -a out/cache-${{ matrix.arch }}.txt
         sudo chown -R "$(id -u)" fdsdk-all-cache
-        echo "fdsdk_all_raw_bytes=$(du -sb fdsdk-all-cache | cut -f1) export_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+        after=$(find fdsdk-all-cache/buildstream/artifacts/refs -type f | wc -l)
+        echo "fdsdk_all_refs_restored=$before fdsdk_all_refs_exported=$after fdsdk_all_raw_bytes=$(du -sb fdsdk-all-cache | cut -f1) export_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+        # Guard against a loop: a save again must not replace the entry with
+        # a smaller one (a wrong key list would; the next runs would then
+        # pull and save again, every run). Under 90 % of what was restored:
+        # nothing is saved, and a warning says so (task T138).
+        if [ "${{ steps.fdsdk-all-decide.outputs.mode }}" = resave ] && [ $(( after * 10 )) -lt $(( before * 9 )) ]; then
+          echo "::warning title=Cache not saved::fdsdk_all_cache: the export holds $after refs, under 90 % of the $before restored; not saved"
+          echo "fdsdk_all_save=refused-smaller" | tee -a out/cache-${{ matrix.arch }}.txt
+          rm -rf fdsdk-all-cache
+        fi
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-fdsdk-all
       if: steps.fdsdk-all-export.outcome == 'success' && hashFiles('fdsdk-all-cache/buildstream/artifacts/refs/**') != ''
       with:
         path: fdsdk-all-cache
-        key: ${{ env.FDSDK_ALL_KEY }}
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
     # A save that GitHub refuses (a full or read-only cache) does not fail
     # its step, and then every later run builds again: so each save is
     # checked, and a refused one shows as a warning and in cache-ARCH.txt.
@@ -301,10 +378,13 @@ jobs:
         if [ "${{ steps.save-own.outcome }}" = success ]; then os/tools/gh-cache check "$OWN_KEY" own_cache | tee -a $f; fi
         if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
-        if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY" fdsdk_all_cache | tee -a $f; fi
+        if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
         os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
-        # Cumulative (each holds all before it): the newest is enough.
+        # Cumulative (each holds all before it, or all this build used):
+        # the newest is enough. On main this deletes the entry a resave
+        # superseded, unless it is under two hours old (then the next run's
+        # prune or the housekeeping job does).
         os/tools/gh-cache prune "fdsdk-$a-" 1
         os/tools/gh-cache prune "fdsdk-all-$a-" 1
     - name: Record the cache's use

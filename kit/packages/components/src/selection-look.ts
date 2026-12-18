@@ -46,6 +46,18 @@ export function selectionFamily(look: SelectionLook, focused: boolean): "f" | "a
   return "f";
 }
 
+/** Whether a selected row shows the keyboard focus by itself: the accent look turns it to the
+ *  accent while the list has the focus. Such a list draws no focus ring on a selected row, nor
+ *  around itself while a row is selected (the owner, 2026-12-18: "For item lists that have a very
+ *  clear keyboard focus state already (the item selection becomes accent when focused) we don't
+ *  need the list to have an outline on keyboard focus."). The fill and the tint look the same with
+ *  and without the focus, so there the ring stays: it is the only sign. With no row selected
+ *  nothing shows the focus, so the list keeps the ring around itself it has then (focus.ts,
+ *  NO_FOCUS_RING is not set). */
+export function selectionShowsFocus(look: SelectionLook): boolean {
+  return look === "accent";
+}
+
 export function rowInk(family: "f" | "a" | "t"): RowInk {
   return family === "a" ? "contrast" : family === "t" ? "primary" : "none";
 }

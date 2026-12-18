@@ -6,7 +6,7 @@ headless session, read back through our inspect interface (test/app/main.tsx is 
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import json, os, subprocess, sys, tempfile, time
+import json, math, os, subprocess, sys, tempfile, time
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,8 +15,10 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 import interrupted  # noqa: E402
 import rings  # noqa: E402
+import focusring  # noqa: E402
 import chevron  # noqa: E402
 import spacepress  # noqa: E402
+import toolbar_title  # noqa: E402
 
 failures = []
 
@@ -713,10 +715,143 @@ def joined_checks(a):
           {"fill": fill, "separators": seps, "ends of the shape": ends, "separator column near the top": tips})
     inside = [px(down, m0[0] + 1.5, mid), px(down, m0[0] + m0[2] - 1.5, mid), px(down, m0[0] + m0[2] / 2, sh[1] + 0.5), px(down, m0[0] + m0[2] / 2, sh[1] + sh[3] - 0.5)]
     pressed_in = [diff(c, px(rest, X, Y)) for c, (X, Y) in zip(inside, [(m0[0] + 1.5, mid), (m0[0] + m0[2] - 1.5, mid), (m0[0] + m0[2] / 2, sh[1] + 0.5), (m0[0] + m0[2] / 2, sh[1] + sh[3] - 0.5)])]
-    others = [diff(px(down, X, Y), px(rest, X, Y)) for X, Y in ((ms[1][0] + 1.5, mid), (ms[1][0] + ms[1][2] / 2, sh[1] + 0.5), (ms[0][0] + ms[0][2] + 0.5, sh[1] + 2))]
+    others = [diff(px(down, X, Y), px(rest, X, Y)) for X, Y in ((ms[1][0] + 1.5, mid), (ms[1][0] + ms[1][2] / 2, sh[1] + 0.5))]
+    # The pressed fill covers the separator's column beside it (T157), at the pressed fill's level.
+    column = diff(px(down, ms[0][0] + ms[0][2] + 0.5, sh[1] + 2), px(down, m0[0] + m0[2] - 1.5, sh[1] + 2))
     corner, bg = px(down, sh[0] + 0.5, sh[1] + 0.5), px(rest, sh[0] - 2, sh[1] + 0.5)
-    check("joined.press-clipped-to-its-part", all(v >= 4 for v in pressed_in) and all(v <= 1 for v in others) and diff(corner, bg) <= 3,
-          {"pressed, by each edge": pressed_in, "neighbour and separator column": others, "outer corner pixel": corner, "background": bg})
+    check("joined.press-clipped-to-its-part", all(v >= 4 for v in pressed_in) and all(v <= 1 for v in others) and column <= 2 and diff(corner, bg) <= 3,
+          {"pressed, by each edge": pressed_in, "neighbour": others, "separator column against the pressed fill": column, "outer corner pixel": corner, "background": bg})
+
+
+def joined_separator_checks(a):
+    """T157 (src/Button.tsx, JoinedButtons): a separator is not drawn beside a member that is
+    pressed (pointer or Space held) or on (a toggle on, a popup open), so a middle member loses
+    both and an end member its one; where two members that are on meet, the column takes their
+    fill; hidden by ink, so no member or separator moves. Counted on the window's own pixels, in
+    light and dark: a separator is drawn where its column at the shape's middle differs from the
+    same column near the top (the separator is half the shape's height; a member's fill and its
+    ring are the same at both rows). The members' boxes are compared with their boxes at rest."""
+    d = tempfile.mkdtemp(prefix="kit-joined-seps-")
+    o = window_rect(a.p.pid)
+    diff = lambda c, e: max(abs(c[i] - e[i]) for i in range(3))
+    # The members' boxes (the separators are not in the accessibility tree: role none).
+    boxes = lambda g: [bounds(a, f"{g}-{i}") for i in range(3)]
+
+    def park():
+        pointer("move", o["x"] + 5, o["y"] + o["height"] - 5)
+        time.sleep(0.2)
+
+    def seen(g, name):
+        """Per separator: how far it is drawn (0 when not), and its column's colour against the
+        members' fill beside it at the middle and near the top (for a continuous fill)."""
+        a.inspect.idle(5)
+        time.sleep(0.15)
+        sh = bounds(a, g)
+        r = [int(sh[0]) - 3, int(sh[1]) - 3, int(sh[2]) + 7, int(sh[3]) + 6]
+        path = os.path.join(d, f"{name}.png")
+        a.inspect.call("snapshot", path=path, rect=r)
+        im = Image.open(path).convert("RGB")
+        sx = im.width / r[2]
+        px = lambda X, Y: im.getpixel((min(im.width - 1, int((X - r[0]) * sx)), min(im.height - 1, int((Y - r[1]) * sx))))
+        ms = [bounds(a, f"{g}-{i}") for i in range(3)]
+        mid, top = sh[1] + sh[3] / 2, sh[1] + 3.5
+        out = []
+        for i in range(2):
+            cx = ms[i][0] + ms[i][2]
+            drawn = max(diff(px(cx + dx, mid), px(cx + dx, top)) for dx in (-0.5, 0, 0.5, 1, 1.5))
+            beside = px(ms[i][0] + ms[i][2] - 3, mid)
+            out.append({"drawn": drawn, "column vs member before it": [diff(px(cx + 0.5, Y), beside) for Y in (mid, top)]})
+        return out
+
+    count = lambda v: sum(1 for x in v if x["drawn"] >= 6)
+    clean = lambda v, hidden: all(v[i]["drawn"] <= 2 for i in hidden)
+
+    def held(id, act):
+        """Runs `act` with the pointer held on member `id`, then moves off and releases (no press)."""
+        x, y = centre(a, id)
+        pointer("move", int(x), int(y))
+        pointer("down")
+        try:
+            return act()
+        finally:
+            pointer("move", int(x), int(y) + 200)
+            time.sleep(0.1)
+            pointer("up")
+            time.sleep(0.2)
+            park()
+
+    # Hit targets: a press on a column, between two members, presses neither (the pressed fill's
+    # edges drawn over it take no input).
+    before = out(a, "joined") or ""
+    for g in ("jc", "jd"):
+        ms, sh = [bounds(a, f"{g}-{i}") for i in range(3)], bounds(a, g)
+        for i in range(2):
+            # The first whole point inside the column (members may end at a fractional point).
+            pointer("move", int(o["x"]) + math.ceil(ms[i][0] + ms[i][2]), int(o["y"] + sh[1] + sh[3] / 2))
+            pointer("click")
+            time.sleep(0.25)
+    after = (out(a, "joined") or "", "expanded" in (node(a, "jd-1").get("states") or []), bool({"checked", "pressed"} & set(node(a, "jd-0").get("states") or [])))
+    check("joined.sep.column-takes-no-press", after == (before, False, False), {"before": before, "after": after})
+    park()
+    for dark in (False, True):
+        mode = "dark" if dark else "light"
+        a.inspect.call("appearance", dark=dark)
+        park()
+        time.sleep(0.3)
+        rest = {g: boxes(g) for g in ("jc", "jd")}
+        r = seen("jc", f"{mode}-rest")
+        check(f"joined.sep.{mode}.rest-2", count(r) == 2, r)
+        v, b = held("jc-1", lambda: (seen("jc", f"{mode}-middle-pressed"), boxes("jc")))
+        check(f"joined.sep.{mode}.middle-pressed-0", count(v) == 0 and clean(v, (0, 1)) and b == rest["jc"], {"seen": v, "boxes": b, "at rest": rest["jc"]})
+        v, b = held("jc-0", lambda: (seen("jc", f"{mode}-first-pressed"), boxes("jc")))
+        check(f"joined.sep.{mode}.first-pressed-1-far", count(v) == 1 and clean(v, (0,)) and v[1]["drawn"] >= 6 and b == rest["jc"], {"seen": v, "boxes": b})
+        v, b = held("jc-2", lambda: (seen("jc", f"{mode}-last-pressed"), boxes("jc")))
+        check(f"joined.sep.{mode}.last-pressed-1-far", count(v) == 1 and clean(v, (1,)) and v[0]["drawn"] >= 6 and b == rest["jc"], {"seen": v, "boxes": b})
+        # Space held on the focused middle member: the group's press, from the keyboard.
+        a.action("jc-1", "focus")
+        time.sleep(0.2)
+        hold = subprocess.Popen(["wtype", "-P", "space", "-s", "1200", "-p", "space"])
+        time.sleep(0.6)
+        v, b = seen("jc", f"{mode}-middle-space"), boxes("jc")
+        hold.wait(timeout=10)
+        time.sleep(0.3)
+        after = seen("jc", f"{mode}-after-space")
+        check(f"joined.sep.{mode}.space-held-0", count(v) == 0 and clean(v, (0, 1)) and b == rest["jc"] and count(after) == 2, {"held": v, "after": after, "boxes": b})
+        # On: a popup open on the middle member hides both; with the first on too, the column
+        # between them takes their fill (the same colour at the middle and near the top).
+        r = seen("jd", f"{mode}-jd-rest")
+        click(a, "jd-1")
+        park()
+        v, b = seen("jd", f"{mode}-middle-open"), boxes("jd")
+        open_ok = "expanded" in (node(a, "jd-1").get("states") or [])
+        check(f"joined.sep.{mode}.middle-open-0", count(r) == 2 and open_ok and count(v) == 0 and clean(v, (0, 1)) and b == rest["jd"], {"rest": r, "open": v, "expanded": open_ok, "boxes": b})
+        click(a, "jd-0")
+        park()
+        v, b = seen("jd", f"{mode}-two-on"), boxes("jd")
+        check(f"joined.sep.{mode}.two-on-one-fill", count(v) == 0 and clean(v, (0, 1)) and all(x <= 2 for x in v[0]["column vs member before it"]) and b == rest["jd"],
+              {"seen": v, "boxes": b})
+        click(a, "jd-0")
+        click(a, "jd-1")
+        park()
+        # One on beside one pressed: both active, so one continuous fill and no separator; the
+        # pressed member's other side has nothing. Then the on member pressed itself.
+        click(a, "jd-0")
+        park()
+        v, b = held("jd-1", lambda: (seen("jd", f"{mode}-on-beside-pressed"), boxes("jd")))
+        check(f"joined.sep.{mode}.on-beside-pressed-one-fill", count(v) == 0 and clean(v, (0, 1)) and all(x <= 2 for x in v[0]["column vs member before it"]) and b == rest["jd"],
+              {"seen": v, "boxes": b})
+        v, b = held("jd-0", lambda: (seen("jd", f"{mode}-on-pressed"), boxes("jd")))
+        # No lighter rim: the column beside it is the pressed member's own level, at the middle and
+        # near the top.
+        check(f"joined.sep.{mode}.on-pressed-no-rim", count(v) == 1 and clean(v, (0,)) and v[1]["drawn"] >= 6 and all(x <= 2 for x in v[0]["column vs member before it"])
+              and b == rest["jd"], {"seen": v, "boxes": b})
+        click(a, "jd-0")
+        park()
+        r = seen("jd", f"{mode}-jd-after")
+        check(f"joined.sep.{mode}.off-again-2", count(r) == 2, r)
+    a.inspect.call("appearance", dark=False)
+    time.sleep(0.3)
+    print(f"  (joined separator pictures: {d})")
 
 
 def modclick(a, id, mod):
@@ -864,6 +999,8 @@ def tables():
         rings.ring_on_row(a, check, "l", "list")
     finally:
         a.stop()
+    # No ring where the selection shows the focus (the accent look), in its own window.
+    focusring.run(check)
 
 
 def press_shows_inside(a):
@@ -1461,8 +1598,10 @@ def desktop():
         a.inspect.idle(5)
         time.sleep(0.5)
         sidebar_checks(a)
+        toolbar_title.title_checks(a, check)
         toolbar_checks(a)
         joined_checks(a)
+        joined_separator_checks(a)
         rings.no_ring_on_press(a, check, ["sb-inbox", "sb-docs-disclosure", "tb-sidebar", "jb-0", "jc-1"])
         rings.keyboard_after_click(a, check, "sb-home", "Down", "sb")
         rings.ring_on_row(a, check, "sb", "sidebar")

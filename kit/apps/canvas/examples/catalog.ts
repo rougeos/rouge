@@ -39,56 +39,56 @@ export const PAGES: PageInfo[] = [
     id: "button", title: "Button", examples: [{
       id: "button", title: "Buttons: variants, sizes and a press handler",
       says: "The three variants, a disabled button with an icon, the three control sizes, and a press that counts.",
-      tsx: "button.tsx", rust: "proposed", rustFile: "button.rs.txt", needs: "Button, ButtonGroup, Column, Text; the icon set",
+      tsx: "buttons.tsx", rust: "proposed", rustFile: "buttons.rs.txt", needs: "Button, ButtonGroup; a Column an app's tiwi! can extend; the icon set",
     }],
   },
   {
     id: "text-field", title: "Text field", examples: [{
       id: "text-field", title: "A controlled text field with a label and validation",
       says: "The field's text lives in state; an invalid value turns the field red and shows a message under it.",
-      tsx: "text-field.tsx", rust: "proposed", rustFile: "text-field.rs.txt", needs: "text input and its change event; TextInput",
+      tsx: "emailField.tsx", rust: "proposed", rustFile: "email_field.rs.txt", needs: "text input and its change event; TextInput",
     }],
   },
   {
     id: "select", title: "Select", examples: [{
       id: "select", title: "A select with options",
       says: "A pop-up button that chooses one of three sizes, its value in state.",
-      tsx: "select.tsx", rust: "proposed", rustFile: "select.rs.txt", needs: "Select (the popup list)",
+      tsx: "sizeSelect.tsx", rust: "proposed", rustFile: "size_select.rs.txt", needs: "Select (the popup list)",
     }],
   },
   {
     id: "menus", title: "Menus", examples: [{
       id: "menus", title: "A menu button and a context menu",
       says: "One list of entries (icons, shortcuts, separators, a submenu, a destructive item) used by a menu button and by a context menu on an area.",
-      tsx: "menus.tsx", rust: "proposed", rustFile: "menus.rs.txt", needs: "Menu, ContextMenu, MenuEntry; overlays; the icon set",
+      tsx: "editMenus.tsx", rust: "proposed", rustFile: "edit_menus.rs.txt", needs: "Menu, ContextMenu, MenuEntry; overlays; the icon set",
     }],
   },
   {
     id: "toggles", title: "Switch and checkbox", examples: [{
       id: "toggles", title: "A switch and a checkbox bound to state",
       says: "Two settings, each a boolean in state, with their labels as part of the click target.",
-      tsx: "toggles.tsx", rust: "proposed", rustFile: "toggles.rs.txt", needs: "Switch, Checkbox",
+      tsx: "notifications.tsx", rust: "proposed", rustFile: "notifications.rs.txt", needs: "Switch, Checkbox",
     }],
   },
   {
     id: "segmented", title: "Segmented control", examples: [{
       id: "segmented", title: "A segmented control",
       says: "Three choices with icons; the value is typed by its options.",
-      tsx: "segmented.tsx", rust: "proposed", rustFile: "segmented.rs.txt", needs: "SegmentedControl; the icon set",
+      tsx: "layoutPicker.tsx", rust: "proposed", rustFile: "layout_picker.rs.txt", needs: "SegmentedControl; the icon set",
     }],
   },
   {
     id: "table", title: "Table", examples: [{
       id: "table", title: "A table with rows from data, sorting and a selection",
       says: "Columns declared once; the app sorts the rows when a header asks; the selection is a list of row keys in state.",
-      tsx: "table.tsx", rust: "proposed", rustFile: "table.rs.txt", needs: "Table and its columns; use_memo",
+      tsx: "documents.tsx", rust: "proposed", rustFile: "documents.rs.txt", needs: "Table and its columns; use_memo",
     }],
   },
   {
     id: "long-list", title: "Long lists", examples: [{
       id: "template-list", title: "A long list: the template list",
       says: "Ten thousand rows written once as a template; the core builds the visible ones while drawing, so scrolling never waits for JavaScript.",
-      tsx: "template-list.tsx", rust: "proposed", rustFile: "template-list.rs.txt", needs: "TemplateList with typed field placeholders (a derive), when()",
+      tsx: "inbox.tsx", rust: "proposed", rustFile: "inbox.rs.txt", needs: "TemplateList with typed field placeholders (a derive), when()",
       aside: "Which list: plain children for a few dozen rows or fewer (a menu, a settings pane); the template list for long lists of records shown the same way (mail, files, messages; List, Table and Sidebar are built on it); VirtualList when a row needs its own state or hooks, an event other than a press, or a structure that changes with its data (kit/docs/lists.md).",
     }],
   },
@@ -96,43 +96,51 @@ export const PAGES: PageInfo[] = [
     id: "sidebar", title: "Sidebar", examples: [{
       id: "sidebar", title: "A sidebar with sections and a selection",
       says: "Two sections, a badge, a row with children that discloses, and the selected row in state.",
-      tsx: "sidebar.tsx", rust: "proposed", rustFile: "sidebar.rs.txt", needs: "Sidebar and its sections; the icon set",
+      tsx: "mailSidebar.tsx", rust: "proposed", rustFile: "mail_sidebar.rs.txt", needs: "Sidebar and its sections; the icon set",
     }],
   },
   {
     id: "window", title: "Window and toolbar", examples: [{
       id: "window", title: "A window with a toolbar",
       says: "Our window frame with a toolbar: a sidebar button, the title and subtitle, a group of actions and a search field.",
-      tsx: "window.tsx", rust: "proposed", rustFile: "window.rs.txt", needs: "WindowFrame, Toolbar and its parts, SearchField",
+      tsx: "filesWindow.tsx", rust: "proposed", rustFile: "files_window.rs.txt", needs: "WindowFrame, Toolbar and its parts, SearchField",
     }],
   },
   {
     id: "dialog", title: "Dialog", examples: [{
       id: "dialog", title: "A dialog opened from a button",
       says: "A destructive confirmation: rendered while open; Return and Escape press its buttons.",
-      tsx: "dialog.tsx", rust: "proposed", rustFile: "dialog.rs.txt", needs: "Dialog; modal overlays",
+      tsx: "deleteConfirmation.tsx", rust: "proposed", rustFile: "delete_confirmation.rs.txt", needs: "Dialog; modal overlays",
     }],
   },
   {
     id: "tooltip", title: "Tooltip", examples: [{
       id: "tooltip", title: "Tooltips",
       says: "A tooltip on an icon button, and one below its control with a shortcut.",
-      tsx: "tooltip.tsx", rust: "proposed", rustFile: "tooltip.rs.txt", needs: "Tooltip; overlays",
+      tsx: "tooltips.tsx", rust: "proposed", rustFile: "tooltips.rs.txt", needs: "Tooltip; overlays",
     }],
   },
   {
     id: "styling", title: "Styling", examples: [{
       id: "styling", title: "A styled component with variants, tokens and a dark-mode difference",
-      says: "A card declared once with classes: our surface, line and ink tokens, a size group, a boolean variant, and dark: classes; then used with its variants and a one-off class.",
-      tsx: "styling.tsx", rust: "compiled", rustFile: "styling.rs", needs: "elements to give the style to (it is compiled and matches the TypeScript today)",
-      aside: "The Rust is the one part of the Rust interface that exists: tiwi! declares the same components, resolved when the crate is compiled, and a test checks that each gives the same style as the TypeScript (crates/kit-macros/tests/ts_equality.rs). It stops at the style: there are no elements yet to give it to.",
+      says: "A card declared once as a Tiwi component: our surface, line and ink tokens, a size group, a boolean variant, and dark: classes; then used with its variants.",
+      tsx: "cards.tsx", rust: "compiled", rustFile: "cards.rs", needs: "elements to give the style to (it is compiled and matches the TypeScript today)",
+      aside: "This Rust is the one example built whole: tiwi! is the part of the Rust interface that exists, so its Style section is compiled and each style is checked against the TypeScript's (crates/kit-macros/tests/ts_equality.rs). It stops at the style: there are no elements yet to give it to. The Style sections of the proposed examples are compiled and checked the same way.",
+    }],
+  },
+  {
+    id: "component", title: "How a component is written", examples: [{
+      id: "setting-row", title: "A component whole: Props, Style, Component",
+      says: "A settings row in the structure every component is written to (kit/docs/component-style.md): its props an interface of readonly fields with predicates for booleans, its look named Tiwi components extending Row and Column, and the component a typed const.",
+      tsx: "settingRow.tsx", rust: "proposed", rustFile: "setting_row.rs.txt", needs: "Switch; props passed to a function component (a struct, a callback type)",
+      aside: "The library's own components are being converted to this structure (T161); until a small one is, this page shows one written the same way for an app. The live result is the component in a small preview below the shown region of its file.",
     }],
   },
   {
     id: "icon", title: "Icon", examples: [{
       id: "icon", title: "Icons",
       says: "An icon at its control's size and stroke, its filled twin in the accent, and one sized by hand with an accessible name.",
-      tsx: "icon.tsx", rust: "proposed", rustFile: "icon.rs.txt", needs: "Icon and the icon set (tiwi! already declares an icon's style)",
+      tsx: "icons.tsx", rust: "proposed", rustFile: "icons.rs.txt", needs: "Icon and the icon set (tiwi! already declares an icon's style)",
       aside: "tiwi! can declare an icon's style today (`Glyph = icon \"size-4 text-secondary\"`); the icon set and the element that draws a glyph do not exist in Rust.",
     }],
   },
@@ -140,7 +148,7 @@ export const PAGES: PageInfo[] = [
     id: "app", title: "A small app", examples: [{
       id: "app", title: "Notes: a window, a sidebar, a list from a live query and a detail pane",
       says: "A whole small app against the canvas's fixture database: the folder chosen in the sidebar filters a live query, and the selected note shows on the right.",
-      tsx: "app.tsx", rust: "proposed", rustFile: "app.rs.txt", needs: "live queries (use_live_query, a row derive); a way to run a Rust app (kit::run)",
+      tsx: "notesApp.tsx", rust: "proposed", rustFile: "notes_app.rs.txt", needs: "live queries (use_live_query, a row derive); a way to run a Rust app (kit::run)",
     }],
   },
 ];

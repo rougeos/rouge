@@ -59,11 +59,19 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   exist for other surfaces. `group-active:` sets an element's background or border while an
   ancestor marked `group` is pressed, at once (a switch's thumb while its row or track is
   pressed, a checkbox's box while its row is pressed); other properties under it are errors.
+  `adjacent-active:` sets an element's background or border while the element just before or
+  just after this one, among its parent's children, is a group and is pressed (both sides,
+  immediate neighbours only; the separator between two joined buttons); other properties under
+  it are errors. `peer-*` stays an error; its message points here.
   `group-focus-visible:` draws an element's ring while the nearest ancestor marked `group` has
   focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
-  `truncate` is one line, clipped, with an ellipsis.
+  `truncate` is one line, clipped, with an ellipsis; `underline` underlines in the text's colour
+  (at the font's own position: `underline-offset-*`, `decoration-*`, `overline` and
+  `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
+  is a run (`kit/docs/proposals/inline-text.md`): only the text classes apply there, and the core
+  warns about the rest.
 - A scrolling element's scroll bar (ours, `utilities.css`), as a scroll indicator inset:
   `scroll-bar-inset-t-*` and `scroll-bar-inset-b-*` leave room at the vertical bar's top and
   bottom, `scroll-bar-inset-s-*` and `scroll-bar-inset-e-*` at the
@@ -113,6 +121,12 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
   `exit-*` play an entrance and an exit, `loop-*` repeats (the last four are ours,
   `utilities.css`). Property-scoped transitions are errors.
+- 3D turns, one-axis scales and the transform origin are inline style properties for now, not
+  classes: `style={{ rotateX: -6, perspective: 1200, transformOrigin: "top", scaleY: 0.95 }}`
+  (also `rotateY` and `scaleX`; meanings, units and what moves on a spring in
+  `docs/protocol.md`, "Transforms"). Tailwind's `rotate-x-*`, `rotate-y-*`, `perspective-*`,
+  `origin-*`, `scale-x-*` and `scale-y-*` are not mapped to them yet; they would be added to both resolvers
+  together when components need them (T146 proposed them).
 - `@rouge-kit/style/theme.css` is the design's tokens (`kit/design/theme.css`), the one theme
   both resolvers read.
 
