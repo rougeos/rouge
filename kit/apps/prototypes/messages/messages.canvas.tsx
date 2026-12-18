@@ -19,11 +19,11 @@ export const Main = entry("Messages", () => {
   <view className="flex flex-col gap-3">
     <LookSwitches looks={looks} testID="messages-looks" />
     <Looks looks={looks}><Messages /></Looks>
-    <Note className="w-[980px]">{`Try: write in the field and press Return: the message joins the thread and its conversation moves to the top of the list in the same frame, and a reply follows; a conversation opens at its end and is read; scrolled up in the long one, a reply leaves the view where it is; the search filters by name and by what was said. Our bubbles are on a variant of the accent, as the reference app draws them: the accent at 30% in light and 60% in dark, with the primary text color (measured on the drawn pixels: 14.6:1 in light, 5.4:1 in dark). ${FAKE}`}</Note>
+    <Note className="w-[980px]">{`The thread runs to the window's top under a translucent header with the open conversation's name; scrolled, the messages pass under it, blurred. Try: write in the field and press Return: the message joins the thread and its conversation moves to the top of the list in the same frame, and a reply follows; a conversation opens at its end and is read; scrolled up in the long one, a reply leaves the view where it is; the search filters by name and by what was said. Our bubbles are on a variant of the accent, as the reference app draws them: the accent at 30% in light and 60% in dark, with the primary text color (measured on the drawn pixels: 14.6:1 in light, 5.4:1 in dark). ${FAKE}`}</Note>
     <Note className="w-[980px]">{LOOKS_NOTE}</Note>
   </view>
   );
-}, { group: GROUP, size: [1028, 960], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+}, { group: GROUP, size: [1028, 990], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
 export const Short = entry("Messages: a short conversation, a draft", () => (
   <Messages start={2} initialDraft="See you at seven, I'll bring the" />
@@ -40,7 +40,7 @@ const Caption = tiwi.text`text-xs text-secondary`;
 
 export const Layouts = entry("Messages: window layout (compare)", () => (
   <view className="flex flex-col gap-3">
-    <Note className="w-[1856px]">The window's layout. Unified (the default now, after the reference app): one background, the chrome tone, behind the toolbar and the conversation list, no line under the toolbar, the thread on a card inset 8 at the right and the bottom, its corner 10, concentric with the window's 18, with a hairline. Divided: the toolbar over a line, the list on its own background beside a line. The windows are 96 apart so that one's shadow does not fall on the other.</Note>
+    <Note className="w-[1856px]">The window's layout. Unified (the default now, after the reference app): one background, the chrome tone, behind the window's lights and the conversation list; the thread on a card inset 8 at the top, the end and the bottom, its corner 10, concentric with the window's 18, with a hairline, running under a translucent header that carries the conversation's name. Divided: the toolbar with the name over a line, the list on its own background beside a line. The windows are 96 apart so that one's shadow does not fall on the other.</Note>
     <view className="flex flex-row gap-24">
       <view className="flex flex-col gap-1.5"><Caption>Unified</Caption><Messages start={4} width={880} height={520} testID="messages-unified" /></view>
       <view className="flex flex-col gap-1.5"><Caption>Divided</Caption><Messages start={4} width={880} height={520} layout="divided" testID="messages-divided" /></view>

@@ -370,8 +370,22 @@ corner radius is 16 points in all of them):
 | A bar 30 points tall laid over the bottom (`contentInsets.bottom = 30`) | to 33 above the bottom: the content inset, not added to the corner's 7.5 |
 
 `scrollerInsets` stays zero in every case: AppKit moves the scroller by the content insets.
-Ours: an end's room is the larger of its inset and the corner's clearance, as AppKit's bar over
-the bottom shows.
+Ours: an end's room is the larger of its inset, the corner's clearance and the content inset, as
+AppKit's bar over the bottom shows.
+
+**The content inset (T128).** A scrolling element's padding is a content inset: its content
+starts that far in and scrolls through it (content under a translucent header, a list's room
+above its first row). The bar's track follows it, so at rest at an end the knob's tip is level
+with the first row (or the last), which is what the owner asked for ("the scroll bar at the top
+is not aligned with the first item in the list"): the track starts at the inset, the bar's own
+3 points taken into it, never nearer the edge than those 3. So `pt-[44px]` under a 44 point
+header starts the knob 44 points down, with the first row; a list whose rows start at its very
+edge keeps the knob 3 points in, which is why the List puts its rows 3 points in from both ends
+(`py-[3px]` on its rows). AppKit puts its knob 3 points beyond a content inset; we put it level
+with the content, by the owner's request. Held by `messages.thread-bar-starts-with-first-row`
+and `-ends-with-last-row` (a 44 point inset under the header, 12 at the bottom) and
+`list.bar-starts-with-first-row` and `-ends-with-last-row` (the List), in the prototypes'
+behaviour checks; the rule's arithmetic by `scroll_bar::tests` in the backend.
 
 **The corner's clearance.** A scrolling element whose own corners are rounded keeps its knob
 clear of them without being told, at the ends on the bar's side (top right and bottom right for

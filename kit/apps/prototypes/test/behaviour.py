@@ -212,11 +212,10 @@ def messages_checks(a):
         lst = node(a, "messages-list")
         return [n for n in walk(lst) if n.get("role") == "option"] if lst else []
 
-    def subtitle():
-        t = node(a, "messages-title")
-        # The title block's texts, less the title itself (the heading, or the first).
-        texts = [n.get("label") for n in walk(t) if n.get("role") in ("text", "heading") and n.get("label")] if t else []
-        return texts[1] if len(texts) > 1 else None
+    def header():
+        # The content's header (unified layout): its title, or None with no conversation open.
+        t = node(a, "messages-header-title")
+        return t.get("label") if t else None
 
     def lists_now(key):
         cur = a.inspect.call("lists") or {}
@@ -257,7 +256,7 @@ def messages_checks(a):
           {"frames": len(new), "places": places[:4]})
     check("messages.open-reads", node(a, "messages-list-2").get("label") == "Theo Lindqvist" and "selected" in states("messages-list-2"),
           node(a, "messages-list-2").get("label"))
-    # Sending: the thread and the conversation list follow, and the other side starts typing.
+    # Sending: the thread and the conversation list follow.
     click(a, "messages-list-4")
     click(a, "messages-field")
     typed("See you at seven")
@@ -266,13 +265,13 @@ def messages_checks(a):
     rows, opts = thread(), options()
     ok, _ = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
     check("messages.send-adds-and-reorders", rows and rows[-1].get("label") == "You: See you at seven" and ok
-          and opts and opts[0].get("id") == "messages-list-4" and "disabled" in states("messages-send") and subtitle() == "Typing…",
-          [rows[-1].get("label") if rows else None, ok, [o.get("id") for o in opts[:3]], states("messages-send"), subtitle()])
+          and opts and opts[0].get("id") == "messages-list-4" and "disabled" in states("messages-send"),
+          [rows[-1].get("label") if rows else None, ok, [o.get("id") for o in opts[:3]], states("messages-send")])
     time.sleep(2.0)
     rows = thread()
-    check("messages.reply-arrives", rows and rows[-1].get("label", "").startswith("Jonah Becker: ") and subtitle() is None
-          and node(a, "messages-list-4").get("label") == "Jonah Becker",
-          [rows[-1].get("label") if rows else None, subtitle(), node(a, "messages-list-4").get("label")])
+    check("messages.reply-arrives", rows and rows[-1].get("label", "").startswith("Jonah Becker: ")
+          and node(a, "messages-list-4").get("label") == "Jonah Becker" and header() == "Jonah Becker",
+          [rows[-1].get("label") if rows else None, node(a, "messages-list-4").get("label"), header()])
     # Scrolled up in the long conversation, a reply arriving leaves the view where it is: the same
     # messages in the same places.
     def in_sight():
@@ -288,8 +287,8 @@ def messages_checks(a):
     seen_before = in_sight()
     time.sleep(2.0)
     seen_after = in_sight()
-    check("messages.reply-keeps-place-when-scrolled-up", seen_before and seen_before == seen_after and subtitle() is None,
-          {"before": seen_before[:3], "after": seen_after[:3], "subtitle": subtitle()})
+    check("messages.reply-keeps-place-when-scrolled-up", seen_before and seen_before == seen_after,
+          {"before": seen_before[:3], "after": seen_after[:3]})
     # Return in an empty field sends nothing.
     before = len([o for o in options()])
     key("Return")
@@ -439,6 +438,118 @@ def messages_checks(a):
     check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * 18) < 0.5 and overflowing > 0 and past and not outside,
           {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
     key("Return")
+    header_checks(a)
+
+
+def knob_at(a, list_id, to):
+    """The scroll bar's knob of `list_id` at rest at its top (`to` "top") or its end ("end"), read
+    from a picture of its strip just after a wheel scroll shows it: (top, bottom) in points from
+    the list's top, or None (tests/lib/scroll_bar.py reads it)."""
+    import scroll_bar as sb
+    b = bounds(a, list_id)
+    o = window_rect(a.p.pid)
+    pointer("move", int(o["x"] + b[0] + b[2] / 2), int(o["y"] + b[1] + b[3] / 2))
+    time.sleep(0.15)
+    # At the end, then a notch away and back: the bar shows on the wheel's frames.
+    a.inspect.call("scroll", id=list_id, y=0 if to == "top" else 10 ** 7)
+    a.inspect.idle(5)
+    away, back = (30, -300) if to == "top" else (-30, 300)
+    pointer("scroll", away)
+    time.sleep(0.1)
+    pointer("scroll", back)
+    a.inspect.idle(5)
+    time.sleep(0.1)
+
+    class Shots:
+        n = 0
+        run = os.path.join(KIT, "tests", "results")
+
+        def call(self, op, **kw):
+            return a.inspect.call(op, **kw)
+    _, _, alpha, s = sb.Canvas.strip(Shots(), b, darker_only=True)
+    k = sb.knob(alpha, s, floor=0.1)
+    time.sleep(1.2)  # the bar fades before the next reading
+    return (k["top"], round(k["top"] + k["len"], 2)) if k else None
+
+
+def header_checks(a):
+    """The content's header and the scroll bar's ends (T128): the thread runs to the window's top
+    under a translucent header that carries the open conversation's name; the first message is
+    fully visible under it at the top, messages scroll under it, and the scroll bar's knob at
+    rest is level with the first row at the top and the last at the end, in the thread (whose
+    top content inset is the header's height) and in the conversation list (a List, whose rows
+    start 3 pt in: the general rule, that a bar follows its list's content inset)."""
+    click(a, "messages-list-2")
+    on_two = node(a, "messages-header-title")
+    click(a, "messages-list-1")
+    title = node(a, "messages-header-title")
+    check("messages.header-names-the-conversation", on_two and on_two.get("label") == "Theo Lindqvist" and on_two.get("role") == "heading"
+          and title and title.get("label") == "Maya Okafor", [on_two and on_two.get("label"), title and title.get("label")])
+    # Its paint: translucent, over a blur of the thread.
+    st = (a.inspect.call("node", id="messages-header") or {}).get("style") or {}
+    fill = st.get("fill") or ""
+    check("messages.header-is-a-material", (st.get("backdropBlur") or 0) > 0 and len(fill) == 9 and fill[7:] != "ff",
+          {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate")})
+
+    def drawn(id):
+        # As drawn (the header and the card are not in the accessibility tree).
+        return (a.inspect.call("drawn", id=id) or {}).get("bounds")
+    hb, lb, cb, wb = drawn("messages-header"), bounds(a, "messages-thread"), drawn("messages-content"), bounds(a, "messages")
+
+    def rows_now():
+        # In the order drawn, top to bottom.
+        return sorted((r for r in walk(node(a, "messages-thread")) if r.get("role") == "listitem" and r.get("bounds")), key=lambda r: r["bounds"][1])
+    # The card runs to the window's top (8 pt in, as at the end and the bottom); the header is at
+    # the card's top, as wide as the card, and ends where the window's bar ends (44 pt from the
+    # window's top: the toolbar's large controls and 8 above and below, T126); the thread starts
+    # at the card's top.
+    check("messages.content-to-the-top", abs(cb[1] - wb[1] - 8) < 0.5 and abs(hb[1] - cb[1]) < 0.5 and abs(hb[1] + hb[3] - wb[1] - 44) < 0.5
+          and abs(hb[2] - cb[2]) < 0.5 and abs(lb[1] - cb[1]) < 0.5, {"window": wb, "card": cb, "header": hb, "thread": lb})
+    # The name on the bar's centre line, level with the window's lights.
+    tb, zb = bounds(a, "messages-header-title"), bounds(a, "messages-close")
+    check("messages.header-title-level-with-lights", tb is not None and zb is not None
+          and abs((tb[1] + tb[3] / 2) - (zb[1] + zb[3] / 2)) < 1, {"title": tb, "close": zb})
+    # At the top: the first message starts at the header's bottom, fully visible.
+    a.inspect.call("scroll", id="messages-thread", y=0)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    rows = rows_now()
+    first = rows[0]["bounds"] if rows else None
+    check("messages.first-message-below-header", first is not None and rows[0]["id"] == "messages-m-1" and abs(first[1] - (hb[1] + hb[3])) < 0.5,
+          {"first": rows[0]["id"] if rows else None, "bounds": first, "header": hb})
+    # Scrolled: messages pass under the header, which stays where it was.
+    a.inspect.call("scroll", id="messages-thread", y=200)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    under = [r["id"] for r in rows_now() if r["bounds"][1] < hb[1] + hb[3] - 1 and r["bounds"][1] + r["bounds"][3] > hb[1] + 1]
+    check("messages.thread-scrolls-under-header", bool(under) and drawn("messages-header") == hb, {"under": under[:3], "header": drawn("messages-header")})
+    # The knob, at the top and at the end of the thread, against its first and last rows.
+    lt = lb[1]
+    top = knob_at(a, "messages-thread", "top")
+    rows = rows_now()
+    first_top = rows[0]["bounds"][1] - lt if rows else None
+    end = knob_at(a, "messages-thread", "end")
+    rows = rows_now()
+    # The last row ends 12 pt above the field (the thread's bottom content inset).
+    last_end = rows[-1]["bounds"][1] + rows[-1]["bounds"][3] - lt if rows else None
+    check("messages.thread-bar-starts-with-first-row", top is not None and first_top is not None and abs(top[0] - first_top) <= 1,
+          {"knob": top, "first_row_top": first_top, "header": hb[3]})
+    check("messages.thread-bar-ends-with-last-row", end is not None and last_end is not None and abs(end[1] - last_end) <= 1.5,
+          {"knob": end, "last_row_end": last_end, "list": lb[3]})
+    # The conversation list: a plain List, rows 3 pt in from its ends.
+    lb = bounds(a, "messages-list-list")
+    top = knob_at(a, "messages-list-list", "top")
+    opts = sorted((o for o in walk(node(a, "messages-list")) if o.get("role") == "option" and o.get("bounds")), key=lambda o: o["bounds"][1])
+    first_top = opts[0]["bounds"][1] - lb[1] if opts else None
+    end = knob_at(a, "messages-list-list", "end")
+    opts = sorted((o for o in walk(node(a, "messages-list")) if o.get("role") == "option" and o.get("bounds")), key=lambda o: o["bounds"][1])
+    last_end = opts[-1]["bounds"][1] + opts[-1]["bounds"][3] - lb[1] if opts else None
+    check("list.bar-starts-with-first-row", top is not None and first_top is not None and abs(first_top - 3) < 0.5 and abs(top[0] - first_top) <= 1,
+          {"knob": top, "first_row_top": first_top})
+    check("list.bar-ends-with-last-row", end is not None and last_end is not None and abs(lb[3] - last_end - 3) < 0.5 and abs(end[1] - last_end) <= 1.5,
+          {"knob": end, "last_row_end": last_end, "list": lb[3]})
+    a.inspect.call("scroll", id="messages-list-list", y=0)
+    a.inspect.idle(5)
 
 
 def messages():
