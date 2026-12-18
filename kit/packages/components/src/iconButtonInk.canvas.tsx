@@ -13,7 +13,7 @@ import { Button, IconButton, IconButtonInkContext, JoinedButtons, ToolbarGroup, 
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { SearchField } from "./SearchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
-import { WindowFrame } from "./Window.tsx";
+import { WindowContent, WindowFrame } from "./Window.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { FilesTable } from "./Table.canvas.tsx";
 import { Preview } from "./preview.tsx";
@@ -87,18 +87,14 @@ const SearchSlot = tiwi.view`
 `;
 
 const Content = tiwi(Row)`
-  grow
-  min-h-0
+  w-full
+  h-full
 `;
 
 const SidebarSlot = tiwi.view`
   w-[200px]
+  h-full
   shrink-0
-`;
-
-const TableSlot = tiwi.view`
-  grow
-  min-w-0
 `;
 
 //
@@ -142,7 +138,7 @@ export const IconButtonInk: FC = () => {
             ))}
           </Column>
         </Preview>
-        <WindowFrame title="Documents" width={960} height={300} toolbar={
+        <WindowFrame title="Documents" width={960} height={300} layout="unified" toolbar={
           <Toolbar label="Documents">
             <ToolbarGroup label="Navigation">
               <IconButton icon={panelLeft} label="Sidebar" />
@@ -163,7 +159,7 @@ export const IconButtonInk: FC = () => {
         }>
           <Content>
             <SidebarSlot><Sidebar label="Places" sections={PLACES} defaultSelected="documents" /></SidebarSlot>
-            <TableSlot><FilesTable count={8} /></TableSlot>
+            <WindowContent><FilesTable count={8} /></WindowContent>
           </Content>
         </WindowFrame>
       </Layout>
