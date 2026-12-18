@@ -1114,6 +1114,7 @@ fn layout(top: &Path, rec: &Record) -> Res<Vec<String>> {
     let git = home.join("config/xdg/config/git/config");
     std::fs::write(&git, b"").map_err(|e| format!("{}: {e}", git.display()))?;
     own(&git, uid, gid, 0o600)?;
+    crate::session::at_creation(&home.to_string_lossy(), uid, gid)?;
     write_folder_copy(top, rec)?;
     let entries = mounts::root_entries(&home.to_string_lossy());
     if entries != ["apps", "config", "user"] {

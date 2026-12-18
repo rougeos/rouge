@@ -402,7 +402,7 @@ Another agent runs these. Environment: a Linux VM, x86_64 first for new work (D1
 
 - Section 5, "What D26 costs, and what limits the damage", items 1 to 3: point to this spec. The schedule for `user/` is this spec's, not "hourly"; the per-app write record is the same change record kept by envd (not by "the desktop"); burst detection, freezing the app's cgroup and the thresholds are in section 5.3 here.
 - Add: `apps/<id>/` is snapshotted before each install and update of that app, so the store can offer "roll back this update" for the app's data together with Flatpak's previous commit (section 6 here).
-- Section 4.1 or 6: `config/cache/flatpak/` should be its own subvolume, excluded from history.
+- Section 4.1 or 6: `config/cache/flatpak/` should be its own subvolume, excluded from history. (Done by T091, 2026-12-18, at `config/flatpak/`: its own subvolume, made by the account service, as is `config/cache/`.)
 - Section 9: removing an app leaves its folder in history until it expires; say whether removal also purges it (owner question below).
 
 **[04-state-model.md](04-state-model.md)** (not asked, noted for completeness): section 1.1 should name the history area at the top level of the user's filesystem and the excluded subvolumes (`config/cache`, container storage); section 10 should say what reset and removal do to history.

@@ -18,6 +18,9 @@ enable wireplumber.service
 enable mpris-proxy.service
 # Unsure: Bluetooth file transfer, on demand over D-Bus.
 enable obex.service
+# Adds the image's Flatpak remotes (Flathub) to the user's installation
+# when missing (rouge/flatpak-config.bst).
+enable rouge-flatpak-remotes.service
 # Fixes Flatpak launchers when a session starts.
 enable xdg-desktop-portal-rewrite-launchers.service
 # Unsure: PipeWire's filter-chain daemon; no filter is configured.
