@@ -103,13 +103,13 @@ const Caption = tiwi.text`
   text-secondary
 `;
 
-/** A toolbar icon button's look (IconButton: the standard fill and secondary ink, or bare), at any icon size. */
+/** A toolbar icon button's look (IconButton: the standard fill and primary ink, or bare), at any icon size. */
 const Cell = tiwi(Row)`
   items-center
   justify-center
   shrink-0
   corner-continuous
-  text-secondary
+  text-primary
 
   ${{
     fill: {
