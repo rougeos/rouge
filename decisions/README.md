@@ -232,6 +232,7 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D90](D090-the-files-app-has-no-hidden-files.md) | The Files app has no hidden files | decided | 2026-12-17 |
 | [D91](D091-opening-a-folder-is-instant.md) | Opening a folder in the Files app is instant, from a cache kept current even when no window is open | decided | 2026-12-17 |
 | [D92](D092-the-starting-set-of-first-party-apps.md) | The starting set of first-party apps, built on adapters and accounts shared through Settings | decided | 2026-12-17 |
+| [D93](D093-server-side-window-frames-and-no-stuck-windows.md) | The compositor draws window frames for apps that accept it, and a window whose app draws its own can never leave the user stuck | decided | 2026-12-18 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |

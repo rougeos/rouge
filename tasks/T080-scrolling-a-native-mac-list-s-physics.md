@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T01:26Z
+updated: 2026-12-18T01:27Z
 parent: T020
 ---
 
@@ -51,3 +51,5 @@ Scrolling as a native Mac list is the default everywhere and in your canvas. One
 - 2026-12-18T01:26Z answered: option 2 (Fitted to a native list: the same distance as a Mac list)
 - 2026-12-18T01:26Z started
 - 2026-12-18T01:26Z The owner answered in the app: option 2, the launch fitted to a native list (the same distance as a Mac list). The scrolling agent makes it the default and keeps the owner's earlier launch as the switch on the Glide and stretch entry.
+- 2026-12-18T01:27Z started
+- 2026-12-18T01:27Z Owner chose the fitted launch: making it the default on kit/t080b (from origin/main 638a858); the earlier launch stays as the switch's other side.
