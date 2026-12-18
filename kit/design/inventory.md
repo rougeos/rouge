@@ -77,7 +77,7 @@ Not in the reference, needed by a desktop platform's library:
 | Submenu | later; with the menu | popup, overlay, focus (hover intent with a safe triangle) | no | `menuList.tsx` |
 | Checkbox and radio menu items | later; with the menu | states | no | partly: checked items (`menuList.tsx`) |
 | Context menu | later; high | popup, overlay, focus | no (uses the native one) | `contextMenu.tsx` |
-| Menu bar and app menu | later | window, commands | no (native) | no |
+| Menu bar and app menu | later | window, commands | no (native) | partly: the menu bar drawn in the window (`menuBar.tsx`); no app menu |
 | Checkbox | later; high | states, focus | no | `checkbox.tsx` |
 | Radio group | later; high | states, focus | no | `radioGroup.tsx` |
 | Slider | later | states, focus, dnd (dragging) | no | `slider.tsx` |

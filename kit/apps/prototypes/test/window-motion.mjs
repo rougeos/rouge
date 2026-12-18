@@ -24,8 +24,7 @@
 // in both. The exit status is the number of failed checks.
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { canvas } from "@rouge-kit/canvas/control";
-import { stopHeadless } from "../../../packages/canvas/node/control/session.mjs";
+import { canvas, stopHeadless } from "@rouge-kit/canvas/control";
 import { readPng, at } from "../../../packages/components/test/picture.mjs";
 import { readFileSync } from "node:fs";
 import { bezierAt, defaultFade, defaultSettings, edges, plan, scrubPose, scrubSpan } from "../windows/motion.ts";
