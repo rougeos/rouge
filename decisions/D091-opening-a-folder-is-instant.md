@@ -32,7 +32,7 @@ The owner, 2026-12-17: "As much as possible we should aim for instant load time 
 
 ## Costs and consequences accepted
 
-- Something runs with no Files window open, holds memory and watches folders. It is part of the desktop, and it has to live within the guarantees: what runs in the background is shown or is the system's own (D85), and it never costs the desktop its priority (D86).
+- Something runs with no Files window open, holds memory and watches folders. The owner, the same day, on whether the rule against apps running unseen (D85) bears on it: "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So it needs no indicator. It still must never cost the desktop its priority (D86).
 - The cache has a budget (memory, watches, wake-ups) and so a limit: "as much as possible" is the owner's wording. A folder outside it is read when opened, as today.
 
 ## Open
