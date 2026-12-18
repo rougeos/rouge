@@ -630,9 +630,10 @@ def materials_checks(a):
         time.sleep(0.3)
 
     def bar_point(id):
-        # The middle of the title bar's empty stretch, in screen pixels (scale 1).
+        # On the title bar's empty stretch, in screen pixels (scale 1): Files' middle; Messages'
+        # end part, which Files (in front, where it starts) does not cover.
         b, o = place(id), window_rect(a.p.pid)
-        return int(o["x"] + b[0] + b[2] * 0.5), int(o["y"] + b[1] + 12)
+        return int(o["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(o["y"] + b[1] + 12)
 
     def raw(*cmd):
         with open(os.path.join(SESSION, "vinput"), "w") as f:
