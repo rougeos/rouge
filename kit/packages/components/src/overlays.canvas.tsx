@@ -6,7 +6,7 @@ import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Column, Row, Text } from "./layout.tsx";
 import { Button, IconButton, pressable } from "./Button.tsx";
-import { Menu, MenuBar, ContextMenu, Select, type MenuEntry } from "./menus.tsx";
+import { Menu, MenuBar, ContextMenu, Select, type MenuEntry, type MenuTriggerProps } from "./menus.tsx";
 import { Tooltip, Popover, Dialog } from "./overlays.tsx";
 import { TextInput } from "./fields.tsx";
 import { Preview, useForced } from "./preview.tsx";
@@ -83,21 +83,21 @@ const BAR: { title: string; entries: MenuEntry[] }[] = [
   { title: "Arrange", entries: ARRANGE },
 ];
 const BarTitle = tiwi.view`flex flex-row items-center h-6 px-2 rounded-md corner-continuous active:bg-fill-2 open:bg-fill-2`;
-function BarTitleButton({ label, t }: { label: string; t: { onPress: () => void; open: boolean; popup: "menu"; testID: string } }) {
+function BarTitleButton({ label, t }: { label: string; t: MenuTriggerProps }) {
   return <BarTitle {...pressable({ ...t, label }, useForced(undefined))}><Text>{label}</Text></BarTitle>;
 }
 const BarRow = tiwi.view`flex flex-row items-center h-7 px-2 gap-0.5 self-stretch bg-frosted-2 border-b-hairline border-line-1`;
 
 export const MenuBarOpen = entry("Menu bar", () => (
   <Stage>
-    <Note>A press on a title opens its menu; a press on the open menu's title closes it. While a menu is open, the pointer on another title opens that menu in its place at once, with no press, and Left and Right (where the highlighted item has no submenu) move to the menu before or after, wrapping at the ends, with its first item highlighted, as on a Mac. With no menu open, the pointer over the titles opens nothing. Pressing a title and dragging into its menu to choose with the release is not built yet.</Note>
+    <Note>A press on a title opens its menu; a press on the open menu's title closes it. While a menu is open, the pointer on another title opens that menu in its place at once, with no press, and Left and Right (where the highlighted item has no submenu) move to the menu before or after, wrapping at the ends, with its first item highlighted, as on a Mac. With no menu open, the pointer over the titles opens nothing. A menu can also be used in one gesture, as on a Mac: press a title, drag into its menu with the button held (onto another title, that title's menu opens in its place), and release on an item to choose it; a release on the menu but on no item, back on a title, or after a click leaves the menu open; anywhere else it closes. To try: press File, drag to Close, release; then press, drag across to View, release on As Icons.</Note>
     <BarRow role="group" aria-label="Menu Bar">
       <MenuBar menus={BAR} onAction={() => {}} defaultOpen="Edit" testID="bar"
         title={(m, t) => <BarTitleButton label={m.title} t={t} />} />
     </BarRow>
     <view className="h-[200px]" />
   </Stage>
-), { group: "Components/Menu", size: [640, 500] });
+), { group: "Components/Menu", size: [640, 580] });
 
 const SIZES = [
   { value: "small", label: "Small" },

@@ -12,7 +12,7 @@ export { WindowFrame, WindowContent, TOOLBAR_INSET, barMetrics, WindowChromeCont
 export { Shortcut, formatShortcut, shortcutKeys, currentPlatform, type ShortcutProps, type Platform } from "./Shortcut.tsx";
 export { SCALE, CANDIDATES, CONTROL_SIZES, DEFAULT_SIZE, ScaleContext, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
 export { strings, type Strings } from "./strings.ts";
-export { Menu, MenuBar, ContextMenu, Select, MENU_SIZE, SUBMENU_GAP, type MenuBarProps, type MenuBarMenu, type MenuProps, type MenuEntry, type ContextMenuProps, type SelectProps, type SelectOption } from "./menus.tsx";
+export { Menu, MenuBar, ContextMenu, Select, MENU_SIZE, SUBMENU_GAP, type MenuBarProps, type MenuBarMenu, type MenuProps, type MenuTriggerProps, type MenuEntry, type ContextMenuProps, type SelectProps, type SelectOption } from "./menus.tsx";
 export { Tooltip, Popover, Dialog, TOOLTIP_DELAY_MS, type TooltipProps, type PopoverProps, type DialogProps } from "./overlays.tsx";
 export { Slider, type SliderProps } from "./Slider.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps } from "./Toolbar.tsx";
