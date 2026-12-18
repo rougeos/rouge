@@ -270,12 +270,18 @@ pub enum TextAlign {
     Start,
 }
 
-/// A linear gradient: an angle in degrees, CSS convention (90 = to the right), and stops at
-/// positions from 0 to 1.
+/// A linear gradient: an angle in degrees, CSS convention (0 = to the top, 90 = to the right),
+/// and stops at positions from 0 to 1. A gradient toward a corner (`to bottom right`) also names
+/// the corner: CSS takes its angle from the box's proportions, perpendicular to the line through
+/// the two neighbouring corners, and `angle` is then the one for a square.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Gradient {
     #[serde(rename = "a")]
     pub angle: f32,
+    /// The corner of a `to <corner>` gradient: x 1 toward the right or -1 the left, y 1 toward
+    /// the bottom or -1 the top.
+    #[serde(rename = "c", default)]
+    pub corner: Option<[f32; 2]>,
     #[serde(rename = "s")]
     pub stops: Vec<(f32, ColorValue)>,
 }

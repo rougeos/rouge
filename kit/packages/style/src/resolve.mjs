@@ -176,6 +176,8 @@ export function evalLinear(v) {
     if (u === "rem") { n *= 16; u = "px"; }
     else if (u === "ms") { n /= 1000; u = "s"; }
     else if (u === "turn") { n *= 360; u = "deg"; }
+    else if (u === "rad") { n *= 180 / Math.PI; u = "deg"; }
+    else if (u === "grad") { n *= 0.9; u = "deg"; }
     else if (u === "dvh" || u === "svh" || u === "lvh") u = "vh";
     else if (u === "dvw" || u === "svw" || u === "lvw") u = "vw";
     return { [u]: n };
@@ -460,7 +462,12 @@ function borderWidth(...sides) {
     return r({ __bw: Object.fromEntries(sides.map((s) => [s, n])) });
   };
 }
+// CSS: an angle in degrees, 0 pointing up and 90 right. A corner's angle follows the box's
+// proportions (the one here is a square's); its corner goes with it (x 1 right or -1 left, y 1
+// bottom or -1 top) for the backend to resolve once the box is laid out.
 const DIR_ANGLE = { "to top": 0, "to top right": 45, "to right": 90, "to bottom right": 135, "to bottom": 180, "to bottom left": 225, "to left": 270, "to top left": 315 };
+const DIR_CORNER = { "to top right": [1, -1], "to bottom right": [1, 1], "to bottom left": [-1, 1], "to top left": [-1, -1] };
+const DIR_ALIAS = { "to right top": "to top right", "to right bottom": "to bottom right", "to left bottom": "to bottom left", "to left top": "to top left" };
 
 /** A CSS shadow list as our shadows, in CSS order (the first on top); transparent zero layers dropped. */
 export function parseShadows(v) {
@@ -559,10 +566,16 @@ export const PROPS = {
     const m = v.trim().match(/^linear-gradient\((.*)\)$/s);
     if (!m) return no(v.includes("radial") ? "radial gradients are not mapped yet" : "background images");
     const parts = splitTop(m[1]);
-    let angle = 180;
-    if (/^(to |-?\d)/.test(parts[0])) {
-      const dir = parts.shift().replace(/ in [a-z]+$/, "").trim();
-      angle = DIR_ANGLE[dir] ?? evalNum(dir)?.n ?? 180;
+    let angle = 180, corner;
+    if (/^(to |-?[\d.]|calc\()/.test(parts[0])) {
+      let dir = parts.shift().replace(/ in [a-z-]+( (shorter|longer|increasing|decreasing) hue)?$/, "").trim();
+      dir = DIR_ALIAS[dir] ?? dir;
+      if (dir in DIR_ANGLE) { angle = DIR_ANGLE[dir]; corner = DIR_CORNER[dir]; }
+      else {
+        const t = evalNum(dir);
+        if (!t || !(t.unit === "deg" || (t.unit === "" && t.n === 0))) return no(`gradient direction ${dir}`);
+        angle = t.n;
+      }
     } else if (/^in /.test(parts[0])) parts.shift();
     const stops = [];
     for (const p of parts) {
@@ -574,7 +587,7 @@ export const PROPS = {
       stops.push([pos, c]);
     }
     stops.forEach((s, i) => { if (s[0] == null) s[0] = stops.length === 1 ? 0 : i / (stops.length - 1); });
-    return r({ grad: { a: angle, s: stops } });
+    return r({ grad: corner ? { a: angle, s: stops, c: corner } : { a: angle, s: stops } });
   },
   "border-radius": radius(["tl", "tr", "br", "bl"]),
   "border-top-left-radius": radius(["tl"]), "border-top-right-radius": radius(["tr"]),
