@@ -1149,7 +1149,8 @@ def corners_checks(a):
     # chosen, stay chosen through a new corner, the two newer top bars (the black bar moves the
     # window material's control off the band) and a new case, which draw the desktop again from
     # scratch; then everything back as it was.
-    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent")
+    # The Dragging switch (T135) is held with them.
+    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
     for id in picked:
         a.action(id)
     a.action("corners-radius-r16")
@@ -1169,6 +1170,7 @@ def corners_checks(a):
     a.action("mat-desk-chrome-a")
     a.action("mat-desk-looks-list-today")
     a.action("mat-desk-looks-sidebar-today")
+    a.action("desk-dragging-follows")
     settle()
     check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
           {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})

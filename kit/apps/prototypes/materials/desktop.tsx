@@ -11,6 +11,11 @@
 // A drag places the window at its place at the press plus the pointer's travel since the press
 // (`TrackEvent.dx`, `dy`, window points), never from where the window was last drawn, so a frame
 // that is late to show the last move does not throw the next one off.
+//
+// The windows also declare that they follow the drag of their title bars (`follow`, the
+// default; docs/drags.md): the interface thread draws each one where this code will put it, in
+// the frame of each move, and this code still places it. The "Dragging" switch (corners.tsx)
+// turns that off, and the windows move only when this code's commit comes back, a trip later.
 import { useRef, useState, type ReactNode } from "react";
 import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -58,11 +63,13 @@ const AREA = "overflow-hidden corner-continuous";
 
 const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl corner-continuous ${{ hue: { blue: "bg-[#3b82c4]", green: "bg-[#3faa5a]", orange: "bg-orange-400", violet: "bg-violet-500" } }}`;
 
-/** The desktop's switches: the window material and the selection looks. */
+/** The desktop's switches: the window material, the selection looks, and whether the windows
+ *  follow the pointer on the interface thread (T135; true by default). */
 export function useDesktopSwitches(initialChrome: ChromeChoice = "a") {
   const [chrome, setChrome] = useState<ChromeChoice>(initialChrome);
   const looks = useLooks();
-  return { chrome, setChrome, looks };
+  const [follow, setFollow] = useState(true);
+  return { chrome, setChrome, looks, follow, setFollow };
 }
 export type DesktopSwitches = ReturnType<typeof useDesktopSwitches>;
 
@@ -70,9 +77,12 @@ export type DesktopSwitches = ReturnType<typeof useDesktopSwitches>;
  *  for the behaviour test only: each move of a drag holds the app's thread that long before it
  *  answers, as a busy app would, so the test sees the window still land where the pointer is.
  *  `plainChrome`, for the drag bench only: the windows' opaque chrome tone, as a baseline.
- *  `switches`: the material's and the selection's state, held by the caller, so that a desktop
- *  drawn again from scratch (a new case of the screen corners, corners.tsx) keeps them. */
-export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false, barFrame, windows, switches }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean; barFrame?: BarFrame; windows?: WindowPlaces; switches?: DesktopSwitches }) {
+ *  `switches`: the material's, the selection's and the dragging's state, held by the caller, so
+ *  that a desktop drawn again from scratch (a new case of the screen corners, corners.tsx) keeps
+ *  them. `follow`, without `switches`: the windows follow the pointer (docs/drags.md);
+ *  `followLimits` false, for the behaviour test only, leaves out the declared limit below the
+ *  menu bar, which this code still keeps, so the test sees the app's placement win. */
+export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false, barFrame, windows, switches, follow = true, followLimits = true }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean; barFrame?: BarFrame; windows?: WindowPlaces; switches?: DesktopSwitches; follow?: boolean; followLimits?: boolean }) {
   const start: Record<WindowId, Place> = { files: windows?.files?.at ?? START.files, messages: windows?.messages?.at ?? START.messages };
   const [places, setPlaces] = useState(start);
   // The places as last set, which a press reads before any render shows them.
@@ -92,6 +102,8 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
   const grab = useRef<{ id: WindowId; from: Place } | null>(null);
   const own = useDesktopSwitches(initialChrome);
   const { chrome, setChrome, looks } = switches ?? own;
+  // Whether the windows follow the pointer: the switches' when the caller holds them, else `follow`.
+  const following = switches ? switches.follow : follow;
   // `plainChrome`, for the drag bench only: the frames' own opaque chrome, no material.
   const paint = plainChrome ? undefined : chromeMaterial(chrome);
 
@@ -113,7 +125,8 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
 
   const front = order[order.length - 1];
   const win = (id: WindowId) => (
-    <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }}>
+    <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }}
+      follow={following ? { axes: "both", within: followLimits ? { y: [barBottom, null] } : undefined } : undefined}>
       <WindowChromeContext.Provider value={{ material: paint, onBarTrack: track(id) }}>
         {id === "files"
           ? <Files width={windows?.files?.w ?? 760} height={windows?.files?.h ?? 460} active={front === "files"} testID="mat-desk-files" />
