@@ -30,47 +30,40 @@ import {
   Icon, IconButton, JoinedButtons, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame,
   type SidebarSection, type TableColumn, type TableSort, type WindowChromePreview, type WindowLayout,
 } from "@rouge-kit/components";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import { PLACES } from "./fixture.ts";
 import { containsPattern, formatCount, formatDate, formatSize, untitledName } from "./format.ts";
 import { strings } from "./strings.ts";
 
+//
+// Types.
+//
+
 export interface FileItem {
-  id: number;
-  name: string;
-  kind: string;
-  size: number | null;
-  modified: number;
-  folder: 0 | 1;
+  readonly id: number;
+  readonly name: string;
+  readonly kind: string;
+  readonly size: number | null;
+  readonly modified: number;
+  readonly folder: 0 | 1;
 }
 
 /** What shows at the window's bottom: nothing (Finder's default), the status bar, the path bar, or both. */
 export type FilesBars = "none" | "status" | "path" | "both";
 
-export interface FilesProps {
-  /** The folder shown first. Default: Documents. */
-  start?: number;
-  bars?: FilesBars;
-  width?: number;
-  height?: number;
-  active?: boolean;
-  /** The selection when the window opens (row ids). */
-  initialSelection?: number[];
-  initialSearch?: string;
-  /** The window's layout (WindowFrame): `unified` by default, `divided` to compare. */
-  layout?: WindowLayout;
-  /** Previews only: an alternative tone for the unified layout (WindowFrame). */
-  chromePreview?: WindowChromePreview;
-  /** Where the window controls sit (WindowFrame). */
-  controls?: "start" | "end";
-  /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
-  menuBar?: ReactNode;
-  /** Set to the window's handler of its menus' actions (the desktop prototype's menus.ts). */
-  menuRef?: { current: ((action: string) => void) | null };
-  testID?: string;
+type Place = keyof typeof SIDEBAR_PLACES;
+
+interface History {
+  stack: number[];
+  at: number;
+  /** The selection each step had when it was left, so Back and Forward put it back. */
+  kept: (string[] | undefined)[];
 }
 
-type Place = keyof typeof SIDEBAR_PLACES;
+//
+// Constants.
+//
+
 const SIDEBAR_PLACES = {
   home: PLACES.home,
   desktop: PLACES.desktop,
@@ -131,34 +124,150 @@ const SORT_SQL: Record<string, string> = {
 const FREE: Record<number, string> = { [PLACES.backup]: "1.62 TB" };
 const FREE_DEFAULT = "182.4 GB";
 
-// ------------------------------------------------------------------ the bottom bars
-
-// Finder's path bar and status bar (View menu, both off by default): 24 pt each, 12 pt text, on
-// the bar's surface under a hairline. The path's folders open on a double press, as Finder's do.
-const Bar = tiwi.view`flex flex-row items-center shrink-0 h-6 px-3 gap-1 border-t border-line-0 bg-surface-2`;
-const StatusText = tiwi.text`grow min-w-0 truncate text-center text-secondary inactive:text-tertiary`;
-const Crumb = tiwi.view`flex flex-row items-center gap-1 min-w-0 shrink px-1 h-5 rounded-sm corner-continuous text-secondary active:bg-fill-3 inactive:text-tertiary`;
-const CrumbText = tiwi.text`min-w-0 truncate`;
-const Chevron = tiwi.view`shrink-0 text-tertiary`;
 // 12 pt text sits high on its line: lowered half a point, as the small controls' labels (scale.ts `lower`).
 const SMALL_TEXT = { size: 12, lh: 16, pt: 1 } as const;
 
-// ------------------------------------------------------------------ the window
+//
+// Props.
+//
 
-const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
-// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx).
-const SidePane = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-1 ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
-// The table fills the content area: its header starts at the area's top, with no margin (T126).
-const TablePane = tiwi.view`flex flex-col grow min-h-0`;
-
-interface History {
-  stack: number[];
-  at: number;
-  /** The selection each step had when it was left, so Back and Forward put it back. */
-  kept: (string[] | undefined)[];
+export interface FilesProps {
+  /** The folder shown first. Default: Documents. */
+  readonly start?: number;
+  readonly bars?: FilesBars;
+  readonly width?: number;
+  readonly height?: number;
+  readonly isActive?: boolean;
+  /** The selection when the window opens (row ids). */
+  readonly initialSelection?: number[];
+  readonly initialSearch?: string;
+  /** The window's layout (WindowFrame): `unified` by default, `divided` to compare. */
+  readonly layout?: WindowLayout;
+  /** Previews only: an alternative tone for the unified layout (WindowFrame). */
+  readonly chromePreview?: WindowChromePreview;
+  /** Where the window controls sit (WindowFrame). */
+  readonly controls?: "start" | "end";
+  /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
+  readonly menuBar?: ReactNode;
+  /** Set to the window's handler of its menus' actions (the desktop prototype's menus.ts). */
+  readonly menuRef?: { current: ((action: string) => void) | null };
+  readonly testID?: string;
 }
 
-export function Files({ start = PLACES.documents, bars = "none", width = 980, height = 600, active = true, initialSelection, initialSearch = "", layout = "unified", chromePreview, controls, menuBar, menuRef, testID = "files" }: FilesProps) {
+//
+// Style.
+//
+
+// Finder's path bar and status bar (View menu, both off by default): 24 pt each, 12 pt text, on
+// the bar's surface under a hairline. The path's folders open on a double press, as Finder's do.
+const Bar = tiwi.view`
+  flex
+  flex-row
+  items-center
+  shrink-0
+  h-6
+  px-3
+  gap-1
+  border-t
+  border-line-0
+  bg-surface-2
+`;
+
+const StatusText = tiwi.text`
+  grow
+  min-w-0
+  truncate
+  text-center
+  text-secondary
+  inactive:text-tertiary
+`;
+
+const CrumbGroup = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-1
+  min-w-0
+  shrink
+`;
+
+const Crumb = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-1
+  min-w-0
+  shrink
+  px-1
+  h-5
+  rounded-sm
+  corner-continuous
+  text-secondary
+  active:bg-fill-3
+  inactive:text-tertiary
+`;
+
+const CrumbText = tiwi.text`
+  min-w-0
+  truncate
+`;
+
+const Chevron = tiwi.view`
+  shrink-0
+  text-tertiary
+`;
+
+const SearchBox = tiwi.view`
+  w-[180px]
+  shrink
+`;
+
+const Body = tiwi.view`
+  flex
+  flex-row
+  w-full
+  h-full
+  min-h-0
+`;
+
+// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx).
+const SidePane = tiwi.view`
+  flex
+  flex-col
+  w-[200px]
+  shrink-0
+  h-full
+  pt-1
+
+  ${{
+    layout: {
+      divided: `
+        bg-surface-2
+        border-r
+        border-line-0
+      `,
+      unified: "",
+    },
+  }}
+`;
+
+// The table fills the content area: its header starts at the area's top, with no margin (T126).
+const TablePane = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-h-0
+`;
+
+//
+// Component.
+//
+
+export const Files: FC<FilesProps> = props => {
+  const {
+    start = PLACES.documents, bars = "none", width = 980, height = 600, isActive = true, initialSelection, initialSearch = "", layout = "unified",
+    chromePreview, controls, menuBar, menuRef, testID = "files",
+  } = props;
   const db = useFakeDb();
   const now = useNow();
   const [history, setHistory] = useState<History>({ stack: [start], at: 0, kept: [undefined] });
@@ -166,7 +275,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   const [selected, setSelected] = useState<string[]>(() => (initialSelection ?? []).map(String));
   const [sort, setSort] = useState<TableSort>({ column: "name", direction: "ascending" });
   const [search, setSearch] = useState(initialSearch);
-  const [reveal, setReveal] = useState<string | null>(null);
+  const [reveal, setReveal] = useState<string | undefined>(undefined);
 
   const order = `${SORT_SQL[sort.column] ?? "name"} ${sort.direction === "ascending" ? "ASC" : "DESC"}, name COLLATE NOCASE, id`;
   const rows = useLiveQuery<FileItem>(
@@ -182,7 +291,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
     [folder], ["files"],
   );
   const title = path[path.length - 1]?.name ?? "";
-  const parent = path.length > 1 ? path[path.length - 2]!.id : null;
+  const parent = path.length > 1 ? path[path.length - 2]!.id : undefined;
   const volume = path[0]?.id ?? PLACES.disk;
 
   const byId = useMemo(() => new Map(rows.map((r) => [String(r.id), r])), [rows]);
@@ -210,7 +319,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
     kept[h.at] = sel;
     setHistory({ stack: [...h.stack.slice(0, h.at + 1), to], at: h.at + 1, kept: [...kept, undefined] });
     setSelected(o.select ?? []);
-    setReveal(o.select?.[0] ?? null);
+    setReveal(o.select?.[0]);
     setSearch("");
   };
   const step = (by: -1 | 1) => {
@@ -222,7 +331,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
     setHistory({ stack: h.stack, at, kept });
     const back = kept[at] ?? [];
     setSelected(back);
-    setReveal(back[0] ?? null);
+    setReveal(back[0]);
     setSearch("");
   };
   const open = (keys: string[]) => {
@@ -264,17 +373,17 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
     };
   }
   useEffect(() => addKeyListener((e) => {
-    if (!active || !e.cmd) return;
+    if (!isActive || !e.cmd) return;
     if (e.key === "[" && !e.shift) keys.current.step(-1);
     else if (e.key === "]" && !e.shift) keys.current.step(1);
     else if (e.key === "o" && !e.shift) keys.current.open(state.current.selected);
     else if (e.key === "n" && e.shift) keys.current.newFolder();
-  }), [active]);
+  }), [isActive]);
 
   const place = (Object.keys(SIDEBAR_PLACES) as Place[]).find((p) => SIDEBAR_PLACES[p] === folder) ?? null;
   const total = rows.length;
-  const showPath = bars === "path" || bars === "both";
-  const showStatus = bars === "status" || bars === "both";
+  const shouldShowPath = bars === "path" || bars === "both";
+  const shouldShowStatus = bars === "status" || bars === "both";
 
   const toolbar = (
     <Toolbar label={title} testID={`${testID}-toolbar`}>
@@ -308,12 +417,12 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
         testID={`${testID}-share`}
         trigger={(t) => <IconButton icon={share} label={strings.share} isDisabled={shownSelected.length === 0} {...t} />}
       />
-      <view className="w-[180px] shrink"><SearchField variant="light" value={search} onChange={setSearch} testID={`${testID}-search`} /></view>
+      <SearchBox><SearchField variant="light" value={search} onChange={setSearch} testID={`${testID}-search`} /></SearchBox>
     </Toolbar>
   );
 
   return (
-    <WindowFrame title={title} isActive={active} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
+    <WindowFrame title={title} isActive={isActive} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           <Sidebar
@@ -342,16 +451,16 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
                 if (e.cmd && e.key === "ArrowUp") { enclosing(); return true; }
                 return false;
               }}
-              reveal={reveal ?? undefined}
+              reveal={reveal}
               emptyText={search ? strings.noMatches : strings.emptyFolder}
               testID={`${testID}-table`}
             />
           </TablePane>
-          {showPath ? (
+          {shouldShowPath ? (
             <Bar role="toolbar" aria-label={strings.pathBar} testID={`${testID}-path`}>
               {path.map((p, i) => (
-                <view key={p.id} role="none" className="flex flex-row items-center gap-1 min-w-0 shrink">
-                  {i > 0 ? <Chevron role="none"><Icon icon={chevronRight} size={12} /></Chevron> : null}
+                <CrumbGroup key={p.id} role="none">
+                  {i > 0 ? <Chevron role="none"><Icon icon={chevronRight} size={12} /></Chevron> : undefined}
                   <Crumb
                     role="button"
                     aria-label={p.name}
@@ -362,17 +471,17 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
                     <Icon icon={i === 0 ? hardDrive : folderIcon} size={14} />
                     <CrumbText style={SMALL_TEXT}>{p.name}</CrumbText>
                   </Crumb>
-                </view>
+                </CrumbGroup>
               ))}
             </Bar>
-          ) : null}
-          {showStatus ? (
+          ) : undefined}
+          {shouldShowStatus ? (
             <Bar role="status" testID={`${testID}-status`}>
               <StatusText style={SMALL_TEXT}>{`${formatCount(total, shownSelected.length)}, ${FREE[volume] ?? FREE_DEFAULT} ${strings.available}`}</StatusText>
             </Bar>
-          ) : null}
+          ) : undefined}
         </WindowContent>
       </Body>
     </WindowFrame>
   );
-}
+};

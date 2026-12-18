@@ -36,7 +36,7 @@ def double_click(a, id):
 
 
 def files_checks(a):
-    """The Files prototype (files/Files.tsx)."""
+    """The Files prototype (files/files.tsx)."""
     states = lambda id: node(a, id).get("states") or []
 
     def record_frames(act):

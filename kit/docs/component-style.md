@@ -122,8 +122,12 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 - `undefined`, not `null`, for an absent value.
 - **No spreading.** `{...props}` and `{...rest}` are not written: a spread is an untyped hole in
   a component's interface. A helper that returns a set of host props for a behaviour (the
-  pressable's role, name and activation) is the one existing case; it is listed under "Not
-  converted yet" until the owner has said whether it stays.
+  pressable's role, name and activation) is one existing case; it is listed under "Not
+  converted yet" until the owner has said whether it stays. The other is a menu's trigger: the
+  menu hands its button its props as one object (`trigger={(t) => <Button {...t}>…}`), so a
+  caller has no other way to write it; the check accepts that one spread, once, onto one element
+  inside the function given as `trigger` or `title`, and nothing wider, while the menu's trigger
+  interface is as it is.
 - A component that wraps another one names its own props and maps them; it does not re-export
   the wrapped component's props.
 
@@ -167,6 +171,10 @@ examples show it as proposed. When it is built, it is built to this structure.
   above a file would declare its own text elements with `tiwi.text` instead. Kept for now.
 - **Class order inside a template** is not enforced by a tool yet.
 - **The pressable helper's spread** (see Props).
+- **A menu's trigger props, spread** (see Props). Accepted by the check while the menu's trigger
+  interface hands them over as one object. The proposal (T161's log): the menu gives its trigger
+  through a context and a `useMenuTrigger()` hook, and the button reads it, so nothing is spread;
+  the exception goes when the interface changes.
 
 ## Not converted yet
 

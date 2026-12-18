@@ -21,7 +21,7 @@ import { createContext, useContext, useRef, useState, type ReactNode } from "rea
 import { tiwi } from "@rouge-kit/style";
 import { batteryFull, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
 import { Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
-import { Files } from "../files/Files.tsx";
+import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/Messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
 import { strings } from "./strings.ts";
@@ -177,7 +177,7 @@ export function Desktop({ layout = "bar-and-dock", initialFocus = "messages", op
       </WindowMenus>
     );
     const win = app === "files"
-      ? <Files width={880} height={540} active={active} controls={controls} menuBar={menuBar} menuRef={handlers.current.files} testID={`${testID}-files`} />
+      ? <Files width={880} height={540} isActive={active} controls={controls} menuBar={menuBar} menuRef={handlers.current.files} testID={`${testID}-files`} />
       : <Messages start={4} width={780} height={520} active={active} controls={controls} menuBar={menuBar} replyAfterMs={1500} testID={`${testID}-messages`} />;
     return (
       <Place key={app} $at={focusedOnly && layout === "bar-and-dock" ? `${app}-alone` : `${app}-${layout}`} role="none">

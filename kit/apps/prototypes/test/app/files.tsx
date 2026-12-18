@@ -4,7 +4,7 @@
 import { render } from "@rouge-kit/react";
 import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDb, toDate } from "@rouge-kit/canvas";
-import { Files } from "../../files/Files.tsx";
+import { Files } from "../../files/files.tsx";
 import { FIXTURE, NOW } from "../../files/fixture.ts";
 
 fixtureDb(FIXTURE).then((db) => {
