@@ -6,9 +6,9 @@ Status: the source of the filled twins in `kit/packages/icons` (D68). The first 
 
 | Path | What it holds |
 | --- | --- |
-| `twins.mjs` | The construction of each Lucide twin (the editable source; the second batch is keyed by Lucide name), and the "adjusted" corrections |
+| `twins.mjs` | The construction of each Lucide twin (the editable source; the second batch is keyed by Lucide name), the twins of our own outlines (`own`), and the "adjusted" corrections |
 | `tabler.mjs` | The construction of the three Tabler twins (share-2, users, volume) |
-| `build.mjs` | Builds every twin with Skia's path operations and writes plain filled SVG paths |
+| `build.mjs` | Builds every twin with Skia's path operations and writes plain filled SVG paths; the twins of our own outlines go next to them, as `../overrides/<name>.filled.svg` |
 | `svg/` | The Lucide twins, one file per concept, fill only |
 | `svg-adjusted/` | The corrected outlines (plus, close, chat) and the moved chat twin |
 | `tabler-svg/` | The three Tabler twins |
@@ -42,6 +42,12 @@ Every pair is on the canvas, in the entry "Icon twins" (Components/Foundations),
 - **Good (42):** the rest.
 
 The reference app's own drawings that replace Lucide's: the chat bubble raised 0.75, and a longer plus and cross, which we already override in the same way; a square inset to 14 units, used only filled as a stop button, which is a choice for that button rather than a fault of the square; a brand mark; and a folder with a corner plus, a new icon drawn 18 units tall to line up with the square icons beside it. That last one points at a real difference: Lucide's folders are 17 units tall (3 to 20), so they sit 0.33 px high at 16 px next to square icons. Correcting it means redrawing the whole folder family together; it is left as a proposal.
+
+## Twins of our own outlines
+
+Where we draw our own outline (`../overrides/<name>.svg`), its twin is constructed by the same rules in `twins.mjs` (`own`), from our drawing's geometry, and `build.mjs` writes it beside the outline as `../overrides/<name>.filled.svg`. The icon set's manifest then names both as overrides.
+
+- **share** (T132, 2026-12-18): the owner asked for a share icon of our own in Lucide's construction, showing a box with an arrow rising out of it, level with the folder icons (Lucide's share runs from 2 to 22 on the grid, the folders from 3 to 20). The outline is a box 16 units wide and 10 tall (centre lines 4 to 20 and 10 to 20, corner radius 2), open at the top where the arrow leaves it (the top edge's two stubs end 2 units clear of the shaft), and an arrow from 3 down to 14 with a head 3 units wide each side. The twin fills the box and stands the shaft in a slot 6 units wide, as the twin of Lucide's share does, so the gap each side of the shaft is 2 units and 4 units of fill stay under the slot. The twin of Lucide's share above stays for the comparison page; the icon set no longer ships it.
 
 ## Lucide, adjusted
 

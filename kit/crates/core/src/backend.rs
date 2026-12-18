@@ -83,16 +83,19 @@ pub enum ScrollPhysics {
     Renderer,
 }
 
-/// How fast a trackpad flick's glide starts, from the finger's last movements: the open choice
-/// between the launch the owner felt when choosing the native list's scrolling and the one fitted
-/// on a native list (kit/docs/scrolling.md, "As a native Mac list"; T080). A process-wide setting.
+/// How fast a trackpad flick's glide starts, from the finger's last movements. The default is
+/// the launch fitted on a native list, the owner's choice (T080, 2026-12-18: "the same distance
+/// as a Mac list"); the launch they first felt when choosing the native list's scrolling stays
+/// a switch away in the canvas (kit/docs/scrolling.md, "As a native Mac list"). A process-wide
+/// setting.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GlideLaunch {
-    /// As the owner chose it in the canvas: a flick carries about 2.5 times as far as a native
-    /// list's.
-    #[default]
+    /// As the owner first felt it in the canvas (T020): a flick carries about 2.5 times as far
+    /// as a native list's.
     Chosen,
-    /// As a native list launches its glide, fitted on recordings of one under a real trackpad.
+    /// As a native list launches its glide, fitted on recordings of one under a real trackpad:
+    /// the default.
+    #[default]
     Native,
 }
 

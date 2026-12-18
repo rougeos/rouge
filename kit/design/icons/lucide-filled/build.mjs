@@ -6,13 +6,14 @@
 // <pkgDir>: npm folder with canvaskit-wasm and the Iconify Lucide and Tabler sets (see README.md).
 // Writes:
 //   svg/<concept>.svg, svg-adjusted/<concept>.svg, tabler-svg/<concept>.svg   next to this script
+//   ../overrides/<name>.filled.svg                                            the twins of our own outlines
 //   <outDir>/lucide-ours.json, lucide-adj.json, tabler-ours.json             Iconify-form sets for
 //                                                                             the comparison page
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GAP, KNOCK, twins, adjusted } from './twins.mjs';
+import { GAP, KNOCK, twins, adjusted, own } from './twins.mjs';
 import { tablerTwins } from './tabler.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -106,6 +107,9 @@ for (const [concept, a] of Object.entries(adjusted)) {
   writeFileSync(join(here, 'svg-adjusted', `${concept}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">${body}</svg>\n`);
   if (a.shift) writeFileSync(join(here, 'svg-adjusted', `${concept}-filled.svg`), svgFile(pathData(shift(pathData(construct(twins[concept].steps)), a.shift))));
 }
+
+// Twins of our own outlines, written next to them as overrides/<name>.filled.svg.
+for (const [name, t] of Object.entries(own)) writeFileSync(join(here, '..', 'overrides', `${name}.filled.svg`), svgFile(pathData(construct(t.steps))));
 
 // Tabler, completed with our twins where it has none.
 const tab = { prefix: 'tabler-ours', width: 24, height: 24, icons: {} };

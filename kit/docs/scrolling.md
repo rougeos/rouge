@@ -62,7 +62,7 @@ Under today's default (a native Mac list's physics), on the Linux build machine:
 | wheel-5 (five mouse-wheel notches, no smooth scrolling) | 250 / 250 | none | every frame within half a point (10 pt a notch, at once; the renderer's default, 40 pt eased over 200 ms, reached 383) |
 | glide-into-top (a glide reaching the top at AppKit's speed there, 924 pt/s) | 0 / 0 | -8.56 / -8 | -3.38 / -2 (the first frame past the top), every frame from the crossing within half a point |
 | glide-to-top (ours started where its glide comes to rest at the top) | 0 (expected 0) | none (expected none) | |
-| native-flicks (22 real flicks on a native list, below; the fitted launch) | | | our glide's path within a median 0.48% of the native list's (rms), one flick over 5% (8.6%) |
+| native-flicks (22 real flicks on a native list, below; the default launch) | | | our glide's path within a median 0.48% of the native list's (rms), one flick over 5% (8.6%) |
 
 **regrab-bounce.** AppKit's stretch grows after each lift in this fixture: 8 whole points held,
 9 on the first frame after the lift (0.11 s after the last finger movement); 6 held, 7 after
@@ -170,14 +170,13 @@ deltas, with the physics an `NSScrollView` draws by itself, from kit/docs/macos-
   exact at any frame rate, and a snap point's projection uses the same curve.
 - **Launch:** an exponential average of the finger's speed over its movements, each movement's
   distance over the time since the one before; movements under 2 ms apart are counted with the
-  next, a pause over 0.2 s starts over; at most 20,000 pt/s. Two launches, the owner's to choose
-  between (T080): the default, as the owner chose list D in the canvas, weights the newest
-  movement 0.8 (the renderer's preset, as the system's code was first read); the fitted one,
-  as a native list launches, weights it 0.2 (below). With the default the same flick carries
-  about 2.5 times as far as in a native list. The "Glide and stretch" entry switches between
-  them for the whole window (`{"op":"launch","launch":"chosen"|"native"}`; core
-  `GlideLaunch`; the backend's `with_launch`, `platform.rs`). When the owner has chosen, the
-  choice becomes the only launch and the switch goes.
+  next, a pause over 0.2 s starts over; at most 20,000 pt/s. The newest movement is weighted
+  0.2, the launch fitted on a native list (below): the owner's choice (T080, 2026-12-18: "the
+  same distance as a Mac list"). The launch the owner first felt when choosing list D in the
+  canvas, the newest weighted 0.8 (the renderer's preset, as the system's code was first read),
+  carries the same flick about 2.5 times as far; it stays a switch away in the "Glide and
+  stretch" entry, for the whole window (`{"op":"launch","launch":"native"|"chosen"}`; core
+  `GlideLaunch`, default `Native`; the backend's `with_launch`, `platform.rs`).
 - **Stretch under the fingers:** `c x / (1 + c x / H)` with c 0.075 and H the list's own visible
   length on that axis, so a short list stretches less (600 pt: 17 for 240 pt of pull, 33 for
   480, 89 for 1400; 300 pt: 77; 900 pt: 94 for 1400). AppKit floors what it draws to whole
@@ -199,14 +198,15 @@ well determined. Against the average of the same finger events:
 
 | Newest movement weighted | Native launch / average: median | p10 to p90 | min, max | sd of the log |
 |---|---|---|---|---|
-| 0.8 (the first reading; the default) | 0.51 | 0.42 to 0.55 | 0.34, 0.80 | 0.18 |
+| 0.8 (the first reading; the launch first felt, now the switch's other side) | 0.51 | 0.42 to 0.55 | 0.34, 0.80 | 0.18 |
 | 0.5 | 0.62 | 0.53 to 0.69 | 0.50, 0.88 | 0.13 |
 | 0.3 | 0.80 | 0.74 to 0.87 | 0.73, 0.95 | 0.07 |
-| **0.2 (the fitted launch)** | **1.00** | **0.99 to 1.04** | **0.96, 1.16** | **0.037** |
+| **0.2 (the fitted launch, the default)** | **1.00** | **0.99 to 1.04** | **0.96, 1.16** | **0.037** |
 | 0.1 | 1.43 | 1.23 to 1.64 | 1.03, 1.73 | 0.14 |
 
 With 0.8, list D launched about twice as fast as the native list and glided about 2.5 times as
-far: that is what the owner felt and chose. A control: the same fit on our list D's own glides
+far: that is what the owner first felt and chose list D with. Given both side by side in the
+canvas, they chose the fitted launch (T080). A control: the same fit on our list D's own glides
 in the owner's canvas recordings of the same days gives 1.0 to 1.1 of the 0.8 average, as it
 was built, so the fit reads a launch correctly from such recordings. Replayed through our
 physics with the fitted launch, our glide follows the native list's drawn path within a median
@@ -235,10 +235,15 @@ swipe past the top of the long list and of the short one (196 points tall), the 
 stretch the formula for its height and the travel the long list's stretch gives (within 10%),
 and a flick's drawn path against the cubic (within 3% rms of its distance; the path is read
 through the inspect tree every 50 to 100 ms). These hold the default launch.
-`scroll.replay.native-flicks` replays the 22 native flicks (above) with the fitted launch, set
-explicitly; `scroll.launch.default` holds that the default is still the chosen one (a flick
-traced with no launch set draws what the chosen launch draws, not the fitted one), so the
-default cannot change without a check saying so.
+`scroll.replay.native-flicks` replays the 22 native flicks (above) with the default launch,
+nothing set: besides the path's shape, the distance ours covers over each native glide's span
+against the distance the native list drew, the median held within 10% (measured 2026-12-18:
+median 1.006, from 0.96 to 1.30; the 1.30 is the flick whose path is also the worst fit).
+`scroll.launch.default` holds that the default is the fitted launch (each of the 22 flicks
+traced with no launch set draws exactly what the fitted launch draws) and that the first launch,
+through the switch, still carries a flick about 2.5 times as far after the lift (median of the
+flicks' ratios between 2 and 3; measured 2.47, from 1.31 to 4.05), so the default cannot change
+without a check saying so.
 
 **Open: the finger deltas on Linux (Q97).** On macOS the deltas we receive already carry the
 system's scroll acceleration, and the fitted launch above is fitted to such deltas; on Linux libinput

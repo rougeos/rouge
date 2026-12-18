@@ -1,0 +1,30 @@
+// The Materials desktop example under test (test/behaviour.py, `materials`): two windows that move
+// by their title bars, on both apps' fixtures and the fixed time, as the canvas gives them. A
+// zero-size button (`test-slow`) makes the app answer each move of a drag 40 ms late; with
+// MAT_PLAIN_CHROME=1 the windows keep their opaque chrome (the drag bench's baseline).
+import { useState } from "react";
+import { render } from "@rouge-kit/react";
+import { setDb } from "@rouge-kit/live-query";
+import { StageContext, fixtureDb, toDate } from "@rouge-kit/canvas";
+import { MaterialsDesktop } from "../../materials/desktop.tsx";
+import { FIXTURE as FILES, NOW } from "../../files/fixture.ts";
+import { FIXTURE as MESSAGES } from "../../messages/fixture.ts";
+
+function App() {
+  const [slow, setSlow] = useState(false);
+  return (
+    <view className="relative w-full h-full">
+      <MaterialsDesktop answerMs={slow ? 40 : 0} plainChrome={process.env.MAT_PLAIN_CHROME === "1"} />
+      <view role="button" aria-label="Slow Answers" className="absolute left-0 top-0 size-0" testID="test-slow" onPress={() => setSlow((s) => !s)} />
+    </view>
+  );
+}
+
+fixtureDb(`${FILES}\n${MESSAGES}`).then((db) => {
+  setDb(db);
+  render(
+    <StageContext.Provider value={{ now: toDate(NOW), db }}>
+      <App />
+    </StageContext.Provider>,
+  );
+});

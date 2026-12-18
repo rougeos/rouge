@@ -1,11 +1,11 @@
 ---
 id: T099
 title: CI: compile the macOS build of the native module on every run
-status: in-progress
+status: done
 owner: CI agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:02Z
+updated: 2026-12-18T01:05Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Nothing compiles kit's macOS code before it lands: the workflow builds Linux onl
 
 - [x] A macOS job in kit.yml that fails when the macOS module does not compile, with its time measured.
 - [x] kit/docs/ci.md says what it covers and what it does not (nothing is run or drawn there).
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -31,3 +31,13 @@ Nothing compiles kit's macOS code before it lands: the workflow builds Linux onl
 - 2026-12-18T00:02Z checked: A macOS job in kit.yml that fails when the macOS module does not compile, with its time measured.
 - 2026-12-18T00:02Z checked: kit/docs/ci.md says what it covers and what it does not (nothing is run or drawn there).
 - 2026-12-18T00:02Z kit/t099 merged kit/t097 in (1e725fd, a merge, no rewrite) and documents the macOS job in kit/docs/ci.md (2925eb1): what it covers (our macOS-only code in the native module, the renderer's macOS code at the pin, the link) and not (nothing run or drawn, no Metal shaders, no x86_64 Macs, no patched renderer), cold 9m17s, warm 3m27s to 4m28s. Final run started.
+- 2026-12-18T00:19Z Final run on kit/t099 (50188629958, 2925eb1, which includes kit/t097) green, all 16 jobs; macos (arm64) 4m38s warm, last arm64 Linux job 13m10s after the push. Reported to the coordinator. The throwaway branch kit/t099-fail is not to land. Not marked done.
+- 2026-12-18T00:22Z Agent reports the macOS compile job finished on kit/t099 (2925eb1, stacked on kit/t097): cold 9m17s, warm 3m27s to 4m38s, and a deliberate macOS-only type error failed it (run 50182099566). Not yet read or landed by the coordinator.
+- 2026-12-18T00:48Z On the merged tree (run 50192056839, new renderer pin) the macOS job was cold: 10m52s (build 10m09s), ended 10m57s after the push, before the last arm64 Linux job (13m23s). Green.
+- 2026-12-18T01:04Z Run 50195615396 (251e3b5): macos (arm64) warm at the new pin, 3m45s. Reported.
+- 2026-12-18T01:05Z checked: Checked by the coordinator and on main.
+- 2026-12-18T01:05Z done
+
+## Result
+
+A macOS job compiles the native module on every run (cold about 10 minutes, warm under 5, ending before the Linux jobs) and was seen to fail on a deliberate macOS-only type error while Linux passed. Nothing is run or drawn there. Read by the coordinator in run 50195615396; on main as 76969ea.

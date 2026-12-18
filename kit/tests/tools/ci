@@ -7,21 +7,27 @@
     kit/tests/tools/ci pictures [BRANCH] DIR    downloads the pictures (arm64) of the newest finished
                                                 run to build/DIR
 
-BRANCH defaults to the current branch. Polls no faster than every 30 seconds (the API's rate
+BRANCH defaults to the current branch. Polls no faster than every two minutes (the API's rate
 limit is shared by every agent). x86_64 jobs are reported but do not fail the run (kit/docs/ci.md).
 """
 import json, os, re, subprocess, sys, time
 
 WORKFLOW = "kit.yml"
-POLL = 30
+# GitHub allows 5,000 API calls an hour for the whole account, shared by every agent (AGENTS.md):
+# a wait asks once per pass, no more often than every two minutes.
+POLL = 120
+UNKNOWN = 3  # exit status when GitHub could not be asked: the run's state is not known
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 LINE = re.compile(r"^(?:\S+Z )?(FAIL\b.*)$")
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
 def gh(*args, check=True):
     p = subprocess.run(["gh", *args], capture_output=True, text=True, cwd=ROOT or None)
     if check and p.returncode != 0:
-        sys.exit(f"ci: gh {' '.join(args)}: {p.stderr.strip()}")
+        # A call that failed says nothing about the run: not finished, not failed.
+        print(f"ci: not known: gh {' '.join(args)}: {p.stderr.strip()}", file=sys.stderr)
+        sys.exit(UNKNOWN)
     return p.stdout
 
 
@@ -48,9 +54,11 @@ def state(run):
 
 def fail_lines(job_id):
     """The FAIL lines of a job's log (the suites print one line per check)."""
-    log = gh("api", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs", check=False)
+    # Without --allow-escape-sequences gh refuses a log with colour codes in it (cargo's, for
+    # one) and prints nothing, so no FAIL line was shown; the codes are taken out here.
+    log = gh("api", "--allow-escape-sequences", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs", check=False)
     out = []
-    for line in log.splitlines():
+    for line in ANSI.sub("", log).splitlines():
         m = LINE.match(line)
         if m and not m.group(1).startswith("FAIL lines"):
             out.append(m.group(1))
@@ -96,8 +104,17 @@ def main():
         run = newest(br)
         while run["status"] != "completed":
             time.sleep(POLL)
-            run = json.loads(gh("run", "view", str(run["databaseId"]), "--json",
-                                "databaseId,status,conclusion,headSha,createdAt,url,event"))
+            # One call per pass. A pass whose call fails (the hourly budget spent, the network)
+            # is skipped: the wait goes on with what it last knew.
+            p = subprocess.run(["gh", "run", "view", str(run["databaseId"]), "--json",
+                                "databaseId,status,conclusion,headSha,createdAt,url,event"],
+                               capture_output=True, text=True, cwd=ROOT or None)
+            if p.returncode != 0:
+                continue
+            try:
+                run = json.loads(p.stdout)
+            except ValueError:
+                continue
         st, jobs = report(run)
         return 1 if st != "passed" and (failed(jobs) or st == "cancelled") else 0
     if cmd == "pictures":

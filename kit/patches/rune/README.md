@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch.
+This folder is the record of what each patch is for: one note per patch. `proposed/` holds a patch that is written but not carried on the fork (a Vulkan fix for the Linux VM; spec 13, section 8.1).
 
 ## Moving to a newer upstream
 
@@ -17,7 +17,7 @@ behind upstream.
    push the new branch. No branch of the fork is force-pushed; the commits older pins name stay
    reachable under their `pin-` tags. Drop a patch upstream has made unnecessary, and say so in
    its note below.
-2. In `kit/Cargo.toml`: put the new tip's revision on the seven lines that name the renderer,
+2. In `kit/Cargo.toml`: put the new tip's revision on the nine lines that name the renderer,
    and run `cargo update -p rune`.
 3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
    the canvas on macOS, before the pin lands on `main`.

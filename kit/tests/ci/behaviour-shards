@@ -1,0 +1,11 @@
+# The behaviour job's shards: kit.yml runs one job per line (behaviour-NAME), on each
+# architecture, each in its own container with its own session. A line is a shard's name and the
+# parts it runs, in the order they run: the parts of packages/components/test/behaviour.sh
+# (`--list`), plus tasks (apps/tasks/test/behaviour.sh) and worker (apps/canvas/test/worker.sh).
+# Every part belongs to exactly one shard: tests/ci/shards.py check fails the run otherwise.
+# A new shard here needs its job in kit.yml's behaviour matrix too (the check fails without it).
+#
+# Evened by the times measured on 2026-12-17 (kit/docs/ci.md, "The behaviour shards").
+1 main,menus24,desktop,caret,blur
+2 lists
+3 tables,prototypes,settled,prototypes-settled,tasks,worker

@@ -5,12 +5,25 @@ status: in-progress
 owner: materials agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:53Z
+updated: 2026-12-18T00:10Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The owner (2026-12-16): "we will need some realtime blurring." Raised by the unified window layout (T015): in the reference its bar and sidebar sit on a translucent material. Blur of a window's own content behind an element exists (backdrop-blur classes, frosted tokens). First: measure what that costs per frame while content scrolls under a bar and behind a popup (the lab's graphics are not available to us yet: on the owner's Mac natively, in the Linux VM with and without a GPU, and with the CPU renderer), and show a bar and a popup with it in the canvas. Second: write what blur behind the window needs: how a window asks the compositor on our OS (existing Wayland protocols and what our compositor would implement), the system material on macOS, and what a desktop without a GPU shows instead (Q96). Queued behind the window design tasks.
+
+## Choice
+
+Blur is in your canvas now: the Materials group (a bar over scrolling content, a popup menu over an image, a sidebar over content, the desktop's menu bar and dock) and the entry "Materials: frost, today and candidates". Today's frost reads grey because it lets 20% of the backdrop through with no saturation; macOS's menu boosts saturation about 1.8 times. Which material do popups and menus get? Say in a note whether the toolbar and the sidebar become "as macOS's" too (both are shown beside today's in the same entry).
+
+1. A: as macOS's menu, as measured (grey tint at 81%, 24 pt blur, saturation 1.8)
+2. B: today's white tint with macOS's blur and saturation: brighter than A
+3. C: more see-through (60% tint, 30 pt blur, saturation 1.8)
+4. Keep today's
+
+Lean: 1
 
 ## Done when
 
@@ -32,3 +45,7 @@ The owner (2026-12-16): "we will need some realtime blurring." Raised by the uni
 - 2026-12-17T23:25Z Merged origin/kit/land25; renderer pin moved to e969bf634 (pin-2026-12-17g, the CPU blur patch carried by the coordinator): nine lines in Cargo.toml, lock revisions in place; patch note in kit/patches/rune/README.md; KNOWN marks removed from blur.mjs. Remote run 20261217-232132-fdb8: all blur checks PASS at both scales and appearances (10 entries).
 - 2026-12-17T23:43Z CI run 50182212392 at the new pin: pictures green on both architectures; only the blur-test entries' pictures changed (element blur and the layer case now blurred). conformance failed on first-frame.entries: the frame-cost entry never came to rest (its sliding loop); fixed by a moving knob, off by default, that the bench turns on. Pushed; new run pending.
 - 2026-12-17T23:53Z Part 3, CPU painter with the patch (remote machine, 18 CPUs, scale 2, content sliding every frame; median encode ms, update under 1.3 ms; run 20261217-234319-3ceb). 800x600: no blur 3.6; bar r8/20/30/60 11.3/14.8/17.0/24.4; popup 12.9/18.3/23.1/35.8; bar inside a 95% layer 14.5/17.5/19.8/26.4; a 400x300 pt panel blurring itself 74/113/151/160. 1600x1000: no blur 2.4-3.4; bar 12.2/15.0/17.4/25.0; popup 13.2/18.6/23.6/36.3; bar in a layer 15.2/18.4/21.0/27.7; self 74/113/150/161. Element blur over moving content is far too slow on the CPU painter (buffer re-painted and blurred whole every frame, single-threaded write-back); a follow-up for the patch. Mac GPU frame cost not measured (no off-screen frame loop the bench can drive).
+- 2026-12-18T00:07Z CI run 50185720021 on 7a497a4 (pin e969bf634) passed on both architectures: build, unit, behaviour, pictures, conformance. Pictures changed against the run before the pin (50180575977): only the four blur-test entries (element blur by radius, over detail and of the element, scroller/popup/clip/fractions/nesting, frame cost), each at scale 1 and 2, light and dark; no other picture changed. Waiting for the coordinator to land; not marked done.
+- 2026-12-18T00:10Z On main since 2026-12-18T00:15Z (5e39157), landed by the coordinator on run 50185720021, read: all ten jobs green on both architectures; blur widths on the CPU painter 4.02, 7.75, 20.06, 28.18 and 56.57 pt for radius 4, 8, 20, 30 and 60, and an element's own blur now drawn. Type-checked for macOS on the Mac before landing; the native module rebuilt at pin e969bf634 in 146 s; the canvas reopened from main with 135 entries from 29 files and no errors. The ten Materials entries rendered from main off screen on the Mac GPU and looked at: the frost candidates show the backdrop's colours through the menu where today's reads grey. The choice of material is put to the owner. Open: the Mac GPU's frame cost under a moving backdrop is not measured; an element's own blur over moving content costs 74 to 160 ms a frame on the CPU painter (T104).
+- 2026-12-18T00:10Z Correction: the task for the CPU painter's slow element blur is T105, not T104.
+- 2026-12-18T00:10Z asked: Blur is in your canvas now: the Materials group (a bar over scrolling content, a popup menu over an image, a sidebar over content, the desktop's menu bar and dock) and the entry "Materials: frost, today and candidates". Today's frost reads grey because it lets 20% of the backdrop through with no saturation; macOS's menu boosts saturation about 1.8 times. Which material do popups and menus get? Say in a note whether the toolbar and the sidebar become "as macOS's" too (both are shown beside today's in the same entry). (1: A: as macOS's menu, as measured (grey tint at 81%, 24 pt blur, saturation 1.8); 2: B: today's white tint with macOS's blur and saturation: brighter than A; 3: C: more see-through (60% tint, 30 pt blur, saturation 1.8); 4: Keep today's)

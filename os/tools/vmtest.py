@@ -33,7 +33,7 @@ class Timeout(Exception):
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
                  tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
-                 uefi_vars_json=None, console_log=None, netdev_opts=""):
+                 uefi_vars_json=None, console_log=None, netdev_opts="", extra_args=()):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
@@ -49,6 +49,9 @@ class VM:
         # Extra options for QEMU's user network, for example a forwarded
         # port: ",hostfwd=tcp:127.0.0.1:2222-:22" (os/tests/updates.py).
         self.netdev_opts = netdev_opts
+        # More QEMU arguments, appended last: for example a display device
+        # and a QMP socket for screenshots (integrity test G1).
+        self.extra_args = list(extra_args)
         self.buf = b""
         self.lock = threading.Lock()
         self.proc = None
@@ -107,6 +110,7 @@ class VM:
                      "-device", "virtconsole,chardev=con1"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
+        args += self.extra_args
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)
         for _ in range(100):

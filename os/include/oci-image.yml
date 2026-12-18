@@ -64,6 +64,14 @@ config:
   - |
     install -d /layer%{indep-libdir}/bootc/kargs.d
     printf 'kargs = [%s]\n' '%{console-kargs}' > /layer%{indep-libdir}/bootc/kargs.d/10-rouge-console.toml
+  # Every firmware file that a module or built-in driver of this image
+  # declares, and that linux-firmware has, is in the image (T095;
+  # rouge/firmware.bst removes what no driver can ask for). Fails the build
+  # otherwise.
+  - python3 %{libexecdir}/rouge/firmware check --root /layer --unfiltered /firmware-notes%{datadir}/rouge/firmware/unfiltered.list
+  # Identical compiled locales stored once, as hard links (T095): BuildStream
+  # keeps no hard links, so each copy would be a file of its own in the layer.
+  - python3 %{libexecdir}/rouge/link-identical --expect-some /layer%{indep-libdir}/locale
   # bootc images must ship /etc only, never /usr/etc.
   - test ! -e /layer/usr/etc
   - |

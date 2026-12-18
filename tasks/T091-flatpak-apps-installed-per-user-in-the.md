@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T00:00Z
+updated: 2026-12-18T02:33Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - 2026-12-17T23:49Z checked: Plan reviewed by the coordinator
 - 2026-12-17T23:51Z Implementation started on branch base/flatpak (plan steps 1 to 4, tests F1 to F3, and the read-only installation spike)
 - 2026-12-18T00:00Z D108 patch written against Flatpak 1.18.6 (FLATPAK_APP_DATA_DIR, a path template with {id}; system overrides applied to user installations). Checked in a Fedora container in the OrbStack build machine, root of the folder read-only: stock 1.18.6 installs but cannot run (mkdirat(.var): Read-only file system) and ignores the system override for a user installation; patched, the app runs, its data lands in apps/<id>/data, home is taken away by the system override and ~/user stays writable
+- 2026-12-18T00:07Z Read-only installation spike done (build/flatpak-plan/readonly-spike.md, untracked): stock 1.18.6 lists, runs and resolves runtimes and extensions from a read-only installation in installations.d with no write except one failed repo-lock open on 'flatpak update' (not reported, command succeeded); but with autodownload on, a user install downloads an extension again into the user installation even when the read-only one has it
+- 2026-12-18T00:15Z Pushed 92a0049 to base/flatpak: rouge/flatpak.bst (patched 1.18.6, replaces freedesktop-sdk's), rouge/xdg-desktop-portal.bst, rouge/flatpak-config.bst, session variables in the account service, config/cache subvolume, tests F1 to F3 (part FP, run with part O). Elements built locally on aarch64 (the patch applies, the binaries carry it). CI run started
+- 2026-12-18T00:49Z Merged origin/main (fff26a6, the freedesktop-sdk cache lookup fix) into base/flatpak locally; pushed after the run in flight (50190740008) ends, which is past its Build start and is left to finish
+- 2026-12-18T01:56Z CI run 50190740008: images on both architectures, accounts short, integrity, updates pass; accounts O fails on F2 only: /tmp's time changed (a temporary file made and removed) and /var/log/audit/audit.log. Fixed the check (audit log excluded as system logs; a directory that existed and holds nothing new is recorded, not judged). F1 and F3 pass on x86_64. Pushed with the merge of main.
+- 2026-12-18T02:33Z aarch64: image-aarch64 of run 50190740008 sealed with test keys and installed (rouge-base), part FP run on the Mac under HVF with the test scripts of 40eb1eb: F1, F2, F3 pass (344 s). /tmp listed as only touched (a temporary entry made and removed), not judged.

@@ -1,6 +1,6 @@
 # 28 — Hardware differences: which need their own image, and the first Nvidia proof
 
-**Status: decided, 2026-12-15 ([D142](../decisions/D142-base-and-nvidia-images.md)).** The owner took the design of section 8: a base image and an Nvidia image, built from the same commit and released together, with small hardware differences in every image, switched on by detection. Sections 2 to 9 are the evidence it rests on; section 10 is the first proof on hardware. Nvidia's files may be published, unmodified and with Nvidia's licence ([D156](../decisions/D156-nvidia-files-in-published-images.md), 2026-12-16), so the lab's TEST image built from `main` carries Nvidia's driver (section 10.6). No image for older cards on the closed 580 driver ([D160](../decisions/D160-no-third-image-for-older-nvidia-cards.md)): they run the base image. The product's Nvidia image, `rouge-nvidia`, is built and tested beside the base from branch `base/nvidia-image` on (section 8.10); it is not published to a registry yet.
+**Status: decided, 2026-12-15 ([D142](../decisions/D142-base-and-nvidia-images.md)).** The owner took the design of section 8: a base image and an Nvidia image, built from the same commit and released together, with small hardware differences in every image, switched on by detection. Sections 2 to 9 are the evidence it rests on; section 10 is the first proof on hardware. Nvidia's files may be published, unmodified and with Nvidia's licence ([D156](../decisions/D156-nvidia-files-in-published-images.md), 2026-12-16), so the lab's TEST image built from `main` carries Nvidia's driver (section 10.6). No image for older cards on the closed 580 driver ([D160](../decisions/D160-no-third-image-for-older-nvidia-cards.md)): they run the base image. The product's Nvidia image, `rouge-nvidia`, is built and tested beside the base on `main` since 2026-12-17 (the merge of `base/nvidia-image`, section 8.10); it is not published to a registry yet.
 
 D137 set the direction: one image, with a profile per machine. The owner has since said three things (2026-12-15):
 
@@ -252,7 +252,7 @@ The owner asked whether adding Nvidia changes anything beyond the added files: g
 
 ### 8.10 `rouge-nvidia` as built (T052)
 
-Branch `base/nvidia-image`; first green image job in base run 49982847813 (x86_64, our kernel).
+Branch `base/nvidia-image`, merged into `main` on 2026-12-17; first green image job in base run 49982847813 (x86_64, our kernel).
 
 - **Elements.** `nvidia/stack.bst` holds Nvidia's driver as one unit: `nvidia/kernel-modules.bst`, `nvidia/userspace.bst`, and `nvidia/settings.bst`, which installs `/usr/lib/modprobe.d/50-rouge-nvidia.conf` (the stage 2 settings of section 10.4, unchanged: `nouveau` off, `nvidia_drm` and `nvidia_uvm` with `nvidia`, `modeset=1 fbdev=1`). `oci/nvidia/` composes the product image's stack plus `nvidia/stack.bst`, with the product image's exclusions, and builds the image with the same include as the other two: `VARIANT_ID=nvidia`, `PRETTY_NAME="Rouge 0.1 (development, Nvidia)"`, no login of any kind. The lab's TEST image takes the same `nvidia/stack.bst`, so the lab and the product cannot drift apart; `test/nvidia-lab.bst` and its `50-rouge-lab-nvidia.conf` are gone.
 - **What is built once and what twice.** The image job builds `oci/image.bst`, `oci/test/image.bst` and `oci/nvidia/image.bst` in one BuildStream invocation. Everything below the three images is built once; the Nvidia elements were already built for the TEST image. Per image: the compose with its integration commands, the OCI export and the cut into layers.
@@ -408,11 +408,11 @@ Nothing else of Nvidia's: no GL, EGL, Vulkan or GBM libraries, no udev rules, no
 
 That goes through `lab/update.sh`'s one-shot trial and its way back. If the machine came from that image by `lab/update.sh`, it is also bootc's rollback entry, and `lab/ssh.sh 'bootc rollback && systemctl reboot'` returns to it. To come back to Nvidia: `lab/update.sh` (the `lab` tag). Unloading the modules on the running machine and loading `nouveau` by hand is not tested (section 10.5) and is not the way back.
 
-**The product's Nvidia image** of D142, `rouge-nvidia`, is built from branch `base/nvidia-image` on (section 8.10).
+**The product's Nvidia image** of D142, `rouge-nvidia`, is built on `main` since the merge of `base/nvidia-image` on 2026-12-17 (section 8.10).
 
 ### 10.7 Graphics on the lab desktop, both drivers (2026-12-17, task T069)
 
-The first accelerated pictures from our OS on a real screen. The lab desktop (RTX 5080, one 2560x1440 screen on HDMI) ran the same test twice, from our TEST image updated through bootc: once on the open-source driver and once on Nvidia's. The test tools are in the TEST image only (branch `base/graphics` at the time of writing): Smithay's example compositor `anvil` (DRM, GBM and OpenGL ES, no XWayland), a small client of ours with one mode per drawing interface, `kmscube`, and a switch that chooses the driver at the next start by one file under the machine area. Each run took under two minutes of machine time. Screenshots were read through the KVM.
+The first accelerated pictures from our OS on a real screen. The lab desktop (RTX 5080, one 2560x1440 screen on HDMI) ran the same test twice, from our TEST image updated through bootc: once on the open-source driver and once on Nvidia's. The test tools are in the TEST image only: Smithay's example compositor `anvil` (DRM, GBM and OpenGL ES, no XWayland), a small client of ours with one mode per drawing interface, `kmscube`, and a switch that chooses the driver at the next start by one file under the machine area. Each run took under two minutes of machine time. Screenshots were read through the KVM.
 
 | | Open-source driver (nouveau in the kernel, Mesa 26.2.8) | Nvidia's driver (620.85.02, open kernel modules) |
 | --- | --- | --- |
@@ -442,4 +442,4 @@ What did not work, on Nvidia's driver only, and neither is in the compositor's p
 
 Not tested: input devices, more than one screen, variable refresh and HDR, sleep and wake with a compositor running, load and frame timing, video decoding, XWayland, the desktop's own compositor (the next step, D167 and task T074), and any of this on the integrated Intel graphics or on aarch64.
 
-In a VM without a graphics card the same tools run on Mesa's software drivers (llvmpipe and lavapipe), and that run is a test in every build (G1, with the driver switch as G2) once the branch is merged.
+In a VM without a graphics card the same tools run on Mesa's software drivers (llvmpipe and lavapipe), and that run is a test in every build since 2026-12-18 (G1, with the driver switch as G2, in the integrity suite's group "graphics"; first green on run 50189100761).

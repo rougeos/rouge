@@ -1,0 +1,158 @@
+# The OS part of the repository
+
+This folder builds Rouge's base system: a BuildStream project on freedesktop-sdk that produces a bootc OCI image. Read [AGENTS.md](../AGENTS.md) first for the working rules. The design lives in the specs; this file is only a map. It says where things are, how they are named, where a new thing goes, which test checks what, and how to run one test.
+
+The specs that matter most here: [07](../specs/07-from-source-base.md) (why a from-source base), [08](../specs/08-base-build.md) (the image as built), [21](../specs/21-boot-integrity.md) (boot integrity), [29](../specs/29-image-layers.md) (layers and updates).
+
+## Map
+
+### `os/`
+
+| Path | What lives there |
+| --- | --- |
+| `project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64`, `aarch64`), `kernel` (`fdsdk`, the project default, or `rouge`, the default of every workflow), `accounts` (`own`, the default, or `homed`). |
+| `elements/freedesktop-sdk.bst` | The junction to freedesktop-sdk, at a pinned tag. |
+| `elements/plugins/` | Junctions to the BuildStream plugin packages. |
+| `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools. |
+| `elements/test/` | What only the TEST image carries: automatic login, sleep evidence, the account service's test hook, the graphics test tools. |
+| `elements/kernel/` | Our kernel (`linux.bst`, built unsigned) and its relink kit. |
+| `elements/nvidia/` | Nvidia's driver as one stack: kernel modules, user space, settings. |
+| `elements/oci/` | The images. `oci/` is the product image `rouge`; `oci/test/` the TEST image `rouge-test`; `oci/nvidia/` the image `rouge-nvidia`. Each has the same five elements: `stack`, `filesystem`, `init-scripts`, `owners`, `image`. |
+| `files/<name>/` | Files that an element installs, in a folder named after the element or its area (see the exceptions below). |
+| `include/` | YAML shared by several elements: `oci-image.yml` (the body of every image element), `accounts-sources.yml` and `graphics-test-sources.yml` (a crate's source plus its pinned crate list), `aliases.yml` (source URL aliases). |
+| `plugins/` | Our local BuildStream plugin: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)). |
+| `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the default service; `homed/` those of the earlier front end over systemd-homed ([23](../specs/23-accounts-build.md)). |
+| `layerkeep/` | The tool that cuts the image into layers, a Rust crate ([29](../specs/29-image-layers.md) section 11). |
+| `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
+| `tests/` | The test suites and their helpers (see "Tests" below). |
+| `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
+
+### `os/tools/`
+
+| Tool | What it does |
+| --- | --- |
+| `bst` | Runs BuildStream in freedesktop-sdk's pinned `bst2` container, with `buildstream.conf`. |
+| `export-image` | Checks an image element out as an OCI archive (`TARGET` chooses the image). |
+| `test-keys` | Makes throwaway Secure Boot and module-signing keys for one job. |
+| `seal-image` | The sealing step: signs, computes the composefs digest, builds the signed UKI ([08](../specs/08-base-build.md) section 7.1). |
+| `make-disk-subvol` | Installs a sealed image into the two-partition layout of D101. |
+| `inspect-disk` | Prints an installed disk's partitions, subvolumes and ESP. |
+| `vmtest.py` | The tests' library: QEMU, firmware, swtpm and the serial console. Used only by `os/tests/`. |
+| `ci-prepare` | Frees disk on a hosted runner and chooses where the BuildStream cache lives. |
+| `own-cache`, `own-cache.py` | Saves and restores our own elements' artifacts in GitHub's cache ([08](../specs/08-base-build.md) section 4.2). |
+| `coverage` | How much of a target is in the caches before a build. |
+| `disk-sampler` | Records peak disk use during a job. |
+| `repro-compare`, `repro-manifest.py` | The bit-for-bit comparison of `repro.yml` ([08](../specs/08-base-build.md) section 11). |
+| `make-disk`, `repack-image`, `boot-qemu` | Older tools that no workflow or script calls. `boot-qemu` boots an unsealed disk; spec 08 section 3 still names it for the Mac. |
+
+### `lab/`
+
+The physical test machine and its remote tools. [lab/README.md](../lab/README.md) documents each script; [25](../specs/25-hardware-lab.md) is the record.
+
+| Path | What it is |
+| --- | --- |
+| `kvm.sh`, `kvm-view.py`, `msd.sh` | Screen, keys, mouse and virtual media through the KVM. |
+| `plug.sh`, `wake.sh` | Power through the smart plug; Wake-on-LAN. |
+| `ssh.sh`, `inventory.sh` | A root shell on the machine; a record of what the image sees. |
+| `install-nvme.sh`, `update.sh` | Install onto the internal disk; update through the `rouge-lab` package, with a way back. |
+| `sleep-soak.sh`, `graphics-test.sh` | Sleep cycles ([22](../specs/22-sleep-and-power.md) section 11.7) and graphics on the real screen ([28](../specs/28-hardware-profiles.md) section 10.7). |
+| `make-lab-keys`, `keys/` | The lab's long-lived TEST keys (D133): public halves only in git. |
+
+### OS workflows (`.github/workflows/`)
+
+| Workflow | When it runs | What it does |
+| --- | --- | --- |
+| [base.yml](../.github/workflows/base.yml) | Pushes to `main` and pull requests that change `os/` or the base, integrity, accounts or lab workflow; by hand | Builds the images and the sealing tools on both architectures, lints and measures them, then calls the four below on x86_64. |
+| [integrity.yml](../.github/workflows/integrity.yml) | Called by `base.yml`; by hand with a base run's ID | Seals, installs and runs `integrity.py`, one job per group, then a verdict. |
+| [accounts.yml](../.github/workflows/accounts.yml) | Called by `base.yml` (short mode); by hand (full mode) | Runs `accounts.py`. |
+| [updates.yml](../.github/workflows/updates.yml) | Called by `base.yml`; by hand | Runs `updates.py` against images served from a local registry. |
+| [lab.yml](../.github/workflows/lab.yml) | Called by `base.yml` on `main` with our kernel, or when `base.yml` is run by hand with `lab-disk` | Seals the TEST image with the lab keys, publishes the lab disk and the `rouge-lab` package. |
+| [kernel.yml](../.github/workflows/kernel.yml) | Pushes to `main` that change the kernel; by hand | Builds our kernel alone and keeps it in GitHub's cache. |
+| [repro.yml](../.github/workflows/repro.yml) | Pushes to `main` that change its own files; by hand | Builds our elements twice from scratch and compares them, then compares two sealings. |
+| [layers-series.yml](../.github/workflows/layers-series.yml) | By hand only | The finished measurement of [29](../specs/29-image-layers.md) section 13.5 (`layer-series.py`). |
+
+`kit.yml` belongs to the app framework, not to the OS. `reference/fedora-bootc/` is the earlier Fedora image, kept as a comparison baseline only ([its README](../reference/fedora-bootc/README.md)).
+
+## Naming, as the tree does it today
+
+- **Element folders by role:** `rouge/` for the product, `test/` for the TEST image only, `kernel/`, `nvidia/`, `oci/<image>/`. Element names are lower case with hyphens.
+- **Files beside their element:** `os/files/<name>/`, with `<name>` the element's name or its area. Exceptions: `files/bootc/` serves `bootc-config.bst` and `bootc.bst`; `files/oci/` serves `rouge/oci-tools.bst`; `files/test/` serves `test/autologin.bst` and `test/sleep-evidence.bst`; `files/test-graphics/` serves `test/graphics-helper.bst`; the account service keeps its files in its crate (`os/accounts/own/`, `os/accounts/homed/`).
+- **Installed names:** our units, programs and drop-ins start with `rouge-` (`rouge-machine-area.service`, `50-rouge-volatile.toml`); helpers go under `/usr/libexec/rouge/`. Test-only things say `rouge-test` (`rouge-test-journal.service`, `05-rouge-test.preset`, `/usr/libexec/rouge-test/`).
+- **Images:** `rouge`, `rouge-test`, `rouge-nvidia`, and `rouge-lab` for the lab's package. Exception: their `os-release` variant IDs are `base`, `test` and `nvidia`.
+- **Graphics test tools** go by several names: `os/graphics-test/`, `files/test-graphics/`, `include/graphics-test-sources.yml`, `test/gfx-client.bst`, `rouge-test-graphics`.
+- **Plugins:** `os/plugins/` holds our local plugin; `os/elements/plugins/` holds the junctions to upstream plugin packages.
+- **Tools:** scripts without an extension; Python helpers with `.py`, sometimes beside a script of the same name (`own-cache`, `own-cache.py`). `repro-compare` is Python without the extension.
+- **Test files:** suites are `<name>.py`. Names mix hyphens (`accounts-guest.py`) and underscores (`integrity_groups.py`, `test_harness.py`).
+- **Test IDs:** a letter, or two, and a number. The same letter means different things in different suites: see the next section.
+
+### What the test letters mean
+
+| Suite | Letters |
+| --- | --- |
+| `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`); `U` update and factory reset; `G` graphics. |
+| `accounts.py` | `O1` to `O23` the ordinary path; parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product); each part's stress result is recorded as `S-<part>`. |
+| `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence. |
+
+Spec 22's promises are also called P1 to P10; they are not test IDs.
+
+## Where a new thing goes
+
+- **An element:** in the role folder under `os/elements/`. If both the product and the TEST image need it, list it in `rouge/system.bst` (or in `oci/stack.bst`); if only the TEST image, in `oci/test/stack.bst`. Then add it to the list of our own elements in `base.yml`'s cache step and in `repro.yml`'s `ELEMENTS`. Both lists are kept by hand and differ today.
+- **A file installed by an element:** `os/files/<element or area>/`, with a `local` source in the element. A crate's files stay in its crate.
+- **A Rust crate:** its own folder under `os/` with its own `Cargo.lock`, and a `*-sources.yml` in `os/include/` with the pinned crate list (as `accounts` and `graphics-test` do).
+- **A test in an existing suite:** a function in the suite. For `integrity.py`, add it to `TESTS` and to exactly one group in `integrity_groups.py`, or the plan job fails; add it to `NEEDS` if it needs a disk not every job makes. For `accounts.py`, add the part to `PARTS` and to the lists in `accounts.yml` (the matrix, the `short-*` cases and the verdict's `want`).
+- **A new suite:** `os/tests/<name>.py`, a workflow of its own that `base.yml` calls, and a row in the table below.
+- **A tool:** `os/tools/`, if a workflow or a person runs it. A library used only by tests belongs in `os/tests/`, even though `vmtest.py` is not there yet.
+- **A workflow step:** in the workflow that owns the job. Checks of the built image now sit in `base.yml`'s "Lint and measure" step, as shell.
+- **A lab tool:** `lab/`, with a line in [lab/README.md](../lab/README.md).
+
+## Tests
+
+| Suite file | Workflow | CI job or group | Spec | Test IDs |
+| --- | --- | --- | --- | --- |
+| `integrity.py` | `integrity.yml` | `boot` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 7.2, 7.3, 10; [24](../specs/24-performance.md) 12; [28](../specs/28-hardware-profiles.md) 8.10; [22](../specs/22-sleep-and-power.md) 11.3 | `B0`, `S1`, `E1`, `T10`, `P0` (also records `P1`, `P2`), `PN`, `U1` (also records `U2`) |
+| `integrity.py` | `integrity.yml` | `tamper-1` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 9, 9.1 | `T1`, `T4`, `T2`, `T8`, `V1` |
+| `integrity.py` | `integrity.yml` | `tamper-2`, which also seals twice to check that sealing is deterministic, lints the sealed image and records the disk layout | [21](../specs/21-boot-integrity.md) 9.1, [22](../specs/22-sleep-and-power.md) 11.6 | `T3`, `T7`, `T5`, `T6`, `SL1`, `SL2`, `SL3` |
+| `integrity.py` | `integrity.yml` | `graphics` | [28](../specs/28-hardware-profiles.md) 10.7 | `G1` (also records `G2`) |
+| `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | short mode: `O`, `short-1` to `short-3`; full mode: one job per part | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1 | `O1` to `O23`; `S-<part>` for `A`, `B-power`, `B-restart`, `B-frontend`, `C`, `D`, `E`, `F`, `P-power`, `P-kill` |
+| `test_harness.py` | `accounts.yml`, step "Harness rules" | every accounts job | [26](../specs/26-account-service.md) 12 | 27 unit tests of the harness's rules |
+| `updates.py` | `updates.yml` | `F` | [29](../specs/29-image-layers.md) 14 | `F-hang`, `F-noroot` |
+| `updates.py` | `updates.yml` | `MS` | [29](../specs/29-image-layers.md) 13.4, [08](../specs/08-base-build.md) 10.1 | `M-ours`, `M-kernel`, `S-ABCA`, `S-ABCA-same-manifest`, `S-ABA` |
+| `layer-series.py` | `layers-series.yml` | by hand | [29](../specs/29-image-layers.md) 13.5 | a measurement, no pass or fail |
+| (shell in the workflow) | `base.yml` | image job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 | none: `bootc container lint`, no test files or Nvidia files in `rouge`, Nvidia's licence, crash-log settings, enable links |
+| `repro-compare` | `repro.yml` | `compare` | [08](../specs/08-base-build.md) 11, [21](../specs/21-boot-integrity.md) 6.4 | none: a comparison report |
+
+Helpers in `os/tests/`: `integrity_groups.py` (which group runs which test, and the merge of their results), `verity-repro.py` (pushed into the VM for `V1`), `oci-registry.py` and `make-variant.py` (for `updates.py`). The lab tools `sleep-soak.sh` and `graphics-test.sh` test the real machine and are not run in CI.
+
+Every suite writes `results.json` and `results.md` to its `--out` folder, with one record per ID, and exits non-zero if a result is not a pass (for `integrity.py`, `recorded` is accepted too).
+
+## Running one test
+
+**Without a machine of your own.** Every test needs a sealed, installed image, so the cheap way is to run the suite's workflow by hand against the images of an earlier `base.yml` run. Nothing is built; base runs keep their images for five days.
+
+```sh
+gh workflow run integrity.yml -f run-id=<base run> -f kernel=rouge -f only=B0,T1
+gh workflow run accounts.yml -f run-id=<base run> -f mode=full -f parts='["O"]'
+gh workflow run updates.yml -f run-id=<base run> -f fail=false -f measure=false
+```
+
+Give `kernel=rouge` for a run built with our kernel: the dispatch default is `fdsdk`, while `base.yml` builds with `rouge`. Include `B0` when you ask for `E1` or `T10`, which compare with it. If `B0` runs and does not pass, every tamper pass becomes inconclusive.
+
+**Without a VM at all.** These run anywhere with Python 3:
+
+```sh
+cd os/tests && python3 -m unittest test_harness
+python3 os/tests/integrity_groups.py plan --only B0,E1
+```
+
+**On a machine of your own.** `integrity.py` and `updates.py` boot x86_64 guests under KVM, with Ubuntu's OVMF paths (`vmtest.py`), so they need an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, qemu-nbd, fsverity, sbsigntool and the `virt-firmware` Python package. The owner's Mac and its OrbStack machines are not such a host. The steps are those of `integrity.yml`, read from the workflow:
+
+1. Get the images: download the `image-x86_64` artifact of a base run. Decompress `rouge-test-x86_64.oci.tar.zst`, `podman load` it, and tag it `localhost/rouge-test:unsigned`. Unpack `seal-tools-x86_64.tar.zst` into a folder.
+2. Make keys: `os/tools/test-keys KEYDIR`.
+3. Seal: `sudo SEAL_OUT=SEALDIR os/tools/seal-image TOOLSDIR localhost/rouge-test:unsigned localhost/rouge-test:sealed KEYDIR`.
+4. Install: `sudo os/tools/make-disk-subvol localhost/rouge-test:sealed DISK.raw 12G 1G`.
+5. Run: `sudo python3 os/tests/integrity.py --disk DISK.raw --keys KEYDIR --dump SEALDIR/rootfs.dump.zst --uki-cmdline SEALDIR/uki-cmdline.txt --tools TOOLSDIR --kernel rouge --out OUTDIR --only B0`.
+
+`P0` and `P1` also need the product image sealed with a second set of keys and installed (`--product-disk`, `--product-keys`); `PN` needs `rouge-nvidia` the same way (`--product-nvidia-disk`); `U1` needs image B (`--image-b-disk`). `integrity.yml` shows how each is made. `accounts.py` takes `--disk`, `--keys`, `--out` and `--parts`, for example `--parts O`; its docstring says it also runs on aarch64 under HVF, which was not checked for this file.
+
+To build the images yourself rather than download them, follow [08](../specs/08-base-build.md) section 3. In an OrbStack machine on the owner's Mac, run every build through the shared lock, `build/locks/heavy <command>` (see AGENTS.md). aarch64 was booted by hand under emulation ([08](../specs/08-base-build.md) section 9.3); no suite runs on aarch64 in CI.

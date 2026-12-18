@@ -25,7 +25,7 @@ The machine works on what is pushed: push your `kit/<name>` branch first.
 
 ```sh
 kit/tests/tools/remote run kit/t061-menu-keys -- crates/node-host/build-addon.sh
-kit/tests/tools/remote run kit/t061-menu-keys -- 'eval "$(tests/lib/session.sh start 2)"; bash packages/components/test/behaviour.sh menu'
+kit/tests/tools/remote run kit/t061-menu-keys -- 'eval "$(tests/lib/session.sh start 2)"; bash packages/components/test/behaviour.sh --only menus24'
 kit/tests/tools/remote suite kit/t061-menu-keys behaviour   # the workflow's job, after its build job
 
 id=$(kit/tests/tools/remote start kit/t061-menu-keys -- 'npm ci && npm test')

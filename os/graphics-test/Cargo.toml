@@ -1,0 +1,18 @@
+# The TEST image's graphics tools (task T069): Smithay's example compositor,
+# anvil, and our test client. One workspace so that both share one
+# Cargo.lock, pinned crate by crate in include/graphics-test-sources.yml.
+#
+# Smithay is not a member: the elements check it out at a pinned commit
+# into ./smithay (os/include/graphics-test-sources.yml), and anvil/ builds
+# Smithay's anvil from there as a dependency. Being outside the workspace,
+# only the features we ask for are resolved, so the lock holds the crates
+# the udev backend needs and not every optional crate of Smithay's own
+# workspace (winit, X11 and the rest).
+[workspace]
+resolver = "3"
+members = ["anvil", "client"]
+exclude = ["smithay"]
+
+[profile.release]
+debug = false
+strip = false
