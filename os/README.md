@@ -42,6 +42,9 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `own-cache`, `own-cache.py` | Saves and restores our own elements' artifacts in GitHub's cache ([08](../specs/08-base-build.md) section 4.2). |
 | `coverage` | How much of a target is in the caches before a build. |
 | `disk-sampler` | Records peak disk use during a job. |
+| `own-elements` | The one list of our own elements, read by `base.yml` (what it caches) and `repro.yml` (what it builds twice). A new element of ours is added here. |
+| `gh-cache` | Housekeeping of GitHub's cache: checks that a save was not refused, prunes older entries, sweeps the entries of merged and deleted branches. |
+| `pack-oci`, `load-image` | Write an image as a reproducible compressed archive, and load one into podman, both streaming. |
 | `repro-compare`, `repro-manifest.py` | The bit-for-bit comparison of `repro.yml` ([08](../specs/08-base-build.md) section 11). |
 | `make-disk`, `repack-image`, `boot-qemu` | Older tools that no workflow or script calls. `boot-qemu` boots an unsealed disk; spec 08 section 3 still names it for the Mac. |
 

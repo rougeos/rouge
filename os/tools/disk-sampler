@@ -1,18 +1,23 @@
 #!/bin/bash
-# Records peak disk use while a job runs.
+# Records peak disk use, and the least memory available, while a job runs.
 #   os/tools/disk-sampler start FILE   (runs in background)
 #   os/tools/disk-sampler stop FILE    (prints peak used bytes since start)
 # Peak is the sum of "used" over all local block-device filesystems,
 # relative to the value at start.
 set -euo pipefail
+mem() { awk '/^MemAvailable:/ { print $2 }' /proc/meminfo; }  # kB
 used() { df -B1 --local --output=source,used 2>/dev/null | awk '$1 ~ /^\/dev\// && !seen[$1]++ { s += $2 } END { print s }'; }
 case "$1" in
   start)
-    base=$(used); echo "${base}" > "$2.base"; echo "${base}" > "$2.peak"
-    ( while [ -e "$2.base" ]; do u=$(used); p=$(cat "$2.peak"); [ "$u" -gt "$p" ] && echo "$u" > "$2.peak"; sleep 5; done ) >/dev/null 2>&1 &
+    base=$(used); echo "${base}" > "$2.base"; echo "${base}" > "$2.peak"; mem > "$2.mem"
+    ( while [ -e "$2.base" ]; do
+        u=$(used); p=$(cat "$2.peak"); [ "$u" -gt "$p" ] && echo "$u" > "$2.peak"
+        m=$(mem); [ "$m" -lt "$(cat "$2.mem")" ] && echo "$m" > "$2.mem"
+        sleep 5
+      done ) >/dev/null 2>&1 &
     ;;
   stop)
     base=$(cat "$2.base"); peak=$(cat "$2.peak"); rm -f "$2.base"
-    echo "peak_extra_bytes=$((peak - base)) peak_used_bytes=${peak} start_used_bytes=${base}"
+    echo "peak_extra_bytes=$((peak - base)) peak_used_bytes=${peak} start_used_bytes=${base} min_mem_available_kb=$(cat "$2.mem" 2>/dev/null || echo unknown)"
     ;;
 esac

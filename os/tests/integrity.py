@@ -31,7 +31,7 @@ import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vmtest  # noqa: E402
-from integrity_groups import GROUPS  # noqa: E402  (which CI job runs which test; also the run order)
+from integrity_groups import GROUPS, NO_TEST_DISK  # noqa: E402  (which CI job runs which test; also the run order)
 
 A = None  # parsed arguments
 RESULTS = []
@@ -1599,14 +1599,14 @@ TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 a
 def main():
     global A, CURRENT
     ap = argparse.ArgumentParser()
-    ap.add_argument("--disk", required=True)
+    ap.add_argument("--disk", help="the sealed TEST image installed; needed by every test but P0 and PN")
     ap.add_argument("--product-disk")
     ap.add_argument("--product-nvidia-disk", dest="product_nvidia_disk", help="rouge-nvidia, sealed with the product's keys (D142)")
     ap.add_argument("--product-nvidia-absent", dest="product_nvidia_absent", help="why there is no rouge-nvidia to test (recorded as PN)")
     ap.add_argument("--keys", required=True)
     ap.add_argument("--product-keys", dest="product_keys", help="the product image's own keys (D107); default: --keys")
-    ap.add_argument("--dump", required=True)
-    ap.add_argument("--uki-cmdline", required=True)
+    ap.add_argument("--dump")
+    ap.add_argument("--uki-cmdline")
     ap.add_argument("--tools", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--image-b-disk", dest="image_b_disk")
@@ -1614,6 +1614,9 @@ def main():
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")
     ap.add_argument("--only")
     A = ap.parse_args()
+    asked = [t for ts in GROUPS.values() for t in ts if not A.only or t in A.only.split(",")]
+    if any(t not in NO_TEST_DISK for t in asked) and not (A.disk and A.dump and A.uki_cmdline):
+        ap.error("--disk, --dump and --uki-cmdline are needed by every test but " + ", ".join(sorted(NO_TEST_DISK)))
     A.image_b = bool(A.image_b_disk)
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-it-work-", dir="/var/tmp")
