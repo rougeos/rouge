@@ -178,7 +178,7 @@ const Scroller = tiwi(TemplateList<Rec>)`
   py-[3px]
 
   ${{
-    shouldBounce: "bounce-always-y",
+    bounce: "bounce-always-y",
   }}
 `;
 
@@ -383,7 +383,7 @@ const Accessory = tiwi.text`
       `,
     },
     // At the end of the title's line, in the subtitle's size.
-    isOnTitle: `
+    onTitle: `
       text-[12px]
       leading-4
     `,
@@ -627,7 +627,7 @@ export const List: FC<ListProps> = props => {
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown !== undefined ? { row: shown } : undefined}
-            $shouldBounce={shouldBounce}
+            $bounce={shouldBounce}
             testID={`${testID}-list`}
             row={(r) => (
               <RowFrame role="none" style={{ h: rowHeight }}>
@@ -654,7 +654,7 @@ export const List: FC<ListProps> = props => {
                         <Texts role="none">
                           <TextLine role="none">
                             <LineTitle style={titleText}>{r.title}</LineTitle>
-                            {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $isOnTitle>{r.accessory}</Accessory>)}
+                            {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
                           </TextLine>
                           <TextLine role="none">
                             <LineSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>

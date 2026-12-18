@@ -15,7 +15,9 @@ export { RadioGroup, type RadioGroupProps, type RadioOption } from "./radioGroup
 export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from "./segmentedControl.tsx";
 export { TextInput, type TextInputProps } from "./textInput.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
-export { WindowFrame, WindowContent, TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowFrameProps, type WindowLayout, type WindowChromePreview } from "./Window.tsx";
+export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
+export { WindowContent, type WindowContentProps } from "./windowContent.tsx";
+export { TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowLayout, type WindowChromePreview } from "./window-context.ts";
 export { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "./shortcut-notation.ts";
 export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";

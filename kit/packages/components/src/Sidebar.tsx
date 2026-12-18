@@ -34,7 +34,7 @@ import { native, TemplateList, when, type HostNode, type KeyDownEvent, type Scro
 import { tiwi } from "@rouge-kit/style";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { TOOLBAR_INSET, useWindowLayout } from "./Window.tsx";
+import { TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
 import { strings as defaultStrings } from "./strings.ts";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";

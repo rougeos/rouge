@@ -146,7 +146,7 @@ const SMALL_TEXT = { size: 12, lh: 16, pt: 1 } as const;
 // ------------------------------------------------------------------ the window
 
 const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
-// Unified, the sidebar is on the window's own background, with no edge (Window.tsx).
+// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx).
 const SidePane = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-1 ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
 // The table fills the content area: its header starts at the area's top, with no margin (T126).
 const TablePane = tiwi.view`flex flex-col grow min-h-0`;
@@ -313,7 +313,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   );
 
   return (
-    <WindowFrame title={title} active={active} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
+    <WindowFrame title={title} isActive={active} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           <Sidebar

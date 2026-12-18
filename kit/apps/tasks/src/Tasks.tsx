@@ -10,7 +10,7 @@
 // `TasksView` is the app's own window (WindowFrame's `isAppWindow`: opened without its title bar,
 // the window's own controls where the drawn lights are); `TasksWindow` puts it in the drawn window
 // frame, at a size, for the canvas. Both in the unified window layout the Files and Messages
-// prototypes use (Window.tsx): the toolbar and the sidebar on the window's chrome tone with no
+// prototypes use (windowFrame.tsx): the toolbar and the sidebar on the window's chrome tone with no
 // lines, the task list and the details on the content card, the list's end edge a line.
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { tiwi } from "@rouge-kit/style";
@@ -220,7 +220,7 @@ function TasksBody({ s, folder, now, offset, onAnswer, onCreate, testID, panels,
         <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
       ) : (
         /* The details reach the card's rounded corners at its end: the scroll bar keeps clear
-           of them (scroll-bar-inset-y-[4.5px], the card's 10 pt corner; Window.tsx). */
+           of them (scroll-bar-inset-y-[4.5px], the card's 10 pt corner; windowContent.tsx). */
         <scroll key={s.shown} className="grow min-h-0 w-full scroll-bar-inset-y-[4.5px]" testID={`${testID}-details-scroll`}>
           <Details folder={folder} file={s.shown} now={now} offset={offset} onSelect={s.select} onAnswer={onAnswer} testID={`${testID}-details`} />
         </scroll>
@@ -251,7 +251,7 @@ export function TasksWindow({ width = 1100, height = 640, active = true, ...prop
   const testID = props.testID ?? "tasks";
   const s = useTasks(props);
   return (
-    <WindowFrame title={strings.appName} active={active} width={width} height={height} testID={testID} layout="unified"
+    <WindowFrame title={strings.appName} isActive={active} width={width} height={height} testID={testID} layout="unified"
       toolbar={toolbarOf(s, testID)}>
       <TasksBody s={s} folder={props.folder} now={props.now} offset={props.offset ?? 0} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID}
         panels={props.panels ?? "two"} card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} />

@@ -15,7 +15,7 @@
 // owner, 2026-12-16; scale.ts, TOOLBAR_SIZE), or the size the window frame gives its toolbar
 // (WindowFrame's `toolbarSize`; "Toolbar: control size (compare)" shows regular). The frame's bar
 // is as tall as the controls plus 8 above and below, the 8 the last control keeps from the
-// window's end edge (owner, 2026-12-18, T126; Window.tsx, TOOLBAR_INSET).
+// window's end edge (owner, 2026-12-18, T126; window-context.ts, TOOLBAR_INSET).
 // Icon buttons in a toolbar carry the standard button's fill, as classic macOS toolbars gave their
 // buttons a shape (owner, 2026-12-15); `bare` keeps the fill-less look for comparison. Ours, to
 // judge in the canvas: 10 pt between items, 4 pt inside a group (ToolbarGroup); the title 13 pt
