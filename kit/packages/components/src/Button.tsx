@@ -129,6 +129,13 @@ export function Button({ children, variant, size, pill, icon, iconFilled, label,
 // ---------------------------------------------------------------- IconButton
 
 export type IconButtonVariant = "light" | "base" | "primary" | "danger";
+
+/** The resting ink of an icon button's icon, base variant and joined members (T180, a proposal
+ *  shown in "Icon buttons: the icon's ink (compare)"): `secondary`, today's, darkening to primary
+ *  while pressed, open or on; `primary`, the text button's ink at every state, the fill alone
+ *  marking pressed, open and on. Only that entry sets it. */
+export type IconButtonInk = "secondary" | "primary";
+export const IconButtonInkContext = createContext<IconButtonInk>("secondary");
 const IconButtonFrame = tiwi.view`
   flex flex-row items-center justify-center shrink-0 corner-continuous
   focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled open:text-primary
@@ -136,6 +143,8 @@ const IconButtonFrame = tiwi.view`
     variant: {
       light: "text-tertiary active:text-secondary",
       base: "text-secondary active:text-primary",
+      // The base variant in the primary ink (IconButtonInkContext).
+      strong: "text-primary",
       primary: "text-on-accent bg-accent active:bg-accent-active open:bg-accent-active open:text-on-accent",
       danger: "text-danger active:bg-danger/15 open:bg-danger/15 open:text-danger",
     },
@@ -169,10 +178,11 @@ export interface IconButtonProps extends PressableProps {
 export function IconButton({ icon, iconFilled, label, variant, size, checked, round, bare, ...p }: IconButtonProps) {
   const forced = useForced(p.forceState);
   const joined = useContext(JoinedContext);
+  const ink = useContext(IconButtonInkContext);
   const m = useMetrics(useControlSize(size ?? joined?.size));
   if (joined) {
     return (
-      <Member $ink="icon" $dim={joined.dim} $selected={checked} style={{ w: m.height, h: m.height, ...corners(joined.at, m.radius) }} {...pressable({ ...p, label, pressed: checked }, forced)}>
+      <Member $ink={ink === "primary" ? "text" : "icon"} $dim={joined.dim} $selected={checked} style={{ w: m.height, h: m.height, ...corners(joined.at, m.radius) }} {...pressable({ ...p, label, pressed: checked }, forced)}>
         <PressEdges at={joined.at} selected={checked} />
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
@@ -184,7 +194,7 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
   const dim = useInToolbar() && fill !== "none";
   return (
     <IconButtonFrame
-      $variant={variant}
+      $variant={ink === "primary" && (variant ?? "base") === "base" ? "strong" : variant}
       $dim={dim}
       style={{ w: m.height, h: m.height, radius: round ? m.height / 2 : m.radius }}
       $fill={fill}
