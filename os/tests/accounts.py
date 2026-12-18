@@ -1511,13 +1511,13 @@ def part_fi():
 
     f = r.get("first", {})
     st = (f.get("status") or {}).get("parameters") or {}
-    unit = (f.get("status") or {}).get("unit") or []
+    unit = (f.get("status") or {}).get("unit") or {}
     found_ok = (st.get("ready") is True and has(f.get("resume"), "Documents/Résumé Before.pdf")
                 and has(f.get("receipt"), "Documents/Taxes/receipt-before-2024.pdf") and has(f.get("main"), "Project/src/main-before.rs"))
     left_ok = (not has(f.get("hidden"), "secret-hidden") and not has(f.get("in_hidden"), "visible-name-in-hidden")
                and not has(f.get("node_modules"), "nm-before-file") and not has(f.get("cached"), "cached-before-file")
                and answered(f.get("hidden")) and answered(f.get("node_modules")))
-    unit_ok = len(unit) >= 2 and unit[0] == "active" and unit[1].endswith("/session.slice/rouge-file-index.service")
+    unit_ok = unit.get("ActiveState") == "active" and unit.get("ControlGroup", "").endswith("/session.slice/rouge-file-index.service")
     follow_ok = "root helper" in st.get("following", "")
     record("FI1", "Files made before the session are found; hidden files and what the rules leave out are not",
            "files made in ~/user before the user's session started are found by the index (a name with accents by its "

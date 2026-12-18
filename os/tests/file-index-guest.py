@@ -120,9 +120,9 @@ def wait_ready(user, seconds=120):
             break
         time.sleep(0.5)
     last["waited_s"] = round(time.time() - t0, 1)
-    rc, unit = as_user(user, ["systemctl", "--user", "show", "-P", "ActiveState", "-P", "ControlGroup", "-P", "NRestarts",
+    rc, unit = as_user(user, ["systemctl", "--user", "show", "-p", "ActiveState", "-p", "ControlGroup", "-p", "NRestarts",
                               "rouge-file-index.service"])
-    last["unit"] = unit.split("\n")
+    last["unit"] = dict(l.split("=", 1) for l in unit.splitlines() if "=" in l)
     return last
 
 
