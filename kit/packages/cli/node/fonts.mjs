@@ -1,9 +1,9 @@
-// The design language's font files (kit/fonts/fetch.sh puts them in kit/fonts/files, gitignored):
+// The design language's font files (committed in kit/fonts/files; kit/fonts/README.md):
 // where they are, which are in use, and a guard for what draws to be measured. Without them the
 // renderer draws with its own default font, which has other metrics: pictures and measurements
 // would differ from another machine's with nothing saying why.
 //
-//   node packages/cli/node/fonts.mjs check      exit 1, naming fetch.sh, if a file is missing
+//   node packages/cli/node/fonts.mjs check      exit 1, naming the files, if one is missing
 //   node packages/cli/node/fonts.mjs describe   one line: the fonts in use, file and short hash
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -17,9 +17,7 @@ export const FONT_FILES = {
   KIT_FONT_INTERFACE: ["InterVariable.ttf", "InterVariable-Italic.ttf"],
   KIT_FONT_CODE: ["FiraCode-VF.ttf"],
 };
-const FETCH = "kit/fonts/fetch.sh";
-
-/** The files a role uses: the environment's, or ours when they have been fetched. */
+/** The files a role uses: the environment's, or ours when they are there. */
 export function fontsOf(role) {
   const env = process.env[role];
   if (env !== undefined) return env.split(":").filter(Boolean);
@@ -51,10 +49,10 @@ export function describeFonts() {
 export function fontsProblem(what = "this run") {
   const missing = missingFonts();
   if (!missing.length) return null;
-  return `${what}: the framework's font files are missing from kit/fonts/files (${missing.join(", ")}); fetch them with ${FETCH}. Without them text is drawn with the renderer's default font, so pictures and measurements would not match another machine's.`;
+  return `${what}: the framework's font files are missing from kit/fonts/files (${missing.join(", ")}): they are committed there, so the checkout is broken or incomplete; restore them with `git checkout -- kit/fonts/files`. Without them text is drawn with the renderer's default font, so pictures and measurements would not match another machine's.`;
 }
 
-/** For what draws to be measured: stop, naming the fetch script, if a font file is missing. */
+/** For what draws to be measured: stop, naming the missing files, if a font file is missing. */
 export function requireFonts(what = "this run") {
   const p = fontsProblem(what);
   if (!p) return;
@@ -65,7 +63,7 @@ export function requireFonts(what = "this run") {
 /** For an app: one line when a role falls back to the renderer's default font. */
 export function warnMissingFonts() {
   const missing = missingFonts();
-  if (missing.length) console.error(`kit: ${missing.join(", ")} not found in kit/fonts/files; text uses the renderer's default font (fetch the fonts with ${FETCH})`);
+  if (missing.length) console.error(`kit: ${missing.join(", ")} not found in kit/fonts/files; text uses the renderer's default font (they are committed: the checkout is incomplete; `git checkout -- kit/fonts/files` restores them)`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -34,7 +34,7 @@ import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-// The design language's fonts (kit/fonts/fetch.sh), used when they have been fetched and the
+// The design language's fonts (committed in kit/fonts/files), used when they are there and the
 // environment names no others (KIT_FONT_INTERFACE, KIT_FONT_CODE; kit_core::backend::Fonts).
 // Missing ones are named in one line; the app still opens, with the renderer's default font.
 function defaultFonts() {

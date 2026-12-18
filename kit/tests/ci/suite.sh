@@ -14,10 +14,7 @@ failed=0
 set_up=
 setup() {
   [ -n "$set_up" ] && return 0
-  # The fonts come with the container's set-up (tests/ci/setup-fedora.sh, so with the prepared
-  # image, which then fetches nothing); without them (a set-up made before T202), they are fetched.
-  stage setup "npm ci --no-audit --no-fund && if [ -f /opt/kit-fonts/.complete ]; then mkdir -p fonts/files \\
-    && cp -R /opt/kit-fonts/. fonts/files/ && echo 'fonts from the set-up (/opt/kit-fonts)'; else fonts/fetch.sh >/dev/null && echo fonts fetched; fi" || exit 1
+  stage setup "npm ci --no-audit --no-fund" || exit 1
   set_up=1
 }
 suite() {

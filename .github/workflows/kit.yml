@@ -187,7 +187,7 @@ jobs:
           && n=$(head -1 <<<"$files") || n=error
         x86_64() {
           case "$1" in
-            kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh|kit/tests/ci/box.sh|kit/tests/ci/host-prepare.sh|kit/fonts/fetch.sh|\
+            kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh|kit/tests/ci/box.sh|kit/tests/ci/host-prepare.sh|\
             kit/tests/ci/renderer.sh|kit/rust-toolchain.toml|kit/Cargo.toml|kit/Cargo.lock|kit/.cargo/*|\
             kit/package.json|kit/package-lock.json|kit/crates/node-host/build-addon.sh|kit/crates/*/build.rs|\
             .github/workflows/kit.yml) return 0 ;;

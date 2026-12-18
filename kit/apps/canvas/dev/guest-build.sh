@@ -21,11 +21,6 @@ if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]]; then
   echo "$want" > "$stamp"
 fi
 
-if [[ ! -f fonts/files/.complete ]]; then
-  echo "[guest] fetching fonts" >&2
-  fonts/fetch.sh >/dev/null || echo "[guest] fonts not fetched; the canvas uses the platform's fonts" >&2
-fi
-
 t0=$(date +%s)
 echo "[guest] building the native module (cargo skips it when nothing changed)" >&2
 # The lowest memory available while it builds, sampled every 2 s (MemAvailable, and the swap,

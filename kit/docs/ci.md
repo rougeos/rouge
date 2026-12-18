@@ -55,7 +55,7 @@ started from the prepared image when there is one.
 | Job | What it runs |
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
-| unit-pictures: unit | `npm ci`, fonts (from the prepared image), `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
+| unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros` (offline, below), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged |
 | behaviour-1, -2 | the behaviour checks in two shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
@@ -96,7 +96,7 @@ The `plan` job in `kit.yml` decides, from one call that compares the branch with
 workflow's own token, not the agents' shared budget). Its lists:
 
 - **x86_64** (what differs between architectures): `tests/ci/box-base`, `setup-fedora.sh`,
-  `box.sh`, `host-prepare.sh`, `renderer.sh` and `fonts/fetch.sh` (an input of the image); `rust-toolchain.toml`, `Cargo.toml`,
+  `box.sh`, `host-prepare.sh` and `renderer.sh`; `rust-toolchain.toml`, `Cargo.toml`,
   `Cargo.lock` and `.cargo/`; `package.json` and `package-lock.json`;
   `crates/node-host/build-addon.sh` and every crate's `build.rs`; `.github/workflows/kit.yml`.
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
@@ -252,7 +252,7 @@ jobs now start from an image that already holds all of that.
   is the first with the build packages and the toolchain added as one more layer.
 - **The tag rule:** `<hash>` is the first 16 hex digits of the SHA-256 of the image's inputs:
   `kit/tests/ci/box-base` (the base image, pinned by the digest of its multi-arch index),
-  `kit/tests/ci/setup-fedora.sh`, `kit/rust-toolchain.toml` and `kit/fonts/fetch.sh`, in that order. So the image a
+  `kit/tests/ci/setup-fedora.sh` and `kit/rust-toolchain.toml`, in that order. So the image a
   commit needs is known from the commit alone (`kit/tests/ci/box.sh tag` prints it), and two
   branches with different inputs can never share or overwrite a tag. A tag that exists is never
   pushed again.
@@ -290,15 +290,10 @@ jobs now start from an image that already holds all of that.
   `docker buildx imagetools inspect registry.fedoraproject.org/fedora:44`), on Linux, and push.
   If Fedora's registry ever stops serving the pinned digest, the fall-back takes the plain tag
   with a warning on the run's page: move the pin then.
-- **The fonts:** the image holds the framework's fonts and their licence texts in
-  `/opt/kit-fonts`, fetched once when it is made by `kit/fonts/fetch.sh` and checked against its
-  hashes; a job's setup copies them into `kit/fonts/files`, where the launcher looks, and prints
-  `fonts from the set-up (/opt/kit-fonts)`. In the fall-back, `setup-fedora.sh` fetches them
-  while it installs, as it fetches everything else; a container set up before T202 (the remote
-  build machine until its next set-up) fetches them in the job's setup, as before, and prints
-  `fonts fetched`. Until T202, every
-  Linux test job fetched them: 8 jobs a run on `main`, 3 downloads and about 36 MB each (290 MB a
-  run), under 1.2 s each, and one refused connection failed five jobs of a run.
+- **The fonts** are not in the image: they are committed in `kit/fonts/files` (D97), so no job
+  downloads them. Until T202 every Linux test job fetched them: 8 jobs a run on `main`, 3
+  downloads and about 36 MB each (290 MB a run), and one refused connection failed five jobs of
+  a run.
 - **Cargo in the unit job, offline:** the build job packs what the unit job's cargo needs
   (`tests/ci/cargo-offline.sh`, from its own cargo home: the renderer's git database cut to the
   locked commit, the registry's index, and the crates that `kit-core`, `kit-style-resolve` and
@@ -363,7 +358,7 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   packages and versions (sway 1.11, Mesa's software renderers, Node 26.15.0 from nodejs.org,
   Rust 1.99.1), 4 vCPU and 16 GB, no GPU. The container needs the `SYS_NICE` capability, because
   Fedora's sway binary carries it as a file capability.
-- Fonts: the same Fedora font packages as the build machine plus the fetched Inter and Fira Code.
+- Fonts: the same Fedora font packages as the build machine plus Inter and Fira Code from `kit/fonts/files`.
 - The session's `stop` prints "Permission denied" for the container's own processes, which run
   as another user; it is harmless.
 - `npm ci` warns that esbuild's install script is not allowed; the suites pass without it, as

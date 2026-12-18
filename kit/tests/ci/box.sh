@@ -12,7 +12,7 @@
 #
 # The prepared image (kit/docs/ci.md): ghcr.io/rougeos/rouge-kit-box:<hash>-<arch>[-rust], the
 # pinned base (tests/ci/box-base) with what `setup-fedora.sh --install` puts there. <hash> is
-# taken from its inputs (box-base, setup-fedora.sh, rust-toolchain.toml, fonts/fetch.sh), so the image a commit
+# taken from its inputs (box-base, setup-fedora.sh, rust-toolchain.toml), so the image a commit
 # needs is known from the commit alone. `start` uses it when it exists, and otherwise installs
 # everything as before: a missing image (a branch that changed the set-up, a registry that does
 # not answer) costs a minute, never a failed job. It prints `box=prepared` or `box=installed` to
@@ -31,7 +31,7 @@ case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=$(uname -m) ;; esac
 
 tag() { # the inputs' hash and the architecture
   local h
-  h=$(cat "$here/box-base" "$here/setup-fedora.sh" "$repo/kit/rust-toolchain.toml" "$repo/kit/fonts/fetch.sh" | sha256sum | cut -c1-16)
+  h=$(cat "$here/box-base" "$here/setup-fedora.sh" "$repo/kit/rust-toolchain.toml" | sha256sum | cut -c1-16)
   echo "$h-$arch"
 }
 

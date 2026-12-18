@@ -22,7 +22,7 @@ the backend, whatever the app.
 | `KIT_TITLE` | `launch.mjs` | The window's title. Default `kit`. |
 | `KIT_TITLE_BAR` | `crates/core/src/backend.rs` (`TitleBar::from_env`) | `hidden`: open the window without its title bar, the app drawing its own bar (docs/protocol.md, "The window's title bar"). Default `shown`. `kit-react start` and `dev` set it from `--title-bar`, `launch` from its `titleBar` option. |
 | `KIT_INSPECT` | `crates/node-host` | Serve the inspect interface on this Unix socket path (`crates/core/src/inspect.rs`). Unset: no socket. |
-| `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` | `crates/core/src/backend.rs` (`Fonts::from_env`) | The interface and code fonts, each a list of font files separated by `:`. The launcher fills them from `fonts/files/` (`fonts/fetch.sh`) when unset. |
+| `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` | `crates/core/src/backend.rs` (`Fonts::from_env`) | The interface and code fonts, each a list of font files separated by `:`. The launcher fills them from `fonts/files/` (committed; `fonts/README.md`) when unset. |
 | `KIT_PLATFORM_TEXT`, `KIT_PLATFORM_MENUS` | `crates/core/src/backend.rs` (`PlatformBehavior::from_env`) | `own` (the default: as on our OS) or `platform` (the host platform's glyph rasterization; its native menus). |
 | `KIT_SCROLL_PHYSICS` | `crates/core/src/backend.rs` | `mac-list` (the default, D62 as refined) or `renderer` (the renderer's own feel, for comparison). |
 | `KIT_BUSY_MS` | `crates/backend-rune/src/busy.rs` | How long the app may not answer before the window is drawn busy. Default 1000 ms (`docs/threads.md`). |

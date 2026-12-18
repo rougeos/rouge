@@ -4,7 +4,7 @@
 #   setup-fedora.sh [--rust]            everything: --install, then --user (no prepared image;
 #                                       the remote build machine, kit/docs/remote.md)
 #   setup-fedora.sh --install [--rust]  what goes in the prepared image (box.sh image): packages,
-#                                       Node, the fonts, Rust; nothing that depends on the runner
+#                                       Node, Rust; nothing that depends on the runner
 #   setup-fedora.sh --user              what each job does in a prepared image: the user `ci`
 #                                       with the runner's uid (HOST_UID, HOST_GID), its profile
 # This file is an input of the prepared image's tag (box.sh tag): a change here makes a new image.
@@ -57,16 +57,6 @@ if [ -n "$install" ]; then
       --retry 2 --retry-delay 5 --retry-all-errors -o "/tmp/$tarball" "https://nodejs.org/dist/v$node_version/$tarball"
     echo "${node_sha[$arch]}  /tmp/$tarball" | sha256sum -c --quiet -
     mkdir -p /opt/node && tar -xJf "/tmp/$tarball" -C /opt/node --strip-components=1 && rm "/tmp/$tarball"
-  fi
-
-  # The framework's fonts (kit/fonts/fetch.sh, checked against its hashes), with their licence
-  # texts, in /opt/kit-fonts: a job's setup copies them into kit/fonts/files instead of fetching
-  # them (tests/ci/suite.sh). fetch.sh is an input of the image's tag, so new fonts make a new image.
-  if [ ! -f /opt/kit-fonts/.complete ]; then
-    t=$(date +%s)
-    bash /src/kit/fonts/fetch.sh /opt/kit-fonts >/dev/null
-    chmod -R a+rX /opt/kit-fonts
-    echo "fonts: $(( $(date +%s) - t )) s"
   fi
 
   if [ -n "$rust" ]; then
