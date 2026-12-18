@@ -75,16 +75,13 @@ const NOT_CONVERTED = new Set([
   // Also the pressable() helper and its spread, open for the owner (component-style.md).
   "packages/components/src/Choices.canvas.tsx",
   "packages/components/src/CodeView.canvas.tsx",
-  "packages/components/src/CodeView.tsx",
   "packages/components/src/Focus.canvas.tsx",
   "packages/components/src/Foundations.canvas.tsx",
   "packages/components/src/Gradients.canvas.tsx",
   "packages/components/src/IconsAt1x.canvas.tsx",
   "packages/components/src/Scale.canvas.tsx",
-  "packages/components/src/SearchField.tsx",
   "packages/components/src/Shadows.canvas.tsx",
   "packages/components/src/Sidebar.canvas.tsx",
-  "packages/components/src/Sidebar.tsx",
   "packages/components/src/Slider.canvas.tsx",
   "packages/components/src/Table.canvas.tsx",
   "packages/components/src/Toolbar.canvas.tsx",
@@ -105,11 +102,33 @@ const NOT_CONVERTED = new Set([
   "tests/bench/threads/main.tsx",
 ]);
 
+// Breaks of a rule that were measured to cost too much to follow, each with its reason: the file,
+// the problems it may have (as the check words them, without the line), and exactly how many. A
+// problem beyond the count fails, and so does a count that is no longer reached.
+const MEASURED = {
+  // A page of code is a thousand runs or more, and each element and each paragraph is paid for on
+  // every visit (the canvas's switch check): each run and each line is a plain <text> with a whole
+  // class string, not a styled component. Measured in T148 (a code page's first visit 131 ms with a
+  // styled component per run, 40 ms without) and T190 (a paragraph a line: 304 elements instead
+  // of 1258, the switch 29 ms instead of 38). Listed in kit/docs/component-style.md.
+  "packages/components/src/codeView.tsx": { problem: "class strings: className on <text>", count: 10 },
+};
+
+/** The problems of `f` less its measured exception; the exception's own error if its count is off. */
+function unexcused(f, problems) {
+  const m = MEASURED[f];
+  if (!m) return problems;
+  const strip = (p) => p.replace(/line \d+: /, "");
+  const excused = problems.filter((p) => strip(p) === m.problem).length;
+  const rest = problems.filter((p) => strip(p) !== m.problem);
+  return excused === m.count ? rest : [...rest, `measured exception: ${excused} of "${m.problem}", ${m.count} expected (update MEASURED)`];
+}
+
 test("every component file follows the structure, or is listed as not converted yet", () => {
   const bad = [];
   for (const f of componentFiles()) {
     if (OUT_OF_SCOPE.some((r) => r.test(f)) || NOT_CONVERTED.has(f)) continue;
-    const { problems } = analyze(f);
+    const problems = unexcused(f, analyze(f).problems);
     if (problems.length) bad.push(`${f}\n  ${problems.join("\n  ")}`);
   }
   assert.deepEqual(bad, [], `component files that break the structure (kit/docs/component-style.md):\n${bad.join("\n")}`);
