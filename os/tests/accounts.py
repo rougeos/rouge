@@ -13,7 +13,7 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py),
-W (rouge-who: W1 to W16, os/tests/who-guest.py, spec 32), A, B-power, B-restart, B-frontend, CDE, F,
+W (rouge-who: W1 to W19, os/tests/who-guest.py, spec 32), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1547,7 +1547,7 @@ WG = os.path.join(HERE, "who-guest.py")
 
 
 def part_w():
-    """W1 to W16: rouge-who names a Flatpak test app, a part of the desktop,
+    """W1 to W19: rouge-who names a Flatpak test app, a part of the desktop,
     a system service and another user's program; names the app holding a
     file, a folder, a port, a flock and an OFD lock, and a mount; refuses a
     caller that is not the system or the desktop; tells a user only
@@ -1736,14 +1736,18 @@ def part_w():
            snap_ok, f"snapshots and nested mounts {snap_ok}\n" + json.dumps({k: dk.get(k) for k in ("setup", "stat", "lsblk")}, indent=1)[:3000]
            + "\n" + json.dumps({k: q.get(k) for k in ("live_file", "snapshot_file", "nested_folder")}, indent=1)[:4000])
 
-    disk_ok = all(holds_id(q.get(k), M) for k in ("whole_disk_node", "partition_node", "btrfs_partition_number", "whole_disk_number"))
-    disk_ok = disk_ok and holds_id(q.get("partition_node"), M, "open") and holds_id(q.get("btrfs_partition_number"), M, "mapped")
-    record("W11", "A disk or a partition names the programs that hold the file systems mounted from it",
-           "a loop disk with a btrfs partition and a FAT partition, both mounted: the unit that holds a file open "
-           "and works on the FAT partition, and maps a file in the btrfs partition, is named for the FAT partition "
-           "by its node ('open'), for the btrfs partition by its number ('mapped'), and for the whole disk by its "
-           "node and by its number",
-           disk_ok, f"disk {disk_ok}\n" + json.dumps({k: q.get(k) for k in ("whole_disk_node", "partition_node", "btrfs_partition_number", "whole_disk_number")}, indent=1)[:6000])
+    disk_keys = ("whole_disk_node", "partition_node", "layer_node", "btrfs_partition_number", "whole_disk_number")
+    disk_ok = all(holds_id(q.get(k), M) for k in disk_keys)
+    disk_ok = (disk_ok and all(holds_id(q.get(k), M, "open") and holds_id(q.get(k), M, "working folder") for k in ("partition_node", "layer_node"))
+               and holds_id(q.get("btrfs_partition_number"), M, "mapped") and holds_id(q.get("whole_disk_node"), M, "open")
+               and holds_id(q.get("whole_disk_node"), M, "mapped"))
+    record("W11", "A disk or a partition names the programs that hold the file systems mounted from it, through a device-mapper layer",
+           "a loop disk with a btrfs partition, and a FAT file system on a device-mapper device (plain dm-crypt) "
+           "built on the second partition, both mounted: the unit that holds a file open and works on the FAT file "
+           "system, and maps a file in the btrfs partition, is named 'open' and 'working folder' for the "
+           "device-mapper device and for the partition beneath it (found through sysfs's holders), 'mapped' for the "
+           "btrfs partition by its number, and for the whole disk by its node ('open' and 'mapped') and by its number",
+           disk_ok, f"disk {disk_ok}\n" + json.dumps({k: q.get(k) for k in disk_keys}, indent=1)[:7000])
 
     fa = r.get("families", {})
     P = "who-ports.service"
@@ -1792,13 +1796,20 @@ def part_w():
     flood_ok = (bd.get("desktop_during_flood") or {}).get("rc") == 0 and ok(bd.get("desktop_holders_during_flood"))
     cl = bd.get("client", {})
     client_ok = all((cl.get(k) or [0, ""])[0] != 0 and "could not tell" in (cl.get(k) or [0, ""])[1] for k in ("no_list", "bad_holder", "bad_subject"))
+    try:
+        peak = int(bd.get("service_memory") or "")
+    except ValueError:
+        peak = None
     many_ok = (bool(bd.get("many_ready")) and holds_id(bd.get("many_file"), "who-many.service", "open")
-               and (bd.get("many_file_ms") or 99999) < 10000 and ok(bd.get("many_other")))
+               and (bd.get("many_file_ms") or 99999) < 10000 and ok(bd.get("many_other")) and (bd.get("many_other_ms") or 99999) < 10000
+               and peak is not None and peak < 192 << 20)
     record("W15", "Bounds: refused connections, unreadable replies, a process with very many descriptors",
            "a refused caller of the first user holds eight connections open: that user's desktop is answered all "
            "the same; a reply without a list of holders, with a holder that cannot be read, or without a subject "
-           "makes who-holds exit non-zero saying it could not tell; a process with 150,000 descriptors and 30,000 "
-           "mappings is named for the file it holds, within the call's 10 s",
+           "makes who-holds exit non-zero saying it could not tell (the client's side; the service's own "
+           "collectors are the crate's unit tests); a process with 150,000 descriptors and 30,000 mappings is "
+           "named for the file it holds, and a call about another file walks past it, each within the call's 10 s; "
+           "the service's memory peak stays under its MemoryHigh (192 MiB)",
            flood_ok and client_ok and many_ok, f"flood {flood_ok}, client {client_ok}, many {many_ok}\n"
            + json.dumps({k: bd.get(k) for k in ("desktop_during_flood", "client", "many_ready", "many_file_ms", "many_other_ms", "service_memory")}, indent=1)[:4000])
 
@@ -1809,13 +1820,83 @@ def part_w():
     own_ns = len(nsl) == 2 and nsl[0] != nsl[1]
     ids_differ = bool(mi) and bool(ms) and not (mi & ms)
     as_user = (u.get("user") or "").startswith("rouge-who")
+    # CAP_DAC_READ_SEARCH (2) and CAP_SYS_PTRACE (19), and nothing else, in
+    # every set but the inheritable one.
+    caps = dict(l.split(":", 1) for l in (u.get("user") or "").splitlines() if l.startswith("Cap"))
+    caps_ok = all(int(caps.get(k, "0").strip() or "0", 16) == (1 << 2) | (1 << 19) for k in ("CapEff", "CapPrm", "CapBnd", "CapAmb"))
+    pr = dict(l.split("=", 1) for l in (u.get("protect") or "").splitlines() if "=" in l)
+    filt = pr.get("SystemCallFilter", "")
+    protect_ok = (pr.get("ProtectSystem") == "strict" and pr.get("ProtectHome") == "read-only" and pr.get("DevicePolicy") == "closed"
+                  and filt.startswith("~") and all(c in filt.split() or "~" + c in filt.split() for c in ("ptrace", "process_vm_readv", "kcmp", "open_by_handle_at"))
+                  and pr.get("MemoryHigh") == str(192 << 20))
     record("W16", "The service: a user of its own, a mount namespace of its own, and lookups in the host's",
-           "rouge-who runs as rouge-who with CAP_SYS_PTRACE and CAP_DAC_READ_SEARCH only, ProtectSystem=strict, "
-           "ProtectHome=read-only, DevicePolicy=closed and a filter against ptrace; its mount namespace is not PID "
-           "1's, and the test mount has another ID in it, so the mount lookups (PID 1's mountinfo, the callers' "
-           "descriptors) are right by design: W5 and W13 are the proof",
-           own_ns and ids_differ and as_user, f"own namespace {own_ns}, mount IDs differ {ids_differ}, user {as_user}\n"
+           "rouge-who runs as rouge-who with CAP_SYS_PTRACE and CAP_DAC_READ_SEARCH only (effective, permitted, "
+           "bounding and ambient sets), ProtectSystem=strict, ProtectHome=read-only, DevicePolicy=closed, "
+           "MemoryHigh=192M and a system-call filter that denies ptrace, process_vm_readv, kcmp and "
+           "open_by_handle_at; its mount namespace is not PID 1's, and the test mount has another ID in it, so the "
+           "mount lookups (PID 1's mountinfo, the callers' descriptors) are right by design: W5 and W13 are the proof",
+           own_ns and ids_differ and as_user and caps_ok and protect_ok,
+           f"own namespace {own_ns}, mount IDs differ {ids_differ}, user {as_user}, capabilities {caps_ok}, settings {protect_ok}\n"
            + json.dumps(u, indent=1)[:6000])
+
+    bm = r.get("bindmounts", {})
+    sb = bm.get("self_bind") or {}
+    self_ok = sb.get("rc") == 0 and (sb.get("reply") or {}).get("holders") == []
+    hb = bm.get("host_bind")
+    bind_ok = ok(hb) and holds_id(hb, "who-bind-in.service", "working folder") and not holds_id(hb, "who-bind-out.service")
+    record("W17", "A mount root is the whole file system only when it mounts the file system's root",
+           "the first user's desktop, in a user and mount namespace of its own, bind-mounts a folder of its own on "
+           "itself and passes it: no holder (its mount is not the host's, so it is answered by identity, and the "
+           "test app holding a file elsewhere on the same file system is not named); root asks about a host bind "
+           "mount of /var/tmp/wgb/sub: the unit working beneath it is named, the unit working in /var/tmp/wgb/other "
+           "(the same file system) is not",
+           self_ok and bind_ok, f"own bind mount {self_ok}, host bind mount {bind_ok}\n" + json.dumps(bm, indent=1)[:5000])
+
+    ll = r.get("longlines", {})
+    def longest(k):
+        try:
+            return int(ll.get(k) or 0)
+        except ValueError:
+            return 0
+    made = (ll.get("deep-map_ready") and ll.get("deep-mount_ready") and longest("deep-map_longest_line") > 16448
+            and longest("deep-mount_longest_line") > 16448 and (ll.get("deep-map_cwd") or "").strip() != "0")
+    DM = "who-deep-map.service"
+    long_ok = (ok(ll.get("deep_folder_root")) and holds_id(ll.get("deep_folder_root"), DM, "mapped")
+               and holds_id(ll.get("deep_folder_root"), DM, "working folder")
+               and ok(ll.get("nest_mount_root")) and holds_id(ll.get("nest_mount_root"), M, "mapped")
+               and ok(ll.get("mount_desktop")) and has(ll.get("mount_desktop"), "app", "working folder", APPID)
+               and ok(ll.get("folder_desktop")) and has(ll.get("folder_desktop"), "app", "open", APPID))
+    record("W18", "One user's very long paths fail no one's answer",
+           "the second user maps a file whose path holds 4,500 newlines (a line of maps longer than 16 KiB) and "
+           "works in that folder (deeper than readlink can say), and in a mount namespace of its own mounts a tmpfs "
+           "at a mount point 5,000 spaces deep (a line of mountinfo longer than 16 KiB): root's answer for the top "
+           "of that folder names the program 'mapped' (by the beginning of the path) and 'working folder' (up "
+           "through its parents); root's answer for a mount point, which reads every other namespace's mountinfo, "
+           "and the first user's desktop's answers for its mount and folder, are given as before",
+           bool(made) and long_ok, f"made {bool(made)}, answers {long_ok}\n" + json.dumps(ll, indent=1)[:7000])
+
+    fu = r.get("fuse", {})
+    def quick(x):
+        return isinstance((x or {}).get("ms"), int) and x["ms"] < 15000 and (x or {}).get("rc") != "timeout"
+    FI = "who-fuse-in.service"
+    mp, pf, bn = fu.get("mount_point"), fu.get("parent_folder"), fu.get("beneath_by_root")
+    fuse_ok = (fu.get("mounted") and quick(mp) and ok(mp) and holds_id(mp, FI, "working folder")
+               and quick(pf) and ok(pf) and holds_id(pf, FI, "working folder")
+               and quick(bn) and ((bn or {}).get("reply") or {}).get("error") == "io.rouge.Who.Failed"
+               and "not local" in json.dumps((bn or {}).get("reply"))
+               and quick(fu.get("port_meanwhile")) and ok(fu.get("port_meanwhile")))
+    record("W19", "A FUSE file system whose server stops answering costs no answer",
+           "root mounts a FUSE file system (its server written in the test) with a folder 'sub'; a unit works in "
+           "'sub', another works there from a mount namespace of its own; the server is stopped (SIGSTOP), as a "
+           "network share's server that is gone: Holders of the mount point names the first unit (by identity and "
+           "device, nothing asked of the file system), Holders of the folder holding the mount point names it "
+           "too, a path beneath the mount point named by root is refused at once as not local, and a port is "
+           "answered meanwhile: each within 15 s, none blocked. Unprivileged FUSE in the image is recorded",
+           bool(fuse_ok), f"fuse {bool(fuse_ok)}\n" + json.dumps(fu, indent=1)[:6000])
+    b.crashscan("0")
+    b.poweroff()
+
+
 def part_f4():
     """F4: a real install of one small app from Flathub into the user's
     folder, with the network (spec 03 section 11). Reported in every run but

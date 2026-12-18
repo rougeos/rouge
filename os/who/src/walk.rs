@@ -52,11 +52,14 @@ pub struct Hit {
     pub how: String,
 }
 
-/// What a look found: the hits, and each holding process held by a pidfd.
+/// What a look found: the hits, each holding process held by a pidfd, and
+/// the ways something holds the target that could not be put to a process
+/// (an inhibitor whose process logind names could not be established).
 #[derive(Debug, Default)]
 pub struct Walk {
     pub hits: Vec<Hit>,
     pub pidfds: HashMap<i32, OwnedFd>,
+    pub unidentified: Vec<String>,
 }
 
 /// `path` is `dir` or beneath it. An empty folder is beneath nothing.
@@ -70,19 +73,61 @@ pub fn under(path: &[u8], dir: &[u8]) -> bool {
     path == dir || path.strip_prefix(dir).is_some_and(|r| r.starts_with(b"/"))
 }
 
-/// One line of /proc/<pid>/maps: (device, inode, path, deleted). maps
-/// escapes only a newline in a name (as \012).
-pub fn parse_maps_line(l: &[u8]) -> Option<(u64, u64, Vec<u8>, bool)> {
-    let mut f = l.splitn(6, |c| *c == b' ');
-    let (_, _, _, dev, ino) = (f.next()?, f.next()?, f.next()?, f.next()?, f.next()?);
-    let ino: u64 = std::str::from_utf8(ino).ok()?.parse().ok()?;
-    if ino == 0 {
-        return None;
+/// The same for a path of which only the beginning `p` is known (a line
+/// cut at `sys::FIELD_MAX`): None if that beginning cannot tell.
+pub fn under_prefix(p: &[u8], dir: &[u8]) -> Option<bool> {
+    if dir.is_empty() || p.is_empty() {
+        return Some(false);
     }
-    let rest = f.next().unwrap_or(b"");
+    if dir == b"/" {
+        return Some(p.starts_with(b"/"));
+    }
+    if p.len() > dir.len() {
+        return Some(p.starts_with(dir) && p[dir.len()] == b'/');
+    }
+    if dir.starts_with(p) {
+        None
+    } else {
+        Some(false)
+    }
+}
+
+/// One mapping of /proc/<pid>/maps that is a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MapLine {
+    pub dev: u64,
+    pub ino: u64,
+    /// The path, with maps's one escape (\012, a newline) undone. If `cut`,
+    /// only its beginning.
+    pub path: Vec<u8>,
+    /// Marked " (deleted)" (unknown, so false, if cut).
+    pub deleted: bool,
+    pub cut: bool,
+}
+
+/// The fields of maps that come before the path.
+const MAPS_FIELDS: usize = 6;
+
+/// A line of maps from its fields: Ok(None) for a mapping of no file (its
+/// inode is 0), an error for a line that is not maps's form. Only the path
+/// may have been cut.
+pub fn parse_maps_fields(f: &[Vec<u8>], cut: &[bool]) -> std::io::Result<Option<MapLine>> {
+    let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "a line of maps could not be read");
+    if f.len() < 5 || cut[..5].iter().any(|c| *c) {
+        return Err(bad());
+    }
+    let ino: u64 = std::str::from_utf8(&f[4]).ok().and_then(|x| x.parse().ok()).ok_or_else(bad)?;
+    let d = std::str::from_utf8(&f[3]).map_err(|_| bad())?;
+    let (ma, mi) = d.split_once(':').ok_or_else(bad)?;
+    let (ma, mi) = (u32::from_str_radix(ma, 16).map_err(|_| bad())?, u32::from_str_radix(mi, 16).map_err(|_| bad())?);
+    if ino == 0 {
+        return Ok(None);
+    }
+    let rest: &[u8] = f.get(5).map(|v| v.as_slice()).unwrap_or(b"");
+    let is_cut = cut.get(5).copied().unwrap_or(false);
     let start = rest.iter().position(|c| *c != b' ').unwrap_or(rest.len());
     let mut path = &rest[start..];
-    let deleted = path.ends_with(b" (deleted)");
+    let deleted = !is_cut && path.ends_with(b" (deleted)");
     if deleted {
         path = &path[..path.len() - b" (deleted)".len()];
     }
@@ -97,37 +142,80 @@ pub fn parse_maps_line(l: &[u8]) -> Option<(u64, u64, Vec<u8>, bool)> {
             i += 1;
         }
     }
-    let d = std::str::from_utf8(dev).ok()?;
-    let (ma, mi) = d.split_once(':')?;
-    let (ma, mi) = (u32::from_str_radix(ma, 16).ok()?, u32::from_str_radix(mi, 16).ok()?);
-    Some((sys::makedev(ma, mi), ino, p, deleted))
+    Ok(Some(MapLine { dev: sys::makedev(ma, mi), ino, path: p, deleted, cut: is_cut }))
 }
 
-/// The locks of an open file, from its fdinfo, checked against the file
-/// statx saw through the same descriptor: fdinfo's own `ino:` and `mnt_id:`
-/// and each lock's inode must be that file's, or the descriptor was closed
-/// and reused in between and nothing is counted.
-pub fn fdinfo_locks(text: &str, ino: u64, mnt_id: u64) -> Vec<String> {
-    let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).and_then(|v| v.trim().parse::<u64>().ok());
-    if field("ino:") != Some(ino) || field("mnt_id:") != Some(mnt_id) {
-        return Vec::new();
+/// A line of maps already in memory (tests).
+pub fn parse_maps_line(l: &[u8]) -> std::io::Result<Option<MapLine>> {
+    let (f, cut) = sys::split_fields(l, MAPS_FIELDS);
+    parse_maps_fields(&f, &cut)
+}
+
+/// The locks of an open file, from its fdinfo read line by line, checked
+/// against the file statx saw through the same descriptor: fdinfo's own
+/// `ino:` and `mnt_id:` and each lock's inode must be that file's, or the
+/// descriptor was closed and reused in between and nothing is counted.
+pub struct LockScan {
+    ino: u64,
+    mnt_id: u64,
+    seen_ino: Option<u64>,
+    seen_mnt: Option<u64>,
+    shared: bool,
+    exclusive: bool,
+}
+
+impl LockScan {
+    pub fn new(ino: u64, mnt_id: u64) -> LockScan {
+        LockScan { ino, mnt_id, seen_ino: None, seen_mnt: None, shared: false, exclusive: false }
     }
-    text.lines()
-        .filter_map(|l| l.strip_prefix("lock:"))
-        .filter(|l| !l.contains("->"))
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split_whitespace().collect();
-            if !matches!(*f.get(1)?, "POSIX" | "FLOCK" | "OFDLCK") {
-                return None;
+
+    pub fn line(&mut self, l: &str) {
+        let num = |v: &str| v.trim().parse::<u64>().ok();
+        if let Some(v) = l.strip_prefix("ino:") {
+            self.seen_ino = num(v);
+        } else if let Some(v) = l.strip_prefix("mnt_id:") {
+            self.seen_mnt = num(v);
+        } else if let Some(v) = l.strip_prefix("lock:") {
+            if v.contains("->") {
+                return;
+            }
+            let f: Vec<&str> = v.split_whitespace().collect();
+            if !f.get(1).is_some_and(|k| matches!(*k, "POSIX" | "FLOCK" | "OFDLCK")) {
+                return;
             }
             // MAJ:MIN:INODE of the locked file.
-            let lino: u64 = f.iter().find(|x| x.matches(':').count() == 2)?.rsplit(':').next()?.parse().ok()?;
-            if lino != ino {
-                return None;
+            let lino = f.iter().find(|x| x.matches(':').count() == 2).and_then(|x| x.rsplit(':').next()?.parse::<u64>().ok());
+            if lino != Some(self.ino) {
+                return;
             }
-            Some(if f.contains(&"WRITE") { "lock (exclusive)".to_string() } else { "lock (shared)".to_string() })
-        })
-        .collect()
+            if f.contains(&"WRITE") {
+                self.exclusive = true;
+            } else {
+                self.shared = true;
+            }
+        }
+    }
+
+    pub fn finish(&self) -> Vec<String> {
+        if self.seen_ino != Some(self.ino) || self.seen_mnt != Some(self.mnt_id) {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if self.exclusive {
+            out.push("lock (exclusive)".to_string());
+        }
+        if self.shared {
+            out.push("lock (shared)".to_string());
+        }
+        out
+    }
+}
+
+/// The same, from fdinfo's text (tests).
+pub fn fdinfo_locks(text: &str, ino: u64, mnt_id: u64) -> Vec<String> {
+    let mut s = LockScan::new(ino, mnt_id);
+    text.lines().for_each(|l| s.line(l));
+    s.finish()
 }
 
 /// Whether `copy`, a mount in another namespace, is the file system of
@@ -144,13 +232,19 @@ pub fn holds_copy(copy: &MountLine, target: &MountLine) -> bool {
 }
 
 /// One path to look for.
-struct PathCheck {
+#[derive(Debug)]
+pub struct PathCheck {
     st: Stat,
     /// The host's path, checked (see `Target::Path`).
     path: Option<Vec<u8>>,
     folder: bool,
-    root_mount: bool,
-    /// For a mount point: its line in the host's mountinfo.
+    /// The target is a mount point of the host's, checked (its path), whose
+    /// root is the root of its file system: anything on that file system
+    /// (its device) is beneath it. A bind mount of a folder is not: only
+    /// what is beneath that folder by path is.
+    whole_fs: bool,
+    /// For a mount point of the host's that mounts its file system's root:
+    /// its line in the host's mountinfo (for other namespaces' copies).
     mount: Option<MountLine>,
     /// The file system's device as mountinfo and maps show it (a btrfs
     /// subvolume's statx device differs from it, and a snapshot shares it
@@ -186,76 +280,161 @@ fn soft<T>(r: std::io::Result<T>) -> std::io::Result<Option<T>> {
     }
 }
 
-fn link(p: &str) -> std::io::Result<Vec<u8>> {
-    std::fs::read_link(p).map(|l| l.as_os_str().as_bytes().to_vec())
+/// What readlink says of a /proc link.
+enum Link {
+    Path(Vec<u8>),
+    /// Longer than the kernel will give (a page): the path is not known.
+    Long,
+    Gone,
+}
+
+fn link(p: &str) -> std::io::Result<Link> {
+    match std::fs::read_link(p) {
+        Ok(l) => Ok(Link::Path(l.as_os_str().as_bytes().to_vec())),
+        Err(e) if e.raw_os_error() == Some(libc::ENAMETOOLONG) => Ok(Link::Long),
+        Err(e) if sys::gone(&e) => Ok(Link::Gone),
+        Err(e) => Err(e),
+    }
 }
 
 fn ctx_err(pid: i32, what: &str, e: std::io::Error) -> std::io::Error {
     if e.kind() == std::io::ErrorKind::TimedOut {
         return e;
     }
-    std::io::Error::other(format!("could not look at process {pid} ({what}): {e}"))
+    std::io::Error::new(e.kind(), format!("could not look at process {pid} ({what}): {e}"))
+}
+
+fn timed_out(e: std::io::Error) -> std::io::Result<bool> {
+    if e.kind() == std::io::ErrorKind::TimedOut {
+        Err(e)
+    } else {
+        Ok(false)
+    }
 }
 
 impl Ctx<'_> {
     /// Whether `p`, a path a process sees, leads in the host (beneath the
-    /// host's root, no link followed) to the file with inode `ino` on device
-    /// `dev` (statx's device, or the superblock's as maps shows it).
-    fn resolves(&self, p: &[u8], dev: u64, ino: u64) -> bool {
-        let Some(rel) = p.strip_prefix(b"/") else { return false };
-        let rel: &[u8] = if rel.is_empty() { b"." } else { rel };
-        sys::openat2_b(self.host_root.as_raw_fd(), rel, libc::O_PATH | libc::O_NOFOLLOW, sys::BENEATH_STRICT)
-            .and_then(|fd| sys::fstat(fd.as_raw_fd()))
-            .is_ok_and(|s| s.ino == ino && (s.dev == dev || self.host.get(&s.mnt_id).is_some_and(|m| m.dev == dev)))
+    /// host's root, no link followed, never into a file system that is not
+    /// local: `sys::lookup_local`) to the file with inode `ino` on device
+    /// `dev`: statx's device, or, if `sb`, the file system's as maps shows
+    /// it.
+    fn resolves(&self, p: &[u8], dev: u64, ino: u64, sb: bool) -> std::io::Result<bool> {
+        let Some(rel) = p.strip_prefix(b"/") else { return Ok(false) };
+        let fd = match sys::lookup_local(&self.host_root, rel, &self.host, self.deadline) {
+            Ok(Some(fd)) => fd,
+            Ok(None) => return Ok(false),
+            Err(e) => return timed_out(e),
+        };
+        let s = match sys::fstat(fd.as_raw_fd()) {
+            Ok(s) => s,
+            Err(e) => return timed_out(e),
+        };
+        Ok(s.ino == ino && if sb { self.host.get(&s.mnt_id).is_some_and(|m| m.dev == dev) || s.dev == dev } else { s.dev == dev })
     }
 
-    /// The process's descriptor, working folder or root `s` (at path `p`)
-    /// is the target or inside it. "Beneath" by path only if the target's
-    /// path is the host's, and this one is too: its mount is one of the
-    /// host's, or (a sandbox's copy of a host folder) the path leads in the
-    /// host to this same file. A process's own mount over a host path
-    /// counts for nothing.
-    fn path_matches(&self, pc: &PathCheck, s: &Stat, p: &[u8]) -> bool {
+    /// The process's descriptor, working folder or root `s` (at path `p`,
+    /// None if too long to be given; `magic` is its /proc link) is the
+    /// target or inside it. "Beneath" by path only if the target's path is
+    /// the host's, and this one is too: its mount is one of the host's, or
+    /// (a sandbox's copy of a host folder) the path leads in the host to
+    /// this same file. A process's own mount over a host path counts for
+    /// nothing.
+    fn path_matches(&self, pc: &PathCheck, s: &Stat, p: Option<&[u8]>, in_host: bool, magic: &str) -> std::io::Result<bool> {
         if (s.dev, s.ino) == (pc.st.dev, pc.st.ino) {
-            return true;
+            return Ok(true);
         }
         if !pc.folder {
-            return false;
+            return Ok(false);
         }
-        if pc.root_mount && s.dev == pc.st.dev {
-            return true;
+        if pc.whole_fs && s.dev == pc.st.dev {
+            return Ok(true);
         }
-        match &pc.path {
-            Some(dir) => under(p, dir) && (self.host.contains_key(&s.mnt_id) || self.resolves(p, s.dev, s.ino)),
-            None => false,
+        let Some(dir) = &pc.path else { return Ok(false) };
+        match p {
+            Some(p) => Ok(under(p, dir) && (self.host.contains_key(&s.mnt_id) || self.resolves(p, s.dev, s.ino, false)?)),
+            // A folder deeper than a path can say: up through its parents,
+            // in the host's namespace, on local file systems only.
+            None if in_host && s.is_dir() && self.host.contains_key(&s.mnt_id) => self.beneath_by_parents(magic, pc),
+            None => Ok(false),
         }
     }
 
-    /// A mapping (device and inode as maps shows them, path) of a process,
-    /// `in_host` if the process is in the host's mount namespace.
-    fn map_matches(&self, pc: &PathCheck, dev: u64, ino: u64, p: &[u8], deleted: bool, in_host: bool) -> bool {
+    /// Whether the folder `magic` (a /proc link) is the target folder or
+    /// beneath it, found by going up through its parents ("..", which asks
+    /// nothing of the file system) while they are on the host's local file
+    /// systems, at most 4096 steps.
+    fn beneath_by_parents(&self, magic: &str, pc: &PathCheck) -> std::io::Result<bool> {
+        let c = std::ffi::CString::new(magic).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+        // SAFETY: a valid C string; O_PATH opens nothing for reading.
+        let r = unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+        if r < 0 {
+            return timed_out(std::io::Error::last_os_error());
+        }
+        // SAFETY: a new descriptor that we own.
+        let mut cur = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(r) };
+        let dotdot = std::ffi::CString::new("..").unwrap();
+        for i in 0..4096 {
+            if i % 64 == 63 {
+                self.deadline.check()?;
+            }
+            let s = sys::fstat(cur.as_raw_fd())?;
+            if (s.dev, s.ino) == (pc.st.dev, pc.st.ino) {
+                return Ok(true);
+            }
+            if !self.host.get(&s.mnt_id).is_some_and(|m| sys::local_fs(&m.fstype)) {
+                return Ok(false);
+            }
+            // SAFETY: a valid C string, relative to a descriptor we own.
+            let r = unsafe { libc::openat(cur.as_raw_fd(), dotdot.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+            if r < 0 {
+                return timed_out(std::io::Error::last_os_error());
+            }
+            // SAFETY: a new descriptor that we own.
+            let up = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(r) };
+            let su = sys::fstat(up.as_raw_fd())?;
+            if (su.dev, su.ino, su.mnt_id) == (s.dev, s.ino, s.mnt_id) {
+                return Ok(false);
+            }
+            cur = up;
+        }
+        Ok(false)
+    }
+
+    /// A mapping of a process, `in_host` if the process is in the host's
+    /// mount namespace. A mapping whose path was cut is matched by its
+    /// device and inode, and by the beginning of its path in the host's
+    /// namespace; in another namespace by its device and inode only.
+    fn map_matches(&self, pc: &PathCheck, m: &MapLine, in_host: bool) -> std::io::Result<bool> {
         let st = &pc.st;
-        if ino == st.ino {
-            if dev == st.dev {
-                return true;
+        if m.ino == st.ino {
+            if m.dev == st.dev {
+                return Ok(true);
             }
             // The superblock's device (btrfs): a snapshot has the same
             // device and inode, so the path must lead to this very file.
-            let alias = pc.sb_dev.is_none_or(|d| d == dev);
-            if alias && !deleted && pc.path.is_some() && ((in_host && pc.path.as_deref() == Some(p)) || self.resolves(p, st.dev, st.ino)) {
-                return true;
+            if pc.sb_dev == Some(m.dev) && !m.deleted && !m.cut && pc.path.is_some() {
+                if in_host && pc.path.as_deref() == Some(m.path.as_slice()) {
+                    return Ok(true);
+                }
+                if self.resolves(&m.path, st.dev, st.ino, false)? {
+                    return Ok(true);
+                }
             }
         }
         if !pc.folder {
-            return false;
+            return Ok(false);
         }
-        if pc.root_mount && dev == st.dev {
-            return true;
+        if pc.whole_fs && m.dev == st.dev {
+            return Ok(true);
         }
-        match &pc.path {
-            Some(dir) => under(p, dir) && (in_host || self.resolves(p, dev, ino)),
-            None => false,
+        let Some(dir) = &pc.path else { return Ok(false) };
+        if m.cut {
+            return match under_prefix(&m.path, dir) {
+                Some(b) => Ok(b && in_host),
+                None => Err(std::io::Error::other("a mapped file's path too long to compare with the target's")),
+            };
         }
+        Ok(under(&m.path, dir) && (in_host || self.resolves(&m.path, m.dev, m.ino, true)?))
     }
 
     /// What one process holds. Ok(empty) if it ended during the look.
@@ -279,22 +458,27 @@ impl Ctx<'_> {
         if paths {
             for (what, how) in [("cwd", "working folder"), ("root", "root folder")] {
                 let p = format!("/proc/{pid}/{what}");
-                let Some(l) = soft(link(&p)).map_err(|e| ctx_err(pid, what, e))? else { continue };
+                let l = match link(&p).map_err(|e| ctx_err(pid, what, e))? {
+                    Link::Gone => continue,
+                    Link::Path(l) => Some(l),
+                    Link::Long => None,
+                };
                 let Some(s) = soft(sys::statx(libc::AT_FDCWD, &p, 0)).map_err(|e| ctx_err(pid, what, e))? else { continue };
                 for pc in &plan.paths {
                     // Most processes' root is the host's root, or a
                     // sandbox's own ("/" to readlink): such a root holds
                     // only the root itself (a sandbox's mounts are looked
                     // at below); a chroot holds what it is beneath.
-                    if what == "root" && l == b"/" && (s.dev, s.ino) != (pc.st.dev, pc.st.ino) {
+                    if what == "root" && l.as_deref() == Some(b"/") && (s.dev, s.ino) != (pc.st.dev, pc.st.ino) {
                         continue;
                     }
-                    if self.path_matches(pc, &s, &l) {
+                    if self.path_matches(pc, &s, l.as_deref(), in_host, &p).map_err(|e| ctx_err(pid, what, e))? {
                         add(&mut hows, how);
                     }
                 }
             }
         }
+        let files = !plan.devs.is_empty() || plan.lock.is_some() || paths;
         let dir = format!("/proc/{pid}/fd");
         let Some(rd) = soft(std::fs::read_dir(&dir)).map_err(|e| ctx_err(pid, "descriptors", e))? else { return Ok(hows) };
         for (i, e) in rd.enumerate() {
@@ -305,18 +489,25 @@ impl Ctx<'_> {
             let name = e.file_name();
             let n = name.to_string_lossy();
             let fdp = format!("{dir}/{n}");
-            let Some(l) = soft(link(&fdp)).map_err(|e| ctx_err(pid, "a descriptor", e))? else { continue };
-            if !plan.socks.is_empty() {
+            let l = match link(&fdp).map_err(|e| ctx_err(pid, "a descriptor", e))? {
+                Link::Gone => continue,
+                Link::Path(l) => Some(l),
+                Link::Long => None,
+            };
+            if let Some(l) = &l {
                 if let Some(ino) = l.strip_prefix(b"socket:[").and_then(|r| r.strip_suffix(b"]")).and_then(|n| std::str::from_utf8(n).ok()?.parse::<u64>().ok()) {
                     if let Some(s) = plan.socks.get(&ino) {
-                        if !s.if_dual_stack || self.dual_stack(pid, pidfd, &n)? {
+                        if !s.if_dual_stack || self.dual_stack(pid, pidfd, &n, ino)? {
                             add(&mut hows, if s.listening { "listening" } else { "connected" });
                         }
                     }
                     continue;
                 }
+                if !l.starts_with(b"/") {
+                    continue;
+                }
             }
-            if !l.starts_with(b"/") {
+            if !files {
                 continue;
             }
             let Some(s) = soft(sys::statx(libc::AT_FDCWD, &fdp, 0)).map_err(|e| ctx_err(pid, "a descriptor", e))? else { continue };
@@ -325,28 +516,38 @@ impl Ctx<'_> {
             }
             if let Some(st) = &plan.lock {
                 if (s.dev, s.ino) == (st.dev, st.ino) {
-                    let Some(info) = soft(sys::read_small(&format!("/proc/{pid}/fdinfo/{n}"), 256 << 10)).map_err(|e| ctx_err(pid, "fdinfo", e))? else { continue };
-                    for how in fdinfo_locks(&String::from_utf8_lossy(&info), s.ino, s.mnt_id) {
+                    let mut scan = LockScan::new(s.ino, s.mnt_id);
+                    let r = sys::each_line(&format!("/proc/{pid}/fdinfo/{n}"), 4096, self.deadline, |l| {
+                        scan.line(&String::from_utf8_lossy(l));
+                        true
+                    });
+                    if soft(r).map_err(|e| ctx_err(pid, "fdinfo", e))?.is_none() {
+                        continue;
+                    }
+                    for how in scan.finish() {
                         add(&mut hows, &how);
                     }
                 }
             }
             for pc in &plan.paths {
-                if self.path_matches(pc, &s, &l) {
+                if self.path_matches(pc, &s, l.as_deref(), in_host, &fdp).map_err(|e| ctx_err(pid, "a descriptor", e))? {
                     add(&mut hows, "open");
                 }
             }
         }
         if paths {
             let mut mapped = false;
-            let r = sys::each_line(&format!("/proc/{pid}/maps"), 8 << 10, self.deadline, |l| {
-                if let Some((dev, ino, p, deleted)) = parse_maps_line(l) {
-                    if plan.paths.iter().any(|pc| self.map_matches(pc, dev, ino, &p, deleted, in_host)) {
-                        mapped = true;
-                        return false;
+            let this = &*self;
+            let r = sys::each_record(&format!("/proc/{pid}/maps"), MAPS_FIELDS, sys::FIELD_MAX, self.deadline, |f, cut| {
+                if let Some(m) = parse_maps_fields(f, cut)? {
+                    for pc in &plan.paths {
+                        if this.map_matches(pc, &m, in_host)? {
+                            mapped = true;
+                            return Ok(false);
+                        }
                     }
                 }
-                true
+                Ok(true)
             });
             if soft(r).map_err(|e| ctx_err(pid, "maps", e))?.is_none() {
                 return Ok(hows);
@@ -364,9 +565,9 @@ impl Ctx<'_> {
                         Some(h) => *h,
                         None => {
                             let mut h = false;
-                            let r = sys::each_line(&format!("/proc/{pid}/mountinfo"), sys::MOUNT_LINE_MAX, self.deadline, |l| {
-                                h = sys::parse_mount_line(l).is_some_and(|m| holds_copy(&m, tm));
-                                !h
+                            let r = sys::each_mount(&format!("/proc/{pid}/mountinfo"), self.deadline, |m| {
+                                h = holds_copy(&m, tm);
+                                Ok(!h)
                             });
                             if soft(r).map_err(|e| ctx_err(pid, "mountinfo", e))?.is_none() {
                                 return Ok(hows);
@@ -384,22 +585,31 @@ impl Ctx<'_> {
         Ok(hows)
     }
 
-    /// Whether descriptor `n` of the process, an IPv6 socket on `::`, also
-    /// answers for IPv4 (not IPV6_V6ONLY): a copy of it is taken for the
-    /// time of one getsockopt.
-    fn dual_stack(&self, pid: i32, pidfd: &OwnedFd, n: &str) -> std::io::Result<bool> {
+    /// Whether descriptor `n` of the process, an IPv6 socket on `::` with
+    /// inode `ino`, also answers for IPv4 (not IPV6_V6ONLY): a copy of it is
+    /// taken for the time of one getsockopt. If the descriptor is no longer
+    /// that socket (closed, or reused for something else), this process
+    /// does not hold it there.
+    fn dual_stack(&self, pid: i32, pidfd: &OwnedFd, n: &str, ino: u64) -> std::io::Result<bool> {
         let Ok(fd) = n.parse::<i32>() else { return Ok(false) };
         let s = match sys::pidfd_getfd(pidfd.as_raw_fd(), fd) {
             Ok(s) => s,
             Err(e) if matches!(e.raw_os_error(), Some(libc::EBADF) | Some(libc::ESRCH)) => return Ok(false),
             Err(e) => return Err(ctx_err(pid, "a socket", e)),
         };
+        if !sys::fstat(s.as_raw_fd()).is_ok_and(|x| x.ino == ino) {
+            return Ok(false);
+        }
         let mut v: libc::c_int = 0;
         let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
         // SAFETY: getsockopt fills one int.
         let r = unsafe { libc::getsockopt(s.as_raw_fd(), libc::IPPROTO_IPV6, libc::IPV6_V6ONLY, (&mut v as *mut libc::c_int).cast(), &mut len) };
         if r != 0 {
-            return Err(ctx_err(pid, "a socket", std::io::Error::last_os_error()));
+            let e = std::io::Error::last_os_error();
+            if matches!(e.raw_os_error(), Some(libc::ENOTSOCK) | Some(libc::ENOPROTOOPT) | Some(libc::EOPNOTSUPP)) {
+                return Ok(false);
+            }
+            return Err(ctx_err(pid, "a socket", e));
         }
         Ok(v == 0)
     }
@@ -407,66 +617,99 @@ impl Ctx<'_> {
 
 /// The devices a block device stands for: itself, a whole disk's
 /// partitions, and every device built on any of them (device-mapper, md,
-/// loop: sysfs's `holders`), transitively.
-pub fn block_family(rdev: u64) -> HashSet<u64> {
-    let dev_of = |d: &std::path::Path| -> Option<u64> {
-        let t = std::fs::read_to_string(d.join("dev")).ok()?;
-        let (a, b) = t.trim().split_once(':')?;
-        Some(sys::makedev(a.parse().ok()?, b.parse().ok()?))
+/// loop: sysfs's `holders`), transitively, from the sysfs at `sys`. Any
+/// part that cannot be read, or more than `limit` devices, is an error: an
+/// incomplete family would leave holders out. Only an absent `holders`
+/// folder is taken as "none".
+pub fn block_family(rdev: u64, sys: &std::path::Path, limit: usize, deadline: &Deadline) -> std::io::Result<HashSet<u64>> {
+    let bad = |what: &std::path::Path, e: std::io::Error| std::io::Error::new(e.kind(), format!("the block device's {}: {e}", what.display()));
+    let dev_of = |d: &std::path::Path| -> std::io::Result<u64> {
+        let f = d.join("dev");
+        let t = std::fs::read_to_string(&f).map_err(|e| bad(&f, e))?;
+        let (a, b) = t.trim().split_once(':').ok_or_else(|| bad(&f, std::io::ErrorKind::InvalidData.into()))?;
+        let (Ok(a), Ok(b)) = (a.parse(), b.parse()) else { return Err(bad(&f, std::io::ErrorKind::InvalidData.into())) };
+        Ok(sys::makedev(a, b))
     };
     let mut out = HashSet::new();
     let mut todo = vec![rdev];
     while let Some(d) = todo.pop() {
-        if !out.insert(d) || out.len() > 4096 {
+        deadline.check()?;
+        if !out.insert(d) {
             continue;
         }
-        let base = std::path::PathBuf::from(format!("/sys/dev/block/{}:{}", libc::major(d), libc::minor(d)));
-        if let Ok(rd) = std::fs::read_dir(&base) {
-            for e in rd.flatten() {
-                if e.path().join("partition").exists() {
-                    todo.extend(dev_of(&e.path()));
+        if out.len() > limit {
+            return Err(std::io::Error::other(format!("more than {limit} devices are built on the block device")));
+        }
+        let base = sys.join(format!("dev/block/{}:{}", libc::major(d), libc::minor(d)));
+        for e in std::fs::read_dir(&base).map_err(|e| bad(&base, e))? {
+            let e = e.map_err(|e| bad(&base, e))?;
+            match std::fs::symlink_metadata(e.path().join("partition")) {
+                Ok(_) => todo.push(dev_of(&e.path())?),
+                Err(x) if x.kind() == std::io::ErrorKind::NotFound => {}
+                Err(x) => return Err(bad(&e.path(), x)),
+            }
+        }
+        let h = base.join("holders");
+        match std::fs::read_dir(&h) {
+            Ok(rd) => {
+                for e in rd {
+                    let e = e.map_err(|e| bad(&h, e))?;
+                    todo.push(dev_of(&sys.join("class/block").join(e.file_name()))?);
                 }
             }
-        }
-        if let Ok(rd) = std::fs::read_dir(base.join("holders")) {
-            for e in rd.flatten() {
-                todo.extend(dev_of(&std::path::Path::new("/sys/class/block").join(e.file_name())));
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(bad(&h, e)),
         }
     }
-    out
+    Ok(out)
 }
 
-fn path_check(st: Stat, path: Option<Vec<u8>>, host: &HashMap<u64, MountLine>) -> PathCheck {
+/// What to look for, for a file, a folder or a mount point at `st`.
+pub fn path_check(st: Stat, path: Option<Vec<u8>>, host: &HashMap<u64, MountLine>) -> PathCheck {
     let folder = st.is_dir();
-    let root_mount = folder && st.mount_root;
-    let m = host.get(&st.mnt_id).cloned();
-    PathCheck { st, path, folder, root_mount, sb_dev: m.as_ref().map(|m| m.dev), mount: if root_mount { m } else { None } }
+    let m = host.get(&st.mnt_id);
+    let mount_point = folder && st.mount_root && path.is_some() && m.is_some();
+    let root_of_fs = mount_point && m.is_some_and(|m| m.root == b"/" && !m.cut);
+    let whole_fs = root_of_fs && m.is_some_and(|m| m.dev == st.dev);
+    PathCheck { st, path, folder, whole_fs, sb_dev: m.map(|m| m.dev), mount: if root_of_fs { m.cloned() } else { None } }
 }
 
 /// The mounts in the host's namespace of a device in `devs`: by the
-/// device number mountinfo shows, or by its source when that is a device
-/// node in /dev (btrfs shows a device number of its own), looked up beneath
-/// the host's root, never by text.
-fn mounts_of(devs: &HashSet<u64>, host: &HashMap<u64, MountLine>, root: &OwnedFd) -> std::io::Result<Vec<MountLine>> {
+/// device number mountinfo shows, or, for btrfs (which shows a device
+/// number of its own), by its source when that is a device node: looked up
+/// in /dev, beneath it and on its file system only, never by text.
+fn mounts_of(devs: &HashSet<u64>, host: &HashMap<u64, MountLine>, root: &OwnedFd, deadline: &Deadline) -> std::io::Result<Vec<MountLine>> {
     let mut seen: HashMap<Vec<u8>, bool> = HashMap::new();
+    let mut devdir: Option<OwnedFd> = None;
     let mut out = Vec::new();
     for m in host.values() {
-        let from = devs.contains(&m.dev)
-            || (m.source.starts_with(b"/dev/") && {
-                match seen.get(&m.source) {
+        let mut from = devs.contains(&m.dev);
+        if !from && m.fstype == b"btrfs" {
+            if let Some(rel) = m.source.strip_prefix(b"/dev/") {
+                from = match seen.get(&m.source) {
                     Some(b) => *b,
                     None => {
-                        let b = match sys::openat2_b(root.as_raw_fd(), &m.source[1..], libc::O_PATH, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_MAGICLINKS).and_then(|fd| sys::fstat(fd.as_raw_fd())) {
+                        if devdir.is_none() {
+                            let cannot = || std::io::Error::other("/dev could not be looked at");
+                            let d = sys::lookup_local(root, b"dev", host, deadline)?.ok_or_else(cannot)?;
+                            // Looked into: it must be local too.
+                            if !host.get(&sys::fstat(d.as_raw_fd())?.mnt_id).is_some_and(|m| sys::local_fs(&m.fstype)) {
+                                return Err(cannot());
+                            }
+                            devdir = Some(d);
+                        }
+                        let dd = devdir.as_ref().map(|d| d.as_raw_fd()).unwrap_or(-1);
+                        let b = match sys::openat2_b(dd, rel, libc::O_PATH, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_MAGICLINKS | sys::RESOLVE_NO_XDEV).and_then(|fd| sys::fstat(fd.as_raw_fd())) {
                             Ok(s) => s.mode & libc::S_IFMT == libc::S_IFBLK && devs.contains(&s.rdev),
-                            Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT) | Some(libc::ENOTDIR) | Some(libc::ELOOP)) => false,
+                            Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT) | Some(libc::ENOTDIR) | Some(libc::ELOOP) | Some(libc::EXDEV)) => false,
                             Err(e) => return Err(std::io::Error::other(format!("the source of a mount: {e}"))),
                         };
                         seen.insert(m.source.clone(), b);
                         b
                     }
-                }
-            });
+                };
+            }
+        }
         if from {
             out.push(m.clone());
         }
@@ -478,7 +721,7 @@ fn mounts_of(devs: &HashSet<u64>, host: &HashMap<u64, MountLine>, root: &OwnedFd
 pub fn walk(target: &Target, deadline: &Deadline) -> std::io::Result<Walk> {
     deadline.check()?;
     if let Target::Inhibitor { what } = target {
-        return inhibitors(what);
+        return inhibitors(what, deadline);
     }
     let host_root = sys::host_root()?;
     let host = sys::host_mounts(deadline)?;
@@ -486,7 +729,7 @@ pub fn walk(target: &Target, deadline: &Deadline) -> std::io::Result<Walk> {
     match target {
         Target::Inhibitor { .. } => unreachable!(),
         Target::Port { port, protocol, address } => {
-            for s in diag::sockets(*port, *protocol, *address)? {
+            for s in diag::sockets(*port, *protocol, *address, deadline)? {
                 plan.socks.insert(s.inode, s);
             }
             if plan.socks.is_empty() {
@@ -496,18 +739,20 @@ pub fn walk(target: &Target, deadline: &Deadline) -> std::io::Result<Walk> {
         Target::Lock { st } => plan.lock = Some(*st),
         Target::Device { rdev, block } => {
             plan.block = *block;
-            plan.devs = if *block { block_family(*rdev) } else { HashSet::from([*rdev]) };
+            plan.devs = if *block { block_family(*rdev, std::path::Path::new("/sys"), 4096, deadline)? } else { HashSet::from([*rdev]) };
             if *block {
                 // Each file system mounted from one of them, as its mount
                 // point: what is open, mapped or worked in beneath it, and
                 // other namespaces' copies.
-                for m in mounts_of(&plan.devs, &host, &host_root)? {
-                    let rel: &[u8] = if m.point == b"/" { b"." } else { &m.point[1..] };
-                    let fd = sys::openat2_b(host_root.as_raw_fd(), rel, libc::O_PATH | libc::O_NOFOLLOW, sys::BENEATH_STRICT)
-                        .map_err(|e| std::io::Error::other(format!("mount point {}: {e}", String::from_utf8_lossy(&m.point))))?;
+                for m in mounts_of(&plan.devs, &host, &host_root, deadline)? {
+                    let cannot = || std::io::Error::other("a mount of the device could not be looked at (its mount point is too long, beneath a file system that is not local, or covered by another mount)");
+                    if m.cut {
+                        return Err(cannot());
+                    }
+                    let fd = sys::lookup_local(&host_root, &m.point, &host, deadline)?.ok_or_else(cannot)?;
                     let st = sys::fstat(fd.as_raw_fd())?;
                     if st.mnt_id != m.id {
-                        return Err(std::io::Error::other(format!("{} is covered by another mount: what is beneath it cannot be looked at", String::from_utf8_lossy(&m.point))));
+                        return Err(cannot());
                     }
                     plan.paths.push(path_check(st, Some(m.point.clone()), &host));
                 }
@@ -518,7 +763,7 @@ pub fn walk(target: &Target, deadline: &Deadline) -> std::io::Result<Walk> {
     let host_ns = std::fs::read_link("/proc/1/ns/mnt")?;
     let mut ctx = Ctx { me: std::process::id() as i32, deadline, host_ns, host, host_root, ns_seen: HashMap::new() };
     let mut out = Walk::default();
-    for pid in sys::pids()? {
+    for pid in sys::pids(deadline)? {
         deadline.check()?;
         if pid == ctx.me {
             continue;
@@ -531,7 +776,7 @@ pub fn walk(target: &Target, deadline: &Deadline) -> std::io::Result<Walk> {
         let hows = ctx.look(pid, &pidfd, &plan)?;
         // Read while it ran: if it has ended since, what was read may be
         // its own or nothing; it holds nothing now.
-        if hows.is_empty() || !sys::pidfd_alive(pidfd.as_raw_fd()) {
+        if hows.is_empty() || !sys::pidfd_alive(pidfd.as_raw_fd()).map_err(|e| ctx_err(pid, "pidfd", e))? {
             continue;
         }
         for how in hows {
@@ -542,85 +787,140 @@ pub fn walk(target: &Target, deadline: &Deadline) -> std::io::Result<Walk> {
     Ok(out)
 }
 
+/// Whether a process holds one of logind's inhibitor FIFOs open
+/// (/run/systemd/inhibit/<n>.ref: logind hands its write end to the
+/// program that took the inhibitor).
+fn holds_inhibitor(pid: i32, deadline: &Deadline) -> std::io::Result<bool> {
+    let dir = format!("/proc/{pid}/fd");
+    let Some(rd) = soft(std::fs::read_dir(&dir))? else { return Ok(false) };
+    for (i, e) in rd.enumerate() {
+        if i % 512 == 511 {
+            deadline.check()?;
+        }
+        let Some(e) = soft(e)? else { return Ok(false) };
+        if let Link::Path(l) = link(&format!("{dir}/{}", e.file_name().to_string_lossy()))? {
+            if l.starts_with(b"/run/systemd/inhibit/") && l.ends_with(b".ref") {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// logind's inhibitors of `what`, from its list (org.freedesktop.login1
-/// ListInhibitors, through busctl, with a time limit and a bound on its
-/// output). The subject comes from the PID, never from the "who" the
-/// inhibitor wrote. logind gives a PID: it is held by a pidfd as soon as
-/// the list is read; a PID reused between logind's answer and that is the
-/// one gap left.
-fn inhibitors(what: &str) -> std::io::Result<Walk> {
+/// ListInhibitors, through busctl, with what is left of the call's time
+/// and a bound on its output). The subject comes from the PID, never from
+/// the "who" the inhibitor wrote. logind gives a PID, not a handle: it is
+/// held by a pidfd, and while it is held the observation is checked again:
+/// the process must hold one of logind's inhibitor FIFOs open. A PID that
+/// has ended, or whose process holds none (the inhibitor lives on in
+/// another process that got the descriptor, or the PID was reused), is
+/// answered as an inhibitor whose program could not be identified.
+fn inhibitors(what: &str, deadline: &Deadline) -> std::io::Result<Walk> {
     let out = sys::run(
         "/usr/bin/busctl",
         &["--json=short", "call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "ListInhibitors"],
         std::time::Duration::from_secs(5),
         1 << 20,
+        deadline,
     )
-    .map_err(|e| std::io::Error::other(format!("logind's list of inhibitors could not be read: {e}")))?;
-    let v: serde_json::Value = serde_json::from_slice(&out).map_err(std::io::Error::other)?;
+    .map_err(|e| std::io::Error::new(e.kind(), format!("logind's list of inhibitors could not be read: {e}")))?;
+    let v: serde_json::Value = serde_json::from_slice(&out).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let mut w = Walk::default();
-    for h in parse_inhibitors(&v, what) {
-        if !w.pidfds.contains_key(&h.pid) {
-            match sys::pidfd_open(h.pid) {
-                Ok(p) => {
-                    w.pidfds.insert(h.pid, p);
-                }
-                Err(e) if sys::gone(&e) => continue,
-                Err(e) => return Err(e),
-            }
+    for h in parse_inhibitors(&v, what)? {
+        deadline.check()?;
+        if w.pidfds.contains_key(&h.pid) {
+            w.hits.push(h);
+            continue;
         }
-        w.hits.push(h);
+        let pidfd = match sys::pidfd_open(h.pid) {
+            Ok(p) => p,
+            Err(e) if e.raw_os_error() == Some(libc::ESRCH) => {
+                w.unidentified.push(h.how);
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        if holds_inhibitor(h.pid, deadline)? && sys::pidfd_alive(pidfd.as_raw_fd())? {
+            w.pidfds.insert(h.pid, pidfd);
+            w.hits.push(h);
+        } else {
+            w.unidentified.push(h.how);
+        }
     }
     Ok(w)
 }
 
-pub fn parse_inhibitors(v: &serde_json::Value, what: &str) -> Vec<Hit> {
+/// The inhibitors of `what` in busctl's answer. An answer that is not the
+/// list's form, or an entry that is not an inhibitor's, is an error, never
+/// an empty list.
+pub fn parse_inhibitors(v: &serde_json::Value, what: &str) -> std::io::Result<Vec<Hit>> {
+    let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "logind's list of inhibitors is not in the form expected");
+    let list = v.get("data").and_then(|d| d.get(0)).and_then(|d| d.as_array()).ok_or_else(bad)?;
     let mut out: Vec<Hit> = Vec::new();
-    let list = v.get("data").and_then(|d| d.get(0)).and_then(|d| d.as_array()).cloned().unwrap_or_default();
+    let mut seen: HashSet<Hit> = HashSet::new();
     for i in list {
-        let Some(a) = i.as_array() else { continue };
-        let (Some(w), Some(mode), Some(pid)) = (a.first().and_then(|x| x.as_str()), a.get(3).and_then(|x| x.as_str()), a.get(5).and_then(|x| x.as_i64())) else { continue };
-        if w.split(':').any(|x| x == what) && pid > 0 && pid <= i32::MAX as i64 {
+        let a = i.as_array().filter(|a| a.len() == 6).ok_or_else(bad)?;
+        let (Some(w), Some(mode), Some(pid)) = (a[0].as_str(), a[3].as_str(), a[5].as_u64()) else { return Err(bad()) };
+        if pid == 0 || pid > i32::MAX as u64 {
+            return Err(bad());
+        }
+        if w.split(':').any(|x| x == what) {
             let h = Hit { pid: pid as i32, how: format!("{} {what}", if mode == "delay" { "delays" } else { "inhibits" }) };
-            if !out.contains(&h) {
+            if seen.insert(h.clone()) {
                 out.push(h);
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// The holders, as `caller` may see them: one per subject and way, with
-/// the PIDs it may be given and a detail made for the group.
-pub fn name(w: &Walk, caller: Caller, names: &mut Names) -> Vec<Holder> {
+/// the PIDs it may be given and a detail made for the group. A process that
+/// could not be identified fails the call (`identify::identify`).
+pub fn name(w: &Walk, caller: Caller, names: &mut Names, deadline: &Deadline) -> std::io::Result<Vec<Holder>> {
     let mut found: HashMap<i32, identify::Found> = HashMap::new();
     struct G {
         subject: Subject,
         how: String,
         pids: Vec<i32>,
+        pid_set: HashSet<i32>,
         details: Vec<String>,
+        detail_set: HashSet<String>,
     }
     let mut groups: Vec<G> = Vec::new();
     let mut index: HashMap<(Subject, String), usize> = HashMap::new();
     for h in &w.hits {
-        let f = found.entry(h.pid).or_insert_with(|| identify::identify(h.pid, w.pidfds.get(&h.pid), caller, names)).clone();
+        let f = match found.get(&h.pid) {
+            Some(f) => f.clone(),
+            None => {
+                let f = identify::identify(h.pid, w.pidfds.get(&h.pid), caller, names, deadline)?;
+                found.insert(h.pid, f.clone());
+                f
+            }
+        };
         let (subject, show) = identify::view(&f, caller);
         let key = (Subject { detail: String::new(), ..subject.clone() }, h.how.clone());
         let i = *index.entry(key).or_insert_with(|| {
-            groups.push(G { subject: subject.clone(), how: h.how.clone(), pids: Vec::new(), details: Vec::new() });
+            groups.push(G { subject: subject.clone(), how: h.how.clone(), pids: Vec::new(), pid_set: HashSet::new(), details: Vec::new(), detail_set: HashSet::new() });
             groups.len() - 1
         });
         let g = &mut groups[i];
-        if show && !g.pids.contains(&h.pid) {
+        if show && g.pid_set.insert(h.pid) {
             g.pids.push(h.pid);
         }
-        if !g.details.contains(&subject.detail) {
+        if g.detail_set.insert(subject.detail.clone()) {
             g.details.push(subject.detail);
         }
     }
-    groups
-        .into_iter()
-        .map(|g| Holder { subject: Subject { detail: group_detail(&g.details), ..g.subject }, how: g.how, pids: g.pids })
-        .collect()
+    let mut out: Vec<Holder> = groups.into_iter().map(|g| Holder { subject: Subject { detail: group_detail(&g.details), ..g.subject }, how: g.how, pids: g.pids }).collect();
+    let mut seen = HashSet::new();
+    for how in &w.unidentified {
+        if seen.insert(how.clone()) {
+            out.push(Holder { subject: identify::unidentified("logind names a program that has ended, or that no longer holds this inhibitor itself"), how: how.clone(), pids: Vec::new() });
+        }
+    }
+    Ok(out)
 }
 
 /// One detail for a group of processes: "unit; exe; PIDs 1, 2" when they
@@ -642,7 +942,7 @@ pub fn group_detail(d: &[String]) -> String {
 /// Who holds the target, as `caller` may see it.
 pub fn holders(target: &Target, caller: Caller, names: &mut Names, deadline: &Deadline) -> std::io::Result<Vec<Holder>> {
     let w = walk(target, deadline)?;
-    Ok(name(&w, caller, names))
+    name(&w, caller, names, deadline)
 }
 
 #[cfg(test)]
@@ -653,27 +953,44 @@ mod tests {
         Deadline::after(std::time::Duration::from_secs(60))
     }
 
+    fn ml(dev: u64, ino: u64, path: &[u8]) -> MapLine {
+        MapLine { dev, ino, path: path.to_vec(), deleted: false, cut: false }
+    }
+
     #[test]
     fn maps_locks_and_inhibitors() {
-        let p = parse_maps_line(b"7f00-7f01 r-xp 00000000 fd:01 1234                       /usr/lib/libc.so.6").unwrap();
-        assert_eq!(p, (sys::makedev(0xfd, 1), 1234, b"/usr/lib/libc.so.6".to_vec(), false));
-        assert!(parse_maps_line(b"7f02-7f03 rw-p 00000000 00:00 0 ").is_none());
-        let d = parse_maps_line(b"7f04-7f05 r--p 00000000 00:2f 99 /home/u/user/my file (deleted) (deleted)").unwrap();
-        assert_eq!((d.2.as_slice(), d.3), (&b"/home/u/user/my file (deleted)"[..], true));
+        let p = parse_maps_line(b"7f00-7f01 r-xp 00000000 fd:01 1234                       /usr/lib/libc.so.6").unwrap().unwrap();
+        assert_eq!(p, ml(sys::makedev(0xfd, 1), 1234, b"/usr/lib/libc.so.6"));
+        // A mapping of no file is a valid line that holds nothing; a line
+        // that is not maps's form is an error.
+        assert!(parse_maps_line(b"7f02-7f03 rw-p 00000000 00:00 0 ").unwrap().is_none());
+        assert!(parse_maps_line(b"7f02-7f03 rw-p 00000000 00:00 0").unwrap().is_none());
+        assert!(parse_maps_line(b"7f02-7f03 rw-p 00000000 00:00").is_err());
+        assert!(parse_maps_line(b"7f02-7f03 rw-p 00000000 zz:00 5 /x").is_err());
+        assert!(parse_maps_line(b"7f02-7f03 rw-p").is_err());
+        let d = parse_maps_line(b"7f04-7f05 r--p 00000000 00:2f 99 /home/u/user/my file (deleted) (deleted)").unwrap().unwrap();
+        assert_eq!((d.path.as_slice(), d.deleted), (&b"/home/u/user/my file (deleted)"[..], true));
         // A name that is not UTF-8, and a newline in a name.
-        let n = parse_maps_line(b"7f04-7f05 r--p 00000000 00:2f 99 /x/\xff\\012y").unwrap();
-        assert_eq!(n.2, b"/x/\xff\ny".to_vec());
+        let n = parse_maps_line(b"7f04-7f05 r--p 00000000 00:2f 99 /x/\xff\\012y").unwrap().unwrap();
+        assert_eq!(n.path, b"/x/\xff\ny".to_vec());
         let fi = "pos:\t0\nflags:\t02\nmnt_id:\t40\nino:\t99\nlock:\t1: FLOCK  ADVISORY  WRITE 33 00:2f:99 0 EOF\nlock:\t2: OFDLCK ADVISORY  READ  -1 00:2f:99 0 EOF\n";
         assert_eq!(fdinfo_locks(fi, 99, 40), vec!["lock (exclusive)", "lock (shared)"]);
         // The descriptor was reused for another file between statx and fdinfo.
         assert!(fdinfo_locks(fi, 98, 40).is_empty());
         assert!(fdinfo_locks(fi, 99, 41).is_empty());
-        let v = serde_json::json!({"type": "a(ssssuu)", "data": [[["sleep:shutdown", "x", "y", "block", 1000, 42], ["idle", "x", "y", "block", 0, 7], ["shutdown", "z", "w", "delay", 0, 8]]]});
-        assert_eq!(parse_inhibitors(&v, "shutdown"), vec![Hit { pid: 42, how: "inhibits shutdown".into() }, Hit { pid: 8, how: "delays shutdown".into() }]);
+        let v = serde_json::json!({"type": "a(ssssuu)", "data": [[["sleep:shutdown", "x", "y", "block", 1000, 42], ["idle", "x", "y", "block", 0, 7], ["shutdown", "z", "w", "delay", 0, 8], ["shutdown", "z", "w", "delay", 0, 8]]]});
+        assert_eq!(parse_inhibitors(&v, "shutdown").unwrap(), vec![Hit { pid: 42, how: "inhibits shutdown".into() }, Hit { pid: 8, how: "delays shutdown".into() }]);
+        // An answer in another form, or a broken entry, is an error; an
+        // empty list is an answer.
+        assert!(parse_inhibitors(&serde_json::json!({"type": "a(ssssuu)", "data": [[]]}), "sleep").unwrap().is_empty());
+        assert!(parse_inhibitors(&serde_json::json!({"type": "a(ssssuu)"}), "sleep").is_err());
+        assert!(parse_inhibitors(&serde_json::json!({"data": [[["sleep", "x", "y", "block", 0]]]}), "sleep").is_err());
+        assert!(parse_inhibitors(&serde_json::json!({"data": [[["sleep", "x", "y", "block", 0, "42"]]]}), "sleep").is_err());
         let mi = sys::parse_mountinfo(b"50 1 0:60 / /home/u1/user/mnt rw shared:30 - tmpfs who-test rw\n\
             70 69 0:60 / /home/u1/user/mnt rw master:30 - tmpfs who-test rw\n\
             80 79 0:60 / /home/u1/user/mnt rw - tmpfs who-test rw\n\
-            81 79 0:61 / /x rw - tmpfs who-test rw\n");
+            81 79 0:61 / /x rw - tmpfs who-test rw\n")
+        .unwrap();
         assert!(!holds_copy(&mi[1], &mi[0]), "a slave follows the unmount");
         assert!(holds_copy(&mi[2], &mi[0]), "a private copy holds it");
         assert!(!holds_copy(&mi[3], &mi[0]), "another file system");
@@ -681,9 +998,74 @@ mod tests {
         assert!(!under(b"/home/u10", b"/home/u1"));
         assert!(under(b"/a", b"/"));
         assert!(!under(b"/a", b""), "an empty folder is beneath nothing");
+        assert_eq!(under_prefix(b"/home/u1/xxxx", b"/home/u1"), Some(true));
+        assert_eq!(under_prefix(b"/home/u10xxx", b"/home/u1"), Some(false));
+        assert_eq!(under_prefix(b"/home/u", b"/home/u1"), None);
+        assert_eq!(under_prefix(b"/var", b"/home/u1"), Some(false));
         assert_eq!(group_detail(&["u; /bin/x; PID 5".into(), "u; /bin/x; PID 6".into()]), "u; /bin/x; PIDs 5, 6");
         assert_eq!(group_detail(&["u; /bin/x; PID 5".into(), "u; /bin/y; PID 6".into()]), "u; /bin/x; PID 5 | u; /bin/y; PID 6");
         assert_eq!(group_detail(&["u.service".into()]), "u.service");
+    }
+
+    fn mount(id: u64, dev: u64, root: &[u8], point: &[u8]) -> MountLine {
+        MountLine { id, dev, root: root.to_vec(), point: point.to_vec(), fstype: b"ext4".to_vec(), source: b"/dev/sda1".to_vec(), shared: None, master: None, cut: false }
+    }
+
+    fn dir_stat(dev: u64, ino: u64, mnt_id: u64) -> Stat {
+        Stat { dev, ino, mode: libc::S_IFDIR | 0o755, rdev: 0, mnt_id, mount_root: true, uid: 0, size: 0 }
+    }
+
+    // Must fix 1 of the second review: a mount root counts as the whole file
+    // system only for a mount of the host's, checked, whose root is the file
+    // system's root.
+    #[test]
+    fn a_mount_root_is_the_whole_file_system_only_when_it_is_one() {
+        let dev = sys::makedev(8, 1);
+        let host = HashMap::from([(40, mount(40, dev, b"/", b"/mnt/disk")), (41, mount(41, dev, b"/data/sub", b"/srv/sub"))]);
+        // A host mount of the file system's root, its path checked: yes.
+        let pc = path_check(dir_stat(dev, 2, 40), Some(b"/mnt/disk".to_vec()), &host);
+        assert!(pc.whole_fs && pc.mount.is_some());
+        // A host bind mount of a folder: by path only.
+        let pc = path_check(dir_stat(dev, 77, 41), Some(b"/srv/sub".to_vec()), &host);
+        assert!(!pc.whole_fs && pc.mount.is_none());
+        // A caller's own bind mount (a mount ID that is not the host's,
+        // no host path): never by device.
+        let pc = path_check(dir_stat(dev, 2, 99), None, &host);
+        assert!(!pc.whole_fs);
+        // The host's mount, but its path could not be checked.
+        let pc = path_check(dir_stat(dev, 2, 40), None, &host);
+        assert!(!pc.whole_fs);
+        // A root that is not the file system's device (a btrfs subvolume).
+        let pc = path_check(dir_stat(sys::makedev(0, 50), 256, 40), Some(b"/mnt/disk".to_vec()), &host);
+        assert!(!pc.whole_fs);
+    }
+
+    // Must fix 5: each collector fails when a source fails, next to one that
+    // answers with nothing.
+    #[test]
+    fn a_family_that_cannot_be_read_is_an_error() {
+        let d = std::env::temp_dir().join(format!("who-sysfs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let disk = d.join("dev/block/8:0");
+        std::fs::create_dir_all(disk.join("sda1")).unwrap();
+        std::fs::write(disk.join("sda1/partition"), "1").unwrap();
+        std::fs::write(disk.join("sda1/dev"), "8:1\n").unwrap();
+        std::fs::create_dir_all(disk.join("holders/dm-0")).unwrap();
+        std::fs::create_dir_all(d.join("class/block/dm-0")).unwrap();
+        std::fs::write(d.join("class/block/dm-0/dev"), "253:0\n").unwrap();
+        for x in ["8:1", "253:0"] {
+            std::fs::create_dir_all(d.join("dev/block").join(x)).unwrap();
+        }
+        let f = block_family(sys::makedev(8, 0), &d, 4096, &dl()).unwrap();
+        assert_eq!(f, HashSet::from([sys::makedev(8, 0), sys::makedev(8, 1), sys::makedev(253, 0)]));
+        // The limit is an error, not a family cut short.
+        assert!(block_family(sys::makedev(8, 0), &d, 2, &dl()).is_err());
+        // A device whose number cannot be read.
+        std::fs::write(d.join("class/block/dm-0/dev"), "garbage\n").unwrap();
+        assert!(block_family(sys::makedev(8, 0), &d, 4096, &dl()).is_err());
+        // A device sysfs does not know.
+        assert!(block_family(sys::makedev(9, 9), &d, 4096, &dl()).is_err());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn child_holding(f: &std::path::Path) -> std::process::Child {
@@ -727,25 +1109,46 @@ mod tests {
         let dst = sys::statx(libc::AT_FDCWD, dir.to_str().unwrap(), 0).unwrap();
         let d2 = walk(&Target::Path { st: dst, path: None }, &dl()).unwrap();
         let no_path = !d2.hits.iter().any(|x| x.pid == child.id() as i32);
+        // The deadline passes in the middle of the call, at every point in
+        // turn: the answer is TimedOut, or (once there are checks enough)
+        // the whole answer; never part of it.
+        let mut n = 1;
+        let full = loop {
+            let dn = Deadline::after_checks(n);
+            match holders(&path_target(&f), Caller::System, &mut Names::with_table(""), &dn) {
+                Err(e) => assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "{e}"),
+                Ok(v) => break v,
+            }
+            n = if n < 64 { n + 1 } else { n * 2 };
+        };
+        let ok_full = full.iter().any(|x| x.pids.contains(&(child.id() as i32)));
         // The holder ends before it is named: it is named as gone, never as
         // whatever has its PID now.
         let _ = child.kill();
         let _ = child.wait();
         let mut names = Names::with_table("");
-        let named = name(&h, Caller::System, &mut names);
+        let named = name(&h, Caller::System, &mut names, &dl()).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(ok_open, "{h:?}");
         assert!(ok_lock, "{l:?}");
         assert!(ok_dir, "{d:?}");
         assert!(no_path, "{d2:?}");
+        assert!(ok_full, "{full:?}");
         assert!(named.iter().all(|x| x.subject.kind == crate::subject::Kind::Gone || x.pids.iter().all(|p| *p != child.id() as i32)), "{named:?}");
     }
 
     #[test]
     fn a_deadline_passed_is_an_error() {
         let f = std::env::temp_dir();
-        let past = Deadline(std::time::Instant::now() - std::time::Duration::from_secs(1));
+        let past = Deadline::after_checks(0);
         let e = walk(&path_target(&f), &past).unwrap_err();
         assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+        // In the middle of the walk (it passed the first check, and fails
+        // while reading the host's mounts; as another user than root it
+        // fails before, on the host's root).
+        let e = walk(&path_target(&f), &Deadline::after_checks(1)).unwrap_err();
+        if unsafe { libc::geteuid() } == 0 {
+            assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+        }
     }
 }

@@ -42,8 +42,9 @@ IPAddressDeny=any
 SystemCallArchitectures=native
 # A deny list only (an allow list such as @system-service would need
 # openat2 in it): no tracing of another process, whatever CAP_SYS_PTRACE
-# would allow.
-SystemCallFilter=~ptrace process_vm_readv process_vm_writev kcmp
+# would allow, no opening of a file by its handle, and none of the
+# interfaces the service never uses.
+SystemCallFilter=~ptrace process_vm_readv process_vm_writev kcmp open_by_handle_at name_to_handle_at userfaultfd io_uring_setup io_uring_enter io_uring_register process_madvise process_mrelease
 SystemCallErrorNumber=EPERM
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
@@ -51,6 +52,9 @@ RestrictRealtime=yes
 UMask=0077
 LimitCORE=0
 TasksMax=128
+# Reclaim starts before the limit: a walk past a process with very many
+# descriptors charges the kernel's /proc entries to the service.
+MemoryHigh=192M
 MemoryMax=256M
 Environment=PATH=/usr/bin
 StandardInput=null

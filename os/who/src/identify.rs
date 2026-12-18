@@ -43,70 +43,62 @@ pub enum Sandbox {
     Unchecked,
 }
 
-/// File systems on which a lookup or a read cannot be made to wait by
-/// whoever serves them (no FUSE, no network file system).
-const LOCAL_FS: [&[u8]; 9] = [b"tmpfs", b"overlay", b"btrfs", b"ext4", b"xfs", b"erofs", b"squashfs", b"ramfs", b"rootfs"];
-
-/// The file system type of mount `mnt_id` in the mount namespace of `pid`.
-fn fstype_of(pid: i32, mnt_id: u64) -> Option<Vec<u8>> {
-    let d = sys::Deadline::after(std::time::Duration::from_secs(2));
-    let mut out = None;
-    sys::each_line(&format!("/proc/{pid}/mountinfo"), sys::MOUNT_LINE_MAX, &d, |l| match sys::parse_mount_line(l) {
-        Some(m) if m.id == mnt_id => {
-            out = Some(m.fstype);
-            false
-        }
-        _ => true,
-    })
-    .ok()?;
-    out
-}
+/// File systems a sandbox's root may be on for its `.flatpak-info` to be
+/// looked up (Flatpak's is a tmpfs): no FUSE, no network file system, no
+/// overlay (whose layers could be either).
+const ROOT_FS: [&[u8]; 7] = [b"tmpfs", b"btrfs", b"ext4", b"xfs", b"erofs", b"squashfs", b"ramfs"];
 
 /// The app named by `/proc/<pid>/root/.flatpak-info`: the file Flatpak puts
 /// at the root of every sandbox, which the portal frontend also reads.
 /// Nothing in another process's root is opened for reading before it is
-/// checked: the root must be on a local file system; the entry is opened
+/// checked: the root must be on a local file system (`ROOT_FS`, found by
+/// the device of the held root: `sys::fstype_by_dev`); the entry is opened
 /// O_PATH with no link followed; it must be a regular file of at most
 /// 64 KiB, owned by `uid` (the process's user), on a tmpfs (Flatpak's own);
 /// only then is it opened again, through the checked descriptor, and read.
-/// Only an app id that passes `rule::valid_app_id` is kept from it.
-pub fn flatpak_info(pid: i32, uid: u32) -> Sandbox {
+/// Only an app id that passes `rule::valid_app_id` is kept from it. Only
+/// the deadline is an error; anything else that fails is `Unchecked`.
+pub fn flatpak_info(pid: i32, uid: u32, deadline: &sys::Deadline) -> std::io::Result<Sandbox> {
+    let soft = |r: std::io::Result<Option<Vec<u8>>>| match r {
+        Ok(t) => Ok(t),
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Err(e),
+        Err(_) => Ok(None),
+    };
     let p = std::ffi::CString::new(format!("/proc/{pid}/root")).unwrap();
     // SAFETY: a valid C string; O_PATH opens nothing for reading.
     let r = unsafe { libc::open(p.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) };
     if r < 0 {
-        return Sandbox::Unchecked;
+        return Ok(Sandbox::Unchecked);
     }
     // SAFETY: a new descriptor that we own.
     let root = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(r) };
-    let Ok(rst) = sys::fstat(root.as_raw_fd()) else { return Sandbox::Unchecked };
-    if !fstype_of(pid, rst.mnt_id).is_some_and(|t| LOCAL_FS.contains(&t.as_slice())) {
-        return Sandbox::Unchecked;
+    if !soft(sys::fstype_by_dev(pid, &root, deadline))?.is_some_and(|t| ROOT_FS.contains(&t.as_slice())) {
+        return Ok(Sandbox::Unchecked);
     }
     let fd = match sys::openat2(root.as_raw_fd(), ".flatpak-info", libc::O_PATH | libc::O_NOFOLLOW, sys::BENEATH_STRICT) {
         Ok(f) => f,
-        Err(e) if e.raw_os_error() == Some(libc::ENOENT) => return Sandbox::None,
-        Err(_) => return Sandbox::Unchecked,
+        Err(e) if e.raw_os_error() == Some(libc::ENOENT) => return Ok(Sandbox::None),
+        Err(_) => return Ok(Sandbox::Unchecked),
     };
-    let Ok(st) = sys::fstat(fd.as_raw_fd()) else { return Sandbox::Unchecked };
-    if !st.is_reg() || st.size > 64 << 10 || st.uid != uid || fstype_of(pid, st.mnt_id).as_deref() != Some(b"tmpfs") {
-        return Sandbox::Unchecked;
+    let Ok(st) = sys::fstat(fd.as_raw_fd()) else { return Ok(Sandbox::Unchecked) };
+    if !st.is_reg() || st.size > 64 << 10 || st.uid != uid || soft(sys::fstype_by_dev(pid, &fd, deadline))?.as_deref() != Some(b"tmpfs") {
+        return Ok(Sandbox::Unchecked);
     }
     let again = std::ffi::CString::new(format!("/proc/self/fd/{}", fd.as_raw_fd())).unwrap();
     // SAFETY: a valid C string.
     let r = unsafe { libc::open(again.as_ptr(), libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC) };
     if r < 0 {
-        return Sandbox::Unchecked;
+        return Ok(Sandbox::Unchecked);
     }
     // SAFETY: a new descriptor that we own.
     let f = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(r) };
     if !sys::fstat(f.as_raw_fd()).is_ok_and(|s| (s.dev, s.ino) == (st.dev, st.ino)) {
-        return Sandbox::Unchecked;
+        return Ok(Sandbox::Unchecked);
     }
-    match sys::read_regular(&f, 64 << 10).ok().and_then(|t| rule::flatpak_info_name(&t)) {
+    Ok(match sys::read_regular(&f, 64 << 10).ok().and_then(|t| rule::flatpak_info_name(&t)) {
         Some(n) if rule::valid_app_id(&n) => Sandbox::App(n),
         _ => Sandbox::Unchecked,
-    }
+    })
 }
 
 /// Whether a process's root is the host's root (the same folder). A caller
@@ -120,13 +112,14 @@ pub fn root_is_host(pid: i32) -> bool {
 }
 
 fn exe(pid: i32) -> String {
-    std::fs::read_link(format!("/proc/{pid}/exe"))
+    let e = std::fs::read_link(format!("/proc/{pid}/exe"))
         .map(|p| p.to_string_lossy().into_owned())
         .or_else(|_| sys::read_small(&format!("/proc/{pid}/comm"), 64).map(|c| String::from_utf8_lossy(&c).trim().to_string()))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    crate::names::clean(&e)
 }
 
-fn gone() -> Found {
+pub fn gone() -> Found {
     Found {
         subject: Subject { kind: Kind::Gone, id: None, name: "A program that has ended".into(), icon: None, detail: "it ended while it was being looked up".into() },
         owner: Owner::Gone,
@@ -134,11 +127,29 @@ fn gone() -> Found {
     }
 }
 
+/// Something holds the target, but which program could not be established.
+pub fn unidentified(why: &str) -> Subject {
+    Subject { kind: Kind::Unknown, id: None, name: "A program that could not be identified".into(), icon: None, detail: why.into() }
+}
+
+/// A failed read of a process's /proc entry: "gone" only if the process is
+/// known to have ended (its pidfd says so); otherwise an error.
+fn ended_or(pidfd: &OwnedFd, e: std::io::Error) -> std::io::Result<Found> {
+    if sys::gone(&e) && !sys::pidfd_alive(pidfd.as_raw_fd())? {
+        return Ok(gone());
+    }
+    Err(e)
+}
+
 /// Identify a process by PID. `pidfd`, if given, is the same process held
 /// open since it was found: the answer is kept only if it is still running
 /// afterwards, so a reused PID cannot be named in its place. Nothing of
-/// another user's is read for a caller who may not see it.
-pub fn identify(pid: i32, pidfd: Option<&OwnedFd>, caller: Caller, names: &mut Names) -> Found {
+/// another user's is read for a caller who may not see it. "Gone" only
+/// when the process is known to have ended; a look that failed is an error
+/// (the call answers Failed); a process that is there but cannot be put in
+/// a place is "unknown".
+pub fn identify(pid: i32, pidfd: Option<&OwnedFd>, caller: Caller, names: &mut Names, deadline: &sys::Deadline) -> std::io::Result<Found> {
+    deadline.check()?;
     let held;
     let pidfd = match pidfd {
         Some(p) => p,
@@ -147,10 +158,14 @@ pub fn identify(pid: i32, pidfd: Option<&OwnedFd>, caller: Caller, names: &mut N
                 held = p;
                 &held
             }
-            Err(_) => return gone(),
+            Err(e) if e.raw_os_error() == Some(libc::ESRCH) => return Ok(gone()),
+            Err(e) => return Err(e),
         },
     };
-    let Ok(text) = sys::read_small(&format!("/proc/{pid}/cgroup"), 64 << 10) else { return gone() };
+    let text = match sys::read_small(&format!("/proc/{pid}/cgroup"), 64 << 10) {
+        Ok(t) => t,
+        Err(e) => return ended_or(pidfd, e),
+    };
     let text = String::from_utf8_lossy(&text);
     let place = match rule::cgroup_of(&text) {
         Some(cg) => rule::place(cg),
@@ -158,39 +173,46 @@ pub fn identify(pid: i32, pidfd: Option<&OwnedFd>, caller: Caller, names: &mut N
     };
     let found = match (caller, place.uid()) {
         (Caller::Desktop { uid }, Some(o)) if o != uid => Found { subject: other_user(), owner: Owner::User(o), unit: None },
-        _ => from_place(pid, &place, names),
+        _ => match from_place(pid, &place, names, deadline) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return Err(e),
+            Err(e) => return ended_or(pidfd, e),
+        },
     };
-    if !sys::pidfd_alive(pidfd.as_raw_fd()) {
-        return gone();
+    if !sys::pidfd_alive(pidfd.as_raw_fd())? {
+        return Ok(gone());
     }
-    found
+    Ok(found)
 }
 
 fn other_user() -> Subject {
     Subject { kind: Kind::OtherUser, id: None, name: "Another person on this computer".into(), icon: None, detail: String::new() }
 }
 
-/// The subject of a process at `place`.
-pub fn from_place(pid: i32, place: &Place, names: &mut Names) -> Found {
-    let full = |unit: &str| format!("{unit}; {}; PID {pid}", exe(pid));
-    let unknown = |why: String| Found {
-        subject: Subject { kind: Kind::Unknown, id: None, name: "An unidentified program".into(), icon: None, detail: format!("{why}; {}; PID {pid}", exe(pid)) },
-        owner: sys::uid_of(pid).map(Owner::Process).unwrap_or(Owner::Gone),
-        unit: None,
+/// The subject of a process at `place`. An error if what it needs of the
+/// process could not be read.
+pub fn from_place(pid: i32, place: &Place, names: &mut Names, deadline: &sys::Deadline) -> std::io::Result<Found> {
+    let full = |unit: &str| format!("{}; {}; PID {pid}", crate::names::clean(unit), exe(pid));
+    let unknown = |why: String| -> std::io::Result<Found> {
+        Ok(Found {
+            subject: Subject { kind: Kind::Unknown, id: None, name: "An unidentified program".into(), icon: None, detail: format!("{}; {}; PID {pid}", crate::names::clean(&why), exe(pid)) },
+            owner: Owner::Process(sys::uid_of(pid)?),
+            unit: None,
+        })
     };
-    match place {
+    Ok(match place {
         Place::Kernel { init: true } => Found {
             subject: Subject { kind: Kind::Kernel, id: Some("init.scope".into()), name: "The system".into(), icon: None, detail: full("init.scope") },
             owner: Owner::System,
             unit: Some("init.scope".into()),
         },
         Place::Kernel { init: false } => {
-            if !sys::is_kthread(pid) {
+            if !sys::is_kthread(pid)? {
                 return unknown("in the root control group".into());
             }
-            let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+            let comm = sys::read_small(&format!("/proc/{pid}/comm"), 64)?;
             Found {
-                subject: Subject { kind: Kind::Kernel, id: None, name: "The kernel".into(), icon: None, detail: format!("kernel thread {}; PID {pid}", comm.trim()) },
+                subject: Subject { kind: Kind::Kernel, id: None, name: "The kernel".into(), icon: None, detail: format!("kernel thread {}; PID {pid}", crate::names::clean(String::from_utf8_lossy(&comm).trim())) },
                 owner: Owner::Kernel,
                 unit: None,
             }
@@ -209,7 +231,7 @@ pub fn from_place(pid: i32, place: &Place, names: &mut Names) -> Found {
             // The cross-check: Flatpak's own record of the sandbox must agree
             // with the scope; a host app's scope must have none.
             let flatpak = launcher.as_deref() == Some("flatpak");
-            match (flatpak_info(pid, *uid), flatpak) {
+            match (flatpak_info(pid, *uid, deadline)?, flatpak) {
                 (Sandbox::App(n), true) if n == *id => {}
                 (Sandbox::None, false) => {}
                 (Sandbox::App(_), true) => return unknown(format!("{unit}, but its sandbox names another app")),
@@ -238,12 +260,12 @@ pub fn from_place(pid: i32, place: &Place, names: &mut Names) -> Found {
             unit: Some(unit.clone()),
         },
         Place::Environment { uid, id } => Found {
-            subject: Subject { kind: Kind::Environment, id: Some(id.clone()), name: format!("The environment '{id}'"), icon: None, detail: full(&format!("{id}.slice")) },
+            subject: Subject { kind: Kind::Environment, id: Some(id.clone()), name: format!("The environment '{}'", crate::names::clean(id)), icon: None, detail: full(&format!("{id}.slice")) },
             owner: Owner::User(*uid),
             unit: None,
         },
-        Place::Unknown => unknown("in no place the system knows".into()),
-    }
+        Place::Unknown => return unknown("in no place the system knows".into()),
+    })
 }
 
 /// Who is asking, once checked (section 1.2).
@@ -280,8 +302,8 @@ pub fn check_caller(place: &Place, uid: u32, system_apps: &[String]) -> Result<C
     }
     match place {
         // A system unit that does not run as root: what a user's desktop
-        // gets (spec 32 section 1.2, proposed in T113).
-        Place::System { .. } | Place::Kernel { init: true } => Ok(Caller::Desktop { uid }),
+        // gets, not what root gets (spec 32 section 1.2, settled in T113).
+        Place::System { .. } => Ok(Caller::Desktop { uid }),
         Place::Desktop { uid: u, slice, .. } if slice == "session.slice" && *u == uid => Ok(Caller::Desktop { uid }),
         Place::App { uid: u, id, launcher, .. } if *u == uid && trusted_launcher(launcher) && system_apps.iter().any(|a| a == id) => Ok(Caller::Desktop { uid }),
         Place::App { id, .. } => Err(format!("{id} is not one of the system's own apps")),
@@ -347,6 +369,34 @@ mod tests {
         assert!(check_caller(&Place::Machine { unit: "libpod-a.scope".into() }, 0, &apps).is_err());
         assert_eq!(check_caller(&Place::Unknown, 0, &apps), Ok(Caller::System));
         assert!(check_caller(&Place::Unknown, 1000, &apps).is_err());
+        // init.scope is root's; anyone else there is refused.
+        assert!(check_caller(&Place::Kernel { init: true }, 1000, &apps).is_err());
+        assert!(check_caller(&Place::Machine { unit: "machine.slice".into() }, 0, &apps).is_err());
+    }
+
+    // "Gone" only for a process known to have ended; a process that is
+    // there but whose look failed is an error.
+    #[test]
+    fn gone_only_when_it_has_ended() {
+        let d = sys::Deadline::after(std::time::Duration::from_secs(60));
+        let mut names = Names::with_table("");
+        let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = child.id() as i32;
+        let fd = sys::pidfd_open(pid).unwrap();
+        // Running: a read that "failed" with ENOENT is an error, not gone.
+        let e = ended_or(&fd, std::io::Error::from_raw_os_error(libc::ENOENT)).unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(libc::ENOENT));
+        // Another failure is an error whatever the process does.
+        assert!(ended_or(&fd, std::io::Error::from_raw_os_error(libc::EACCES)).is_err());
+        let f = identify(pid, Some(&fd), Caller::System, &mut names, &d).unwrap();
+        assert_ne!(f.subject.kind, Kind::Gone);
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(ended_or(&fd, std::io::Error::from_raw_os_error(libc::ENOENT)).unwrap().subject.kind, Kind::Gone);
+        assert_eq!(identify(pid, Some(&fd), Caller::System, &mut names, &d).unwrap().subject.kind, Kind::Gone);
+        assert_eq!(identify(i32::MAX, None, Caller::System, &mut names, &d).unwrap().subject.kind, Kind::Gone);
+        // A deadline that passed is an error, not an answer.
+        assert!(identify(1, None, Caller::System, &mut names, &sys::Deadline::after_checks(0)).is_err());
     }
 
     #[test]

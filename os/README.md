@@ -97,7 +97,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | Suite | Letters |
 | --- | --- |
 | `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`); `U` update and factory reset; `G` graphics. |
-| `accounts.py` | `O1` to `O23` the ordinary path; `F1` to `F7` Flatpak (part `FP`); `W1` to `W16` rouge-who (part `W`); parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product); each part's stress result is recorded as `S-<part>`. |
+| `accounts.py` | `O1` to `O23` the ordinary path; `F1` to `F7` Flatpak (part `FP`); `W1` to `W19` rouge-who (part `W`); parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product); each part's stress result is recorded as `S-<part>`. |
 | `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence. |
 
 Spec 22's promises are also called P1 to P10; they are not test IDs.
@@ -124,7 +124,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 | `integrity.py` | `integrity.yml` | `graphics` | [28](../specs/28-hardware-profiles.md) 10.7 | `G1` (also records `G2`) |
 | `integrity.py` | `integrity.yml` | `memory` | [32](../specs/32-guarantees-base-system.md) 2.2.1, 2.2.2 | `M1` |
 | `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | short mode: `O`, `short-1` to `short-3`; full mode: one job per part | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1 | `O1` to `O23`; `S-<part>` for `A`, `B-power`, `B-restart`, `B-frontend`, `C`, `D`, `E`, `F`, `P-power`, `P-kill` |
-| `accounts.py` (with `who-guest.py` inside the VM) | `accounts.yml` | `W`, in short and full mode | [32](../specs/32-guarantees-base-system.md) 1, 6 | `W1` to `W16` |
+| `accounts.py` (with `who-guest.py` inside the VM) | `accounts.yml` | `W`, in short and full mode | [32](../specs/32-guarantees-base-system.md) 1, 6 | `W1` to `W19` |
 | `test_harness.py` | `accounts.yml`, step "Harness rules" | every accounts job | [26](../specs/26-account-service.md) 12 | 27 unit tests of the harness's rules |
 | `updates.py` | `updates.yml` | `F` | [29](../specs/29-image-layers.md) 14 | `F-hang`, `F-noroot` |
 | `updates.py` | `updates.yml` | `MS` | [29](../specs/29-image-layers.md) 13.4, [08](../specs/08-base-build.md) 10.1 | `M-ours`, `M-kernel`, `S-ABCA`, `S-ABCA-same-manifest`, `S-ABA` |

@@ -432,10 +432,10 @@ time.sleep(900)
 
 def disks():
     """A loop disk with two partitions (btrfs with a subvolume and its
-    snapshot, and FAT), a tmpfs nested under a plain folder, and a system
-    unit that maps a file in the snapshot and one in the nested mount (each
-    descriptor closed), holds a file open on the FAT partition and works in
-    it."""
+    snapshot; and a device-mapper layer, plain dm-crypt, with FAT on it), a
+    tmpfs nested under a plain folder, and a system unit that maps a file in
+    the snapshot and one in the nested mount (each descriptor closed), holds
+    a file open on the FAT file system and works in it."""
     res = {}
     script = f"""set -eux
 img=/var/tmp/who-disk.img
@@ -445,10 +445,13 @@ dev=$(losetup -P --show -f $img)
 udevadm settle || true
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -b ${{dev}}p2 ] && break; sleep 0.5; done
 mkfs.btrfs -q -f ${{dev}}p1
-mkfs.vfat ${{dev}}p2 >/dev/null
+head -c 32 /dev/urandom > {WORK}/layer.key
+cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 256 --key-file {WORK}/layer.key ${{dev}}p2 who-layer
+mkfs.vfat /dev/mapper/who-layer >/dev/null
 mkdir -p {DISK} {WORK}/vfat {WORK}/nest/inner
 mount ${{dev}}p1 {DISK}
-mount ${{dev}}p2 {WORK}/vfat
+mount /dev/mapper/who-layer {WORK}/vfat
+ls /sys/class/block/$(basename ${{dev}})p2/holders
 mount -t tmpfs -o size=2m who-nest {WORK}/nest/inner
 btrfs -q subvolume create {DISK}/sv
 head -c 65536 /dev/urandom > {DISK}/sv/f.bin
@@ -484,6 +487,7 @@ echo $dev > {WORK}/disk-dev
         res["q"].update({
             "whole_disk_node": who(f"--device {dev}"),
             "partition_node": who(f"--device {dev}p2"),
+            "layer_node": who("--device /dev/mapper/who-layer"),
             "btrfs_partition_number": who(f"--device {majmin(dev + 'p1')} --block"),
             "whole_disk_number": who(f"--device {majmin(dev)} --block"),
         })
@@ -491,8 +495,8 @@ echo $dev > {WORK}/disk-dev
 
 
 def disks_down():
-    sh("systemctl stop who-mapper.service")
-    sh(f"umount {WORK}/nest/inner {WORK}/vfat {DISK}; losetup -D; rm -f /var/tmp/who-disk.img")
+    sh("systemctl stop who-mapper.service who-deep-map.service")
+    sh(f"umount {WORK}/nest/inner {WORK}/vfat {DISK}; cryptsetup close who-layer; losetup -D; rm -f /var/tmp/who-disk.img")
 
 
 PORTS_PY = r"""
@@ -698,6 +702,207 @@ def bounds(user):
     return res
 
 
+# --- the third round (T113): bind mounts, overlong lines, a hung FUSE ----------
+
+BINDSELF_SH = r"""set -e
+mount --bind %(d)s %(d)s
+exec who-holds --json %(d)s
+"""
+
+
+def bindmounts(user):
+    """A mount root is the whole file system only when it is one: the
+    user's desktop, in a user and mount namespace of its own, bind-mounts a
+    folder of its own on itself and passes it; root asks about a host bind
+    mount of a subfolder, with one program working beneath it and another
+    elsewhere on the same file system."""
+    res = {}
+    d = f"/home/{user}/user/bindme"
+    sh(drop(user) + ["mkdir", "-p", d], env=user_env(user))
+    with open(f"{WORK}/bindself.sh", "w") as f:
+        f.write(BINDSELF_SH % {"d": d})
+    os.chmod(f"{WORK}/bindself.sh", 0o755)
+    rc, out = as_desktop(user, f"unshare -Urm sh {WORK}/bindself.sh")
+    res["self_bind"] = {"rc": rc, "reply": js(out)}
+    sh(f"mkdir -p /var/tmp/wgb/sub /var/tmp/wgb/other {WORK}/bindpt && mount --bind /var/tmp/wgb/sub {WORK}/bindpt")
+    sh("systemd-run --unit=who-bind-out --collect -p WorkingDirectory=/var/tmp/wgb/other -- sleep 900")
+    sh(f"systemd-run --unit=who-bind-in --collect -p WorkingDirectory={WORK}/bindpt -- sleep 900")
+    time.sleep(1)
+    res["host_bind"] = who(f"{WORK}/bindpt")
+    rc, res["fs"] = sh(f"stat -f -c %T /var/tmp/wgb/other {WORK}/bindpt; grep ' {WORK}/bindpt ' /proc/1/mountinfo")
+    sh("systemctl stop who-bind-out.service who-bind-in.service")
+    sh(f"umount {WORK}/bindpt")
+    return res
+
+
+DEEP_MAP_PY = r"""
+import mmap, os, sys, time
+os.makedirs(sys.argv[1], exist_ok=True)
+os.chdir(sys.argv[1])
+name = "\n" * 250
+for _ in range(18):
+    os.mkdir(name)
+    os.chdir(name)
+with open("f.bin", "wb") as f:
+    f.write(b"x" * 4096)
+fd = os.open("f.bin", os.O_RDONLY)
+m = mmap.mmap(fd, 4096, prot=mmap.PROT_READ)
+open(sys.argv[2], "w").write(str(os.getpid()))
+time.sleep(900)
+"""
+
+DEEP_MOUNT_PY = r"""
+import ctypes, os, sys, time
+os.makedirs(sys.argv[1], exist_ok=True)
+os.chdir(sys.argv[1])
+name = " " * 250
+for _ in range(20):
+    os.mkdir(name)
+    os.chdir(name)
+os.mkdir("m")
+libc = ctypes.CDLL(None, use_errno=True)
+if libc.mount(b"who-deep", b"m", b"tmpfs", 0, None) != 0:
+    raise OSError(ctypes.get_errno(), "mount")
+open(sys.argv[2], "w").write(str(os.getpid()))
+time.sleep(900)
+"""
+
+
+def longlines(user, other):
+    """One user's process must not fail everyone's answers: the second user
+    maps a file whose path holds 4,500 newlines (each shown as four bytes in
+    maps) and works in that folder, deeper than a path can say; in a user
+    and mount namespace of its own it mounts a tmpfs at a mount point of
+    5,000 spaces' depth (each shown as four bytes in mountinfo). Then root
+    and the first user's desktop ask about mounts and folders."""
+    res = {}
+    for name, script, arg in (("deep-map", DEEP_MAP_PY, f"/home/{other}/user/deep"), ("deep-mount", DEEP_MOUNT_PY, f"/home/{other}/user/deepmnt")):
+        with open(f"{WORK}/{name}.py", "w") as f:
+            f.write(script)
+        os.chmod(f"{WORK}/{name}.py", 0o644)
+        ready = f"/home/{other}/user/{name}-ready"
+        sh(f"rm -f {ready}")
+        pre = ["unshare", "-Urm"] if name == "deep-mount" else []
+        sh(drop(other) + ["systemd-run", "--user", f"--unit=who-{name}", "--collect", "--", *pre, "python3", f"{WORK}/{name}.py", arg, ready],
+           env=user_env(other))
+        for _ in range(60):
+            if os.path.exists(ready):
+                break
+            time.sleep(0.25)
+        res[f"{name}_ready"] = os.path.exists(ready)
+        if os.path.exists(ready):
+            pid = open(ready).read().strip()
+            rc, res[f"{name}_longest_line"] = sh(f"awk '{{ if (length($0) > n) n = length($0) }} END {{ print n }}' "
+                                                 f"/proc/{pid}/{'maps' if name == 'deep-map' else 'mountinfo'}")
+            rc, res[f"{name}_cwd"] = sh(f"readlink /proc/{pid}/cwd >/dev/null; echo $?")
+    res["deep_folder_root"] = who(f"/home/{other}/user/deep")
+    res["nest_mount_root"] = who(f"{WORK}/nest/inner")
+    res["mount_desktop"] = who(f"/home/{user}/user/who/mnt", user)
+    res["folder_desktop"] = who(f"/home/{user}/user/who", user)
+    for name in ("deep-map", "deep-mount"):
+        sh(drop(other) + ["systemctl", "--user", "stop", f"who-{name}.service"], env=user_env(other))
+    sh(f"rm -rf /home/{other}/user/deep /home/{other}/user/deepmnt")
+    return res
+
+
+# A FUSE file system that answers while it is set up, then stops answering:
+# what a network share does when its server is slow or gone. Root mounts it
+# (the kernel's FUSE protocol over /dev/fuse, written by hand: no library).
+FUSE_PY = r"""
+import ctypes, os, struct, sys
+target, ready = sys.argv[1], sys.argv[2]
+fd = os.open("/dev/fuse", os.O_RDWR)
+libc = ctypes.CDLL(None, use_errno=True)
+opts = f"fd={fd},rootmode=40755,user_id=0,group_id=0,default_permissions,allow_other".encode()
+if libc.mount(b"who-fuse", target.encode(), b"fuse.whotest", 0, opts) != 0:
+    raise OSError(ctypes.get_errno(), "mount")
+DIR = 0o040755
+def attr(ino):
+    # fuse_attr: ino size blocks atime mtime ctime (u64), 3 nsec, mode nlink
+    # uid gid rdev blksize flags (u32)
+    return struct.pack("<6Q3I7I", ino, 0, 0, 0, 0, 0, 0, 0, 0, DIR, 2, 0, 0, 0, 4096, 0)
+def reply(unique, err=0, body=b""):
+    os.write(fd, struct.pack("<IiQ", 16 + len(body), err, unique) + body)
+while True:
+    try:
+        req = os.read(fd, 1 << 20)
+    except OSError:
+        break
+    ln, op, unique, node = struct.unpack_from("<IIQQ", req)
+    body = req[40:]
+    if op == 26:  # INIT
+        reply(unique, 0, struct.pack("<IIIIHHIIHHII6I", 7, 31, 0, 0, 1, 1, 4096, 1, 1, 0, 0, 0, *([0] * 6)))
+        open(ready, "w").write(str(os.getpid()))
+    elif op == 3:  # GETATTR
+        reply(unique, 0, struct.pack("<QII", 86400, 0, 0) + attr(node))
+    elif op == 1:  # LOOKUP: only "sub", a folder
+        if body.rstrip(b"\0") == b"sub":
+            reply(unique, 0, struct.pack("<QQQQII", 2, 0, 86400, 86400, 0, 0) + attr(2))
+        else:
+            reply(unique, -2)
+    elif op == 34:  # ACCESS
+        reply(unique, 0)
+    elif op in (2, 42, 36):  # FORGET, BATCH_FORGET, INTERRUPT: no reply
+        pass
+    else:
+        reply(unique, -38)
+"""
+
+
+def hung_fuse():
+    """A FUSE file system mounted at /run/wg/fuse, with a folder `sub`; a
+    system unit works in `sub`, and another works in it from a mount
+    namespace of its own; then the file system's server stops (SIGSTOP).
+    Asked then: the mount point (an answer by identity and device), the
+    folder that holds the mount point, and a path beneath it named by root
+    (refused at once: the service does not look into it). Each with a
+    bound of 30 s: a call that blocked would show as a timeout."""
+    res = {}
+    mnt, ready = f"{WORK}/fuse", f"{WORK}/fuse-ready"
+    rc, res["fusermount3"] = sh("stat -c '%A %U' /usr/bin/fusermount3 2>&1; grep -s user_allow_other /etc/fuse.conf || echo 'no user_allow_other'")
+    with open(f"{WORK}/fuse.py", "w") as f:
+        f.write(FUSE_PY)
+    os.makedirs(mnt, exist_ok=True)
+    srv = subprocess.Popen(["python3", f"{WORK}/fuse.py", mnt, ready], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for _ in range(40):
+            if os.path.exists(ready):
+                break
+            time.sleep(0.25)
+        res["mounted"] = os.path.exists(ready)
+        if not res["mounted"]:
+            srv.kill()
+            res["server_error"] = srv.stderr.read().decode()[-2000:]
+            return res
+        sh(f"systemd-run --unit=who-fuse-in --collect -p WorkingDirectory={mnt}/sub -- sleep 900", timeout=30)
+        sh(f"systemd-run --unit=who-fuse-ns --collect -- unshare -m --propagation slave sh -c 'cd {mnt}/sub && exec sleep 900'", timeout=30)
+        time.sleep(1)
+        srv.send_signal(19)  # SIGSTOP: every request from now on waits
+        def timed(fn):
+            t0 = time.monotonic()
+            try:
+                r = fn()
+            except subprocess.TimeoutExpired:
+                r = {"rc": "timeout", "reply": {}}
+            r["ms"] = round((time.monotonic() - t0) * 1000)
+            return r
+        def ask(cmd):
+            rc, out = sh(cmd, timeout=30)
+            return {"rc": rc, "reply": js(out)}
+        res["mount_point"] = timed(lambda: ask(f"who-holds --json {mnt}"))
+        res["parent_folder"] = timed(lambda: ask(f"who-holds --json {WORK}"))
+        with open(f"{WORK}/raw.py", "w") as f:
+            f.write(RAW)
+        res["beneath_by_root"] = timed(lambda: ask(f"python3 {WORK}/raw.py io.rouge.Who.Holders '{json.dumps({'target': {'path': mnt + '/sub/nothere'}})}'"))
+        res["port_meanwhile"] = timed(lambda: ask(f"who-holds --json --port {PORT}"))
+    finally:
+        srv.send_signal(18)  # SIGCONT
+        sh("systemctl stop who-fuse-in.service who-fuse-ns.service", timeout=60)
+        sh(f"umount -l {mnt}", timeout=60)
+        srv.kill()
+    return res
+
+
 def unit():
     res = {}
     rc, res["socket"] = sh("systemctl show -P ActiveState -P Listen rouge-who.socket; ls -l /run/rouge/who.socket")
@@ -718,7 +923,8 @@ def unit():
     rc, res["test_mount_ids_init"] = sh("grep ' /home/[^ ]*/user/who/mnt ' /proc/1/mountinfo | cut -d' ' -f1,5")
     rc, res["test_mount_ids_service"] = sh(f"grep ' /home/[^ ]*/user/who/mnt ' /proc/{pid}/mountinfo | cut -d' ' -f1,5")
     rc, res["user"] = sh(f"stat -c %U /proc/{pid}; grep -E '^(Uid|Cap(Eff|Prm|Bnd|Amb))' /proc/{pid}/status")
-    rc, res["protect"] = sh("systemctl show -P ProtectSystem -P ProtectHome -P DevicePolicy -P SystemCallFilter rouge-who.service | cut -c1-300")
+    rc, res["protect"] = sh("systemctl show -p ProtectSystem -p ProtectHome -p DevicePolicy -p MemoryHigh -p MemoryMax "
+                            "-p SystemCallFilter rouge-who.service | cut -c1-600")
     # The system units that run as a user other than root, today.
     units = set()
     for p in glob.glob("/proc/[0-9]*"):
@@ -755,6 +961,9 @@ def main():
     step("families", families)
     step("namespaces", lambda: namespaces(user, other))
     step("bounds", lambda: bounds(user))
+    step("bindmounts", lambda: bindmounts(user))
+    step("longlines", lambda: longlines(user, other))
+    step("fuse", hung_fuse)
     step("unit", unit)
     disks_down()
     sh(drop(user) + ["systemctl", "--user", "stop", "who-app.service", "who-standin.service"], env=user_env(user))

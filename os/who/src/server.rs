@@ -31,9 +31,13 @@ pub const SYSTEM_APPS: &str = "/usr/lib/rouge/system-apps";
 const PER_UID_MAX: usize = 8;
 const ROOT_MAX: usize = 16;
 const TOTAL_MAX: usize = 32;
-/// Walks of /proc at the same time, whoever asks: the rest wait their turn
-/// (within their deadline).
+/// Walks of /proc at the same time: the rest wait their turn (within their
+/// deadline). One is kept for root (the system's own services), and one
+/// user may hold at most two, so that no user can stop root's walks or take
+/// every other user's.
 const WALKS_MAX: usize = 4;
+const WALKS_ROOT_RESERVE: usize = 1;
+const WALKS_PER_UID: usize = 2;
 const REQUEST_MAX: usize = 64 << 10;
 const FDS_MAX: usize = 4;
 /// The longest a connection may wait between two calls, and live.
@@ -76,17 +80,25 @@ pub fn caller_of(sock: RawFd) -> Result<Caller, String> {
     let text = sys::read_small(&format!("/proc/{pid}/cgroup"), 64 << 10).map_err(|e| format!("the caller's control group: {e}"))?;
     let text = String::from_utf8_lossy(&text);
     let place = rule::cgroup_of(&text).map(rule::place).unwrap_or(rule::Place::Unknown);
-    let apps: Vec<String> = sys::read_small(SYSTEM_APPS, 64 << 10)
-        .map(|t| String::from_utf8_lossy(&t).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect())
-        .unwrap_or_default();
-    let c = identify::check_caller(&place, cred.uid, &apps)?;
+    let c = identify::check_caller(&place, cred.uid, system_apps())?;
     if c != Caller::System && !identify::root_is_host(pid) {
         return Err("a program with a root of its own (a sandbox) may not ask (spec 32 section 1.2)".into());
     }
-    if !sys::pidfd_alive(pidfd.as_raw_fd()) {
+    if !sys::pidfd_alive(pidfd.as_raw_fd()).unwrap_or(false) {
         return Err("the caller ended while it was being checked".into());
     }
     Ok(c)
+}
+
+/// The system apps, read once: the file is in the image (read-only), and
+/// the service ends when idle.
+fn system_apps() -> &'static [String] {
+    static APPS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    APPS.get_or_init(|| {
+        sys::read_small(SYSTEM_APPS, 64 << 10)
+            .map(|t| String::from_utf8_lossy(&t).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect())
+            .unwrap_or_default()
+    })
 }
 
 /// A parameter, with JSON null taken as absent.
@@ -99,19 +111,24 @@ fn take(fds: &mut [Option<OwnedFd>], v: &Value) -> Result<OwnedFd, Value> {
     fds.get_mut(i).and_then(Option::take).ok_or_else(|| err("BadTarget", "no descriptor at that index came with the call"))
 }
 
-/// A path named by a system service: resolved beneath the host's root, with
-/// no symbolic or magic link followed, and opened O_PATH (nothing is opened
-/// for reading, and a device node is not opened at all).
-fn open_host_path(p: &str) -> Result<OwnedFd, Value> {
+/// A path named by root: resolved beneath the host's root one name at a
+/// time, with no symbolic or magic link followed and never looking a name
+/// up in a file system that is not local (`sys::lookup_local`), and opened
+/// O_PATH (nothing is opened for reading, and a device node is not opened
+/// at all).
+fn open_host_path(p: &str, deadline: &sys::Deadline) -> Result<OwnedFd, Value> {
     if !p.starts_with('/') {
         return Err(err("BadTarget", "a path must be absolute"));
     }
     let root = sys::host_root().map_err(|e| err("Failed", &format!("the host's root: {e}")))?;
-    let rel = p.trim_start_matches('/');
-    let rel = if rel.is_empty() { "." } else { rel };
+    let host = sys::host_mounts(deadline).map_err(|e| err("Failed", &format!("the host's mounts: {e}")))?;
     let why = "(a path is resolved with no symbolic link; pass the real path, or open it yourself and pass the descriptor)";
-    let fd = sys::openat2(root.as_raw_fd(), rel, libc::O_PATH | libc::O_NOFOLLOW, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_SYMLINKS | sys::RESOLVE_NO_MAGICLINKS)
-        .map_err(|e| err("BadTarget", &format!("{p}: {e} {why}")))?;
+    let fd = match sys::lookup_local(&root, p.as_bytes(), &host, deadline) {
+        Ok(Some(fd)) => fd,
+        Ok(None) => return Err(err("Failed", &format!("{p} is reached through a file system that is not local (a network or FUSE file system), which the service does not look into: open it yourself and pass the descriptor"))),
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return Err(err("Failed", &e.to_string())),
+        Err(e) => return Err(err("BadTarget", &format!("{p}: {e} {why}"))),
+    };
     // O_PATH with O_NOFOLLOW gives the link itself when the last part is one.
     match sys::fstat(fd.as_raw_fd()) {
         Ok(st) if st.mode & libc::S_IFMT == libc::S_IFLNK => Err(err("BadTarget", &format!("{p} is a symbolic link {why}"))),
@@ -136,16 +153,22 @@ fn host_path(fd: &OwnedFd, st: &sys::Stat, deadline: &sys::Deadline) -> Result<O
     }
     let Ok(p) = std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())) else { return Ok(None) };
     let p = p.as_os_str().as_bytes().to_vec();
-    let Some(rel) = p.strip_prefix(b"/") else { return Ok(None) };
-    let rel: &[u8] = if rel.is_empty() { b"." } else { rel };
+    if !p.starts_with(b"/") {
+        return Ok(None);
+    }
     let root = sys::host_root().map_err(|e| err("Failed", &format!("the host's root: {e}")))?;
-    let same = sys::openat2_b(root.as_raw_fd(), rel, libc::O_PATH | libc::O_NOFOLLOW, sys::BENEATH_STRICT)
-        .and_then(|f| sys::fstat(f.as_raw_fd()))
-        .is_ok_and(|s| (s.dev, s.ino) == (st.dev, st.ino));
+    // Looked up again on local file systems only: a path through a network
+    // or FUSE file system is not checked, and the answer is by identity.
+    let same = match sys::lookup_local(&root, &p, &host, deadline) {
+        Ok(Some(f)) => sys::fstat(f.as_raw_fd()).is_ok_and(|s| (s.dev, s.ino) == (st.dev, st.ino)),
+        Ok(None) => false,
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return Err(err("Failed", &e.to_string())),
+        Err(_) => false,
+    };
     Ok(same.then_some(p))
 }
 
-fn file_target(t: &Value, key: &str, caller: Caller, fds: &mut [Option<OwnedFd>]) -> Result<Option<OwnedFd>, Value> {
+fn file_target(t: &Value, key: &str, caller: Caller, fds: &mut [Option<OwnedFd>], deadline: &sys::Deadline) -> Result<Option<OwnedFd>, Value> {
     if let Some(v) = get(t, &format!("{key}Fd")) {
         return take(fds, v).map(Some);
     }
@@ -154,7 +177,7 @@ fn file_target(t: &Value, key: &str, caller: Caller, fds: &mut [Option<OwnedFd>]
         if caller != Caller::System {
             return Err(err("NotAllowed", "only root may name a path; open it yourself and pass the descriptor (the client library does)"));
         }
-        return open_host_path(p).map(Some);
+        return open_host_path(p, deadline).map(Some);
     }
     Ok(None)
 }
@@ -163,12 +186,12 @@ const INHIBITS: [&str; 7] = ["sleep", "shutdown", "idle", "handle-power-key", "h
 
 /// The target of a Holders call.
 pub fn target(t: &Value, caller: Caller, fds: &mut [Option<OwnedFd>], deadline: &sys::Deadline) -> Result<Target, Value> {
-    if let Some(fd) = file_target(t, "path", caller, fds)? {
+    if let Some(fd) = file_target(t, "path", caller, fds, deadline)? {
         let st = sys::fstat(fd.as_raw_fd()).map_err(|e| err("BadTarget", &e.to_string()))?;
         let path = host_path(&fd, &st, deadline)?;
         return Ok(Target::Path { st, path });
     }
-    if let Some(fd) = file_target(t, "lock", caller, fds)? {
+    if let Some(fd) = file_target(t, "lock", caller, fds, deadline)? {
         let st = sys::fstat(fd.as_raw_fd()).map_err(|e| err("BadTarget", &e.to_string()))?;
         return Ok(Target::Lock { st });
     }
@@ -182,7 +205,7 @@ pub fn target(t: &Value, caller: Caller, fds: &mut [Option<OwnedFd>], deadline: 
         let (Ok(ma), Ok(mi)) = (ma.parse(), mi.parse()) else { return Err(err("BadTarget", "a device is a path or MAJOR:MINOR")) };
         return Ok(Target::Device { rdev: sys::makedev(ma, mi), block: get(t, "block").and_then(Value::as_bool).unwrap_or(false) });
     }
-    if let Some(fd) = file_target(t, "device", caller, fds)? {
+    if let Some(fd) = file_target(t, "device", caller, fds, deadline)? {
         let st = sys::fstat(fd.as_raw_fd()).map_err(|e| err("BadTarget", &e.to_string()))?;
         if !st.is_dev() {
             return Err(err("BadTarget", "not a device node"));
@@ -212,34 +235,82 @@ pub fn target(t: &Value, caller: Caller, fds: &mut [Option<OwnedFd>], deadline: 
     Err(err("BadTarget", "no target: path, lock, device, port or inhibitor"))
 }
 
-/// Walks running now (WALKS_MAX at most).
-static WALKS: Mutex<usize> = Mutex::new(0);
-static WALK_DONE: std::sync::Condvar = std::sync::Condvar::new();
+/// The walks running now, by whom: at most `max`, of which `reserve` only
+/// root may take, and at most `per_uid` for any one user.
+pub struct Permits {
+    max: usize,
+    reserve: usize,
+    per_uid: usize,
+    held: Mutex<Vec<Option<u32>>>,
+    done: std::sync::Condvar,
+}
 
-struct WalkPermit;
+/// A walk's place, given back when dropped.
+pub struct Permit<'a> {
+    of: &'a Permits,
+    who: Option<u32>,
+}
 
-impl WalkPermit {
-    fn take(deadline: &sys::Deadline) -> Option<WalkPermit> {
-        let mut n = WALKS.lock().unwrap_or_else(|e| e.into_inner());
-        while *n >= WALKS_MAX {
-            let left = deadline.0.checked_duration_since(Instant::now())?;
-            n = WALK_DONE.wait_timeout(n, left).unwrap_or_else(|e| e.into_inner()).0;
+impl Permits {
+    pub const fn new(max: usize, reserve: usize, per_uid: usize) -> Permits {
+        Permits { max, reserve, per_uid, held: Mutex::new(Vec::new()), done: std::sync::Condvar::new() }
+    }
+
+    fn free_for(&self, held: &[Option<u32>], who: Option<u32>) -> bool {
+        match who {
+            None => held.len() < self.max,
+            Some(u) => held.len() < self.max && held.iter().filter(|h| h.is_some()).count() < self.max - self.reserve && held.iter().filter(|h| **h == Some(u)).count() < self.per_uid,
         }
-        *n += 1;
-        Some(WalkPermit)
+    }
+
+    /// A place for root (`who` None) or a user, waiting within the deadline.
+    pub fn take(&self, who: Option<u32>, deadline: &sys::Deadline) -> Option<Permit<'_>> {
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        while !self.free_for(&held, who) {
+            let left = deadline.left().ok()?;
+            held = self.done.wait_timeout(held, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
+        held.push(who);
+        Some(Permit { of: self, who })
     }
 }
 
-impl Drop for WalkPermit {
+impl Drop for Permit<'_> {
     fn drop(&mut self) {
-        let mut n = WALKS.lock().unwrap_or_else(|e| e.into_inner());
-        *n -= 1;
-        WALK_DONE.notify_one();
+        let mut held = self.of.held.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = held.iter().position(|h| *h == self.who) {
+            held.swap_remove(i);
+        }
+        self.of.done.notify_all();
     }
+}
+
+static WALKS: Permits = Permits::new(WALKS_MAX, WALKS_ROOT_RESERVE, WALKS_PER_UID);
+
+/// The reason given for a failed call: root gets what failed; anyone else
+/// only whether it was the time or a look that could not be made (a
+/// process number, a mount point or a path of the system's is not theirs
+/// to see). The whole reason goes to the journal, at most once a second.
+fn failed(caller: Caller, what: &str, e: &std::io::Error) -> Value {
+    let full = crate::names::clean(&format!("{what}: {e}"));
+    log_limited(&full);
+    if caller == Caller::System {
+        return err("Failed", &full);
+    }
+    let short = if e.kind() == std::io::ErrorKind::TimedOut { "the look took longer than the service allows" } else { "a program or a file could not be looked at" };
+    err("Failed", &format!("{what}: {short}"))
 }
 
 /// One call's reply, for a caller already checked.
 pub fn answer(call: &Value, caller: Caller, fds: Vec<OwnedFd>) -> Value {
+    answer_by(call, caller, fds, &sys::Deadline::after(CALL_TIME))
+}
+
+/// The same, within `deadline`, made when the call was read: one for the
+/// whole call, passed to everything it does, and checked once more before
+/// an answer is given (a call that took too long is Failed, even if it
+/// found everything).
+pub fn answer_by(call: &Value, caller: Caller, fds: Vec<OwnedFd>, deadline: &sys::Deadline) -> Value {
     let method = call.get("method").and_then(Value::as_str).unwrap_or("");
     let empty = json!({});
     let p = get(call, "parameters").unwrap_or(&empty);
@@ -256,10 +327,9 @@ pub fn answer(call: &Value, caller: Caller, fds: Vec<OwnedFd>) -> Value {
         }
         _ => {}
     }
-    let deadline = sys::Deadline::after(CALL_TIME);
     let mut fds: Vec<Option<OwnedFd>> = fds.into_iter().map(Some).collect();
-    let mut names = Names::new();
-    match method {
+    let mut names = Names::new(deadline);
+    let reply = match method {
         "io.rouge.Who.Identify" => {
             let (pid, pidfd) = if let Some(v) = get(p, "pidfd") {
                 let fd = match take(&mut fds, v) {
@@ -276,27 +346,36 @@ pub fn answer(call: &Value, caller: Caller, fds: Vec<OwnedFd>) -> Value {
             } else {
                 return json!({"error": "org.varlink.service.InvalidParameter", "parameters": {"parameter": "pid"}});
             };
-            let found = if pid <= 0 {
-                identify::identify(i32::MAX, None, caller, &mut names)
-            } else {
-                identify::identify(pid, pidfd.as_ref(), caller, &mut names)
-            };
-            let (subject, _) = identify::view(&found, caller);
-            json!({"parameters": {"subject": subject.to_json()}})
+            let found = if pid <= 0 { Ok(identify::gone()) } else { identify::identify(pid, pidfd.as_ref(), caller, &mut names, deadline) };
+            match found {
+                Ok(f) => json!({"parameters": {"subject": identify::view(&f, caller).0.to_json()}}),
+                Err(e) => failed(caller, "could not tell who it is", &e),
+            }
         }
         "io.rouge.Who.Holders" => {
-            let t = match target(get(p, "target").unwrap_or(&empty), caller, &mut fds, &deadline) {
+            let t = match target(get(p, "target").unwrap_or(&empty), caller, &mut fds, deadline) {
                 Ok(t) => t,
                 Err(e) => return e,
             };
-            let Some(_permit) = WalkPermit::take(&deadline) else { return err("Failed", "the service is busy: try again") };
-            match walk::holders(&t, caller, &mut names, &deadline) {
+            let who = match caller {
+                Caller::System => None,
+                Caller::Desktop { uid } => Some(uid),
+            };
+            let Some(_permit) = WALKS.take(who, deadline) else { return err("Failed", "the service is busy: try again") };
+            match walk::holders(&t, caller, &mut names, deadline) {
                 Ok(h) => json!({"parameters": {"holders": h.iter().map(|x| x.to_json()).collect::<Vec<_>>()}}),
-                Err(e) => err("Failed", &format!("could not tell who holds it: {e}")),
+                Err(e) => failed(caller, "could not tell who holds it", &e),
             }
         }
-        _ => json!({"error": "org.varlink.service.MethodNotFound", "parameters": {"method": method}}),
+        _ => return json!({"error": "org.varlink.service.MethodNotFound", "parameters": {"method": method}}),
+    };
+    // The last check: an answer found after the deadline is not given.
+    if reply.get("error").is_none() {
+        if let Err(e) = deadline.check() {
+            return failed(caller, "could not answer in time", &e);
+        }
     }
+    reply
 }
 
 /// Receive what is there: bytes into `buf`, descriptors into `fds`. Ok(0)
@@ -364,14 +443,20 @@ fn send(w: &mut std::os::unix::net::UnixStream, reply: &Value) -> bool {
     w.write_all(&b).is_ok()
 }
 
-/// The last time a refusal was logged, in seconds since the service began:
-/// at most one line a second, so refused callers cannot flood the journal.
-static LAST_REFUSAL_LOG: AtomicUsize = AtomicUsize::new(usize::MAX);
+/// The second of the last line logged for a refusal or a failure, counted
+/// from the service's start: at most one such line a second, so callers
+/// cannot flood the journal.
+static LAST_LOG: AtomicUsize = AtomicUsize::new(usize::MAX);
 
-fn log_refusal(start: Instant, e: &str) {
-    let now = start.elapsed().as_secs() as usize;
-    if LAST_REFUSAL_LOG.swap(now, Ordering::SeqCst) != now {
-        eprintln!("refused a caller: {e}");
+fn started() -> Instant {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    *START.get_or_init(Instant::now)
+}
+
+fn log_limited(line: &str) {
+    let now = started().elapsed().as_secs() as usize;
+    if LAST_LOG.swap(now, Ordering::SeqCst) != now {
+        eprintln!("{}", crate::names::clean(line));
     }
 }
 
@@ -391,10 +476,8 @@ fn serve(stream: std::os::unix::net::UnixStream, caller: Caller, mut buf: Vec<u8
         let oneway = call.get("oneway").and_then(Value::as_bool).unwrap_or(false);
         let t0 = Instant::now();
         let reply = answer(&call, caller, std::mem::take(&mut fds));
-        if let Some(m) = call.get("method").and_then(Value::as_str) {
-            if m.starts_with(INTERFACE) {
-                eprintln!("{m}: {} ms{}", t0.elapsed().as_millis(), reply.get("error").map(|e| format!(", {e}")).unwrap_or_default());
-            }
+        if let Some(m) = call.get("method").and_then(Value::as_str).filter(|m| matches!(*m, "io.rouge.Who.Identify" | "io.rouge.Who.Holders")) {
+            eprintln!("{m}: {} ms{}", t0.elapsed().as_millis(), reply.get("error").map(|e| format!(", {e}")).unwrap_or_default());
         }
         if !oneway && !send(&mut w, &reply) {
             return;
@@ -488,7 +571,7 @@ pub fn run(path: Option<&str>) -> i32 {
     // Non-blocking: a connection reset between poll and accept cannot
     // stall the loop.
     let _ = l.set_nonblocking(true);
-    let start = Instant::now();
+    started();
     let checked: Held = Arc::default();
     let active = Arc::new(AtomicUsize::new(0));
     let mut last = Instant::now();
@@ -502,7 +585,6 @@ pub fn run(path: Option<&str>) -> i32 {
             }
             continue;
         }
-        last = Instant::now();
         let s = match l.accept() {
             Ok((s, _)) => s,
             Err(_) => continue,
@@ -512,11 +594,13 @@ pub fn run(path: Option<&str>) -> i32 {
         let caller = match caller_of(s.as_raw_fd()) {
             Ok(c) => c,
             Err(e) => {
-                log_refusal(start, &e);
+                log_limited(&format!("refused a caller: {e}"));
                 turn_away(s, &err("NotAllowed", &e));
                 continue;
             }
         };
+        // Only a caller let in keeps the service from ending when idle.
+        last = Instant::now();
         let Some(slot) = Slot::take(&checked, uid, PER_UID_MAX, ROOT_MAX, TOTAL_MAX) else {
             turn_away(s, &err("Failed", "too many connections of this user: try again"));
             continue;
@@ -533,5 +617,52 @@ pub fn run(path: Option<&str>) -> i32 {
             let (_slot, _a) = (slot, a);
             serve(s, caller, Vec::new(), Vec::new())
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn left(d: Duration) -> sys::Deadline {
+        sys::Deadline::after(d)
+    }
+
+    // Must fix 4 of the second review: one user's slow walks cannot hold
+    // every place, and root always has one.
+    #[test]
+    fn walks_keep_a_place_for_root_and_share_the_rest() {
+        let p = Permits::new(4, 1, 2);
+        let now = || left(Duration::from_millis(50));
+        let a1 = p.take(Some(1000), &now()).unwrap();
+        let a2 = p.take(Some(1000), &now()).unwrap();
+        // A third for the same user waits, then gives up within its deadline.
+        assert!(p.take(Some(1000), &now()).is_none());
+        let b1 = p.take(Some(1001), &now()).unwrap();
+        // The last place is root's.
+        assert!(p.take(Some(1002), &now()).is_none());
+        let r = p.take(None, &now()).unwrap();
+        assert!(p.take(None, &now()).is_none(), "four at most");
+        drop(r);
+        drop(a1);
+        // A place given back is taken by whoever waits.
+        let a3 = p.take(Some(1000), &now()).unwrap();
+        drop((a2, a3, b1));
+        assert_eq!(p.held.lock().unwrap().len(), 0);
+    }
+
+    // The deadline is checked once more before an answer is given: a call
+    // that found everything after its deadline is Failed.
+    #[test]
+    fn an_answer_found_too_late_is_not_given() {
+        let call = json!({"method": "io.rouge.Who.Identify", "parameters": {"pid": 1}});
+        // Identify of PID 1 checks the deadline once; the answer once more.
+        let late = answer_by(&call, Caller::System, Vec::new(), &sys::Deadline::after_checks(1));
+        assert_eq!(late["error"], "io.rouge.Who.Failed", "{late}");
+        let ok = answer_by(&call, Caller::System, Vec::new(), &sys::Deadline::after_checks(2));
+        assert_eq!(ok["parameters"]["subject"]["kind"], "kernel", "{ok}");
+        // Someone else is told only that it took too long.
+        let late = answer_by(&call, Caller::Desktop { uid: 1000 }, Vec::new(), &sys::Deadline::after_checks(0));
+        assert!(late["parameters"]["reason"].as_str().unwrap().contains("took longer"), "{late}");
     }
 }

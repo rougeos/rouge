@@ -138,11 +138,20 @@ pub fn pidfd_open(pid: i32) -> std::io::Result<OwnedFd> {
 
 /// Whether the process behind a pidfd is still running (signal 0). The
 /// service has no CAP_KILL, so for another user's process the answer is
-/// EPERM, which means it is there; only ESRCH means it has ended.
-pub fn pidfd_alive(fd: RawFd) -> bool {
+/// EPERM, which means it is there; only ESRCH means it has ended, and any
+/// other error is an error (not "ended").
+pub fn pidfd_alive(fd: RawFd) -> std::io::Result<bool> {
     // SAFETY: signal 0 through a pidfd, no siginfo.
     let r = unsafe { libc::syscall(SYS_PIDFD_SEND_SIGNAL, fd, 0, std::ptr::null::<libc::siginfo_t>(), 0) };
-    r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    if r == 0 {
+        return Ok(true);
+    }
+    let e = err();
+    match e.raw_os_error() {
+        Some(libc::EPERM) => Ok(true),
+        Some(libc::ESRCH) => Ok(false),
+        _ => Err(e),
+    }
 }
 
 /// The PID a pidfd refers to, from its fdinfo ("Pid:"; -1 once it has
@@ -212,24 +221,24 @@ pub fn peer_pidfd(fd: RawFd) -> std::io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(pfd) })
 }
 
+fn invalid(what: &str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{what} could not be read"))
+}
+
 /// The real user ID of a process, from /proc.
-pub fn uid_of(pid: i32) -> Option<u32> {
-    let s = String::from_utf8(read_small(&format!("/proc/{pid}/status"), 64 << 10).ok()?).ok()?;
-    s.lines().find_map(|l| l.strip_prefix("Uid:")).and_then(|v| v.split_whitespace().next()?.parse().ok())
+pub fn uid_of(pid: i32) -> std::io::Result<u32> {
+    let b = read_small(&format!("/proc/{pid}/status"), 64 << 10)?;
+    let s = String::from_utf8_lossy(&b);
+    s.lines().find_map(|l| l.strip_prefix("Uid:")).and_then(|v| v.split_whitespace().next()?.parse().ok()).ok_or_else(|| invalid("a process's status"))
 }
 
 /// Whether a process is a kernel thread (PF_KTHREAD in its flags).
-pub fn is_kthread(pid: i32) -> bool {
-    read_small(&format!("/proc/{pid}/stat"), 4096)
-        .ok()
-        .and_then(|b| String::from_utf8(b).ok())
-        .and_then(|s| {
-            let rest = s.get(s.rfind(')')? + 2..)?;
-            // Fields after the name: state(3) ppid(4) ... flags is field 9.
-            rest.split(' ').nth(6)?.parse::<u64>().ok()
-        })
-        .map(|f| f & 0x0020_0000 != 0)
-        .unwrap_or(false)
+pub fn is_kthread(pid: i32) -> std::io::Result<bool> {
+    let b = read_small(&format!("/proc/{pid}/stat"), 4096)?;
+    let s = String::from_utf8_lossy(&b);
+    // Fields after the name: state(3) ppid(4) ... flags is field 9.
+    let flags = s.rfind(')').and_then(|i| s.get(i + 2..)).and_then(|r| r.split(' ').nth(6)?.parse::<u64>().ok()).ok_or_else(|| invalid("a process's stat"))?;
+    Ok(flags & 0x0020_0000 != 0)
 }
 
 /// Whether a failed read of a process's /proc entry means that the process
@@ -240,9 +249,12 @@ pub fn gone(e: &std::io::Error) -> bool {
 }
 
 /// Every PID in /proc. An error here is an error of the whole look.
-pub fn pids() -> std::io::Result<Vec<i32>> {
+pub fn pids(deadline: &Deadline) -> std::io::Result<Vec<i32>> {
     let mut out = Vec::new();
-    for e in std::fs::read_dir("/proc")? {
+    for (i, e) in std::fs::read_dir("/proc")?.enumerate() {
+        if i % 1024 == 1023 {
+            deadline.check()?;
+        }
         let e = e?;
         if let Some(p) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) {
             out.push(p);
@@ -303,31 +315,79 @@ pub fn each_line(path: &str, max: usize, deadline: &Deadline, mut f: impl FnMut(
     }
 }
 
-/// The time a request may take. Past it the answer is Failed: a look cut
-/// short is never "nothing holds it".
-#[derive(Debug, Clone, Copy)]
-pub struct Deadline(pub std::time::Instant);
+/// The time a request may take: one for the whole call, made when the call
+/// is read and passed to everything it does (every collector, the naming,
+/// and the last check before the answer is sent). Past it the answer is
+/// Failed: a look cut short is never "nothing holds it". Nothing makes a
+/// deadline of its own; a program it runs or a socket it waits on gets
+/// what is left of this one.
+#[derive(Debug, Clone)]
+pub struct Deadline {
+    at: std::time::Instant,
+    /// Tests: the deadline passes after this many checks, so that a test can
+    /// make it pass in the middle of a call, at any point.
+    checks: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
+}
 
 impl Deadline {
     pub fn after(d: std::time::Duration) -> Deadline {
-        Deadline(std::time::Instant::now() + d)
+        Deadline { at: std::time::Instant::now() + d, checks: None }
+    }
+    /// A deadline that passes after `n` checks (tests).
+    pub fn after_checks(n: u32) -> Deadline {
+        Deadline { at: std::time::Instant::now() + std::time::Duration::from_secs(3600), checks: Some(std::sync::Arc::new(n.into())) }
+    }
+    fn timed_out() -> std::io::Error {
+        std::io::Error::new(std::io::ErrorKind::TimedOut, "the look took longer than the service allows")
     }
     pub fn check(&self) -> std::io::Result<()> {
-        if std::time::Instant::now() > self.0 {
-            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "the look took longer than the service allows"));
+        if let Some(c) = &self.checks {
+            use std::sync::atomic::Ordering;
+            let mut v = c.load(Ordering::SeqCst);
+            loop {
+                if v == 0 {
+                    return Err(Self::timed_out());
+                }
+                match c.compare_exchange(v, v - 1, Ordering::SeqCst, Ordering::SeqCst) {
+                    Ok(_) => break,
+                    Err(now) => v = now,
+                }
+            }
+        }
+        if std::time::Instant::now() > self.at {
+            return Err(Self::timed_out());
         }
         Ok(())
     }
+    /// What is left, or an error if nothing is.
+    pub fn left(&self) -> std::io::Result<std::time::Duration> {
+        self.check()?;
+        self.at.checked_duration_since(std::time::Instant::now()).filter(|d| !d.is_zero()).ok_or_else(Self::timed_out)
+    }
 }
 
-/// Run a program (an absolute path) with a time limit and a bound on what
-/// it prints: its standard output, or an error.
-pub fn run(path: &str, args: &[&str], time: std::time::Duration, max: usize) -> std::io::Result<Vec<u8>> {
+/// Run a program (an absolute path) with a time limit (at most `time`, and
+/// never past the call's deadline) and a bound on what it prints: its
+/// standard output, or an error. The program gets none of the service's
+/// capabilities: the ambient set is cleared before it starts.
+pub fn run(path: &str, args: &[&str], time: std::time::Duration, max: usize, deadline: &Deadline) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
+    use std::os::unix::process::CommandExt;
     if !path.starts_with('/') {
         return Err(std::io::Error::from_raw_os_error(libc::EINVAL));
     }
-    let mut c = std::process::Command::new(path)
+    let time = std::cmp::min(time, deadline.left()?);
+    let mut c = std::process::Command::new(path);
+    // SAFETY: prctl is async-signal-safe; nothing else runs in the child.
+    unsafe {
+        c.pre_exec(|| {
+            if libc::prctl(libc::PR_CAP_AMBIENT, libc::PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut c = c
         .args(args)
         .env_clear()
         .env("PATH", "/usr/bin")
@@ -396,49 +456,205 @@ pub struct MountLine {
     pub shared: Option<u64>,
     /// The peer group it receives mounts and unmounts from (`master:N`).
     pub master: Option<u64>,
+    /// Its root or its mount point was longer than `FIELD_MAX` and only its
+    /// beginning is kept: neither is used as a path.
+    pub cut: bool,
 }
 
 fn num<T: std::str::FromStr>(b: &[u8]) -> Option<T> {
     std::str::from_utf8(b).ok()?.parse().ok()
 }
 
-pub fn parse_mount_line(l: &[u8]) -> Option<MountLine> {
-    let f: Vec<&[u8]> = l.split(|c| *c == b' ').collect();
-    let sep = f.iter().position(|x| *x == b"-")?;
-    if sep < 6 || f.len() < sep + 3 {
-        return None;
+/// The longest field of a line of /proc kept whole: a path of PATH_MAX
+/// (4096) bytes with every byte escaped (four bytes each), and a little
+/// more. A longer field is cut there (see `each_record`): such a path can
+/// be made (a mount point or a file deep in folders reached step by step),
+/// and one user's must not make everyone's answer fail.
+pub const FIELD_MAX: usize = 4 * 4096 + 64;
+
+/// A line of mountinfo from its fields (split at spaces, as `each_record`
+/// gives them). A line that is not mountinfo's form is an error, never
+/// skipped: what it would have said cannot be known. Only the root and the
+/// mount point may have been cut (`MountLine::cut`).
+pub fn parse_mount_fields(f: &[Vec<u8>], cut: &[bool]) -> std::io::Result<MountLine> {
+    let bad = || invalid("a line of mountinfo");
+    let sep = f.iter().position(|x| x == b"-").ok_or_else(bad)?;
+    if sep < 6 || f.len() < sep + 3 || [0, 2, sep + 1, sep + 2].iter().any(|i| cut[*i]) {
+        return Err(bad());
     }
-    let mut dv = f[2].splitn(2, |c| *c == b':');
-    let (ma, mi) = (num(dv.next()?)?, num(dv.next()?)?);
+    let (ma, mi) = f[2].split(|c| *c == b':').collect::<Vec<_>>().as_slice().split_first().and_then(|(a, r)| Some((num(a)?, num(r.first()?)?))).ok_or_else(bad)?;
+    if f[2].iter().filter(|c| **c == b':').count() != 1 {
+        return Err(bad());
+    }
     let tag = |t: &[u8]| f[6..sep].iter().find_map(|o| num(o.strip_prefix(t)?));
-    Some(MountLine {
-        id: num(f[0])?,
+    Ok(MountLine {
+        id: num(&f[0]).ok_or_else(bad)?,
         dev: makedev(ma, mi),
-        root: unescape_octal(f[3]),
-        point: unescape_octal(f[4]),
-        fstype: f[sep + 1].to_vec(),
-        source: unescape_octal(f[sep + 2]),
+        root: unescape_octal(&f[3]),
+        point: unescape_octal(&f[4]),
+        fstype: unescape_octal(&f[sep + 1]),
+        source: unescape_octal(&f[sep + 2]),
         shared: tag(b"shared:"),
         master: tag(b"master:"),
+        cut: cut[3] || cut[4],
     })
 }
 
-pub fn parse_mountinfo(text: &[u8]) -> Vec<MountLine> {
-    text.split(|c| *c == b'\n').filter_map(parse_mount_line).collect()
+/// The fields of one line (tests, and text already in memory).
+pub fn split_fields(l: &[u8], n: usize) -> (Vec<Vec<u8>>, Vec<bool>) {
+    let f: Vec<Vec<u8>> = l.splitn(n, |c| *c == b' ').map(|x| x.to_vec()).collect();
+    let cut = vec![false; f.len()];
+    (f, cut)
 }
 
-/// A line of mountinfo holds at most three escaped paths (each up to 4 KiB,
-/// four bytes per escaped byte) and a few fields.
-pub const MOUNT_LINE_MAX: usize = 3 * 4 * 4096 + 1024;
+pub fn parse_mount_line(l: &[u8]) -> std::io::Result<MountLine> {
+    let (f, cut) = split_fields(l, MOUNT_FIELDS);
+    parse_mount_fields(&f, &cut)
+}
+
+pub fn parse_mountinfo(text: &[u8]) -> std::io::Result<Vec<MountLine>> {
+    text.split(|c| *c == b'\n').filter(|l| !l.is_empty()).map(parse_mount_line).collect()
+}
+
+/// A line of mountinfo has a dozen fields; more than this is not one.
+pub const MOUNT_FIELDS: usize = 64;
+
+/// The mounts of a mountinfo file, each to `f`, read as a stream. `f`
+/// returns false to stop.
+pub fn each_mount(path: &str, deadline: &Deadline, mut f: impl FnMut(MountLine) -> std::io::Result<bool>) -> std::io::Result<()> {
+    each_record(path, MOUNT_FIELDS, FIELD_MAX, deadline, |fields, cut| f(parse_mount_fields(fields, cut)?))
+}
 
 /// The host's mounts, PID 1's mountinfo, by mount ID.
 pub fn host_mounts(deadline: &Deadline) -> std::io::Result<std::collections::HashMap<u64, MountLine>> {
     let mut out = std::collections::HashMap::new();
-    each_line("/proc/1/mountinfo", MOUNT_LINE_MAX, deadline, |l| {
-        if let Some(m) = parse_mount_line(l) {
-            out.insert(m.id, m);
+    each_mount("/proc/1/mountinfo", deadline, |m| {
+        out.insert(m.id, m);
+        Ok(true)
+    })?;
+    Ok(out)
+}
+
+/// A file's lines, as a stream, split at single spaces into at most `n`
+/// fields (the last takes the rest of the line, spaces and all), each kept
+/// to at most `cap` bytes: `cut[i]` says field i was longer and its end was
+/// dropped. No line is ever held whole, so no line can be too long: a long
+/// field costs only its first `cap` bytes, and the fields before and after
+/// it are read as usual. `f` returns false to stop, or an error.
+pub fn each_record(path: &str, n: usize, cap: usize, deadline: &Deadline, mut f: impl FnMut(&[Vec<u8>], &[bool]) -> std::io::Result<bool>) -> std::io::Result<()> {
+    use std::io::BufRead;
+    let mut r = std::io::BufReader::with_capacity(64 << 10, std::fs::File::open(path)?);
+    let mut fields: Vec<Vec<u8>> = vec![Vec::new()];
+    let mut cut: Vec<bool> = vec![false];
+    let mut k = 1usize;
+    let mut started = false;
+    let mut lines = 0u32;
+    loop {
+        let buf = r.fill_buf()?;
+        let len = buf.len();
+        if len == 0 {
+            if started {
+                f(&fields[..k], &cut[..k])?;
+            }
+            return Ok(());
         }
-        true
+        // A long line is long reading too: the deadline is checked for each
+        // buffer as well as every 1024 lines.
+        deadline.check()?;
+        for &c in buf {
+            if c == b'\n' {
+                lines = lines.wrapping_add(1);
+                if lines % 1024 == 0 {
+                    deadline.check()?;
+                }
+                if !f(&fields[..k], &cut[..k])? {
+                    return Ok(());
+                }
+                k = 1;
+                fields[0].clear();
+                cut[0] = false;
+                started = false;
+                continue;
+            }
+            started = true;
+            if c == b' ' && k < n {
+                if fields.len() == k {
+                    fields.push(Vec::new());
+                    cut.push(false);
+                }
+                fields[k].clear();
+                cut[k] = false;
+                k += 1;
+                continue;
+            }
+            let last = &mut fields[k - 1];
+            if last.len() < cap {
+                last.push(c);
+            } else {
+                cut[k - 1] = true;
+            }
+        }
+        r.consume(len);
+    }
+}
+
+/// File systems on which a lookup cannot be made to wait by whoever serves
+/// them: no FUSE, no network file system, no automounter. The service never
+/// looks a name up in a folder on any other (spec 32 section 1.2, "As
+/// built"): users' network shares and FUSE mounts answer by identity, so a
+/// slow or vanished server costs an answer nothing.
+const LOCAL_FS: [&[u8]; 33] = [
+    b"tmpfs", b"ramfs", b"rootfs", b"btrfs", b"ext2", b"ext3", b"ext4", b"xfs", b"f2fs", b"vfat", b"msdos", b"exfat", b"ntfs3", b"erofs", b"squashfs",
+    b"iso9660", b"udf", b"overlay", b"composefs", b"devtmpfs", b"proc", b"sysfs", b"cgroup2", b"devpts", b"mqueue", b"hugetlbfs", b"debugfs",
+    b"tracefs", b"securityfs", b"pstore", b"bpf", b"efivarfs", b"configfs",
+];
+
+pub fn local_fs(t: &[u8]) -> bool {
+    LOCAL_FS.contains(&t)
+}
+
+/// `rel` beneath `dir`, a folder of the host's (the host's root, or one
+/// reached from it), one name at a time with no link of any kind and never
+/// above `dir`, and never looking a name up in a folder whose mount (in the
+/// host's table, `host`) is not a local file system (`local_fs`), or is not
+/// in the table at all. Ok(None) when the way crosses such a folder: the
+/// caller answers by identity, or "could not look"; never a thread blocked
+/// on a server. The last name may be the root of any mount (crossing onto
+/// a mount asks nothing of its file system); what it is, is only statx'd.
+pub fn lookup_local(dir: &OwnedFd, rel: &[u8], host: &std::collections::HashMap<u64, MountLine>, deadline: &Deadline) -> std::io::Result<Option<OwnedFd>> {
+    let mut cur = dir.try_clone()?;
+    for (i, name) in rel.split(|c| *c == b'/').filter(|n| !n.is_empty() && *n != b".").enumerate() {
+        if i % 64 == 63 {
+            deadline.check()?;
+        }
+        if name == b".." {
+            return Err(std::io::Error::from_raw_os_error(libc::EXDEV));
+        }
+        let s = fstat(cur.as_raw_fd())?;
+        if !host.get(&s.mnt_id).is_some_and(|m| local_fs(&m.fstype)) {
+            return Ok(None);
+        }
+        cur = openat2_b(cur.as_raw_fd(), name, libc::O_PATH | libc::O_NOFOLLOW, BENEATH_STRICT)?;
+    }
+    Ok(Some(cur))
+}
+
+/// The type of the file system a held descriptor is on, from the mountinfo
+/// of `pid`'s mount namespace, by the device statx gives for it (with no
+/// sync: nothing is asked of the file system). While the descriptor is
+/// held its file system cannot go, so its device number names it and no
+/// other (a mount ID can be reused; and fstatfs would ask a FUSE daemon or
+/// a network server). None if no mount there has that device (a btrfs
+/// subvolume shows a device of its own): the caller fails closed.
+pub fn fstype_by_dev(pid: i32, fd: &OwnedFd, deadline: &Deadline) -> std::io::Result<Option<Vec<u8>>> {
+    let dev = fstat(fd.as_raw_fd())?.dev;
+    let mut out = None;
+    each_mount(&format!("/proc/{pid}/mountinfo"), deadline, |m| {
+        if m.dev == dev {
+            out = Some(m.fstype);
+            return Ok(false);
+        }
+        Ok(true)
     })?;
     Ok(out)
 }
@@ -451,11 +667,14 @@ mod tests {
     fn a_process_of_another_user_is_alive() {
         // PID 1 is root's: without CAP_KILL signal 0 gives EPERM, not ESRCH.
         let fd = pidfd_open(1).unwrap();
-        assert!(pidfd_alive(fd.as_raw_fd()));
+        assert!(pidfd_alive(fd.as_raw_fd()).unwrap());
         let mut child = std::process::Command::new("true").spawn().unwrap();
         let fd = pidfd_open(child.id() as i32).unwrap();
         child.wait().unwrap();
-        assert!(!pidfd_alive(fd.as_raw_fd()));
+        assert!(!pidfd_alive(fd.as_raw_fd()).unwrap());
+        // Not a pidfd: an error, never "it has ended".
+        let f = std::fs::File::open("/proc/self/stat").unwrap();
+        assert!(pidfd_alive(f.as_raw_fd()).is_err());
     }
 
     #[test]
@@ -463,7 +682,7 @@ mod tests {
         let t = b"36 35 98:0 /mnt1 /mnt\\040two rw,noatime master:1 - ext3 /dev/root rw,errors=continue\n\
                  40 1 0:45 / /home/u1 rw shared:9 - btrfs /dev/mapper/home-u1 rw\n\
                  41 1 0:46 / /x rw - tmpfs tmpfs rw\n";
-        let m = parse_mountinfo(t);
+        let m = parse_mountinfo(t).unwrap();
         assert_eq!(m.len(), 3);
         assert_eq!(m[0].point, b"/mnt two");
         assert_eq!(m[0].dev, makedev(98, 0));
@@ -471,10 +690,88 @@ mod tests {
         assert_eq!(m[1].source, b"/dev/mapper/home-u1");
         assert_eq!(m[1].fstype, b"btrfs");
         // A name that is not UTF-8 costs only itself.
-        let bad = parse_mountinfo(b"50 1 0:60 / /x\\377\xff rw - tmpfs t rw\n51 1 0:61 / /y rw - tmpfs t rw\n");
+        let bad = parse_mountinfo(b"50 1 0:60 / /x\\377\xff rw - tmpfs t rw\n51 1 0:61 / /y rw - tmpfs t rw\n").unwrap();
         assert_eq!(bad.len(), 2);
+        // A line that is not mountinfo's form is an error, not skipped.
+        assert!(parse_mountinfo(b"50 1 0:60 / /x rw tmpfs t rw\n").is_err());
+        assert!(parse_mountinfo(b"5x 1 0:60 / /x rw - tmpfs t rw\n").is_err());
         assert_eq!(m[2].id, 41);
         assert_eq!((m[0].shared, m[0].master), (None, Some(1)));
         assert_eq!((m[1].shared, m[1].master), (Some(9), None));
+    }
+
+    fn temp(name: &str, body: &[u8]) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("who-sys-{}-{name}", std::process::id()));
+        std::fs::write(&p, body).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_long_field_is_cut_and_the_rest_read() {
+        // A mount point far longer than the cap, then the fields after it.
+        let deep = "/d".repeat(30_000);
+        let text = format!("50 1 0:60 / {deep} rw shared:3 - tmpfs who-test rw\n51 1 0:61 / /y rw - tmpfs t rw\n");
+        let p = temp("mi", text.as_bytes());
+        let mut got = Vec::new();
+        each_mount(p.to_str().unwrap(), &Deadline::after(std::time::Duration::from_secs(60)), |m| {
+            got.push(m);
+            Ok(true)
+        })
+        .unwrap();
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(got.len(), 2);
+        assert!(got[0].cut && got[0].point.len() == FIELD_MAX && got[0].point.starts_with(b"/d/d"));
+        assert_eq!((got[0].fstype.as_slice(), got[0].source.as_slice(), got[0].shared), (&b"tmpfs"[..], &b"who-test"[..], Some(3)));
+        assert!(!got[1].cut && got[1].point == b"/y");
+        // A malformed line fails the read.
+        let p = temp("bad", b"50 1 0:60 / /x rw tmpfs t rw\n");
+        let r = each_mount(p.to_str().unwrap(), &Deadline::after(std::time::Duration::from_secs(60)), |_| Ok(true));
+        let _ = std::fs::remove_file(&p);
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn a_deadline_passes_in_the_middle() {
+        let d = Deadline::after_checks(2);
+        assert!(d.check().is_ok() && d.check().is_ok());
+        assert_eq!(d.check().unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        assert!(d.left().is_err());
+        // A program run under it gets what is left, and none once it passed.
+        assert!(run("/usr/bin/true", &[], std::time::Duration::from_secs(5), 64, &d).is_err());
+        let ok = Deadline::after(std::time::Duration::from_secs(10));
+        assert!(run("/usr/bin/true", &[], std::time::Duration::from_secs(5), 64, &ok).is_ok());
+    }
+
+    #[test]
+    fn lookups_stop_before_a_file_system_that_is_not_local() {
+        let dir = std::env::temp_dir().join(format!("who-lookup-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("a/b")).unwrap();
+        let top = {
+            let c = std::ffi::CString::new("/").unwrap();
+            let fd = unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+            unsafe { OwnedFd::from_raw_fd(fd) }
+        };
+        let rel = dir.join("a/b");
+        let rel = rel.to_str().unwrap().trim_start_matches('/').as_bytes().to_vec();
+        let d = Deadline::after(std::time::Duration::from_secs(60));
+        let mut host = std::collections::HashMap::new();
+        each_mount("/proc/self/mountinfo", &d, |m| {
+            host.insert(m.id, m);
+            Ok(true)
+        })
+        .unwrap();
+        let got = lookup_local(&top, &rel, &host, &d).unwrap().unwrap();
+        let want = statx(libc::AT_FDCWD, dir.join("a/b").to_str().unwrap(), 0).unwrap();
+        assert_eq!(fstat(got.as_raw_fd()).unwrap().ino, want.ino);
+        // The same, with the temporary folder's mount said to be FUSE: the
+        // lookup stops before looking into it.
+        let a = statx(libc::AT_FDCWD, dir.join("a").to_str().unwrap(), 0).unwrap();
+        host.get_mut(&a.mnt_id).unwrap().fstype = b"fuse.sshfs".to_vec();
+        assert!(lookup_local(&top, &rel, &host, &d).unwrap().is_none());
+        // A mount missing from the table counts as not local.
+        host.remove(&a.mnt_id);
+        assert!(lookup_local(&top, &rel, &host, &d).unwrap().is_none());
+        assert!(lookup_local(&top, b"tmp/../etc", &host, &d).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

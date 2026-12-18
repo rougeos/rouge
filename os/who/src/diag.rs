@@ -120,7 +120,7 @@ pub fn addr_match(local: IpAddr, want: Option<IpAddr>) -> Match {
 // diagnostics answer ENOENT and every port is read from /proc/net instead
 // (spec 32 section 9). If socket diagnostics are turned on in the kernel,
 // those checks come first.
-fn dump(family: u8, proto: Protocol, port: u16, addr: Option<IpAddr>, out: &mut Vec<Sock>) -> std::io::Result<()> {
+fn dump(family: u8, proto: Protocol, port: u16, addr: Option<IpAddr>, deadline: &crate::sys::Deadline, out: &mut Vec<Sock>) -> std::io::Result<()> {
     // SAFETY: plain socket call.
     let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_SOCK_DIAG) };
     if fd < 0 {
@@ -140,6 +140,13 @@ fn dump(family: u8, proto: Protocol, port: u16, addr: Option<IpAddr>, out: &mut 
         Protocol::Udp => libc::IPPROTO_UDP as u8,
     };
     req.states = !0u32;
+    // Its answers are waited for no longer than the call has left.
+    let left = deadline.left()?;
+    let tv = libc::timeval { tv_sec: left.as_secs() as libc::time_t, tv_usec: left.subsec_micros().max(1) as libc::suseconds_t };
+    // SAFETY: setsockopt with one timeval.
+    if unsafe { libc::setsockopt(fd.as_raw_fd(), libc::SOL_SOCKET, libc::SO_RCVTIMEO, (&tv as *const libc::timeval).cast(), std::mem::size_of::<libc::timeval>() as libc::socklen_t) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
     // SAFETY: sending the request struct as bytes.
     let r = unsafe { libc::send(fd.as_raw_fd(), (&req as *const Req).cast(), std::mem::size_of::<Req>(), 0) };
     if r < 0 {
@@ -151,7 +158,11 @@ fn dump(family: u8, proto: Protocol, port: u16, addr: Option<IpAddr>, out: &mut 
         // SAFETY: receiving into our buffer.
         let n = unsafe { libc::recv(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), 0) };
         if n < 0 {
-            return Err(std::io::Error::last_os_error());
+            let e = std::io::Error::last_os_error();
+            if e.kind() == std::io::ErrorKind::WouldBlock {
+                deadline.check()?;
+            }
+            return Err(e);
         }
         let n = n as usize;
         if n == 0 {
@@ -195,48 +206,52 @@ fn dump(family: u8, proto: Protocol, port: u16, addr: Option<IpAddr>, out: &mut 
 /// Every socket whose local port is `port` (TCP and UDP unless one is
 /// named; IPv4 and IPv6), in this network namespace (the host's: the
 /// service has no network namespace of its own, and Flatpak apps share
-/// the host's, spec 03).
-pub fn sockets(port: u16, proto: Option<Protocol>, addr: Option<IpAddr>) -> std::io::Result<Vec<Sock>> {
+/// the host's, spec 03). Each protocol and family is read from the
+/// kernel's diagnostics, or else from /proc/net; one that neither answers
+/// is an error of the whole answer. IPv6 is left out only when the kernel
+/// has none (no /proc/sys/net/ipv6), which is not the same as a read that
+/// failed.
+pub fn sockets(port: u16, proto: Option<Protocol>, addr: Option<IpAddr>, deadline: &crate::sys::Deadline) -> std::io::Result<Vec<Sock>> {
+    let ipv6 = std::path::Path::new("/proc/sys/net/ipv6").exists();
+    collect(proto, ipv6, |p, v6, out| {
+        let fam = if v6 { libc::AF_INET6 as u8 } else { libc::AF_INET as u8 };
+        match dump(fam, p, port, addr, deadline, out) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Err(e),
+            // The kernel has no handler for it (inet_diag or tcp_diag and
+            // udp_diag not built: ENOENT, as on this OS's kernel): /proc/net
+            // says the same.
+            Err(e) => proc_net(p, v6, port, addr, deadline, out).map_err(|e2| std::io::Error::new(e2.kind(), format!("diagnostics: {e}; /proc/net: {e2}"))),
+        }
+    })
+}
+
+/// The sockets from every protocol and family asked, each from `src`; any
+/// one that fails fails the whole.
+pub fn collect(proto: Option<Protocol>, ipv6: bool, mut src: impl FnMut(Protocol, bool, &mut Vec<Sock>) -> std::io::Result<()>) -> std::io::Result<Vec<Sock>> {
     let mut out = Vec::new();
     let protos: &[Protocol] = match proto {
         Some(Protocol::Tcp) => &[Protocol::Tcp],
         Some(Protocol::Udp) => &[Protocol::Udp],
         None => &[Protocol::Tcp, Protocol::Udp],
     };
-    // A kernel may lack one of the diagnostics modules (udp_diag, for one):
-    // what the others answer is kept, and only if none answers is it an error.
-    let mut errors = Vec::new();
-    let mut answered = false;
     for p in protos {
-        for fam in [libc::AF_INET as u8, libc::AF_INET6 as u8] {
-            let v6 = fam == libc::AF_INET6 as u8;
-            match dump(fam, *p, port, addr, &mut out) {
-                Ok(()) => answered = true,
-                // The kernel has no handler for it (inet_diag or tcp_diag
-                // and udp_diag not built: ENOENT): /proc/net says the same.
-                Err(e) => match proc_net(*p, v6, port, addr, &mut out) {
-                    Ok(()) => answered = true,
-                    Err(e2) => errors.push(format!("{} over IPv{}: {e}; /proc/net: {e2}", p.as_str(), if v6 { 6 } else { 4 })),
-                },
+        for v6 in [false, true] {
+            if v6 && !ipv6 {
+                continue;
             }
+            src(*p, v6, &mut out).map_err(|e| std::io::Error::new(e.kind(), format!("the {} sockets over IPv{} could not be read: {e}", p.as_str(), if v6 { 6 } else { 4 })))?;
         }
-    }
-    if !answered {
-        return Err(std::io::Error::other(format!("socket diagnostics: {}", errors.join("; "))));
-    }
-    if !errors.is_empty() {
-        eprintln!("socket diagnostics, in part: {}", errors.join("; "));
     }
     Ok(out)
 }
 
 /// The same from /proc/net/{tcp,tcp6,udp,udp6} (this network namespace):
 /// local address and port, state, inode.
-fn proc_net(proto: Protocol, v6: bool, port: u16, addr: Option<IpAddr>, out: &mut Vec<Sock>) -> std::io::Result<()> {
+fn proc_net(proto: Protocol, v6: bool, port: u16, addr: Option<IpAddr>, deadline: &crate::sys::Deadline, out: &mut Vec<Sock>) -> std::io::Result<()> {
     let name = format!("/proc/net/{}{}", proto.as_str(), if v6 { "6" } else { "" });
-    let deadline = crate::sys::Deadline::after(std::time::Duration::from_secs(3600));
     let mut first = true;
-    crate::sys::each_line(&name, 1024, &deadline, |l| {
+    crate::sys::each_line(&name, 1024, deadline, |l| {
         if !std::mem::take(&mut first) {
             if let Some(s) = std::str::from_utf8(l).ok().and_then(|l| proc_net_line(l, proto, port, addr)) {
                 out.push(s);
@@ -306,7 +321,8 @@ mod tests {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         let mut v = Vec::new();
-        proc_net(Protocol::Tcp, false, port, Some(lo), &mut v).unwrap();
+        let d = crate::sys::Deadline::after(std::time::Duration::from_secs(60));
+        proc_net(Protocol::Tcp, false, port, Some(lo), &d, &mut v).unwrap();
         assert!(v.iter().any(|s| s.listening), "{v:?}");
     }
 
@@ -333,12 +349,34 @@ mod tests {
     fn a_listening_socket_is_found() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
-        let s = sockets(port, Some(Protocol::Tcp), None).unwrap();
+        let s = sockets(port, Some(Protocol::Tcp), None, &crate::sys::Deadline::after(std::time::Duration::from_secs(60))).unwrap();
         assert!(s.iter().any(|s| s.listening), "{s:?}");
         let ino = std::fs::read_dir("/proc/self/fd").unwrap().flatten().find_map(|e| {
             let t = std::fs::read_link(e.path()).ok()?.to_string_lossy().into_owned();
             t.strip_prefix("socket:[")?.strip_suffix(']')?.parse::<u64>().ok().filter(|i| s.iter().any(|x| x.inode == *i))
         });
         assert!(ino.is_some());
+    }
+
+    // Must fix 5 of the second review: one source that fails, next to one
+    // that answers with nothing, fails the whole; IPv6 is left out only when
+    // the kernel has none.
+    #[test]
+    fn a_family_that_fails_fails_the_answer() {
+        let fail_udp6 = |p: Protocol, v6: bool, _: &mut Vec<Sock>| if p == Protocol::Udp && v6 { Err(std::io::Error::from_raw_os_error(libc::EACCES)) } else { Ok(()) };
+        assert!(collect(None, true, fail_udp6).is_err());
+        assert!(collect(Some(Protocol::Tcp), true, fail_udp6).unwrap().is_empty());
+        let no_v6 = |_: Protocol, v6: bool, _: &mut Vec<Sock>| if v6 { Err(std::io::Error::from_raw_os_error(libc::ENOENT)) } else { Ok(()) };
+        assert!(collect(None, false, no_v6).unwrap().is_empty());
+        assert!(collect(None, true, no_v6).is_err(), "IPv6 is there and could not be read");
+        let mut asked = Vec::new();
+        collect(None, true, |p, v6, _| {
+            asked.push((p, v6));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(asked.len(), 4);
+        // The call's deadline passed: no socket is read.
+        assert!(sockets(22, None, None, &crate::sys::Deadline::after_checks(0)).is_err());
     }
 }

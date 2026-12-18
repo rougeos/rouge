@@ -130,10 +130,9 @@ pub fn place(cgroup: &str) -> Place {
             Some(unit) => Place::System { unit },
             None => Place::Unknown,
         },
-        "machine.slice" => match unit_from(1) {
-            Some(unit) => Place::Machine { unit },
-            None => Place::Unknown,
-        },
+        // Whatever is in machine.slice, its own unit or none, is a virtual
+        // machine's or a container's.
+        "machine.slice" => Place::Machine { unit: unit_from(1).unwrap_or_else(|| "machine.slice".into()) },
         "user.slice" => {
             let Some(uid) = segs.get(1).and_then(|s| uid_in(s, "user-", ".slice")) else { return Place::Unknown };
             let Some(third) = segs.get(2) else { return Place::Unknown };
@@ -230,6 +229,7 @@ mod tests {
             ("/system.slice/rouge-accounts.service/payload".into(), Place::System { unit: "rouge-accounts.service".into() }),
             // A virtual machine or a container is not the system.
             ("/machine.slice/libpod-abc.scope/container".into(), Place::Machine { unit: "libpod-abc.scope".into() }),
+            ("/machine.slice".into(), Place::Machine { unit: "machine.slice".into() }),
             // Another user's slice: the same rule; who may see it is the caller's check.
             ("/user.slice/user-1001.slice/user@1001.service/app.slice/app-flatpak-org.rouge.Test-9.scope".into(), app(1001, "org.rouge.Test", Some("flatpak"), "app-flatpak-org.rouge.Test-9.scope")),
             // init.scope and kernel threads.

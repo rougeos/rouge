@@ -9,9 +9,11 @@
 //!   nothing can lead the service out of it. Only a regular file of at most
 //!   64 KiB is read.
 //!   A user's installation is reached from `/home/<user>/config` (a mount
-//!   the account service makes) without crossing onto any other file system
-//!   (RESOLVE_NO_XDEV), so nothing a user mounts there can make the service
-//!   wait, and the file read must be owned by that user.
+//!   the account service makes): the way to that folder is looked up one
+//!   name at a time on the host's local file systems only
+//!   (`sys::lookup_local`), and from it nothing crosses onto any other file
+//!   system (RESOLVE_NO_XDEV), so nothing a user mounts there or on it can
+//!   make the service wait; the file read must be owned by that user.
 //! - Units we ship: a small table in the image (`/usr/share/rouge/who/names`,
 //!   from os/who/names), else the unit's `Description=` from its unit file
 //!   (system units only; no program is started), else the unit's name.
@@ -83,27 +85,46 @@ pub fn clean(v: &str) -> String {
 /// Names looked up during one call (no answer is kept between calls).
 pub struct Names {
     root: Option<OwnedFd>,
+    deadline: sys::Deadline,
+    /// The host's mounts, read when first needed.
+    host: Option<HashMap<u64, sys::MountLine>>,
     table: HashMap<String, String>,
     apps: HashMap<(Option<u32>, String), (Option<String>, Option<String>)>,
     descriptions: HashMap<String, Option<String>>,
 }
 
 impl Names {
-    pub fn new() -> Names {
+    /// Names for one call, within its deadline.
+    pub fn new(deadline: &sys::Deadline) -> Names {
         let table = std::fs::read_to_string(TABLE).map(|t| parse_table(&t)).unwrap_or_default();
-        Names { root: sys::host_root().ok(), table, apps: HashMap::new(), descriptions: HashMap::new() }
+        Names { root: sys::host_root().ok(), deadline: deadline.clone(), host: None, table, apps: HashMap::new(), descriptions: HashMap::new() }
     }
 
     #[cfg(test)]
     pub fn with_table(text: &str) -> Names {
-        Names { root: None, table: parse_table(text), apps: HashMap::new(), descriptions: HashMap::new() }
+        Names { root: None, deadline: sys::Deadline::after(std::time::Duration::from_secs(60)), host: None, table: parse_table(text), apps: HashMap::new(), descriptions: HashMap::new() }
     }
 
     /// `rel` beneath `base` (beneath the host's root, no link on the way to
-    /// `base`); `user`: within `base`'s file system only, owned by that user.
-    fn read_beneath(&self, base: &str, rel: &str, user: Option<u32>) -> Option<String> {
+    /// `base`); `user`: `base` reached on local file systems only, and `rel`
+    /// within `base`'s file system only, owned by that user.
+    fn read_beneath(&mut self, base: &str, rel: &str, user: Option<u32>) -> Option<String> {
         let root = self.root.as_ref()?;
-        let dir = sys::openat2(root.as_raw_fd(), base, libc::O_PATH | libc::O_DIRECTORY, sys::BENEATH_STRICT).ok()?;
+        let dir = if user.is_some() {
+            if self.host.is_none() {
+                self.host = Some(sys::host_mounts(&self.deadline).ok()?);
+            }
+            let host = self.host.as_ref()?;
+            let d = sys::lookup_local(root, base.as_bytes(), host, &self.deadline).ok()??;
+            // The folder itself is looked into: it must be local too.
+            let s = sys::fstat(d.as_raw_fd()).ok()?;
+            if !host.get(&s.mnt_id).is_some_and(|m| sys::local_fs(&m.fstype)) {
+                return None;
+            }
+            d
+        } else {
+            sys::openat2(root.as_raw_fd(), base, libc::O_PATH | libc::O_DIRECTORY, sys::BENEATH_STRICT).ok()?
+        };
         let xdev = if user.is_some() { sys::RESOLVE_NO_XDEV } else { 0 };
         sys::read_checked(dir.as_raw_fd(), rel, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_MAGICLINKS | xdev, DESKTOP_MAX, user).ok()
     }
@@ -151,12 +172,6 @@ impl Names {
         let d = self.root.as_ref().and_then(|r| description(r, unit));
         self.descriptions.insert(unit.to_string(), d.clone());
         d
-    }
-}
-
-impl Default for Names {
-    fn default() -> Self {
-        Names::new()
     }
 }
 
