@@ -1,11 +1,11 @@
 ---
 id: T183
 title: Window animations: controls for the opacity's curve and timing
-status: queued
+status: in-progress
 owner: window fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:23Z
+updated: 2026-12-18T09:26Z
 parent: T146
 ---
 
@@ -20,3 +20,8 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 - [ ] A line of text with the current settings in full, which the owner can select and send, and which the coordinator can read from the running canvas; a way to set them back to the kind's defaults
 - [ ] Checks: at held points the opacity is the curve's value; the defaults unchanged; the page's labels fit; what the framework lacks to express these curves outside this page said in the report
 - [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
+
+## Log
+
+- 2026-12-18T09:24Z started
+- 2026-12-18T09:26Z Branch kit/t183 from origin/main. Read the page, motion.ts and window-motion.mjs. Starting a baseline on the remote machine at main: every kind's plans and held poses as JSON, and the held frames of every animation (window-motion.mjs --pictures), hashed, to compare after the change.

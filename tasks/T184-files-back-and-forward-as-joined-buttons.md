@@ -1,0 +1,19 @@
+---
+id: T184
+title: Files: Back and Forward as joined buttons
+status: queued
+owner: files toolbar agent
+area: kit
+created: 2026-12-18
+updated: 2026-12-18T09:29Z
+---
+
+## Goal
+
+The owner, 2026-12-18: "Let's used joined buttons in the file app for the back forward." The Files window has both forms behind a switch since T126 (Back and Forward as two buttons 4 pt apart, the default; or joined in one shape with a short separator), shown side by side in a compare entry. Wanted: joined is what the Files window uses.
+
+## Done when
+
+- [ ] Back and Forward in the Files window are joined buttons by default, everywhere the window is shown (its own entries, the desktop example); the separate form is removed if nothing else needs it, with the compare entry and the canvas switch
+- [ ] The toolbar's checks hold with the joined form (spacing, one row, accessibility roles and names, focus order, disabled states, no ring on press), and the pictures are updated with the difference explained
+- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's renderer
