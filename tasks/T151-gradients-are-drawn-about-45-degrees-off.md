@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:11Z
+updated: 2026-12-18T06:21Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ Found by the shadows agent (T142): a linear gradient is drawn about 45 degrees o
 
 - 2026-12-18T06:11Z assigned: look agent
 - 2026-12-18T06:11Z started
+- 2026-12-18T06:21Z Cause: ours. kit/crates/backend-rune/src/paint.rs:286 handed the core's angle, in degrees, to rune's El::linear_gradient, which takes radians (rune crates/rune/src/el/visuals/paint.rs:166-171). So 180 drew as 180 rad = 233 degrees, and 135 as 175 degrees, which is why to-br went straight down. Fixed with to_radians(). The compilers also gain: rad and grad units, negative angles (-bg-linear-45 was an error), arbitrary directions, and the corner of a to-corner gradient. CSS takes a corner's angle from the box's proportions, which the renderer cannot do yet, so a patch is proposed. New entry 'Gradients: every direction' and test/gradients.mjs, against headless Chromium 159's drawing (fixture; Chromium is within 2 levels of CSS's formula). Before: 4/48 swatches match. After: 40/48, and the remaining 8 are the 4 corners on the 2:1 box, in light and dark, KNOWN until the renderer takes a corner.

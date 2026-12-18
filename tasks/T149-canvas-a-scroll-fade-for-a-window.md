@@ -5,7 +5,8 @@ status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:00Z
+updated: 2026-12-18T06:23Z
+blocked: waiting for the fork commit of scroll-fade-reveal.patch to move the pin
 ---
 
 ## Goal
@@ -28,3 +29,6 @@ The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect l
 - 2026-12-18T05:46Z Renderer patch written and handed over for review: kit/patches/rune/proposed/scroll-fade-reveal.patch (ScrollFade::reveal, a third mode; type-checked with the framework against it). Branch kit/t149 pushed with [skip ci]: it builds only against the patched renderer, so every workflow check waits for the pin to move; meanwhile checks run in the build machine with a local override.
 - 2026-12-18T05:46Z Core rule kit_core::scroll_fade (tokens --scroll-fade-*), classes scroll-fade-* in both resolvers, backend hook; unit tests of the rule pass.
 - 2026-12-18T06:00Z Drawn-frame checks (fade.py, new behaviour part 'fade', shard 1) against the local renderer override, scale 1: the fade's length at 0, 48, 96, middle, end-48, end matches the rule exactly on three scrollers (40 cap, 12% of 250 = 30, a custom end), fits shows 4+4, zero minimum is a hard edge, horizontal 4/36, no frames at rest, the scroll bar unfaded, keyboard reveal clear of the fade in 60 moves. The inset failed: the renderer packs a ramp's origin only outward; reworked the patch to move the clip edge in instead.
+- 2026-12-18T06:22Z Patch final (kit/patches/rune/proposed/scroll-fade-reveal.patch, one commit on the fork's 4ea55727, applies cleanly). Inset reworked: it moves the viewport's clip in, so its region is clear; the share is of the length inside the insets. fade.py passes in full at scale 1 and 2 on the merged tree (56 checks). Cost, software painter, glided scroll beside the same list without the fade, CPU per frame: scale 1 1.74 vs 1.55 ms, scale 2 2.38 vs 1.40 ms; 0 frames at rest. Waiting on the fork commit to move the pin; CI waits for it (pushed 9c44a09a with skip ci).
+- 2026-12-18T06:22Z blocked: waiting for the fork commit of scroll-fade-reveal.patch to move the pin
+- 2026-12-18T06:23Z The agent's final renderer patch read by the coordinator and pushed to the fork as 94b58ee9ad1b8c30c9a85299efe3e9c968b81abf (on 4ea55727): a third fade mode whose length follows the scroll offset, the other two modes and every default unchanged. Proven on drawn frames with the software painter at scale 1 and 2; the GPU painter was not run, so the compare page is rendered with the Mac's renderer and looked at by the coordinator after landing. Measured cost while scrolling: about 0.2 ms a frame at scale 1 and 1 ms at scale 2 on the software painter (a loaded machine); nothing drawn at rest. The agent moves the pin on its branch; T135's pin move lands first.

@@ -5,7 +5,7 @@ status: in-progress
 owner: switch agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:14Z
+updated: 2026-12-18T06:16Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ The owner, 2026-12-18, on the switch in the canvas: "It looks like the switch do
 - 2026-12-18T06:13Z checked: A check holds the curve: the thumb's position at fixed times in both directions against the curve's values, and the two directions mirror each other
 - 2026-12-18T06:13Z Workflow run 50236297095 on c69e3e4d (kit/t147, origin/main merged): passed, every job on arm64 and x86_64 and macOS. Finished on my side; for the coordinator: the run to read, and the Mac's frames to look at. Not verified: the feel on the Mac's renderer, and right to left (inline-start is still left in both writing directions, Q86).
 - 2026-12-18T06:14Z The agent's result read by the coordinator; run 50236297095 on kit/t147 passed all jobs. The thumb follows the reference's curve within 0.011 of the travel in both directions on Linux. On Linux the two directions were already equal before the change (the old spring was slow to start, not different each way), so what the owner saw on the Mac is not yet explained: the agent measures both directions, and the track's color fade, in the macOS test VM before and after. Landing waits a few minutes for the next change that needs the Mac's module rebuilt, since the new style output must not reach the running canvas before its native module.
+- 2026-12-18T06:16Z macOS VM: no node, Rust or kit build there; installing a toolchain and node under ~/rouge-test/t147 and building the native module from main once (3 jobs, nice 19), in my own VM session rouge-kit-t147. The VM's screen is not locked.
