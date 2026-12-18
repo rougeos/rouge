@@ -10,15 +10,28 @@
 //!   timestamp), else when the window received it. The renderer stamps inputs on its own clock;
 //!   that clock is mapped onto the wall clock by the smallest gap seen between an input's stamp
 //!   and its handling, so an input handled at once has `input` equal to `ui`.
+//! - `frame`: the start of the frame whose update handled it, when the input was handled inside
+//!   one (macOS hands input to the window in its frame's update): `input` to `frame` is the wait
+//!   for that frame, `frame` to `ui` the part of its update before the handler.
 //! - `ui`: the interface thread handled it and sent it to the app.
-//! - `received`, `handled`, `sent`: the app's thread received it, its handler returned, the
-//!   commit it led to was sent (the batch's `input`, from the app).
+//! - `received`, `handled`, `committing`, `sent`: the app's thread received it, its handler
+//!   returned, React had rendered the update and started its commit, the commit was sent (the
+//!   batch's `input`, from the app, read from the native module's clock, the same as ours).
 //! - `submitted`: that commit reached the backend; `applied`: the interface thread applied it.
 //! - `encoded`: the first frame drawn after it was encoded; `presented`: the display time that
 //!   frame was aimed at, where the display paces the window (macOS), else its encoding.
 //!
+//! Every stage is on one clock, the system's wall clock (`now_ms`), but `input` on macOS, which is
+//! the event's own time mapped onto it (above).
+//!
+//! The frames drawn while a gesture is held are kept too, each with its own times on the
+//! interface thread: its start (after its drawable came), its update (events, the view, layout,
+//! paint), its encode (uploads, the renderer's prepare and draw, the submit), the present call,
+//! and the GPU's own time where the GPU reports it. So waiting for a frame and drawing one can be
+//! told apart, and a long frame says where its time went.
+//!
 //! Cost: per input, one lock and a push into a ring of [`MOVES`] entries; per drawn frame, one
-//! lock (and a push into a ring of [`FRAMES`] intervals while a gesture is held). Nothing asks to
+//! lock (and a push into a ring of [`FRAMES`] frames while a gesture is held). Nothing asks to
 //! be told when a frame reaches the screen: a request per commit to be told so (the renderer's
 //! presentation feedback) made the app fall behind a drag on Linux (T135, measured: 69 ms
 //! behind became 475 ms with the app answering 40 ms late), so the time comes from the frame's
@@ -59,6 +72,36 @@ struct Move {
     /// The first frame drawn after the interface thread moved what follows this input
     /// (`follow`), without the app.
     followed: Option<f64>,
+    /// The start of the frame whose update handled this input, if one did.
+    frame: Option<f64>,
+}
+
+/// One frame drawn while a gesture was held: wall-clock ms, and its parts in ms.
+#[derive(Clone, Default)]
+struct Frame {
+    seq: u64,
+    start: f64,
+    /// From the previous frame's start (or its end, where the start is not known).
+    interval: Option<f64>,
+    update: Option<f64>,
+    encode: Option<f64>,
+    /// The present call, after the encode.
+    present: Option<f64>,
+    gpu: Option<f64>,
+    damage: Option<u8>,
+    draw_calls: Option<u16>,
+    paint_misses: Option<u32>,
+    /// Inputs of the gesture its update handled.
+    inputs: u32,
+    /// Inputs whose answer from the app it was the first to show.
+    answers: u32,
+}
+
+impl Frame {
+    /// The interface thread's own time for it: update, encode and present.
+    fn busy(&self) -> Option<f64> {
+        Some(self.update? + self.encode? + self.present.unwrap_or(0.0))
+    }
 }
 
 #[derive(Default)]
@@ -74,8 +117,8 @@ struct Ring {
     /// Inputs whose followers the interface thread moved, waiting for the next drawn frame.
     waiting_follow: Vec<u64>,
     held: bool,
-    /// Frame intervals while a gesture is held (and the frame after it ends): ms.
-    frames: VecDeque<f64>,
+    /// The frames drawn while a gesture is held (and the frame after it ends).
+    frames: VecDeque<Frame>,
     last_frame: Option<f64>,
     hz: Option<f64>,
 }
@@ -153,14 +196,40 @@ pub(crate) fn frame_encoded(f: &rune::FrameEncoded) {
     if let Some(hz) = f.refresh_hz() {
         r.hz = Some(hz);
     }
-    if let Some(last) = r.last_frame {
-        if r.frames.len() == FRAMES {
-            r.frames.pop_front();
+    let start = f.started().map(wall).unwrap_or(at);
+    // The inputs this frame's update handled: those the interface thread handled between its
+    // start and its end.
+    let mut inputs = 0;
+    for m in r.moves.iter_mut().rev() {
+        if m.ui < start {
+            break;
         }
-        r.frames.push_back(at - last);
+        if m.ui <= at && m.frame.is_none() {
+            m.frame = Some(start);
+            inputs += 1;
+        }
     }
-    // One interval past the gesture's end, then nothing until the next press.
-    r.last_frame = if r.held { Some(at) } else { None };
+    let gpu = f.gpu_stats();
+    let frame = Frame {
+        seq: f.seq(),
+        start,
+        interval: r.last_frame.map(|l| start - l),
+        update: f.update_ms(),
+        encode: f.encode_ms(),
+        present: f.present_returned().map(|p| wall(p) - at),
+        gpu: gpu.and_then(|g| g.gpu_us).map(|us| us as f64 / 1000.0),
+        damage: gpu.map(|g| g.damage_pct),
+        draw_calls: gpu.map(|g| g.draw_calls),
+        paint_misses: f.cache_counts().map(|c| c.paint_misses),
+        inputs,
+        answers: r.waiting_frame.len() as u32,
+    };
+    if r.frames.len() == FRAMES {
+        r.frames.pop_front();
+    }
+    r.frames.push_back(frame);
+    // One frame past the gesture's end, then nothing until the next press.
+    r.last_frame = if r.held { Some(start) } else { None };
     for n in std::mem::take(&mut r.waiting_follow) {
         if let Some(m) = find(&mut r, n) {
             m.followed = Some(f.presents_at().map(wall).unwrap_or(at));
@@ -205,6 +274,38 @@ fn spread(mut v: Vec<f64>) -> Value {
     json!({"n": v.len(), "median": q(0.5), "p95": q(0.95), "worst": q(1.0)})
 }
 
+/// The frames kept: the spread of each part, the share of each interval the interface thread was
+/// busy, the slowest frames in full, and the last ones.
+fn frames(r: &Ring) -> Value {
+    let fs = &r.frames;
+    let of = |g: &dyn Fn(&Frame) -> Option<f64>| spread(fs.iter().filter_map(g).collect());
+    let row = |f: &Frame| {
+        let ms = |v: Option<f64>| v.map(|v| (v * 100.0).round() / 100.0);
+        json!({
+            "seq": f.seq, "interval": ms(f.interval), "update": ms(f.update), "encode": ms(f.encode),
+            "present": ms(f.present), "busy": ms(f.busy()), "gpu": ms(f.gpu), "damage": f.damage,
+            "drawCalls": f.draw_calls, "paintMisses": f.paint_misses, "inputs": f.inputs, "answers": f.answers,
+        })
+    };
+    let mut slow: Vec<&Frame> = fs.iter().filter(|f| f.interval.is_some()).collect();
+    slow.sort_by(|a, b| b.interval.unwrap_or(0.0).total_cmp(&a.interval.unwrap_or(0.0)));
+    json!({
+        "hz": r.hz,
+        "n": fs.len(),
+        "interval": of(&|f| f.interval),
+        // The interface thread's own time per frame, and the rest of each interval (waiting for
+        // the display, or for something else: input, the app's commit).
+        "busy": of(&|f| f.busy()),
+        "idle": of(&|f| Some(f.interval? - f.busy()?)),
+        "update": of(&|f| f.update),
+        "encode": of(&|f| f.encode),
+        "present": of(&|f| f.present),
+        "gpu": of(&|f| f.gpu),
+        "slowest": slow.iter().take(5).map(|f| row(f)).collect::<Vec<_>>(),
+        "recent": fs.iter().rev().take(60).rev().map(row).collect::<Vec<_>>(),
+    })
+}
+
 /// The `drags` request: the last inputs with their stages (ms after the input), the spread of
 /// the whole delay and of each stage over the last gesture and over every input kept, and the
 /// frame intervals.
@@ -218,6 +319,7 @@ pub(crate) fn report() -> Value {
             ("ui", Some(m.ui)),
             ("received", a.map(|a| a.received)),
             ("handled", a.map(|a| a.handled)),
+            ("committing", a.map(|a| a.committing).filter(|c| *c > 0.0)),
             ("sent", a.map(|a| a.sent)),
             ("submitted", m.submitted),
             ("applied", m.applied),
@@ -237,6 +339,9 @@ pub(crate) fn report() -> Value {
                 o.insert(k.into(), json!(((v - t0) * 100.0).round() / 100.0));
             }
         }
+        if let Some(v) = m.frame {
+            o.insert("frame".into(), json!(((v - t0) * 100.0).round() / 100.0));
+        }
         if let Some(v) = m.followed {
             o.insert("followed".into(), json!(((v - t0) * 100.0).round() / 100.0));
         }
@@ -253,7 +358,7 @@ pub(crate) fn report() -> Value {
         // Each stage's own time, over the inputs that went through the app themselves.
         let own: Vec<&&Move> = shown.iter().filter(|m| m.shown_by == Some(m.n) && m.app.is_some()).copied().collect();
         let mut st = serde_json::Map::new();
-        let names = ["input", "ui", "received", "handled", "sent", "submitted", "applied", "encoded", "presented"];
+        let names = ["input", "ui", "received", "handled", "committing", "sent", "submitted", "applied", "encoded", "presented"];
         for w in names.windows(2) {
             let d: Vec<f64> = own
                 .iter()
@@ -265,6 +370,9 @@ pub(crate) fn report() -> Value {
                 .collect();
             st.insert(format!("{}-{}", w[0], w[1]), spread(d));
         }
+        // The wait for the frame that handled the input, and the part of its update before.
+        st.insert("input-frame".into(), spread(ms.iter().filter_map(|m| Some(m.frame? - input_at(m))).collect()));
+        st.insert("frame-ui".into(), spread(ms.iter().filter_map(|m| Some(m.ui - m.frame?)).collect()));
         // The interface thread's own frame, for inputs whose followers it moved (`follow`).
         st.insert("input-followed".into(), spread(ms.iter().filter_map(|m| Some(m.followed? - input_at(m))).collect()));
         json!({
@@ -285,7 +393,7 @@ pub(crate) fn report() -> Value {
         "clock": if cfg!(target_os = "macos") { "platform" } else { "arrival" },
         "last": summary(&last),
         "all": summary(&all),
-        "frames": {"interval": spread(r.frames.iter().copied().collect()), "hz": r.hz},
+        "frames": frames(&r),
         "held": r.held,
         "inputs": r.moves.iter().rev().take(300).rev().map(row).collect::<Vec<_>>(),
     })

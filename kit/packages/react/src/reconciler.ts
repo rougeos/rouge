@@ -99,6 +99,8 @@ const timingInputs = () => tracing || inputRecorder !== null;
 type Trace = { ranges: number[][]; rows: number[][]; event?: { t: string; at: number; handlerEnd: number }; commitStart?: number };
 let trace: Trace | undefined;
 const wall = () => performance.timeOrigin + performance.now();
+// The backend's clock, for a drag's input stages, which the backend compares with its own times.
+const clock = () => host?.now?.() ?? wall();
 const tracer = () => (trace ??= { ranges: [], rows: [] });
 
 // One update in one pass (D76, docs/threads.md): the commits React makes in one task go out as one
@@ -110,7 +112,7 @@ let pendingAnimate: boolean | undefined;
 // when it arrived here, when its handler returned and when the batch was sent, so the backend
 // can measure the delay from the input to the frame that shows it (docs/protocol.md, "Drag
 // delay").
-let answeredInput: { n: number; received: number; handled: number } | undefined;
+let answeredInput: { n: number; received: number; handled: number; committing?: number } | undefined;
 let flushQueued = false;
 function commitDone() {
   const animate = committed && instantDepth === 0;
@@ -138,7 +140,7 @@ function flush(force = false) {
   const msg: Record<string, unknown> = { seq, notify: notifyNext, animate, ops };
   if (answering !== undefined) msg.answers = answering;
   if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
-  if (answeredInput) msg.input = { ...answeredInput, sent: wall() };
+  if (answeredInput) msg.input = { committing: 0, ...answeredInput, sent: clock() };
   answeredInput = undefined;
   answering = undefined;
   trace = undefined;
@@ -386,7 +388,7 @@ function dispatch(json: string) {
   const m = JSON.parse(json);
   // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
   // delay").
-  if (m.t === "track") m.received = wall();
+  if (m.t === "track") m.received = clock();
   const k = mergeKey(m);
   if (k) {
     if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
@@ -484,7 +486,7 @@ function handle(m: any, traced = false) {
           // changed nothing commits nothing: a batch of no ops then says the app has handled the
           // input and placed nothing new, so what follows the drag on the interface thread is
           // drawn from the app's placement as it stands (docs/drags.md).
-          const a = (answeredInput = { n: m.input, received: m.received ?? wall(), handled: wall() });
+          const a = (answeredInput = { n: m.input, received: m.received ?? clock(), handled: clock() });
           (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
         }
         break;
@@ -587,6 +589,8 @@ const hostConfig: any = {
     commitStart = performance.now();
     stats.lastCommitAt = commitStart;
     if (trace) trace.commitStart = performance.timeOrigin + commitStart;
+    // React has rendered the drag input's update and starts committing it.
+    if (answeredInput && answeredInput.committing === undefined) answeredInput.committing = clock();
     return null;
   },
   resetAfterCommit: () => {
