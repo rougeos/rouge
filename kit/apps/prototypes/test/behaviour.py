@@ -472,6 +472,42 @@ def knob_at(a, list_id, to):
     return (k["top"], round(k["top"] + k["len"], 2)) if k else None
 
 
+def header_pixels(a, hb, tb):
+    """The header on the pixels, light and dark (T150): with nothing under it (the thread at its
+    top) it is the card's colour exactly, white in light and surface-1 (#121212) in dark; with
+    messages scrolled under it, their shapes show through, blurred. Read on the header's stretch
+    between the name and the scroll bar's strip, from 1 pt below the card's top edge (its
+    hairline is the card's). At rest the blur still reaches the window's chrome above the card
+    (the renderer's backdrop reads 3 sigma past the element's box), which tints the header's top
+    by up to 3 of 255, measured, fading out 16 pt down: allowed here, and invisible; an exact
+    match needs the backdrop's taps kept inside the element's clip (T150's log)."""
+    import scroll_bar as sb
+    rect = [tb[0] + tb[2] + 24, hb[1] + 1, hb[0] + hb[2] - (tb[0] + tb[2] + 24) - 24, hb[3] - 2]
+    path = os.path.join(KIT, "tests", "results", "messages-header.png")
+
+    def read():
+        a.inspect.call("snapshot", path=path, rect=rect)
+        _, _, rows = sb.read_png(path)
+        os.remove(path)
+        return [p for r in rows for p in r]
+    for dark, card in ((False, (255, 255, 255)), (True, (18, 18, 18))):
+        mode = "dark" if dark else "light"
+        a.inspect.call("appearance", dark=dark)
+        a.inspect.call("scroll", id="messages-thread", y=0)
+        a.inspect.idle(5)
+        time.sleep(1.5)  # the scroll bar fades
+        rest = max(max(abs(p[k] - card[k]) for k in range(3)) for p in read())
+        a.inspect.call("scroll", id="messages-thread", y=200)
+        a.inspect.idle(5)
+        time.sleep(1.5)
+        px = read()
+        shown = sum(1 for p in px if max(abs(p[k] - card[k]) for k in range(3)) >= 3) / len(px)
+        check(f"messages.header-is-the-card-at-rest.{mode}", rest <= 3, {"largest difference from the card": rest, "card": card})
+        check(f"messages.header-shows-what-is-under.{mode}", shown >= 0.1, {"share of pixels 3 or more from the card": round(shown, 3)})
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
+
+
 def header_checks(a):
     """The content's header and the scroll bar's ends (T128): the thread runs to the window's top
     under a translucent header that carries the open conversation's name; the first message is
@@ -485,11 +521,13 @@ def header_checks(a):
     title = node(a, "messages-header-title")
     check("messages.header-names-the-conversation", on_two and on_two.get("label") == "Theo Lindqvist" and on_two.get("role") == "heading"
           and title and title.get("label") == "Maya Okafor", [on_two and on_two.get("label"), title and title.get("label")])
-    # Its paint: translucent, over a blur of the thread.
+    # Its paint: the card's own surface at 80% (frosted-1) over a 12 pt backdrop blur, no line
+    # under it (T150), whatever the window's material.
     st = (a.inspect.call("node", id="messages-header") or {}).get("style") or {}
-    fill = st.get("fill") or ""
-    check("messages.header-is-a-material", (st.get("backdropBlur") or 0) > 0 and len(fill) == 9 and fill[7:] != "ff",
-          {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate")})
+    fill = (st.get("fill") or "").lower()
+    check("messages.header-is-frosted-1", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
+          and not st.get("borderBottom") and not st.get("borderWidth"),
+          {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate", "borderBottom", "borderWidth")})
 
     def drawn(id):
         # As drawn (the header and the card are not in the accessibility tree).
@@ -505,10 +543,11 @@ def header_checks(a):
     # at the card's top.
     check("messages.content-to-the-top", abs(cb[1] - wb[1] - 8) < 0.5 and abs(hb[1] - cb[1]) < 0.5 and abs(hb[1] + hb[3] - wb[1] - 44) < 0.5
           and abs(hb[2] - cb[2]) < 0.5 and abs(lb[1] - cb[1]) < 0.5, {"window": wb, "card": cb, "header": hb, "thread": lb})
-    # The name on the bar's centre line, level with the window's lights.
-    tb, zb = bounds(a, "messages-header-title"), bounds(a, "messages-close")
-    check("messages.header-title-level-with-lights", tb is not None and zb is not None
-          and abs((tb[1] + tb[3] / 2) - (zb[1] + zb[3] / 2)) < 1, {"title": tb, "close": zb})
+    # The name at the header's start, 16 pt in (the thread's own inset, where the incoming
+    # bubbles start), vertically centred in the header (T150).
+    tb = bounds(a, "messages-header-title")
+    check("messages.header-title-at-start", tb is not None and abs(tb[0] - hb[0] - 16) < 0.5
+          and abs((tb[1] + tb[3] / 2) - (hb[1] + hb[3] / 2)) < 0.5, {"title": tb, "header": hb})
     # At the top: the first message starts at the header's bottom, fully visible.
     a.inspect.call("scroll", id="messages-thread", y=0)
     a.inspect.idle(5)
@@ -523,6 +562,7 @@ def header_checks(a):
     time.sleep(0.3)
     under = [r["id"] for r in rows_now() if r["bounds"][1] < hb[1] + hb[3] - 1 and r["bounds"][1] + r["bounds"][3] > hb[1] + 1]
     check("messages.thread-scrolls-under-header", bool(under) and drawn("messages-header") == hb, {"under": under[:3], "header": drawn("messages-header")})
+    header_pixels(a, hb, tb)
     # The knob, at the top and at the end of the thread, against its first and last rows.
     lt = lb[1]
     top = knob_at(a, "messages-thread", "top")

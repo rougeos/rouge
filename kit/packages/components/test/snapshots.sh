@@ -35,6 +35,7 @@ for scale in 1 2; do
   limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" dark
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"
+  limited 60 node apps/tasks/test/layout.mjs "$out/tasks/scale-$scale"
 done
 # A blur follows what scrolls under it, in the frame of the scroll (a headless canvas of its own).
 limited 300 node packages/components/test/blur-scroll.mjs "$out/blur-scroll"

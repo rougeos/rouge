@@ -17,9 +17,8 @@ import { useLiveQuery } from "@rouge-kit/live-query";
 import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { arrowUp } from "@rouge-kit/icons";
-import { barMetrics, IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowChromeContext, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { chromeMaterial } from "../materials/desktop.tsx";
+import { barMetrics, IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage } from "./format.ts";
@@ -90,12 +89,15 @@ const EmptyText = tiwi.text`text-tertiary`;
 // the bar's place (what it would need is in T128's log).
 const Column = tiwi.view`flex flex-col grow min-w-0 pt-2`;
 // The header over the thread's top: the bar's part over the card (36 pt: it ends where the bar
-// ends), its title on the bar's centre line, level with the window's lights (the inset under it,
-// as the card's inset is above it); a translucent material with the thread blurred through it, a
-// hairline under it. The thread's top content inset is the header's height (HEADER_PT below), so
-// the first message starts below it, and the scroll bar starts there too (it follows the content
-// inset).
-const Header = tiwi.view`absolute top-0 inset-x-0 flex flex-row items-center justify-center px-4 pb-2 border-b-hairline border-line-1`;
+// ends). Its material is the card's own surface at 80% over a 12 pt backdrop blur (frosted-1,
+// the token for bars that content scrolls under; design/tokens.md), with no line under it: with
+// nothing beneath, it is the card's colour exactly (white in light, surface-1 in dark); with
+// messages scrolled under it, their shapes show through, blurred (owner, T150). It does not
+// follow the window's material. The name at the start, vertically centred in the header, 16 pt
+// in: the thread's own inset (Item's px-4), so it lines up with the incoming bubbles' start edge.
+// The thread's top content inset is the header's height (HEADER_PT below), so the first message
+// starts below it, and the scroll bar starts there too (it follows the content inset).
+const Header = tiwi.view`absolute top-0 inset-x-0 flex flex-row items-center justify-start px-4 bg-frosted-1 backdrop-blur-[12px]`;
 // The thread's top inset, written whole for the class compiler: the header's height, the bar's
 // (44) less the inset (8). The check messages.first-message-below-header holds the two together.
 const HEADER_PT = "pt-[36px]";
@@ -194,10 +196,6 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
   }, [thread, open]);
 
   const unified = layout === "unified";
-  // The header's material: the window chrome's when a desktop gives one (the Materials desktop),
-  // else the desktop example's default chrome material (candidate A, materials/desktop.tsx).
-  const chrome = useContext(WindowChromeContext);
-  const headerPaint = chrome.material ?? chromeMaterial("a");
   // The bar's height, as WindowFrame sets it for its default toolbar size (large).
   const bar = barMetrics(useMetrics("large").height);
 
@@ -263,7 +261,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
             />
           )}
           {unified ? (
-            <Header role="none" testID={`${testID}-header`} style={{ ...headerPaint, h: bar.height - TOOLBAR_INSET }}>
+            <Header role="none" testID={`${testID}-header`} style={{ h: bar.height - TOOLBAR_INSET }}>
               {person ? <HeaderTitle role="heading" testID={`${testID}-header-title`}>{person}</HeaderTitle> : null}
             </Header>
           ) : null}
