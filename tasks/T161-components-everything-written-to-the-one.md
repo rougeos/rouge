@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:00Z
+updated: 2026-12-18T12:01Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T11:41Z Stage 5 pushed: kit/t161-5 at 21322f74 (11825f2a plus a merge of origin/main). Local build machine: pictures 632/632, 623 identical; differs only in code shown as text (Styling example's Rust stand-in, the code view entry's own source) and loops. Trees with generated ids set aside: the same but those and the overview's note. tsc clean, components unit 31/31, canvas examples 8/8, behaviour main, desktop, prototypes pass, style conformance classes 700/700 and components 67 cases equal. Run 50287854322.
 - 2026-12-18T11:58Z Stage 5: run 50287854322 on kit/t161-5 (21322f74) passed, arm64 and the macOS compile (added because a Rust example changed), 8 jobs. Ready for the coordinator to land. Next: stage 6 (Table and List) after T191 lands.
 - 2026-12-18T12:00Z Stage 5 landed on main as d5215d71 (run 50287854322 read: arm64 and the macOS compile green; merged tree type-checked, structure test 4 of 4, no use of the removed props or of layout.tsx left).
+- 2026-12-18T12:01Z Stage 6 (Table and List) started on kit/t161-6 from origin/main.

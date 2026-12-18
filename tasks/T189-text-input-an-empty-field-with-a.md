@@ -1,11 +1,11 @@
 ---
 id: T189
 title: Text input: an empty field with a placeholder collapses to one letter wide
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T11:27Z
+updated: 2026-12-18T12:01Z
 ---
 
 ## Goal
@@ -26,3 +26,8 @@ Found by the coordinator on 2026-12-18 in the entry Components, Text input (the 
 - 2026-12-18T11:10Z checked: An empty field with a placeholder is at least as wide as its placeholder, or a stated minimum; a check holds it; the entry shows whole placeholders
 - 2026-12-18T11:27Z Run 50282800365 on kit/t189 (9d1a0dbd) passed, arm64, all 7 jobs. Ready for the coordinator to land.
 - 2026-12-18T11:27Z Landed on main as 87cd60f8 (run 50282800365 read: arm64 green; merged tree type-checked). The entry's Empty column read by the coordinator: whole placeholders in all five rows.
+- 2026-12-18T12:01Z done
+
+## Result
+
+Landed as 87cd60f8: an empty text input is as wide as its placeholder. Main's run 50285756368 on that commit read by the coordinator: passed, both architectures and the macOS compile. The entry's Empty column looked at: whole placeholders in all five rows.
