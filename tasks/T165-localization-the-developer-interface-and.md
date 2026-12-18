@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:09Z
+updated: 2026-12-18T07:11Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The owner, 2026-12-18: "For localization, I want to review the API before we shi
 - 2026-12-18T07:05Z started
 - 2026-12-18T07:06Z Read D75, spec 13 (sections 1, 4, 5, 7), component-style.md, the style build step, kit-macros, the library's and the Tasks app's strings.ts. Found an earlier study at kit/docs/proposals/localization.md (2026-12-15, Q86: MF2, one formatter in the core, t() returning a message value). The new proposal builds on it; the earlier study is kept beside it for its RTL, formatting and cost sections. Starting the survey of libraries from their own docs and registries.
 - 2026-12-18T07:09Z Branch kit/t165 from origin/main. The 2026-12-15 study moves to kit/docs/proposals/localization-study.md (kept for its RTL, formatting, canvas and cost sections); the new proposal takes its path. Survey running in four parallel parts (Lingui/FormatJS/fbt; i18next/Fluent/next-intl; build-time and machine-translation libraries; file formats and Rust).
+- 2026-12-18T07:11Z Survey, three of four parts back: Lingui 6.13.0 (2026-12-11; sha256 of message+context, 6 chars; PO default; precompiled token arrays), react-intl 12.2.3 (sha512 of message+description, 6 chars), fbt archived, i18next 27.2.13 / i18next-cli 1.98.0, Fluent (fluent.js no release since 2025-07), next-intl 4.17.4 (experimental useExtracted, sha512 6 chars), Paraglide 3.5.1 (compiled functions, hand keys, MF2-like variants and markup), General Translation gt-react 12.0.0 (<T> with English inline, hash ids, AI cloud), wuchale 0.26.7, Lingo.dev compiler 0.4.16, Intlayer, Tolgee. A spike of the MF2 reference implementation against the messages the proposal would extract runs in a build machine under build/t165.
