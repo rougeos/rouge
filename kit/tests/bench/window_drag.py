@@ -98,7 +98,10 @@ def main():
         out["recorded"] = {"clock": d.get("clock"), "inputs": g.get("inputs"), "shown": g.get("shown"), "merged": g.get("merged"),
                            "delay_ms": g.get("delay"), "display_time": g.get("displayTime"),
                            "stages_median_ms": {k: v and v["median"] for k, v in (g.get("stages") or {}).items()},
-                           "frame_interval_ms": (d.get("frames") or {}).get("interval"), "hz": (d.get("frames") or {}).get("hz")}
+                           "frame_interval_ms": (d.get("frames") or {}).get("interval"), "hz": (d.get("frames") or {}).get("hz"),
+                           # Each held frame's own parts on the interface thread (median ms).
+                           "frame_parts_median_ms": {k: ((d.get("frames") or {}).get(k) or {}).get("median") for k in ("busy", "idle", "update", "encode", "present", "gpu")},
+                           "slowest_frames": (d.get("frames") or {}).get("slowest")}
         print(json.dumps(out), flush=True)
     finally:
         a.stop()
