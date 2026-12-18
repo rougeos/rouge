@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:31Z
+updated: 2026-12-18T02:32Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T02:13Z Stage 3 pushed on kit/t123-3 (483f8cf): apps/demo/src/cn.ts deleted, clsx dropped from package.json and the lock (edited by hand, minimal; npm ci in every job and the clean-install check prove it); apps/web-demo added to the npm workspaces, the lock and tsconfig's include, its scripts on kit-react. The dev worker still lists clsx as external (dev-mode support for apps that use it) and the style compiler still recognizes clsx/cn calls: kept. Waiting on both runs (t123-1, t123-3) with ci wait.
 - 2026-12-18T02:31Z Stage 1 run 50206837917 on kit/t123-1 (ab35682): all 16 jobs green. Against main's last green run (50200771421), arm64: every existing stage has the same counts; new: unit style-conformance 2 PASS (602 classes match; 17 component cases equal), task-tool 21 PASS, pictures cap-centring 44 PASS. +67 PASS lines, no first-run failure. Pictures: 436 PNGs, byte-identical to main's. Docs-only proof: ad95b45 (kit-macros README, no [skip ci]) pushed at 02:28:59Z; one gh run list at 02:31 shows no run for it (the branch's only run is ab35682's).
 - 2026-12-18T02:31Z Stage 3 run 50207559789 on kit/t123-3 (483f8cf): all 16 jobs green; every stage's counts equal main's; 436 pictures byte-identical to main's; type check passes with apps/web-demo/src included. Stages 1, 2 and 3 ready for the coordinator to land one at a time; nothing marked done.
+- 2026-12-18T02:32Z Stages 1 to 3 landed on main: the checks that ran nowhere now run (67 new PASS lines: the two style resolvers agree on all 602 classes and 17 component cases, the task tool's 21 tests, 44 label-centering pictures), docs-only pushes start no workflow run, kit/README.md is the entry point with the rule for where things go, a docs index and an environment-variable reference exist, the unused cn.ts and clsx are gone and the web demo is in the workspace and the type check. Runs 50206837917 (stage 1) and 50207559789 (stage 3) read by the coordinator, each with every earlier count unchanged and the 436 pictures byte-identical; stage 2 is docs only. The three were tested separately and touch different files; main's own run on the combined tree is read next. Waiting: stages 4 and later, for the interface-review branches to land and for the coordinator to read sections 2 and 3.
