@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T05:06Z
+updated: 2026-12-18T05:45Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ The image has no swap of any kind today (checked on the lab desktop, 2026-12-17:
 - 2026-12-18T03:55Z Base run 50210677815 (3c11e39): images on both architectures, integrity boot (S1 with the new preset line), tamper-1, memory (M1), accounts and updates all passed; tamper-2 was still running when I pushed the merge of main (e1748f4), which cancelled it. Final run on the merged tree: 50220708950
 - 2026-12-18T05:04Z Final base run 50220708950 on the merged tree (e1748f4): success. Images on aarch64 and x86_64; integrity boot (S1), tamper-1, tamper-2, graphics and memory (M1), accounts and updates all passed. Agent's work on the branch is finished and ready for the coordinator's review; nothing ticked. Scratch left: build/memory-scratch (60 KB of scripts and result files)
 - 2026-12-18T05:06Z Run 50220708950 (branch with main merged, e1748f4) green in every job; merged into main by the coordinator (03caf72) after reading the element, the zram script and units, the kernel settings and the slice settings; the memory elements added to os/tools/own-elements; branch deleted. Main's run 50229568344 (first with the new job layout and the memory group together) and a check on the lab desktop remain before this is marked done. Coordinator decisions from the report: logind is the only seat owner in the product, seatd stays only in the TEST image until the graphics tool starts its compositor in a logind session; gamemode is to be dropped or shipped with our own settings (follow-up task)
+- 2026-12-18T05:45Z Lab check on the x86_64 test machine (32 GB, Nvidia), by the coordinator, on the lab image built from main at 03caf727 (update: 66 MiB in 4 s, back after 56 s, 0 failed units, start-up 15.3 s as before): zram0 16384 MiB (the cap), zstd, priority 100, zswap off, swappiness 100, page-cluster 0, oomd active; session.slice CPUWeight 1000 and not watched by oomd, app.slice watched with the swap rule and 30%/10 s pressure, TasksMax 63474 (25%); the fork bomb held at 4096 tasks in its scope while a new session program could still start, and the kernel's console line names the scope; nothing left after cleanup. The pressure part was not run there (it takes the machine for minutes; M1 covers it in every build). One defect in the test tool, harmless: the fork-bomb part prints an awk error about a probe log that only the pressure part writes. The lab job's new guard moved the lab tag to 03caf727 (its first run). Results in build/lab/results/memory-20261218 (not tracked)

@@ -5,7 +5,7 @@ status: in-progress
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:21Z
+updated: 2026-12-18T05:41Z
 parent: T125
 ---
 
@@ -25,3 +25,5 @@ The owner, 2026-12-18: "For submenus in dropdowns and context menus, let's make 
 - 2026-12-18T05:09Z started
 - 2026-12-18T05:12Z Built: the triangle's apex follows the pointer until it is over another row, then moves only on judged moves (4 pt or more) inside the triangle; any crossed row (disabled ones too) waits; a move out hands over at once, a stop hands over after 450 ms (the AppKit measurement from the VM, 420 to 500 ms). Checks in the menus part: diagonal on both sides, straight down, pause, nested, no delay without a submenu, keys. Pushed ebfe8b6e.
 - 2026-12-18T05:21Z First remote run: a single jump straight down waited 450 ms (the apex had followed the pointer onto the new row before its hover arrived), and the checks read a 'highlighted' state the tree does not carry. Fixed: the move that brought the pointer onto a row is judged from the point before it; the checks read the submenus instead. Re-running.
+- 2026-12-18T05:32Z Remote run 20261218-052747-fb28 at 4fd787b5: main and menus parts pass, 0 failures (typecheck passed in the run before). Waiting on the workflow.
+- 2026-12-18T05:41Z Run 50232412938 at 4fd787b5: everything passed but the pictures (the submenu canvas entry's longer note reached past its stage). Stage made taller, note reworded; pushed 46d771a5, waiting on its run.

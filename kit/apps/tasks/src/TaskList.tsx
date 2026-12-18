@@ -206,7 +206,9 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, gro
             keyField="key"
             rowHeight={ROW_HEIGHT}
             listRef={listRef}
-            className="grow min-h-0 w-full"
+            /* Rows 3 pt in from the list's ends, as the component library's List: its scroll bar
+               follows that content inset, so its knob at rest is level with the first row. */
+            className="grow min-h-0 w-full py-[3px]"
             testID={`${testID}-list`}
             row={(r) => (
               <Slot role="none" $kind={r.kind.is("task", "header", "first")}>
