@@ -3,10 +3,10 @@
 // search field is a toolbar control (20 to 28 pt, a border, Escape that only clears), so this one
 // is the prototype's own. It gives the launcher the arrows, Return, Escape and Tab
 // (LAUNCHER_KEYS) before its own editing; everything else is typing.
-import type { FC } from "react";
+import { useLayoutEffect, useRef, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
-import type { KeyDownEvent } from "@rouge-kit/react";
+import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { Icon, Row } from "@rouge-kit/components";
 import { LAUNCHER_KEYS } from "./useLauncher.ts";
 import type { LauncherDesign } from "./launcherResults.tsx";
@@ -25,7 +25,9 @@ interface LauncherFieldProps {
   readonly design: LauncherDesign;
   readonly value: string;
   readonly label: string;
-  /** The live launcher's field takes the focus when it appears; the pictures' do not. */
+  /** The live launcher's field takes the focus in the frame it appears in (a layout effect, as
+   *  an input's `autoFocus` does not move the focus to a field mounted after the window's first
+   *  frame); the pictures' do not. */
   readonly shouldAutoFocus?: boolean;
   readonly testID: string;
   readonly onChangeText: (text: string) => void;
@@ -94,16 +96,22 @@ const Input = tiwi.input`
 
 export const LauncherField: FC<LauncherFieldProps> = props => {
   const { design, value, label, shouldAutoFocus, testID, onChangeText, onKey } = props;
+  const input = useRef<HostNode>(null);
+  useLayoutEffect(() => {
+    if (shouldAutoFocus && input.current) {
+      native.focus(input.current);
+    }
+  }, []);
 
   return (
     <Layout role="none" $design={design}>
       <Icon icon={search} size={ICON_SIZE[design]} stroke={1.75} />
       <Input
+        ref={input}
         role="textbox"
         aria-label={label}
         placeholder={label}
         value={value}
-        autoFocus={shouldAutoFocus}
         keys={LAUNCHER_KEYS}
         testID={testID}
         $design={design}
