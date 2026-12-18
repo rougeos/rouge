@@ -6,6 +6,7 @@ depends:
 - oci/stack.bst
 - test/autologin.bst
 - test/sleep-evidence.bst
+- test/memory-tests.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the

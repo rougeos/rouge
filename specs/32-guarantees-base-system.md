@@ -16,8 +16,8 @@ The owner's words, quoted from the records: D84 "they can NEVER get stuck in an 
 | Piece | In the image? | Where checked |
 | --- | --- | --- |
 | systemd 261.5 (logind, user manager, oomd) | Yes | CHECKED `system.bst:47`; version `build/fdsdk-src/elements/include/systemd.yml:10` (`v261.5`); BPF framework on for x86_64/aarch64 `_private/systemd-base.bst:65-66,108` |
-| systemd-oomd | Enabled, watches nothing | CHECKED units report lines 8, 28, 47; T085 goal: "systemd-oomd runs but no group is set for it to watch" |
-| zram, swap | None in use; zram built as a module | CHECKED T085 goal (lab, 2026-12-17); `fdsdk-config.sh:2413-2419` |
+| systemd-oomd | Enabled, watches nothing (on branch base/memory: a user's `app.slice` only, section 2.1) | CHECKED units report lines 8, 28, 47; T085 goal: "systemd-oomd runs but no group is set for it to watch" |
+| zram, swap | None in use; zram built as a module (on branch base/memory: zram swap at start, section 2.2) | CHECKED T085 goal (lab, 2026-12-17); `fdsdk-config.sh:2413-2419` |
 | PSI (pressure stall information) | Built | CHECKED `fdsdk-config.sh:2465` |
 | PipeWire 1.6.11, pipewire-pulse | Yes, user sockets enabled | CHECKED `system.bst:64` (`vm/config/pipewire.bst`); version `_private/pipewire-base.bst:155`; units report lines 73-74, 78-79 |
 | WirePlumber 0.5.19 | Yes, wanted by pipewire.service | CHECKED `pipewire-daemon.bst:25`; `wireplumber.bst:33`; units report lines 76-77 |
@@ -141,7 +141,22 @@ user.slice
 - The compositor asks rtkit for real-time priority on its input and display thread (rtkit CHECKED enabled; that mutter does this: ASSUMED). A user service cannot be given capabilities, so rtkit is the route.
 - `memory.min` protects only if every ancestor also carries protection, so `user-UID.slice` and `user@UID.service` get it by system drop-ins (ASSUMED from the cgroup v2 documentation).
 - The user manager delegates `pids memory cpu` by default, not `io` (ASSUMED from `user@.service` upstream; check). `IOWeight` in user units needs `io` added.
+- **CHECKED in a VM (T085, 2026-12-18):** `user@.service` has `Delegate=pids memory cpu`, `TasksMax=infinity`, `OOMScoreAdjust=100`; `user-UID.slice` gets `TasksMax` 33% of the kernel's limit (10350 in a 4 GiB VM); cgroup2 is mounted with `memory_recursiveprot`; the user manager's standard slices exist (`session.slice` `CPUWeight=100`, `app.slice` 100, `background.slice` 30); no oomd drop-in ships in freedesktop-sdk; on aarch64 the active LSMs are `lockdown,capability,landlock,bpf,ima`.
 - `IOWeight` only works with the BFQ scheduler or the `io.cost` controller; NVMe usually runs `none`, where weights do nothing (ASSUMED). So I/O priority needs either BFQ or `io.cost` set up: measure first (C6).
+
+### 2.1.1 What is built (T085, branch base/memory, 2026-12-18; not on main)
+
+Element `rouge/memory.bst`, every number a named setting with its source in the file:
+
+- `session.slice` (user drop-in `session.slice.d/50-rouge.conf`): `CPUWeight=1000`. No `ManagedOOM*` setting on it or on any ancestor, so systemd-oomd can never choose it. `MemoryLow`/`MemoryMin` left off: the value must be the desktop's measured working set; the stand-in kept answering without it (2.2). `IOWeight` left off (no `io` delegation, C6).
+- `app.slice` (`app.slice.d/50-rouge.conf`): `CPUWeight=100`, `ManagedOOMSwap=kill`, `ManagedOOMMemoryPressure=kill` at 30% for 10 s (2.2), `TasksMax=25%` of the system's tasks, so the session keeps room under the user's 33%.
+- Each app's scope (`app-.scope.d/50-rouge.conf`, which applies to every `app-*.scope`): `TasksMax=4096` (chosen, not measured).
+- `background.slice`: upstream as it is (`CPUWeight=30`); not watched by oomd.
+- Not built: `OOMScoreAdjust` per app (whether a scope takes it was not checked), the protection chain on `user.slice`, `user-UID.slice` and `user@.service`, environments' slices (envd, spec 05).
+
+**For the desktop side:** install the compositor, the shell, and the desktop's own helpers as **user services with `Slice=session.slice`** (a user unit's default slice is `app.slice`, which oomd may end); launch every app in its **own scope `app-<launcher>-<app id>-<n>.scope` in `app.slice`** (Flatpak already does), never in `session.slice`; put deferred work in `background.slice`.
+
+**How a shell learns that an app was ended for memory (answers the ASSUMED point in 2.2, item 4; CHECKED in the VM):** the scope's `Result` becomes `oom-kill` (also after a kernel OOM kill, so the result alone does not say who); systemd-oomd's journal says `Marked <cgroup> for killing due to ...` with the reason (memory pressure, or memory and swap above 90%); the user's manager logs for the unit `app-….scope: systemd-oomd killed N process(es) in this unit.` After a kernel OOM kill the manager logs a different line and the kernel logs `Out of memory: Killed process`. So a shell watching the user manager over D-Bus sees the unit fail with `oom-kill`, and reads the manager's journal entry for that unit (`USER_UNIT=`) to tell oomd from the kernel.
 
 ### 2.2 Under memory pressure (ties to T085 and T086)
 
@@ -151,6 +166,27 @@ Order, proposed:
 2. **systemd-oomd ends one whole app** when pressure in `app.slice` or an environment's slice stays above a limit. Only descendants of units set to `kill` are candidates (CHECKED same man page), so nothing in `session.slice` can ever be chosen. Within that, oomd picks by its own ranking (not stated on the page; ASSUMED "most reclaim"). To make agents and windowless apps go first, envd's slices get a lower limit than `app.slice`; whether `ManagedOOMPreference=avoid` works on user-owned cgroups (to protect the app in front) is ASSUMED not, to check.
 3. **The kernel's OOM killer** is the last resort. The session's processes get a lower `oom_score_adj` than apps: a system drop-in lowers `user@.service`'s value, and the launcher raises each app's (raising is allowed to a user; lowering is not; ASSUMED from kernel rules).
 4. **The user is told.** A kill by oomd ends the app's scope; the shell sees the unit end (user manager's D-Bus) and says "<App> was closed because the computer ran out of memory". How the shell knows it was oomd (unit result `oom-kill` or oomd's journal entry) is ASSUMED, to check. Whether to ask first is owner question O3.
+
+### 2.2.1 Measured (T085, 2026-12-18)
+
+All in a 4 GiB, 4-processor aarch64 VM under HVF on an Apple Silicon Mac, from the TEST image of main (run 50163240781), with the settings applied by hand as the element applies them. Workload (`rouge-test-memload`): apps as scopes in a signed-in user's `app.slice`, each filling memory at 150 MiB/s with a chosen mix per page (30% the system's own libraries and programs, 25% text, 20% zero pages, 10% sparse small integers, 15% random bytes), then reading the same 20% of its pages every second plus 1% at random. A stand-in for the desktop in `session.slice` holds 200 MiB and reads all of it every 50 ms, recording how late each wake finishes. Stall from `/proc/pressure/memory` and from `app.slice`'s own `memory.pressure`. One run per setting: differences of a few seconds are within noise.
+
+| Setting (zram size, swappiness, page-cluster) | Three apps of 1.7 GiB (1.3 times memory), 150 s | Stand-in worst | Apps' reads of their working set |
+| --- | --- | --- | --- |
+| 50%, 100, 0 | swap full; oomd's swap rule ends one app at 18 s | 48 ms | - |
+| 100%, 100, 0 | all run; 16 s of full stall | 90 ms | 35-64 ms |
+| 150%, 100, 0 | all run; 11 s | 96 ms | 41-79 ms |
+| 100%, 60, 0 | all run; 20 s | 150 ms | 35-108 ms |
+| 100%, 100, 3 | all run; 17 s | 28 ms | 38-80 ms |
+| 100%, 60, 3 | swap full at 27 s (pages read ahead stay counted as swap); one app ended | 24 ms | - |
+
+- **Compression:** 2.4:1 for this mix (2.0 to 2.2 when every page is touched); zstd level 1 gave 2.1:1 against 2.2:1 and the same stall. zstd is the only zram compressor our kernel builds. The ratio is a property of the chosen mix, not a measurement of real apps.
+- **A runaway app** (two of 900 MiB, one filling without end): with no swap (today's image) the kernel's OOM killer ends it at 22 s and the stand-in's worst delay is 211 ms; with zram at 50%, 100% and 150% systemd-oomd's swap rule ends it at 27, 35 and 42 s (it had reached 2.3, 3.3 and 4.4 GiB), the stand-in's worst 17 to 35 ms, and the kernel's OOM killer never runs. In the test (M1) the hog's two processes were ended together at 26 s, the two other apps and the stand-in kept running.
+- **Thrashing** (three apps reading a new random 20% every second: no working set): 100%/100/0 gives full stall 76% of the worst 10 s and apps' one-second passes take 1 to 4 s; the stand-in's worst 234 ms. `app.slice`'s own full pressure peaked at 32-37% (it counts only when all its tasks stall), against 14-21% with working sets that fit. So oomd's default (60%) and Fedora's user default (50% for 20 s) never act; **30% for 10 s** ended one app 47 s into the thrashing, and never acted in the runs with working sets that fit. The margin (21% against 32%) is thin: to be checked on hardware.
+- **Processor:** eight busy loops in an app's scope on four processors; the stand-in (16 MiB) worst delay 8 ms with `session.slice` at `CPUWeight=1000`, 9 ms at 100. A light task wakes promptly either way under EEVDF; the weight matters for a busy compositor, which only the desktop can measure.
+- **Fork bomb** in an app's scope: stops at 4096 tasks; the session still starts processes; the stand-in's worst 23 ms.
+- **Chosen:** zram 100% of memory (at most 16 GiB), zstd, priority 100, zswap off, swappiness 100, page-cluster 0; oomd on `app.slice` at 30%/10 s plus its swap rule (90%). Sources: the kernel's `admin-guide/sysctl/vm` (read 2026-12-18: "values beyond 100 can be considered" for zram; "zero disables swap readahead"); zram-generator's example file (read 2026-12-18: default size min(ram / 2, 4096 MiB)); `oomd.conf(5)` and `systemd.resource-control(5)`, systemd 263 pages (read 2026-12-18); CachyOS's settings (section 1.5 of [24](24-performance.md)).
+- **What a VM cannot tell:** the compression of real apps' memory (browsers, games, media) and so how much a given size holds; compression speed on the real processors (HVF on Apple Silicon is fast; an x86 laptop under load is not the same); how memory pressure feels with a compositor drawing frames (the stand-in only reads memory); effects of memory bandwidth, NUMA, huge pages and GPU drivers' memory (Nvidia's driver pins memory oomd cannot see); machines larger than 4 GiB, where the 16 GiB cap and the 30% limit were not exercised; and power: compressing costs processor time on battery (D119). The lab desktop is the next check.
 
 ### 2.3 What the base system cannot guarantee
 
@@ -310,8 +346,8 @@ All rows in the first column fit the existing QEMU test suites (D14) and need no
 - `pipewire.sec.pid` and pipewire-pulse's per-client PID; the media classes in 1.6.11; WirePlumber 0.5.19's default rules for Flatpak clients (the fetched page shows an example granting Flatpak clients "rx" only).
 - That a device negation in Flatpak's global override cancels an app's `--device=all`.
 - fanotify on device nodes; ALSA's `owner_pid` in the status file.
-- oomd's victim ranking, `ManagedOOMPreference` on user cgroups, how a kill is reported.
-- `user@.service`'s delegated controllers; `OOMScoreAdjust` on scopes; the I/O scheduler on our NVMe machines.
+- oomd's victim ranking, `ManagedOOMPreference` on user cgroups. (How a kill is reported: CHECKED, section 2.1.1.)
+- `OOMScoreAdjust` on scopes (`user@.service`'s delegated controllers: CHECKED, 2.1); the I/O scheduler on our NVMe machines.
 - GPU context priority per driver; whether Flatpak sets the Wayland security context.
-- The active LSM list and the SysRq setting in the image; gamemode's configuration.
+- The active LSM list and the SysRq setting on x86_64 (aarch64 VM, 2026-12-18: LSMs `lockdown,capability,landlock,bpf,ima`, `kernel.sysrq=16`). gamemode's configuration: CHECKED in the image, `/etc/gamemode.ini` from freedesktop-sdk: `renice=0` (off; it would also need the `gamemode` group), `ioprio=0` (clients get best-effort level 0), `softrealtime=off`, `desiredgov=performance`, `disable_splitlock=1`.
 - Nothing was built or run; no web search used the project's details.

@@ -72,6 +72,8 @@ depends:
 # After a kernel stop: restart after 10 s, keep the crash log (D157).
 - rouge/crash-logs.bst
 - rouge/machine-area.bst
+# Compressed swap (zram) and the session's layout under pressure (T085).
+- rouge/memory.bst
 - rouge/presets.bst
 
 (?):

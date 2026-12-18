@@ -1,0 +1,134 @@
+#!/bin/bash
+# TEST IMAGE ONLY (task T085): the memory checks of integrity test M1, run
+# as root inside the booted TEST image; the host judges what it prints
+# (os/tests/integrity.py, t_memory). Each step prints KEY=VALUE lines and
+# the evidence behind them.
+#
+#   rouge-test-memory zram       the zram swap device and the kernel settings
+#   rouge-test-memory session    sign a test user in (a PAM session through
+#                                logind, which starts the user's manager)
+#                                and print the session's layout
+#   rouge-test-memory pressure   fill memory from an app's scope until it is
+#                                ended; a stand-in for the desktop's own
+#                                process in session.slice measures how late
+#                                it runs
+#   rouge-test-memory forkbomb   a fork bomb in an app's scope
+#   rouge-test-memory cleanup    stop what the steps started
+set -u
+U=rouge-mtest
+D=/var/tmp/rouge-mtest
+L=/usr/libexec/rouge/test-memload
+mkdir -p "$D"; chmod 1777 "$D"
+
+uid() { id -u "$U"; }
+# A command in the test user's own manager.
+R() { systemd-run -q -M "$U@.host" --user "$@"; }
+US() { systemctl --user -M "$U@.host" "$@"; }
+# Start CMD in a new scope of app.slice named app-test-NAME.scope, the way
+# an app launcher does: from a process of the user's own manager.
+app() {
+  local name=$1; shift
+  R --unit="launch-$name" --collect sh -c "exec systemd-run --user --scope --unit=app-test-$name --slice=app.slice $* > $D/app-$name.log 2>&1"
+  for _ in $(seq 50); do [ "$(US show -P ActiveState "app-test-$name.scope")" = active ] && return 0; sleep 0.1; done
+  echo "app-test-$name.scope did not start"; return 1
+}
+# The stand-in's record (one line per second: max and p99 delay in ms).
+probe_stats() {
+  awk -v since="${1:-0}" '$1 >= since { split($3, a, "="); split($4, b, "="); n++; if (a[2] > mx) mx = a[2]; if (b[2] > p) p = b[2] }
+       END { printf "probe_seconds=%d\nprobe_worst_ms=%.0f\nprobe_worst_p99_ms=%.0f\n", n, mx, p }' "$D/probe.log"
+}
+
+case "${1:-}" in
+zram)
+  echo "units=$(systemctl is-active rouge-zram-setup.service dev-zram0.swap | tr '\n' ' ')"
+  echo "swaps=$(swapon --show=NAME,TYPE,PRIO --noheadings | tr -s ' ' | tr '\n' ';')"
+  echo "algorithm=$(sed 's/.*\[\(.*\)\].*/\1/' /sys/block/zram0/comp_algorithm 2>/dev/null)"
+  echo "disksize_mib=$(( $(cat /sys/block/zram0/disksize 2>/dev/null || echo 0) / 1048576 ))"
+  echo "memtotal_mib=$(( $(awk '/^MemTotal:/ { print $2 }' /proc/meminfo) / 1024 ))"
+  echo "zswap=$(cat /sys/module/zswap/parameters/enabled)"
+  echo "swappiness=$(sysctl -n vm.swappiness)"
+  echo "page_cluster=$(sysctl -n vm.page-cluster)"
+  journalctl -b -o cat -u rouge-zram-setup.service --no-pager | tail -3
+  ;;
+session)
+  id "$U" >/dev/null 2>&1 || useradd -m "$U"
+  # A signed-in user: a PAM session (pam_systemd registers it with logind,
+  # which starts user@UID.service), as the sign-in screen will open one.
+  systemd-run -q --unit=rouge-mtest-session -p PAMName=login -p User="$U" sleep infinity
+  for _ in $(seq 100); do [ "$(systemctl is-active "user@$(uid).service")" = active ] && break; sleep 0.2; done
+  echo "user_manager=$(systemctl is-active "user@$(uid).service")"
+  # The PAM session; logind also counts the user manager's own session.
+  echo "logind_user_sessions=$(loginctl list-sessions --no-legend | awk -v u="$U" '$3 == u' | while read -r id _; do loginctl show-session -P Class "$id"; done | grep -c '^user$')"
+  for s in session.slice app.slice background.slice; do
+    echo "$s: $(US show -p CPUWeight -p ManagedOOMMemoryPressure -p ManagedOOMMemoryPressureLimit -p ManagedOOMMemoryPressureDurationUSec -p ManagedOOMSwap -p TasksMax "$s" | tr '\n' ' ')"
+  done
+  # What systemd-oomd watches, by cgroup path.
+  oomctl | grep -E 'Path:' | sed 's/^[[:space:]]*/oomd_watches=/'
+  ;;
+pressure)
+  rm -f "$D"/probe.log "$D"/app-*.log
+  # The stand-in for the desktop's own process: 200 MiB, read every 50 ms.
+  R --unit=rouge-mtest-probe --slice=session.slice "$L" probe 200 --out "$D/probe.log"
+  sleep 3
+  t0=$(date +%s)
+  app small1 "$L" fill 600 --rate 150 --seed 1
+  app small2 "$L" fill 600 --rate 150 --seed 2
+  # The hog: two processes in one scope, so that "ended as a whole" can be
+  # seen: one fills without end, the other holds a little and waits.
+  app hog sh -c "'$L fill 300 --seed 4 & exec $L fill 100000 --rate 150 --seed 3'"
+  # Wait for the hog's scope to end, at most 240 s.
+  end=""
+  while [ $(( $(date +%s) - t0 )) -lt 240 ]; do
+    st=$(US show -P ActiveState app-test-hog.scope 2>/dev/null)
+    [ "$st" = active ] || { end=$(date +%s); break; }
+    sleep 1
+  done
+  sleep 5
+  echo "hog_ended_after_s=$(( ${end:-$(date +%s)} - t0 ))"
+  for a in hog small1 small2; do
+    echo "scope_$a=$(US show -P ActiveState app-test-$a.scope) $(US show -P Result app-test-$a.scope)"
+  done
+  echo "hog_processes_left=$(pgrep -u "$U" -f 'test-memload fill (300 --seed 4|100000)' | wc -l)"
+  echo "probe_unit=$(US show -P ActiveState rouge-mtest-probe.service) $(US show -P NRestarts rouge-mtest-probe.service)"
+  probe_stats 0
+  # Who ended it: systemd-oomd's own journal entry, the kernel's OOM
+  # killer, and what the user's manager recorded for the scope.
+  # systemd-oomd logs "Marked <cgroup> for killing due to ..."; the user's
+  # manager then logs "systemd-oomd killed N process(es) in this unit" for
+  # the unit (after a kernel OOM kill it logs a different line), and the
+  # unit's result is oom-kill in both cases.
+  echo "oomd_marked_lines=$(journalctl -b -o cat -u systemd-oomd.service --no-pager --since "@$t0" | grep -c 'Marked .*/app-test-hog.scope for killing')"
+  echo "manager_oomd_lines=$(journalctl -b -o cat --no-pager --since "@$t0" USER_UNIT=app-test-hog.scope | grep -c 'systemd-oomd killed')"
+  echo "kernel_oom_lines=$(journalctl -b -k -o cat --no-pager --since "@$t0" | grep -c -E 'Out of memory|oom-kill:')"
+  journalctl -b -o cat -u systemd-oomd.service --no-pager --since "@$t0" | grep -E 'Killed|Marked' | head -3
+  journalctl -b -o cat --no-pager --since "@$t0" USER_UNIT=app-test-hog.scope | head -5 | sed 's/^/manager: /'
+  echo "zram=$(cat /sys/block/zram0/mm_stat 2>/dev/null)"
+  grep -E '^(some|full)' /proc/pressure/memory
+  US stop app-test-small1.scope app-test-small2.scope 2>/dev/null
+  ;;
+forkbomb)
+  max=$(US show -P TasksMax app-test-bomb.scope 2>/dev/null)
+  since=$(date +%s)
+  app bomb "$L" forkbomb
+  peak=0
+  for _ in $(seq 20); do
+    n=$(US show -P TasksCurrent app-test-bomb.scope 2>/dev/null); [ -n "$n" ] && [ "$n" != "[not set]" ] && [ "$n" -gt "$peak" ] && peak=$n
+    sleep 1
+  done
+  echo "bomb_tasks_peak=$peak"
+  echo "bomb_tasks_max=$(US show -P TasksMax app-test-bomb.scope)"
+  echo "bomb_scope=$(US show -P ActiveState app-test-bomb.scope) $(US show -P Result app-test-bomb.scope)"
+  # Can the user's session still start a process?
+  if R --wait --slice=session.slice true; then echo "session_can_start=yes"; else echo "session_can_start=no"; fi
+  probe_stats "$since"
+  US stop app-test-bomb.scope 2>/dev/null
+  sleep 2
+  echo "bomb_left=$(pgrep -u "$U" -f 'test-memload forkbomb' | wc -l)"
+  ;;
+cleanup)
+  US stop rouge-mtest-probe.service 'app-test-*' 2>/dev/null
+  systemctl stop rouge-mtest-session.service 2>/dev/null
+  ;;
+*)
+  echo "usage: rouge-test-memory zram|session|pressure|forkbomb|cleanup" >&2; exit 2 ;;
+esac
