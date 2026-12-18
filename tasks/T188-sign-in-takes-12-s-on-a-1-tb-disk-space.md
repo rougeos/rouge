@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T10:45Z
+updated: 2026-12-18T11:04Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small dis
 - 2026-12-18T10:27Z Reproduced without the lab machine (root test a_large_partition_signs_in_and_out_quickly, build machine, real dm-crypt and btrfs, 1 TB sparse partition): main's code signs in in 14.0 s, its space step 13.5 s (lab: 12.7 and 11.25 s); sign-out 0.41 s, then the rebalance after it 5.1 s (lab: 3.44 s reported as deactivate_seconds). With 64 MiB pieces: sign-in 0.57 and 0.79 s, space step 0.39 and 0.38 s; sign-out 0.27 and 0.30 s, rebalance after 0.15 s; image 2 extents instead of 75 (FIEMAP merges); no rebalance in the three passes after the sign-in; machine level ok. The below-reserve reading did not appear on a fresh partition (its first metadata chunk held the 157 MiB); E7 part C (metadata chunk nearly full) running to test the explanation: a new 1 GiB metadata chunk, DUP, is 2 GiB of the partition.
 - 2026-12-18T10:38Z Round 1 committed (32dc1c09) and pushed to base/signin: base run 50277757010. Also started accounts.yml by hand on this branch against main's images at 822bee3b (base run 50263194855), part O only: run 50277868814, so O29 measures the old code in the VM too. E7 part C (the partition's metadata chunk 91 % full): growing by 993 GiB took a second 1 GiB metadata chunk (DUP: 2 GiB) and left the free space 2048 MiB under the reserve, with 1 MiB pieces and with 64 MiB alike; that is the lab's below-reserve reading. Local suites (unit, space::root, folder::) running; the unit suite's crash-model tests are slow on this machine.
 - 2026-12-18T10:45Z Local checks of 32dc1c09 on the build machine: unit 76 pass; space::root 21/21 (with the new 1 TB test and no_space_leaks_over_cycles); folder:: 5/7, the two held-folder tests fail at their setup ('set no copy-on-write: Operation not supported') on main's code too, in this machine today, so not from this change. The guest's partition growth (sfdisk, then BLKPG) was tried on a loop device: the partition grew from 12 GB to 1 TB.
+- 2026-12-18T11:04Z Accounts run 50277868814 (main's images, O only): O29 grew the partition to 1.1 TB in the guest (sfdisk and BLKPG worked) but measured nothing, because u1's image was made on the 12 GB partition and an image's capacity is fixed at creation; and a reply without rebalance_seconds broke the judgement. Fixed in cc77c899 ([skip ci], so base run 50277757010 goes on): O29 makes its own account (u29, whole partition) after the growth. Re-run against main's images: 50282036329.

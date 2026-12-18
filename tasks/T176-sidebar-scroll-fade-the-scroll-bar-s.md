@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:48Z
+updated: 2026-12-18T11:05Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ The owner, 2026-12-18, on the scroll fade page after T167 (with a magnified pict
 - 2026-12-18T10:11Z Workflow run 50269714518 on 7ec30d34 passed (build, unit-pictures, conformance, behaviour 1 and 2, macOS compile; x86_64 not run, nothing architecture-specific changed). Ready for the coordinator.
 - 2026-12-18T10:19Z Coordinator's follow-up: an end clipped by a frame's rounded corner keeps the corner clearance. The backend sets the bar's track at build, before layout, so it cannot tell whether a clipping ancestor's corner meets the area's: the clearance is written where the frame is known (the table when framed or in the window's card, bottom only, 4.5; the materials entry, 6.5 both ends); the entries' tables are now framed tables. New check scroll-bar.corner.* (knob end at the clearance, its coverage at the end equal to the middle's). Merged origin/main.
 - 2026-12-18T10:48Z Frame corners: pushed 9177b7ef (merged origin/main first), run 50279382187. Build machine: scroll-bar conformance all pass, scroll-bar.corner.mat-bar-scroller tip 6.0 from bottom, tip differs from mid-track by 0.10; table-long-list 4.0, 0.0. With the fix taken out both fail (2.0 / 0.50 and 0.0 / 0.25).
+- 2026-12-18T11:05Z Landed on main as bd9d6227 (run 50279382187 read: arm64 and the macOS compile green at the earlier pin; the merged tree at today's pin type-checked by the coordinator). The agent's pairs read: the materials entry's thumb and a framed table's thumb now stop clear of the frame's bottom corner; an in-card table's thumb starts at the header's line. The Mac module rebuilt (54 s), the canvas reopened: healthy. On the Mac's renderer, the faded sidebar scrolled to the end, dark: the last row rests on the panel's bottom line and the list runs to the window's edge; the sidebar without the fade is as before. Not seen on the Mac's renderer: the thumbs themselves, which show only while scrolling. Left as they were and said to the owner: the six Scrolling entries end at 0 beside rounded frames that do not clip; lists in a rounded pane keep a 3 pt inset where the corner would want 4.5; the Tasks details pane's top.
