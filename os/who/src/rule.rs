@@ -12,8 +12,11 @@
 pub enum Place {
     /// The root cgroup (kernel threads) or `init.scope` (systemd itself).
     Kernel { init: bool },
-    /// A system unit: `system.slice/...<unit>` (or `machine.slice`).
+    /// A system unit: `system.slice/...<unit>`.
     System { unit: String },
+    /// A virtual machine or a container: `machine.slice/...<unit>`. Not the
+    /// system: it may not ask (spec 32 section 1.2).
+    Machine { unit: String },
     /// An app: `app[-<launcher>]-<id>-<random>.scope` or
     /// `app[-<launcher>]-<id>[@<random>].service` under a user's manager,
     /// outside `session.slice` (systemd.io, "Desktop Environments").
@@ -92,7 +95,7 @@ pub fn app_of_unit(unit: &str) -> Option<(Option<String>, String)> {
     // Flatpak does not escape the app's id, which may hold '-'
     // (app-flatpak-<id>-<pid>.scope): everything after the launcher is the id.
     if let Some(id) = body.strip_prefix("flatpak-") {
-        return (!id.is_empty()).then(|| (Some("flatpak".to_string()), id.to_string()));
+        return valid_app_id(id).then(|| (Some("flatpak".to_string()), id.to_string()));
     }
     // Otherwise the id is escaped (systemd-escape), so a '-' separates the
     // launcher, which holds none, from the id.
@@ -123,8 +126,12 @@ pub fn place(cgroup: &str) -> Place {
     let unit_from = |i: usize| segs.iter().skip(i).find(|s| !s.ends_with(".slice")).map(|s| s.to_string());
     match *first {
         "init.scope" => Place::Kernel { init: true },
-        "system.slice" | "machine.slice" => match unit_from(1) {
+        "system.slice" => match unit_from(1) {
             Some(unit) => Place::System { unit },
+            None => Place::Unknown,
+        },
+        "machine.slice" => match unit_from(1) {
+            Some(unit) => Place::Machine { unit },
             None => Place::Unknown,
         },
         "user.slice" => {
@@ -221,6 +228,8 @@ mod tests {
             ("/system.slice/cups.service".into(), Place::System { unit: "cups.service".into() }),
             ("/system.slice/system-getty.slice/getty@tty1.service".into(), Place::System { unit: "getty@tty1.service".into() }),
             ("/system.slice/rouge-accounts.service/payload".into(), Place::System { unit: "rouge-accounts.service".into() }),
+            // A virtual machine or a container is not the system.
+            ("/machine.slice/libpod-abc.scope/container".into(), Place::Machine { unit: "libpod-abc.scope".into() }),
             // Another user's slice: the same rule; who may see it is the caller's check.
             ("/user.slice/user-1001.slice/user@1001.service/app.slice/app-flatpak-org.rouge.Test-9.scope".into(), app(1001, "org.rouge.Test", Some("flatpak"), "app-flatpak-org.rouge.Test-9.scope")),
             // init.scope and kernel threads.

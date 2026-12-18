@@ -48,12 +48,16 @@ struct Msg {
     inode: u32,
 }
 
-/// A socket on the port: its inode and whether it listens (TCP LISTEN, or
-/// a UDP socket that is only bound) or is connected.
+/// A socket on the port: its inode, whether it listens (TCP LISTEN, or a
+/// UDP socket that is only bound) or is connected, and whether it answers
+/// for the address asked only if it is not IPV6_V6ONLY (an IPv6 socket on
+/// the any address, asked about an IPv4 address): neither /proc/net nor the
+/// diagnostics this kernel has say which, so the walk asks the socket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sock {
     pub inode: u64,
     pub listening: bool,
+    pub if_dual_stack: bool,
 }
 
 fn addr_of(family: u8, b: &[u8; 16]) -> IpAddr {
@@ -64,20 +68,58 @@ fn addr_of(family: u8, b: &[u8; 16]) -> IpAddr {
     }
 }
 
-/// Whether a socket's local address answers for `want`: the same address,
-/// an unspecified (any) address, or the IPv4 address mapped in IPv6.
-pub fn addr_matches(local: IpAddr, want: Option<IpAddr>) -> bool {
-    let Some(w) = want else { return true };
-    if local.is_unspecified() || local == w {
-        return true;
-    }
+/// Whether a socket bound to `local` answers for `want`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Match {
+    No,
+    Yes,
+    /// An IPv6 socket on `::` and an IPv4 address: only if it is not
+    /// IPV6_V6ONLY.
+    IfDualStack,
+}
+
+/// Whether a socket's local address answers for `want` (None: any address).
+/// Within a family: the same address, or either one the any address. An
+/// IPv6 socket on an IPv4-mapped address is that IPv4 address. Across
+/// families: an IPv4 socket never answers for an IPv6 address (except a
+/// mapped one, or `::`, which a dual-stack bind would take); an IPv6 socket
+/// on `::` answers for an IPv4 address only if it is dual-stack.
+pub fn addr_match(local: IpAddr, want: Option<IpAddr>) -> Match {
+    let Some(w) = want else { return Match::Yes };
+    let yes = |b: bool| if b { Match::Yes } else { Match::No };
+    let as_v4 = |a: IpAddr| match a {
+        IpAddr::V4(a) => Some(a),
+        IpAddr::V6(a) => a.to_ipv4_mapped(),
+    };
     match (local, w) {
-        (IpAddr::V6(l), IpAddr::V4(w4)) => l.to_ipv4_mapped() == Some(w4),
-        (IpAddr::V4(l4), IpAddr::V6(w6)) => w6.to_ipv4_mapped() == Some(l4),
-        _ => false,
+        (IpAddr::V4(l), IpAddr::V4(w)) => yes(l.is_unspecified() || w.is_unspecified() || l == w),
+        (IpAddr::V6(l), IpAddr::V6(w)) => yes(l.is_unspecified() || w.is_unspecified() || l == w),
+        (IpAddr::V4(l), IpAddr::V6(w)) => {
+            if w.is_unspecified() {
+                return Match::Yes;
+            }
+            match as_v4(IpAddr::V6(w)) {
+                Some(w4) => yes(l.is_unspecified() || w4.is_unspecified() || l == w4),
+                None => Match::No,
+            }
+        }
+        (IpAddr::V6(l), IpAddr::V4(w)) => {
+            if l.is_unspecified() {
+                return Match::IfDualStack;
+            }
+            match as_v4(IpAddr::V6(l)) {
+                Some(l4) => yes(l4.is_unspecified() || w.is_unspecified() || l4 == w),
+                None => Match::No,
+            }
+        }
     }
 }
 
+// The netlink dump below does not check for an interrupted dump
+// (NLM_F_DUMP_INTR) or a truncated message: on this OS's kernel the
+// diagnostics answer ENOENT and every port is read from /proc/net instead
+// (spec 32 section 9). If socket diagnostics are turned on in the kernel,
+// those checks come first.
 fn dump(family: u8, proto: Protocol, port: u16, addr: Option<IpAddr>, out: &mut Vec<Sock>) -> std::io::Result<()> {
     // SAFETY: plain socket call.
     let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_SOCK_DIAG) };
@@ -133,13 +175,14 @@ fn dump(family: u8, proto: Protocol, port: u16, addr: Option<IpAddr>, out: &mut 
                     // SAFETY: the message body is an inet_diag_msg.
                     let m: Msg = unsafe { std::ptr::read_unaligned(buf[off + hdr..].as_ptr().cast()) };
                     let sport = u16::from_be_bytes(m.id.sport);
-                    if sport == port && addr_matches(addr_of(m.family, &m.id.src), addr) && m.inode != 0 {
+                    let matched = addr_match(addr_of(m.family, &m.id.src), addr);
+                    if sport == port && matched != Match::No && m.inode != 0 {
                         let listening = match proto {
                             Protocol::Tcp => m.state == TCP_LISTEN,
                             // An unconnected UDP socket shows as CLOSE.
                             Protocol::Udp => m.state == TCP_CLOSE,
                         };
-                        out.push(Sock { inode: m.inode as u64, listening });
+                        out.push(Sock { inode: m.inode as u64, listening, if_dual_stack: matched == Match::IfDualStack });
                     }
                 }
                 _ => {}
@@ -191,13 +234,23 @@ pub fn sockets(port: u16, proto: Option<Protocol>, addr: Option<IpAddr>) -> std:
 /// local address and port, state, inode.
 fn proc_net(proto: Protocol, v6: bool, port: u16, addr: Option<IpAddr>, out: &mut Vec<Sock>) -> std::io::Result<()> {
     let name = format!("/proc/net/{}{}", proto.as_str(), if v6 { "6" } else { "" });
-    let text = std::fs::read_to_string(name)?;
-    out.extend(parse_proc_net(&text, proto, port, addr));
-    Ok(())
+    let deadline = crate::sys::Deadline::after(std::time::Duration::from_secs(3600));
+    let mut first = true;
+    crate::sys::each_line(&name, 1024, &deadline, |l| {
+        if !std::mem::take(&mut first) {
+            if let Some(s) = std::str::from_utf8(l).ok().and_then(|l| proc_net_line(l, proto, port, addr)) {
+                out.push(s);
+            }
+        }
+        true
+    })
 }
 
 fn hex_addr(h: &str) -> Option<IpAddr> {
     // Each 32-bit word is printed in the machine's byte order.
+    if !h.is_ascii() || h.len() % 8 != 0 {
+        return None;
+    }
     let words: Vec<u32> = (0..h.len() / 8).map(|i| u32::from_str_radix(&h[i * 8..i * 8 + 8], 16).ok()).collect::<Option<_>>()?;
     let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_ne_bytes()).collect();
     match bytes.len() {
@@ -207,24 +260,27 @@ fn hex_addr(h: &str) -> Option<IpAddr> {
     }
 }
 
+fn proc_net_line(l: &str, proto: Protocol, port: u16, addr: Option<IpAddr>) -> Option<Sock> {
+    let f: Vec<&str> = l.split_whitespace().collect();
+    let (a, p) = f.get(1)?.split_once(':')?;
+    if u16::from_str_radix(p, 16).ok()? != port {
+        return None;
+    }
+    let matched = addr_match(hex_addr(a)?, addr);
+    if matched == Match::No {
+        return None;
+    }
+    let state = u8::from_str_radix(f.get(3)?, 16).ok()?;
+    let inode: u64 = f.get(9)?.parse().ok()?;
+    let listening = match proto {
+        Protocol::Tcp => state == TCP_LISTEN,
+        Protocol::Udp => state == TCP_CLOSE,
+    };
+    (inode != 0).then_some(Sock { inode, listening, if_dual_stack: matched == Match::IfDualStack })
+}
+
 pub fn parse_proc_net(text: &str, proto: Protocol, port: u16, addr: Option<IpAddr>) -> Vec<Sock> {
-    text.lines()
-        .skip(1)
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split_whitespace().collect();
-            let (a, p) = f.get(1)?.split_once(':')?;
-            if u16::from_str_radix(p, 16).ok()? != port || !addr_matches(hex_addr(a)?, addr) {
-                return None;
-            }
-            let state = u8::from_str_radix(f.get(3)?, 16).ok()?;
-            let inode: u64 = f.get(9)?.parse().ok()?;
-            let listening = match proto {
-                Protocol::Tcp => state == TCP_LISTEN,
-                Protocol::Udp => state == TCP_CLOSE,
-            };
-            (inode != 0).then_some(Sock { inode, listening })
-        })
-        .collect()
+    text.lines().skip(1).filter_map(|l| proc_net_line(l, proto, port, addr)).collect()
 }
 
 #[cfg(test)]
@@ -244,7 +300,7 @@ mod tests {
                  0: 0100007F:B8D3 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 4242 1 0 100 0 0 10 0\n   \
                  1: 0100007F:0050 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 77 1 0 100 0 0 10 0\n";
         let lo: IpAddr = "127.0.0.1".parse().unwrap();
-        assert_eq!(parse_proc_net(t, Protocol::Tcp, 47315, None), vec![Sock { inode: 4242, listening: true }]);
+        assert_eq!(parse_proc_net(t, Protocol::Tcp, 47315, None), vec![Sock { inode: 4242, listening: true, if_dual_stack: false }]);
         assert_eq!(parse_proc_net(t, Protocol::Tcp, 47315, Some(lo)).len(), 1);
         assert!(parse_proc_net(t, Protocol::Tcp, 47315, Some("10.0.0.1".parse().unwrap())).is_empty());
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -256,13 +312,21 @@ mod tests {
 
     #[test]
     fn addresses() {
-        let any6: IpAddr = "::".parse().unwrap();
-        let lo: IpAddr = "127.0.0.1".parse().unwrap();
-        assert!(addr_matches(any6, Some(lo)));
-        assert!(addr_matches(lo, Some(lo)));
-        assert!(addr_matches("::ffff:127.0.0.1".parse().unwrap(), Some(lo)));
-        assert!(!addr_matches("10.0.0.1".parse().unwrap(), Some(lo)));
-        assert!(addr_matches("10.0.0.1".parse().unwrap(), None));
+        let ip = |s: &str| -> IpAddr { s.parse().unwrap() };
+        let lo = ip("127.0.0.1");
+        assert_eq!(addr_match(ip("::"), Some(lo)), Match::IfDualStack);
+        assert_eq!(addr_match(lo, Some(lo)), Match::Yes);
+        assert_eq!(addr_match(ip("::ffff:127.0.0.1"), Some(lo)), Match::Yes);
+        assert_eq!(addr_match(ip("10.0.0.1"), Some(lo)), Match::No);
+        assert_eq!(addr_match(ip("10.0.0.1"), None), Match::Yes);
+        // The IPv4 any address does not answer for IPv6.
+        assert_eq!(addr_match(ip("0.0.0.0"), Some(ip("::1"))), Match::No);
+        assert_eq!(addr_match(ip("0.0.0.0"), Some(lo)), Match::Yes);
+        // Asking about the any address: every socket of the family.
+        assert_eq!(addr_match(lo, Some(ip("0.0.0.0"))), Match::Yes);
+        assert_eq!(addr_match(ip("::1"), Some(ip("::"))), Match::Yes);
+        assert_eq!(addr_match(ip("::1"), Some(lo)), Match::No);
+        assert!(hex_addr("0100007Fé").is_none());
     }
 
     #[test]

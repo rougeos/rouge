@@ -31,28 +31,98 @@ pub struct Found {
     pub unit: Option<String>,
 }
 
-/// The app named by `/proc/<pid>/root/.flatpak-info`, if the process runs
-/// in a Flatpak sandbox: the file Flatpak puts at the root of every
-/// sandbox, which the portal frontend also reads to identify a caller. The
-/// process's root is taken as a directory; the file is opened beneath it
-/// with no link followed, only if it is a regular file of at most 64 KiB.
-pub fn flatpak_info(pid: i32) -> Option<String> {
-    let root = std::fs::File::open(format!("/proc/{pid}/root")).ok()?;
-    let fd = sys::openat2(
-        root.as_raw_fd(),
-        ".flatpak-info",
-        libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_NOCTTY,
-        sys::RESOLVE_BENEATH | sys::RESOLVE_NO_SYMLINKS | sys::RESOLVE_NO_MAGICLINKS,
-    )
+/// What a process's root says of a Flatpak sandbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Sandbox {
+    /// No `.flatpak-info` at its root.
+    None,
+    /// The app id in its `.flatpak-info` (checked to be an app id).
+    App(String),
+    /// Something is there that could not be checked: taken as a sandbox
+    /// whose app is not known (fail closed).
+    Unchecked,
+}
+
+/// File systems on which a lookup or a read cannot be made to wait by
+/// whoever serves them (no FUSE, no network file system).
+const LOCAL_FS: [&[u8]; 9] = [b"tmpfs", b"overlay", b"btrfs", b"ext4", b"xfs", b"erofs", b"squashfs", b"ramfs", b"rootfs"];
+
+/// The file system type of mount `mnt_id` in the mount namespace of `pid`.
+fn fstype_of(pid: i32, mnt_id: u64) -> Option<Vec<u8>> {
+    let d = sys::Deadline::after(std::time::Duration::from_secs(2));
+    let mut out = None;
+    sys::each_line(&format!("/proc/{pid}/mountinfo"), sys::MOUNT_LINE_MAX, &d, |l| match sys::parse_mount_line(l) {
+        Some(m) if m.id == mnt_id => {
+            out = Some(m.fstype);
+            false
+        }
+        _ => true,
+    })
     .ok()?;
-    let text = sys::read_regular(&fd, 64 << 10).ok()?;
-    rule::flatpak_info_name(&text)
+    out
+}
+
+/// The app named by `/proc/<pid>/root/.flatpak-info`: the file Flatpak puts
+/// at the root of every sandbox, which the portal frontend also reads.
+/// Nothing in another process's root is opened for reading before it is
+/// checked: the root must be on a local file system; the entry is opened
+/// O_PATH with no link followed; it must be a regular file of at most
+/// 64 KiB, owned by `uid` (the process's user), on a tmpfs (Flatpak's own);
+/// only then is it opened again, through the checked descriptor, and read.
+/// Only an app id that passes `rule::valid_app_id` is kept from it.
+pub fn flatpak_info(pid: i32, uid: u32) -> Sandbox {
+    let p = std::ffi::CString::new(format!("/proc/{pid}/root")).unwrap();
+    // SAFETY: a valid C string; O_PATH opens nothing for reading.
+    let r = unsafe { libc::open(p.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+    if r < 0 {
+        return Sandbox::Unchecked;
+    }
+    // SAFETY: a new descriptor that we own.
+    let root = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(r) };
+    let Ok(rst) = sys::fstat(root.as_raw_fd()) else { return Sandbox::Unchecked };
+    if !fstype_of(pid, rst.mnt_id).is_some_and(|t| LOCAL_FS.contains(&t.as_slice())) {
+        return Sandbox::Unchecked;
+    }
+    let fd = match sys::openat2(root.as_raw_fd(), ".flatpak-info", libc::O_PATH | libc::O_NOFOLLOW, sys::BENEATH_STRICT) {
+        Ok(f) => f,
+        Err(e) if e.raw_os_error() == Some(libc::ENOENT) => return Sandbox::None,
+        Err(_) => return Sandbox::Unchecked,
+    };
+    let Ok(st) = sys::fstat(fd.as_raw_fd()) else { return Sandbox::Unchecked };
+    if !st.is_reg() || st.size > 64 << 10 || st.uid != uid || fstype_of(pid, st.mnt_id).as_deref() != Some(b"tmpfs") {
+        return Sandbox::Unchecked;
+    }
+    let again = std::ffi::CString::new(format!("/proc/self/fd/{}", fd.as_raw_fd())).unwrap();
+    // SAFETY: a valid C string.
+    let r = unsafe { libc::open(again.as_ptr(), libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC) };
+    if r < 0 {
+        return Sandbox::Unchecked;
+    }
+    // SAFETY: a new descriptor that we own.
+    let f = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(r) };
+    if !sys::fstat(f.as_raw_fd()).is_ok_and(|s| (s.dev, s.ino) == (st.dev, st.ino)) {
+        return Sandbox::Unchecked;
+    }
+    match sys::read_regular(&f, 64 << 10).ok().and_then(|t| rule::flatpak_info_name(&t)) {
+        Some(n) if rule::valid_app_id(&n) => Sandbox::App(n),
+        _ => Sandbox::Unchecked,
+    }
+}
+
+/// Whether a process's root is the host's root (the same folder). A caller
+/// whose root is anything else runs in a sandbox or a chroot of its own and
+/// is refused; nothing at its root is opened.
+pub fn root_is_host(pid: i32) -> bool {
+    match (sys::statx(libc::AT_FDCWD, &format!("/proc/{pid}/root"), 0), sys::statx(libc::AT_FDCWD, "/proc/1/root", 0)) {
+        (Ok(a), Ok(b)) => (a.dev, a.ino) == (b.dev, b.ino),
+        _ => false,
+    }
 }
 
 fn exe(pid: i32) -> String {
     std::fs::read_link(format!("/proc/{pid}/exe"))
         .map(|p| p.to_string_lossy().into_owned())
-        .or_else(|_| std::fs::read_to_string(format!("/proc/{pid}/comm")).map(|c| c.trim().to_string()))
+        .or_else(|_| sys::read_small(&format!("/proc/{pid}/comm"), 64).map(|c| String::from_utf8_lossy(&c).trim().to_string()))
         .unwrap_or_default()
 }
 
@@ -65,9 +135,10 @@ fn gone() -> Found {
 }
 
 /// Identify a process by PID. `pidfd`, if given, is the same process held
-/// open: the answer is kept only if it is still running afterwards, so a
-/// reused PID cannot be named in its place.
-pub fn identify(pid: i32, pidfd: Option<&OwnedFd>, names: &mut Names) -> Found {
+/// open since it was found: the answer is kept only if it is still running
+/// afterwards, so a reused PID cannot be named in its place. Nothing of
+/// another user's is read for a caller who may not see it.
+pub fn identify(pid: i32, pidfd: Option<&OwnedFd>, caller: Caller, names: &mut Names) -> Found {
     let held;
     let pidfd = match pidfd {
         Some(p) => p,
@@ -79,14 +150,24 @@ pub fn identify(pid: i32, pidfd: Option<&OwnedFd>, names: &mut Names) -> Found {
             Err(_) => return gone(),
         },
     };
-    let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/cgroup")) else { return gone() };
-    let cg = rule::cgroup_of(&text).unwrap_or("").to_string();
-    let place = rule::place(&cg);
-    let found = from_place(pid, &place, names);
+    let Ok(text) = sys::read_small(&format!("/proc/{pid}/cgroup"), 64 << 10) else { return gone() };
+    let text = String::from_utf8_lossy(&text);
+    let place = match rule::cgroup_of(&text) {
+        Some(cg) => rule::place(cg),
+        None => Place::Unknown,
+    };
+    let found = match (caller, place.uid()) {
+        (Caller::Desktop { uid }, Some(o)) if o != uid => Found { subject: other_user(), owner: Owner::User(o), unit: None },
+        _ => from_place(pid, &place, names),
+    };
     if !sys::pidfd_alive(pidfd.as_raw_fd()) {
         return gone();
     }
     found
+}
+
+fn other_user() -> Subject {
+    Subject { kind: Kind::OtherUser, id: None, name: "Another person on this computer".into(), icon: None, detail: String::new() }
 }
 
 /// The subject of a process at `place`.
@@ -114,6 +195,11 @@ pub fn from_place(pid: i32, place: &Place, names: &mut Names) -> Found {
                 unit: None,
             }
         }
+        Place::Machine { unit } => Found {
+            subject: Subject { kind: Kind::System, id: Some(unit.clone()), name: "A virtual machine or container".into(), icon: None, detail: full(unit) },
+            owner: Owner::System,
+            unit: Some(unit.clone()),
+        },
         Place::System { unit } => Found {
             subject: Subject { kind: Kind::System, id: Some(unit.clone()), name: names.unit(unit, true).unwrap_or_else(|| unit.clone()), icon: None, detail: full(unit) },
             owner: Owner::System,
@@ -122,12 +208,14 @@ pub fn from_place(pid: i32, place: &Place, names: &mut Names) -> Found {
         Place::App { uid, id, launcher, unit } => {
             // The cross-check: Flatpak's own record of the sandbox must agree
             // with the scope; a host app's scope must have none.
-            let info = flatpak_info(pid);
             let flatpak = launcher.as_deref() == Some("flatpak");
-            match (&info, flatpak) {
-                (Some(n), true) if n != id => return unknown(format!("{unit}, but its sandbox says {n}")),
-                (Some(n), false) => return unknown(format!("{unit}, but it runs in the sandbox of {n}")),
-                _ => {}
+            match (flatpak_info(pid, *uid), flatpak) {
+                (Sandbox::App(n), true) if n == *id => {}
+                (Sandbox::None, false) => {}
+                (Sandbox::App(_), true) => return unknown(format!("{unit}, but its sandbox names another app")),
+                (Sandbox::None, true) => return unknown(format!("{unit}, but it runs in no sandbox")),
+                (Sandbox::App(_), false) => return unknown(format!("{unit}, but it runs in a sandbox")),
+                (Sandbox::Unchecked, _) => return unknown(format!("{unit}, but its sandbox could not be checked")),
             }
             let (name, icon) = names.app(Some(*uid), id);
             Found {
@@ -161,30 +249,41 @@ pub fn from_place(pid: i32, place: &Place, names: &mut Names) -> Found {
 /// Who is asking, once checked (section 1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Caller {
-    /// Root, a system unit, or systemd: full answers.
+    /// Root (user ID 0, outside a sandbox, a virtual machine or a
+    /// container): full answers, and it may name a path.
     System,
-    /// The desktop of `uid` (its session.slice), or one of the image's own
-    /// system apps run by `uid`: full answers about that user's processes,
-    /// system services by name, anyone else's as "another person".
+    /// The desktop of `uid` (its session.slice), one of the image's own
+    /// system apps run by `uid`, or a system unit that does not run as
+    /// root: full answers about that user's processes, system services by
+    /// name, anyone else's as "another person"; a path only as a descriptor
+    /// it opened itself.
     Desktop { uid: u32 },
 }
 
-/// The check of a caller: its place, its user ID (from the socket), whether
-/// it runs in a Flatpak sandbox, and the image's list of system apps.
-pub fn check_caller(place: &Place, uid: u32, sandboxed: bool, system_apps: &[String]) -> Result<Caller, String> {
-    if sandboxed {
-        return Err("a sandboxed app may not ask who holds things (spec 32 section 1.2)".into());
+/// Launchers whose app scopes may be one of the system's own apps: none
+/// (an app started by the desktop with no launcher name) and ours.
+fn trusted_launcher(l: &Option<String>) -> bool {
+    matches!(l.as_deref(), None | Some("rouge"))
+}
+
+/// The check of a caller: its place and its user ID (from the socket). The
+/// sandbox check of its root comes after, for a caller this lets through
+/// (`root_is_host`), so nothing of a refused caller's is looked at.
+pub fn check_caller(place: &Place, uid: u32, system_apps: &[String]) -> Result<Caller, String> {
+    match place {
+        Place::App { launcher, .. } if launcher.as_deref() == Some("flatpak") => return Err("a sandboxed app may not ask who holds things (spec 32 section 1.2)".into()),
+        Place::Machine { .. } => return Err("a virtual machine or a container may not ask (spec 32 section 1.2)".into()),
+        _ => {}
     }
     if uid == 0 {
         return Ok(Caller::System);
     }
     match place {
-        Place::System { .. } | Place::Kernel { init: true } => Ok(Caller::System),
+        // A system unit that does not run as root: what a user's desktop
+        // gets (spec 32 section 1.2, proposed in T113).
+        Place::System { .. } | Place::Kernel { init: true } => Ok(Caller::Desktop { uid }),
         Place::Desktop { uid: u, slice, .. } if slice == "session.slice" && *u == uid => Ok(Caller::Desktop { uid }),
-        Place::App { uid: u, id, launcher, .. } if *u == uid && launcher.as_deref() != Some("flatpak") && system_apps.iter().any(|a| a == id) => {
-            Ok(Caller::Desktop { uid })
-        }
-        Place::App { launcher, .. } if launcher.as_deref() == Some("flatpak") => Err("a sandboxed app may not ask who holds things (spec 32 section 1.2)".into()),
+        Place::App { uid: u, id, launcher, .. } if *u == uid && trusted_launcher(launcher) && system_apps.iter().any(|a| a == id) => Ok(Caller::Desktop { uid }),
         Place::App { id, .. } => Err(format!("{id} is not one of the system's own apps")),
         Place::Environment { .. } => Err("environments may not ask yet: whether they may, and what they would get, is open (spec 32, question C4)".into()),
         _ => Err("only the system, the desktop and the system's own apps may ask (spec 32 section 1.2)".into()),
@@ -205,7 +304,8 @@ pub fn view(f: &Found, caller: Caller) -> (Subject, bool) {
             let unit = f.unit.clone().unwrap_or_default();
             (Subject { detail: unit, ..f.subject.clone() }, false)
         }
-        Owner::Kernel | Owner::Gone => (f.subject.clone(), false),
+        Owner::Kernel => (Subject { detail: "a kernel thread".into(), ..f.subject.clone() }, false),
+        Owner::Gone => (f.subject.clone(), false),
     }
 }
 
@@ -221,28 +321,32 @@ mod tests {
     fn who_may_ask() {
         let apps = vec!["org.rouge.Files".to_string()];
         let sess = Place::Desktop { uid: 1000, unit: "shell.service".into(), slice: "session.slice".into() };
-        assert_eq!(check_caller(&sess, 1000, false, &apps), Ok(Caller::Desktop { uid: 1000 }));
+        assert_eq!(check_caller(&sess, 1000, &apps), Ok(Caller::Desktop { uid: 1000 }));
         // Another user's session processes, or a uid that does not match.
-        assert!(check_caller(&sess, 1001, false, &apps).is_err());
-        // A sandbox, by its scope or by its .flatpak-info.
+        assert!(check_caller(&sess, 1001, &apps).is_err());
+        // A sandbox by its scope, even root's.
         let fp = Place::App { uid: 1000, id: "org.rouge.Files".into(), launcher: Some("flatpak".into()), unit: "app-flatpak-org.rouge.Files-1.scope".into() };
-        assert!(check_caller(&fp, 1000, false, &apps).is_err());
-        assert!(check_caller(&sess, 1000, true, &apps).is_err());
-        assert!(check_caller(&Place::System { unit: "x.service".into() }, 0, true, &apps).is_err());
-        // A host app: only one of the system's own.
+        assert!(check_caller(&fp, 1000, &apps).is_err());
+        assert!(check_caller(&fp, 0, &apps).is_err());
+        // A host app: only one of the system's own, with a launcher we trust.
         let files = Place::App { uid: 1000, id: "org.rouge.Files".into(), launcher: Some("rouge".into()), unit: "app-rouge-org.rouge.Files-a.scope".into() };
-        assert_eq!(check_caller(&files, 1000, false, &apps), Ok(Caller::Desktop { uid: 1000 }));
+        assert_eq!(check_caller(&files, 1000, &apps), Ok(Caller::Desktop { uid: 1000 }));
+        let podman = Place::App { uid: 1000, id: "org.rouge.Files".into(), launcher: Some("podman".into()), unit: "app-podman-org.rouge.Files-a.scope".into() };
+        assert!(check_caller(&podman, 1000, &apps).is_err());
         let other = Place::App { uid: 1000, id: "org.example.Other".into(), launcher: None, unit: "app-org.example.Other-a.scope".into() };
-        assert!(check_caller(&other, 1000, false, &apps).is_err());
+        assert!(check_caller(&other, 1000, &apps).is_err());
         // A user unit outside session.slice, a login session, an environment.
-        assert!(check_caller(&Place::Desktop { uid: 1000, unit: "run-1.scope".into(), slice: "app.slice".into() }, 1000, false, &apps).is_err());
-        assert!(check_caller(&Place::Session { uid: 1000, unit: "session-1.scope".into() }, 1000, false, &apps).is_err());
-        let env = check_caller(&Place::Environment { uid: 1000, id: "web".into() }, 1000, false, &apps).unwrap_err();
+        assert!(check_caller(&Place::Desktop { uid: 1000, unit: "run-1.scope".into(), slice: "app.slice".into() }, 1000, &apps).is_err());
+        assert!(check_caller(&Place::Session { uid: 1000, unit: "session-1.scope".into() }, 1000, &apps).is_err());
+        let env = check_caller(&Place::Environment { uid: 1000, id: "web".into() }, 1000, &apps).unwrap_err();
         assert!(env.contains("C4"), "{env}");
-        // The system.
-        assert_eq!(check_caller(&Place::System { unit: "x.service".into() }, 993, false, &apps), Ok(Caller::System));
-        assert_eq!(check_caller(&Place::Unknown, 0, false, &apps), Ok(Caller::System));
-        assert!(check_caller(&Place::Unknown, 1000, false, &apps).is_err());
+        // Root is the system; a system unit that is not root gets what a
+        // desktop gets; a virtual machine or container is refused, even root.
+        assert_eq!(check_caller(&Place::System { unit: "x.service".into() }, 0, &apps), Ok(Caller::System));
+        assert_eq!(check_caller(&Place::System { unit: "x.service".into() }, 993, &apps), Ok(Caller::Desktop { uid: 993 }));
+        assert!(check_caller(&Place::Machine { unit: "libpod-a.scope".into() }, 0, &apps).is_err());
+        assert_eq!(check_caller(&Place::Unknown, 0, &apps), Ok(Caller::System));
+        assert!(check_caller(&Place::Unknown, 1000, &apps).is_err());
     }
 
     #[test]

@@ -129,7 +129,7 @@ jobs:
           # The ordinary path, then the Flatpak tests (F1 to F3, spec 03),
           # which need the same signed-in users.
           O) args=(--parts O,FP) ;;
-          # rouge-who (W1 to W9, spec 32 sections 1 and 6), in a job of its
+          # rouge-who (W1 to W16, spec 32 sections 1 and 6), in a job of its
           # own beside the others.
           W) args=(--parts W) ;;
           *) args=(--parts "${{ matrix.part }}") ;;

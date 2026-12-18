@@ -1,0 +1,4 @@
+# The image's own system apps (D85's exemption, D173): one app id per line.
+# rouge-who lets such an app, run as a host app of the signed-in user, ask
+# who holds things as the desktop does. Empty until the image has system
+# apps; the lint job is to check it against the image's host apps.

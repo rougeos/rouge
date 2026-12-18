@@ -20,17 +20,28 @@ use std::time::{Duration, Instant};
 
 pub const SOCKET: &str = "/run/rouge/who.socket";
 pub const INTERFACE: &str = "io.rouge.Who";
-/// The image's own system apps (D85's exemption, D173): one app id per line.
-/// Written by the build once there are any; absent today.
+/// The image's own system apps (D85's exemption, D173): one app id per line,
+/// `#` for a comment. Installed empty by the image until there are any.
 pub const SYSTEM_APPS: &str = "/usr/lib/rouge/system-apps";
 
+/// Bounds (spec 32 section 1.2, "As built"). A caller is checked as it
+/// connects, in the accepting loop (a few reads of /proc, well under a
+/// millisecond), before it counts against anyone: a refused caller is sent
+/// one NotAllowed and closed at once, and holds no place.
 const PER_UID_MAX: usize = 8;
-const ROOT_MAX: usize = 32;
-const TOTAL_MAX: usize = 64;
+const ROOT_MAX: usize = 16;
+const TOTAL_MAX: usize = 32;
+/// Walks of /proc at the same time, whoever asks: the rest wait their turn
+/// (within their deadline).
+const WALKS_MAX: usize = 4;
 const REQUEST_MAX: usize = 64 << 10;
 const FDS_MAX: usize = 4;
-const REQUEST_TIME: Duration = Duration::from_secs(30);
+/// The longest a connection may wait between two calls, and live.
+const IDLE_TIME: Duration = Duration::from_secs(30);
+const LIFE_TIME: Duration = Duration::from_secs(300);
 const WRITE_TIME: Duration = Duration::from_secs(10);
+/// The longest one call may take: past it, the answer is Failed.
+pub const CALL_TIME: Duration = Duration::from_secs(10);
 /// The service ends after this long with no connection; the socket starts
 /// it again.
 const IDLE: Duration = Duration::from_secs(60);
@@ -53,22 +64,34 @@ fn err(name: &str, reason: &str) -> Value {
     json!({"error": format!("{INTERFACE}.{name}"), "parameters": {"reason": reason}})
 }
 
-/// The caller of a connection, checked once when it connects.
+/// The caller of a connection, checked once when it connects. Fails
+/// closed: the peer is the process the kernel recorded at connect
+/// (SO_PEERPIDFD), never one found again by its PID; its place comes from
+/// its cgroup, and only a caller this lets through has its root compared
+/// with the host's (nothing at a refused caller's root is looked at).
 pub fn caller_of(sock: RawFd) -> Result<Caller, String> {
     let cred = sys::peer_cred(sock).ok_or("no peer credentials")?;
-    // The peer held by a pidfd while it is checked, so a PID reused in the
-    // meantime cannot pass for it.
-    let pidfd = sys::peer_pidfd(sock).or_else(|_| sys::pidfd_open(cred.pid)).map_err(|e| format!("the caller's process: {e}"))?;
-    let pid = sys::pidfd_pid(pidfd.as_raw_fd()).filter(|p| *p > 0).unwrap_or(cred.pid);
-    let text = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).map_err(|e| format!("the caller's control group: {e}"))?;
-    let place = rule::place(rule::cgroup_of(&text).unwrap_or(""));
-    let sandboxed = identify::flatpak_info(pid).is_some();
-    let apps: Vec<String> = std::fs::read_to_string(SYSTEM_APPS).map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()).unwrap_or_default();
-    let c = identify::check_caller(&place, cred.uid, sandboxed, &apps);
+    let pidfd = sys::peer_pidfd(sock).map_err(|e| format!("the caller's process: {e}"))?;
+    let pid = sys::pidfd_pid(pidfd.as_raw_fd()).filter(|p| *p > 0).ok_or("the caller has ended, or is in another PID namespace")?;
+    let text = sys::read_small(&format!("/proc/{pid}/cgroup"), 64 << 10).map_err(|e| format!("the caller's control group: {e}"))?;
+    let text = String::from_utf8_lossy(&text);
+    let place = rule::cgroup_of(&text).map(rule::place).unwrap_or(rule::Place::Unknown);
+    let apps: Vec<String> = sys::read_small(SYSTEM_APPS, 64 << 10)
+        .map(|t| String::from_utf8_lossy(&t).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect())
+        .unwrap_or_default();
+    let c = identify::check_caller(&place, cred.uid, &apps)?;
+    if c != Caller::System && !identify::root_is_host(pid) {
+        return Err("a program with a root of its own (a sandbox) may not ask (spec 32 section 1.2)".into());
+    }
     if !sys::pidfd_alive(pidfd.as_raw_fd()) {
         return Err("the caller ended while it was being checked".into());
     }
-    c
+    Ok(c)
+}
+
+/// A parameter, with JSON null taken as absent.
+fn get<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    v.get(k).filter(|x| !x.is_null())
 }
 
 fn take(fds: &mut [Option<OwnedFd>], v: &Value) -> Result<OwnedFd, Value> {
@@ -97,17 +120,39 @@ fn open_host_path(p: &str) -> Result<OwnedFd, Value> {
     }
 }
 
-fn path_of(fd: &OwnedFd) -> String {
-    std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
+/// The host's path of a file the caller passed or named, if it can be
+/// trusted: the file's mount is one of the host's (its mount ID is in PID
+/// 1's mountinfo; mount IDs are unique across namespaces, and the service's
+/// own namespace, a copy, has IDs of its own that no caller's descriptor
+/// carries), and the path readlink gives, opened again beneath the host's
+/// root with no link followed, is this same file. Otherwise None, and the
+/// answer is by identity (device and inode) only: a descriptor from a mount
+/// namespace of the caller's own names no host path.
+fn host_path(fd: &OwnedFd, st: &sys::Stat, deadline: &sys::Deadline) -> Result<Option<Vec<u8>>, Value> {
+    use std::os::unix::ffi::OsStrExt;
+    let host = sys::host_mounts(deadline).map_err(|e| err("Failed", &format!("the host's mounts: {e}")))?;
+    if !host.contains_key(&st.mnt_id) {
+        return Ok(None);
+    }
+    let Ok(p) = std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())) else { return Ok(None) };
+    let p = p.as_os_str().as_bytes().to_vec();
+    let Some(rel) = p.strip_prefix(b"/") else { return Ok(None) };
+    let rel: &[u8] = if rel.is_empty() { b"." } else { rel };
+    let root = sys::host_root().map_err(|e| err("Failed", &format!("the host's root: {e}")))?;
+    let same = sys::openat2_b(root.as_raw_fd(), rel, libc::O_PATH | libc::O_NOFOLLOW, sys::BENEATH_STRICT)
+        .and_then(|f| sys::fstat(f.as_raw_fd()))
+        .is_ok_and(|s| (s.dev, s.ino) == (st.dev, st.ino));
+    Ok(same.then_some(p))
 }
 
 fn file_target(t: &Value, key: &str, caller: Caller, fds: &mut [Option<OwnedFd>]) -> Result<Option<OwnedFd>, Value> {
-    if let Some(v) = t.get(format!("{key}Fd").as_str()) {
+    if let Some(v) = get(t, &format!("{key}Fd")) {
         return take(fds, v).map(Some);
     }
-    if let Some(p) = t.get(key).and_then(Value::as_str) {
+    if let Some(p) = get(t, key) {
+        let p = p.as_str().ok_or_else(|| err("BadTarget", "a path is a string"))?;
         if caller != Caller::System {
-            return Err(err("NotAllowed", "only a system service may name a path; open it yourself and pass the descriptor (the client library does)"));
+            return Err(err("NotAllowed", "only root may name a path; open it yourself and pass the descriptor (the client library does)"));
         }
         return open_host_path(p).map(Some);
     }
@@ -117,19 +162,25 @@ fn file_target(t: &Value, key: &str, caller: Caller, fds: &mut [Option<OwnedFd>]
 const INHIBITS: [&str; 7] = ["sleep", "shutdown", "idle", "handle-power-key", "handle-suspend-key", "handle-hibernate-key", "handle-lid-switch"];
 
 /// The target of a Holders call.
-pub fn target(t: &Value, caller: Caller, fds: &mut [Option<OwnedFd>]) -> Result<Target, Value> {
+pub fn target(t: &Value, caller: Caller, fds: &mut [Option<OwnedFd>], deadline: &sys::Deadline) -> Result<Target, Value> {
     if let Some(fd) = file_target(t, "path", caller, fds)? {
         let st = sys::fstat(fd.as_raw_fd()).map_err(|e| err("BadTarget", &e.to_string()))?;
-        return Ok(Target::Path { st, path: path_of(&fd) });
+        let path = host_path(&fd, &st, deadline)?;
+        return Ok(Target::Path { st, path });
     }
     if let Some(fd) = file_target(t, "lock", caller, fds)? {
         let st = sys::fstat(fd.as_raw_fd()).map_err(|e| err("BadTarget", &e.to_string()))?;
         return Ok(Target::Lock { st });
     }
-    if let Some(d) = t.get("device").and_then(Value::as_str).filter(|d| !d.starts_with('/')) {
+    if let Some(d) = get(t, "device").and_then(Value::as_str).filter(|d| !d.starts_with('/')) {
+        // A device by number names no folder the caller had to pass
+        // through: root only; anyone else passes the node it opened.
+        if caller != Caller::System {
+            return Err(err("NotAllowed", "only root may name a device by number; open the node yourself and pass the descriptor"));
+        }
         let (ma, mi) = d.split_once(':').ok_or_else(|| err("BadTarget", "a device is a path or MAJOR:MINOR"))?;
         let (Ok(ma), Ok(mi)) = (ma.parse(), mi.parse()) else { return Err(err("BadTarget", "a device is a path or MAJOR:MINOR")) };
-        return Ok(Target::Device { rdev: sys::makedev(ma, mi), block: t.get("block").and_then(Value::as_bool).unwrap_or(false) });
+        return Ok(Target::Device { rdev: sys::makedev(ma, mi), block: get(t, "block").and_then(Value::as_bool).unwrap_or(false) });
     }
     if let Some(fd) = file_target(t, "device", caller, fds)? {
         let st = sys::fstat(fd.as_raw_fd()).map_err(|e| err("BadTarget", &e.to_string()))?;
@@ -138,21 +189,21 @@ pub fn target(t: &Value, caller: Caller, fds: &mut [Option<OwnedFd>]) -> Result<
         }
         return Ok(Target::Device { rdev: st.rdev, block: st.mode & libc::S_IFMT == libc::S_IFBLK });
     }
-    if let Some(p) = t.get("port") {
+    if let Some(p) = get(t, "port") {
         let port = p.as_u64().filter(|p| (1..=65535).contains(p)).ok_or_else(|| err("BadTarget", "a port is 1 to 65535"))? as u16;
-        let protocol = match t.get("protocol").and_then(Value::as_str) {
+        let protocol = match get(t, "protocol").and_then(Value::as_str) {
             None => None,
             Some("tcp") => Some(Protocol::Tcp),
             Some("udp") => Some(Protocol::Udp),
             Some(_) => return Err(err("BadTarget", "protocol is tcp or udp")),
         };
-        let address = match t.get("address").and_then(Value::as_str) {
+        let address = match get(t, "address").and_then(Value::as_str) {
             None => None,
             Some(a) => Some(a.parse().map_err(|_| err("BadTarget", "address is an IPv4 or IPv6 address"))?),
         };
         return Ok(Target::Port { port, protocol, address });
     }
-    if let Some(w) = t.get("inhibitor").and_then(Value::as_str) {
+    if let Some(w) = get(t, "inhibitor").and_then(Value::as_str) {
         if !INHIBITS.contains(&w) {
             return Err(err("BadTarget", "inhibitor is sleep, shutdown, idle or a handle-* key"));
         }
@@ -161,11 +212,37 @@ pub fn target(t: &Value, caller: Caller, fds: &mut [Option<OwnedFd>]) -> Result<
     Err(err("BadTarget", "no target: path, lock, device, port or inhibitor"))
 }
 
-/// One call's reply.
-pub fn answer(call: &Value, caller: &Result<Caller, String>, fds: Vec<OwnedFd>) -> Value {
+/// Walks running now (WALKS_MAX at most).
+static WALKS: Mutex<usize> = Mutex::new(0);
+static WALK_DONE: std::sync::Condvar = std::sync::Condvar::new();
+
+struct WalkPermit;
+
+impl WalkPermit {
+    fn take(deadline: &sys::Deadline) -> Option<WalkPermit> {
+        let mut n = WALKS.lock().unwrap_or_else(|e| e.into_inner());
+        while *n >= WALKS_MAX {
+            let left = deadline.0.checked_duration_since(Instant::now())?;
+            n = WALK_DONE.wait_timeout(n, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
+        *n += 1;
+        Some(WalkPermit)
+    }
+}
+
+impl Drop for WalkPermit {
+    fn drop(&mut self) {
+        let mut n = WALKS.lock().unwrap_or_else(|e| e.into_inner());
+        *n -= 1;
+        WALK_DONE.notify_one();
+    }
+}
+
+/// One call's reply, for a caller already checked.
+pub fn answer(call: &Value, caller: Caller, fds: Vec<OwnedFd>) -> Value {
     let method = call.get("method").and_then(Value::as_str).unwrap_or("");
     let empty = json!({});
-    let p = call.get("parameters").unwrap_or(&empty);
+    let p = get(call, "parameters").unwrap_or(&empty);
     match method {
         "org.varlink.service.GetInfo" => {
             return json!({"parameters": {"vendor": "Rouge", "product": "rouge-who", "version": "1", "url": "", "interfaces": ["org.varlink.service", INTERFACE]}})
@@ -179,41 +256,43 @@ pub fn answer(call: &Value, caller: &Result<Caller, String>, fds: Vec<OwnedFd>) 
         }
         _ => {}
     }
-    let caller = match caller {
-        Ok(c) => *c,
-        Err(reason) => return err("NotAllowed", reason),
-    };
+    let deadline = sys::Deadline::after(CALL_TIME);
     let mut fds: Vec<Option<OwnedFd>> = fds.into_iter().map(Some).collect();
     let mut names = Names::new();
     match method {
         "io.rouge.Who.Identify" => {
-            let (pid, pidfd) = if let Some(v) = p.get("pidfd") {
+            let (pid, pidfd) = if let Some(v) = get(p, "pidfd") {
                 let fd = match take(&mut fds, v) {
                     Ok(f) => f,
                     Err(e) => return e,
                 };
-                (sys::pidfd_pid(fd.as_raw_fd()).unwrap_or(-1), Some(fd))
-            } else if let Some(pid) = p.get("pid").and_then(Value::as_i64).filter(|p| *p > 0 && *p <= i32::MAX as i64) {
+                match sys::pidfd_pid(fd.as_raw_fd()) {
+                    Some(-1) => (-1, Some(fd)),
+                    Some(p) if p > 0 => (p, Some(fd)),
+                    _ => return err("BadTarget", "not a pidfd of a process in this PID namespace"),
+                }
+            } else if let Some(pid) = get(p, "pid").and_then(Value::as_i64).filter(|p| *p > 0 && *p <= i32::MAX as i64) {
                 (pid as i32, None)
             } else {
                 return json!({"error": "org.varlink.service.InvalidParameter", "parameters": {"parameter": "pid"}});
             };
             let found = if pid <= 0 {
-                identify::identify(i32::MAX, None, &mut names)
+                identify::identify(i32::MAX, None, caller, &mut names)
             } else {
-                identify::identify(pid, pidfd.as_ref(), &mut names)
+                identify::identify(pid, pidfd.as_ref(), caller, &mut names)
             };
             let (subject, _) = identify::view(&found, caller);
             json!({"parameters": {"subject": subject.to_json()}})
         }
         "io.rouge.Who.Holders" => {
-            let t = match target(p.get("target").unwrap_or(&empty), caller, &mut fds) {
+            let t = match target(get(p, "target").unwrap_or(&empty), caller, &mut fds, &deadline) {
                 Ok(t) => t,
                 Err(e) => return e,
             };
-            match walk::holders(&t, caller, &mut names) {
+            let Some(_permit) = WalkPermit::take(&deadline) else { return err("Failed", "the service is busy: try again") };
+            match walk::holders(&t, caller, &mut names, &deadline) {
                 Ok(h) => json!({"parameters": {"holders": h.iter().map(|x| x.to_json()).collect::<Vec<_>>()}}),
-                Err(e) => err("Failed", &e.to_string()),
+                Err(e) => err("Failed", &format!("could not tell who holds it: {e}")),
             }
         }
         _ => json!({"error": "org.varlink.service.MethodNotFound", "parameters": {"method": method}}),
@@ -242,7 +321,7 @@ fn recv(sock: RawFd, buf: &mut Vec<u8>, fds: &mut Vec<OwnedFd>) -> std::io::Resu
         let mut c = libc::CMSG_FIRSTHDR(&msg);
         while !c.is_null() {
             if (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_RIGHTS {
-                let count = ((*c).cmsg_len as usize - libc::CMSG_LEN(0) as usize) / std::mem::size_of::<RawFd>();
+                let count = ((*c).cmsg_len as usize).saturating_sub(libc::CMSG_LEN(0) as usize) / std::mem::size_of::<RawFd>();
                 let p = libc::CMSG_DATA(c) as *const RawFd;
                 for i in 0..count {
                     fds.push(OwnedFd::from_raw_fd(std::ptr::read_unaligned(p.add(i))));
@@ -258,53 +337,66 @@ fn recv(sock: RawFd, buf: &mut Vec<u8>, fds: &mut Vec<OwnedFd>) -> std::io::Resu
     Ok(n as usize)
 }
 
-fn serve_conn(stream: std::os::unix::net::UnixStream) {
+/// One message: its bytes up to the NUL, and the descriptors that came
+/// with it; None at the end, on a timeout, or past a bound.
+fn read_message(stream: &std::os::unix::net::UnixStream, buf: &mut Vec<u8>, fds: &mut Vec<OwnedFd>, until: Instant) -> Option<Vec<u8>> {
+    loop {
+        if let Some(i) = buf.iter().position(|b| *b == 0) {
+            let m: Vec<u8> = buf.drain(..=i).collect();
+            return Some(m);
+        }
+        let left = until.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
+        stream.set_read_timeout(Some(left)).ok()?;
+        match recv(stream.as_raw_fd(), buf, fds) {
+            Ok(0) | Err(_) => return None,
+            Ok(_) => {}
+        }
+        if buf.len() > REQUEST_MAX + 1 || fds.len() > FDS_MAX {
+            return None;
+        }
+    }
+}
+
+fn send(w: &mut std::os::unix::net::UnixStream, reply: &Value) -> bool {
     use std::io::Write;
-    let caller = caller_of(stream.as_raw_fd());
-    if let Err(e) = &caller {
+    let mut b = reply.to_string().into_bytes();
+    b.push(0);
+    w.write_all(&b).is_ok()
+}
+
+/// The last time a refusal was logged, in seconds since the service began:
+/// at most one line a second, so refused callers cannot flood the journal.
+static LAST_REFUSAL_LOG: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+fn log_refusal(start: Instant, e: &str) {
+    let now = start.elapsed().as_secs() as usize;
+    if LAST_REFUSAL_LOG.swap(now, Ordering::SeqCst) != now {
         eprintln!("refused a caller: {e}");
     }
+}
+
+/// A checked caller's calls, until it closes, is idle too long, or has
+/// lived too long.
+fn serve(stream: std::os::unix::net::UnixStream, caller: Caller, mut buf: Vec<u8>, mut fds: Vec<OwnedFd>) {
     let _ = stream.set_write_timeout(Some(WRITE_TIME));
-    let mut w = match stream.try_clone() {
-        Ok(s) => s,
-        Err(_) => return,
-    };
-    let mut buf: Vec<u8> = Vec::new();
-    let mut fds: Vec<OwnedFd> = Vec::new();
+    let Ok(mut w) = stream.try_clone() else { return };
+    let end = Instant::now() + LIFE_TIME;
     loop {
-        let deadline = Instant::now() + REQUEST_TIME;
-        let msg = loop {
-            if let Some(i) = buf.iter().position(|b| *b == 0) {
-                let m: Vec<u8> = buf.drain(..=i).collect();
-                break m;
-            }
-            if buf.len() > REQUEST_MAX || fds.len() > FDS_MAX {
-                return;
-            }
-            let Some(left) = deadline.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()) else { return };
-            if stream.set_read_timeout(Some(left)).is_err() {
-                return;
-            }
-            match recv(stream.as_raw_fd(), &mut buf, &mut fds) {
-                Ok(0) | Err(_) => return,
-                Ok(_) => {}
-            }
-        };
+        let until = std::cmp::min(Instant::now() + IDLE_TIME, end);
+        let Some(msg) = read_message(&stream, &mut buf, &mut fds, until) else { return };
+        if msg.len() > REQUEST_MAX + 1 {
+            return;
+        }
         let Ok(call) = serde_json::from_slice::<Value>(&msg[..msg.len() - 1]) else { return };
         let oneway = call.get("oneway").and_then(Value::as_bool).unwrap_or(false);
         let t0 = Instant::now();
-        let reply = answer(&call, &caller, std::mem::take(&mut fds));
+        let reply = answer(&call, caller, std::mem::take(&mut fds));
         if let Some(m) = call.get("method").and_then(Value::as_str) {
             if m.starts_with(INTERFACE) {
                 eprintln!("{m}: {} ms{}", t0.elapsed().as_millis(), reply.get("error").map(|e| format!(", {e}")).unwrap_or_default());
             }
         }
-        if oneway {
-            continue;
-        }
-        let mut b = reply.to_string().into_bytes();
-        b.push(0);
-        if w.write_all(&b).is_err() {
+        if !oneway && !send(&mut w, &reply) {
             return;
         }
     }
@@ -312,24 +404,24 @@ fn serve_conn(stream: std::os::unix::net::UnixStream) {
 
 type Held = Arc<Mutex<std::collections::HashMap<u32, usize>>>;
 
+/// A place in one of the pools (connections not yet checked, or checked
+/// callers), given back when dropped.
 struct Slot {
     held: Held,
     uid: u32,
-    active: Arc<AtomicUsize>,
 }
 
 impl Slot {
-    fn take(held: &Held, uid: u32, active: &Arc<AtomicUsize>) -> Option<Slot> {
+    fn take(held: &Held, uid: u32, per_uid: usize, root: usize, total: usize) -> Option<Slot> {
         let mut m = held.lock().unwrap_or_else(|e| e.into_inner());
         let others: usize = m.iter().filter(|(u, _)| **u != 0).map(|(_, n)| n).sum();
         let mine = m.get(&uid).copied().unwrap_or(0);
-        let cap = if uid == 0 { ROOT_MAX } else { PER_UID_MAX };
-        if (uid != 0 && others >= TOTAL_MAX) || mine >= cap {
+        let cap = if uid == 0 { root } else { per_uid };
+        if (uid != 0 && others >= total) || mine >= cap {
             return None;
         }
         m.insert(uid, mine + 1);
-        active.fetch_add(1, Ordering::SeqCst);
-        Some(Slot { held: held.clone(), uid, active: active.clone() })
+        Some(Slot { held: held.clone(), uid })
     }
 }
 
@@ -342,8 +434,16 @@ impl Drop for Slot {
                 m.remove(&self.uid);
             }
         }
-        self.active.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+/// Answer once and close: a refused caller, or one with no place left.
+fn turn_away(s: std::os::unix::net::UnixStream, reply: &Value) {
+    let _ = s.set_nonblocking(true);
+    if let Ok(mut w) = s.try_clone() {
+        let _ = send(&mut w, reply);
+    }
+    let _ = s.shutdown(std::net::Shutdown::Both);
 }
 
 /// The listening socket: systemd's (socket activation), or one bound at
@@ -363,7 +463,21 @@ fn listener(path: Option<&str>) -> Result<std::os::unix::net::UnixListener, Stri
     Ok(l)
 }
 
+/// More descriptors: a look holds a pidfd for each process that holds the
+/// target until it is named.
+fn raise_nofile() {
+    // SAFETY: getrlimit and setrlimit on a local struct.
+    unsafe {
+        let mut r: libc::rlimit = std::mem::zeroed();
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut r) == 0 && r.rlim_cur < r.rlim_max {
+            r.rlim_cur = r.rlim_max;
+            libc::setrlimit(libc::RLIMIT_NOFILE, &r);
+        }
+    }
+}
+
 pub fn run(path: Option<&str>) -> i32 {
+    raise_nofile();
     let l = match listener(path) {
         Ok(l) => l,
         Err(e) => {
@@ -371,7 +485,11 @@ pub fn run(path: Option<&str>) -> i32 {
             return 1;
         }
     };
-    let held: Held = Arc::default();
+    // Non-blocking: a connection reset between poll and accept cannot
+    // stall the loop.
+    let _ = l.set_nonblocking(true);
+    let start = Instant::now();
+    let checked: Held = Arc::default();
     let active = Arc::new(AtomicUsize::new(0));
     let mut last = Instant::now();
     loop {
@@ -387,15 +505,33 @@ pub fn run(path: Option<&str>) -> i32 {
         last = Instant::now();
         let s = match l.accept() {
             Ok((s, _)) => s,
-            Err(_) => {
-                std::thread::sleep(Duration::from_millis(100));
+            Err(_) => continue,
+        };
+        let _ = s.set_nonblocking(false);
+        let Some(uid) = sys::peer_cred(s.as_raw_fd()).map(|c| c.uid) else { continue };
+        let caller = match caller_of(s.as_raw_fd()) {
+            Ok(c) => c,
+            Err(e) => {
+                log_refusal(start, &e);
+                turn_away(s, &err("NotAllowed", &e));
                 continue;
             }
         };
-        let Some(slot) = sys::peer_cred(s.as_raw_fd()).and_then(|c| Slot::take(&held, c.uid, &active)) else { continue };
+        let Some(slot) = Slot::take(&checked, uid, PER_UID_MAX, ROOT_MAX, TOTAL_MAX) else {
+            turn_away(s, &err("Failed", "too many connections of this user: try again"));
+            continue;
+        };
+        struct Active(Arc<AtomicUsize>);
+        impl Drop for Active {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        active.fetch_add(1, Ordering::SeqCst);
+        let a = Active(active.clone());
         let _ = std::thread::Builder::new().stack_size(512 << 10).spawn(move || {
-            let _slot = slot;
-            serve_conn(s)
+            let (_slot, _a) = (slot, a);
+            serve(s, caller, Vec::new(), Vec::new())
         });
     }
 }

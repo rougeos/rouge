@@ -31,3 +31,7 @@ config:
   - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-who.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-who.socket"
   - install -Dm644 names "%{install-root}%{datadir}/rouge/who/names"
+  - install -Dm644 system-apps "%{install-root}%{indep-libdir}/rouge/system-apps"
+  # The service's own user. zz-: sysusers gives out IDs in the order of its
+  # files, so a new user last leaves every other user's ID as it was.
+  - install -Dm644 sysusers.conf "%{install-root}%{indep-libdir}/sysusers.d/zz-rouge-who.conf"

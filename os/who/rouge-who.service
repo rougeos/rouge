@@ -5,35 +5,52 @@ After=rouge-who.socket
 
 [Service]
 ExecStart=/usr/libexec/rouge/rouge-who serve
-# Reads every process's /proc entries (descriptors, working folder, root,
-# maps, fdinfo) and opens .flatpak-info beneath a process's root: nothing
-# else. CAP_SYS_PTRACE for another user's or a service's /proc/<pid>/fd,
-# cwd and root; CAP_DAC_READ_SEARCH to read the desktop file of an app in a
-# user's folder (0700). Nothing it does needs any other capability.
+# A user of its own, with the two capabilities it needs and no other:
+# CAP_SYS_PTRACE for another user's or a service's /proc/<pid>/fd, cwd,
+# root, maps and fdinfo, and to copy a socket descriptor for one
+# getsockopt (pidfd_getfd); CAP_DAC_READ_SEARCH to look up and read a
+# desktop file in a user's folder (0700) and the unit files. Not
+# DynamicUser: it turns on RestrictSUIDSGID, whose filter makes openat2
+# fail with ENOSYS, and every path here is opened with openat2.
+User=rouge-who
+Group=rouge-who
+AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
 CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
 NoNewPrivileges=yes
-# No mount namespace of its own (no ProtectSystem, PrivateTmp,
-# PrivateDevices, ProtectHome): the paths it reads in /proc/<pid>/fd and
-# compares with a caller's must read as the host sees them, as for the
-# account service. Every path a caller names is resolved beneath
-# /proc/1/root with no link followed.
+# The service has a mount namespace of its own: ProtectKernelModules,
+# ProtectKernelLogs, ProtectSystem and ProtectHome each need one. Its mount
+# IDs are its own; it never uses them. Every path a caller names is resolved
+# beneath /proc/1/root (the host's), a caller's descriptor is checked
+# against PID 1's mountinfo, and processes are looked at through /proc, so
+# what it sees is the host's (spec 32 section 1.2, "As built").
+ProtectSystem=strict
+ProtectHome=read-only
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
+PrivateIPC=yes
+KeyringMode=private
+DevicePolicy=closed
 RestrictNamespaces=yes
 # Its socket, the system bus (busctl, logind's inhibitors), the user
 # database (nss-systemd) and the kernel's socket diagnostics.
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 IPAddressDeny=any
 SystemCallArchitectures=native
+# A deny list only (an allow list such as @system-service would need
+# openat2 in it): no tracing of another process, whatever CAP_SYS_PTRACE
+# would allow.
+SystemCallFilter=~ptrace process_vm_readv process_vm_writev kcmp
+SystemCallErrorNumber=EPERM
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RestrictRealtime=yes
-# Not RestrictSUIDSGID nor a SystemCallFilter: systemd's seccomp filter for
-# it makes openat2 fail with ENOSYS, and every path here is opened with
-# openat2 (as in the account service).
 UMask=0077
 LimitCORE=0
 TasksMax=128
 MemoryMax=256M
+Environment=PATH=/usr/bin
+StandardInput=null

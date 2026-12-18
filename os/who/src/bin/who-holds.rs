@@ -7,7 +7,8 @@
 //!   who-holds [--json] [--socket S] --inhibitor sleep|shutdown|idle
 //!   who-holds [--json] [--socket S] --pid PID        who a process is
 //!
-//! Exit status: 0 an answer (holders or none), 1 refused or failed, 2 usage.
+//! Exit status: 0 an answer (holders or none), 1 refused, failed, or a
+//! reply that could not be read ("could not tell"), 2 usage.
 
 use rouge_who::client::{self, Target};
 use rouge_who::subject::{Protocol, Subject};
@@ -62,13 +63,17 @@ fn main() {
     }
     if let Some(pid) = pid {
         match client::call_at(&socket, "io.rouge.Who.Identify", json!({"pid": pid}), vec![]) {
-            Ok(v) => {
-                if json_out {
-                    println!("{v}");
-                } else if let Some(s) = v.get("subject").and_then(Subject::from_json) {
-                    println!("{}", line(&s));
+            Ok(v) => match v.get("subject").and_then(Subject::from_json) {
+                Some(s) if json_out => println!("{}", json!({"subject": s.to_json()})),
+                Some(s) => println!("{}", line(&s)),
+                None => {
+                    if json_out {
+                        println!("{}", json!({"error": "io", "reason": "a reply without a subject"}));
+                    }
+                    eprintln!("who-holds: could not tell who it is: a reply without a subject");
+                    std::process::exit(1);
                 }
-            }
+            },
             Err(e) => {
                 if json_out {
                     println!("{}", json!({"error": e.name, "reason": e.reason}));
@@ -97,7 +102,7 @@ fn main() {
             if json_out {
                 println!("{}", json!({"error": e.name, "reason": e.reason}));
             }
-            eprintln!("who-holds: {e}");
+            eprintln!("who-holds: could not tell who holds it: {e}");
             std::process::exit(1);
         }
     }

@@ -73,9 +73,18 @@ impl Subject {
     pub fn to_json(&self) -> Value {
         json!({"kind": self.kind.as_str(), "id": self.id, "name": self.name, "icon": self.icon, "detail": self.detail})
     }
+    /// Strict: every field is there with its type (`id` and `icon` a
+    /// string or null).
     pub fn from_json(v: &Value) -> Option<Subject> {
-        let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
-        Some(Subject { kind: Kind::parse(v.get("kind")?.as_str()?)?, id: s("id"), name: s("name")?, icon: s("icon"), detail: s("detail").unwrap_or_default() })
+        let s = |k: &str| v.get(k)?.as_str().map(str::to_string);
+        let opt = |k: &str| -> Option<Option<String>> {
+            match v.get(k) {
+                None | Some(Value::Null) => Some(None),
+                Some(Value::String(x)) => Some(Some(x.clone())),
+                _ => None,
+            }
+        };
+        Some(Subject { kind: Kind::parse(v.get("kind")?.as_str()?)?, id: opt("id")?, name: s("name")?, icon: opt("icon")?, detail: s("detail")? })
     }
 }
 
@@ -100,8 +109,30 @@ impl Holder {
         Some(Holder {
             subject: Subject::from_json(v.get("subject")?)?,
             how: v.get("how")?.as_str()?.to_string(),
-            pids: v.get("pids").and_then(Value::as_array).map(|a| a.iter().filter_map(|p| p.as_i64()).map(|p| p as i32).collect()).unwrap_or_default(),
+            pids: v.get("pids")?.as_array()?.iter().map(|p| p.as_i64().filter(|p| *p > 0 && *p <= i32::MAX as i64).map(|p| p as i32)).collect::<Option<Vec<i32>>>()?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replies_are_read_strictly() {
+        let good = json!({"subject": {"kind": "app", "id": "a.b", "name": "A", "icon": null, "detail": "x"}, "how": "open", "pids": [5]});
+        assert!(Holder::from_json(&good).is_some());
+        for bad in [
+            json!({"subject": {"kind": "app", "id": "a.b", "name": "A", "icon": null, "detail": "x"}, "how": "open"}),
+            json!({"subject": {"kind": "app", "id": 3, "name": "A", "icon": null, "detail": "x"}, "how": "open", "pids": []}),
+            json!({"subject": {"kind": "nope", "name": "A", "detail": "x"}, "how": "open", "pids": []}),
+            json!({"subject": {"kind": "app", "name": "A", "detail": "x"}, "how": "open", "pids": ["5"]}),
+        ] {
+            assert!(Holder::from_json(&bad).is_none(), "{bad}");
+        }
+        assert!(crate::client::parse_holders(&json!({})).is_err());
+        assert!(crate::client::parse_holders(&json!({"holders": [{"how": "open"}]})).is_err());
+        assert_eq!(crate::client::parse_holders(&json!({"holders": []})).unwrap(), vec![]);
     }
 }
 

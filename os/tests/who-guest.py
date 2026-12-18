@@ -98,8 +98,11 @@ def who(args, user=None, desktop=True):
 RAW = r'''
 import json, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.connect("/run/rouge/who.socket")
-s.sendall(json.dumps({"method": sys.argv[1], "parameters": json.loads(sys.argv[2])}).encode() + b"\0")
+s.connect(sys.argv[3] if len(sys.argv) > 3 else "/run/rouge/who.socket")
+try:
+    s.sendall(json.dumps({"method": sys.argv[1], "parameters": json.loads(sys.argv[2])}).encode() + b"\0")
+except OSError:
+    pass  # a refused caller is answered as it connects, then closed
 b = b""
 while not b.endswith(b"\0"):
     c = s.recv(65536)
@@ -367,29 +370,321 @@ def inhibitor():
 
 def cost(user):
     """Time one Holders call: the service's own figure from its log line,
-    and the whole call as a client sees it (who-holds started each time)."""
+    and the whole call as a client sees it (who-holds started each time).
+    Only answers that succeeded and named the app are counted."""
     d = f"/home/{user}/user/who"
     rc, nproc = sh("ls -d /proc/[0-9]* | wc -l")
     rc, nfd = sh("ls /proc/[0-9]*/fd 2>/dev/null | wc -l")
-    res = {"processes": nproc, "descriptors_about": nfd, "client_ms": {}}
+    res = {"processes": nproc, "descriptors_about": nfd, "client_ms": {}, "bad": []}
     since = time.strftime("%Y-%m-%d %H:%M:%S")
     time.sleep(1)
-    for name, args in (("file", f"{d}/held.txt"), ("port", f"--port {PORT}"), ("lock", f"--lock {d}/lock.txt"),
-                       ("mount", f"{d}/mnt")):
+    good = 0
+    for name, args, how in (("file", f"{d}/held.txt", "open"), ("port", f"--port {PORT}", "listening"),
+                            ("lock", f"--lock {d}/lock.txt", "lock (exclusive)"), ("mount", f"{d}/mnt", "working folder")):
         t = []
         for _ in range(15):
             t0 = time.monotonic()
-            sh("who-holds --json " + args)
-            t.append((time.monotonic() - t0) * 1000)
-        res["client_ms"][name] = {"median": round(statistics.median(t), 1), "max": round(max(t), 1)}
+            x = who(args)
+            ms = (time.monotonic() - t0) * 1000
+            hs = (x["reply"] or {}).get("holders") or []
+            if x["rc"] == 0 and any(h.get("how") == how and h.get("subject", {}).get("id") == APP for h in hs):
+                good += 1
+                t.append(ms)
+            else:
+                res["bad"].append({"what": name, "x": x})
+        res["client_ms"][name] = {"median": round(statistics.median(t), 1) if t else None, "max": round(max(t), 1) if t else None}
+    res["good"] = good
     rc, log = sh(f"journalctl --no-pager -o cat -u rouge-who.service --since '{since}'")
-    ms = {}
+    ms = []
     for line in log.splitlines():
-        if line.startswith("io.rouge.Who.Holders: ") and " ms" in line:
-            ms.setdefault("all", []).append(int(line.split(": ")[1].split(" ")[0]))
-    res["service_ms"] = {"n": len(ms.get("all", [])), "median": statistics.median(ms["all"]) if ms.get("all") else None,
-                         "max": max(ms["all"]) if ms.get("all") else None}
+        if line.startswith("io.rouge.Who.Holders: ") and " ms" in line and "error" not in line:
+            ms.append(int(line.split(": ")[1].split(" ")[0]))
+    res["service_ms"] = {"n": len(ms), "median": statistics.median(ms) if ms else None, "max": max(ms) if ms else None}
     rc, res["service_memory"] = sh("systemctl show -P MemoryCurrent -P MemoryPeak rouge-who.service")
+    return res
+
+
+# --- the review round (T113): disks, snapshots, nested mounts, families, ---------
+# --- namespaces, refused callers, bounds ------------------------------------------
+
+DISK = f"{WORK}/disk"
+MAPPER_PY = r"""
+import mmap, os, time
+def m(p):
+    f = open(p, "rb")
+    mm = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ)
+    f.close()
+    return mm
+a = m("%(w)s/disk/snap/f.bin")
+b = m("%(w)s/nest/inner/m.bin")
+h = open("%(w)s/vfat/held.txt", "rb")
+os.chdir("%(w)s/vfat")
+with open("%(w)s/mapper-ready", "w") as f:
+    f.write(str(os.getpid()))
+time.sleep(900)
+"""
+
+
+def disks():
+    """A loop disk with two partitions (btrfs with a subvolume and its
+    snapshot, and FAT), a tmpfs nested under a plain folder, and a system
+    unit that maps a file in the snapshot and one in the nested mount (each
+    descriptor closed), holds a file open on the FAT partition and works in
+    it."""
+    res = {}
+    script = f"""set -eux
+img=/var/tmp/who-disk.img
+rm -f $img; truncate -s 320M $img
+printf 'label: gpt\\nsize=220M\\n\\n' | sfdisk -q $img
+dev=$(losetup -P --show -f $img)
+udevadm settle || true
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -b ${{dev}}p2 ] && break; sleep 0.5; done
+mkfs.btrfs -q -f ${{dev}}p1
+mkfs.vfat ${{dev}}p2 >/dev/null
+mkdir -p {DISK} {WORK}/vfat {WORK}/nest/inner
+mount ${{dev}}p1 {DISK}
+mount ${{dev}}p2 {WORK}/vfat
+mount -t tmpfs -o size=2m who-nest {WORK}/nest/inner
+btrfs -q subvolume create {DISK}/sv
+head -c 65536 /dev/urandom > {DISK}/sv/f.bin
+btrfs -q subvolume snapshot {DISK}/sv {DISK}/snap
+head -c 65536 /dev/urandom > {WORK}/nest/inner/m.bin
+echo x > {WORK}/vfat/held.txt
+echo $dev
+"""
+    with open(f"{WORK}/disks.sh", "w") as f:
+        f.write(script)
+    rc, out = sh(f"bash {WORK}/disks.sh")
+    res["setup"] = [rc, out[-3000:]]
+    dev = out.strip().splitlines()[-1] if rc == 0 else None
+    res["dev"] = dev
+    with open(f"{WORK}/mapper.py", "w") as f:
+        f.write(MAPPER_PY % {"w": WORK})
+    sh(f"systemd-run --unit=who-mapper --collect -- python3 {WORK}/mapper.py")
+    for _ in range(40):
+        if os.path.exists(f"{WORK}/mapper-ready"):
+            break
+        time.sleep(0.25)
+    rc, res["stat"] = sh(f"stat -c '%n dev=%d ino=%i' {DISK}/sv/f.bin {DISK}/snap/f.bin; grep -E 'f.bin|m.bin' /proc/$(cat {WORK}/mapper-ready)/maps")
+    rc, res["lsblk"] = sh(f"lsblk -no NAME,MAJ:MIN,FSTYPE,MOUNTPOINTS {dev}") if dev else (1, "")
+    def majmin(d):
+        st = os.stat(d)
+        return f"{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}"
+    res["q"] = {
+        "live_file": who(f"{DISK}/sv/f.bin"),
+        "snapshot_file": who(f"{DISK}/snap/f.bin"),
+        "nested_folder": who(f"{WORK}/nest"),
+    }
+    if dev:
+        res["q"].update({
+            "whole_disk_node": who(f"--device {dev}"),
+            "partition_node": who(f"--device {dev}p2"),
+            "btrfs_partition_number": who(f"--device {majmin(dev + 'p1')} --block"),
+            "whole_disk_number": who(f"--device {majmin(dev)} --block"),
+        })
+    return res
+
+
+def disks_down():
+    sh("systemctl stop who-mapper.service")
+    sh(f"umount {WORK}/nest/inner {WORK}/vfat {DISK}; losetup -D; rm -f /var/tmp/who-disk.img")
+
+
+PORTS_PY = r"""
+import socket, time
+a = socket.socket(socket.AF_INET, socket.SOCK_STREAM); a.bind(("127.0.0.1", 47201)); a.listen(1)
+b = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+b.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1); b.bind(("::", 47202)); b.listen(1)
+c = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+c.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0); c.bind(("::", 47203)); c.listen(1)
+open("%s/ports-ready", "w").write("ok")
+time.sleep(900)
+"""
+
+
+def families():
+    with open(f"{WORK}/ports.py", "w") as f:
+        f.write(PORTS_PY % WORK)
+    sh(f"systemd-run --unit=who-ports --collect -- python3 {WORK}/ports.py")
+    for _ in range(40):
+        if os.path.exists(f"{WORK}/ports-ready"):
+            break
+        time.sleep(0.25)
+    res = {
+        "v4_on_v4": who("--port 47201 --tcp --address 127.0.0.1"),
+        "v6_on_v4": who("--port 47201 --tcp --address ::1"),
+        "v4_on_v6only": who("--port 47202 --tcp --address 127.0.0.1"),
+        "v6_on_v6only": who("--port 47202 --tcp --address ::1"),
+        "v4_on_dual": who("--port 47203 --tcp --address 127.0.0.1"),
+        "v6_on_dual": who("--port 47203 --tcp --address ::1"),
+        "ss": sh("ss -ltnH 'sport >= 47201 and sport <= 47203' 2>&1 || cat /proc/net/tcp6")[1][-1500:],
+    }
+    sh("systemctl stop who-ports.service")
+    return res
+
+
+SPOOF_SH = r"""set -e
+mount -t tmpfs none /home/%(other)s
+mkdir -p /home/%(other)s/user/secret
+exec who-holds --json /home/%(other)s/user/secret
+"""
+
+CHROOT_SH = r"""set -e
+r=$(mktemp -d)
+mount -t tmpfs none $r
+for d in usr run proc dev; do mkdir -p $r/$d; mount --rbind /$d $r/$d; done
+for l in bin sbin lib lib64; do [ -L /$l ] && cp -P /$l $r/$l; done
+case "%(kind)s" in
+  fifo) mkfifo $r/.flatpak-info ;;
+  link) ln -s /etc/os-release $r/.flatpak-info ;;
+  device) touch $r/.flatpak-info; mount --bind /dev/null $r/.flatpak-info ;;
+esac
+exec chroot $r /usr/bin/who-holds --json --pid 1
+"""
+
+
+def namespaces(user, other):
+    """A caller in a user and mount namespace of its own: a descriptor that
+    names a path hidden from it on the host; a process whose own mount
+    namespace has a tmpfs over a host folder; a caller whose root holds a
+    .flatpak-info that is a FIFO, a link or a device node."""
+    res = {}
+    # The other user's program, working in a folder the first cannot see.
+    sh(drop(other) + ["sh", "-c", f"mkdir -p /home/{other}/user/secret"], env=user_env(other))
+    sh(drop(other) + ["systemd-run", "--user", "--unit=who-secret", "--collect", "-p",
+                      f"WorkingDirectory=/home/{other}/user/secret", "--", "sleep", "900"], env=user_env(other))
+    time.sleep(1)
+    res["secret_root"] = who(f"/home/{other}/user/secret")
+    with open(f"{WORK}/spoof.sh", "w") as f:
+        f.write(SPOOF_SH % {"other": other})
+    os.chmod(f"{WORK}/spoof.sh", 0o755)
+    res["spoof"] = dict(zip(("rc", "out"), as_desktop(user, f"unshare -Urm sh {WORK}/spoof.sh")))
+    res["spoof"]["reply"] = js(res["spoof"]["out"])
+    # A process of the first user whose own namespace mounts a tmpfs over a
+    # host folder, and works in it.
+    d = f"/home/{user}/user/nsdir"
+    sh(drop(user) + ["mkdir", "-p", d], env=user_env(user))
+    sh(drop(user) + ["systemd-run", "--user", "--unit=who-fakens", "--collect", "--", "unshare", "-Urm", "sh", "-c",
+                     f"mount -t tmpfs none {d} && cd {d} && exec sleep 900"], env=user_env(user))
+    time.sleep(1)
+    res["fakens_folder"] = who(d)
+    res["fakens_cgroup"] = sh(drop(user) + ["systemctl", "--user", "show", "-P", "MainPID", "who-fakens.service"], env=user_env(user))
+    # A caller whose root holds a .flatpak-info that is no regular file.
+    res["chroot"] = {}
+    for kind in ("fifo", "link", "device"):
+        with open(f"{WORK}/chroot-{kind}.sh", "w") as f:
+            f.write(CHROOT_SH % {"kind": kind})
+        os.chmod(f"{WORK}/chroot-{kind}.sh", 0o755)
+        res["chroot"][kind] = as_desktop(user, f"unshare -Urm sh {WORK}/chroot-{kind}.sh")
+    # Root's unit in machine.slice, and a system unit that is not root.
+    res["machine_slice"] = sh("systemd-run --quiet --wait --pipe --collect --slice=machine.slice -- who-holds --json --pid 1")
+    res["nonroot_unit_path"] = sh(["systemd-run", "--quiet", "--wait", "--pipe", "--collect", "-p", "User=nobody", "--",
+                                   "python3", f"{WORK}/raw.py", "io.rouge.Who.Holders", json.dumps({"target": {"path": "/root"}})])
+    res["nonroot_unit_fd"] = sh("systemd-run --quiet --wait --pipe --collect -p User=nobody -- who-holds --json /usr/lib/os-release")
+    res["desktop_device_number"] = who("--device 7:0 --block", user)
+    sh(drop(other) + ["systemctl", "--user", "stop", "who-secret.service"], env=user_env(other))
+    sh(drop(user) + ["systemctl", "--user", "stop", "who-fakens.service"], env=user_env(user))
+    return res
+
+
+HOLD_OPEN_PY = r"""
+import socket, sys, time
+c = []
+for i in range(int(sys.argv[1])):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect("/run/rouge/who.socket")
+    c.append(s)
+print("open", len(c), flush=True)
+time.sleep(float(sys.argv[2]))
+"""
+
+FAKE_PY = r"""
+import os, socket, sys
+p, reply = sys.argv[1], sys.argv[2]
+try:
+    os.unlink(p)
+except OSError:
+    pass
+l = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+l.bind(p); l.listen(4)
+open(p + ".ready", "w").write("ok")
+while True:
+    s, _ = l.accept()
+    b = b""
+    while not b.endswith(b"\0"):
+        x = s.recv(65536)
+        if not x:
+            break
+        b += x
+    s.sendall(reply.encode() + b"\0")
+    s.close()
+"""
+
+MANY_PY = r"""
+import mmap, os, resource, time
+p = "%(w)s/many.bin"
+with open(p, "wb") as f:
+    f.write(b"x" * 4096)
+resource.setrlimit(resource.RLIMIT_NOFILE, (200000, 200000))
+fds = [os.open(p, os.O_RDONLY) for _ in range(150000)]
+maps = []
+fd = os.open(p, os.O_RDONLY)
+for _ in range(30000):
+    maps.append(mmap.mmap(fd, 4096, prot=mmap.PROT_READ))
+open("%(w)s/many-ready", "w").write(str(len(fds)) + " " + str(len(maps)))
+time.sleep(900)
+"""
+
+
+def bounds(user):
+    """Eight refused connections held open do not lock the user's desktop
+    out; a reply the client cannot read is 'could not tell', never 'nothing
+    holds it'; a process with 150,000 descriptors and 30,000 mappings is
+    answered within the call's deadline."""
+    res = {}
+    with open(f"{WORK}/hold-open.py", "w") as f:
+        f.write(HOLD_OPEN_PY)
+    os.chmod(f"{WORK}/hold-open.py", 0o644)
+    # Refused: a user service in app.slice, eight connections kept open.
+    sh(drop(user) + ["systemd-run", "--user", "--unit=who-flood", "--collect", "--",
+                     "python3", f"{WORK}/hold-open.py", "8", "60"], env=user_env(user))
+    time.sleep(2)
+    res["desktop_during_flood"] = who("--pid 1", user)
+    res["desktop_holders_during_flood"] = who(f"--port {PORT}", user)
+    sh(drop(user) + ["systemctl", "--user", "stop", "who-flood.service"], env=user_env(user))
+    # Replies the client cannot read.
+    with open(f"{WORK}/fake.py", "w") as f:
+        f.write(FAKE_PY)
+    res["client"] = {}
+    for name, reply in (("no_list", json.dumps({"parameters": {}})),
+                        ("bad_holder", json.dumps({"parameters": {"holders": [{"how": "open"}]}})),
+                        ("bad_subject", json.dumps({"parameters": {"subject": {"kind": "app"}}}))):
+        sock = f"{WORK}/fake-{name}.sock"
+        subprocess.Popen(["python3", f"{WORK}/fake.py", sock, reply], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(40):
+            if os.path.exists(sock + ".ready"):
+                break
+            time.sleep(0.1)
+        args = "--pid 1" if name == "bad_subject" else "/usr"
+        res["client"][name] = sh(f"who-holds --socket {sock} {args}")
+    sh("pkill -f fake.py")
+    # Many descriptors and mappings.
+    with open(f"{WORK}/many.py", "w") as f:
+        f.write(MANY_PY % {"w": WORK})
+    sh(f"systemd-run --unit=who-many --collect -p LimitNOFILE=200000 -- python3 {WORK}/many.py")
+    for _ in range(240):
+        if os.path.exists(f"{WORK}/many-ready"):
+            break
+        time.sleep(0.25)
+    res["many_ready"] = open(f"{WORK}/many-ready").read() if os.path.exists(f"{WORK}/many-ready") else None
+    t0 = time.monotonic()
+    res["many_file"] = who(f"{WORK}/many.bin")
+    res["many_file_ms"] = round((time.monotonic() - t0) * 1000)
+    t0 = time.monotonic()
+    res["many_other"] = who("/usr/lib/os-release")
+    res["many_other_ms"] = round((time.monotonic() - t0) * 1000)
+    rc, res["service_memory"] = sh("systemctl show -P MemoryPeak rouge-who.service")
+    sh("systemctl stop who-many.service")
     return res
 
 
@@ -403,6 +698,31 @@ def unit():
     rc, res["so_peerpidfd"] = sh("python3 -c \"import socket; a, b = socket.socketpair(); "
                                  "print('fd', a.getsockopt(socket.SOL_SOCKET, 77))\"")
     rc, res["kernel"] = sh("uname -r")
+    # The service's own mount namespace (item 5 of the review round): it
+    # differs from PID 1's, the test mount has another ID there, and the
+    # mount lookups use PID 1's table and the caller's descriptors.
+    who("--pid 1")
+    rc, pid = sh("systemctl show -P MainPID rouge-who.service")
+    res["service_pid"] = pid
+    rc, res["ns"] = sh(f"readlink /proc/{pid}/ns/mnt /proc/1/ns/mnt")
+    rc, res["test_mount_ids"] = sh(f"grep -h ' /home/[^ ]*/user/who/mnt ' /proc/1/mountinfo /proc/{pid}/mountinfo | cut -d' ' -f1,5")
+    rc, res["user"] = sh(f"ps -o user=,uid= -p {pid}; grep -E '^Cap(Eff|Prm|Bnd|Amb)' /proc/{pid}/status")
+    rc, res["protect"] = sh("systemctl show -P ProtectSystem -P ProtectHome -P DevicePolicy -P SystemCallFilter rouge-who.service | cut -c1-300")
+    # The system units that run as a user other than root, today.
+    units = set()
+    for p in glob.glob("/proc/[0-9]*"):
+        try:
+            uid = int([l for l in open(f"{p}/status") if l.startswith("Uid:")][0].split()[1])
+            cg = [l[3:].strip() for l in open(f"{p}/cgroup") if l.startswith("0::")][0]
+        except (OSError, IndexError, ValueError):
+            continue
+        if uid != 0 and cg.startswith("/system.slice/"):
+            try:
+                name = pwd.getpwuid(uid).pw_name
+            except KeyError:
+                name = str(uid)
+            units.add(f"{cg.split('/')[-1] if cg.count('/') == 2 else cg[len('/system.slice/'):]} as {name}")
+    res["unprivileged_system_units"] = sorted(units)
     return res
 
 
@@ -420,7 +740,12 @@ def main():
     step("refused", lambda: refused(user))
     step("inhibitor", inhibitor)
     step("cost", lambda: cost(user))
+    step("disks", disks)
+    step("families", families)
+    step("namespaces", lambda: namespaces(user, other))
+    step("bounds", lambda: bounds(user))
     step("unit", unit)
+    disks_down()
     sh(drop(user) + ["systemctl", "--user", "stop", "who-app.service", "who-standin.service"], env=user_env(user))
     sh(drop(other) + ["systemctl", "--user", "stop", "who-other.service"], env=user_env(other))
     sh(f"umount /home/{user}/user/who/mnt")

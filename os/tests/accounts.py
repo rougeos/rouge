@@ -13,7 +13,7 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py),
-W (rouge-who: W1 to W9, os/tests/who-guest.py, spec 32), A, B-power, B-restart, B-frontend, CDE, F,
+W (rouge-who: W1 to W16, os/tests/who-guest.py, spec 32), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1513,7 +1513,7 @@ WG = os.path.join(HERE, "who-guest.py")
 
 
 def part_w():
-    """W1 to W9: rouge-who names a Flatpak test app, a part of the desktop,
+    """W1 to W16: rouge-who names a Flatpak test app, a part of the desktop,
     a system service and another user's program; names the app holding a
     file, a folder, a port, a flock and an OFD lock, and a mount; refuses a
     caller that is not the system or the desktop; tells a user only
@@ -1674,10 +1674,113 @@ def part_w():
     c = r.get("cost", {})
     sm = c.get("service_ms", {})
     record("W9", "The cost of one Holders call",
-           "measured, judged only against a loose bound: the service's own time for each of 60 Holders calls "
-           "(a file, a port, a lock, a mount, 15 each), from its log, under 1 s at the worst",
-           sm.get("n", 0) >= 50 and sm.get("max") is not None and sm["max"] < 1000,
+           "measured, judged only against a loose bound: 60 Holders calls (a file, a port, a lock, a mount, 15 "
+           "each), every one answered without error and naming the app; the service's own time for each, from "
+           "its log (answers without an error only), under 1 s at the worst",
+           c.get("good") == 60 and sm.get("n", 0) >= 50 and sm.get("max") is not None and sm["max"] < 1000,
            dump("cost") + "\nunit: " + dump("unit"))
+
+    def ids(x, how=None):
+        return {(h.get("subject", {}).get("id"), h.get("how")) for h in (hold(x) or []) if how is None or h.get("how") == how}
+
+    def holds_id(x, ident, how=None):
+        return any(i == ident and (how is None or w == how) for i, w in ids(x))
+
+    def ok(x):
+        return (x or {}).get("rc") == 0 and hold(x) is not None
+
+    dk = r.get("disks", {})
+    q = dk.get("q", {})
+    M = "who-mapper.service"
+    snap_ok = (ok(q.get("live_file")) and not holds_id(q.get("live_file"), M)
+               and holds_id(q.get("snapshot_file"), M, "mapped") and holds_id(q.get("nested_folder"), M, "mapped"))
+    record("W10", "A mapped file in a btrfs snapshot is not the live file; a mapping beneath a nested mount counts",
+           "a btrfs subvolume and its snapshot hold the same file (same inode, same device in maps); a system unit "
+           "maps the snapshot's copy and closes its descriptor: Holders of the live file does not name it, Holders "
+           "of the snapshot's copy names it 'mapped'; it also maps a file on a tmpfs mounted beneath a plain folder "
+           "and closes it: Holders of that folder names it 'mapped'",
+           snap_ok, f"snapshots and nested mounts {snap_ok}\n" + json.dumps({k: dk.get(k) for k in ("setup", "stat", "lsblk")}, indent=1)[:3000]
+           + "\n" + json.dumps({k: q.get(k) for k in ("live_file", "snapshot_file", "nested_folder")}, indent=1)[:4000])
+
+    disk_ok = all(holds_id(q.get(k), M) for k in ("whole_disk_node", "partition_node", "btrfs_partition_number", "whole_disk_number"))
+    disk_ok = disk_ok and holds_id(q.get("partition_node"), M, "open") and holds_id(q.get("btrfs_partition_number"), M, "mapped")
+    record("W11", "A disk or a partition names the programs that hold the file systems mounted from it",
+           "a loop disk with a btrfs partition and a FAT partition, both mounted: the unit that holds a file open "
+           "and works on the FAT partition, and maps a file in the btrfs partition, is named for the FAT partition "
+           "by its node ('open'), for the btrfs partition by its number ('mapped'), and for the whole disk by its "
+           "node and by its number",
+           disk_ok, f"disk {disk_ok}\n" + json.dumps({k: q.get(k) for k in ("whole_disk_node", "partition_node", "btrfs_partition_number", "whole_disk_number")}, indent=1)[:6000])
+
+    fa = r.get("families", {})
+    P = "who-ports.service"
+    fam = {k: holds_id(fa.get(k), P) for k in ("v4_on_v4", "v6_on_v4", "v4_on_v6only", "v6_on_v6only", "v4_on_dual", "v6_on_dual")}
+    fam_ok = (fam == {"v4_on_v4": True, "v6_on_v4": False, "v4_on_v6only": False, "v6_on_v6only": True, "v4_on_dual": True, "v6_on_dual": True}
+              and all(ok(fa.get(k)) for k in fam))
+    record("W12", "Ports by address family: an IPv6-only listener does not answer for IPv4",
+           "listeners on 127.0.0.1, on [::] with IPV6_V6ONLY and on [::] dual-stack: asked about 127.0.0.1 and ::1, "
+           "the IPv4 one is named only for 127.0.0.1, the IPv6-only one only for ::1, the dual-stack one for both",
+           fam_ok, f"{fam}\n" + json.dumps(fa, indent=1)[:5000])
+
+    ns = r.get("namespaces", {})
+    sp = ns.get("spoof") or {}
+    spoof_ok = sp.get("rc") == 0 and (sp.get("reply") or {}).get("holders") == []
+    secret_seen = holds_id(ns.get("secret_root"), "who-secret.service", "working folder")
+    fakens_ok = ok(ns.get("fakens_folder")) and not holds_id(ns.get("fakens_folder"), "who-fakens.service")
+    record("W13", "A mount namespace of one's own names no host path, either way",
+           "the second user's program works in ~/user/secret (root is told so); the first user's desktop, in a user "
+           "and mount namespace of its own with a tmpfs over the second user's folder, passes a descriptor for the "
+           "same path: it gets no holder (the descriptor's mount is not the host's, so it is answered by identity "
+           "only); a program of the first user that mounts a tmpfs over a host folder in its own namespace and works "
+           "there is not named as holding the host folder",
+           spoof_ok and secret_seen and fakens_ok, f"spoof answered by identity {spoof_ok}, the secret holder seen by root "
+           f"{secret_seen}, a private mount over a host folder not counted {fakens_ok}\n"
+           + json.dumps({k: ns.get(k) for k in ("secret_root", "spoof", "fakens_folder")}, indent=1)[:5000])
+
+    def refused(x, word=None):
+        rc, out = (x or [0, ""])[0], (x or [0, ""])[1]
+        return rc != 0 and "NotAllowed" in out and (word is None or word in out)
+    ch = ns.get("chroot", {})
+    roots_ok = all(refused(ch.get(k), "root of its own") for k in ("fifo", "link", "device"))
+    machine_ok = refused(ns.get("machine_slice"), "virtual machine")
+    nonroot_path_ok = "io.rouge.Who.NotAllowed" in (ns.get("nonroot_unit_path") or [0, ""])[1]
+    nonroot_fd_ok = (ns.get("nonroot_unit_fd") or [1])[0] == 0
+    dev_ok = (ns.get("desktop_device_number") or {}).get("rc") != 0 and "NotAllowed" in json.dumps(ns.get("desktop_device_number"))
+    record("W14", "Callers: a root of one's own, machine.slice, a system unit that is not root",
+           "a desktop process in a chroot whose root holds a .flatpak-info that is a FIFO, a link or a device node "
+           "is refused (its root is not the host's; nothing at it is opened); root in machine.slice is refused; a "
+           "system unit running as nobody may not name a path (NotAllowed) but may pass a descriptor; a desktop may "
+           "not name a device by number",
+           roots_ok and machine_ok and nonroot_path_ok and nonroot_fd_ok and dev_ok,
+           f"roots {roots_ok}, machine.slice {machine_ok}, non-root path {nonroot_path_ok}, non-root descriptor "
+           f"{nonroot_fd_ok}, device number {dev_ok}\n" + json.dumps({k: ns.get(k) for k in ("chroot", "machine_slice", "nonroot_unit_path", "nonroot_unit_fd", "desktop_device_number")}, indent=1)[:5000])
+
+    bd = r.get("bounds", {})
+    flood_ok = (bd.get("desktop_during_flood") or {}).get("rc") == 0 and ok(bd.get("desktop_holders_during_flood"))
+    cl = bd.get("client", {})
+    client_ok = all((cl.get(k) or [0, ""])[0] != 0 and "could not tell" in (cl.get(k) or [0, ""])[1] for k in ("no_list", "bad_holder", "bad_subject"))
+    many_ok = (bool(bd.get("many_ready")) and holds_id(bd.get("many_file"), "who-many.service", "open")
+               and (bd.get("many_file_ms") or 99999) < 10000 and ok(bd.get("many_other")))
+    record("W15", "Bounds: refused connections, unreadable replies, a process with very many descriptors",
+           "a refused caller of the first user holds eight connections open: that user's desktop is answered all "
+           "the same; a reply without a list of holders, with a holder that cannot be read, or without a subject "
+           "makes who-holds exit non-zero saying it could not tell; a process with 150,000 descriptors and 30,000 "
+           "mappings is named for the file it holds, within the call's 10 s",
+           flood_ok and client_ok and many_ok, f"flood {flood_ok}, client {client_ok}, many {many_ok}\n"
+           + json.dumps({k: bd.get(k) for k in ("desktop_during_flood", "client", "many_ready", "many_file_ms", "many_other_ms", "service_memory")}, indent=1)[:4000])
+
+    u = r.get("unit", {})
+    nsl = (u.get("ns") or "").split()
+    mids = [l.split()[0] for l in (u.get("test_mount_ids") or "").splitlines() if l.split()]
+    own_ns = len(nsl) == 2 and nsl[0] != nsl[1]
+    ids_differ = len(mids) == 2 and mids[0] != mids[1]
+    as_user = (u.get("user") or "").startswith("rouge-who")
+    record("W16", "The service: a user of its own, a mount namespace of its own, and lookups in the host's",
+           "rouge-who runs as rouge-who with CAP_SYS_PTRACE and CAP_DAC_READ_SEARCH only, ProtectSystem=strict, "
+           "ProtectHome=read-only, DevicePolicy=closed and a filter against ptrace; its mount namespace is not PID "
+           "1's, and the test mount has another ID in it, so the mount lookups (PID 1's mountinfo, the callers' "
+           "descriptors) are right by design: W5 and W13 are the proof",
+           own_ns and ids_differ and as_user, f"own namespace {own_ns}, mount IDs differ {ids_differ}, user {as_user}\n"
+           + json.dumps(u, indent=1)[:6000])
     b.crashscan("0")
     b.poweroff()
 

@@ -8,9 +8,17 @@
 //!   relative symbolic links inside the installation, which are followed;
 //!   nothing can lead the service out of it. Only a regular file of at most
 //!   64 KiB is read.
+//!   A user's installation is reached from `/home/<user>/config` (a mount
+//!   the account service makes) without crossing onto any other file system
+//!   (RESOLVE_NO_XDEV), so nothing a user mounts there can make the service
+//!   wait, and the file read must be owned by that user.
 //! - Units we ship: a small table in the image (`/usr/share/rouge/who/names`,
-//!   from os/who/names), else the unit's `Description=` (system units only),
-//!   else the unit's name.
+//!   from os/who/names), else the unit's `Description=` from its unit file
+//!   (system units only; no program is started), else the unit's name.
+//!   Descriptions from the image's and /etc's unit files are kept for the
+//!   life of the service.
+//!
+//! Every name is cleaned of control characters before it is sent.
 //!
 //! Names are English; see `crate::subject` for where a message id would go.
 
@@ -58,13 +66,18 @@ pub fn parse_desktop(text: &str) -> (Option<String>, Option<String>) {
         if let Some((k, v)) = l.split_once('=') {
             let v = v.trim();
             match k.trim() {
-                "Name" if name.is_none() && !v.is_empty() => name = Some(v.chars().take(200).collect()),
-                "Icon" if icon.is_none() && !v.is_empty() => icon = Some(v.chars().take(200).collect()),
+                "Name" if name.is_none() && !v.is_empty() => name = Some(clean(v)),
+                "Icon" if icon.is_none() && !v.is_empty() => icon = Some(clean(v)),
                 _ => {}
             }
         }
     }
     (name, icon)
+}
+
+/// At most 200 characters, with no control character.
+pub fn clean(v: &str) -> String {
+    v.chars().filter(|c| !c.is_control()).take(200).collect()
 }
 
 /// Names looked up during one call (no answer is kept between calls).
@@ -86,12 +99,13 @@ impl Names {
         Names { root: None, table: parse_table(text), apps: HashMap::new(), descriptions: HashMap::new() }
     }
 
-    fn read_beneath(&self, base: &str, rel: &str) -> Option<String> {
+    /// `rel` beneath `base` (beneath the host's root, no link on the way to
+    /// `base`); `user`: within `base`'s file system only, owned by that user.
+    fn read_beneath(&self, base: &str, rel: &str, user: Option<u32>) -> Option<String> {
         let root = self.root.as_ref()?;
-        // The installation's folder: no link anywhere on the way to it.
-        let dir = sys::openat2(root.as_raw_fd(), base, libc::O_PATH | libc::O_DIRECTORY, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_SYMLINKS | sys::RESOLVE_NO_MAGICLINKS).ok()?;
-        let f = sys::openat2(dir.as_raw_fd(), rel, libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOCTTY, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_MAGICLINKS).ok()?;
-        sys::read_regular(&f, DESKTOP_MAX).ok()
+        let dir = sys::openat2(root.as_raw_fd(), base, libc::O_PATH | libc::O_DIRECTORY, sys::BENEATH_STRICT).ok()?;
+        let xdev = if user.is_some() { sys::RESOLVE_NO_XDEV } else { 0 };
+        sys::read_checked(dir.as_raw_fd(), rel, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_MAGICLINKS | xdev, DESKTOP_MAX, user).ok()
     }
 
     /// An app's name and icon. `uid` is the user whose installation is read
@@ -104,14 +118,14 @@ impl Names {
         let mut out = (None, None);
         if crate::rule::valid_app_id(id) {
             let file = format!("{id}.desktop");
-            let mut places: Vec<(String, String)> = Vec::new();
-            if let Some(user) = uid.and_then(user_name) {
-                places.push((format!("home/{user}/config/flatpak"), format!("exports/share/applications/{file}")));
+            let mut places: Vec<(String, String, Option<u32>)> = Vec::new();
+            if let (Some(u), Some(user)) = (uid, uid.and_then(user_name)) {
+                places.push((format!("home/{user}/config"), format!("flatpak/exports/share/applications/{file}"), Some(u)));
             }
-            places.push(("var/lib/flatpak".into(), format!("exports/share/applications/{file}")));
-            places.push(("usr/share/applications".into(), file.clone()));
-            for (base, rel) in places {
-                if let Some(t) = self.read_beneath(&base, &rel) {
+            places.push(("var/lib/flatpak".into(), format!("exports/share/applications/{file}"), None));
+            places.push(("usr/share/applications".into(), file.clone(), None));
+            for (base, rel, user) in places {
+                if let Some(t) = self.read_beneath(&base, &rel, user) {
                     out = parse_desktop(&t);
                     if out.0.is_some() {
                         break;
@@ -134,7 +148,7 @@ impl Names {
         if let Some(d) = self.descriptions.get(unit) {
             return d.clone();
         }
-        let d = description(unit);
+        let d = self.root.as_ref().and_then(|r| description(r, unit));
         self.descriptions.insert(unit.to_string(), d.clone());
         d
     }
@@ -146,19 +160,79 @@ impl Default for Names {
     }
 }
 
-/// A system unit's Description=, from systemd.
-fn description(unit: &str) -> Option<String> {
-    if unit.is_empty() || unit.starts_with('-') || !unit.bytes().all(|c| c.is_ascii_graphic()) {
+/// Where systemd looks for a system unit's file, first first (systemd.unit(5)).
+const UNIT_DIRS: [&str; 8] = [
+    "etc/systemd/system.control",
+    "run/systemd/system.control",
+    "run/systemd/transient",
+    "etc/systemd/system",
+    "run/systemd/system",
+    "run/systemd/generator",
+    "usr/lib/systemd/system",
+    "run/systemd/generator.late",
+];
+
+/// Descriptions read from the image's and /etc's unit files, for the life
+/// of the service (those under /run change and are read each time).
+static KEPT: std::sync::Mutex<Option<HashMap<String, Option<String>>>> = std::sync::Mutex::new(None);
+
+/// `Description=` in a unit file's `[Unit]` group.
+pub fn parse_description(text: &str) -> Option<String> {
+    let mut in_unit = false;
+    let mut out = None;
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with('[') {
+            in_unit = l == "[Unit]";
+            continue;
+        }
+        if in_unit {
+            if let Some(v) = l.strip_prefix("Description=") {
+                out = Some(clean(v.trim()));
+            }
+        }
+    }
+    out.filter(|d| !d.is_empty())
+}
+
+/// A system unit's Description=, from its unit file (or its template's),
+/// as systemd would find it; drop-ins are not read.
+fn description(root: &OwnedFd, unit: &str) -> Option<String> {
+    if unit.is_empty() || unit.starts_with('-') || unit.starts_with('.') || unit.contains('/') || !unit.bytes().all(|c| c.is_ascii_graphic()) {
         return None;
     }
-    let out = std::process::Command::new("systemctl")
-        .args(["show", "--property=Description", "--value", "--", unit])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    let d = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    (out.status.success() && !d.is_empty() && d != unit).then(|| d.chars().take(200).collect())
+    if let Some(d) = KEPT.lock().ok().and_then(|k| k.as_ref().and_then(|m| m.get(unit).cloned())) {
+        return d;
+    }
+    let mut names = vec![unit.to_string()];
+    if let Some((pre, rest)) = unit.split_once('@') {
+        if let Some((_, ext)) = rest.rsplit_once('.') {
+            names.push(format!("{pre}@.{ext}"));
+        }
+    }
+    for dir in UNIT_DIRS {
+        for n in &names {
+            let rel = format!("{dir}/{n}");
+            // Unit files in /etc are often links into /usr: followed, but
+            // never out of the host's root.
+            let t = match sys::read_checked(root.as_raw_fd(), &rel, sys::RESOLVE_BENEATH | sys::RESOLVE_NO_MAGICLINKS, 64 << 10, None) {
+                Ok(t) => t,
+                Err(e) if e.raw_os_error() == Some(libc::ENOENT) => continue,
+                Err(_) => return None,
+            };
+            let d = parse_description(&t).filter(|d| d != unit);
+            if !dir.starts_with("run/") {
+                if let Ok(mut k) = KEPT.lock() {
+                    let m = k.get_or_insert_with(HashMap::new);
+                    if m.len() < 4096 {
+                        m.insert(unit.to_string(), d.clone());
+                    }
+                }
+            }
+            return d;
+        }
+    }
+    None
 }
 
 /// A user's name, through the system's user database (getpwuid_r).
@@ -190,6 +264,13 @@ mod tests {
         let mut n = Names::with_table("pipewire.service\tThe sound service\n");
         assert_eq!(n.unit("pipewire.service", false).as_deref(), Some("The sound service"));
         assert_eq!(n.unit("other.service", false), None);
+    }
+
+    #[test]
+    fn unit_file_description() {
+        assert_eq!(parse_description("[Unit]\nDescription=Network Name Resolution\n[Service]\nDescription=no\n").as_deref(), Some("Network Name Resolution"));
+        assert_eq!(parse_description("[Service]\nDescription=x\n"), None);
+        assert_eq!(clean("a\u{1b}[31mb\u{7f}"), "a[31mb");
     }
 
     #[test]

@@ -50,6 +50,10 @@ fn io(e: impl std::fmt::Display) -> Error {
 fn send(sock: &UnixStream, bytes: &[u8], fds: &[RawFd]) -> std::io::Result<()> {
     let mut iov = libc::iovec { iov_base: bytes.as_ptr() as *mut _, iov_len: bytes.len() };
     let mut cbuf = [0u64; 8];
+    // SAFETY: CMSG_SPACE is arithmetic.
+    if unsafe { libc::CMSG_SPACE(std::mem::size_of_val(fds) as u32) } as usize > std::mem::size_of_val(&cbuf) {
+        return Err(std::io::Error::from_raw_os_error(libc::EINVAL));
+    }
     // SAFETY: a zeroed msghdr pointing at our buffers.
     let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
     msg.msg_iov = &mut iov;
@@ -85,18 +89,24 @@ fn send(sock: &UnixStream, bytes: &[u8], fds: &[RawFd]) -> std::io::Result<()> {
 /// a file it asks about is not counted among the holders.
 pub fn call_at(path: &str, method: &str, params: Value, fds: Vec<OwnedFd>) -> Result<Value, Error> {
     use std::io::Read;
+    if fds.len() > 4 {
+        return Err(io("at most four descriptors with a call"));
+    }
     let s = UnixStream::connect(path).map_err(|e| io(format!("{path}: {e}")))?;
     s.set_read_timeout(Some(std::time::Duration::from_secs(60))).map_err(io)?;
     let mut b = json!({"method": method, "parameters": params}).to_string().into_bytes();
     b.push(0);
     let raw: Vec<RawFd> = fds.iter().map(|f| f.as_raw_fd()).collect();
-    send(&s, &b, &raw).map_err(io)?;
+    // A refused caller is answered as it connects and the connection is
+    // closed: the send may then fail, and the answer is still there to read.
+    let sent = send(&s, &b, &raw);
     drop(fds);
     let mut out = Vec::new();
     let mut chunk = [0u8; 8192];
     loop {
         let n = (&s).read(&mut chunk).map_err(io)?;
         if n == 0 {
+            sent.map_err(io)?;
             return Err(io("the service closed the connection"));
         }
         out.extend_from_slice(&chunk[..n]);
@@ -165,7 +175,14 @@ pub fn encode(t: &Target) -> Result<(Value, Vec<OwnedFd>), Error> {
 pub fn holders_at(socket: &str, t: &Target) -> Result<Vec<Holder>, Error> {
     let (target, fds) = encode(t)?;
     let v = call_at(socket, "io.rouge.Who.Holders", json!({"target": target}), fds)?;
-    Ok(v.get("holders").and_then(Value::as_array).map(|a| a.iter().filter_map(Holder::from_json).collect()).unwrap_or_default())
+    parse_holders(&v)
+}
+
+/// A reply's holders, read strictly: a reply without a list, or with one
+/// holder that cannot be read, is an error, never "nothing holds it".
+pub fn parse_holders(v: &Value) -> Result<Vec<Holder>, Error> {
+    let a = v.get("holders").and_then(Value::as_array).ok_or_else(|| io("a reply without a list of holders"))?;
+    a.iter().map(|h| Holder::from_json(h).ok_or_else(|| io(format!("a holder that cannot be read: {h}")))).collect()
 }
 
 pub fn holders(t: &Target) -> Result<Vec<Holder>, Error> {
