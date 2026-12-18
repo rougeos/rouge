@@ -80,6 +80,8 @@ export interface DesktopProps {
   /** The menu bar's frame on a screen with rounded corners (T133, screen-corners.ts); without
    *  it, the bar as today. */
   readonly barFrame?: BarFrame;
+  /** Drawn at the dock's start, before the apps (the app grid's Apps button, T204). */
+  readonly dockStart?: ReactNode;
   readonly testID?: string;
 }
 
@@ -446,7 +448,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -508,6 +510,7 @@ export const Desktop: FC<DesktopProps> = props => {
       {hasBar ? (
         <DockRow role="none">
           <DockBox role="toolbar" aria-label={strings.dock} testID={`${testID}-dock`}>
+            {dockStart}
             {APPS.map((a) => <AppButton key={a} app={a} kind="dock" isFocused={focused === a} onPress={() => focus(a)} />)}
           </DockBox>
         </DockRow>
