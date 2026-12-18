@@ -150,7 +150,7 @@ anywhere the set-up above is in place, from `kit/`:
 | Unit tests of the crates (no window) | `cargo test -p kit-core -p kit-style-resolve -p kit-macros` | unit |
 | Unit tests of every package and app, and the lock file's check | `npm test` | unit |
 | The two style resolvers agree (a class list, the design tokens, components); `wide`: every class Tailwind lists, as a report | `tests/style-conformance/run.sh` | unit |
-| Behaviour on drawn frames, with real input: the components, the prototypes, the lists, the caret, blur | `packages/components/test/behaviour.sh` (`--list`, `--only PART,...`) | behaviour-1 to -3 (`tests/ci/behaviour-shards`) |
+| Behaviour on drawn frames, with real input: the components, the prototypes, the lists, the caret, blur | `packages/components/test/behaviour.sh` (`--list`, `--only PART,...`) | behaviour-1 and -2 (`tests/ci/behaviour-shards`) |
 | The Tasks app; the app's thread behind a live window | `apps/tasks/test/behaviour.sh`; `apps/canvas/test/worker.sh` | behaviour shards |
 | Pictures of every entry at scales 1 and 2, and the checks on them | `packages/components/test/snapshots.sh` (in a session) | pictures |
 | The canvas restarts and switches | `apps/canvas/test/restart.sh`, `switches.sh` | pictures |

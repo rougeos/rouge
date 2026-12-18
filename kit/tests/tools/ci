@@ -8,9 +8,16 @@
                                                 exits 1 if a job that counts failed
     kit/tests/tools/ci pictures [BRANCH] DIR    downloads the pictures (arm64) of the newest finished
                                                 run to build/DIR
+    kit/tests/tools/ci x86 [BRANCH]             starts a run of the branch as pushed with the x86_64
+                                                jobs too; it replaces the branch's run in progress
+    kit/tests/tools/ci macos [BRANCH]           the same with the macOS job
+    kit/tests/tools/ci all [BRANCH]             the same with both
 
 BRANCH defaults to the current branch. Polls no faster than every two minutes (the API's rate
-limit is shared by every agent). x86_64 jobs are reported but do not fail the run (kit/docs/ci.md).
+limit is shared by every agent). x86_64 jobs are reported but do not fail the run. A kit/
+branch's run has the x86_64 jobs only when asked or when the branch changes what differs between
+architectures, and the macOS job only when asked or when it changes Rust or its build
+(kit/docs/ci.md, "What runs where").
 """
 import json, os, re, subprocess, sys, time
 
@@ -72,7 +79,10 @@ def report(run):
     st = state(run)
     print(f"{st}: run {run['databaseId']} on {run['headSha'][:10]} ({run['event']}, {run['createdAt']})\n  {run['url']}")
     jobs = json.loads(gh("run", "view", str(run["databaseId"]), "--json", "jobs"))["jobs"]
+    x86_skipped = any(j["name"] == "build (x86_64)" and j["conclusion"] == "skipped" for j in jobs)
     for j in jobs:
+        if x86_skipped and "x86_64" in j["name"] and j["conclusion"] == "skipped":
+            continue
         res = j["conclusion"] or j["status"]
         took = ""
         if j.get("startedAt") and j.get("completedAt"):
@@ -85,6 +95,10 @@ def report(run):
         if j["conclusion"] == "failure":
             for l in fail_lines(j["databaseId"])[:60]:
                 print(f"      {l}")
+    if x86_skipped:
+        print("  x86_64 not run on this branch (nothing architecture-specific changed; `ci x86` asks for it)")
+    if any(j["name"] == "macos (arm64)" and j["conclusion"] == "skipped" for j in jobs):
+        print("  macos not run on this branch (no Rust or its build changed; `ci macos` asks for it)")
     return st, jobs
 
 
@@ -96,16 +110,18 @@ def failed(jobs):
 # The jobs that decide a run (x86_64 reports without deciding it). The run's test jobs appear in the
 # list only once their build has ended, so "every listed arm64 job has ended" is not enough: these
 # must all be there and ended. `behaviour (arm64)` ends after the three behaviour shards.
-COUNTED = ["build (arm64)", "macos (arm64)", "unit (arm64)", "pictures (arm64)", "conformance (arm64)", "behaviour (arm64)"]
+# Unit and pictures are one job since T152; a run of an older commit has them apart.
+COUNTED = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)",
+           ("unit-pictures (arm64)", ("unit (arm64)", "pictures (arm64)"))]
 
 
 def counted_done(jobs):
     by = {j["name"]: j for j in jobs}
+    done = lambda n: n in by and by[n]["status"] == "completed"
     b = by.get("build (arm64)")
     if b and b["status"] == "completed" and b["conclusion"] != "success":
-        m = by.get("macos (arm64)")
-        return bool(m) and m["status"] == "completed"  # nothing else on arm64 will run
-    return all(n in by and by[n]["status"] == "completed" for n in COUNTED)
+        return done("macos (arm64)")  # nothing else on arm64 will run
+    return all(done(n) if isinstance(n, str) else (done(n[0]) or all(done(m) for m in n[1])) for n in COUNTED)
 
 
 def main():
@@ -160,6 +176,16 @@ def main():
         os.makedirs(dest, exist_ok=True)
         gh("run", "download", str(run["databaseId"]), "--name", "kit-pictures-ARM64", "--dir", dest)
         print(f"pictures of run {run['databaseId']} ({run['headSha'][:10]}) in {dest}")
+        return 0
+    kinds = {"x86": ["x86_64"], "macos": ["macos"], "all": ["x86_64", "macos"]}
+    if cmd in kinds and len(rest) <= 1:
+        br = branch_of(rest)
+        if not br.startswith("kit/"):
+            sys.exit(f"ci: {cmd} is for kit/ branches (main runs every job always)")
+        ask = [x for k in kinds[cmd] for x in ("-f", f"{k}=true")]
+        gh("workflow", "run", WORKFLOW, "--ref", br, *ask)
+        print(f"started a run of {br} with the {' and '.join(kinds[cmd])} jobs; it replaces the run in "
+              "progress, if any (`ci status` shows it in a few seconds)")
         return 0
     sys.exit(f"ci: unknown command {cmd}\n{__doc__}")
 
