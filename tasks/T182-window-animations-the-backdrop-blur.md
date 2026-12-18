@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T13:30Z
+updated: 2026-12-18T13:34Z
 parent: T146
 ---
 
@@ -47,3 +47,4 @@ The owner, 2026-12-18, after trying the window animations page on the Mac: "Wind
 - 2026-12-18T13:02Z Third round read by the coordinator (the delta: the inline rule, the backdrops the uniforms were written for checked at the copy and the underlay, the per-call flag restored, a failed split turns the feature off until the next release) and committed to the fork: patched is 752c5e70, one commit on 30d8d9a9. Not tagged yet: the tag follows kit's pin. The agent now moves the pin on kit/t182 and makes the run that puts kit's full suites on the patched renderer for the first time.
 - 2026-12-18T13:04Z Pin move on kit/t182 (05738a79, after merging origin/main): kit/Cargo.toml and the lock to the fork's 752c5e70 (the lock changes only the revision lines); the patch's note moved from proposed/ into kit/patches/rune/README.md; the GPU blurred-* gaps deleted, the software painter's kept. Run 50300937138 with the x86_64 and macOS jobs.
 - 2026-12-18T13:30Z Run 50300937138 on 05738a79 (pin 752c5e70) passed, all 15 jobs, x86_64 and macOS included. Read: pictures, all 586 shots on arm64 and on x86_64 are byte-identical to main's run 50300663009 on the merged commit (the job itself compares nothing: its '0 failed' means drawn). Unit-pictures 672 PASS each arch; conformance 212 PASS and 1 KNOWN (scroll.replay.regrab-bounce, T098, the same on main); behaviour-1 521 PASS, behaviour-2 350 PASS and the 10 window-motion gaps of the software painter (T156 turn, T182 fade), each arch; no FAIL, no UNJUDGED; the macOS job compiled the native module, with kit-backend-rune's two warnings, which main has too.
+- 2026-12-18T13:34Z Landed on main as d80f423c (run 50300937138 read by the coordinator: 15 jobs green, x86_64 and the macOS compile included; the agent compared all 586 pictures byte for byte with main's on both architectures: identical). The fork is tagged pin-2026-12-18d at 752c5e70. The Mac module rebuilt on the new pin (126 s with the workspace install), the owner's canvas, Tasks app and reference window reopened: canvas healthy, 162 entries. Not yet seen by the coordinator: held frames on the macOS GPU (no way to hold a frame off-screen on the owner's Mac; pictures asked from the VM).
