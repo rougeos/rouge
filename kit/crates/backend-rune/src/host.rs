@@ -1,0 +1,127 @@
+//! The Rune app state: the core's tree plus what only Rune keeps (the text editors, the
+//! appearance and activation, the review overrides), and how a batch is applied to it.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::time::Instant;
+
+use kit_core::NodeId;
+use kit_core::protocol::{Batch, Event};
+use kit_core::style::Env;
+use kit_core::tree::{Effect, Tree};
+use rune::{Spring, TextEdit, Tx};
+
+use crate::live::shared;
+use crate::{STATS, emit, now_ms};
+
+#[derive(Default)]
+pub struct Host {
+    pub tree: Tree,
+    /// Rune's editor for each text input: the text, caret, selection and composition.
+    pub editors: HashMap<NodeId, TextEdit>,
+    pub(crate) built: Cell<u64>,
+    /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
+    pub dark_override: Option<bool>,
+    /// The window is not the active one (the platform's window activation), for `inactive:`.
+    pub window_inactive: bool,
+    /// States and styles a review tool forces on elements (kit_core::overrides).
+    pub overrides: kit_core::overrides::Overrides,
+    /// The environment of the last view run, for the review requests.
+    pub env: Cell<Option<Env>>,
+}
+
+impl Host {
+    pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
+        let t0 = Instant::now();
+        let n = b.ops.len() as u64;
+        let mut changed = false;
+        for op in b.ops {
+            match self.tree.apply(op) {
+                Ok(c) => changed |= c,
+                Err(message) => emit(Event::Error { message }),
+            }
+        }
+        for message in self.tree.take_warnings() {
+            eprintln!("kit: {message}");
+        }
+        for fx in self.tree.take_effects() {
+            self.effect(fx, tx);
+        }
+        // Rune animates a commit only when input in the window caused it, or when asked; a
+        // batch from the interface is neither, so it says. What then moves is each element's
+        // own choice (motion.rs). Unmarked batches stay instant, as Rune treats them.
+        if b.animate {
+            tx.animated();
+        }
+        if b.notify {
+            let seq = b.seq;
+            tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
+        }
+        let us = t0.elapsed().as_secs_f64() * 1e6;
+        let mut s = STATS.lock().unwrap();
+        s.batches += 1;
+        s.ops += n;
+        s.apply_us += us;
+        s.last_apply_us = us;
+        s.last_ops = n;
+        changed
+    }
+
+    fn effect(&mut self, fx: Effect, tx: &mut Tx) {
+        match fx {
+            // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
+            // its ring only when the keyboard was the last input, as focus a key moved does: a
+            // dialog opened by a click shows none, one opened by Return or Space does (the
+            // owner, 2026-12-16: rings come from the keyboard only).
+            Effect::Focus(key) => {
+                let ring = tx.focus_visible();
+                tx.focus(key, ring)
+            }
+            Effect::Blur => tx.blur(),
+            // A scroll asked for by the app jumps, as it did before batches could be animated
+            // (`tx.scroll_to` glides in an animated commit).
+            Effect::ScrollTo(key, x, y) => tx.scroll_to_with(key, x, y, Spring::NONE),
+            // A list that follows its end and was there stays there, at once (no glide).
+            Effect::Follow(key, id) => {
+                if shared().at_end.get(&id).copied().unwrap_or(true) {
+                    tx.scroll_to_bottom_instant(key);
+                }
+            }
+            // A place shown at once, in the frame that draws this batch (a list built already
+            // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
+            // unless it is already in view.
+            Effect::Show(key, id, place) => match place {
+                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(key, 0.0),
+                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(key),
+                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
+                // The smallest move, at once (the renderer's reveal is not animated).
+                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
+            },
+            Effect::InputCreated(id) => {
+                if let Some(i) = self.tree.inputs.get(&id) {
+                    let mut edit = TextEdit::new(&i.value);
+                    edit.set_single_line(!i.multiline);
+                    edit.set_secure(i.secure);
+                    self.editors.insert(id, edit);
+                }
+            }
+            Effect::InputReplaced(id) => {
+                if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
+                    e.replace_text(&i.value);
+                }
+            }
+            Effect::InputConfigured(id) => {
+                if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
+                    e.set_secure(i.secure);
+                    e.set_single_line(!i.multiline);
+                }
+            }
+            Effect::InputRemoved(id) => {
+                self.editors.remove(&id);
+            }
+            // What is bound to the value follows in this frame, laid out again with no view run
+            // (a table's column widths during a resize, bound by every row).
+            Effect::Value(name, v) => shared().set_value(&name, v, true),
+        }
+    }
+}

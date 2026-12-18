@@ -1,0 +1,39 @@
+//! Window-level keys: the keys no focused element used, sent to the client (view.rs).
+
+use kit_core::protocol::Event;
+use rune::Tx;
+
+use crate::emit;
+use crate::host::Host;
+
+/// Keys no focused element used go to the client as window-level shortcuts (`Event::Key`).
+/// The key is not consumed, so the renderer's own default (scrolling on Page Down) still runs.
+pub fn on_key(_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
+    let Some(key) = key_name(&k.key) else { return false };
+    emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
+    tx.live_only();
+    false
+}
+
+/// Our name for a key (docs/protocol.md, `key`), or `None` for keys we do not name.
+pub(crate) fn key_name(k: &rune::Key) -> Option<String> {
+    use rune::Key;
+    Some(match k {
+        Key::Text(t) => t.clone(),
+        Key::Command(c) => c.to_string(),
+        Key::Up => "ArrowUp".into(),
+        Key::Down => "ArrowDown".into(),
+        Key::Left => "ArrowLeft".into(),
+        Key::Right => "ArrowRight".into(),
+        Key::Enter => "Enter".into(),
+        Key::Escape => "Escape".into(),
+        Key::Tab => "Tab".into(),
+        Key::Backspace => "Backspace".into(),
+        Key::Delete => "Delete".into(),
+        Key::Home => "Home".into(),
+        Key::End => "End".into(),
+        Key::PageUp => "PageUp".into(),
+        Key::PageDown => "PageDown".into(),
+        _ => return None,
+    })
+}
