@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T21:19Z
+updated: 2026-12-18T21:42Z
 ---
 
 ## Goal
@@ -120,3 +120,5 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T21:16Z Stage 17 pushed (kit/t161-17 at 6a3bbf1c, main merged): run 50387086335 green on arm64 (x86_64 and macOS not asked for: nothing architecture-specific, no Rust). Behaviour 871 PASS 0 FAIL in 2 shards; tasks 95; worker 11; conformance 212 PASS 0 FAIL 1 KNOWN (mac-list and scroll-replay pass there, with the real scroll-trace tool); clean-install snapshots 162 entries, 0 failed. Ready for the coordinator. Next: stage 18.
 - 2026-12-18T21:19Z Stage 17 (the demo app and the library's seventeen canvas entry files) landed on main as 013e5f83 (run 50387086335 read: 7 arm64 jobs green; merged tree type-checked, structure test 4 of 4). The canvas stayed healthy with no restart; its live entry list is identical before and after (162 lines, same order). On the Mac's renderer, all 162 entries in light and dark taken just before and just after: 322 pictures byte-identical and 161 trees, the others the motion loops.
 - 2026-12-18T21:19Z Stage 18 started on kit/t161-18 from origin/main 6b2ccb85: 11 files left (Variants.tsx, test/app caret, desktop, fade, lists, main, menus, tables; test/perf/main.tsx; tests/bench onepass and threads main.tsx), 193 problems; then the demo's unused Label, the examples note, and the style doc's end state. The conformance runner's inline TSX apps are outside the structure check (OUT_OF_SCOPE: tests/conformance/), so they are left as they are.
+- 2026-12-18T21:41Z Stage 18 committed on kit/t161-18 (6 commits, one a folder): variants.tsx (renamed from Variants.tsx, its spread gone), the 7 test apps, test/perf/main.tsx, the two bench apps, the demo's unused Label removed, the examples' note on props, the style doc's end state; NOT_CONVERTED and its staleness test removed. Local checks against origin/main: tsc clean; unit 30/30 (one test fewer: the list's own); examples 8/8; behaviour main,menus,tables,lists,desktop,caret,fade 487 PASS 0 FAIL 0 UNJUDGED; worker 11; conformance one-pass, no-async-load, canvas 6 PASS; pictures 645/648 identical (the 3 others the motion loops); trees the same but the loops and code-examples/overview, whose note text changed as asked.
+- 2026-12-18T21:42Z Stage 17 is proven on main's run 50390411639 (on 013e5f83): passed, both architectures.
