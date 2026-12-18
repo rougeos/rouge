@@ -2007,6 +2007,35 @@ def t_dev():
                "Recorded: a credential sealed to the machine's TPM with no PCR policy (tmpfiles.extra), one with the "
                "null key (login.motd) and one in plain text under a stock name (vconsole.keymap), planted from the "
                "running system at start 1, as read at start 2", "recorded", d2)
+        # Start 3: no TPM at all, as under Apple's Virtualization framework
+        # with none attached (or a Mac): the same disk, only key A on its ESP.
+        v.extra_args = []
+        v.tpm_dir = None
+        ev3 = []
+        with v:
+            secs3, out3 = ssh_wait(v, ka, 300)
+            ev3.append(f"SSH with key A (ESP), no TPM: " + (f"answered after {secs3} s" if secs3 else f"NO ANSWER: {out3}\n{tail(v)}"))
+            hk3 = host_key()
+            ev3.append(f"host key the same as with the TPM: {bool(hk3) and hk3 == hk1}")
+            if secs3:
+                _, st3 = ssh_try(ka, "sleep 20; systemctl is-system-running; systemctl --failed --no-legend --plain; "
+                                 "for u in rouge-machine-area rouge-accounts rouge-dev-user sshd; do "
+                                 "echo \"$u $(systemctl show -P ActiveState $u.service) $(systemctl show -P Result $u.service)\"; done; "
+                                 "echo \"area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
+                                 "echo \"folder $(mountpoint -q /home/dev && echo open || echo closed)\"; "
+                                 "journalctl -b -o cat --no-pager -u rouge-machine-area.service -u rouge-dev-user.service "
+                                 "-u sshd.service 2>&1 | grep -v '^$' | tail -12; "
+                                 "journalctl -b -o cat --no-pager 2>&1 | grep -m2 'rouge-machine-id'", timeout=90)
+                ev3.append(st3)
+                ssh_try(ka, "systemctl poweroff", timeout=15)
+                for _ in range(120):
+                    if not v.alive():
+                        break
+                    time.sleep(1)
+        record("D3", "Dev image with no TPM at all (as under Apple's Virtualization framework): reachable over SSH",
+               "SSH with key A (on the ESP) answers within 300 s of QEMU's start with no TPM device; what the machine "
+               "area, the account service, the test account and the host key do is recorded", secs3 is not None,
+               "\n".join(ev3))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
