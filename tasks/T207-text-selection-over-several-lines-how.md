@@ -5,7 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:15Z
+updated: 2026-12-18T23:35Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ The owner, 2026-12-18, on the change of T181: "You've fixed the text selection h
 - 2026-12-18T22:56Z Remote run 20261218-225103-fae6 (e4c6513d): typecheck clean, style-rules test pass, kit-core caret test 3/3, caret part 0 failures at scale 1 and 0 at scale 2 (136 PASS lines). Large text input with fieldInset: baseline 19 px at scale 1 and 38 at scale 2, as on main; its line box 5.375..22.375 pt, so its caret's ends fall between pixels (5.38..22.38 px at 1, 10.75..44.75 at 2) while the highlight's rows are whole. Small and regular inputs: caret = line box on whole pixels at both scales. Pushing for a workflow run.
 - 2026-12-18T22:56Z Workflow run 50405908488 on kit/t207 at d18e9290 (started by hand: the earlier pushes were marked [skip ci]); arm64 and the macOS job.
 - 2026-12-18T23:15Z Run 50405908488 (d18e9290): build, macOS, conformance, behaviour-2 green; failed: messages.field-grows/-again/caret-in-view (the checks assumed an 18 pt line: now read fieldLine), and cap-centring @1 size-small-field +0.63 pt (the canvas's laid-out baseline was 90.5, between pixels, and read +0.13; with the 15 pt line it is 91, the pixel the text was always drawn on: the pictures are identical; held as KNOWN with that reason). Pictures against main's run 50404873890 (same kit tree): 32 of 586 differ, all holding a text area (text area entries, the text caret entry, the focus ring entry, Tasks' new-task dialog, choice and question panels); every single-line field picture is byte-identical; Messages unchanged at rest. Selections over several lines looked at magnified: equal bands that touch. Fixes pushed as 565381aa.
+- 2026-12-18T23:35Z Run 50408768292 (565381aa): build, macOS, conformance, behaviour-1 and -2 green (messages checks pass with fieldLine); unit-pictures failed only on the structure test (caret test app's Constants section after Props); cap-centring 44 measured, 0 failures. Fixed in 05cb3a6b, pushed; its run is the one to land on.
