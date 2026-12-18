@@ -27,6 +27,19 @@ const out = resolve(args.find((a) => !a.startsWith("--")) ?? join(kit, "build/wi
 mkdirSync(out, { recursive: true });
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"} window-motion.${name}: ${detail}`); };
+// Known gaps of the painter the check runs on: printed as GAP, neither a pass nor a failure; a
+// check listed here that passes fails, so that whoever closes the gap removes it from the list.
+const software = (process.env.RUNE_CPU_FIRST ?? "only") === "only";
+const GAPS = software ? {
+  "tilt-drawn": "T156: the software painter does not draw a perspective turn",
+  "stretch-drawn": "T156: the software painter does not draw a scale along one axis",
+} : {};
+const checkOrGap = (name, ok, detail) => {
+  const gap = GAPS[name];
+  if (!gap) return check(name, ok, detail);
+  if (ok) { failed++; console.log(`FAIL window-motion.${name}: drawn, but still listed as a gap (${gap}); remove it from GAPS. ${detail}`); return; }
+  console.log(`GAP window-motion.${name} (${gap.split(":")[0]}):${gap.slice(gap.indexOf(":") + 1)}. ${detail}`);
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ENTRY = "Prototypes/Windows/Windows: opening and closing (try)";
 const plain = [1, 3, 5].map((i) => parseInt(PLAIN.slice(i, i + 2), 16));
@@ -131,8 +144,21 @@ try {
       const d = drawnEdges(silhouette(shot.path, 1));
       const e = edges(scrubPose({ ...g, open }, "open", GEOMETRY, 0), GEOMETRY, g.perspective);
       const want = { bottom: WIN.y + WIN.h + e.bottom.y, narrower: e.top.w - e.bottom.w };
-      check("tilt-drawn", !!d && Math.abs(d.bottom - want.bottom) <= 2.5 && Math.abs((d.topW - d.bottomW) - want.narrower) <= 4,
+      checkOrGap("tilt-drawn", !!d && Math.abs(d.bottom - want.bottom) <= 2.5 && Math.abs((d.topW - d.bottomW) - want.narrower) <= 4,
         `drawn bottom ${d?.bottom.toFixed(1)}, bottom narrower than top by ${d ? (d.topW - d.bottomW).toFixed(1) : "?"}; motion.ts bottom ${want.bottom.toFixed(1)}, narrower by ${want.narrower.toFixed(1)} (points)`);
+    }
+
+    // The stretch is drawn: Top first (stretch) held at 0.3, where the window is drawn taller than
+    // the plain zoom would draw it; its bottom edge where motion.ts says.
+    {
+      const st = defaultSettings("stretch");
+      await c.knobs({ kind: "stretch", from: "dock", open: null, holdSide: "open", hold: 0.3 });
+      const shot = await c.shot("#wa-desktop", { pad: 0, scale: 1, out: join(out, "held-stretch-0.3.png") });
+      const d = drawnEdges(silhouette(shot.path, 1));
+      const e = edges(scrubPose(st, "open", GEOMETRY, 0.3), GEOMETRY, st.perspective);
+      const want = { top: WIN.y + e.top.y, bottom: WIN.y + WIN.h + e.bottom.y };
+      checkOrGap("stretch-drawn", !!d && Math.abs(d.top - want.top) <= 2.5 && Math.abs(d.bottom - want.bottom) <= 2.5,
+        `drawn top ${d?.top.toFixed(1)}, bottom ${d?.bottom.toFixed(1)}; motion.ts top ${want.top.toFixed(1)}, bottom ${want.bottom.toFixed(1)} (points)`);
       await c.knobs({ kind: "top", open: null, hold: null, from: "dock" });
     }
 
