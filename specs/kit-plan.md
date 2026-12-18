@@ -26,7 +26,7 @@ Bricks 1 and 2 run together. Brick 4's command system does not depend on them an
 
 ## Better bricks: only what the owner asked for directly
 
-Text inputs with caret, selection and line at one height (T207); macOS's line heights for all text, as a switch to judge (T212); figures (T206); the component structure's three open points (T161). Small, asked for by the owner on 2026-12-18, and landed between the bricks.
+Text inputs with caret, selection and line at one height (T207); macOS's line heights for all text, as a switch to judge (T212); figures (T206); the faults at the edges of a view that pans both ways (T220); the component structure's three open points (T161). Small, asked for by the owner on 2026-12-18, and landed between the bricks.
 
 ## Waiting
 
