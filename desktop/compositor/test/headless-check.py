@@ -42,6 +42,12 @@ BG = (41, 46, 59)  # render.rs BG, [0.16, 0.18, 0.23] in 8 bits
 WIN = (0x33, 0xAA, 0x55)
 SIZE = (800, 600)
 WIN_SIZE = (300, 200)
+# The frame time's bound (p95) with six framed windows at 800x600, drawn in
+# full (window_frames()). Measured on the 10-core build machine: pixman 0.5 ms
+# without frames, 1.1 ms with; GLES on llvmpipe 2.2 and 5.5 ms. A hosted
+# runner has 4 cores: pixman's bound is four times its measure, GLES's is
+# a frame at 60 Hz (llvmpipe spreads over every core).
+FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
 
 failures = []
 
@@ -1223,6 +1229,21 @@ def stage1(renderer, target, work):
         check((c["width"], c["height"], c["x"], c["y"]) == (r["width"] + 30, r["height"] + 20, r["x"] - 30, r["y"]),
               f"{renderer}: from the bottom-left corner: {c['width']}x{c['height']} at {c['x']},{c['y']} (resize)")
 
+        # A modifier move of a maximized window un-maximizes it.
+        p("maximize")
+        p("frame 500")
+        m = window(ctl)
+        keys("press", CTRL, LOGO)
+        drag(m["x"] + 100, m["y"] + 100, 60, 50)
+        keys("release", LOGO, CTRL)
+        p("frame 500")
+        time.sleep(0.2)
+        u = window(ctl)
+        # (Its size is then the app's to choose: the probe keeps the last.)
+        check(m.get("maximized") is True and u.get("maximized") is False and (u["x"] - m["x"], u["y"] - m["y"]) == (60, 50),
+              f"{renderer}: a modifier move of a maximized window un-maximizes and moves it: {m.get('maximized')} at {m['x']},{m['y']}"
+              f" then {u.get('maximized')} at {u['x']},{u['y']} (modifier drag)")
+
         # close ID sends the polite close.
         ask(ctl, {"cmd": "close", "id": c["id"]})
         check(p("pings").split()[3] == "1", f"{renderer}: close ID sends the app its close request: {p('pings')} (close)")
@@ -1231,23 +1252,613 @@ def stage1(renderer, target, work):
         stop(comp, log)
 
 
+def painter(renderer, target, work):
+    """T120 stage 2 (i): rouge_painter_v1 and the piece store, with the test
+    painter (examples/test-painter.rs), after the outside reviews' smaller
+    model: one painter, a violation is a protocol error, only pictures
+    complete a set. Each check names its point (README, the table)."""
+    rt = os.path.join(work, renderer + "-painter")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    BLUE, RED, GREY, BACK = (0x33, 0x66, 0xcc), (0xcc, 0x33, 0x33), (0x80, 0x80, 0x80), (40, 46, 58)
+    # The fallback made in code: a plain bar, a disc, no title.
+    FALLBACK = [(0xd8, 0xd8, 0xd8), GREY, BACK]
+    shown = [  # kind, state, w, h, x, y
+        (1, 0, 120, 24, 40, 40),   # bar_middle
+        (3, 0, 20, 20, 200, 42),   # button: close
+        (6, 0, 160, 24, 260, 40),  # title
+    ]
+
+    def show(ctl):
+        for kind, state, w, h, x, y in shown:
+            r = ask(ctl, {"cmd": "test_piece", "kind": kind, "state": state, "width": w, "height": h,
+                          "text": "Title" if kind == 6 else "", "x": x, "y": y})
+            assert r.get("ok"), r
+
+    def colours(ctl):
+        _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+        return [pixel(rows, x + w // 2, y + h // 2) for _, _, w, h, x, y in shown]
+
+    def all_of(ctl, c):
+        return all(close(x, c) for x in colours(ctl))
+
+    def lines(name, *words):
+        text = open(os.path.join(rt, name + ".log"), errors="replace").read().splitlines()
+        return [l for l in text if all(w in l for w in words)]
+
+    def comp_with(name, *painters, extra_env=None):
+        args = ["--no-shell-folders"]
+        for pa in painters:
+            args += ["--shell", f"{tp} {pa}"]
+        return start(renderer, target, rt, name, dict(env, **(extra_env or {})), tuple(args))
+
+    # --- One painter, nothing shown at its hello; then placed; then killed.
+    comp, ctl, cenv, log = comp_with("wayland-paint1", "--set a --color 3366cc")
+    p = Probe(target, cenv)
+    try:
+        check(p("has rouge_painter_manager_v1").endswith("no"), f"{renderer}: an ordinary client is not offered the painter's global (painter)")
+        ok = wait_for(lambda: lines("wayland-paint1", "switched to set `a` (0 pieces"), 3)
+        check(ok, f"{renderer}: a hello with nothing shown switches to the set at once (A3, empty)")
+        show(ctl)
+        placed = wait_for(lambda: all_of(ctl, BLUE), 5)
+        check(placed, f"{renderer}: the painter's pieces are placed where asked: {colours(ctl)} (painter)")
+        before = ask(ctl, {"cmd": "picture"})["png"]
+        pid = int(re.search(r"started \(pid (\d+)\)", "\n".join(lines("wayland-paint1", "started (pid"))).group(1))
+        os.kill(pid, signal.SIGKILL)
+        time.sleep(0.05)
+        during = ask(ctl, {"cmd": "picture"})["png"]
+        wait_for(lambda: len(lines("wayland-paint1", "started (pid")) >= 2, 3)
+        time.sleep(0.5)
+        after = ask(ctl, {"cmd": "picture"})["png"]
+        check(before == during == after, f"{renderer}: the painter killed and started again: every picture unchanged (painter)")
+        # Wanted means on screen: with nothing shown, a new set needs nothing.
+        ask(ctl, {"cmd": "test_piece_clear"})
+    finally:
+        p.close()
+        stop(comp, log)
+
+    # --- Each violation: a protocol error, one log line, the painter gone,
+    # the compositor fine.
+    for mode, code in (("wrong-size", "bad_size"), ("over-bound", "over_bound"), ("unasked", "unasked"),
+                       ("bad-numbers", "bad_numbers"), ("bad-name", "bad_set_name"), ("hello-flood", "too_many_hellos"),
+                       ("bind-twice", "already_bound")):
+        name = "wayland-v-" + mode
+        comp, ctl, cenv, log = comp_with(name, f"--set v --mode {mode}")
+        try:
+            show(ctl)
+            got = wait_for(lambda: lines(name, "painter:", "protocol error"), 3) or []
+            time.sleep(0.3)
+            errs = lines(name, "painter:", "protocol error")
+            starts = len(lines(name, "started (pid"))
+            check(got and all(code in l for l in errs) and len(errs) <= starts and starts >= 2
+                  and ask(ctl, {"cmd": "info"}).get("ok") is True,
+                  f"{renderer}: {mode}: a protocol error `{code}`, one line a time, the painter gone and started again "
+                  f"({len(errs)} lines, {starts} starts) (A2)")
+        finally:
+            stop(comp, log)
+
+    # --- A pool made empty under the piece: refused, and nothing kept, over
+    # many tries (24 painters, each started up to four times).
+    name = "wayland-v-truncate"
+    comp, ctl, cenv, log = comp_with(name, *[f"--set t --mode truncate --wait {150 * i}" for i in range(24)])
+    try:
+        r = ask(ctl, {"cmd": "test_piece", "kind": 6, "state": 0, "width": 2048, "height": 128, "text": "T", "x": 0, "y": 0})
+        wait_for(lambda: lines(name, "protocol error"), 5)
+
+        def rss():
+            with open(f"/proc/{comp.pid}/status") as f:
+                return int(next(l for l in f if l.startswith("VmRSS:")).split()[1]) // 1024
+        r0 = rss()
+        wait_for(lambda: len(lines(name, "left stopped")) >= 24, 40, 0.5)
+        errs = lines(name, "protocol error")
+        grew = rss() - r0
+        check(r.get("ok") and len(errs) >= 50 and all("bad_pool" in l for l in errs) and grew < 24
+              and ask(ctl, {"cmd": "info"}).get("ok") is True,
+              f"{renderer}: a pool made empty under its piece: {len(errs)} protocol errors `bad_pool`, the compositor grew {grew} MiB (B6)")
+    finally:
+        stop(comp, log)
+
+    # --- A second painter replaces the first: the first's late answers are
+    # ignored; the new set comes all at once; the fallback before it.
+    name = "wayland-paint-replace"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc --slow 1500", "--set b --color cc3333 --wait 800 --slow 300")
+    try:
+        show(ctl)
+        wait_for(lambda: all(close(c, f) for c, f in zip(colours(ctl), FALLBACK)), 1)
+        got = colours(ctl)
+        check(all(close(c, f) for c, f in zip(got, FALLBACK)), f"{renderer}: before the first piece, the fallback made in code: {got} (painter)")
+        wait_for(lambda: lines(name, "replaces shell process 0"), 3)
+        mixed = []
+        end = time.monotonic() + 4
+        while time.monotonic() < end and not lines(name, "switched to set `b`"):
+            cs = colours(ctl)
+            if not (all(close(c, f) for c, f in zip(cs, FALLBACK)) or all(close(c, RED) for c in cs)):
+                mixed.append(cs)
+            time.sleep(0.1)
+        time.sleep(2.5)
+        cs = colours(ctl)
+        check(not mixed and all(close(c, RED) for c in cs) and not lines(name, "protocol error"),
+              f"{renderer}: a new painter replaces the old, whose late answers are ignored, and its set comes all at once: "
+              f"mixed {len(mixed)}, last {cs} (A1, painter)")
+    finally:
+        stop(comp, log)
+
+    # --- What abandons a coming set and keeps the one shown: a failed, a
+    # question left unanswered (late answers dropped, no error), a hello
+    # of the set shown.
+    for mode, extra, why in (("fail", "", "failed"), ("normal", " --slow 1200", "in time"), ("back", " --back a", "cancelled")):
+        name = "wayland-abandon-" + mode
+        comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", f"--set b --color cc3333 --wait 1000 --mode {mode}{extra}",
+                                         extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "500"})
+        try:
+            show(ctl)
+            wait_for(lambda: all_of(ctl, BLUE), 5)
+            wait_for(lambda: lines(name, "set `b`", "abandoned") or lines(name, "set `b`", "cancelled"), 5)
+            time.sleep(2.0)
+            said = lines(name, "set `b`", "abandoned") + lines(name, "set `b`", "cancelled")
+            escaped = mode != "fail" or any("on purpose\\nwith" in l for l in lines(name, "could not paint"))
+            check(said and all_of(ctl, BLUE) and not lines(name, "protocol error") and not lines(name, "switched to set `b`") and escaped,
+                  f"{renderer}: {mode}: the coming set is given up ({why}) and the one shown stays: {said[:1]} (A3, A4)")
+        finally:
+            stop(comp, log)
+
+    # --- Bound once for a client's whole life: after a destroy, and after
+    # being replaced (the new painter's coming set untouched).
+    name = "wayland-destroy-rebind"
+    comp, ctl, cenv, log = comp_with(name, "--set a --mode destroy-rebind --exit-on-error 69")
+    try:
+        got = wait_for(lambda: lines(name, "protocol error already_bound"), 3)
+        check(got, f"{renderer}: a painter that destroys its link and binds again is a protocol error `already_bound` (1)")
+    finally:
+        stop(comp, log)
+    name = "wayland-replaced-rebind"
+    comp, ctl, cenv, log = comp_with(name, "--set a --mode silent --rebind 2000 --exit-on-error 69",
+                                     "--set b --color cc3333 --wait 800 --slow 600")
+    try:
+        show(ctl)
+        ok = wait_for(lambda: lines(name, "switched to set `b`"), 6)
+        time.sleep(0.3)
+        check(lines(name, "shell process 0", "protocol error already_bound") and ok and all_of(ctl, RED)
+              and not lines(name, "set `b`", "abandoned"),
+              f"{renderer}: a replaced painter that binds again is a protocol error, and the new painter's set comes in untouched (1)")
+    finally:
+        stop(comp, log)
+
+    # --- More pieces shown than questions may be open, the first answers
+    # failing: every question freed asks the next, on a still screen.
+    name = "wayland-forty"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc --mode fail-first --count 32 --first-delay 1500")
+    try:
+        wait_for(lambda: lines(name, "switched to set `a`"), 3)
+        forty = [(20 + i, 40 + (i % 10) * 70, 300 + (i // 10) * 40) for i in range(40)]
+        for w, x, y in forty:
+            ask(ctl, {"cmd": "test_piece", "kind": 1, "state": 0, "width": w, "height": 10, "x": x, "y": y})
+
+        def last8():
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            return [pixel(rows, x + w // 2, y + 5) for w, x, y in forty[32:]]
+        ok = wait_for(lambda: all(close(c, BLUE) for c in last8()), 5)
+        check(ok, f"{renderer}: with 40 pieces shown and the first 32 answers failed, the last 8 are asked and placed: {last8()[:2]} (2)")
+    finally:
+        stop(comp, log)
+
+    # --- Serials belong to a link; a second answer to one is dropped.
+    name = "wayland-serials"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc --mode twice", "--set a --wait 1500 --mode low-serial --exit-on-error 69")
+    try:
+        show(ctl)
+        placed = wait_for(lambda: all_of(ctl, BLUE), 5)
+        twice_ok = placed and not lines(name, "shell process 0", "protocol error")
+        got = wait_for(lambda: lines(name, "shell process 1", "protocol error unasked"), 4)
+        check(twice_ok, f"{renderer}: a second answer to a question is dropped without an error (4)")
+        check(got, f"{renderer}: a piece for a serial asked of the painter before it is a protocol error `unasked` (4)")
+    finally:
+        stop(comp, log)
+
+    # --- Wanted means on screen: with nothing shown, a new painter's set
+    # needs nothing.
+    name = "wayland-wanted"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", "--set b --wait 1200")
+    try:
+        show(ctl)
+        wait_for(lambda: all_of(ctl, BLUE), 5)
+        ask(ctl, {"cmd": "test_piece_clear"})
+        ok = wait_for(lambda: lines(name, "switched to set `b` (0 pieces"), 4)
+        check(ok, f"{renderer}: once nothing is shown, a new set asks for nothing and switches at once (A5)")
+    finally:
+        stop(comp, log)
+
+
+def cpu_sample(pid):
+    """Busy CPU time of the machine and of one process, and that process's
+    wait for a core, all in seconds (Linux /proc)."""
+    with open("/proc/stat") as f:
+        v = [int(x) for x in f.readline().split()[1:]]
+    busy = (sum(v) - v[3] - v[4]) / os.sysconf("SC_CLK_TCK")
+    with open(f"/proc/{pid}/stat") as f:
+        st = f.read().rsplit(")", 1)[1].split()
+    own = (int(st[11]) + int(st[12])) / os.sysconf("SC_CLK_TCK")
+    with open(f"/proc/{pid}/schedstat") as f:
+        wait = int(f.read().split()[1]) / 1e9
+    return time.monotonic(), busy, own, wait
+
+
+def window_frames(renderer, target, work):
+    """T120 stage 2 (ii): shadows and corners from window geometry, from the
+    test painter's pieces (a band all round: black reaching 24 points when
+    active, grey 0x606060 reaching 12 when inactive; hard-edged corners of
+    a 12-point radius). Each check names its point."""
+    rt = os.path.join(work, renderer + "-frames")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    BACK, BLACK, GREY = (40, 46, 58), (0, 0, 0), (0x60, 0x60, 0x60)
+    C1, C2 = (0x33, 0x55, 0xaa), (0xaa, 0x55, 0x33)
+    CTRL, LOGO, R = 29, 125, 12
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-frames", env, ("--no-shell-folders", "--shell", f"{tp} --set a"))
+    p1, p2 = Probe(target, cenv), Probe(target, cenv)
+    try:
+        p1("toplevel 300 200 3355aa")
+        id1 = window(ctl)["id"]
+        p2("toplevel 100 80 aa5533")
+        byid = lambda i: next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+        id2 = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] != id1)
+        w2 = byid(id2)
+        keys = lambda state, *codes: [ask(ctl, {"cmd": "test_key", "code": c, "state": state}) for c in codes]
+        ask(ctl, {"cmd": "test_key", "code": CTRL, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": LOGO, "state": "press"})
+        ask(ctl, {"cmd": "test_drag", "x": w2["x"] + 50, "y": w2["y"] + 40, "to_x": 110, "to_y": 100})
+        keys("release", LOGO, CTRL)
+        w1 = byid(id1)
+        ask(ctl, {"cmd": "test_click", "x": w1["x"] + 150, "y": w1["y"] + 100})
+        w1, w2 = byid(id1), byid(id2)
+        pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+        def outside_corners(w):
+            x, y, wd, ht = w["x"], w["y"], w["width"], w["height"]
+            return [(x + 1, y + 1), (x + wd - 2, y + 1), (x + 1, y + ht - 2), (x + wd - 2, y + ht - 2)]
+
+        # No radius declared: square corners and no shadow.
+        time.sleep(0.3)
+        rows = pic()
+        got = [pixel(rows, *q) for q in outside_corners(w1)] + [pixel(rows, w1["x"] - 1, w1["y"] + 100)]
+        check(all(close(c, C1) for c in got[:4]) and close(got[4], BACK) and not byid(id1)["framed"],
+              f"{renderer}: a window that declared no radius has square corners and no shadow: {got} (frames)")
+
+        # Declared: rounded corners and a shadow, from the painter's pieces.
+        for i in (id1, id2):
+            ask(ctl, {"cmd": "test_radius", "id": i, "radius": R})
+        wait_for(lambda: close(pixel(pic(), w1["x"] - 1, w1["y"] + 100), BLACK), 5)
+        rows = pic()
+        x, y, wd, ht = w1["x"], w1["y"], w1["width"], w1["height"]
+        out = [pixel(rows, *q) for q in outside_corners(w1)]
+        inside = [pixel(rows, x + 4, y + 4), pixel(rows, x + wd - 5, y + ht - 5), pixel(rows, x, y + ht // 2), pixel(rows, x + wd // 2, y)]
+        check(all(close(c, BACK) for c in out) and all(close(c, C1) for c in inside),
+              f"{renderer}: pixels outside a rounded corner are the background's, inside the window's: {out}, {inside} (corners)")
+        mx, my = x + wd // 2, y + ht // 2
+        reach = {"left": (pixel(rows, x - 24, my), pixel(rows, x - 25, my)), "top": (pixel(rows, mx, y - 24), pixel(rows, mx, y - 25)),
+                 "right": (pixel(rows, x + wd + 23, my), pixel(rows, x + wd + 24, my)),
+                 "bottom": (pixel(rows, mx, y + ht + 23), pixel(rows, mx, y + ht + 24))}
+        check(all(close(a, BLACK) and close(b, BACK) for a, b in reach.values()),
+              f"{renderer}: the active window's shadow reaches 24 points and no further, all round: {reach} (shadow extent)")
+        x2, y2, h2 = w2["x"], w2["y"], w2["height"]
+        got = (pixel(rows, x2 - 12, y2 + h2 // 2), pixel(rows, x2 - 13, y2 + h2 // 2))
+        check(close(got[0], GREY) and close(got[1], BACK) and byid(id2)["framed"],
+              f"{renderer}: an inactive window's shadow is the inactive piece, reaching 12 points: {got} (shadow, inactive)")
+
+        # Maximized: none.
+        p1("maximize")
+        p1("frame 500")
+        wait_for(lambda: not byid(id1)["framed"], 3)
+        time.sleep(0.2)
+        rows = pic()
+        got = [pixel(rows, 1, 1), pixel(rows, SIZE[0] - 2, 1), pixel(rows, SIZE[0] - 2, SIZE[1] - 2), pixel(rows, 1, SIZE[1] - 2)]
+        check(byid(id1)["maximized"] and not byid(id1)["framed"] and all(close(c, C1) for c in got),
+              f"{renderer}: nothing is drawn for a maximized window: its corners are its own: {got} (maximized)")
+    finally:
+        p1.close()
+        p2.close()
+        stop(comp, log)
+
+    # The frame time with six framed windows, drawn in full, against a
+    # bound; not judged on a loaded machine.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-frames6", env, ("--no-shell-folders", "--shell", f"{tp} --set a"))
+    probes = []
+    try:
+        for i in range(6):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            pr(f"toplevel {300 + 20 * i} {200 + 10 * i} {0x224466 + 0x101010 * i:06x}")
+        ids = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]]
+        for i in ids:
+            ask(ctl, {"cmd": "test_radius", "id": i, "radius": R})
+        framed = wait_for(lambda: all(w["framed"] for w in ask(ctl, {"cmd": "windows"})["windows"]), 5)
+        ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+        a = cpu_sample(comp.pid)
+        ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
+        b = cpu_sample(comp.pid)
+        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
+        span = b[0] - a[0]
+        others = ((b[1] - a[1]) - (b[2] - a[2])) / span
+        free = os.cpu_count() - others
+        waited = (b[3] - a[3]) / span
+        bound = FRAME_P95_BOUND_MS[renderer]
+        seen = f"six windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
+        check(len(ids) == 6 and framed, f"{renderer}: six framed windows for the timing: {len(ids)} (frame time)")
+        if free < 1.0 or waited > 0.1:
+            print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
+        else:
+            check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+    finally:
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+
+def server_frames(renderer, target, work):
+    """T120 stage 3: server frames for windows that ask for them
+    (xdg-decoration), from the test painter's styled pieces. Each check
+    names its point."""
+    rt = os.path.join(work, renderer + "-ssd")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
+    BAR, BACK = 28, (40, 46, 58)
+    ACTIVE, INACTIVE, BUTTON, PRESSED, DIMMED, TITLE = (0x33, 0x66, 0xcc), (0xa0, 0xa8, 0xb0), (0xcc, 0x88, 0x00), (0x66, 0x44, 0x00), (0x99, 0x99, 0x99), (0x22, 0x22, 0x22)
+    FB_BAR = (0xd8, 0xd8, 0xd8)
+
+    def run_one(name, scale, body, painter=True):
+        extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra)
+        probes = []
+        try:
+            body(comp, ctl, cenv, probes, scale)
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+    def pic(ctl):
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def byid(ctl, i):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
+    def at(rows, scale, x, y):
+        return pixel(rows, int(x * scale), int(y * scale))
+
+    def points(w):
+        x, y, wd = w["x"], w["y"], w["width"]
+        return {"start": (x + 4, y - 14), "middle": (x + 66, y - 14), "end": (x + wd - 4, y - 14),
+                "close": (x + 15, y - 14), "minimize": (x + 35, y - 14), "zoom": (x + 55, y - 14),
+                "title": (x + 182, y - 14), "above": (x + 150, y - BAR - 10)}
+
+    def open_window(ctl, cenv, probes, rgb, mode):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        pr(f"toplevel 300 200 {rgb}")
+        i = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
+        if mode:
+            pr("decoration" + (" server" if mode == "server" else ""))
+            pr("frame 500")
+        return pr, i
+
+    def main_steps(comp, ctl, cenv, probes, scale):
+        name = renderer
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
+        p2, id2 = open_window(ctl, cenv, probes, "aa5533", "client")
+        w1, w2 = byid(ctl, id1), byid(ctl, id2)
+        # Move the second aside so that the first's frame is clear.
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_drag", "x": w2["x"] + 150, "y": w2["y"] + 100, "to_x": 120, "to_y": 480})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        w2 = byid(ctl, id2)
+        ask(ctl, {"cmd": "test_click", "x": w1["x"] + 150, "y": w1["y"] + 100})
+        w1 = byid(ctl, id1)
+        fr = w1.get("frame") or {}
+        check(w1.get("decorated") is True and fr == {"x": w1["x"], "y": w1["y"] - BAR, "width": w1["width"], "height": w1["height"] + BAR},
+              f"{name}: a window that asks server side gets a frame whose bar is above its content: {w1.get('decorated')} {fr} (frame)")
+        check(w2.get("decorated") is False and not w2.get("frame"),
+              f"{name}: one that asks client side gets none: {w2.get('decorated')} (frame)")
+        wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["end"]), ACTIVE), 5)
+        rows = pic(ctl)
+        q = points(w1)
+        got = {k: at(rows, scale, *v) for k, v in q.items()}
+        want = {"start": ACTIVE, "middle": ACTIVE, "end": ACTIVE, "close": BUTTON, "minimize": BUTTON, "zoom": BUTTON, "title": TITLE, "above": BACK}
+        check(all(close(got[k], want[k]) for k in want), f"{name}: the bar, its three buttons on the left and the title, from the painter's pieces: {got} (bar)")
+        x2, y2 = w2["x"], w2["y"]
+        check(close(at(rows, scale, x2 + 150, y2 - 10), BACK), f"{name}: no bar above the client-side window (frame)")
+
+        # Active and inactive follow the focus.
+        ask(ctl, {"cmd": "test_click", "x": x2 + 150, "y": y2 + 100})
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), INACTIVE) and close(at(pic(ctl), scale, *points(w1)["close"]), DIMMED), 3)
+        check(ok, f"{name}: with the focus elsewhere the bar and the buttons are the inactive pieces (active, inactive)")
+        ask(ctl, {"cmd": "test_click", "x": w1["x"] + 150, "y": w1["y"] + 100})
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), ACTIVE), 3)
+        check(ok, f"{name}: and the active ones when it comes back (active, inactive)")
+
+        # A drag on the bar moves the window; the app sees no press.
+        b0 = int(p1("pointer").split()[3])
+        sx, sy = points(w1)["middle"]
+        ask(ctl, {"cmd": "test_drag", "x": sx, "y": sy, "to_x": sx + 40, "to_y": sy + 30})
+        w1b = byid(ctl, id1)
+        b1 = int(p1("pointer").split()[3])
+        check((w1b["x"] - w1["x"], w1b["y"] - w1["y"]) == (40, 30) and b1 == b0,
+              f"{name}: a drag on the bar moves the window by (40,30): {(w1b['x'] - w1['x'], w1b['y'] - w1['y'])}, {b1 - b0} button events to the app (move)")
+        w1 = w1b
+
+        # An edge outside the content resizes from it.
+        ask(ctl, {"cmd": "test_drag", "x": w1["x"] + w1["width"] + 3, "y": w1["y"] + 100, "to_x": w1["x"] + w1["width"] + 43, "to_y": w1["y"] + 100})
+        p1("frame 500")
+        r = byid(ctl, id1)
+        check((r["width"], r["x"]) == (w1["width"] + 40, w1["x"]), f"{name}: a drag just outside the right edge resizes: {r['width']} at {r['x']} (resize)")
+        ask(ctl, {"cmd": "test_drag", "x": r["x"] + 150, "y": r["y"] - BAR + 1, "to_x": r["x"] + 150, "to_y": r["y"] - BAR - 19})
+        p1("frame 500")
+        time.sleep(0.2)
+        r2 = byid(ctl, id1)
+        check((r2["height"], r2["y"]) == (r["height"] + 20, r["y"] - 20), f"{name}: a drag on the bar's top edge resizes from the top: {r2['height']} at {r2['y']} (resize)")
+        w1 = r2
+
+        # Double press on the bar: zoom, and back.
+        sx, sy = points(w1)["middle"]
+        for _ in range(2):
+            ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        p1("frame 500")
+        time.sleep(0.2)
+        m = byid(ctl, id1)
+        out = (int(SIZE[0] / scale), int(SIZE[1] / scale))
+        check(m.get("maximized") and (m["x"], m["y"], m["width"], m["height"]) == (0, BAR, out[0], out[1] - BAR),
+              f"{name}: a double press on the bar zooms, the bar inside the output: {m['x']},{m['y']} {m['width']}x{m['height']} (double press)")
+        sx, sy = points(m)["middle"]
+        for _ in range(2):
+            ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        p1("frame 500")
+        time.sleep(0.2)
+        u = byid(ctl, id1)
+        check(not u.get("maximized") and (u["x"], u["y"], u["width"], u["height"]) == (w1["x"], w1["y"], w1["width"], w1["height"]),
+              f"{name}: and again back to where and how large it was: {u['x']},{u['y']} {u['width']}x{u['height']} (double press)")
+
+        # The zoom button, the minimize button (nothing yet), the pressed look.
+        ask(ctl, {"cmd": "test_click", "x": points(u)["zoom"][0], "y": points(u)["zoom"][1]})
+        p1("frame 500")
+        z = byid(ctl, id1)
+        ask(ctl, {"cmd": "test_click", "x": points(z)["zoom"][0], "y": points(z)["zoom"][1]})
+        p1("frame 500")
+        time.sleep(0.2)
+        z2 = byid(ctl, id1)
+        check(z.get("maximized") and not z2.get("maximized") and (z2["x"], z2["y"]) == (u["x"], u["y"]),
+              f"{name}: the zoom button zooms, and back (zoom button)")
+        # A drag on a zoomed window's bar leaves the zoom with the window under the pointer.
+        ask(ctl, {"cmd": "test_click", "x": points(z2)["zoom"][0], "y": points(z2)["zoom"][1]})
+        p1("frame 500")
+        z3 = byid(ctl, id1)
+        gx, gy = z3["x"] + 400, z3["y"] - 14
+        ask(ctl, {"cmd": "test_drag", "x": gx, "y": gy, "to_x": gx, "to_y": gy + 100})
+        p1("frame 500")
+        time.sleep(0.2)
+        d = byid(ctl, id1)
+        under = d["x"] <= gx < d["x"] + d["width"] and d["y"] - BAR <= gy + 100 < d["y"]
+        check(z3.get("maximized") and not d.get("maximized") and d["width"] == z2["width"] and under,
+              f"{name}: a drag on a zoomed window's bar gives back its size with the bar under the pointer: {d['x']},{d['y']} {d['width']}x{d['height']} (move)")
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_drag", "x": d["x"] + 150, "y": d["y"] + 100, "to_x": z2["x"] + 150, "to_y": z2["y"] + 100})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        ask(ctl, {"cmd": "test_click", "x": points(z2)["minimize"][0], "y": points(z2)["minimize"][1]})
+        mn = byid(ctl, id1)
+        check((mn["x"], mn["y"], mn.get("maximized")) == (z2["x"], z2["y"], False), f"{name}: the minimize button does nothing yet (minimize)")
+        cx, cy = points(z2)["close"]
+        ask(ctl, {"cmd": "test_button", "x": cx, "y": cy, "state": "press"})
+        # Read up and left of the pointer, whose arrow is drawn at it.
+        held = wait_for(lambda: close(at(pic(ctl), scale, cx - 4, cy - 4), PRESSED), 3)
+        held_px = at(pic(ctl), scale, cx - 4, cy - 4)
+        ask(ctl, {"cmd": "test_button", "x": cx + 100, "y": cy + 60, "state": "release"})
+        closes0 = p1("pings").split()[3]
+        back = wait_for(lambda: close(at(pic(ctl), scale, cx, cy), BUTTON), 3)
+        check(held and closes0 == "0" and back,
+              f"{name}: a button shows its pressed piece while held, and a release outside it does nothing: held {held} {held_px}, closes {closes0}, back {back} (pressed)")
+        ask(ctl, {"cmd": "test_click", "x": cx, "y": cy})
+        # The close reaches the probe when the compositor next flushes.
+        sent = wait_for(lambda: p1("pings").split()[3] == "1", 3)
+        check(sent, f"{name}: the close button sends close: {p1('pings')} (close button)")
+
+        # An app that does not answer: moved and zoomed all the same; close
+        # only logged (after the ping of the last press: one a second).
+        time.sleep(1.1)
+        p1("freeze")
+        ask(ctl, {"cmd": "test_click", "x": z2["x"] + 150, "y": z2["y"] + 100})
+        wait_for(lambda: byid(ctl, id1).get("answering") is False, 3)
+        sx, sy = points(z2)["middle"]
+        ask(ctl, {"cmd": "test_drag", "x": sx, "y": sy, "to_x": sx - 30, "to_y": sy + 20})
+        f1 = byid(ctl, id1)
+        ask(ctl, {"cmd": "test_click", "x": points(f1)["zoom"][0], "y": points(f1)["zoom"][1]})
+        f2 = byid(ctl, id1)
+        ask(ctl, {"cmd": "test_click", "x": points(f2)["close"][0], "y": points(f2)["close"][1]})
+        logged = any("not answering" in l and "close" in l for l in open(os.path.join(rt, renderer + "-main.log")))
+        p1("thaw")
+        time.sleep(0.3)
+        closes = p1("pings").split()[3]
+        check(f1["answering"] is False and (f1["x"] - z2["x"], f1["y"] - z2["y"]) == (-30, 20) and f2.get("maximized") and logged and closes == "1",
+              f"{name}: a window whose app does not answer is moved and zoomed by its frame, and its close is only logged: answering {f1['answering']}, "
+              f"moved {(f1['x'] - z2['x'], f1['y'] - z2['y'])}, zoomed {f2.get('maximized')}, logged {logged}, closes {closes} (not answering)")
+
+        # A painter killed changes nothing on screen.
+        before = ask(ctl, {"cmd": "picture"})["png"]
+        pid = int(re.search(r"started \(pid (\d+)\)", open(os.path.join(rt, renderer + "-main.log")).read()).group(1))
+        os.kill(pid, signal.SIGKILL)
+        time.sleep(0.6)
+        check(ask(ctl, {"cmd": "picture"})["png"] == before, f"{name}: the painter killed changes nothing on screen (painter killed)")
+
+    run_one(renderer + "-main", 1, main_steps)
+
+    def scale2(comp, ctl, cenv, probes, scale):
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
+        w = byid(ctl, id1)
+        wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["end"]), ACTIVE), 5)
+        rows = pic(ctl)
+        q = points(w)
+        got = {k: at(rows, scale, *q[k]) for k in ("start", "end", "close", "title", "above")}
+        want = {"start": ACTIVE, "end": ACTIVE, "close": BUTTON, "title": TITLE, "above": BACK}
+        check(all(close(got[k], want[k]) for k in want), f"{renderer}: at scale 2, the bar and its pieces where expected: {got} (scale 2)")
+
+    run_one(renderer + "-scale2", 2, scale2)
+
+    def fallback(comp, ctl, cenv, probes, scale):
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
+        w = byid(ctl, id1)
+        q = points(w)
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *q["end"]), FB_BAR), 5)
+        rows = pic(ctl)
+        got = {k: at(rows, scale, *q[k]) for k in ("start", "middle", "end", "close", "title")}
+        want = {"start": FB_BAR, "middle": FB_BAR, "end": FB_BAR, "close": (0x80, 0x80, 0x80), "title": FB_BAR}
+        check(ok and all(close(got[k], want[k]) for k in want),
+              f"{renderer}: with no painter the frame is the fallback made in code, a plain bar and gray buttons, no title: {got} (fallback)")
+
+    run_one(renderer + "-fallback", 1, fallback, painter=False)
+
+    def timing(comp, ctl, cenv, probes, scale):
+        for i in range(6):
+            open_window(ctl, cenv, probes, f"{0x224466 + 0x101010 * i:06x}", "server")
+        ws = ask(ctl, {"cmd": "windows"})["windows"]
+        ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+        a = cpu_sample(comp.pid)
+        ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
+        b = cpu_sample(comp.pid)
+        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
+        span = b[0] - a[0]
+        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
+        waited = (b[3] - a[3]) / span
+        bound = FRAME_P95_BOUND_MS[renderer]
+        seen = f"six server-framed windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
+        check(len(ws) == 6 and all(w.get("decorated") for w in ws), f"{renderer}: six server-framed windows for the timing (frame time)")
+        if free < 1.0 or waited > 0.1:
+            print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
+        else:
+            check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+
+    run_one(renderer + "-timing", 1, timing)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
+    ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    bad_options(a.target)
+    steps = [run, protocol, popup_grabs, shell, cascade, stage1, painter, window_frames, server_frames, pieces, pieces_review, faults]
+    if a.only:
+        steps = [f for f in steps if f.__name__ in a.only.split(",")]
+    else:
+        bad_options(a.target)
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
         for r in (["pixman", "gles"] if a.renderer == "all" else [a.renderer]):
-            run(r, a.target, work)
-            protocol(r, a.target, work)
-            popup_grabs(r, a.target, work)
-            shell(r, a.target, work)
-            cascade(r, a.target, work)
-            stage1(r, a.target, work)
-            pieces(r, a.target, work)
-            pieces_review(r, a.target, work)
-            faults(r, a.target, work)
+            for step in steps:
+                step(r, a.target, work)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
 
