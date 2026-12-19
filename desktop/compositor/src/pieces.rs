@@ -1,0 +1,346 @@
+//! The shell's pieces from folders (README, "The shell's pieces from
+//! folders"): one file `NAME.shell` a piece, `key = value` lines, read once
+//! at start from the image's folder, then the machine's.
+//!
+//! Every check and every read goes through one open descriptor: the folder
+//! is opened with `O_NOFOLLOW` and checked with `fstat`, each file is opened
+//! from it with `openat(O_NOFOLLOW | O_NONBLOCK)`, checked with `fstat`,
+//! and read from that same descriptor, at most `MAX_FILE` + 1 bytes. So no
+//! symbolic link is followed, nothing changes between the check and the
+//! read, and a pipe or a file that lies about its size cannot hang the
+//! compositor or fill its memory.
+
+use std::{
+    collections::BTreeMap,
+    ffi::{CStr, CString, OsStr},
+    io::Read,
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::{ffi::OsStrExt, fs::MetadataExt},
+    },
+    path::{Path, PathBuf},
+};
+
+use crate::shell::ShellProc;
+
+/// The default folders, lowest first; both root's.
+pub const DEFAULT_FOLDERS: [&str; 2] = ["/usr/share/rouge/shell.d", "/etc/rouge/shell.d"];
+
+const MAX_FILE: usize = 4096;
+const DEFAULT_ORDER: u32 = 500;
+const MAX_ORDER: u32 = 999;
+
+/// Whether a folder or file of the default folders, or the program a piece
+/// names, may be trusted: owned by root and writable by nobody else.
+pub fn trusted(uid: u32, mode: u32) -> Result<(), &'static str> {
+    if uid != 0 {
+        return Err("not owned by root");
+    }
+    if mode & 0o022 != 0 {
+        return Err("writable by others than root");
+    }
+    Ok(())
+}
+
+/// The verdict on the program a piece names, from what is known of its
+/// resolved file: a regular file, root's in strict mode, and executable by
+/// this user (`access(X_OK)`, not "an execute bit").
+pub fn program_verdict(is_file: bool, uid: u32, mode: u32, executable: bool, strict: bool) -> Result<(), &'static str> {
+    if !is_file {
+        return Err("not a regular file");
+    }
+    if strict {
+        trusted(uid, mode)?;
+    }
+    if !executable {
+        return Err("not executable by this user");
+    }
+    Ok(())
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// Blanks are spaces and tabs, nothing else.
+fn is_blank(c: char) -> bool {
+    c == ' ' || c == '\t'
+}
+
+/// A piece's file, parsed: `None` if it is empty (only blanks and line
+/// ends), which removes the piece. The program is not checked here.
+pub fn parse_text(text: &str) -> Result<Option<(u32, Vec<String>)>, String> {
+    if text.chars().all(|c| is_blank(c) || c == '\n') {
+        return Ok(None);
+    }
+    let (mut command, mut order) = (None, None);
+    for (n, line) in text.split('\n').enumerate() {
+        let line = line.trim_matches(is_blank);
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            return Err(format!("line {}: not `key = value`", n + 1));
+        };
+        let (key, value) = (key.trim_matches(is_blank), value.trim_matches(is_blank));
+        let slot = match key {
+            "command" => &mut command,
+            "order" => &mut order,
+            _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
+        };
+        if slot.is_some() {
+            return Err(format!("line {}: `{key}` given twice", n + 1));
+        }
+        *slot = Some(value.to_string());
+    }
+    let command = command.ok_or("no `command`")?;
+    let argv: Vec<String> = command.split(is_blank).filter(|a| !a.is_empty()).map(str::to_string).collect();
+    if argv.is_empty() {
+        return Err("an empty `command`".into());
+    }
+    let order = match order {
+        None => DEFAULT_ORDER,
+        Some(o) => match o.parse::<u32>() {
+            Ok(v) if !o.is_empty() && o.len() <= 3 && o.bytes().all(|b| b.is_ascii_digit()) && v <= MAX_ORDER => v,
+            _ => return Err(format!("`order` must be digits, 0 to {MAX_ORDER}, not `{o}`")),
+        },
+    };
+    Ok(Some((order, argv)))
+}
+
+/// The program, resolved and checked; the resolved path is what runs.
+fn check_program(program: &str, strict: bool) -> Result<String, String> {
+    let fail = |why: &dyn std::fmt::Display| format!("the program `{program}` cannot be run: {why}");
+    if !program.starts_with('/') {
+        return Err(fail(&"not an absolute path"));
+    }
+    let resolved = std::fs::canonicalize(program).map_err(|e| fail(&e))?;
+    let meta = std::fs::metadata(&resolved).map_err(|e| fail(&e))?;
+    let c = CString::new(resolved.as_os_str().as_bytes()).map_err(|e| fail(&e))?;
+    // SAFETY: a valid C string.
+    let executable = unsafe { libc::access(c.as_ptr(), libc::X_OK) } == 0;
+    program_verdict(meta.is_file(), meta.uid(), meta.mode(), executable, strict)
+        .map_err(|why| fail(&format_args!("{} is {why}", resolved.display())))?;
+    resolved.into_os_string().into_string().map_err(|_| fail(&"its resolved path is not UTF-8"))
+}
+
+fn cstr(p: &[u8]) -> std::io::Result<CString> {
+    CString::new(p).map_err(|_| std::io::Error::other("a NUL in the path"))
+}
+
+fn fstat(fd: &OwnedFd) -> std::io::Result<libc::stat> {
+    // SAFETY: an open descriptor and a buffer of the right type.
+    unsafe {
+        let mut st: libc::stat = std::mem::zeroed();
+        if libc::fstat(fd.as_raw_fd(), &mut st) < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(st)
+    }
+}
+
+fn open_at(dir: Option<&OwnedFd>, path: &[u8], flags: i32) -> std::io::Result<OwnedFd> {
+    let c = cstr(path)?;
+    // SAFETY: a valid C string; the descriptor returned is ours.
+    let fd = unsafe {
+        match dir {
+            Some(d) => libc::openat(d.as_raw_fd(), c.as_ptr(), flags),
+            None => libc::open(c.as_ptr(), flags),
+        }
+    };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: a descriptor we were just given.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+fn is_loop(e: &std::io::Error) -> bool {
+    e.raw_os_error() == Some(libc::ELOOP)
+}
+
+/// The names in an open folder, or the error that stopped the listing.
+fn list(dir: &OwnedFd) -> (Vec<Vec<u8>>, Option<std::io::Error>) {
+    let mut names = Vec::new();
+    // SAFETY: a duplicate of our descriptor, given to fdopendir, which owns
+    // it until closedir; readdir's entries are read before the next call.
+    unsafe {
+        let dup = libc::fcntl(dir.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3);
+        if dup < 0 {
+            return (names, Some(std::io::Error::last_os_error()));
+        }
+        let d = libc::fdopendir(dup);
+        if d.is_null() {
+            let e = std::io::Error::last_os_error();
+            libc::close(dup);
+            return (names, Some(e));
+        }
+        let mut err = None;
+        loop {
+            *libc::__errno_location() = 0;
+            let ent = libc::readdir(d);
+            if ent.is_null() {
+                let errno = *libc::__errno_location();
+                if errno != 0 {
+                    err = Some(std::io::Error::from_raw_os_error(errno));
+                }
+                break;
+            }
+            let name = CStr::from_ptr((*ent).d_name.as_ptr()).to_bytes();
+            if name != b"." && name != b".." {
+                names.push(name.to_vec());
+            }
+        }
+        libc::closedir(d);
+        (names, err)
+    }
+}
+
+/// One file, from its folder's descriptor: `None` if it removes the piece.
+fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<(u32, Vec<String>)>, String> {
+    let fd = open_at(Some(dir), name, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .map_err(|e| if is_loop(&e) { "a symbolic link".to_string() } else { e.to_string() })?;
+    let st = fstat(&fd).map_err(|e| e.to_string())?;
+    if st.st_mode & libc::S_IFMT != libc::S_IFREG {
+        return Err("not a regular file".into());
+    }
+    if strict {
+        trusted(st.st_uid, st.st_mode)?;
+    }
+    let mut bytes = Vec::with_capacity(MAX_FILE + 1);
+    std::fs::File::from(fd).take(MAX_FILE as u64 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_FILE {
+        return Err(format!("larger than {MAX_FILE} bytes"));
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "not UTF-8".to_string())?;
+    let Some((order, mut argv)) = parse_text(&text)? else { return Ok(None) };
+    argv[0] = check_program(&argv[0], strict)?;
+    Ok(Some((order, argv)))
+}
+
+/// The pieces the folders declare, in the order they start. `strict`: the
+/// default folders, whose folders, files and programs must be root's.
+pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
+    // By name, the good file of the latest folder that has one.
+    let mut pieces: BTreeMap<String, (u32, Vec<String>)> = BTreeMap::new();
+    for folder in folders {
+        let shown = folder.display();
+        let dir = match open_at(None, folder.as_os_str().as_bytes(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) {
+            Ok(d) => d,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                let why = if is_loop(&e) || e.raw_os_error() == Some(libc::ENOTDIR) { "a symbolic link or not a folder".to_string() } else { e.to_string() };
+                tracing::warn!("shell pieces folder {shown}: {why}; skipped");
+                continue;
+            }
+        };
+        if strict {
+            match fstat(&dir) {
+                Ok(st) => {
+                    if let Err(why) = trusted(st.st_uid, st.st_mode) {
+                        tracing::warn!("shell pieces folder {shown}: {why}; skipped");
+                        continue;
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("shell pieces folder {shown}: {e}; skipped");
+                    continue;
+                }
+            }
+        }
+        let (mut names, err) = list(&dir);
+        if let Some(e) = err {
+            tracing::warn!("shell pieces folder {shown}: {e} while listing it; the entries not yet listed are skipped");
+        }
+        names.sort();
+        for raw in names {
+            let Some(stem) = raw.strip_suffix(b".shell") else { continue };
+            let path = Path::new(folder).join(OsStr::from_bytes(&raw));
+            let Ok(name) = std::str::from_utf8(stem) else {
+                tracing::warn!("shell piece {}: the name is not UTF-8; skipped", path.display());
+                continue;
+            };
+            if !valid_name(name) {
+                tracing::warn!("shell piece {}: the name must be letters, digits and `-`, at most 64; skipped", path.display());
+                continue;
+            }
+            match read_file(&dir, &raw, strict) {
+                Ok(Some(p)) => {
+                    pieces.insert(name.to_string(), p);
+                }
+                Ok(None) => {
+                    if pieces.remove(name).is_some() {
+                        tracing::info!("shell piece `{name}` removed by {}", path.display());
+                    }
+                }
+                // A bad file changes nothing: an earlier folder's good file
+                // of that name stays.
+                Err(why) => tracing::warn!("shell piece {}: {why}; skipped", path.display()),
+            }
+        }
+    }
+    let mut list: Vec<(u32, String, Vec<String>)> = pieces.into_iter().map(|(n, (o, a))| (o, n, a)).collect();
+    list.sort();
+    list.into_iter().map(|(_, name, argv)| ShellProc::piece(name, argv)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_root_owned_and_root_writable_is_trusted() {
+        assert!(trusted(0, 0o100644).is_ok());
+        assert!(trusted(0, 0o040755).is_ok());
+        assert!(trusted(0, 0o100600).is_ok());
+        assert_eq!(trusted(1000, 0o100644), Err("not owned by root"));
+        assert_eq!(trusted(0, 0o100664), Err("writable by others than root"));
+        assert_eq!(trusted(0, 0o100646), Err("writable by others than root"));
+        assert_eq!(trusted(0, 0o041777), Err("writable by others than root"));
+        assert_eq!(trusted(1000, 0o100600), Err("not owned by root"));
+    }
+
+    #[test]
+    fn the_program_is_roots_and_executable_by_this_user() {
+        // A3: root's 0755, executable: good, strict or not.
+        assert_eq!(program_verdict(true, 0, 0o100755, true, true), Ok(()));
+        // A root 0700 program that this user cannot execute: a bad file.
+        assert_eq!(program_verdict(true, 0, 0o100700, false, true), Err("not executable by this user"));
+        assert_eq!(program_verdict(true, 1000, 0o100755, true, true), Err("not owned by root"));
+        assert_eq!(program_verdict(true, 0, 0o100775, true, true), Err("writable by others than root"));
+        assert_eq!(program_verdict(false, 0, 0o040755, true, true), Err("not a regular file"));
+        // Not strict (--shell-folders): the owner rule is off, the rest stays.
+        assert_eq!(program_verdict(true, 1000, 0o100777, true, false), Ok(()));
+        assert_eq!(program_verdict(true, 1000, 0o100644, false, false), Err("not executable by this user"));
+    }
+
+    #[test]
+    fn blanks_are_spaces_and_tabs_and_order_is_digits() {
+        // A4.
+        assert_eq!(parse_text("command =\t/a/b  x\ty\n"), Ok(Some((500, vec!["/a/b".into(), "x".into(), "y".into()]))));
+        assert_eq!(parse_text("command = /a/b\u{a0}x\n"), Ok(Some((500, vec!["/a/b\u{a0}x".into()]))));
+        assert_eq!(parse_text("\u{a0}command = /a\n").unwrap_err(), "line 1: unknown key `\u{a0}command`");
+        assert_eq!(parse_text("command = /a\norder = 10\n"), Ok(Some((10, vec!["/a".into()]))));
+        for bad in ["+10", "-1", "1000", " ", "0x1", "1_0", "0010"] {
+            assert!(parse_text(&format!("command = /a\norder = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\norder = 007\n"), Ok(Some((7, vec!["/a".into()]))));
+        // Empty (blanks and line ends only) removes; comments only is bad.
+        assert_eq!(parse_text(" \t\n\n"), Ok(None));
+        assert_eq!(parse_text(""), Ok(None));
+        assert_eq!(parse_text("# a comment\n").unwrap_err(), "no `command`");
+        assert_eq!(parse_text("\u{a0}\n").unwrap_err(), "line 1: not `key = value`");
+        assert_eq!(parse_text("command = \t\n").unwrap_err(), "an empty `command`");
+        assert_eq!(parse_text("command = /a\ncommand = /b\n").unwrap_err(), "line 2: `command` given twice");
+    }
+
+    #[test]
+    fn names() {
+        assert!(valid_name("menu-bar"));
+        assert!(valid_name("background2"));
+        assert!(!valid_name(""));
+        assert!(!valid_name("a b"));
+        assert!(!valid_name("a.b"));
+        assert!(!valid_name(&"a".repeat(65)));
+    }
+}
