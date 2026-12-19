@@ -444,7 +444,7 @@ impl EffectCompositor for Scenes {
                     f.queue.write_buffer(&slot.grains_uniform, 0, &bytes(&slot.uniform[..32]));
                     let mut pass = pass(f.encoder, "kit scene grains", &slot.view);
                     pass.set_pipeline(&pipes.grains);
-                    pass.set_bind_group(0, grains_group, &[]);
+                    pass.set_bind_group(0, &*grains_group, &[]);
                     pass.draw(0..6, 0..p.count);
                 }
                 Own::Gold(g) => {
