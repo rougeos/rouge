@@ -2396,14 +2396,32 @@ def t_product_dev_door():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-# PC (task T218): what each image imports. Markers seen on the serial console
-# (the product has no shell): a kernel log line written by a planted
-# tmpfiles.extra, a line of /etc/issue.d shown before the login prompt
-# (login.issue), the host name in the login prompt (system.hostname).
+# PC (task T218): what each image imports. The product has no shell, so each
+# credential is a tmpfiles.extra whose one line writes a marker to /dev/kmsg,
+# seen on the serial console; one marker per way in. (system.hostname and
+# login.issue show nothing on our images: /etc/hostname is set, and agetty
+# does not show issue.d; seen in base run 50439350061.)
 PC_ESP = "rouge-it-esp-tpm2-credential-applied"
 PC_SMBIOS = "rouge-it-smbios-credential-applied"
-PC_FWCFG = "rouge-it-fwcfg"
+PC_FWCFG = "rouge-it-fwcfg-credential-applied"
 PC_EXTRA = "io.systemd.stub.kernel-cmdline-extra="
+
+
+def pc_line(marker):
+    return f"w /dev/kmsg - - - - {marker}\n"
+
+
+def pc_smbios():
+    return smbios_cred("tmpfiles.extra", pc_line(PC_SMBIOS))
+
+
+def pc_fwcfg(d):
+    """fw_cfg takes the value from a file (QEMU's string= has no way to give
+    a newline)."""
+    f = os.path.join(d, "fwcfg-tmpfiles.extra")
+    with open(f, "w") as fh:
+        fh.write(pc_line(PC_FWCFG))
+    return ["-fw_cfg", f"name=opt/io.systemd.credentials/tmpfiles.extra,file={f}"]
 
 
 def last_start(v):
@@ -2415,9 +2433,7 @@ def last_start(v):
 
 def pc_markers(v):
     text = last_start(v)
-    return {"ESP (TPM-sealed tmpfiles.extra)": PC_ESP in text,
-            "SMBIOS (login.issue)": PC_SMBIOS in text,
-            "fw_cfg (system.hostname)": bool(re.search(PC_FWCFG + r" login:", text))}
+    return {"ESP (TPM-sealed)": PC_ESP in text, "SMBIOS": PC_SMBIOS in text, "fw_cfg": PC_FWCFG in text}
 
 
 def import_switch(v):
@@ -2432,52 +2448,65 @@ def import_switch(v):
 
 def t_product_credentials():
     """PC (task T218): the product image imports no system credential from
-    outside the signed image. A credential sealed to the machine's TPM with
-    no PCR policy is planted on the ESP from the TEST image running on the
-    same TPM (as anything that once had root and the TPM could), and is
-    shown to apply on the TEST image at its next start (the control); then
-    the product image starts on that disk's TPM with it on its ESP and with
-    credentials given through SMBIOS and fw_cfg, and applies none.
+    outside the signed image. On the TEST image (which imports, for its dev
+    door), one start each shows that each way in works on this machine: a
+    credential sealed to the TPM with no PCR policy, planted on the ESP from
+    the running system (as anything that once had root and the TPM could);
+    a credential through SMBIOS; one through fw_cfg. Then the product image
+    starts on the same TPM with all three and applies none.
     PC2 records what an SMBIOS string the stub appends to the kernel command
     line (io.systemd.stub.kernel-cmdline-extra=systemd.import_credentials=yes)
     does to the product under Secure Boot: in a VM the host sets SMBIOS."""
     if not A.product_disk or not A.disk:
         return
-    crit = ("Control: on the TEST image the TPM-sealed tmpfiles.extra planted on its ESP applies at its next start "
-            "(its kernel log line appears). Product image, Secure Boot on, on the same TPM, with that credential on "
-            "its ESP, login.issue through SMBIOS and system.hostname through fw_cfg: a login prompt appears and none "
-            "of the three markers does; its signed command line ends with systemd.import_credentials=no (no later =yes)")
+    crit = ("Controls on the TEST image, one start each on the same TPM: the TPM-sealed tmpfiles.extra planted on its "
+            "ESP applies; a tmpfiles.extra through SMBIOS applies; one through fw_cfg applies (each writes its own "
+            "kernel log line). Product image, Secure Boot on, on the same TPM, with all three: a login prompt appears "
+            "and none of the three lines does; its signed command line has systemd.import_credentials=no and no =yes")
     tmp = tempfile.mkdtemp(prefix="rouge-it-pc-", dir=A.work)
-    ev, ok, ev2, applied2 = [], True, [], {}
+    ev, ok, ev2 = [], True, []
     try:
         k, pub = ssh_keypair(tmp, "pc")
+        key_arg = smbios_cred("ssh.authorized_keys.root", pub + "\n")
         dt = overlay("PC-t")
-        vt = vm(dt, "PC-t", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22",
-                 extra_args=smbios_cred("ssh.authorized_keys.root", pub + "\n"))
+        vt = vm(dt, "PC-t", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22", extra_args=key_arg)
+
+        def test_start(name, extra, then=None):
+            nonlocal ok
+            vt.extra_args = key_arg + extra
+            out = None
+            with vt:
+                secs, _ = ssh_wait(vt, k, 240)
+                ok &= secs is not None
+                if secs and then:
+                    rc, out = ssh_try(k, then, timeout=60)
+                    ok &= rc == 0
+                seen = pc_markers(vt)
+                vals, _, _ = import_switch(vt)
+                ev.append(f"-- TEST image, {name}: SSH after {secs} s; applied: {seen}; "
+                          f"systemd.import_credentials= in order: {vals}")
+                if secs:
+                    ssh_try(k, "systemctl poweroff", timeout=15)
+                for _ in range(120):
+                    if not vt.alive():
+                        break
+                    time.sleep(1)
+            return seen, out
+
         plant = ("set -e; c=$(bootctl --print-esp-path)/loader/credentials; mkdir -p \"$c\"; "
-                 f"printf 'w /dev/kmsg - - - - {PC_ESP}\\n' | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= "
+                 f"printf '{pc_line(PC_ESP)}' | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= "
                  "--name=tmpfiles.extra - \"$c/tmpfiles.extra.cred\"; sync; base64 -w0 \"$c/tmpfiles.extra.cred\"")
-        with vt:
-            secs, out = ssh_wait(vt, k, 240)
-            ok &= secs is not None
-            rc, cred = ssh_try(k, plant, timeout=60) if secs else (1, out)
-            ok &= rc == 0
-            vals, _, _ = import_switch(vt)
-            ev.append(f"-- TEST image, start 1: SSH after {secs} s; the credential sealed to the TPM (no PCR policy) and "
-                      f"written to its ESP: rc {rc}; systemd.import_credentials= on its command line, in order: {vals}")
-            ssh_try(k, "systemctl poweroff", timeout=15)
-            for _ in range(120):
-                if not vt.alive():
-                    break
-                time.sleep(1)
-        vt.extra_args = []
-        with vt:
-            p, _ = vt.wait([r"login:"], 300)
-            time.sleep(5)
-            control = PC_ESP in last_start(vt)
-            ok &= control
-            ev.append(f"-- TEST image, start 2 on the same TPM (control): the planted credential applied: {control}")
-        if rc == 0:
+        _, cred = test_start("start 1 (the credential sealed to the TPM, no PCR policy, written to its ESP)", [], plant)
+        # The control removes the planted file after it has applied, so that the
+        # next two starts show one way in each.
+        seen, _ = test_start("start 2 (control: the ESP)", [],
+                             "rm -f $(bootctl --print-esp-path)/loader/credentials/tmpfiles.extra.cred; sync")
+        ok &= seen["ESP (TPM-sealed)"]
+        seen, _ = test_start("start 3 (control: SMBIOS)", pc_smbios())
+        ok &= seen["SMBIOS"]
+        seen, _ = test_start("start 4 (control: fw_cfg)", pc_fwcfg(tmp))
+        ok &= seen["fw_cfg"]
+        if cred:
             import base64
             dp = overlay("PC", base=A.product_disk)
             with os_root(dp) as (_top, _osroot, esp):
@@ -2489,9 +2518,7 @@ def t_product_credentials():
             if A.product_keys:
                 pvars = os.path.join(A.work, "vars-PC.fd")
                 vmtest.enrolled_vars(A.product_keys, pvars)
-            given = (smbios_cred("login.issue", PC_SMBIOS + "\n")
-                     + ["-fw_cfg", f"name=opt/io.systemd.credentials/system.hostname,string={PC_FWCFG}"])
-            vp = vm(dp, "PC", vars_file=pvars, extra_args=given)
+            vp = vm(dp, "PC", vars_file=pvars, extra_args=pc_smbios() + pc_fwcfg(tmp))
             vp.tpm_dir = vt.tpm_dir
             with vp:
                 p, _ = vp.wait([r"login:"], 300)
@@ -2500,24 +2527,30 @@ def t_product_credentials():
                 vals, said, line = import_switch(vp)
                 ends_no = bool(vals) and vals[-1] == "no" and "yes" not in vals
                 ok &= p is not None and not any(seen.values()) and ends_no
-                ev.append(f"-- product image on the same TPM: login prompt: {p is not None}; applied: {seen}\n"
-                          f"systemd.import_credentials= in order: {vals} (ends with no, no yes: {ends_no})\n"
-                          f"PID 1 on the console: {said[:2]}\nkernel command line: {line}\n{tail(vp, 10)}")
-            # PC2: the same, with the stub's SMBIOS string turning the import back on.
-            vp.extra_args = given + ["-smbios", f"type=11,value={PC_EXTRA}systemd.import_credentials=yes"]
+                ev.append(f"-- product image on the same TPM, with all three: login prompt: {p is not None}; applied: {seen}\n"
+                          f"systemd.import_credentials= in order: {vals} (no, and no yes: {ends_no})\n"
+                          f"PID 1 on the console: {said[:2]}\nkernel command line: {line}\n{tail(vp, 6)}")
+            # PC2: the planted credential alone, with the stub's SMBIOS string
+            # turning the import back on.
+            vp.extra_args = ["-smbios", f"type=11,value={PC_EXTRA}systemd.import_credentials=yes"]
             with vp:
                 p2, _ = vp.wait([r"login:"], 300)
                 time.sleep(10)
-                applied2 = pc_markers(vp)
+                seen2 = pc_markers(vp)
                 vals2, said2, line2 = import_switch(vp)
-                ev2.append(f"product image, Secure Boot on, SMBIOS {PC_EXTRA}systemd.import_credentials=yes: "
-                           f"login prompt: {p2 is not None}; applied: {applied2}\nsystemd.import_credentials= in "
-                           f"order: {vals2}\nPID 1 on the console: {said2[:2]}\nkernel command line: {line2}\n{tail(vp, 8)}")
+                ev2.append(f"product image, Secure Boot on, the planted credential on its ESP, SMBIOS "
+                           f"{PC_EXTRA}systemd.import_credentials=yes: login prompt: {p2 is not None}; "
+                           f"the planted credential applied: {seen2['ESP (TPM-sealed)']}\n"
+                           f"systemd.import_credentials= in order: {vals2}\nPID 1 on the console: {said2[:2]}\n"
+                           f"kernel command line: {line2}\n{grep(vp, PC_ESP, 2)}")
+        else:
+            ok = False
+            ev.append("the credential was not planted: the product was not started")
         record("PC", "Product image: no credential imported from the ESP (TPM-sealed), SMBIOS or fw_cfg (task T218)",
                crit, ok, "\n".join(ev))
         record("PC2", "Product image in a VM: an SMBIOS string appended by systemd-stub turns the import back on "
                "(recorded: the host of a VM sets SMBIOS)",
-               "Recorded: which credentials apply when the VM's SMBIOS carries "
+               "Recorded: whether the credential planted on the ESP applies when the VM's SMBIOS carries "
                f"{PC_EXTRA}systemd.import_credentials=yes", "recorded", "\n".join(ev2) or "not reached")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
