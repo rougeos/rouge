@@ -88,6 +88,10 @@ async function main() {
   out.rssKbAfter = rssKb();
   for (let i = 0; i < 500; i++) await timed(PIECES[0].tree, PIECES[0].spec);
   out.rssKbAfter500More = rssKb();
+  // Where it is: JavaScript's heap and its buffers, the rest is native.
+  const m = process.memoryUsage();
+  out.jsHeapKb = Math.round(m.heapUsed / 1024);
+  out.jsExternalKb = Math.round(m.external / 1024);
   process.stdout.write(JSON.stringify(out) + "\n");
   process.exit(0);
 }
