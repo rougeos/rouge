@@ -463,7 +463,13 @@ jobs:
         # Each service's elements (os/elements/services/NAME/ and the folders
         # below it) against what the service rouge-NAME may install, and
         # against the element the registry names for it
-        # (os/tools/service-check; T213).
+        # (os/tools/service-check; T213). An element directly in
+        # os/elements/services/, and a linked one, belong to no service: they
+        # fail here rather than go unchecked.
+        stray=$(find os/elements/services -mindepth 1 \( -type l -o ! -type d ! -path 'os/elements/services/*/*' \) -print)
+        if [ -n "$stray" ]; then
+          echo "not in a service's folder, or a link (T213): $stray" >&2; exit 1
+        fi
         for d in os/elements/services/*/; do
           name=$(basename "$d")
           found=$(cd os/elements && find "services/$name" -name '*.bst' -type f | sort)
@@ -991,14 +997,16 @@ jobs:
         sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.socket' | tee -a out/image-${{ matrix.arch }}.txt
         # Absence is read only from a container that is seen to have run: its
         # first line is the marker, and a failed launch fails the step.
+        # "Not there" is told from "could not look": find fails on a folder it
+        # cannot read, and then the last line, "looked", is never written.
         for v in $products; do
-          listing=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'echo inspected; ls -d /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.* /usr/lib/systemd/system/*.wants/rouge-example.* /usr/lib/systemd/user/rouge-example-* /usr/lib/sysusers.d/rouge-example.conf /usr/share/licenses/rouge-example 2>/dev/null; true')
-          if [ "$(head -n 1 <<<"$listing")" != inspected ]; then
+          listing=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'set -e; echo inspected; find /usr/libexec /usr/lib/systemd /usr/lib/sysusers.d /usr/share/licenses -maxdepth 3 -name "rouge-example*" -print; echo looked')
+          if [ "$(head -n 1 <<<"$listing")" != inspected ] || [ "$(tail -n 1 <<<"$listing")" != looked ]; then
             echo "the product image $v could not be inspected for rouge-example (T213)" >&2; exit 1
           fi
-          if [ -n "$(tail -n +2 <<<"$listing")" ]; then
+          if [ -n "$(sed '1d;$d' <<<"$listing")" ]; then
             echo "the product image $v carries the service skeleton rouge-example (T213):" >&2
-            tail -n +2 <<<"$listing" >&2; exit 1
+            sed '1d;$d' <<<"$listing" >&2; exit 1
           fi
           echo "rouge_example_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done

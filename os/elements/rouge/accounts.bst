@@ -97,7 +97,10 @@ public:
       # root's manager and nobody's keep their own. freedesktop-sdk's file is
       # copied as it is, with the two lines added at its end: so it must end
       # in a newline, and no session line before them may end the stack
-      # (sufficient, or done or die in brackets). Either is checked.
+      # (sufficient, or done or die in brackets), take in another file
+      # (include or substack, whose lines could end it) or jump a number of
+      # lines (which could land past our first line, on the second). Each is
+      # checked.
       src="${sysroot}/usr/lib/pam.d/systemd-user"
       dst="${sysroot}/etc/pam.d/systemd-user"
       env="${sysroot}/usr/lib/rouge/manager-env.conf"
@@ -106,8 +109,15 @@ public:
       if grep -Eq '^[[:space:]]*-?session[[:space:]]+(sufficient|\[[^]]*=(done|die))' "${src}"; then
         echo "systemd-user: a session line that ends the stack" >&2; exit 1
       fi
+      if grep -Eq '^[[:space:]]*-?session[[:space:]]+(include|substack)([[:space:]]|$)' "${src}"; then
+        echo "systemd-user: a session line that takes in another file" >&2; exit 1
+      fi
+      if grep -Eq '^[[:space:]]*-?session[[:space:]]+\[[^]]*=[[:space:]]*[0-9]' "${src}"; then
+        echo "systemd-user: a session line that jumps a number of lines" >&2; exit 1
+      fi
       {
         cat "${src}"
         echo "session  [success=ignore default=1] pam_succeed_if.so quiet uid >= 1000 uid <= 60000"
         echo "session  required   pam_env.so readenv=0 user_readenv=0 conffile=/usr/lib/rouge/manager-env.conf"
       } > "${dst}"
+      chmod 644 "${dst}"

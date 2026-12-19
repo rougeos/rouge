@@ -27,19 +27,14 @@ ROOT = os.geteuid() == 0
 LINUX = sys.platform.startswith("linux")
 
 UNIT = "usr/lib/systemd/system"
-REGISTRY = "rouge-example      850     services/example/example.bst\n"
-ALLOWED = """\
-# The skeleton's list, as in os/files/services/example/allowed-paths.
-usr/libexec/rouge-example/rouge-example
-usr/libexec/rouge-example/rouge-example-user
-usr/lib/systemd/system/rouge-example.service
-usr/lib/systemd/system/rouge-example.socket
-usr/lib/systemd/system/sockets.target.wants/rouge-example.socket
-usr/lib/systemd/user/rouge-example-user.service
-usr/lib/sysusers.d/rouge-example.conf
-usr/share/licenses/rouge-example/**
-"""
+USER_UNIT = "usr/lib/systemd/user"
+# The skeleton's real lists, so that the fixture cannot drift from them.
+REGISTRY = open(os.path.join(REPO, "os/files/services/users"), encoding="utf-8").read()
+ALLOWED = open(os.path.join(REPO, "os/files/services/example/allowed-paths"), encoding="utf-8").read()
 SYSUSERS = '# The skeleton\'s user.\nu rouge-example 850 "Rouge example service" / -\n'
+SERVICE = "[Unit]\nRequires=rouge-example.socket\n\n[Service]\nExecStart=/usr/libexec/rouge-example/rouge-example\nUser=rouge-example\n"
+SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\n\n[Install]\nWantedBy=sockets.target\n"
+USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\n"
 
 
 class Fixture:
@@ -58,18 +53,21 @@ class Fixture:
         # The skeleton's install (os/elements/services/example/example.bst).
         for f in ("usr/libexec/rouge-example/rouge-example",
                   "usr/libexec/rouge-example/rouge-example-user",
-                  f"{UNIT}/rouge-example.service", f"{UNIT}/rouge-example.socket",
-                  "usr/lib/systemd/user/rouge-example-user.service",
                   "usr/share/licenses/rouge-example/LICENSE",
                   "usr/share/licenses/rouge-example/crates/libc/LICENSE-MIT"):
             self.write(self.out, f, "x\n")
+        self.write(self.out, f"{UNIT}/rouge-example.service", SERVICE)
+        self.write(self.out, f"{UNIT}/rouge-example.socket", SOCKET)
+        self.write(self.out, f"{USER_UNIT}/rouge-example-user.service", USER_SERVICE)
         self.link(f"{UNIT}/sockets.target.wants/rouge-example.socket", "../rouge-example.socket")
         self.write(self.out, "usr/lib/sysusers.d/rouge-example.conf", SYSUSERS)
         # An image root for `users`.
         self.write(self.root, "usr/lib/sysusers.d/rouge-example.conf", SYSUSERS)
         self.write(self.root, "usr/lib/sysusers.d/basic.conf", "g wheel -\nu nobody 65534 \"Nobody\" -\n")
         self.write(self.root, "etc/passwd", "root:x:0:0::/root:/bin/sh\nrouge-example:x:850:850::/:/usr/bin/nologin\n")
-        self.write(self.root, "etc/group", "root:x:0:\nrouge-example:x:850:\n")
+        self.write(self.root, "etc/group", "root:x:0:\nwheel:x:10:root\nrouge-example:x:850:\n")
+        self.write(self.root, f"{UNIT}/rouge-machine-area.service", "x\n")
+        self.write(self.root, f"{UNIT}/rouge-example.service", "x\n")
 
     @staticmethod
     def write(top, rel, text, mode="w"):
@@ -119,119 +117,238 @@ def unreadable(fx):
 
 
 LIBEXEC = "usr/libexec/rouge-example"
+SU = "usr/lib/sysusers.d/rouge-example.conf"
+OWN = "os/files/services/example/allowed-paths"
 
-# (name, needs, set-up returning the arguments, exit status, text the
-# output must hold). needs: "" always, "root", "user" (not root), "linux".
+
+def allow(fx, *lines):
+    for l in lines:
+        fx.append(fx.repo, OWN, l + "\n")
+
+
+def su(fx, text):
+    fx.write(fx.out, SU, text)
+    return fx.paths()
+
+
+def unit(fx, rel, text):
+    fx.write(fx.out, rel, text)
+    return fx.paths()
+
+
+def link(fx, rel, target, listed=True):
+    fx.link(rel, target)
+    if listed:
+        allow(fx, rel)
+    return fx.paths()
+
+
+def other_su(fx, text, where="usr/lib/sysusers.d/other.conf"):
+    fx.write(fx.root, where, text)
+    return fx.users()
+
+
+def no_xattr(fx):
+    fx.argv_prefix = ["-c", "import os, runpy, sys; del os.listxattr; sys.argv = sys.argv[1:]; "
+                      "runpy.run_path(sys.argv[0], run_name='__main__')"]
+    return fx.paths()
+
+
+def unreadable(fx):
+    d = os.path.join(fx.out, "usr/share/licenses/rouge-example/crates")
+    os.chmod(d, 0)
+    return fx.paths()
+
+
+# (name, needs, set-up returning the arguments, exit status, the rule's own
+# words, which must be on a problem line). needs: "" always, "root", "user"
+# (not root), "linux".
 CASES = [
     # The real layout.
-    ("ok: the skeleton's install passes", "", lambda fx: fx.paths(), 0, "service-check: pass"),
-    ("ok: an image root passes users", "", lambda fx: fx.users(), 0, "service-check: pass"),
-    ("ok: u with the registered number as both halves", "",
-     lambda fx: (fx.write(fx.out, "usr/lib/sysusers.d/rouge-example.conf", "u rouge-example 850:850 - / -\n"), fx.paths())[1], 0, "service-check: pass"),
-    ("ok: allowed-paths with indented comments and blank lines (10)", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/example/allowed-paths", "\n   \n  # usr/share/rouge-example/**\n\t# a note\n"), fx.paths())[1], 0, "service-check: pass"),
-    ("ok: a tmpfiles.d file listed exactly (5)", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/example/allowed-paths", "usr/lib/tmpfiles.d/rouge-example.conf\n"),
-                 fx.write(fx.out, "usr/lib/tmpfiles.d/rouge-example.conf", "d /run/rouge-example 0750 rouge-example rouge-example -\n"), fx.paths())[2], 0, "service-check: pass"),
-    ("ok: a link inside the service's own folder (3)", "",
-     lambda fx: (fx.link(f"{LIBEXEC}/alias", "rouge-example"), fx.append(fx.repo, "os/files/services/example/allowed-paths", f"{LIBEXEC}/alias\n"), fx.paths())[2], 0, "service-check: pass"),
-    # 1. sysusers lines.
-    ("1: u with another group number", "",
-     lambda fx: (fx.write(fx.out, "usr/lib/sysusers.d/rouge-example.conf", "u rouge-example 850:851 - / -\n"), fx.paths())[1], 1, "rouge-example.conf"),
-    ("1: u with a group name for its group half", "",
-     lambda fx: (fx.write(fx.out, "usr/lib/sysusers.d/rouge-example.conf", "u rouge-example 850:wheel - / -\n"), fx.paths())[1], 1, "rouge-example.conf"),
-    ("1: an m line in a service's file", "",
-     lambda fx: (fx.append(fx.out, "usr/lib/sysusers.d/rouge-example.conf", "m rouge-example wheel\n"), fx.paths())[1], 1, "rouge-example.conf"),
-    ("1: an r line in a service's file", "",
-     lambda fx: (fx.append(fx.out, "usr/lib/sysusers.d/rouge-example.conf", "r - 850-899\n"), fx.paths())[1], 1, "rouge-example.conf"),
-    ("1: a u line with no number", "",
-     lambda fx: (fx.write(fx.out, "usr/lib/sysusers.d/rouge-example.conf", "u rouge-example\n"), fx.paths())[1], 1, "rouge-example.conf"),
-    ("1: a u line with '-' for its number", "",
-     lambda fx: (fx.write(fx.out, "usr/lib/sysusers.d/rouge-example.conf", "u rouge-example - - / -\n"), fx.paths())[1], 1, "rouge-example.conf"),
-    ("1: users: an m line in an image's rouge-*.conf", "",
-     lambda fx: (fx.append(fx.root, "usr/lib/sysusers.d/rouge-example.conf", "m rouge-example wheel\n"), fx.users())[1], 1, "rouge-example.conf"),
-    ("1: users: another file's r line over the range", "",
-     lambda fx: (fx.write(fx.root, "usr/lib/sysusers.d/other.conf", "r - 800-860\n"), fx.users())[1], 1, "other.conf"),
-    ("1: users: another file's u line with a group number in the range", "",
-     lambda fx: (fx.write(fx.root, "usr/lib/sysusers.d/other.conf", "u other 900:860 - / -\n"), fx.users())[1], 1, "other.conf"),
-    # 2. File types and modes.
-    ("2: a set-uid program", "",
-     lambda fx: (os.chmod(os.path.join(fx.out, LIBEXEC, "rouge-example"), 0o4755), fx.paths())[1], 1, "set-uid"),
-    ("2: a set-gid folder", "",
-     lambda fx: (os.chmod(os.path.join(fx.out, LIBEXEC), 0o2755), fx.paths())[1], 1, "set-gid"),
-    ("2: a fifo", "",
-     lambda fx: (os.mkfifo(os.path.join(fx.out, LIBEXEC, "fifo")), fx.append(fx.repo, "os/files/services/example/allowed-paths", f"{LIBEXEC}/fifo\n"), fx.paths())[2], 1, "fifo"),
-    ("2: a socket", "",
-     lambda fx: (socket_at(os.path.join(fx.out, LIBEXEC, "sock")), fx.append(fx.repo, "os/files/services/example/allowed-paths", f"{LIBEXEC}/sock\n"), fx.paths())[2], 1, "socket"),
-    ("2: a device node", "root",
-     lambda fx: (os.mknod(os.path.join(fx.out, LIBEXEC, "dev"), 0o600 | stat.S_IFCHR, os.makedev(1, 3)), fx.append(fx.repo, "os/files/services/example/allowed-paths", f"{LIBEXEC}/dev\n"), fx.paths())[2], 1, "device"),
-    ("2: a file capability", "root linux",
-     lambda fx: (capability(os.path.join(fx.out, LIBEXEC, "rouge-example")), fx.paths())[1], 1, "capability"),
-    # 3. Symbolic links.
-    ("3: a link to an absolute path", "",
-     lambda fx: (fx.link(f"{LIBEXEC}/shadow", "/etc/shadow"), fx.append(fx.repo, "os/files/services/example/allowed-paths", f"{LIBEXEC}/shadow\n"), fx.paths())[2], 1, "absolute"),
-    ("3: a link out of the checkout", "",
-     lambda fx: (fx.link(f"{LIBEXEC}/up", "../../../../../../etc/shadow"), fx.append(fx.repo, "os/files/services/example/allowed-paths", f"{LIBEXEC}/up\n"), fx.paths())[2], 1, "up"),
-    ("3: a link to a path the service may not use", "",
-     lambda fx: (fx.link(f"{LIBEXEC}/getty", "../../lib/systemd/system/getty.target"), fx.append(fx.repo, "os/files/services/example/allowed-paths", f"{LIBEXEC}/getty\n"), fx.paths())[2], 1, "getty"),
-    ("3: a .wants link to a unit of another name", "",
-     lambda fx: (os.remove(os.path.join(fx.out, UNIT, "sockets.target.wants/rouge-example.socket")),
-                 fx.link(f"{UNIT}/sockets.target.wants/rouge-example.socket", "../rouge-example.service"), fx.paths())[2], 1, "sockets.target.wants"),
-    ("3: a .wants link by a long way round", "",
-     lambda fx: (os.remove(os.path.join(fx.out, UNIT, "sockets.target.wants/rouge-example.socket")),
-                 fx.link(f"{UNIT}/sockets.target.wants/rouge-example.socket", "../../../../../usr/lib/systemd/system/rouge-example.socket"), fx.paths())[2], 1, "sockets.target.wants"),
-    # 4. A name that only starts with the service's.
-    ("4: a unit of a longer name (rouge-examplex)", "",
-     lambda fx: (fx.write(fx.out, "usr/lib/systemd/user/rouge-examplex.service", "x\n"),
-                 fx.append(fx.repo, "os/files/services/example/allowed-paths", "usr/lib/systemd/user/rouge-examplex.service\n"), fx.paths())[2], 1, "rouge-examplex.service"),
-    ("4: a .wants link of a longer name", "",
-     lambda fx: (fx.link(f"{UNIT}/sockets.target.wants/rouge-examplex.socket", "../rouge-examplex.socket"),
-                 fx.append(fx.repo, "os/files/services/example/allowed-paths", f"{UNIT}/sockets.target.wants/rouge-examplex.socket\n"), fx.paths())[2], 1, "rouge-examplex.socket"),
-    # 5. tmpfiles.d and D-Bus: listed exactly or not at all.
-    ("5: a tmpfiles.d file covered by a wildcard", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/example/allowed-paths", "usr/lib/tmpfiles.d/*.conf\n"),
-                 fx.write(fx.out, "usr/lib/tmpfiles.d/rouge-example.conf", "x\n"), fx.paths())[2], 1, "tmpfiles.d"),
-    ("5: a D-Bus policy covered by a wildcard", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/example/allowed-paths", "usr/share/dbus-1/system.d/rouge-example.*\n"),
-                 fx.write(fx.out, "usr/share/dbus-1/system.d/rouge-example.conf", "x\n"), fx.paths())[2], 1, "dbus-1"),
-    # 6. users: the image's own account files.
-    ("6: an unregistered user with a number in the range", "",
-     lambda fx: (fx.append(fx.root, "etc/passwd", "intruder:x:860:100::/:/bin/sh\n"), fx.users())[1], 1, "intruder"),
-    ("6: an unregistered group with a number in the range", "",
-     lambda fx: (fx.append(fx.root, "etc/group", "intruders:x:861:\n"), fx.users())[1], 1, "intruders"),
-    ("6: a registered user with another group in passwd", "",
-     lambda fx: (fx.write(fx.root, "etc/passwd", "rouge-example:x:850:851::/:/bin/sh\n"), fx.users())[1], 1, "rouge-example"),
-    ("6: a registered user's group with another number", "",
-     lambda fx: (fx.write(fx.root, "etc/group", "rouge-example:x:852:\n"), fx.users())[1], 1, "rouge-example"),
-    # 7. The checkout itself.
-    ("7: a missing checkout", "",
-     lambda fx: fx.paths(top=os.path.join(fx.out, "nothing")), 1, "nothing"),
-    ("7: an empty checkout", "",
-     lambda fx: (os.makedirs(os.path.join(fx.out, "empty")), fx.paths(top=os.path.join(fx.out, "empty")))[1], 1, "empty"),
-    ("7: an unreadable folder in the checkout", "user", unreadable, 1, "crates"),
-    # 8. The registry's element.
-    ("8: the registry's element does not exist", "",
-     lambda fx: (os.remove(os.path.join(fx.repo, "os/elements/services/example/example.bst")), fx.paths())[1], 1, "example.bst"),
-    ("8: users: the registry's element does not exist", "",
-     lambda fx: (os.remove(os.path.join(fx.repo, "os/elements/services/example/example.bst")), fx.users())[1], 1, "example.bst"),
-    ("8: the element checked is another service's", "",
-     lambda fx: (fx.write(fx.repo, "os/elements/services/other/other.bst", "kind: manual\n"),
-                 fx.paths(element="services/other/other.bst"))[1], 1, "services/other/other.bst"),
-    ("8: the registry names an element in another service's folder", "",
-     lambda fx: (fx.write(fx.repo, "os/files/services/users", "rouge-example 850 services/other/other.bst\n"),
-                 fx.write(fx.repo, "os/elements/services/other/other.bst", "kind: manual\n"), fx.users())[2], 1, "services/other/other.bst"),
-    # 9. One name form.
-    ("9: a registry name without rouge-", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/users", "example2 851 services/example2/example2.bst\n"),
-                 fx.write(fx.repo, "os/elements/services/example2/example2.bst", "kind: manual\n"), fx.users())[2], 1, "example2"),
-    ("9: a registry name that extends another's (rouge-example-two)", "",
-     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-example-two 851 services/example-two/two.bst\n"),
-                 fx.write(fx.repo, "os/elements/services/example-two/two.bst", "kind: manual\n"), fx.users())[2], 1, "rouge-example-two"),
-    ("9: paths with a name without rouge-", "",
-     lambda fx: fx.paths(name="example"), 1, "rouge-<name>"),
-    ("9: ok: an element in a subfolder of the service's folder", "",
+    ("ok: the skeleton's install passes", "", lambda fx: fx.paths(), 0, ""),
+    ("ok: an image root passes users", "", lambda fx: fx.users(), 0, ""),
+    ("ok: u with the registered number as both halves", "", lambda fx: su(fx, "u rouge-example 850:850 - / /usr/bin/nologin\n"), 0, ""),
+    ("ok: a g line of its own", "", lambda fx: su(fx, "g rouge-example 850\n"), 0, ""),
+    ("ok: allowed-paths with indented comments and blank lines", "",
+     lambda fx: (allow(fx, "", "   ", "  # usr/share/rouge-example/**", "\t# a note"), fx.paths())[1], 0, ""),
+    ("ok: a link inside the service's own folder", "", lambda fx: link(fx, f"{LIBEXEC}/alias", "rouge-example"), 0, ""),
+    ("ok: another file's r line below the range", "", lambda fx: other_su(fx, "r - 100-500\n"), 0, ""),
+    ("ok: an element in a subfolder of the service's folder", "",
      lambda fx: (fx.write(fx.repo, "os/elements/services/example/parts/data.bst", "kind: manual\n"),
-                 fx.paths(element="services/example/parts/data.bst"))[1], 0, "service-check: pass"),
+                 fx.paths(element="services/example/parts/data.bst"))[1], 0, ""),
+    ("ok: a user unit wanted by graphical-session.target", "",
+     lambda fx: (allow(fx, f"{USER_UNIT}/graphical-session.target.wants/rouge-example-user.service"),
+                 link(fx, f"{USER_UNIT}/graphical-session.target.wants/rouge-example-user.service", "../rouge-example-user.service", False))[1], 0, ""),
+    ("ok: a usage error", "", lambda fx: ["nonsense"], 2, ""),
+    # Allowed paths: the bound, the service's own list, folders.
+    ("paths: a file in the bound that its own list leaves out", "",
+     lambda fx: (fx.write(fx.out, "usr/share/rouge-example/data", "x\n"), fx.paths())[1], 1, "not in os/files/services/example/allowed-paths"),
+    ("paths: a unit of a longer name (rouge-examplex)", "",
+     lambda fx: (fx.write(fx.out, f"{USER_UNIT}/rouge-examplex.service", "x\n"), allow(fx, f"{USER_UNIT}/rouge-examplex.service"), fx.paths())[2],
+     1, "outside the paths a service may use"),
+    ("paths: a tmpfiles.d file, even listed", "",
+     lambda fx: (fx.write(fx.out, "usr/lib/tmpfiles.d/rouge-example.conf", "d /run/rouge-example\n"), allow(fx, "usr/lib/tmpfiles.d/rouge-example.conf"), fx.paths())[2],
+     1, "outside the paths a service may use"),
+    ("paths: a D-Bus policy, even listed", "",
+     lambda fx: (fx.write(fx.out, "usr/share/dbus-1/system.d/rouge-example.conf", "x\n"), allow(fx, "usr/share/dbus-1/system.d/rouge-example.conf"), fx.paths())[2],
+     1, "outside the paths a service may use"),
+    ("paths: an empty folder under /etc", "",
+     lambda fx: (os.makedirs(os.path.join(fx.out, "etc/polkit-1/rules.d")), fx.paths())[1], 1, "a folder no allowed path is in"),
+    ("paths: a folder writable by everyone", "",
+     lambda fx: (os.chmod(os.path.join(fx.out, LIBEXEC), 0o777), fx.paths())[1], 1, "is world-writable"),
+    ("paths: a user unit wanted by basic.target", "",
+     lambda fx: link(fx, f"{USER_UNIT}/basic.target.wants/rouge-example-user.service", "../rouge-example-user.service"), 1, "outside the paths a service may use"),
+    ("paths: a user timer in default.target.wants", "",
+     lambda fx: link(fx, f"{USER_UNIT}/default.target.wants/rouge-example-user.timer", "../rouge-example-user.timer"), 1, "outside the paths a service may use"),
+    # File types and modes.
+    ("modes: a set-uid program", "", lambda fx: (os.chmod(os.path.join(fx.out, LIBEXEC, "rouge-example"), 0o4755), fx.paths())[1], 1, "is set-uid"),
+    ("modes: a set-gid folder", "", lambda fx: (os.chmod(os.path.join(fx.out, LIBEXEC), 0o2755), fx.paths())[1], 1, "is set-gid"),
+    ("modes: a fifo", "", lambda fx: (os.mkfifo(os.path.join(fx.out, LIBEXEC, "fifo")), allow(fx, f"{LIBEXEC}/fifo"), fx.paths())[2], 1, "is a fifo"),
+    ("modes: a socket", "", lambda fx: (socket_at(os.path.join(fx.out, LIBEXEC, "sock")), allow(fx, f"{LIBEXEC}/sock"), fx.paths())[2], 1, "is a socket"),
+    ("modes: a device node", "root",
+     lambda fx: (os.mknod(os.path.join(fx.out, LIBEXEC, "dev"), 0o600 | stat.S_IFCHR, os.makedev(1, 3)), allow(fx, f"{LIBEXEC}/dev"), fx.paths())[2], 1, "is a device node"),
+    ("modes: a file capability", "root linux", lambda fx: (capability(os.path.join(fx.out, LIBEXEC, "rouge-example")), fx.paths())[1], 1, "carries a file capability"),
+    ("modes: no extended attributes is a failure", "", no_xattr, 1, "keeps no extended attributes"),
+    # Links.
+    ("links: to an absolute path", "", lambda fx: link(fx, f"{LIBEXEC}/shadow", "/etc/shadow"), 1, "a link to the absolute path"),
+    ("links: '..' in the middle", "", lambda fx: link(fx, f"{LIBEXEC}/mid", "a/../rouge-example"), 1, "'..' may only lead the target"),
+    ("links: out of the checkout", "", lambda fx: link(fx, f"{LIBEXEC}/up", "../../../../../../etc/shadow"), 1, "goes up out of the checkout"),
+    ("links: to a path the service may not use", "",
+     lambda fx: link(fx, f"{LIBEXEC}/getty", "../../lib/systemd/system/getty.target"), 1, "points at a path the service may not install"),
+    ("links: to a path of the bound its own list leaves out", "",
+     lambda fx: link(fx, f"{LIBEXEC}/data", "../../share/rouge-example/data"), 1, "points at a path the service may not install"),
+    ("links: a .wants link to a unit of another name", "",
+     lambda fx: (os.remove(os.path.join(fx.out, UNIT, "sockets.target.wants/rouge-example.socket")),
+                 link(fx, f"{UNIT}/sockets.target.wants/rouge-example.socket", "../rouge-example.service", False))[1], 1, "it must be ../rouge-example.socket"),
+    ("links: a .wants link to a unit the service may not have", "",
+     lambda fx: link(fx, f"{USER_UNIT}/default.target.wants/rouge-example-other.service", "../rouge-example-other.service"),
+     1, "points at a path the service may not install"),
+    ("links: a plain file in a .wants folder", "",
+     lambda fx: (os.remove(os.path.join(fx.out, UNIT, "sockets.target.wants/rouge-example.socket")),
+                 fx.write(fx.out, f"{UNIT}/sockets.target.wants/rouge-example.socket", SOCKET), fx.paths())[2], 1, "in a .wants folder and not a link"),
+    ("links: the sysusers file as a link", "",
+     lambda fx: (os.remove(os.path.join(fx.out, SU)), link(fx, SU, "../../libexec/rouge-example/rouge-example", False))[1], 1, "it must be a regular file"),
+    ("links: a link under usr/lib/debug", "",
+     lambda fx: link(fx, f"usr/lib/debug/{LIBEXEC}/rouge-example.debug", "../../../../../lib/systemd/system/rouge-example.service", False),
+     1, "a link under usr/lib/debug"),
+    # The sysusers file.
+    ("sysusers: u with another group number", "", lambda fx: su(fx, "u rouge-example 850:851 - / -\n"), 1, "the registry says 850"),
+    ("sysusers: u with a group name for its group half", "", lambda fx: su(fx, "u rouge-example 850:wheel - / -\n"), 1, "the registry says 850"),
+    ("sysusers: g with a group half", "", lambda fx: su(fx, "g rouge-example 850:850\n"), 1, "the registry says 850"),
+    ("sysusers: an m line", "", lambda fx: su(fx, SYSUSERS + "m rouge-example wheel\n"), 1, "holds only u and g lines"),
+    ("sysusers: an r line", "", lambda fx: su(fx, SYSUSERS + "r - 850-899\n"), 1, "holds only u and g lines"),
+    ("sysusers: another user's line", "", lambda fx: su(fx, "u other 850 - / -\n"), 1, "this file names its own user only"),
+    ("sysusers: a u line with no number", "", lambda fx: su(fx, "u rouge-example\n"), 1, "has no number"),
+    ("sysusers: a u line with '-' for its number", "", lambda fx: su(fx, "u rouge-example - - / -\n"), 1, "the registry says 850"),
+    ("sysusers: a home folder", "", lambda fx: su(fx, "u rouge-example 850 - /root -\n"), 1, "has a home folder"),
+    ("sysusers: a login shell", "", lambda fx: su(fx, "u rouge-example 850 - / /bin/bash\n"), 1, "has a login shell"),
+    ("sysusers: a '#' in the middle of a line is text", "", lambda fx: su(fx, "u rouge-example 850 # /root /bin/bash\n"), 1, "has a home folder"),
+    ("sysusers: a g line with more fields", "", lambda fx: su(fx, "g rouge-example 850 - /root\n"), 1, "a g line has three fields"),
+    ("sysusers: an open quote", "", lambda fx: su(fx, 'u rouge-example 850 "open / -\n'), 1, "cannot be read"),
+    ("sysusers: users: an m line in an image's rouge-*.conf", "",
+     lambda fx: (fx.append(fx.root, SU, "m rouge-example wheel\n"), fx.users())[1], 1, "holds only u and g lines"),
+    ("sysusers: users: an unregistered rouge-*.conf", "",
+     lambda fx: other_su(fx, "u rouge-other 851\n", "usr/lib/sysusers.d/rouge-other.conf"), 1, "has no entry in os/files/services/users"),
+    # Other sysusers files, and where they may be.
+    ("other: an r line over the range", "", lambda fx: other_su(fx, "r - 800-860\n"), 1, "in the range reserved for services"),
+    ("other: an r line of one number in the range", "", lambda fx: other_su(fx, "r - 860\n"), 1, "in the range reserved for services"),
+    ("other: a u line with a group number in the range", "", lambda fx: other_su(fx, "u other 900:860 - / -\n"), 1, "in the range reserved for services"),
+    ("other: a u line with a range", "", lambda fx: other_su(fx, "u other 800-860\n"), 1, "in the range reserved for services"),
+    ("other: a g line with a range", "", lambda fx: other_su(fx, "g other 800-860\n"), 1, "in the range reserved for services"),
+    ("other: an m line putting a service's user in a group", "", lambda fx: other_su(fx, "m rouge-example wheel\n"), 1, "puts a service's user in a group"),
+    ("other: an m line putting someone in a service's group", "", lambda fx: other_su(fx, "m nobody rouge-example\n"), 1, "puts a service's user in a group"),
+    ("other: a number in other digits is no number", "", lambda fx: other_su(fx, "u other \u00b2\n"), 0, ""),
+    ("other: a sysusers.d file under /etc", "", lambda fx: other_su(fx, "u other 100\n", "etc/sysusers.d/x.conf"), 1, "sysusers.d outside /usr/lib"),
+    ("other: a sysusers.d file under /usr/local", "", lambda fx: other_su(fx, "u other 100\n", "usr/local/lib/sysusers.d/x.conf"), 1, "sysusers.d outside /usr/lib"),
+    # The image's own account files.
+    ("accounts: an unregistered user with a number in the range", "",
+     lambda fx: (fx.append(fx.root, "etc/passwd", "intruder:x:860:100::/:/usr/bin/nologin\n"), fx.users())[1], 1, "in the range reserved for services, and not in the registry"),
+    ("accounts: an unregistered group with a number in the range", "",
+     lambda fx: (fx.append(fx.root, "etc/group", "intruders:x:861:\n"), fx.users())[1], 1, "in the range reserved for services, and not in the registry"),
+    ("accounts: a registered user with another group in passwd", "",
+     lambda fx: (fx.write(fx.root, "etc/passwd", "rouge-example:x:850:851::/:/usr/bin/nologin\n"), fx.users())[1], 1, "the registry says 850:850"),
+    ("accounts: a registered user's group with another number", "",
+     lambda fx: (fx.write(fx.root, "etc/group", "rouge-example:x:852:\n"), fx.users())[1], 1, "the registry says 850"),
+    ("accounts: a second line for a name", "",
+     lambda fx: (fx.write(fx.root, "etc/passwd", "rouge-example:x:0:0::/root:/bin/sh\nrouge-example:x:850:850::/:/usr/bin/nologin\n"), fx.users())[1], 1, "a second line for"),
+    ("accounts: a home folder in passwd", "",
+     lambda fx: (fx.write(fx.root, "etc/passwd", "rouge-example:x:850:850::/root:/usr/bin/nologin\n"), fx.users())[1], 1, "has a home folder"),
+    ("accounts: a login shell in passwd", "",
+     lambda fx: (fx.write(fx.root, "etc/passwd", "rouge-example:x:850:850::/:/bin/bash\n"), fx.users())[1], 1, "has a login shell"),
+    ("accounts: a service's user in another group's member list", "",
+     lambda fx: (fx.write(fx.root, "etc/group", "wheel:x:10:root,rouge-example\nrouge-example:x:850:\n"), fx.users())[1], 1, "a service's user is in no other group"),
+    ("accounts: someone in a service's group", "",
+     lambda fx: (fx.write(fx.root, "etc/group", "rouge-example:x:850:root\n"), fx.users())[1], 1, "a service's group has no members"),
+    ("accounts: no passwd file", "", lambda fx: (os.remove(os.path.join(fx.root, "etc/passwd")), fx.users())[1], 1, "No such file"),
+    # The service's units.
+    ("units: a system service without User=", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.service", "[Service]\nExecStart=/x\n"), 1, "a system service runs as its own user"),
+    ("units: a system service as root", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.service", SERVICE.replace("User=rouge-example", "User=root")), 1, "a system service runs as its own user"),
+    ("units: Alias=", "", lambda fx: unit(fx, f"{UNIT}/rouge-example.service", SERVICE + "[Install]\nAlias=sshd.service\n"), 1, "Alias= is not allowed"),
+    ("units: Also=", "", lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET + "Also=getty.target\n"), 1, "Also= is not allowed"),
+    ("units: RequiredBy=", "", lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET + "RequiredBy=basic.target\n"), 1, "RequiredBy= is not allowed"),
+    ("units: WantedBy= another target", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("sockets.target", "sysinit.target")), 1, "may be wanted only by"),
+    ("units: a user unit WantedBy= basic.target", "",
+     lambda fx: unit(fx, f"{USER_UNIT}/rouge-example-user.service", USER_SERVICE + "[Install]\nWantedBy=basic.target\n"), 1, "may be wanted only by"),
+    ("units: a line that goes on", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET + "WantedBy=sockets.target \\\n  sysinit.target\n"), 1, "may be wanted only by"),
+    ("units: a socket listening elsewhere", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("/run/rouge-example/socket", "/run/rouge-accounts/socket")), 1, "a socket listens only under"),
+    ("units: a socket for another service", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("[Install]", "Service=sshd.service\n\n[Install]")), 1, "names a unit that is not the service's own"),
+    # The checkout itself.
+    ("checkout: missing", "", lambda fx: fx.paths(top=os.path.join(fx.out, "nothing")), 1, "the checkout is not there"),
+    ("checkout: empty", "", lambda fx: (os.makedirs(os.path.join(fx.out, "empty")), fx.paths(top=os.path.join(fx.out, "empty")))[1], 1, "the checkout is empty"),
+    ("checkout: an unreadable folder", "user", unreadable, 1, "cannot be read (Permission denied"),
+    # The registry.
+    ("registry: its element does not exist", "",
+     lambda fx: (os.remove(os.path.join(fx.repo, "os/elements/services/example/example.bst")), fx.paths())[1], 1, "does not exist under os/elements"),
+    ("registry: users: its element does not exist", "",
+     lambda fx: (os.remove(os.path.join(fx.repo, "os/elements/services/example/example.bst")), fx.users())[1], 1, "does not exist under os/elements"),
+    ("registry: its element is a link", "",
+     lambda fx: (os.rename(os.path.join(fx.repo, "os/elements/services/example/example.bst"), os.path.join(fx.repo, "os/elements/real.bst")),
+                 os.symlink("../../real.bst", os.path.join(fx.repo, "os/elements/services/example/example.bst")), fx.users())[2], 1, "is a link, not an element"),
+    ("registry: the element checked is another service's", "",
+     lambda fx: (fx.write(fx.repo, "os/elements/services/other/other.bst", "kind: manual\n"), fx.paths(element="services/other/other.bst"))[1], 1, "is not an element in services/example/"),
+    ("registry: an element in another service's folder", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", "rouge-example 850 services/other/other.bst\n"),
+                 fx.write(fx.repo, "os/elements/services/other/other.bst", "kind: manual\n"), fx.users())[2], 1, "is not an element in services/example/"),
+    ("registry: an element path with '..'", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", "rouge-example 850 services/example/../example/example.bst\n"), fx.users())[1], 1, "is not an element in services/example/"),
+    ("registry: a name without rouge-", "",
+     lambda fx: (fx.append(fx.repo, "os/files/services/users", "example2 851 services/example2/example2.bst\n"),
+                 fx.write(fx.repo, "os/elements/services/example2/example2.bst", "kind: manual\n"), fx.users())[2], 1, "is not of the form rouge-<name>"),
+    ("registry: a name that extends another's", "",
+     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-example-two 851 services/example-two/two.bst\n"),
+                 fx.write(fx.repo, "os/elements/services/example-two/two.bst", "kind: manual\n"), fx.users())[2], 1, "with more after a dash"),
+    ("registry: a name the base uses", "",
+     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-machine 851 services/machine/machine.bst\n"),
+                 fx.write(fx.repo, "os/elements/services/machine/machine.bst", "kind: manual\n"), fx.users())[2], 1, "a name the base already uses"),
+    ("registry: the start of a name the base uses", "",
+     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-hostname 851 services/hostname/h.bst\n"),
+                 fx.write(fx.repo, "os/elements/services/hostname/h.bst", "kind: manual\n"), fx.users())[2], 1, "a name the base already uses"),
+    ("registry: a unit of the base no line covers", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-newthing.service", "x\n"), fx.users())[1], 1, "the reserved list does not cover"),
+    ("registry: a number outside the range", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", "rouge-example 849 services/example/example.bst\n"), fx.users())[1], 1, "outside 850 to 899"),
+    ("registry: a number in other digits", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", "rouge-example \u0668\u0665\u0660 services/example/example.bst\n"), fx.users())[1], 1, "not 'name number element'"),
+    ("registry: a name twice", "",
+     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-example 851 services/example/example.bst\n"), fx.users())[1], 1, "is listed twice"),
+    ("registry: a number twice", "",
+     lambda fx: (fx.append(fx.repo, "os/files/services/users", "rouge-other 850 services/other/other.bst\n"),
+                 fx.write(fx.repo, "os/elements/services/other/other.bst", "kind: manual\n"), fx.users())[2], 1, "is rouge-example's already"),
+    ("registry: a bad reserved line", "",
+     lambda fx: (fx.append(fx.repo, "os/files/services/users", "reserved machine\n"), fx.users())[1], 1, "not 'reserved rouge-<name>'"),
+    ("registry: missing", "", lambda fx: (os.remove(os.path.join(fx.repo, "os/files/services/users")), fx.users())[1], 1, "No such file"),
+    ("registry: paths for a name not in it", "", lambda fx: fx.paths(name="rouge-other"), 1, "is not in the registry"),
+    ("registry: no allowed-paths for the service", "", lambda fx: (os.remove(os.path.join(fx.repo, OWN)), fx.paths())[1], 1, "allowed-paths: [Errno 2]"),
+    ("sysusers: the file cannot be read", "user", lambda fx: (os.chmod(os.path.join(fx.out, SU), 0), fx.paths())[1], 1, "Permission denied"),
+    ("units: a unit that cannot be read", "user",
+     lambda fx: (os.chmod(os.path.join(fx.out, UNIT, "rouge-example.service"), 0), fx.paths())[1], 1, "Permission denied"),
+    ("registry: paths with a name without rouge-", "", lambda fx: fx.paths(name="example"), 1, "not a service name"),
 ]
 
 
@@ -241,9 +358,12 @@ def run_case(checker, case):
         return "skip", ""
     with tempfile.TemporaryDirectory() as tmp:
         fx = Fixture(tmp, checker)
+        fx.argv_prefix = []
         args = setup(fx)
+        extra = [] if LINUX or args[:1] != ["paths"] or fx.argv_prefix else ["--no-xattr"]
         try:
-            r = subprocess.run([sys.executable, "-I", fx.checker] + args, capture_output=True, text=True, timeout=60)
+            r = subprocess.run([sys.executable, "-I"] + fx.argv_prefix + [fx.checker] + args + extra,
+                               capture_output=True, text=True, timeout=60)
         finally:
             for d, dirs, _ in os.walk(tmp):
                 for x in dirs:
@@ -251,11 +371,20 @@ def run_case(checker, case):
                         os.chmod(os.path.join(d, x), 0o755, follow_symlinks=False)
                     except OSError:
                         pass
-        out = r.stdout + r.stderr
-        lines = [l for l in out.splitlines() if want_text in l]
-        if r.returncode == want_rc and lines and (want_rc == 0 or not any(l.strip() == "service-check: pass" for l in out.splitlines())):
+        lines = r.stdout.splitlines()
+        # A refusal is the tool's own: nothing on stderr (no traceback), its
+        # summary line, and the rule's words on one of its problem lines.
+        if want_rc == 0:
+            good = r.returncode == 0 and r.stderr == "" and "service-check: pass" in lines
+        elif want_rc == 1:
+            good = (r.returncode == 1 and r.stderr == "" and any(l.startswith("service-check: ") and l.endswith(" problem(s):") for l in lines)
+                    and any(l.startswith("  ") and want_text in l for l in lines))
+        else:
+            good = r.returncode == want_rc and "Traceback" not in r.stderr
+        if good:
             return "pass", ""
-        return "FAIL", f"    exit {r.returncode}, wanted {want_rc} and a line naming {want_text!r}\n" + "".join("    | " + l + "\n" for l in out.splitlines()[-8:])
+        return "FAIL", (f"    exit {r.returncode}, wanted {want_rc}" + (f" and a problem line with {want_text!r}" if want_text else "") + "\n"
+                        + "".join("    | " + l + "\n" for l in (r.stdout + r.stderr).splitlines()[-8:]))
 
 
 def main(argv):
