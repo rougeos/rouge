@@ -86,7 +86,7 @@ fn arm(delay: Duration) {
     }
     let n = TIMERS.fetch_add(1, Ordering::Relaxed) + 1;
     if trace() {
-        eprintln!("kit: image timer {n}");
+        eprintln!("kit: image timer {n} at {:.1}", crate::now_ms());
     }
     std::thread::spawn(move || {
         std::thread::sleep(delay);
@@ -240,7 +240,7 @@ fn request(entry: &mut Entry) {
     entry.asked += 1;
     entry.classifying = false;
     if trace() {
-        eprintln!("kit: image request {} {} held {:?}", entry.key, entry.asked, target);
+        eprintln!("kit: image request {} {} held {:?} at {:.1}", entry.key, entry.asked, target, crate::now_ms());
     }
     match picture {
         Some(p) => {
@@ -395,7 +395,7 @@ fn report(id: NodeId, e: &mut Entry) {
     // elements of one source at one size share one: test/images.py).
     if trace() {
         let pic = e.picture.as_ref().map(|p| format!("{:?}", p.id())).unwrap_or_default();
-        eprintln!("kit: image trace {} {} picture {pic} held {:?}", e.key, e.state.name(), e.held);
+        eprintln!("kit: image trace {} {} picture {pic} held {:?} at {:.1}", e.key, e.state.name(), e.held, crate::now_ms());
     }
     match &e.state {
         State::Shown { width, height } if e.listens & listen::LOAD != 0 => {
