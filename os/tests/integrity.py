@@ -2776,18 +2776,20 @@ AREA_SLOTS = ("cryptsetup luksDump /var/lib/rouge/machine/machine.area | sed -n 
 
 
 def t_machine_secret():
-    """MS1: the machine area through machine-secret on a machine with a TPM:
-    a fresh area has the new key alone (slot 1); an area made before
-    machine-secret (slot 0, state A), one cut off between adding the new key
-    and removing the old (state B), and one where the new key cannot be
-    added, each started with the real unit (os/tests/machine-secret-guest.sh)."""
-    crit = ("On a fresh TEST disk with a TPM: machine-secret probe says tpm2, describe is recorded; the area made at "
-            "the first start has key slot 1 only. State A (slot 0 only, the old key): the unit opens it, adds the new "
-            "key, proves it, removes slot 0; a marker in the area is still there. During that start no process's "
-            "command line or environment holds either key (every process sampled from /proc while the unit runs), "
-            "and neither key is in the journal. State B (slots 0 and 1): opened with the new key, slot 0 removed. "
-            "State A with slot 1 taken by another key: the new key cannot be added, the area opens on its old key, "
-            "slot 0 is kept")
+    """MS1: the machine area through machine-secret on a machine with a TPM
+    (os/tests/machine-secret-guest.sh): a fresh area has the new key alone
+    (slot 1); an area made the way the code before machine-secret made it
+    (slot 0, state A) is migrated to slots 0 and 1 and the old key still
+    opens it; B is left as it is; a slot 1 the keeper's key does not open
+    is replaced, slot 0 kept. Each with the real unit."""
+    crit = ("On a fresh TEST disk with a TPM: machine-secret probe says tpm2, describe exits 0 and names tpm2; the "
+            "area made at the first start has key slot 1 only. Every set-up step below checked, and the slots before "
+            "each case compared exactly. State A (slot 0 only, its key made as the code before T260 made it: "
+            "tpm2_hmac --hex to a file, given whole): the unit opens it, adds the new key to slot 1 and keeps slot 0; "
+            "the old key file still opens slot 0, the new key opens slot 1, a marker in the area is still there. "
+            "While the unit runs, a sample of every process's command line and environment taken from /proc in a "
+            "loop holds neither key, and neither key is in the journal. State B: opened, left as it is. Slot 1 "
+            "holding a key that is not the keeper's: replaced, authorised by the old key; both keys open after")
     d = overlay("MS1")
     with vm(d, "MS1") as v:
         v.login(300)
@@ -2795,9 +2797,10 @@ def t_machine_secret():
         _, out = v.run("bash /run/ms1.sh 2>&1", timeout=600)
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
-    want = ["fresh-slot1-only", "migrated-from-A", "previous-image-still-opens", "migrated-from-B", "failed-add-keeps-old"]
-    ok = all(got.get(k) == "yes" for k in want)
-    record("MS1", "The machine area through machine-secret; its migration from each state a cut start can leave",
+    want = ["probe-tpm2", "describe", "fresh-slot1-only", "previous-image-still-opens", "migrated-from-A",
+            "no-key-seen", "resting-B", "wrong-slot1-replaced"]
+    ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
+    record("MS1", "The machine area through machine-secret; the migration of an area made before it",
            crit, ok, f"results: {got}\n{out}")
 
 
@@ -2808,7 +2811,13 @@ def t_update_from_old():
     machine-secret, and again at a second start; the account signs in. Then
     back to main's image (bootc rollback): the area still opens there, and
     the account signs in (what a new image writes, the previous image must
-    still open)."""
+    still open).
+
+    What it stops proving: once main's own image has machine-secret, the
+    area main's image makes is already slot 1 only, and U3 no longer tests
+    the migration from the code before it (it says so in its evidence).
+    MS1 keeps testing that, with a slot 0 made the way the old code made
+    it."""
     crit = ("A disk installed from the TEST image of the newest successful base run on main, started with a TPM; an "
             "account u3 made with a password and a marker written in the machine area. After `bootc switch` to this "
             "run's image B and a restart: the system runs B, the area is open, key slot 1 is there (and slot 0 too, if "
@@ -2822,14 +2831,16 @@ def t_update_from_old():
     check = (f"cat /usr/lib/rouge/stamp 2>&1; echo \"slots $({AREA_SLOTS})\"; "
              "echo \"area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
              "echo \"marker $(cat /var/lib/rouge/area/shared/rouge-u3-marker 2>&1)\"; "
-             "PASSWORD=u3-password rouge-accounts signin u3 >/dev/null 2>&1; "
+             "echo \"before $(findmnt -n /home/u3 >/dev/null && echo open || echo closed)\"; "
+             "PASSWORD=u3-password rouge-accounts signin u3; echo \"signin $?\"; "
              "echo \"folder $(findmnt -n /home/u3 >/dev/null && echo open || echo closed)\"; "
              "rouge-accounts signout u3 >/dev/null 2>&1; "
              "journalctl -b -o cat --no-pager -u rouge-machine-area.service | grep 'rouge-machine-area:' | tail -6")
 
     def judged(out, image_b=True):
-        return (("image B" in out) == image_b and re.search(r"^slots (0:)?1:$", out, re.M) is not None
-                and "area open" in out and "marker u3" in out and "folder open" in out)
+        return (("image B" in out) == image_b and re.search(rf"^slots {re.escape(slots_after)}$", out, re.M)
+                is not None and "area open" in out and "marker u3" in out and "before closed" in out
+                and re.search(r"^signin 0$", out, re.M) is not None and "folder open" in out)
 
     def restart(v, what):
         m = v.mark()
@@ -2852,9 +2863,22 @@ def t_update_from_old():
                       "echo u3 > /var/lib/rouge/area/shared/rouge-u3-marker && sync && echo marker-written", timeout=300)
         ev.append(f"-- main's image:\n{s0}")
         ok &= "create 0" in s0 and "marker-written" in s0
+        # Main's image before machine-secret makes slot 0 (A), and the update
+        # adds slot 1 and keeps 0; one with machine-secret makes slot 1.
+        if re.search(r"^slots 0:$", s0, re.M):
+            slots_after = "0:1:"
+        elif re.search(r"^slots 1:$", s0, re.M):
+            slots_after = "1:"
+            ev.append("main's image already has machine-secret: this run does not test the migration from the "
+                      "code before it (MS1 does)")
+        else:
+            slots_after = "?"
+            ok = False
         _, sw = v.run("mkdir -p /run/imgb && mount -o ro LABEL=imageb /run/imgb && "
-                      "bootc switch --transport oci /run/imgb/layout 2>&1 | tail -5; echo rc=$?", timeout=1800)
+                      "{ bootc switch --transport oci /run/imgb/layout > /run/switch.log 2>&1; echo rc=$?; }; "
+                      "tail -5 /run/switch.log", timeout=1800)
         ev.append(f"switch:\n{sw}")
+        ok &= re.search(r"^rc=0$", sw, re.M) is not None
         for n in (1, 2):
             if not restart(v, f"restart {n}"):
                 ok = False
@@ -2864,8 +2888,10 @@ def t_update_from_old():
             ok &= good
             ev.append(f"-- this run's image, start {n} ({'ok' if good else 'NOT OK'}):\n{out}")
         # Back to main's image, as an update that fails goes back.
-        _, rb = v.run("bootc rollback 2>&1 | tail -3; echo rc=$?", timeout=600)
+        _, rb = v.run("{ bootc rollback > /run/rollback.log 2>&1; echo rc=$?; }; tail -3 /run/rollback.log",
+                      timeout=600)
         ev.append(f"rollback:\n{rb}")
+        ok &= re.search(r"^rc=0$", rb, re.M) is not None
         if ok and restart(v, "the rollback"):
             _, out = v.run(check, timeout=300)
             good = judged(out, image_b=False)

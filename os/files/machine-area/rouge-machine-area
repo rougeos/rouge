@@ -17,8 +17,11 @@
 # keeper's answer for a fixed label, the same at every boot, changed when the
 # keeper is cleared. Nothing secret is stored, and the key never goes
 # through a file, an argument or the environment: cryptsetup reads it from
-# a pipe (bash's process substitution, /dev/fd/N), with --keyfile-size so
-# that a short or empty answer is an error, never a key.
+# a pipe (/dev/fd/N), and only after machine-secret has exited 0 (key_in).
+# --keyfile-size is a second guard: our cryptsetup (2.8.9) refuses 0 or 31
+# bytes with it, for open, luksFormat, luksAddKey (either key) and
+# luksKillSlot alike ("Nothing to read on input", "Cannot read requested
+# amount of data"); it reads only the first 32 of 33.
 #
 # Key slots: slot 1 holds that key. Slot 0 holds the key of areas made
 # before machine-secret: the TPM's HMAC of "rouge machine-area v1" as
@@ -58,48 +61,120 @@ old_slot=0
 
 log() { echo "rouge-machine-area: $*"; }
 
+# The keeper is learnt once, at the start (probe), and every call names it
+# (--keeper), so that one start never mixes keepers.
+keeper=
 # machine-secret's own messages (a refusal, a keeper's fault; never a
 # secret) go to the log through fd 3, while cryptsetup's are quieted below:
 # so a keeper's error and a key that does not fit read differently.
 exec 3>&2
-new_key() { "${ms}" key machine-area 2>&3; }
-old_key() { "${ms}" legacy-key machine-area-v1 2>&3; }
+
+# key_in new|old: machine-secret writes the key into a pipe and is waited
+# for before anything reads it (32 or 64 bytes fit in a pipe's buffer), so
+# its exit status is known first: a refusal is never given to cryptsetup,
+# whatever cryptsetup would make of a short or empty key. Sets kfd to the
+# pipe's read end, given to cryptsetup as /dev/fd/N; key_out closes it.
+# The key is in no file, argument or environment variable.
+key_in() {
+    local verb=(key machine-area)
+    [ "$1" = old ] && verb=(legacy-key machine-area-v1)
+    exec {kfd}< <("${ms}" --keeper "${keeper}" "${verb[@]}" 2>&3)
+    if wait $!; then
+        return 0
+    fi
+    exec {kfd}<&-
+    log "machine-secret gave no ${1} key (${keeper})"
+    return 1
+}
+key_out() { exec {kfd}<&-; }
+
+# try CMD...: run a cryptsetup step that may fail without stopping the
+# script (set -e), and return its status.
+try() { local rc=0; "$@" || rc=$?; return "${rc}"; }
 
 # Open with one slot's key and no token: a token planted in a substituted
 # header is never tried (spec 04 section 3.6.2, proof step 4). cryptsetup is
 # quiet when the slot is not the one: the caller says what happened.
 open_new() {
-    cryptsetup open --type luks2 --key-file <(new_key) --keyfile-size 32 --key-slot "${new_slot}" \
-        --disable-external-tokens "$1" "${name}" 2>/dev/null
+    key_in new || return 1
+    local rc=0
+    cryptsetup open --type luks2 --key-file "/dev/fd/${kfd}" --keyfile-size 32 --key-slot "${new_slot}" \
+        --disable-external-tokens "$1" "${name}" 2>/dev/null || rc=$?
+    key_out
+    return "${rc}"
 }
+# Only the TPM ever had the old key: with another keeper it is not tried.
 open_old() {
-    cryptsetup open --type luks2 --key-file <(old_key) --keyfile-size 64 --key-slot "${old_slot}" \
-        --disable-external-tokens "$1" "${name}" 2>/dev/null
+    [ "${keeper}" = tpm2 ] || return 1
+    key_in old || return 1
+    local rc=0
+    cryptsetup open --type luks2 --key-file "/dev/fd/${kfd}" --keyfile-size 64 --key-slot "${old_slot}" \
+        --disable-external-tokens "$1" "${name}" 2>/dev/null || rc=$?
+    key_out
+    return "${rc}"
+}
+new_opens() {
+    key_in new || return 1
+    local rc=0
+    cryptsetup open --test-passphrase --type luks2 --key-file "/dev/fd/${kfd}" --keyfile-size 32 \
+        --key-slot "${new_slot}" --disable-external-tokens "${image}" 2>/dev/null || rc=$?
+    key_out
+    return "${rc}"
 }
 
-slot_active() {
-    cryptsetup luksDump "${image}" | grep -Eq "^  ${1}: luks2"
+# The active key slots, as "0 1"; a header that cannot be read is an error,
+# never "no slot".
+slots() {
+    local dump
+    dump=$(cryptsetup luksDump "${image}") || return 1
+    printf '%s\n' "${dump}" | sed -n '/^Keyslots:/,/^Tokens:/p' | awk '/^  [0-9]+: / {sub(":", "", $1); printf "%s ", $1}'
 }
 
-# State A to B, with the area open through slot 0: add the new key to slot
-# 1 and prove that it opens the area. Slot 0 stays (header comment).
+# Add the new key to slot 1, authorised by the old key, and prove it opens.
+add_new() {
+    key_in old || return 1
+    local ofd=${kfd} rc=0
+    if ! key_in new; then
+        exec {ofd}<&-
+        return 1
+    fi
+    cryptsetup luksAddKey --key-file "/dev/fd/${ofd}" --keyfile-size 64 --new-keyfile-size 32 \
+        --new-key-slot "${new_slot}" --pbkdf pbkdf2 --pbkdf-force-iterations 1000 \
+        "${image}" "/dev/fd/${kfd}" || rc=$?
+    key_out
+    exec {ofd}<&-
+    [ "${rc}" = 0 ] && new_opens
+}
+
+# With the area open through slot 0 (state A, or a slot 1 that the keeper's
+# key does not open): add the new key to slot 1 and prove that it opens the
+# area. Slot 0 stays (header comment). Any failure is logged and leaves the
+# area open on slot 0.
 migrate() {
-    if slot_active "${new_slot}"; then
-        log "slot ${new_slot} holds a key that is not the keeper's; the area stays on its old key (slot ${old_slot})"
+    local have
+    if ! have=$(slots); then
+        log "the area's header could not be read; it stays on its old key (slot ${old_slot})"
         return 0
     fi
-    log "an area made before machine-secret: adding its new key (slot ${new_slot}); the old one (slot ${old_slot}) is kept"
-    if ! cryptsetup luksAddKey --key-file <(old_key) --keyfile-size 64 --new-keyfile-size 32 \
-            --new-key-slot "${new_slot}" --pbkdf pbkdf2 --pbkdf-force-iterations 1000 \
-            "${image}" <(new_key); then
-        log "the new key could not be added; the area stays on its old key (slot ${old_slot})"
-        return 0
+    if [[ " ${have} " == *" ${new_slot} "* ]]; then
+        # A slot 1 that the keeper's key does not open: a wrong answer at
+        # an earlier start, or a key that is not ours. Replaced once per
+        # start, authorised by the old key, which keeps opening slot 0.
+        log "slot ${new_slot} does not open with the keeper's key; it is replaced (the old key, slot ${old_slot}, is kept)"
+        key_in old || return 0
+        if ! try cryptsetup luksKillSlot --key-file "/dev/fd/${kfd}" --keyfile-size 64 "${image}" "${new_slot}"; then
+            key_out
+            log "slot ${new_slot} could not be removed; the area stays on its old key (slot ${old_slot})"
+            return 0
+        fi
+        key_out
+    else
+        log "an area made before machine-secret: adding its new key (slot ${new_slot}); the old one (slot ${old_slot}) is kept"
     fi
-    if cryptsetup open --test-passphrase --type luks2 --key-file <(new_key) --keyfile-size 32 \
-            --key-slot "${new_slot}" --disable-external-tokens "${image}"; then
+    if add_new; then
         log "migrated: the new key (slot ${new_slot}) opens the area"
     else
-        log "the new key was added but does not open the area; the old key (slot ${old_slot}) is kept"
+        log "the new key could not be added or does not open the area; the area stays on its old key (slot ${old_slot})"
     fi
 }
 
@@ -112,8 +187,11 @@ create() {
     chattr +C "${new}" 2>/dev/null || true
     fallocate -l "${size}" "${new}"
     # The secret is 256 random bits, so a fast key derivation is enough.
-    cryptsetup luksFormat --type luks2 -q --batch-mode --key-file <(new_key) --keyfile-size 32 \
+    # A keeper that refuses here leaves only machine.area.new, never used.
+    key_in new || exit 1
+    cryptsetup luksFormat --type luks2 -q --batch-mode --key-file "/dev/fd/${kfd}" --keyfile-size 32 \
         --key-slot "${new_slot}" --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --label rouge-machine "${new}"
+    key_out
     open_new "${new}"
     # 4 KiB sectors: readable by 4 KiB and 16 KiB page kernels alike (spec 36).
     mkfs.btrfs -q --sectorsize 4096 -L rouge-machine "/dev/mapper/${name}"
@@ -149,14 +227,17 @@ secure_dir() {
 
 start() {
     secure_dir
-    local keeper
+    if [ -e "/dev/mapper/${name}" ]; then
+        log "the machine area is open already (/dev/mapper/${name}); nothing is done"
+        exit 1
+    fi
     if ! keeper=$("${ms}" probe); then
         log "no keeper of the machine's secret answers on this machine; the machine area cannot be opened (no mode without one yet)"
         exit 1
     fi
     log "keeper: ${keeper}"
     # What its binding means here (no secret), once at each opening.
-    "${ms}" describe 2>&3 | while IFS= read -r line; do log "keeper: ${line}"; done
+    "${ms}" --keeper "${keeper}" describe 2>&3 | while IFS= read -r line; do log "keeper: ${line}"; done
     [ -e "${image}" ] || create
     if open_new "${image}"; then
         # State B or C.
@@ -189,6 +270,11 @@ stop() {
     [ -e "/dev/mapper/${name}" ] && cryptsetup close "${name}"
     return 0
 }
+
+# One start or stop at a time: two at once would share machine.area.new and
+# the mapping's name, and the second would read "the key does not open".
+exec 9>/run/rouge-machine-area.lock
+flock 9
 
 case "${1:-}" in
     start) start ;;

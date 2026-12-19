@@ -18,6 +18,7 @@ import importlib.util
 import os
 import stat
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -56,6 +57,7 @@ class Backends(unittest.TestCase):
         self.order = os.path.join(self.tmp.name, "backends")
         self.state = os.path.join(self.tmp.name, "keeper")
         # Root's, as the real backends are; here, whoever runs the tests.
+        self.uid = 0
         self.owner = mock.patch.object(ms.os, "stat", side_effect=self.stat_as_root)
         self.owner.start()
         self.addCleanup(self.owner.stop)
@@ -65,14 +67,15 @@ class Backends(unittest.TestCase):
 
     def stat_as_root(self, path, *a, **kw):
         st = self.real_stat(path, *a, **kw)
-        return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, 0, 0, st.st_size,
+        return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, self.uid, 0, st.st_size,
                                st.st_atime, st.st_mtime, st.st_ctime))
 
-    def backend(self, name, derive_sh, probe_rc=0):
+    def backend(self, name, derive_sh, probe_rc=0, probe_says=None):
         p = os.path.join(self.dir, name)
+        says = name if probe_says is None else probe_says
         with open(p, "w") as f:
             f.write("#!/bin/sh\n"
-                    f'case "$1" in probe) [ {probe_rc} = 0 ] && echo {name}; exit {probe_rc} ;;\n'
+                    f'case "$1" in probe) [ {probe_rc} = 0 ] && echo "{says}"; exit {probe_rc} ;;\n'
                     f"derive) {derive_sh} ;;\n"
                     "describe) echo boot-state=none ;;\n"
                     "esac\n")
@@ -82,8 +85,9 @@ class Backends(unittest.TestCase):
         with open(self.order, "w") as f:
             f.write("# the order\n" + "\n".join(names) + "\n")
 
-    def key(self, use="machine-area"):
-        return ms.key(use, order_file=self.order, backends_dir=self.dir, wait=1, state_root=self.state)
+    def key(self, use="machine-area", keeper=None):
+        return ms.key(use, order_file=self.order, backends_dir=self.dir, wait=1, state_root=self.state,
+                      keeper=keeper)
 
     def legacy(self):
         return ms.legacy_key("machine-area-v1", order_file=self.order, backends_dir=self.dir, wait=1,
@@ -126,8 +130,58 @@ class Backends(unittest.TestCase):
     def test_more_bytes_refused(self):
         self.backend("fake", "printf '%033d' 7")
         self.use("fake")
-        with self.assertRaisesRegex(ms.Refused, "33 bytes instead of 32"):
+        with self.assertRaisesRegex(ms.Refused, "more than 32 bytes"):
             self.key()
+
+    def test_endless_output_refused_without_reading_it_all(self):
+        self.backend("fake", "yes")
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "more than 32 bytes"):
+            self.key()
+
+    def test_all_zero_answer_refused(self):
+        self.backend("fake", "head -c 32 /dev/zero")
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "all zero"):
+            self.key()
+
+    def test_timeout_kills_the_whole_group(self):
+        pidfile = os.path.join(self.tmp.name, "child")
+        self.backend("fake", f"/bin/sleep 60 & echo $! > {pidfile}; wait")
+        self.use("fake")
+        t = time.monotonic()
+        with mock.patch.object(ms, "CALL_TIMEOUT", 1):
+            with self.assertRaisesRegex(ms.Refused, "no answer in 1 s"):
+                self.key()
+        self.assertLess(time.monotonic() - t, 10)
+        child = int(open(pidfile).read())
+        time.sleep(0.2)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(child, 0)
+
+    def test_probe_must_print_its_own_name(self):
+        self.backend("fake", "printf '%032d' 7", probe_says="other")
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "probe printed"):
+            self.key()
+
+    def test_name_with_a_newline_refused(self):
+        with self.assertRaisesRegex(ms.Refused, "not valid"):
+            ms.backend_path("fake\n", self.dir)
+
+    # One keeper per start: a caller that names it is refused if the choice
+    # would now be another.
+    def test_named_keeper_used(self):
+        self.backend("fake", "printf '%032d' 7")
+        self.use("fake")
+        self.assertEqual(len(self.key(keeper="fake")), 32)
+
+    def test_named_keeper_differs_refused(self):
+        self.backend("absent", "printf '%032d' 1", probe_rc=1)
+        self.backend("there", "printf '%032d' 2")
+        self.use("absent", "there")
+        with self.assertRaisesRegex(ms.Refused, "there answers now, not absent"):
+            self.key(keeper="absent")
 
     def test_nothing_with_exit_0_refused(self):
         self.backend("fake", "exit 0")
@@ -173,6 +227,34 @@ class Backends(unittest.TestCase):
         self.backend("weaker", "printf '%032d' 2")
         self.use("../../bin/sh", "weaker")
         with self.assertRaisesRegex(ms.Refused, "not valid"):
+            self.key()
+
+    # The checks on a backend's file, each alone.
+    def test_backend_not_roots_refused(self):
+        self.backend("fake", "printf '%032d' 7")
+        self.use("fake")
+        self.uid = 1000
+        with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
+            self.key()
+
+    def test_backend_other_writable_refused(self):
+        self.backend("fake", "printf '%032d' 7")
+        os.chmod(os.path.join(self.dir, "fake"), 0o757)
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
+            self.key()
+
+    def test_backend_not_executable_refused(self):
+        self.backend("fake", "printf '%032d' 7")
+        os.chmod(os.path.join(self.dir, "fake"), 0o644)
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
+            self.key()
+
+    def test_backend_not_a_regular_file_refused(self):
+        os.mkdir(os.path.join(self.dir, "fake"), 0o755)
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
             self.key()
 
     def test_group_writable_backend_stops(self):
@@ -224,6 +306,19 @@ class Backends(unittest.TestCase):
         self.use("tpm2")
         got = self.legacy()
         self.assertEqual(got, (b"%032d" % 5).hex().encode())
+
+
+class Main(unittest.TestCase):
+    def test_not_root_refused(self):
+        with mock.patch.object(ms.os, "geteuid", return_value=1000):
+            self.assertEqual(ms.main(["machine-secret", "probe"]), 1)
+
+    def test_key_checks_its_output_before_asking(self):
+        # stdout a file: refused before any keeper is asked.
+        with tempfile.TemporaryFile() as f, mock.patch.object(ms.os, "geteuid", return_value=0), \
+                mock.patch.object(ms, "choose", side_effect=AssertionError("asked")), \
+                mock.patch.object(ms.sys.stdout, "fileno", return_value=f.fileno()):
+            self.assertEqual(ms.main(["machine-secret", "key", "machine-area"]), 1)
 
 
 class Output(unittest.TestCase):
