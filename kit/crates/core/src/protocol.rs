@@ -31,6 +31,11 @@ pub enum Kind {
     Scene,
     /// A glyph drawn from path data ([`crate::props::Glyph`]), sized and coloured by its style.
     Icon,
+    /// A surface of an app with no window, attached to the display rather than placed by the
+    /// user (the desktop's background, a bar, a dock): its `shell` prop
+    /// ([`crate::shell::ShellSurface`]) says where. Only at the top of the tree; laid out as a
+    /// view inside it (`docs/shell-surfaces.md`).
+    ShellSurface,
 }
 
 impl Kind {
@@ -46,6 +51,7 @@ impl Kind {
             "surface" => Kind::Surface,
             "scene" => Kind::Scene,
             "icon" => Kind::Icon,
+            "shell_surface" => Kind::ShellSurface,
             _ => return None,
         })
     }
@@ -62,6 +68,7 @@ impl Kind {
             Kind::Surface => "surface",
             Kind::Scene => "scene",
             Kind::Icon => "icon",
+            Kind::ShellSurface => "shell_surface",
         }
     }
 }

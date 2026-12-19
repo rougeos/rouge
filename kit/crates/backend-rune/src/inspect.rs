@@ -107,6 +107,10 @@ fn convert(v: &Value) -> InspectNode {
 
 impl Inspector for RuneInspector {
     fn tree(&self) -> Result<InspectNode, String> {
+        // An app of shell surfaces has no window for the renderer to describe (shell.rs).
+        if crate::shell::active() {
+            return Ok(crate::shell::inspect_tree());
+        }
         let r = self.call("tree", json!({}), Duration::from_secs(20))?;
         let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
         Ok(convert(acc))
