@@ -5,7 +5,7 @@
 //! earlier proof (spec 02 section 10.1) did, reduced to what one window of
 //! ours needs.
 
-use std::{cell::RefCell, path::PathBuf, time::Instant};
+use std::{cell::RefCell, collections::VecDeque, path::PathBuf, time::Instant};
 
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
@@ -124,6 +124,9 @@ pub struct Comp {
     /// Frame callbacks owed after a frame that drew nothing (sent one frame
     /// later, so a client that commits without damage cannot spin us).
     pub callbacks_timer: Option<RegistrationToken>,
+    /// The serials of the last key and button events, and the client each
+    /// went to: a popup grab must name one of its own (xdg_popup.grab).
+    pub recent_input: VecDeque<(Serial, ClientId)>,
 }
 
 impl Comp {
@@ -210,6 +213,7 @@ impl Comp {
             dirty: true,
             render_queued: false,
             callbacks_timer: None,
+            recent_input: VecDeque::new(),
         }
     }
 
@@ -298,6 +302,49 @@ impl Comp {
         popup.with_pending_state(|state| {
             state.geometry = state.positioner.get_unconstrained_geometry(target);
         });
+    }
+}
+
+impl Comp {
+    /// A popup grab is allowed when the popup's root is a mapped window (or
+    /// layer surface), and the serial is that of a key or button event this
+    /// client was sent, or the client already holds the popup grab (a nested
+    /// menu). Neither the pointer nor the keyboard may be grabbed by anything
+    /// else.
+    fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
+        let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
+        let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
+        let mapped = self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root))
+            || layer_map_for_output(&self.output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some();
+        if !mapped {
+            return Err("its window is not mapped");
+        }
+        let client = surface.wl_surface().client().ok_or("no client")?.id();
+        let keyboard = seat.get_keyboard().ok_or("no keyboard")?;
+        let pointer = seat.get_pointer().ok_or("no pointer")?;
+        let holds_grab = keyboard.is_grabbed()
+            && keyboard.current_focus().and_then(|f| f.client()).is_some_and(|c| c.id() == client);
+        let from_input = self.recent_input.iter().any(|(s, c)| *s == serial && *c == client);
+        if !(from_input || holds_grab) {
+            return Err("the serial is not of an input event sent to this client");
+        }
+        if keyboard.is_grabbed() && !(holds_grab || keyboard.has_grab(serial)) {
+            return Err("the keyboard is grabbed");
+        }
+        if pointer.is_grabbed() && !(holds_grab || pointer.has_grab(serial)) {
+            return Err("the pointer is grabbed");
+        }
+        Ok(())
+    }
+
+    /// Remember the serial of a key or button event and its client.
+    pub fn note_input(&mut self, serial: Serial, surface: Option<&WlSurface>) {
+        if let Some(c) = surface.and_then(|s| s.client()) {
+            if self.recent_input.len() >= 16 {
+                self.recent_input.pop_front();
+            }
+            self.recent_input.push_back((serial, c.id()));
+        }
     }
 }
 
@@ -475,35 +522,29 @@ impl XdgShellHandler for Comp {
     }
 
     fn grab(&mut self, surface: PopupSurface, seat: WlSeat, serial: Serial) {
-        // As anvil: keyboard and pointer go to the popup; a click outside
-        // its client's surfaces dismisses it (popup_done).
-        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
-        let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
-        let kind = PopupKind::Xdg(surface);
-        let Ok(root) = find_popup_root_surface(&kind) else { return };
-        let known = self.window_for_surface(&root).is_some()
-            || layer_map_for_output(&self.output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some();
-        if !known {
-            return;
-        }
-        let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
-        if let Some(keyboard) = seat.get_keyboard() {
-            if keyboard.is_grabbed()
-                && !(keyboard.has_grab(serial) || keyboard.has_grab(grab.previous_serial().unwrap_or(serial)))
-            {
-                grab.ungrab(PopupUngrabStrategy::All);
+        // Every check before any focus or grab is set; a refused grab
+        // dismisses the popup (xdg_popup.grab: popup_done).
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
+        match self.popup_grab_allowed(&surface, &seat, serial) {
+            Ok(()) => {}
+            Err(why) => {
+                tracing::info!("popup grab refused: {why}");
+                surface.send_popup_done();
                 return;
             }
+        }
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
+        let kind = PopupKind::Xdg(surface.clone());
+        let Ok(root) = find_popup_root_surface(&kind) else { return };
+        let Ok(grab) = self.popups.grab_popup(root, kind, &seat, serial) else {
+            surface.send_popup_done();
+            return;
+        };
+        if let Some(keyboard) = seat.get_keyboard() {
             keyboard.set_focus(self, grab.current_grab(), serial);
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
         if let Some(pointer) = seat.get_pointer() {
-            if pointer.is_grabbed()
-                && !(pointer.has_grab(serial) || pointer.has_grab(grab.previous_serial().unwrap_or_else(|| grab.serial())))
-            {
-                grab.ungrab(PopupUngrabStrategy::All);
-                return;
-            }
             pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
         }
     }

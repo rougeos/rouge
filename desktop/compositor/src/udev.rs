@@ -497,13 +497,15 @@ impl Comp {
         match event {
             InputEvent::Keyboard { event } => {
                 let kb = self.seat.get_keyboard().unwrap();
+                let serial = SERIAL_COUNTER.next_serial();
+                self.note_input(serial, kb.current_focus().as_ref());
                 // Ctrl+Alt+F1..F12 switch virtual terminals through logind;
                 // everything else goes to the focused client.
                 let vt = kb.input::<i32, _>(
                     self,
                     event.key_code(),
                     event.state(),
-                    SERIAL_COUNTER.next_serial(),
+                    serial,
                     event.time(),
                     |_, _, keysym| {
                         let sym = keysym.modified_sym().raw();
@@ -545,12 +547,15 @@ impl Comp {
                         self.focus_window(&w);
                     }
                 }
+                let serial = SERIAL_COUNTER.next_serial();
+                let target = pointer.current_focus();
+                self.note_input(serial, target.as_ref());
                 pointer.button(
                     self,
                     &ButtonEvent {
                         button: event.button_code(),
                         state,
-                        serial: SERIAL_COUNTER.next_serial(),
+                        serial,
                         time: event.time(),
                     },
                 );

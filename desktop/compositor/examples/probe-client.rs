@@ -177,6 +177,7 @@ fn main() {
             }
             ["popup", w, h, rgb, grab @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let done_before = cx.state.popup_done;
                 let parent = &win.as_ref().unwrap().xdg;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(w, h);
@@ -201,9 +202,8 @@ fn main() {
                 if grab.is_empty() {
                     "ok".into()
                 } else {
-                    let before = cx.state.popup_done;
                     cx.dispatch_for(Duration::from_millis(300));
-                    format!("ok done {}", cx.state.popup_done - before)
+                    format!("ok done {}", cx.state.popup_done - done_before)
                 }
             }
             ["popup-destroy"] => {
