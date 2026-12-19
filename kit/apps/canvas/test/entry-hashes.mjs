@@ -1,7 +1,7 @@
 // A picture of every entry, light and dark side by side, at scales 1 and 2, and its SHA-256: two
 // runs' outputs compared line by line say which entries draw differently (T212, the proof that the
 // new default draws what main's "macOS" line setting drew). Inside the build machine, from kit/:
-//   node apps/canvas/test/entry-hashes.mjs [--lines macos]
+//   node apps/canvas/test/entry-hashes.mjs [--lines macos] [--audit] [--only REGEX]
 import { Canvas, startHeadless, stopHeadless } from "../../../packages/canvas/node/control/client.mjs";
 import { requireFonts } from "@rouge-kit/cli/fonts";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ requireFonts("the entry hashes");
 const kit = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const args = process.argv.slice(2);
 const audit = args.includes("--audit");
+const only = args.includes("--only") ? new RegExp(args[args.indexOf("--only") + 1]) : null;
 // macOS's line for Inter or Fira Code at `size` (design/tokens.md, "Line heights").
 const macos = (size, mono) => {
   const [a, d] = mono ? [1800 / 1950, 600 / 1950] : [1984 / 2048, 494 / 2048];
@@ -25,7 +26,7 @@ const rec = await startHeadless({ folders: [kit], size: "1400x900" });
 const c = new Canvas(rec);
 try {
   const { entries } = await c.entries();
-  for (const e of entries.filter((x) => !x.hidden)) {
+  for (const e of entries.filter((x) => !x.hidden && (!only || only.test(`${x.group} / ${x.title}`)))) {
     if (audit) {
       // Every text whose line is neither macOS's for its size nor one of the ratios kept (normal
       // 1.25, leading-none 1, leading-snug 1.375, the display sizes' Tailwind ratios).
