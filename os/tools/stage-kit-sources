@@ -1,0 +1,26 @@
+#!/bin/bash
+# Stages what os/elements/kit/node-host.bst builds from (task T074), into the
+# gitignored os/build/kit-src/: kit/ (its sources, without build outputs or
+# node_modules), every crate kit's Cargo.lock names (`cargo vendor --locked`,
+# which needs the network: the build sandbox has none) and the cargo
+# configuration that points cargo at them. Cargo.lock's checksums and
+# --locked keep it pinned; BuildStream keys the element on this folder's
+# content. Run it before `bst` builds the element, in CI and locally.
+#
+#   os/tools/stage-kit-sources
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$(dirname "$here")")
+out=$repo/os/build/kit-src
+rm -rf "$out"; mkdir -p "$out/kit"
+t0=$(date +%s)
+# kit/ as git tracks it at this checkout (no target/, no node_modules), and the licence.
+git -C "$repo" archive HEAD kit LICENSE | tar -x -C "$out"
+cd "$out/kit"
+# Any recent cargo reads the lock file as it is; the renderer's toolchain is not needed to vendor.
+export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-stable}
+mkdir -p .cargo
+cargo vendor --locked --versioned-dirs ../vendor > .cargo/config.toml
+# cargo vendor writes the path as given; make it relative to kit/ so it works inside the sandbox.
+sed -i.bak 's|directory = ".*vendor"|directory = "../vendor"|' .cargo/config.toml && rm -f .cargo/config.toml.bak
+echo "stage-kit-sources: $(ls ../vendor | wc -l | tr -d ' ') crates, $(du -sh .. | cut -f1) in $(( $(date +%s) - t0 )) s"

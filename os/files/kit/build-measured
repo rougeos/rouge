@@ -1,0 +1,44 @@
+#!/bin/bash
+# Runs a command and samples memory every second while it runs (task T074):
+# the lowest MemAvailable of the build sandbox's machine, and the highest
+# resident size (VmHWM) of any one rustc process with the crate it compiled.
+# Bash builtins and /proc only: the sandbox has no ps or GNU time.
+#
+#   build-measured OUT_FILE COMMAND...
+#
+# Writes OUT_FILE (key=value lines) and prints it; exits with the command's
+# status.
+set -u
+out=$1; shift
+kb() { local k v u; while read -r k v u; do [ "$k" = "$1:" ] && { echo "$v"; return; }; done < /proc/meminfo; }
+total=$(kb MemTotal)
+t0=$SECONDS
+(
+  low=$total peak=0 peak_crate=none
+  while :; do
+    a=$(kb MemAvailable); (( a < low )) && low=$a
+    for d in /proc/[0-9]*; do
+      [ -r "$d/status" ] || continue
+      name= hwm=0
+      while read -r k v _; do
+        case $k in Name:) name=$v ;; VmHWM:) hwm=$v ;; esac
+      done < "$d/status" 2>/dev/null
+      [ "$name" = rustc ] || continue
+      if (( hwm > peak )); then
+        peak=$hwm
+        crate=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | { prev=; while read -r w; do [ "$prev" = --crate-name ] && { echo "$w"; break; }; prev=$w; done; })
+        peak_crate=${crate:-unknown}
+      fi
+    done
+    printf 'mem_total_kb=%s\nmem_available_low_kb=%s\nrustc_peak_rss_kb=%s\nrustc_peak_crate=%s\n' \
+      "$total" "$low" "$peak" "$peak_crate" > "$out.tmp" && mv "$out.tmp" "$out"
+    sleep 1
+  done
+) &
+sampler=$!
+"$@"; rc=$?
+sleep 1.5
+kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+{ echo "seconds=$(( SECONDS - t0 ))"; echo "status=$rc"; } >> "$out"
+echo "--- memory while building (T074) ---"; cat "$out"
+exit "$rc"

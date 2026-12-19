@@ -1,0 +1,86 @@
+# Task T074, on the branch base/kit-element only: one job that builds os/elements/kit/node-host.bst (the framework's native
+# module with the renderer) inside BuildStream on a standard hosted runner,
+# to measure the memory the renderer's main crate takes there (about 14 GB
+# on our build machine; the runner has 16 GB). One architecture. It restores
+# freedesktop-sdk's artifacts from main's cache entries and never saves to
+# the cache, so it does not touch the OS workflows' entries. The element's
+# sources (kit/ and its crates) are staged by os/tools/stage-kit-sources.
+name: kit-element
+
+on:
+  push:
+    branches: [base/kit-element]
+    paths: [os/elements/kit/**, os/files/kit/**, os/tools/stage-kit-sources, .github/workflows/kit-element.yml]
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: 'Parallel compile jobs inside the element (empty: the number of processors)'
+        default: ''
+
+concurrency:
+  group: kit-element-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        hf() { { git ls-files -s os/elements/freedesktop-sdk.bst os/elements/plugins
+                 printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^  - file-owners$/d' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
+        echo "FDSDK_KEY=fdsdk-aarch64-$(hf)" >> "$GITHUB_ENV"
+        echo "FDSDK_ALL_KEY=fdsdk-all-aarch64-$(hf)" >> "$GITHUB_ENV"
+        os/tools/ci-prepare
+        free -m; nproc; df -h /
+    - name: Restore freedesktop-sdk's missing artifacts (restore only)
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}-run-none
+        restore-keys: ${{ env.FDSDK_KEY }}-run-
+    - name: Restore freedesktop-sdk's artifacts (restore only)
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}-run-none
+        restore-keys: |
+          ${{ env.FDSDK_ALL_KEY }}-run-
+          fdsdk-all-aarch64-
+    - name: Import the cache
+      run: |
+        sudo -E os/tools/own-cache import fdsdk-cache
+        sudo -E os/tools/own-cache import fdsdk-all-cache
+    - name: Stage kit and its crates
+      run: |
+        cargo --version
+        os/tools/stage-kit-sources
+    - name: Build the element, sampling the runner's memory
+      run: |
+        # The runner's view, beside the sandbox's own (os/files/kit/build-measured).
+        ( while sleep 2; do echo "$(date +%s) $(awk '/^MemAvailable/ {print $2}' /proc/meminfo) $(awk '/^SwapFree/ {print $2}' /proc/meminfo)"; done ) > mem.txt &
+        sampler=$!
+        jobs_opt=()
+        [ -n "${{ inputs.jobs }}" ] && jobs_opt=(--max-jobs "${{ inputs.jobs }}")
+        t0=$(date +%s); rc=0
+        sudo -E os/tools/bst-fetch-retry os/tools/bst --option arch aarch64 build "${jobs_opt[@]}" kit/node-host.bst || rc=$?
+        kill $sampler || true
+        echo "build_seconds=$(( $(date +%s) - t0 )) status=$rc"
+        total=$(awk '/^MemTotal/ {print $2}' /proc/meminfo)
+        sort -k2 -n mem.txt | head -1 | awk -v t="$total" '{printf "runner: lowest MemAvailable %d MiB of %d MiB\n", $2/1024, t/1024}'
+        sudo -E os/tools/bst --option arch aarch64 artifact checkout kit/node-host.bst --directory out || true
+        cat out/usr/lib/rouge-kit/measurements/build-settings.txt || true
+        cat out/usr/lib/rouge-kit/measurements/build-memory.txt || true
+        ls -la out/usr/lib/rouge-kit/addon || true
+        exit $rc
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: kit-element-measure
+        path: |
+          mem.txt
+          out/usr/lib/rouge-kit/measurements
