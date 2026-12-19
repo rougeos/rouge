@@ -107,10 +107,21 @@ work with no network. What differs for kit:
   members, and the fork keeps the crates it patches (wgpu, naga, winit and four more) in
   `vendor/`, excluded from its workspace; cargo itself finds a crate anywhere in the repository.
   And it resolves `workspace = true` in a target's dependencies but not in a target's dev- or
-  build-dependencies, which the fork's crates use. A local copy of the plugin with both fixed
-  (`os/plugins/cargo2-tree/`, kind `cargo2_tree`) fetches and stages everything; the fixes belong
-  upstream (buildstream-plugins-community) so that the copy can go. Fetching from cold takes about
-  8 minutes, most of it the fork fetched once per git crate (34 times, about 12 s each).
+  build-dependencies, which the fork's crates use. Both were confirmed by fixing them in a local
+  copy, which then fetched and staged everything and let cargo resolve kit's workspace offline.
+  That copy is gone: the plugin is LGPL and the repository is MIT, and copyleft files in our tree
+  are the owner's call (D122). Fetching from cold took about 8 minutes, most of it the fork fetched
+  once per git crate (34 times, about 12 s each).
+- **How the crates get into the build instead** (the OS coordinator's choice, 2026-12-18): a
+  staging step before `bst` runs `cargo vendor --locked` for kit at the pinned state (the runner
+  has the network, the sandbox does not) into a gitignored folder under `os/`, copies `kit/`
+  beside it, and the element takes that folder as a plain `local` source with a cargo
+  configuration pointing at the vendored crates. Cargo.lock's checksums and `--locked` keep it
+  pinned, and BuildStream keys the element on the folder's content. This also removes the pinned
+  commit of our own repository as a source. The alternatives that were weighed: the two fixes
+  sent upstream to buildstream-plugins-community and a newer plugin pin (slow, not in our hands);
+  a source plugin of our own written from scratch under MIT (started by the OS side as T221; the
+  element moves to it when it lands); and the vendoring step, which needs nothing but cargo.
 - **kit/ is outside the BuildStream project.** A `local` source cannot reach outside `os/`, and
   `os/tools/bst` mounts only `os/`. For the first element the repository itself is a `git_repo`
   source at a pinned commit (simple, but every change to kit then needs that pin moved). The way
@@ -249,15 +260,131 @@ cursor set as an element; the user unit and its environment from T208 instead of
 tool; Node and the kit element for the background scene. Started by the same `systemd-run` shape
 the OS side proved, then by T208's unit.
 
-## 5. The first run (to come)
+## 5. First run
 
-The canvas built for the image, put in the test user's folder on a running TEST image in T209's
-VM, started as a client of anvil in the user's session, with software rendering. What is measured
-there: the canvas's own inspect interface answering from inside the VM, anvil's log, a picture
-taken by the VM's own tools, time from start to first frame, frame time of a scrolling list and of
-a window drag, memory.
+**Record, 2026-12-18.** The canvas drew on our TEST image, as a client of the test compositor
+(anvil), in a VM on an Apple Silicon Mac, with software rendering only. The VM: `os/tools/mac-vm`
+(T209), the aarch64 TEST image of base run 50328970116, QEMU under HVF, 4 processors, 4 GiB,
+`virtio-gpu-pci` without GL at 1280×800 (Mesa draws with llvmpipe and lavapipe). Everything was
+copied in by hand; no image was built.
 
-The build environment: our build machines' Fedora 44 (glibc 2.43, older than the image's 2.44),
-because the module links nothing but the C library, libm and libgcc_s, all of which the image
-has in newer versions; Node's official build likewise needs only glibc 2.28 and libstdc++. For
-this quick loop only: the element builds inside freedesktop-sdk's own sandbox.
+### The steps
+
+On the Mac, from a checkout (paths under the main checkout's gitignored `build/`):
+
+```sh
+export MAC_VM_DIR=<main checkout>/build/mac-vm-kit MAC_VM_SSH_PORT=2291   # a VM of one's own
+os/tools/mac-vm make 50328970116        # 20 min: download 5.4, seal 8.8, install 4.5
+os/tools/mac-vm start                   # 31 s to SSH
+```
+
+The payload, built on a build machine (Fedora 44, arm64): the native module
+(`kit/crates/node-host/build-addon.sh`, 146 s through the shared lock with the shared compile
+cache), `npm ci` in a copy of `kit/` with Node 26.15.0, and Node's official binary: 369 MB.
+
+In the VM, as root (`os/tools/mac-vm ssh ...`):
+
+```sh
+NEWPASSWORD=... rouge-accounts create kit --size 4G     # a user; its folders /home/kit/{apps,config,user}
+PASSWORD=... rouge-accounts signin kit                   # opens the folders; starts no session
+# the payload, piped in: tar -c payload | mac-vm ssh 'tar -x -C /home/kit/user/t074'; chown -R kit
+rouge-test-graphics start --software                     # anvil, as root, on tty7, in its own logind session
+systemctl start user@1000.service                        # BY HAND: the user's service manager
+chmod 711 /run/user/0; chmod 777 /run/user/0/wayland-1   # BY HAND: anvil's socket opened to the user
+```
+
+Then the canvas, as the user, through its service manager (as `os/tests/flatpak-guest.py`'s
+`as_user` does):
+
+```sh
+setpriv --reuid=1000 --regid=1000 --init-groups -- \
+  env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus HOME=/home/kit \
+  systemd-run --user --unit=kit-canvas --collect \
+  /home/kit/user/t074/run-canvas.sh app PAINTER /run/user/0/wayland-1
+```
+
+`run-canvas.sh` sets the painter, `WAYLAND_DISPLAY` to anvil's socket by its full path, and execs
+`node packages/canvas/node/cli.mjs dev`. Input for the measurements went into the VM's own
+virtual tablet through QEMU's QMP (`input-send-event`), never into the Mac. Frames were recorded
+through the canvas's inspect interface (`lists` with `record`, as `tests/bench/blur_frames.mjs`
+does); the pictures were taken by `os/tools/mac-vm shot` (QEMU's screendump).
+
+### What T208's session must make unnecessary
+
+Each was done by hand here:
+
+1. **The user's service manager.** `rouge-accounts signin` opens the user's folders but starts no
+   logind session, so `user@1000.service`, the session bus and `/run/user/1000` did not exist until
+   `systemctl start user@1000.service`.
+2. **The compositor as root, its socket opened to everyone.** anvil runs as root with its socket in
+   `/run/user/0`; the user could reach it only after `chmod 711 /run/user/0` and making the socket
+   writable by all, and with `WAYLAND_DISPLAY` set to its full path.
+3. **No graphical session for the user.** The canvas asked for the portal
+   (`org.freedesktop.portal.Desktop`); it failed after a 120 s timeout with "Current graphical user
+   session is inactive" and "Dependency failed for Portal service".
+4. **The environment by hand**: `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `WAYLAND_DISPLAY`.
+5. **Where the app lives**: copied by hand into `/home/kit/user/t074` (T210's quick loop).
+
+### What it showed
+
+Pictures (under `build/t074/shots/` of the main checkout, not in the repository): the canvas at
+start (`canvas-auto.png`), the Files prototype with 10,000 rows (`files-moved.png`), the materials
+desktop with its blur, before and after a window was dragged (`materials-gpu.png`,
+`materials-gpu-dragged.png`).
+
+- **Health**: `kit-canvas health --live` from inside the VM: 162 entries from 37 files, every file
+  loaded.
+- **Text**: Inter and Fira Code from our own files, sharp and correctly shaped at scale 1.
+  fontconfig's default sans is DejaVu Sans; no CJK or Arabic was looked at.
+- **Blur**: the materials desktop draws its backdrop blur on the software Vulkan path (lavapipe).
+- **Window placement**: anvil puts a new window at a place of its own (often the screen's centre),
+  and the canvas's window, the size of the screen, then reaches past its edges. It was moved to the
+  corner by its title bar each time. anvil also draws its own title bar (a green strip with two
+  buttons), which our apps do not want (server-side decorations).
+- **Cursor**: anvil's built-in fallback arrow ("Unable to load xcursor: Theme has no default
+  cursor"); the image has no cursor theme.
+- **Scale**: 1 (anvil's output at 1280×800); fractional scales were not tried with the canvas.
+
+### Numbers
+
+Each painter in a fresh canvas. "Scrolling": 120 wheel clicks 30 ms apart over the Files
+prototype's table of 10,000 rows. "Drag": the Documents window of the materials desktop dragged
+over the blurred wallpaper for 1.5 s. Frame rate and interval are of the frames the canvas drew
+(intervals over 200 ms left out); the frame's cost is the canvas's update plus the renderer's encode,
+medians. The output's rate is about 75 Hz (T209's clients drew at 72 to 75 frames a second).
+
+| | Software painter (`RUNE_CPU_FIRST=only`) | Vulkan on lavapipe | OpenGL on llvmpipe |
+| --- | --- | --- | --- |
+| Start to first frame | 1.8 to 3.0 s | 2.7 to 4.5 s | 1.8 to 3.2 s |
+| Scrolling, frames a second | 36 (interval 27 ms; cost 16 ms) | 17 (57 ms; 20 ms) | 12.5 (70 ms; 50 ms) |
+| Drag on the materials desktop | 5 (encode 216 ms) | 7 (interval 143 ms) | 8 (encode 75 ms) |
+| Memory of the canvas (resident) | 641 MB | 736 to 782 MB | 646 to 763 MB |
+
+anvil itself: 147 to 163 MB resident. The machine: 1.1 GB of 3.8 GB in use with the canvas open.
+
+How much to trust them: single runs, 4 virtual processors shared with anvil drawing on llvmpipe,
+input at 33 clicks a second, so the scroll's rate is also bounded by the input's. The first run with
+the default painter took 1.2 s to its first frame, a later one 3.2 s, and one start 30 s (while
+another canvas was still exiting): start times vary a lot here. The software painter is the only one
+fast enough for plain pages; nothing is fast enough for the blurred materials without a GPU, as in
+the UTM guest (`linux-vm.md`). The Vulkan and OpenGL figures for a plain page are below the
+software painter's, so the renderer's GPU paths on a software driver cost more than its own
+software painter.
+
+### Errors and warnings
+
+- The canvas, each start with a GPU painter: Mesa's probe of the AMD virtio driver prints
+  `MESA: error: vdrm_device_connect failed` and `radv/amdgpu: failed to initialize device`, eight
+  times, and `MESA-EGL: warning: egl: failed to create dri2 screen` twice. Harmless; noise in every
+  app's log until the image or the app stops probing that driver.
+- The canvas: React's `Each child in a list should have a unique "key" prop`, from
+  `WindowFrame` in a prototype: a fault of ours, to fix in kit.
+- The portal's timeout above.
+- anvil: `Preferred format AB24 / AR30 / AB30 not available`, `Erroneous EGL call didn't set
+  EGLError`, `Failed to destroy old mode property blob`, the cursor theme; all seen in the OS side's
+  own runs too.
+
+### What is not done
+
+Our own compositor (section 4); the canvas at scale 2 or 1.5; the Tasks app; delay from input to
+frame (the `drags` record holds none for a window moved this way); a run on real hardware with a GPU.
