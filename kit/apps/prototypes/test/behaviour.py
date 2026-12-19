@@ -2003,6 +2003,88 @@ def notifications():
         a.stop()
 
 
+def on_black_checks(a):
+    """Notifications and controls on black (desktop/notificationsOnBlack.canvas.tsx, T225): the
+    clock opens the column with the focus inside it and Escape gives it back to the clock; the
+    column is a dialog holding the controls and a list; clearing one and all removes what it says;
+    the rounded area is cropped, not moved, so the window partly under the crop is where it was,
+    takes a press where it shows and none under the black; a press on the desktop's background
+    closes the column."""
+    inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
+    cover = node(a, "ob-messages-cover")
+    before = list(cover.get("bounds") or [])
+    a.inspect.act("ob-clock", "focus")
+    time.sleep(0.2)
+    key("space")
+    time.sleep(0.4)
+    panel = node(a, "ob-panel")
+    check("onblack.opens-focused", panel.get("role") == "dialog" and panel.get("label") == "Controls and Notifications"
+          and any(i in inside() for i in focused(a)), [panel.get("role"), panel.get("label"), focused(a)])
+    lst = node(a, "ob-panel-list")
+    items = [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
+    named = {n.get("label") for n in walk(panel) if n.get("role") in ("switch", "slider", "checkbox")}
+    check("onblack.roles", lst.get("role") == "list" and len(items) >= 3 and all(n.get("label") for n in items)
+          and {"Wi-Fi", "Bluetooth", "Do Not Disturb", "Sound", "Display"} <= named,
+          [lst.get("role"), len(items), sorted(str(n) for n in named)])
+    clock = node(a, "ob-clock")
+    check("onblack.clock-expanded", "expanded" in (clock.get("states") or []), clock.get("states"))
+    key("Escape")
+    time.sleep(0.4)
+    check("onblack.escape", not node(a, "ob-panel") and "ob-clock" in focused(a), focused(a))
+
+    key("space")
+    time.sleep(0.4)
+    labels = lambda: [n.get("label") for n in walk(node(a, "ob-panel-list")) if n.get("role") == "listitem"]
+    was = labels()
+    click(a, "ob-panel-event-close")
+    time.sleep(0.3)
+    now = labels()
+    check("onblack.clear-one", "Calendar: Design review" in was and "Calendar: Design review" not in now
+          and len(now) == len(was) - 1, [was, now])
+
+    # Cropped, not moved: the window behind keeps its place and size.
+    after = list(node(a, "ob-messages-cover").get("bounds") or [])
+    column = node(a, "ob-panel").get("bounds") or [0, 0, 0, 0]
+    edge = column[0]
+    check("onblack.not-moved", before and before == after and after[0] < edge < after[0] + after[2],
+          [before, after, column])
+    o = window_rect(a.p.pid)
+    y = after[1] + after[3] - 40
+    # Under the black, in the column's margin: the window takes nothing, the column stays.
+    pointer("move", int(o["x"] + edge + 5), int(o["y"] + y))
+    pointer("click")
+    time.sleep(0.4)
+    check("onblack.no-press-under-black", bool(node(a, "ob-messages-cover")) and bool(node(a, "ob-panel")),
+          [bool(node(a, "ob-messages-cover")), bool(node(a, "ob-panel"))])
+    # Where it shows: the press goes to the window (it comes to the front), the column stays.
+    pointer("move", int(o["x"] + edge - 60), int(o["y"] + y))
+    pointer("click")
+    time.sleep(0.4)
+    check("onblack.press-where-visible", not node(a, "ob-messages-cover") and bool(node(a, "ob-panel")),
+          [bool(node(a, "ob-messages-cover")), bool(node(a, "ob-panel"))])
+    click(a, "ob-panel-clear-all")
+    time.sleep(0.3)
+    said = [n.get("label") for n in walk(node(a, "ob-panel")) if n.get("label")]
+    check("onblack.clear-all", not node(a, "ob-panel-list") and "No Notifications" in said, said)
+    # A press on the desktop's background, clear of both windows: the column closes.
+    pointer("move", int(o["x"] + 300), int(o["y"] + after[1] + after[3] - 30))
+    pointer("click")
+    time.sleep(0.4)
+    check("onblack.background-closes", not node(a, "ob-panel"), None)
+
+
+def on_black():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "notificationsOnBlack.mjs"), size="1440x900")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        on_black_checks(a)
+    finally:
+        a.stop()
+
+
 def lock_checks(a):
     """The lock screen (lock-screen/lockScreen.tsx, T205), candidate A with three people: the
     keyboard alone chooses a person, types, submits and goes back; the field is a secure field
@@ -2257,6 +2339,7 @@ def main():
     app_grid()
     launcher()
     notifications()
+    on_black()
     lock()
     combined()
     print(f"{len(failures)} failures", flush=True)
