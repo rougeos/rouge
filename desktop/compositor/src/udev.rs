@@ -32,7 +32,7 @@ use smithay::{
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
-            AbsolutePositionEvent, Axis, ButtonState, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
+            AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
             PointerButtonEvent, PointerMotionEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
@@ -545,6 +545,20 @@ impl Comp {
     fn on_session(&mut self, event: SessionEvent) {
         match event {
             SessionEvent::PauseSession => {
+                // Held keys and grabs end with the pause: their releases
+                // would never come.
+                let time = smithay::backend::input::InputTime::now();
+                let kb = self.seat.get_keyboard().unwrap();
+                for code in kb.pressed_keys() {
+                    let serial = SERIAL_COUNTER.next_serial();
+                    kb.input::<(), _>(self, code, smithay::backend::input::KeyState::Released, serial, time, |_, _, _| {
+                        FilterResult::Forward
+                    });
+                }
+                self.vt_keys.clear();
+                kb.unset_grab(self);
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
                 let Backend::Udev(u) = &mut self.backend else { return };
                 tracing::info!("session paused: the screen and input are given back");
                 u.active = false;
@@ -601,6 +615,13 @@ impl Comp {
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
         match event {
             InputEvent::Keyboard { event } => {
+                // Several keyboards share the seat: a key goes on with its
+                // first press and its last release (libinput's seat count).
+                let count = event.count();
+                let pressed = event.state() == smithay::backend::input::KeyState::Pressed;
+                if (pressed && count != 1) || (!pressed && count != 0) {
+                    return;
+                }
                 let kb = self.seat.get_keyboard().unwrap();
                 let serial = SERIAL_COUNTER.next_serial();
                 self.note_input(serial, kb.current_focus().as_ref());
@@ -612,18 +633,21 @@ impl Comp {
                     event.state(),
                     serial,
                     event.time(),
-                    |_, _, keysym| {
+                    |data, _, keysym| {
                         let sym = keysym.modified_sym().raw();
-                        if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym)
-                            && event.state() == smithay::backend::input::KeyState::Pressed
-                        {
+                        let code = keysym.raw_code();
+                        if !pressed && data.vt_keys.remove(&code) {
+                            // The release of a key whose press we kept.
+                            FilterResult::Intercept(0)
+                        } else if pressed && (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+                            data.vt_keys.insert(code);
                             FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)
                         } else {
                             FilterResult::Forward
                         }
                     },
                 );
-                if let Some(vt) = vt
+                if let Some(vt) = vt.filter(|v| *v > 0)
                     && let Backend::Udev(u) = &mut self.backend
                     && let Err(e) = u.session.change_vt(vt)
                 {
@@ -647,8 +671,10 @@ impl Comp {
                 let pointer = self.seat.get_pointer().unwrap();
                 let state = event.state();
                 if state == ButtonState::Pressed && !pointer.is_grabbed() {
+                    // The focus follows the surface hit: a click on a layer
+                    // surface above a window does not focus the window.
                     let pos = pointer.current_location();
-                    if let Some(w) = self.space.element_under(pos).map(|(w, _)| w.clone()) {
+                    if let Some(w) = self.surface_under(pos).and_then(|(s, _)| self.window_of(&s)) {
                         self.focus_window(&w);
                     }
                 }
@@ -668,8 +694,14 @@ impl Comp {
             }
             InputEvent::PointerAxis { event } => {
                 let mut frame = AxisFrame::new(event.time()).source(event.source());
+                let finger = matches!(event.source(), AxisSource::Finger | AxisSource::Continuous);
                 for axis in [Axis::Horizontal, Axis::Vertical] {
                     if let Some(v) = event.amount(axis) {
+                        // Fingers lifted: libinput's zero is the stop.
+                        if finger && v == 0.0 {
+                            frame = frame.stop(axis);
+                            continue;
+                        }
                         frame = frame.value(axis, v);
                         if let Some(d) = event.amount_v120(axis) {
                             frame = frame.v120(axis, d as i32);

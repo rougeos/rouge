@@ -134,6 +134,8 @@ pub struct Comp {
     /// The serials of the last key and button events, and the client each
     /// went to: a popup grab must name one of its own (xdg_popup.grab).
     pub recent_input: VecDeque<(Serial, ClientId)>,
+    /// Keys whose press switched the VT: their release is not forwarded.
+    pub vt_keys: std::collections::HashSet<smithay::input::keyboard::Keycode>,
 }
 
 impl Comp {
@@ -223,6 +225,7 @@ impl Comp {
             last_empty_pass: None,
             callbacks_timer: None,
             recent_input: VecDeque::new(),
+            vt_keys: Default::default(),
         })
     }
 
@@ -504,6 +507,21 @@ impl Comp {
         let time = smithay::backend::input::InputTime::now();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
         pointer.frame(self);
+    }
+
+    /// The mapped window a surface belongs to (itself, a subsurface, or a
+    /// popup of it).
+    pub fn window_of(&self, surface: &WlSurface) -> Option<Window> {
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        if let Some(p) = self.popups.find_popup(&root)
+            && let Ok(r) = find_popup_root_surface(&p)
+        {
+            root = r;
+        }
+        self.space.elements().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root)).cloned()
     }
 
     /// Whether commits to this root surface can change what is on screen.
