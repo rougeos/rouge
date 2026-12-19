@@ -132,7 +132,7 @@ host_key_changed() {
   reached=$(probe) || rc=$?
   [ "$rc" = 0 ] || { log "after recording it: $reached"; return "$rc"; }
   local fp mfp
-  fp=$("$root/lab/ssh.sh" fingerprint | awk '{print $2; exit}')
+  fp=$("$root/lab/ssh.sh" fingerprint | awk '{for (i = 1; i <= NF; i++) if ($i ~ /^SHA256:/) {print $i; exit}}')
   mfp=$(machine_fingerprint)
   log "   recorded host key:          $fp"
   log "   the machine's own log says: ${mfp:-(no rouge-dev line: an image without the dev door)}"
