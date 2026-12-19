@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T13:41Z
+updated: 2026-12-19T14:29Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -61,3 +61,6 @@ Lean: 1
 - 2026-12-19T13:36Z 1925b8bf: a mapping left by a failed start is closed by the next start; a second start of an open area exits 0. MS1 gains both (stale-mapping-closed, second-start-ok), all MS1 results yes in the Mac VM. Head 1925b8bf waits for run 50490020402 to end before the push
 - 2026-12-19T13:40Z Fix run 50490020402 (65be718e): success, 43.1 min, every job green. D3 passes: disk X same ID at both starts (fbcabf5d...), kept root-only, source new then stored, journal folders 1 then 1, waits 0.04/0.09 s; disk Y another ID; a bad kept file refused ('not 33 bytes long'), keep unit failed, file left. Pushed head 1925b8bf (stage 1 complete 8f0e5b00, merge of main, stage 2): run 50494195565
 - 2026-12-19T13:41Z Coordinator: stage one merged into main as 36895eed (at the branch's 8f0e5b00), after run 50490020402 (green, 43 min, D3 passing) and the unit test run locally (14 cases). Decision D180 and spec 04's lines with it. Stage two runs as 50494195565
+- 2026-12-19T14:21Z Coordinator: main's run with stage one, 50494352526 (36895eed): green in 38.7 min, every job. On the lab machine, which has a TPM, updated to that image through the lab tag (263 MiB class update, back after 35 s): the machine ID is the same as before the update (derived from the TPM, source 'tpm'), nothing was kept on the machine's subvolume, the keep unit ran and did nothing, the area and the account service are active, 0 failed units, start-up 15.97 s (15.9 before). So a machine with a TPM behaves as before, on real firmware too
+- 2026-12-19T14:28Z Stage 2 run 50494195565 (head 1925b8bf): success, 47.5 min, every job green. Lint on both arches (RFC 5869 vectors and refusals, python3 and machine-secret present in every image). U3 passes: main's image made slot 0; switch to image B rc=0, two starts: slots 0:1:, marker, u3 signs in, folder opens; bootc rollback rc=0, main's image again: slots 0:1:, marker, u3 signs in. MS1 passes, all 10 results yes (old key file 64 bytes, no newline; no key in the /proc sample or journal; stale mapping closed; second start exits 0). D3 and every earlier test green. Stages 3 and 4 not started. Ready for the coordinator's merge
+- 2026-12-19T14:29Z Coordinator: stage two merged into main after run 50494195565 (green, 47.5 min; verdict lines read in the machine job's log: U3 PASS with slots 0: then 0:1: through the switch, two starts and the rollback; MS1 PASS with its ten results), the last round read by me in full, and the unit tests run locally (38 and 14 cases). Decision D181, spec 04 section 8.4, the plan's row. Next: stage three (a stand-in keeper in TEST/dev images only)

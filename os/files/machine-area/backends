@@ -1,0 +1,3 @@
+# The keepers of the machine's secret this image may use, in order: the first
+# whose probe answers on the machine is used (machine-secret, task T260).
+tpm2

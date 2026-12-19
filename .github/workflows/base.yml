@@ -929,6 +929,12 @@ jobs:
         python3 -I os/tests/test_kargs.py
         # When the machine ID and the machine area wait for a TPM (task T260).
         python3 -I os/tests/test_machine_id.py
+        # machine-secret (T260): its HKDF and its refusals; it runs on Python,
+        # which every image must then carry.
+        python3 -I os/tests/test_machine_secret.py
+        for v in $products rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
+        done
         for v in $products rouge-test; do
           r=$(mktemp -d)
           cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)

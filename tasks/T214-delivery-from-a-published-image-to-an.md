@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-19T13:45Z
+updated: 2026-12-19T14:21Z
 ---
 
 ## Goal
@@ -52,3 +52,4 @@ Brick 6 of the plan (specs/os-plan.md), part of the delivery mechanism: today a 
 - 2026-12-19T13:24Z Coordinator: the agent's measurement explains the update test's red on another team's branch: nothing is stored twice; an open folder is given all the free space above the reserve (D155), the reserve is min(4 GiB, an eighth of the partition), and bootc requires the whole compressed image free (2.0 GB) to stage an update that fetches 45 MB. So on 16 GiB every update is refused once someone is signed in. The fix is T262. For this task: the install command's minimum becomes 24 GiB, tested with an update after sign-in on that size
 - 2026-12-19T13:43Z Coordinator: main's first run under the tag rule, 50490206019 (961b8077): green in 43.8 min, every job. The new last job took 12 s and decided 'go (a push to main with every job passed)', then 'hold: the tag already holds this run's image': the merge changed nothing in the image, and sealing gave the same digest as the run before it (sha256:80e437fb...). The path that moves the tag and reads the commit tags is first exercised by main's run at 36895eed, which changes the image; read then
 - 2026-12-19T13:45Z Run 50490326885 (153e058a): failure, only in updates I; everything else green, PE green this time. I3 passed (the offline-installed disk, Secure Boot off: the installer's own image by digest, follows its name, fills its disk, machine area). I2 passed every check but one: image ours, follows, Secure Boot on, fills disk, area, SSH as root with the key given, upgrade to two and rollback to ours by digest; the key-file check failed on the harness (the ESP is already mounted on /boot). I1 passed every refusal but one and both installs: 'no terminal' printed the disk before refusing, so its reason fell outside the lines read (the command now refuses before showing anything), and the mount count went down by one (the check now compares mount points and the targets' mounts). Pushed 240bb8e4 with these and the 24 GiB minimum: run 50494698740
+- 2026-12-19T14:21Z Coordinator: the tag rule's moving path seen on main: run 50494352526 (36895eed) decided 'move (every commit holding the tag is older: four commits named)' and moved the tag to its own digest sha256:765691bb...; the job took 37 s with the package's commit tags read. The lab machine then updated from the tag to exactly that digest
