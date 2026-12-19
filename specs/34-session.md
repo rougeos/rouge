@@ -127,7 +127,7 @@ Agreed with the desktop coordinator, 2026-12-18:
 7. A crash: `Restart=on-failure` with `StartLimitBurst=3` and `StartLimitIntervalSec=60`; past the limit the session ends and the user is back at sign-in. The session, the sign-in and the open folder survive a restart; clients do not, and nothing is promised for them (section 3; G5).
 8. The seat is found by `XDG_SESSION_ID` (section 3, item 1); the desktop's units hang off `graphical-session.target`; no shell unit is required; reserved names `rouge-shell.service` (if the shell is its own process) and the prefix `rouge-` for helpers; apps are transient scopes in `app.slice`, one per instance.
 
-Still open with the desktop team: `XDG_CURRENT_DESKTOP=Rouge` as the value the portal configuration will be keyed on.
+Agreed with the desktop's coordinator on 2026-12-19 (between the two coordinators, not an owner decision): `XDG_CURRENT_DESKTOP=Rouge` is the value the portal configuration is keyed on, so the file is `rouge-portals.conf` and the desktop's own backend registers for `Rouge`.
 
 ## 8. Tests
 

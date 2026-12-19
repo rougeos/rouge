@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T01:26Z
+updated: 2026-12-19T01:31Z
 ---
 
 ## Goal
@@ -19,3 +19,4 @@ The specs say what is built and what is only designed, where the sealing page (o
 ## Log
 
 - 2026-12-19T01:26Z assigned: coordinator
+- 2026-12-19T01:31Z assigned: coordinator
