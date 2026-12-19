@@ -11,15 +11,21 @@
 # environment.
 #
 # The same sealed image is also pushed to the registry as its own package,
-# ghcr.io/rougeos/rouge-lab (tagged by commit, plus the moving tag `lab`),
-# so an installed lab machine updates through bootc instead of a reinstall
-# (lab/update.sh). Never under the product name.
+# ghcr.io/rougeos/rouge-lab, tagged by commit, so an installed lab machine
+# updates through bootc instead of a reinstall (lab/update.sh). The moving
+# tag `lab` is moved by base.yml's job lab-tag, only after every test of the
+# run has passed (task T214). Never under the product name.
 name: lab
 
 on:
   workflow_call:
     inputs:
       run-id: {type: string, required: true}
+    outputs:
+      # The manifest digest pushed as rouge-lab:<sha> by this run: what
+      # base.yml's lab-tag job points the moving tag at (task T214).
+      digest:
+        value: ${{ jobs.lab-disk.outputs.digest }}
 
 permissions:
   contents: read
@@ -39,6 +45,8 @@ jobs:
       contents: read
       actions: read
       packages: write
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
@@ -118,7 +126,17 @@ jobs:
         [ "$left" -eq 0 ]
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |
-        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:lab out/lab.raw 12G 1G 2>&1 | tee out/install-lab.log
+        # The installed disk follows a name it can pull from its first start
+        # (task T214), not the local name it was installed from, so `bootc
+        # upgrade` works on it at once (lab/update.sh's first-time `bootc
+        # switch` is then not needed, and still works): on main the lab's
+        # moving tag, on a work branch its own commit's tag.
+        if [ "${{ github.ref }}" = refs/heads/main ]; then follow=ghcr.io/rougeos/rouge-lab:lab
+        else follow=ghcr.io/rougeos/rouge-lab:${{ github.sha }}; fi
+        echo "the disk follows $follow" | tee -a "$GITHUB_STEP_SUMMARY"
+        set -o pipefail
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:lab out/lab.raw 12G 1G \
+          --target-imgref "$follow" 2>&1 | tee out/install-lab.log
         sudo os/tools/inspect-disk out/lab.raw | tee out/layout-lab.txt
         sudo chown "$(id -u)" out/lab.raw
     # The dev image takes root's SSH keys from a file on the ESP (task T216,
@@ -183,35 +201,21 @@ jobs:
     - name: Sealing must be deterministic
       run: grep -q '^sealing with the lab key is deterministic' out/seal-determinism.txt
     - name: Publish the sealed image as ghcr.io/rougeos/rouge-lab
+      id: publish
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
         ref=ghcr.io/rougeos/rouge-lab
         printf '%s\n' "$GH_TOKEN" | sudo skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
         sudo skopeo copy --retry-times 3 --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"
-        # The moving tag `lab` follows main only; a work branch's image is
-        # taken by its commit tag. Runs on main may overlap (base.yml), so
-        # an older commit's run can finish after a newer one's: the tag
-        # moves only when no newer commit of main has published its image.
-        # When that cannot be told (this commit is not in main's last 200),
-        # the tag is left where it is.
-        if [ "${{ github.ref }}" = refs/heads/main ]; then
-          newer=
-          if git fetch -q --depth=200 origin main && later=$(git rev-list "${{ github.sha }}..FETCH_HEAD"); then
-            for c in $later; do
-              if sudo skopeo inspect --raw "docker://$ref:$c" >/dev/null 2>&1; then newer=$c; break; fi
-            done
-          else
-            newer=unknown
-          fi
-          if [ -z "$newer" ]; then
-            sudo skopeo copy --retry-times 3 "docker://$ref:${{ github.sha }}" "docker://$ref:lab"
-            echo "lab_tag=moved to ${{ github.sha }}" | tee -a out/lab-tag.txt
-          else
-            echo "lab_tag=not moved (newer published commit: $newer)" | tee -a out/lab-tag.txt
-            echo "::notice title=lab tag not moved::a newer commit of main has published its lab image already, or the order could not be told ($newer)"
-          fi
-        fi
+        # The moving tag `lab` is not moved here (task T214): base.yml's last
+        # job, lab-tag, moves it to this digest once every test job of the
+        # run has passed (os/tools/lab-tag). This commit's own tag is pushed
+        # at once, before the tests: it names a commit, not a verdict, and
+        # lab/update.sh can take it by name.
+        d=$(sudo cat out/rouge-lab.digest)
+        case $d in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "no digest from the push: $d"; exit 1 ;; esac
+        echo "digest=$d" >> "$GITHUB_OUTPUT"
         sudo skopeo logout ghcr.io
         echo "$ref:${{ github.sha }} @ $(cat out/rouge-lab.digest)" | tee -a "$GITHUB_STEP_SUMMARY"
         sudo skopeo inspect --raw "docker://$ref:${{ github.sha }}" | jq -r '.layers[] | "layer \(.digest) \(.size) bytes"' | tee -a "$GITHUB_STEP_SUMMARY" || true

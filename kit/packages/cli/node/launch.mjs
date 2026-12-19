@@ -107,6 +107,9 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   const worker = new Worker(workerFile, {
     workerData: { ...devOptions, entry: dev ? resolve(dev) : null, css: css ? resolve(css) : null, launchedAt },
     env: { ...process.env },
+    // The command line's arguments, as the app sees them on the interface thread: an app reads its
+    // own by name (`--wallpaper PATH`), before `--` (the backend's).
+    argv: process.argv.slice(2),
   });
   worker.on("error", (e) => { process.stderr.write(`worker error: ${e?.stack ?? e}\n`); });
   host.run(title, w, h, backendArgs); // blocks until the window closes

@@ -36,13 +36,16 @@ shares no build with the renderer.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
-  committed before the first frame, which is drawn in full: today, the background colour. The
+  committed before the first frame, which is drawn in full: today, the background color. The
   pixel-identical first frame and the fade are a later stage.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
   shell's processes only (below, and "Security notes").
-  - xdg-decoration always answers client-side: our apps draw their own chrome.
+  - xdg-decoration answers client-side unless a client asks for server side: then it gets our
+    frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
+    own (and keeps the modifier drag). Smithay at our pin sends the decoration's configure only
+    when the mode changes, so a second request for server side gets the toplevel's configure alone.
   - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
@@ -181,7 +184,7 @@ shares no build with the renderer.
   the top and overlay layers) takes it while it is there, a click on a window does not take it
   back, and when it goes the keyboard returns to the window that had it. One output: a layer
   surface asking for another output gets this one.
-- **Windows.** A new window is placed on its first commit with a buffer. It is centred in the
+- **Windows.** A new window is placed on its first commit with a buffer. It is centered in the
   output less the layer surfaces' exclusive zones, and later windows cascade from there by the
   first step no shown window holds (a closed window frees its step); one
   opened maximized fills that area. It is told that area's size as its bounds, gets the keyboard (unless a menu
@@ -204,6 +207,53 @@ shares no build with the renderer.
   client *not answering*, in the log and in the control socket's `windows` (`answering`); its
   pong unmarks it. Nothing is drawn for it yet (stage 5), and there is no minimize or window shade
   yet.
+- **The painter** (task T120, stage 2 (i); the protocol in
+  [protocols/rouge-painter-v1.xml](protocols/rouge-painter-v1.xml), all of its handling in
+  `src/painter.rs`). One of the shell's processes paints the small pictures that frames, shadows,
+  corners and cursors are made from, and hands them over as shared-memory buffers; the compositor
+  copies each at once into a store keyed by the painter's *set* (its name for its look), and
+  switches to a new set all at once, when every piece in use has come. Until a piece comes, and
+  whenever a painter fails or goes, the compositor draws its own fallback, made in code (a plain
+  light bar, a gray disc for a button, no title, no shadow, square corners), and a painter that goes leaves
+  its set on screen.
+- **Shadows and rounded corners** (task T120, stage 2 (ii); `src/frames.rs`), from the painter's
+  pieces, for a window that has declared a corner radius (for now only through the check's
+  `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
+  the painter's nine-slice picture for the active or inactive state, placed as far outside the
+  window as the painter says. The corners: the window's surfaces are drawn cut to three
+  rectangles, and each corner from a copy of the client's pixels there multiplied by the
+  painter's corner mask, remade when the window commits (neither renderer here can clip by a
+  picture). A window whose buffer is not shared memory (dmabuf, on a real GPU only) or is cropped
+  or scaled by a viewport keeps square corners until the GLES path that clips in a shader. Without
+  the pieces, no shadow and square corners. Subsurfaces outside the window's geometry are cut
+  away on a framed window; its popups are not cut.
+- **Server frames** (task T120, stage 3; `src/decorations.rs`), for a window that asks for them
+  through xdg-decoration. A title bar 28 points high (`BAR`) is drawn above the client's surface,
+  from the painter's pieces: the bar's start, its middle (stretched) and its end, three buttons on
+  the left in the classic order (close, minimize, zoom), and the title, each for the active or
+  inactive state; a held button shows its pressed piece. Until a piece comes the fallback made in
+  code is drawn (a plain light bar, gray discs), so a frame is never missing; a title has no
+  fallback, so with no painter there is no title text (the compositor draws no text).
+  - *Geometry.* The client's surface is the window's content, and everything the protocol speaks
+    of is the content: `x`, `y`, `width`, `height` in `windows` are the content's, and `frame` is
+    the whole frame, the bar included (its `y` is 28 points higher, its height 28 more). A new
+    window is placed with its whole frame centered, so the bar is on the output. A maximized
+    window's content fills the usable area less the bar, and the bar sits at the area's top. The
+    place and size saved when a window is maximized are its content's, and are given back when it
+    leaves the maximized state (for a client drawing its own frame, the place only: it chooses its
+    own size, as before).
+  - *Input.* The compositor answers every press on a frame itself, and the client sees none: a
+    drag on the bar moves the window; a press within 8 points outside the frame (`EDGE_BAND`), or on
+    the bar's top 4 points, resizes from that edge or corner; a double press on the bar (within
+    0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
+    nothing. Close asks the app to close; minimize does nothing yet (what it does before a dock
+    exists is an open question); zoom maximizes and back. The pointer over a frame is the
+    compositor's, so no window under it gets enter or motion.
+  - *When the app does not answer*, moving, resizing and zooming still work, since they are the
+    compositor's alone (the client's surface keeps its old size until it answers). Close on a
+    window marked not answering is only logged; Force Quit is stage 5.
+  - A server-framed window gets no shadow and no rounded corners yet (its radius would round its
+    content under the bar).
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -300,12 +350,29 @@ What a client can and cannot do today:
   the product binary is the release build, where such an overflow wraps, so a client that caused
   one would misplace a window, not end the session.
 - The control socket (above) reads the screen and is off unless asked for.
+- The painter's global, `rouge_painter_manager_v1`, is offered on the shell's connections only,
+  as layer-shell is, and the compositor treats the painter as hostile all the same. There is one
+  painter: a client binds the global once in its life (a second bind, even after a destroy or
+  after being replaced, is an error), and a bind by another client replaces the painter,
+  whose questions are dropped and whose requests are ignored from then on. Anything a painter
+  sends that it was not asked, or not as asked, is a protocol error (codes in the XML), one log
+  line, and the client is gone; the shell's restart rule (three in 60 s, then left stopped) bounds
+  a painter that keeps doing it. That covers a serial never asked, a piece of the wrong size, over
+  its kind's bound (a shadow 512x512 pixels, a title 2048x128, a bar's middle 1024x128, others
+  smaller), in another format, not shared memory, with numbers out of range for its kind, or whose
+  pool was made smaller; a bad set name (1 to 64 letters, digits, `.`, `_`, `-`); more than 4
+  hellos in 10 s; a second bind. Sizes are checked before a byte is read; the copy goes into
+  memory allocated before the pool is touched, by raw copies, and the buffer is released at once.
+  The painter has at most 32 questions open, closed after 5 s by one timer. The store holds at
+  most 96 MiB (its worst case: two sets of 48 pieces of 1 MiB; a desktop uses a few MiB), pieces
+  not shown dropped first; a coming set it cannot hold is abandoned. Strings from the painter are
+  logged escaped, then cut to 256 bytes; a title is at most 512 bytes and only ever drawn as text.
 
 ## Not in it yet
 
-A background scene; panels; effects (shadows, corners, animations); several outputs; hot-plug;
+A background scene; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; compositor-drawn frames of T120; the start-up picture as the first
+the reserved action of T107; minimize; a server frame's hover look and its shadow; the start-up picture as the first
 frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
 BuildStream element.
 
@@ -367,6 +434,17 @@ systemctl -M dev@ --user daemon-reload
 rouge-session start dev
 ```
 
+## Troubleshooting
+
+- **"Unable to become drm master, assuming unprivileged mode"** (a warning from Smithay, at start
+  on the screen). It is expected when the session is run by logind: the card comes from logind
+  through libseat, and logind has already made that open file the DRM master for the active
+  session, so Smithay's own attempt (`DRM_IOCTL_SET_MASTER`, in `DrmDeviceFd::new` at our pin) is
+  refused or not needed. Smithay then only skips dropping and taking master itself on pause and
+  resume; logind does that on a VT switch. Mode setting works all the same. It would matter only
+  if mode setting then failed with a permission error, which would mean the card was not opened
+  through the session.
+
 ## Software rendering
 
 With only a software EGL device the compositor draws with pixman, not OpenGL ES on llvmpipe.
@@ -407,7 +485,7 @@ control socket only, it checks:
 
 1. An idle compositor draws its first frame and then none for a second.
 2. A small client's window is listed with its title, app id and size, and has the keyboard.
-3. The picture holds the window's colour where the window is listed, and the background around
+3. The picture holds the window's color where the window is listed, and the background around
    it.
 4. With the window open and idle, no frame is drawn.
 5. The window goes with its client.
@@ -422,7 +500,7 @@ its finding: windows unmapped and mapped again, configures answered, popups and 
 (a client with no input of its own cannot take a grab, and the focused client keeps the
 keyboard), presentation feedback on a window's first frame, the pointer's focus on a window
 opened under it, frame callbacks through injected render failures
-(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honoured by the headless backend only), a grab refused
+(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honored by the headless backend only), a grab refused
 for a serial from before the user moved to another client (clicks and keys sent through the
 control socket's `test_click` and `test_key`, which answer only when the headless backend is
 started with `ROUGE_COMPOSITOR_TEST_INPUT=1`), the control
@@ -448,7 +526,52 @@ within the delay, in the log too, and unmarked by its pong; Control-Command-drag
 whose client reads nothing; that press and its release do not reach the app, while a plain press
 and a Command press without Control do; a modifier drag at the right edge and at the bottom-left
 corner resizes from them; `close ID` sends the polite close. The control socket's `test_drag`,
-`test_key` with `state` and `close` are test input only.
+`test_key` with `state` and `close` are test input only. A modifier move of a maximized window
+un-maximizes and moves it (`windows` reports `maximized`).
+
+Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
+shell process that hands over plain colored pieces made in code and can be told to misbehave),
+each check naming its point: an ordinary client is not offered the painter's global; a hello with
+nothing shown switches at once; the pieces shown with `test_piece` (test input only) are placed
+where asked; the painter killed and started again leaves every picture unchanged (three pictures
+compared byte for byte); each violation (a piece of the wrong size, over its bound, for a serial
+never asked, with bad numbers; a bad set name; a flood of hellos; a second bind) is a protocol
+error with its code, one log line a time, and the painter is started again; a pool made empty
+under its piece, 96 times by 24 painters, is a protocol error each time and the compositor's
+memory does not grow; before any piece the fallback is drawn; a new painter replaces the old one,
+whose late answers are ignored, and its set comes all at once (pictures every 100 ms show no mix);
+a `failed`, a question left unanswered (its late answer dropped without an error), and a hello of
+the set shown each give up a coming set and keep the one shown; a painter that destroys its link
+and binds again, and a replaced painter that binds again, are each `already_bound` (the new
+painter's set comes in untouched); with 40 pieces shown and the first 32 answers failed, the last
+8 are asked and placed on a still screen; a second answer to a question is dropped, and a piece
+for a serial asked of an earlier painter is `unasked`; and once nothing is shown a new set asks
+for nothing.
+
+Then shadows and corners (task T120, stage 2 (ii)), by picture, with the test painter's pieces
+(a band reaching 24 points when active, 12 when inactive; a 12-point corner): a window with no
+radius has square corners and no shadow; with one, the pixels outside each of its four corners
+are the background's and those inside its own; the active window's shadow reaches 24 points and
+no further on all four sides; an inactive window's is the inactive piece, reaching 12; a maximized
+window gets nothing (its corners are its own). Then the frame time with six framed windows,
+drawn in full (`bench`, test input only), against a p95 bound per renderer
+(`FRAME_P95_BOUND_MS`); on a loaded machine (less than one free core, or the compositor waiting
+for a core more than a tenth of the time) it prints UNJUDGED, which is not a pass.
+
+Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
+styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
+a frame with its bar above its content, and one that asks client side gets none; the bar's three
+pieces, three buttons on the left and the title where expected; the inactive pieces when the focus
+is elsewhere, and the active ones again; a drag on the bar moves the window and the app sees no
+press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
+the bar zooms with the bar inside the output, and a second one gives back the place and the size;
+the zoom button zooms and back; the minimize button does nothing; a held button shows its
+pressed piece and a release outside it does nothing; the close button sends close; a window whose
+app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
+killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
+frame is the fallback (a plain bar, gray buttons, no title); and the frame time with six
+server-framed windows, with the same bounds and the same UNJUDGED rule as above.
+`--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

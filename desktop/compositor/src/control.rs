@@ -9,13 +9,19 @@
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
 //!   {"cmd":"windows"}   title, app id, geometry, focus of each window, and
-//!                       whether its client answers its pings (`answering`)
+//!                       whether its client answers its pings (`answering`),
+//!                       is maximized, and has a frame drawn (`framed`)
 //!   {"cmd":"close","id":N}  the window's polite close (xdg_toplevel.close;
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames
+//!
+//! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
+//! `test_piece` (a painter's piece shown at a place), `test_radius` (a
+//! window's corner radius, until the shape protocol) and `bench` (frames of
+//! the whole scene drawn in full, timed).
 //!
 //! What a client of it cannot do to the desktop:
 //! - stall it: nothing is written with the socket blocking; an answer is
@@ -69,9 +75,21 @@ enum Request {
     TestClick { x: f64, y: f64 },
     /// Press at (x, y), move to (to_x, to_y), release.
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
+    /// The left button pressed or released at (x, y).
+    TestButton { x: f64, y: f64, state: String },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     Close { id: u64 },
+    /// `frames` frames of the whole scene drawn in full, each waited for:
+    /// their times (headless only).
+    Bench { frames: usize },
+    /// A window's corner radius in points, declared for it (until the shape
+    /// protocol, stage 4); 0 takes it away.
+    TestRadius { id: u64, radius: u32 },
+    /// A painter's piece shown at a place (logical points), for the check.
+    TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
+    /// The check's pieces taken off the screen.
+    TestPieceClear,
 }
 
 struct Conn {
@@ -397,7 +415,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
-        Request::TestClick { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } if !state.test_input => {
+        Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
+            | Request::TestPieceClear
+            | Request::TestRadius { .. }
+            | Request::Bench { .. }
+            if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
         }
         Request::TestClick { x, y } => {
@@ -408,6 +430,20 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
+            json!({"ok": true})
+        }
+        Request::TestButton { x, y, state: which } => {
+            use smithay::backend::input::{ButtonState, InputTime};
+            const BTN_LEFT: u32 = 0x110;
+            let out = state.output_rect();
+            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            let st = match which.as_str() {
+                "press" => ButtonState::Pressed,
+                "release" => ButtonState::Released,
+                _ => return (json!({"ok": false, "error": "state is press or release"}), None),
+            };
+            state.pointer_to(pos, InputTime::now());
+            state.button_input(BTN_LEFT, st, InputTime::now());
             json!({"ok": true})
         }
         Request::TestDrag { x, y, to_x, to_y } => {
@@ -440,6 +476,40 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 state.key_input(key, KeyState::Released, InputTime::now());
             }
             json!({"ok": true})
+        }
+        Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
+            let scale = state.output.current_scale().fractional_scale();
+            let px = |v: u32| (v as f64 * scale).round() as u32;
+            let s120 = (scale * 120.0).round() as u32;
+            let key = crate::painter::Key::new(kind, st, px(width), px(height), s120, if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light }, text.as_deref().unwrap_or(""));
+            match key {
+                Some(key) => {
+                    let at = smithay::utils::Rectangle::new((x, y).into(), (width as i32, height as i32).into());
+                    state.painter_test_show(key, at);
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such kind, or over its bound, or a state or text it does not take"}),
+            }
+        }
+        Request::TestPieceClear => {
+            state.painter.test_shown.clear();
+            state.schedule_redraw();
+            json!({"ok": true})
+        }
+        Request::Bench { frames } => match state.bench_frames(frames.min(500)) {
+            Ok(ms) => json!({"ok": true, "ms": ms}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestRadius { id, radius } => {
+            let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
+            match w.as_ref().and_then(|w| w.user_data().get::<RefCell<crate::state::WinData>>()) {
+                Some(d) => {
+                    d.borrow_mut().radius = (radius > 0).then_some(radius);
+                    state.schedule_redraw();
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such window"}),
+            }
         }
         Request::Close { id } => {
             let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
@@ -489,6 +559,12 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "width": size.w, "height": size.h,
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
                 "answering": state.answering(w),
+                "framed": state.frame_draws.contains_key(&win_id(w)),
+                "decorated": crate::decorations::decorated(tl),
+                "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),
+                "maximized": tl.with_pending_state(|s| {
+                    s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Maximized)
+                }),
             })
         })
         .collect()

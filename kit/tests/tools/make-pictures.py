@@ -14,6 +14,8 @@ The pictures:
 - corrupt.png: a PNG signature followed by nothing that decodes.
 - large.png: 7680x4320 (8K), a gradient from left to right, #3d4a5c through #5b4a6b to #8a6a52
   (the desktop's wallpaper colors), to be drawn much smaller than it is; a few kilobytes.
+- wallpaper-5k.png: 5120x2880 (5K), a gradient from left to right, #1f5f6b through #6b8f71 to
+  #e0a458: the desktop background's test wallpaper, unlike its fallback gradient
 """
 import os
 import struct
@@ -46,11 +48,10 @@ def house(size):
     return im
 
 
-def write_banded_png(path, w, h):
-    """A w by h PNG whose every row is the same gradient from #3d4a5c through #5b4a6b to #8a6a52:
-    the first row written whole, every other filtered as "the row above", so the file stays a few
-    kilobytes however large the picture is."""
-    stops = [(0x3D, 0x4A, 0x5C), (0x5B, 0x4A, 0x6B), (0x8A, 0x6A, 0x52)]
+def write_banded_png(path, w, h, stops=((0x3D, 0x4A, 0x5C), (0x5B, 0x4A, 0x6B), (0x8A, 0x6A, 0x52))):
+    """A w by h PNG whose every row is the same gradient through three `stops` (by default
+    #3d4a5c, #5b4a6b, #8a6a52): the first row written whole, every other filtered as "the row
+    above", so the file stays a few kilobytes however large the picture is."""
     row = bytearray()
     for x in range(w):
         t = x / (w - 1)
@@ -100,6 +101,7 @@ def main():
     with open(os.path.join(OUT, "corrupt.png"), "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n" + b"not a picture" * 4)
     write_banded_png(os.path.join(OUT, "large.png"), 7680, 4320)
+    write_banded_png(os.path.join(OUT, "wallpaper-5k.png"), 5120, 2880, ((0x1F, 0x5F, 0x6B), (0x6B, 0x8F, 0x71), (0xE0, 0xA4, 0x58)))
     if os.path.exists(os.path.join(OUT, "large.jpg")):
         os.remove(os.path.join(OUT, "large.jpg"))
     for name in sorted(os.listdir(OUT)):
