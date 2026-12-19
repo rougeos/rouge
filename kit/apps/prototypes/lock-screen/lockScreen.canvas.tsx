@@ -460,6 +460,28 @@ export const LockScreenGoldClock = entry("Lock screen: the gold around the clock
   <LockScreen design="b" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest />
 ), { group: GROUP, size: [W + 48, H + 48], padding: 24, background: "sunken" });
 
+/** Moments of the sign-in move shown side by side, 0 to 1. */
+const SIGN_IN_MOMENTS = [0, 0.25, 0.5, 0.75];
+
+export const LockScreenSignIn = entry("Lock screen: signing in over the gold, held at four moments (compare)", () => (
+  <Grid>
+    {[SIGN_IN_MOMENTS.slice(0, 2), SIGN_IN_MOMENTS.slice(2)].map(row => (
+      <GridRow key={row[0]}>
+        {row.map(at => (
+          <Shrunk key={at} scale={0.5} caption={`Signing in, ${at * 100}% of the move`}>
+            <Box style={{ w: W, h: H }}>
+              <Behind role="none" style={{ abs: [0, 0], w: W, h: H, scale: DESKTOP_FROM.smaller! + (1 - DESKTOP_FROM.smaller!) * at }}>
+                <Desktop layout="bar-and-dock" testID={`lock-desktop-${at}`} />
+              </Behind>
+              <LockScreen design="c" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} leaving={{ length: 0.7, travel: 1, at }} testID={`lock-${at}`} />
+            </Box>
+          </Shrunk>
+        ))}
+      </GridRow>
+    ))}
+  </Grid>
+), { group: GROUP, size: [1520, 1040], padding: 24, background: "sunken" });
+
 export const LockScreenPeople = entry("Lock screen: one, three and twelve people (compare)", () => (
   <Grid>
     {DESIGNS.map(d => (
