@@ -285,6 +285,7 @@ fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f3
 
 impl EffectCompositor for Scenes {
     fn render(&mut self, f: &mut PaintFrame<'_>) {
+        if std::env::var_os("KIT_LIQUID_DEBUG").is_some() { eprintln!("scenes render clock={} slots={}", f.clock(), f.effect_slots().count()); }
         self.liquid.prepare(f);
         let slots: Vec<(u32, [f32; 4], f32)> = f.effect_slots().filter(|s| s.mark == MARK).map(|s| (s.data[0] as u32, s.rect, s.scale)).collect();
         if slots.is_empty() {
