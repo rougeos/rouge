@@ -189,6 +189,21 @@ shares no build with the renderer.
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
+- **A window handled without its app** (task T120, stage 1 of
+  [docs/window-frames.md](docs/window-frames.md)). With **Control and Command** held (Ctrl and
+  Logo, `window_modifiers` in `src/state.rs`, the one place to change them), a press anywhere in a
+  window moves it, and a press within 8 points of an edge (`EDGE_BAND`) resizes it from that edge,
+  or from the corner where two meet. The compositor does it itself, so it works on a window whose
+  app reads nothing; the press and its release go to no client. Without both keys every press
+  goes to the app as before (a Command-click arrives). A maximized window leaves the maximized
+  state when a modifier drag moves it, as a drag of its title bar would. The keys are a default
+  awaiting the owner's answer.
+- **Ping and pong.** The compositor pings a window's client when the person acts on it (a press,
+  a key to it, a move or resize request, a close), at most once a second a client (`PING_EVERY`),
+  one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
+  client *not answering*, in the log and in the control socket's `windows` (`answering`); its
+  pong unmarks it. Nothing is drawn for it yet (stage 5), and there is no minimize or window shade
+  yet.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -425,6 +440,15 @@ menu bar's space is held through the restarts (a window maximized in the gap goe
 nothing moves when the bar is back) and released when the process is left stopped; a shell
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
+
+Then a window handled without its app (task T120, stage 1), with a ping delay of 0.6 s
+(`ROUGE_COMPOSITOR_TEST_PING_MS`, test input only): a press pings the client, which answers; ten
+presses in half a second send one ping; a client that stops reading is marked not answering
+within the delay, in the log too, and unmarked by its pong; Control-Command-drag moves a window
+whose client reads nothing; that press and its release do not reach the app, while a plain press
+and a Command press without Control do; a modifier drag at the right edge and at the bottom-left
+corner resizes from them; `close ID` sends the polite close. The control socket's `test_drag`,
+`test_key` with `state` and `close` are test input only.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the
