@@ -15,6 +15,8 @@
 //!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
 //!   frame MS                                     a frame callback on a new commit: "done N"
 //!   pointer                                      "enter E buttons B" seen so far
+//!   serial                                       "serial N": the last button or key event's serial
+//!                                                (`popup ... grab last` uses it)
 //!   quit
 
 use std::{
@@ -30,6 +32,7 @@ use wayland_client::{
         wl_buffer::WlBuffer,
         wl_callback::{self, WlCallback},
         wl_compositor::WlCompositor,
+        wl_keyboard::{self, WlKeyboard},
         wl_pointer::{self, WlPointer},
         wl_registry::WlRegistry,
         wl_seat::{self, WlSeat},
@@ -75,6 +78,9 @@ struct State {
     popup_done: u32,
     seat: Option<WlSeat>,
     pointer: Option<WlPointer>,
+    keyboard: Option<WlKeyboard>,
+    /// The serial of the last button or key event this client was sent.
+    input_serial: u32,
 }
 
 struct Win {
@@ -186,7 +192,8 @@ fn main() {
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
                 if let ["grab", serial] = grab {
-                    p.grab(cx.state.seat.as_ref().unwrap(), serial.parse().unwrap());
+                    let serial = if *serial == "last" { cx.state.input_serial } else { serial.parse().unwrap() };
+                    p.grab(cx.state.seat.as_ref().unwrap(), serial);
                 }
                 surface.commit();
                 cx.state.popup_configured = false;
@@ -233,6 +240,10 @@ fn main() {
                     cx.dispatch_for(Duration::from_millis(20));
                 }
                 format!("done {}", cx.state.done - before)
+            }
+            ["serial"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("serial {}", cx.state.input_serial)
             }
             ["pointer"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -336,6 +347,20 @@ impl Dispatch<WlSeat, ()> for State {
         {
             st.pointer = Some(seat.get_pointer(qh, ()));
         }
+        if let wl_seat::Event::Capabilities { capabilities: WEnum::Value(c) } = ev
+            && c.contains(wl_seat::Capability::Keyboard)
+            && st.keyboard.is_none()
+        {
+            st.keyboard = Some(seat.get_keyboard(qh, ()));
+        }
+    }
+}
+
+impl Dispatch<WlKeyboard, ()> for State {
+    fn event(st: &mut Self, _: &WlKeyboard, ev: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_keyboard::Event::Key { serial, .. } = ev {
+            st.input_serial = serial;
+        }
     }
 }
 
@@ -343,7 +368,10 @@ impl Dispatch<WlPointer, ()> for State {
     fn event(st: &mut Self, _: &WlPointer, ev: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             wl_pointer::Event::Enter { .. } => st.enters += 1,
-            wl_pointer::Event::Button { .. } => st.buttons += 1,
+            wl_pointer::Event::Button { serial, .. } => {
+                st.buttons += 1;
+                st.input_serial = serial;
+            }
             _ => {}
         }
     }

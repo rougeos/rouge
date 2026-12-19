@@ -1,7 +1,9 @@
 //! The control socket, a development and test tool: a Unix socket in
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
-//! line. It reads only: nothing here injects input or changes the desktop.
+//! line. It reads only: nothing here injects input or changes the desktop,
+//! except `test_click` and `test_key`, which answer only on the headless
+//! backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
@@ -59,6 +61,9 @@ enum Request {
     Windows,
     Picture,
     Frames,
+    /// Test input, refused unless the check turned it on (headless only).
+    TestClick { x: f64, y: f64 },
+    TestKey { code: u32 },
 }
 
 struct Conn {
@@ -384,6 +389,27 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
+        Request::TestClick { .. } | Request::TestKey { .. } if !state.test_input => {
+            json!({"ok": false, "error": "test input is off"})
+        }
+        Request::TestClick { x, y } => {
+            use smithay::backend::input::{ButtonState, InputTime};
+            const BTN_LEFT: u32 = 0x110;
+            let out = state.output_rect();
+            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            state.pointer_to(pos, InputTime::now());
+            state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
+            state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
+            json!({"ok": true})
+        }
+        Request::TestKey { code } => {
+            use smithay::backend::input::{InputTime, KeyState};
+            // An evdev code; XKB's are 8 more.
+            let key = smithay::input::keyboard::Keycode::new(code.saturating_add(8));
+            state.key_input(key, KeyState::Pressed, InputTime::now());
+            state.key_input(key, KeyState::Released, InputTime::now());
+            json!({"ok": true})
+        }
         Request::Picture if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
         Request::Picture => {
             match state.picture().and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {

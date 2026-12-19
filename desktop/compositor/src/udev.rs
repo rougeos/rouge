@@ -32,7 +32,7 @@ use smithay::{
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
-            AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
+            AbsolutePositionEvent, Axis, AxisSource, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
             PointerButtonEvent, PointerMotionEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
@@ -42,8 +42,8 @@ use smithay::{
     },
     desktop::utils::OutputPresentationFeedback,
     input::{
-        keyboard::{FilterResult, keysyms},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+        keyboard::FilterResult,
+        pointer::AxisFrame,
     },
     output::Mode,
     reexports::{
@@ -56,7 +56,7 @@ use smithay::{
         rustix::fs::OFlags,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{DeviceFd, Logical, Physical, Point, SERIAL_COUNTER, Size},
+    utils::{DeviceFd, Physical, SERIAL_COUNTER, Size},
     wayland::presentation::Refresh,
 };
 
@@ -622,31 +622,7 @@ impl Comp {
                 if (pressed && count != 1) || (!pressed && count != 0) {
                     return;
                 }
-                let kb = self.seat.get_keyboard().unwrap();
-                let serial = SERIAL_COUNTER.next_serial();
-                self.note_input(serial, kb.current_focus().as_ref());
-                // Ctrl+Alt+F1..F12 switch virtual terminals through logind;
-                // everything else goes to the focused client.
-                let vt = kb.input::<i32, _>(
-                    self,
-                    event.key_code(),
-                    event.state(),
-                    serial,
-                    event.time(),
-                    |data, _, keysym| {
-                        let sym = keysym.modified_sym().raw();
-                        let code = keysym.raw_code();
-                        if !pressed && data.vt_keys.remove(&code) {
-                            // The release of a key whose press we kept.
-                            FilterResult::Intercept(0)
-                        } else if pressed && (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
-                            data.vt_keys.insert(code);
-                            FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)
-                        } else {
-                            FilterResult::Forward
-                        }
-                    },
-                );
+                let vt = self.key_input(event.key_code(), event.state(), event.time());
                 if let Some(vt) = vt.filter(|v| *v > 0)
                     && let Backend::Udev(u) = &mut self.backend
                     && let Err(e) = u.session.change_vt(vt)
@@ -668,29 +644,7 @@ impl Comp {
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerButton { event } => {
-                let pointer = self.seat.get_pointer().unwrap();
-                let state = event.state();
-                if state == ButtonState::Pressed && !pointer.is_grabbed() {
-                    // The focus follows the surface hit: a click on a layer
-                    // surface above a window does not focus the window.
-                    let pos = pointer.current_location();
-                    if let Some(w) = self.surface_under(pos).and_then(|(s, _)| self.window_of(&s)) {
-                        self.focus_window(&w);
-                    }
-                }
-                let serial = SERIAL_COUNTER.next_serial();
-                let target = pointer.current_focus();
-                self.note_input(serial, target.as_ref());
-                pointer.button(
-                    self,
-                    &ButtonEvent {
-                        button: event.button_code(),
-                        state,
-                        serial,
-                        time: event.time(),
-                    },
-                );
-                pointer.frame(self);
+                self.button_input(event.button_code(), event.state(), event.time());
             }
             InputEvent::PointerAxis { event } => {
                 let mut frame = AxisFrame::new(event.time()).source(event.source());
@@ -718,12 +672,4 @@ impl Comp {
         }
     }
 
-    fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
-        let under = self.surface_under(pos);
-        let pointer = self.seat.get_pointer().unwrap();
-        pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
-        pointer.frame(self);
-        // The pointer is drawn by us: it moved, so the output changed.
-        self.schedule_redraw();
-    }
 }

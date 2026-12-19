@@ -249,6 +249,8 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), args.layer_shell, start)?;
+    // Test input for the check: headless only, never on the screen.
+    state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     pointer.set_location(center);

@@ -131,8 +131,10 @@ pub struct Comp {
     /// Frame callbacks owed after a frame that drew nothing (sent one frame
     /// later, so a client that commits without damage cannot spin us).
     pub callbacks_timer: Option<RegistrationToken>,
-    /// The serials of the last key and button events, and the client each
-    /// went to: a popup grab must name one of its own (xdg_popup.grab).
+    /// The serials of the last key and button events (at most 16), and the
+    /// client each went to: a popup grab must name one of its own
+    /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
+    /// to another client.
     pub recent_input: VecDeque<(Serial, ClientId)>,
     /// Keys whose press switched the VT: their release is not forwarded.
     pub vt_keys: std::collections::HashSet<smithay::input::keyboard::Keycode>,
@@ -140,6 +142,9 @@ pub struct Comp {
     /// being sent on one of them.
     pub control_conns: usize,
     pub control_picture_busy: bool,
+    /// The check's test input (`ROUGE_COMPOSITOR_TEST_INPUT=1`, headless
+    /// only): clicks and keys through the control socket.
+    pub test_input: bool,
 }
 
 impl Comp {
@@ -240,6 +245,7 @@ impl Comp {
             vt_keys: Default::default(),
             control_conns: 0,
             control_picture_busy: false,
+            test_input: false,
         })
     }
 
@@ -339,10 +345,11 @@ impl Comp {
 
 impl Comp {
     /// A popup grab is allowed when the popup's root is a mapped window (or
-    /// layer surface), and the serial is that of a key or button event this
-    /// client was sent, or the client already holds the popup grab (a nested
-    /// menu). Neither the pointer nor the keyboard may be grabbed by anything
-    /// else.
+    /// layer surface), the serial is that of a key or button event this
+    /// client was sent since it last got the keyboard, and the client has the
+    /// keyboard or the pointer now; or the client already holds the popup
+    /// grab (a nested menu). Neither the pointer nor the keyboard may be
+    /// grabbed by anything else.
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
@@ -360,6 +367,11 @@ impl Comp {
         if !(from_input || holds_grab) {
             return Err("the serial is not of an input event sent to this client");
         }
+        // And the client has the input now, not only a moment ago.
+        let has = |f: Option<WlSurface>| f.and_then(|f| f.client()).is_some_and(|c| c.id() == client);
+        if !(holds_grab || has(keyboard.current_focus()) || has(pointer.current_focus())) {
+            return Err("the client has neither the keyboard nor the pointer");
+        }
         if keyboard.is_grabbed() && !(holds_grab || keyboard.has_grab(serial)) {
             return Err("the keyboard is grabbed");
         }
@@ -367,6 +379,63 @@ impl Comp {
             return Err("the pointer is grabbed");
         }
         Ok(())
+    }
+
+    /// A key from the seat (the screen backend, or the check's test input):
+    /// to the focused client, except Ctrl+Alt+F1..F12, which are kept and
+    /// answered with the VT to switch to (0 for a kept release).
+    pub fn key_input(
+        &mut self,
+        code: smithay::input::keyboard::Keycode,
+        state: smithay::backend::input::KeyState,
+        time: smithay::backend::input::InputTime,
+    ) -> Option<i32> {
+        use smithay::input::keyboard::{FilterResult, keysyms};
+        let pressed = state == smithay::backend::input::KeyState::Pressed;
+        let kb = self.seat.get_keyboard().unwrap();
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        self.note_input(serial, kb.current_focus().as_ref());
+        kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
+            let sym = keysym.modified_sym().raw();
+            let code = keysym.raw_code();
+            if !pressed && data.vt_keys.remove(&code) {
+                // The release of a key whose press we kept.
+                FilterResult::Intercept(0)
+            } else if pressed && (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+                data.vt_keys.insert(code);
+                FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)
+            } else {
+                FilterResult::Forward
+            }
+        })
+    }
+
+    /// A button from the seat: a press focuses the window of the surface
+    /// hit (a click on a layer surface above a window leaves the window).
+    pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
+        let pointer = self.seat.get_pointer().unwrap();
+        if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() {
+            let pos = pointer.current_location();
+            if let Some(w) = self.surface_under(pos).and_then(|(s, _)| self.window_of(&s)) {
+                self.focus_window(&w);
+            }
+        }
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        let target = pointer.current_focus();
+        self.note_input(serial, target.as_ref());
+        pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
+        pointer.frame(self);
+    }
+
+    /// The pointer moved to `pos`.
+    pub fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
+        let under = self.surface_under(pos);
+        let pointer = self.seat.get_pointer().unwrap();
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
+        pointer.frame(self);
+        // The pointer is drawn by us: it moved, so the output changed.
+        self.schedule_redraw();
     }
 
     /// Remember the serial of a key or button event and its client.
@@ -842,6 +911,10 @@ impl SeatHandler for Comp {
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
         let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
+        // The keyboard left the other clients: their input serials no longer
+        // give a popup grab.
+        let id = client.as_ref().map(|c| c.id());
+        self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
         set_data_device_focus(&self.dh, seat, client.clone());
         set_primary_focus(&self.dh, seat, client);
     }

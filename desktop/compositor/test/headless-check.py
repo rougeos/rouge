@@ -478,12 +478,12 @@ def popup_grabs(renderer, target, work):
     """Security review 1: a client without the focus cannot take a popup grab."""
     rt = os.path.join(work, renderer + "-grabs")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-grabs")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-grabs", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     probes = []
     try:
         b = Probe(target, cenv)
         probes.append(b)
-        b("toplevel 200 100 aa5533")
+        b("toplevel 500 60 aa5533")  # wider than A and lower: neither covers the other
         a = Probe(target, cenv)
         probes.append(a)
         a("toplevel 300 200 3355aa")
@@ -498,6 +498,33 @@ def popup_grabs(renderer, target, work):
         r = u("popup 40 40 ff0000 grab 1")
         check(r == "ok done 1", f"{renderer}: a popup grab on an unmapped window is refused: {r} (security 1)")
         check(focused() == before, f"{renderer}: the focused window still keeps the keyboard: {focused()} (security 1)")
+
+        # A genuine but old serial: B is clicked, then the user moves on to
+        # A (a click and a key); B's serial no longer gives it a grab.
+        u.close()
+        probes.remove(u)
+        wins = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]}
+        wb, wa = sorted(wins.values(), key=lambda w: w["id"])[:2]
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        # A point of each that the other does not cover (whichever is on top).
+        free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)
+                                 for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, x, y))
+        pb, pa = free(wb, wa), free(wa, wb)
+        ask(ctl, {"cmd": "test_click", "x": pb[0], "y": pb[1]})
+        sb = b("serial")
+        check(focused() == [wb["id"]] and sb != "serial 0", f"{renderer}: a click gives B the focus and a serial: {focused()}, {sb} (security 1)")
+        ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        check(focused() == [wa["id"]], f"{renderer}: a click gives A the focus back: {focused()} (security 1)")
+        b("popup-destroy")
+        r = b(f"popup 40 40 ff0000 grab {sb.split()[1]}")
+        check(r == "ok done 1", f"{renderer}: B's genuine serial from before A was used is refused: {r} (security 1)")
+        check(focused() == [wa["id"]], f"{renderer}: A keeps the keyboard: {focused()} (security 1)")
+        # The ordinary case: a client clicked just now opens its menu.
+        ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
+        a("popup-destroy")
+        r = a("popup 40 40 ff0000 grab last")
+        check(r == "ok done 0", f"{renderer}: a menu opened with the serial of the click just made keeps its grab: {r} (security 1)")
     finally:
         for p in probes:
             p.close()

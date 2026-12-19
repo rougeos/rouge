@@ -90,7 +90,8 @@ shares no build with the renderer.
   a guarantee of the product forbids ([spec 15](../../specs/15-desktop-guarantees.md)). It will
   not be on in the product in this form: reading the screen there needs a broker that asks the
   user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
-  stage injects input or changes the desktop.
+  stage injects input or changes the desktop (the check's `test_click` and `test_key` answer only
+  on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`).
 
   | Request | Answer |
   | --- | --- |
@@ -125,9 +126,12 @@ What a client can and cannot do today:
   xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
   menu or a move holds the input, and a maximize does not raise or activate a window in the
   background.
-- A popup's grab (the keyboard and pointer for a menu) needs the serial of a key press or click
-  that this client was sent, among the last 16, on a popup whose root is shown, and neither the
-  keyboard nor the pointer grabbed by anything else; a refused grab dismisses the popup.
+- A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
+  button event that this client was sent, among the last 16 and since the keyboard last came to
+  it (a client's serials are forgotten when the keyboard focus moves to another client), and the
+  client must have the keyboard or the pointer at that moment. The popup's root must be shown,
+  and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
+  holding the grab is allowed). A refused grab dismisses the popup.
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once
@@ -140,8 +144,10 @@ What a client can and cannot do today:
   the number of objects a client creates (surfaces, buffers, popups) and the memory they hold;
   per-client quotas are a later stage. Each commit walks the windows' list and the popups' list,
   so a client with thousands of windows makes every commit slower (not measured).
-- No panic a client can cause is known: arithmetic on client numbers saturates, and the check's
-  build has overflow checks on to catch one that does not.
+- No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
+  the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
+  the product binary is the release build, where such an overflow wraps, so a client that caused
+  one would misplace a window, not end the session.
 - The control socket (above) reads the screen and is off unless asked for.
 
 ## Not in it yet
@@ -262,7 +268,10 @@ its finding: windows unmapped and mapped again, configures answered, popups and 
 (a client with no input of its own cannot take a grab, and the focused client keeps the
 keyboard), presentation feedback on a window's first frame, the pointer's focus on a window
 opened under it, frame callbacks through injected render failures
-(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honoured by the headless backend only), the control
+(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honoured by the headless backend only), a grab refused
+for a serial from before the user moved to another client (clicks and keys sent through the
+control socket's `test_click` and `test_key`, which answer only when the headless backend is
+started with `ROUGE_COMPOSITOR_TEST_INPUT=1`), the control
 socket's limits, layer-shell only with its flag, and options out of range refused.
 
 `.github/workflows/desktop.yml` runs the `checked` build, `cargo clippy -D warnings` and this check on
