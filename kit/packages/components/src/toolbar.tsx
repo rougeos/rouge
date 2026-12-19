@@ -128,10 +128,10 @@ const Subtitle = tiwi.text`
 `;
 
 // The trial spacings (`spacing`), as the elements' own style, which wins over their classes; today's
-// is the classes alone. The gap restored: the subtitle's top margin for 4 pt between the title's
-// baseline and the subtitle's cap height, measured from the pixels for each size. The pair's own
-// lines: the line each had before D98.
-const GAP_TOP: Record<ToolbarSubtitleSize, number> = { regular: -2, small: -1.5, smaller: -1.5 };
+// is the classes alone. The gap restored: a 2 pt top margin on the subtitle (4 on the earlier lines)
+// puts its cap height as far from the title's baseline as before D98 (4.5 pt in layout, measured
+// from the pixels: test/toolbar-spacing.mjs). The pair's own lines: the line each had before D98.
+const GAP_TOP = -2;
 const EARLIER_LINE: Record<ToolbarSubtitleSize, number> = { regular: 18, small: 16, smaller: 16 };
 
 const Space = tiwi.view`
@@ -158,7 +158,7 @@ export const ToolbarTitle: FC<ToolbarTitleProps> = props => {
   const { title, subtitle, subtitleSize, spacing, testID } = props;
   const size = subtitleSize ?? "regular";
   const titleStyle = spacing === "lines" ? { lh: 18 } : undefined;
-  const subtitleStyle = spacing === "gap" ? { mt: GAP_TOP[size] } : spacing === "lines" ? { lh: EARLIER_LINE[size] } : undefined;
+  const subtitleStyle = spacing === "gap" ? { mt: GAP_TOP } : spacing === "lines" ? { lh: EARLIER_LINE[size] } : undefined;
   return (
     // A group, so the title and subtitle stay together (and apart from the controls) for assistive technology.
     <TitleBlock role="group" testID={testID}>
