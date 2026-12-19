@@ -127,18 +127,12 @@ fn round_up(x: u64) -> u64 {
 /// covers. Read with FIEMAP, not SEEK_HOLE: btrfs (and tmpfs) report space
 /// set aside but never written as a hole to SEEK_HOLE.
 pub fn holes(f: &File, from: u64, to: u64) -> Res<Vec<(u64, u64)>> {
-    holes_with(f, from, to, false)
-}
-
-/// `holes`, with each map made after the file's dirty pages are written
-/// back (FIEMAP_FLAG_SYNC) when `sync`.
-fn holes_with(f: &File, from: u64, to: u64, sync: bool) -> Res<Vec<(u64, u64)>> {
     let mut out = Vec::new();
     let mut at = from;
     // An extent whose place on disk is not known yet (delayed allocation,
     // or unknown) is not counted as allocated (review 5, Astra 21).
-    extents(f, from, to, sync, &mut |logical, length, flags| {
-        if flags & (0x2 | 0x4) != 0 {
+    extents(f, from, to, false, &mut |logical, length, flags| {
+        if flags & PENDING != 0 {
             return true;
         }
         if logical > at {
@@ -158,24 +152,82 @@ pub fn hole_bytes(f: &File, from: u64, to: u64) -> Res<u64> {
     Ok(holes(f, from, to)?.iter().map(|(a, b)| b - a).sum())
 }
 
-/// The rule's check (spec 26 section 10): bytes of `[from, to)` of an image
-/// not allocated on the partition, read after the image's dirty pages are
-/// written back. The loop device writes through the page cache, so what the
-/// folder's file system wrote last (the copies of its superblock that a
-/// commit writes without a flush after them, among others) can still be
-/// dirty in the image when the check runs; btrfs maps a dirty range inside
-/// space set aside as DELALLOC|UNKNOWN, which `holes` counts as not
-/// allocated: a sign-in was refused for 4 KiB set aside but not yet written
-/// back (T227). Written back, such a range is an extent like any other, and
-/// a range that was a true hole is then allocated by the write-back itself
-/// (or the write-back fails, and so does this check): nothing that is not
-/// on the partition is counted as set aside. The write-back is the
-/// kernel's own (FIEMAP_FLAG_SYNC), not an fsync of `f`: it advances no open
-/// description's write-back error cursor, so the loop device's own flush
-/// still sees an error it must see, even when `f` is the description the
-/// loop device holds (review 6, item 6).
-pub fn rule_gap(f: &File, from: u64, to: u64) -> Res<u64> {
-    Ok(holes_with(f, from, to, true)?.iter().map(|(a, b)| b - a).sum())
+/// FIEMAP's UNKNOWN and DELALLOC flags.
+const PENDING: u32 = 0x2 | 0x4;
+
+/// What one map of `[from, to)` of an image tells apart (T227): `holes`,
+/// bytes no extent covers, are not set aside, whatever is dirty there;
+/// `pending`, bytes of DELALLOC or UNKNOWN extents, were written through the
+/// page cache and not yet written back, and whether they are set aside
+/// cannot be told until they are (btrfs maps a dirty page in space set
+/// aside the same way as one over a true hole). With the first image offset
+/// of each, and the write-backs asked for.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Gap {
+    pub holes: u64,
+    pub pending: u64,
+    pub first_hole: Option<u64>,
+    pub first_pending: Option<u64>,
+    pub writebacks: u32,
+}
+
+impl Gap {
+    /// What the rule counts as not set aside: the holes, and what is still
+    /// pending after the write-backs.
+    pub fn bytes(&self) -> u64 {
+        self.holes + self.pending
+    }
+}
+
+/// One map, the image written back first (FIEMAP_FLAG_SYNC, on the walk's
+/// first call only) when `writeback`. Forces nothing otherwise: what the
+/// reports use.
+pub fn gap_map(f: &File, from: u64, to: u64, writeback: bool) -> Res<Gap> {
+    let mut g = Gap { writebacks: writeback as u32, ..Gap::default() };
+    let mut at = from;
+    extents(f, from, to, writeback, &mut |logical, length, flags| {
+        if logical > at {
+            g.holes += logical.min(to) - at;
+            g.first_hole.get_or_insert(at);
+        }
+        let (a, b) = (logical.max(at), (logical + length).min(to));
+        if flags & PENDING != 0 && b > a {
+            g.pending += b - a;
+            g.first_pending.get_or_insert(a);
+        }
+        at = at.max(logical + length);
+        at < to
+    })?;
+    if at < to {
+        g.holes += to - at;
+        g.first_hole.get_or_insert(at);
+    }
+    Ok(g)
+}
+
+/// The rule's check where a step decides on it (a sign-in, before and after
+/// the mount; `adopt`): a map that forces nothing, and only if something is
+/// pending, the image written back and mapped again, at most three times;
+/// what is still pending then counts as not set aside. The loop device
+/// writes through the page cache, and the commit that grows a folder at
+/// sign-in writes the last copies of its superblock after its last flush:
+/// one landed in space the sign-in had just set aside, and was counted as a
+/// hole (T227). Written back, a page in space set aside is an extent like
+/// any other; one over a true hole is allocated by its write-back, or the
+/// write-back fails and so does the map: nothing that is not on the
+/// partition is counted as set aside. The write-back is the kernel's own,
+/// not an fsync of `f`: it advances no open description's write-back error
+/// cursor, so the loop device's own flush still sees an error it must see
+/// (review 6, item 6).
+pub fn decided_gap(f: &File, from: u64, to: u64) -> Res<Gap> {
+    let mut g = gap_map(f, from, to, false)?;
+    for n in 1..=3 {
+        if g.pending == 0 {
+            break;
+        }
+        g = Gap { writebacks: n, ..gap_map(f, from, to, true)? };
+    }
+    Ok(g)
 }
 
 /// Allocate every hole of `[from, to)`, from 1 MiB boundaries, in calls
@@ -341,8 +393,9 @@ pub fn first_shared(f: &File) -> Res<Option<u64>> {
 
 /// Every extent of `f` that meets `[from, to)`, in order, given to `each`
 /// (logical start, length, FIEMAP flags) until it returns false. With
-/// `sync`, every call asks the kernel to write the file's dirty pages back
-/// before it maps them (FIEMAP_FLAG_SYNC).
+/// `sync`, the walk's first call asks the kernel to write the whole file's
+/// dirty pages back before it maps (FIEMAP_FLAG_SYNC); the later calls do
+/// not.
 fn extents(f: &File, from: u64, to: u64, sync: bool, each: &mut dyn FnMut(u64, u64, u32) -> bool) -> Res<()> {
     const FS_IOC_FIEMAP: libc::c_ulong = 0xC020_660B;
     const N: usize = 512;
@@ -374,7 +427,7 @@ fn extents(f: &File, from: u64, to: u64, sync: bool, each: &mut dyn FnMut(u64, u
         let mut m: Box<Map> = Box::new(unsafe { std::mem::zeroed() });
         m.start = start;
         m.length = to - start;
-        m.flags = if sync { FLAG_SYNC } else { 0 };
+        m.flags = if sync && start == from { FLAG_SYNC } else { 0 };
         m.count = N as u32;
         // SAFETY: FS_IOC_FIEMAP fills at most `count` extents.
         if unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_FIEMAP, &mut *m as *mut Map) } != 0 {
@@ -1153,7 +1206,9 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     }
     let (psize, pfree) = partition()?;
     let (r, set) = (reserve(psize), settings());
-    let holes_now = hole_bytes(image, DATA_OFFSET, DATA_OFFSET + sb.size)?;
+    // Decided (T227): written back if anything is pending, so that the
+    // walks below see only true holes (nothing is mounted to write more).
+    let holes_now = decided_gap(image, DATA_OFFSET, DATA_OFFSET + sb.size)?.bytes();
     let min_free = min_free_for(max);
     let my_free = sb.size.saturating_sub(sb.used);
     // This folder's share, taking back from the open ones what is over
@@ -1274,12 +1329,15 @@ pub fn after_mount(user: &str, plan: &Plan, image: &File, path: &str) -> Res<u64
 }
 
 /// The sign-in's last check: every byte of a file system of `size` set
-/// aside in the image, as written back (`rule_gap`, T227), or `NoDiskSpace`.
+/// aside in the image (`decided_gap`, T227), or `NoDiskSpace`. A refusal
+/// logs what was seen, unrounded, so that a report can be read.
 fn check_rule(user: &str, image: &File, size: u64) -> Res<()> {
-    let gap = rule_gap(image, DATA_OFFSET, DATA_OFFSET + size)?;
-    if gap > 0 {
+    let g = decided_gap(image, DATA_OFFSET, DATA_OFFSET + size)?;
+    if g.bytes() > 0 {
+        eprintln!("{user:?}: not opened: {} bytes with no extent (first at image byte {:?}), {} bytes still pending after {} write-backs \
+                   (first at image byte {:?}), of a file system of {} bytes", g.holes, g.first_hole, g.pending, g.writebacks, g.first_pending, size);
         return Err(format!("NoDiskSpace: {} MiB of the folder of {user} ({} MiB) are not set aside on the partition; it is not opened",
-                           gap.div_ceil(PIECE), size >> 20));
+                           g.bytes().div_ceil(PIECE), size >> 20));
     }
     Ok(())
 }
@@ -1511,7 +1569,9 @@ pub fn adopt(user: &str, image: File) -> Res<u64> {
     if size > file_len(&image)?.saturating_sub(DATA_OFFSET) {
         return Err(format!("the open file system ({} MiB) is larger than the image: not this folder's image", size >> 20));
     }
-    let n = allocate(&image, DATA_OFFSET, DATA_OFFSET + size)?;
+    // Nothing allocated (and no fsync) when nothing is missing: a page
+    // pending in space set aside is not a hole (T227).
+    let n = if decided_gap(&image, DATA_OFFSET, DATA_OFFSET + size)?.bytes() == 0 { 0 } else { allocate(&image, DATA_OFFSET, DATA_OFFSET + size)? };
     register(user, image, dir);
     Ok(n)
 }
@@ -1534,7 +1594,9 @@ pub fn report() -> serde_json::Value {
 
 /// With `check` (the `space` and `status` requests, which hold no lock),
 /// also the bytes of each open folder's file system that are not allocated
-/// in its image (`rule_gap`: 0 when the rule holds), judged under the
+/// in its image (`rule_gap`: 0 when the rule holds; bytes written and not
+/// yet written back are `rule_pending`, apart, and nothing is forced to
+/// disk for a report: T227), judged under the
 /// folder's lock; and each folder's lock is waited for rather than tried,
 /// all of them within one `FOLDER_WAIT` (review 5, F8), so that a step of
 /// the space manager under way does not leave the folder unreported.
@@ -1563,7 +1625,7 @@ pub fn report_with(check: bool, only: Option<&str>) -> serde_json::Value {
         let read = |o: &Open| {
             let size = dev_info(&o.dir);
             // A size that cannot be read is an unknown gap, never 0.
-            let gap = check.then(|| size.clone().and_then(|(s, _)| rule_gap(&img, DATA_OFFSET, DATA_OFFSET.saturating_add(s))));
+            let gap = check.then(|| size.clone().and_then(|(s, _)| gap_map(&img, DATA_OFFSET, DATA_OFFSET.saturating_add(s), false)));
             (size.map(|s| s.0).unwrap_or(0), statfs(&o.dir).unwrap_or((0, 0)).1, gap)
         };
         let Some((size, free, gap)) = with_folder_within(u, *id, wait, read) else {
@@ -1578,10 +1640,13 @@ pub fn report_with(check: bool, only: Option<&str>) -> serde_json::Value {
         let mut v = json!({"fs_size": size, "free": free, "image_allocated": alloc, "can_add": can_add,
                            "usable": usable, "level": level(usable, psize)});
         if let Some(g) = gap {
-            v["rule_gap"] = match g {
-                Ok(n) => json!(n),
-                Err(e) => json!(format!("unknown: {e}")),
-            };
+            match g {
+                Ok(g) => {
+                    v["rule_gap"] = json!(g.holes);
+                    v["rule_pending"] = json!(g.pending);
+                }
+                Err(e) => v["rule_gap"] = json!(format!("unknown: {e}")),
+            }
         }
         users.insert(u.clone(), v);
     }
@@ -1922,7 +1987,7 @@ mod root {
     fn rule_holds(user: &str) {
         let o = opened(user);
         let (size, _) = dev_info(&o.dir).unwrap();
-        let h = hole_bytes(&o.image, DATA_OFFSET, DATA_OFFSET + size).unwrap();
+        let h = decided_gap(&o.image, DATA_OFFSET, DATA_OFFSET + size).unwrap().bytes();
         assert_eq!(h, 0, "{user}: {} MiB of its {} MiB file system are not allocated", h >> 20, size >> 20);
     }
 
@@ -2572,7 +2637,7 @@ mod root {
         let p2 = path.clone();
         let (v, c) = super::sign_out("fa", Duration::from_secs(10), || {
             let (size, _) = dev_info(&File::open(&p2).unwrap()).unwrap();
-            let gap = hole_bytes(&disk().image("fa").unwrap(), DATA_OFFSET, DATA_OFFSET + size).unwrap();
+            let gap = decided_gap(&disk().image("fa").unwrap(), DATA_OFFSET, DATA_OFFSET + size).unwrap().bytes();
             eprintln!("before the unmount: {} MiB of its {} MiB not allocated", gap >> 20, size >> 20);
             if gap == 0 { Err("stopped here".into()) } else { Err(format!("HOLES: {gap}")) }
         });
@@ -2581,7 +2646,7 @@ mod root {
         assert!(v["to"].as_u64() < v["from"].as_u64(), "no shrink: the test proves nothing: {v}");
         assert!(!is_registered("fa") && !folder::is_closing("fa").unwrap() && mounts::is_mounted(&home));
         let (size, _) = dev_info(&File::open(&path).unwrap()).unwrap();
-        assert_eq!(hole_bytes(&img, DATA_OFFSET, DATA_OFFSET + size).unwrap(), 0);
+        assert_eq!(decided_gap(&img, DATA_OFFSET, DATA_OFFSET + size).unwrap().bytes(), 0);
         assert_eq!(adopt("fa", img), Ok(0));
         rule_holds("fa");
         plain(&sign_out("fa"));
@@ -2777,7 +2842,7 @@ mod root {
         let _ = ext.wait();
         let r = shr.join().unwrap();
         let (now, _) = dev_info(&o.dir).unwrap();
-        let gap = hole_bytes(&o.image, DATA_OFFSET, DATA_OFFSET + now).unwrap();
+        let gap = decided_gap(&o.image, DATA_OFFSET, DATA_OFFSET + now).unwrap().bytes();
         eprintln!("our shrink: {r:?} (returned while the other was under way: {quick}); now {} MiB, {} MiB not allocated, image {} -> {} MiB",
                   now >> 20, gap >> 20, before >> 20, allocated_bytes(&o.image) >> 20);
         assert!(quick, "our shrink waited on the other one");
@@ -2795,9 +2860,11 @@ mod root {
     /// written back. A page written through the page cache into space set
     /// aside (as the loop device writes the folder's last superblock
     /// copies) is mapped DELALLOC|UNKNOWN by btrfs until it is written
-    /// back; the check refused a sign-in for it. A true hole is still
-    /// refused, and so is a dirty page over a true hole until its
-    /// write-back has allocated it.
+    /// back; the check refused a sign-in for it. The image is no-copy-on-
+    /// write, as images are, and has more than 512 extents, so the walk
+    /// takes several calls and the page is past the first. A true hole is
+    /// still refused, and so is a dirty page over a true hole until its
+    /// write-back has allocated it; a report forces nothing.
     #[test]
     #[ignore = "root, private mount namespace, btrfs"]
     fn a_page_not_yet_written_back_is_set_aside() {
@@ -2805,27 +2872,40 @@ mod root {
         let base = setup("t227-dirty", "2G");
         let _torn = Torn(base.clone());
         let p = format!("{}/dirty.img", folder::IMAGES);
-        let f = File::options().read(true).write(true).create(true).truncate(true).open(&p).unwrap();
-        f.set_len(DATA_OFFSET + 4 * STEP).unwrap();
-        let size = 4 * STEP;
-        allocate(&f, DATA_OFFSET, DATA_OFFSET + size).unwrap();
-        check_rule("t227", &f, size).unwrap();
+        File::create(&p).unwrap();
+        assert!(sh(&format!("chattr +C {p}")));
+        let f = File::options().read(true).write(true).open(&p).unwrap();
+        let size = 1200 * M;
+        f.set_len(DATA_OFFSET + size).unwrap();
+        // 1200 pieces of 1 MiB, each its own call, in reverse order so that
+        // no two are merged into one extent.
+        for i in (0..1200).rev() {
+            allocate(&f, DATA_OFFSET + i * M, DATA_OFFSET + (i + 1) * M).unwrap();
+        }
+        let mut n = 0;
+        extents(&f, DATA_OFFSET, DATA_OFFSET + size, false, &mut |_, _, _| { n += 1; true }).unwrap();
+        assert!(n > 512, "{n} extents: the walk is one call");
+        assert_eq!(decided_gap(&f, DATA_OFFSET, DATA_OFFSET + size).unwrap(), Gap::default());
         // A page of zeros (what space set aside reads as) written into the
-        // set-aside space, not synced.
-        let at = DATA_OFFSET + 2 * STEP + 5 * M;
+        // last piece, not written back.
+        let at = DATA_OFFSET + size - M + 8192;
         f.write_all_at(&[0u8; 4096], at).unwrap();
-        let dirty = hole_bytes(&f, DATA_OFFSET, DATA_OFFSET + size).unwrap();
-        eprintln!("unsynced map: {dirty} bytes counted as holes");
-        assert!(dirty > 0, "this kernel maps a dirty page in set-aside space as allocated: the case is not reproduced");
+        let seen = gap_map(&f, DATA_OFFSET, DATA_OFFSET + size, false).unwrap();
+        eprintln!("unsynced: {seen:?}; counted by the old check: {}", hole_bytes(&f, DATA_OFFSET, DATA_OFFSET + size).unwrap());
+        assert_eq!((seen.holes, seen.pending, seen.first_pending), (0, 4096, Some(at)), "the case is not reproduced");
         check_rule("t227", &f, size).unwrap();
         // A true hole: refused.
-        punch(&f, DATA_OFFSET + STEP, DATA_OFFSET + STEP + M).unwrap();
+        punch(&f, DATA_OFFSET + 64 * M, DATA_OFFSET + 65 * M).unwrap();
         let e = check_rule("t227", &f, size).unwrap_err();
         assert!(e.starts_with("NoDiskSpace: 1 MiB"), "{e}");
-        // A page written into that hole, not synced: the check writes it
-        // back, which allocates its 4 KiB, and refuses the rest.
-        f.write_all_at(&[7u8; 4096], DATA_OFFSET + STEP).unwrap();
-        assert_eq!(rule_gap(&f, DATA_OFFSET, DATA_OFFSET + size).unwrap(), M - 4096);
+        // A page written into that hole: a report counts it pending and
+        // writes nothing back; the check writes it back, which allocates
+        // its 4 KiB, and refuses the rest.
+        f.write_all_at(&[7u8; 4096], DATA_OFFSET + 64 * M).unwrap();
+        let r = gap_map(&f, DATA_OFFSET, DATA_OFFSET + size, false).unwrap();
+        assert_eq!((r.holes, r.pending), (M - 4096, 4096), "{r:?}");
+        let g = decided_gap(&f, DATA_OFFSET, DATA_OFFSET + size).unwrap();
+        assert_eq!((g.holes, g.pending, g.writebacks), (M - 4096, 0, 1), "{g:?}");
         assert!(check_rule("t227", &f, size).is_err());
     }
 
