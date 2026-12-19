@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T13:21Z
+updated: 2026-12-19T13:22Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -54,3 +54,4 @@ Lean: 1
 - 2026-12-19T12:56Z Stage 1 run 50485552500 ended: failure, 46.5 min, only D3 (the rmdir fault). Green: both images, lint on both (test_machine_id in it), accounts x4, updates F and MS, integrity product, graphics, boot (E1, S1), tamper x2, memory's M1 D1 N1 PC. Pushed fe50ecfe (docs) and 65be718e (the fix) to base/no-tpm
 - 2026-12-19T12:57Z Base run for the stage 1 fix: 50490020402
 - 2026-12-19T13:21Z Coordinator: stage 1 read at 65be718e (the check for an absent TPM, the initramfs's script, the unit that keeps the ID, the area's script, the module's list of commands). One change asked before it merges: the loader's word alone must not say 'none' when the firmware's ACPI tables describe a TPM (such a machine would take a kept ID in the initramfs where it derived one from the TPM before, so an existing machine's ID could change at the update); 'none' needs every fact that can speak to say no. With a test seen failing first
+- 2026-12-19T13:22Z Coordinator asked: 'none' must need every fact to say no. 8f0e5b00: a loader 0 alone no longer says none; ACPI TPM2 table or event log after it -> wait (stricter than systemd's efi_has_tpm2, on purpose). Tests: 3 new, 2 seen failing first, 14 pass. Local: main merged (1445bab4) and stage 2 rebuilt on it (9b32a5f4)
