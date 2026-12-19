@@ -21,7 +21,7 @@
 //!   pointer                                      "enter E buttons B" seen so far
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N] [keyboard=none|ondemand|exclusive]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive]
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"
 //!   layer-destroy NAME                           destroy it
@@ -324,8 +324,12 @@ fn main() {
                         }
                         Some(("exclusive", n)) => ls.set_exclusive_zone(n.parse().unwrap()),
                         Some(("margin", n)) => {
-                            let n = n.parse().unwrap();
-                            ls.set_margin(n, n, n, n);
+                            // N, or TOP,RIGHT,BOTTOM,LEFT
+                            let m: Vec<i32> = n.split(',').map(|v| v.parse().unwrap()).collect();
+                            match m.as_slice() {
+                                [t, r, b, l] => ls.set_margin(*t, *r, *b, *l),
+                                _ => ls.set_margin(m[0], m[0], m[0], m[0]),
+                            }
                         }
                         Some(("keyboard", k)) => ls.set_keyboard_interactivity(match k {
                             "exclusive" => K::Exclusive,
