@@ -77,14 +77,15 @@ fn field(p: vec2f) -> f32 {
     let q = vec2f(abs(x) / sx, (p.y + lift - cy) / sy);
     let e = vec2f(max(q.x - (u.pill.x - u.pill.y), 0.0), q.y);
     let d_pill = (length(e) - u.pill.y) * min(sx, sy);
-    // The neck: a vertical stroke from inside the bar down to the pill's middle.
+    // The neck: a vertical stroke from inside the bar down to the pill's top. Its top end sits
+    // inside the bar, deep enough that a thick neck does not show there; its lower end at the
+    // pill's top, so that its round end stays well inside the pill, out of reach of its bottom.
     let k = u.neck.z;
-    // Its top end sits inside the bar, deep enough that a thick neck does not show there.
+    let top_y = bar + u.pill.z;
     let y0 = bar - k - max(max(u.widths.w, u.frame.y), 0.0);
-    let y1 = max(cy, y0);
+    let y1 = max(top_y, y0);
     // Its thickness: `ends` where it meets the bar and the pill, the middle's across the gap
     // between them, along a half sine (an hourglass when the middle is thinner).
-    let top_y = bar + u.pill.z;
     let along = clamp((p.y - bar) / max(top_y - bar, 0.001), 0.0, 1.0);
     let r = mix(u.frame.y, u.widths.w, sin(3.14159265 * along));
     let d_neck = length(vec2f(x, p.y - clamp(p.y, y0, y1))) - r;
