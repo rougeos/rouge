@@ -81,7 +81,7 @@ const SCREEN_H = 900;
 
 /** The center's height on the screen: the side panels from 8 pt under the bar to 8 pt above the
  *  screen's bottom; the middle one shorter, as GNOME's. */
-const CENTER_H: Record<NotificationCenterDesign, number> = { side: SCREEN_H - 36 - 8, middle: 560, controls: SCREEN_H - 36 - 8 };
+const CENTER_H: Record<NotificationCenterDesign, number> = { side: SCREEN_H - 36 - 8, middle: 560, controls: SCREEN_H - 36 - 8, column: SCREEN_H - 28 };
 
 const NOTES = [
   "For the owner to choose (T203): where a notification appears and where the notices that were not acted on are kept. Each notice is one card: the app's tile, its name and the time, the title, the body cut to two lines (four in the center), a picture when it has one, and up to three actions as buttons. A press on the card opens it in its app; Reply answers in place. The research and the numbers behind every value are in kit/design/notifications.md.",
