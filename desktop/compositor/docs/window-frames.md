@@ -1,6 +1,6 @@
 # Window frames, and a way to handle a window that never depends on its app
 
-Design for task T120 (D93; open question Q211). Stages 1 and 2 (i), (ii) are built (sections below). It serves D86 (no single
+Design for task T120 (D93; open question Q211). Stages 1, 2 (i), (ii) and 3 are built (sections below). It serves D86 (no single
 app, and no single piece of the desktop, can take the desktop down), D84 (the way back always
 works), D80 and D63 (the look is ours, classic macOS behavior), and spec 15's "the compositor can
 always draw its own frame".
@@ -301,6 +301,36 @@ the slices it draws, so that no two elements of a frame share a buffer.
 The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
 machine: pixman 0.5 ms p95 without frames, 1.0 to 1.1 with; GLES on llvmpipe 2.2 and 5.5 to 5.7.
 The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
+
+### Stage 3 as built: server frames
+
+In `src/decorations.rs`, with the painter's pieces (the README, "Server frames", says how it behaves;
+the check's `server_frames` step proves it on both renderers).
+
+- **Geometry.** The client's surface is the content and the space places the content; the bar is 28
+  points above it, outside the client's geometry, so every number the protocol and the client see
+  is the content's. A new window is placed with its whole frame on the output; maximized, the
+  content fills the usable area less the bar; the place and size saved before zooming are the
+  content's.
+- **Pieces.** Bar start and end 12 points wide, the middle asked at 32 and stretched, buttons 14
+  points at 8, 28 and 48 points from the left, the title centered between 72 points from each end
+  (its piece asked at that width, so a resize asks for a new one; at most the kind's bound of 2048
+  pixels). Each window keeps its own copy of each piece it draws. **No title text without the
+  painter**: the title has no fallback and the compositor draws no text, which is accepted until
+  the real painter exists.
+- **Hit-testing** is the compositor's: windows front to back, a window's surfaces first, then its
+  frame; a press on a frame goes to no client and the pointer over it to no window.
+- **Not answering**: move, resize and zoom are the compositor's; close on a window marked not
+  answering is only logged until Force Quit (stage 5).
+- **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
+  is the owner's open question. Window shade (in the plan above) is not built either.
+- **Not yet**: the hover look (the protocol has it), a shadow and rounded corners for a
+  server-framed window (stage 4 brings the radius), the title's appearance (light only, as the
+  rest).
+
+The check's timing, six server-framed windows at 800x600 drawn in full, 100 frames, on the
+10-core build machine: pixman p95 0.6 to 1.0 ms, GLES on llvmpipe 3.8 to 4.5 ms, against the same
+bounds as (ii).
 
 ### Open points
 

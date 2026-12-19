@@ -5,6 +5,7 @@
 mod backend;
 mod control;
 mod cursor;
+mod decorations;
 mod frames;
 mod grabs;
 mod painter;

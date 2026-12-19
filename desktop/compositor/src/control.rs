@@ -75,6 +75,8 @@ enum Request {
     TestClick { x: f64, y: f64 },
     /// Press at (x, y), move to (to_x, to_y), release.
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
+    /// The left button pressed or released at (x, y).
+    TestButton { x: f64, y: f64, state: String },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     Close { id: u64 },
@@ -413,7 +415,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
-        Request::TestClick { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
+        Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestPieceClear
             | Request::TestRadius { .. }
             | Request::Bench { .. }
@@ -428,6 +430,20 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
+            json!({"ok": true})
+        }
+        Request::TestButton { x, y, state: which } => {
+            use smithay::backend::input::{ButtonState, InputTime};
+            const BTN_LEFT: u32 = 0x110;
+            let out = state.output_rect();
+            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            let st = match which.as_str() {
+                "press" => ButtonState::Pressed,
+                "release" => ButtonState::Released,
+                _ => return (json!({"ok": false, "error": "state is press or release"}), None),
+            };
+            state.pointer_to(pos, InputTime::now());
+            state.button_input(BTN_LEFT, st, InputTime::now());
             json!({"ok": true})
         }
         Request::TestDrag { x, y, to_x, to_y } => {
@@ -544,6 +560,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
+                "decorated": crate::decorations::decorated(tl),
+                "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),
                 "maximized": tl.with_pending_state(|s| {
                     s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Maximized)
                 }),

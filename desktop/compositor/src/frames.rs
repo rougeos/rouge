@@ -60,6 +60,9 @@ pub struct Frame {
     pub shadow: Vec<Slice>,
     /// Over the window's corners.
     pub corners: Vec<Slice>,
+    /// A server frame's bar, its buttons and its title (decorations.rs),
+    /// over the window.
+    pub bar: Vec<Slice>,
     /// The rectangles the window's own surfaces are cut to (logical,
     /// absolute); empty: drawn whole.
     pub body: Vec<Rectangle<i32, Logical>>,
@@ -76,6 +79,8 @@ pub struct WinFrame {
     /// Which mask and which commit the corners were copied from.
     corners_from: Option<(Key, u64, CommitCounter)>,
     corners: Option<([MemoryRenderBuffer; 4], i32)>,
+    /// A server frame's pieces.
+    pub(crate) bar: crate::decorations::BarCopies,
 }
 
 impl Comp {
@@ -87,92 +92,102 @@ impl Comp {
         let s120 = (scale * 120.0).round() as u32;
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         for w in &windows {
-            let Some(tl) = w.toplevel() else { continue };
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
-            let Some(radius) = data.borrow().radius else { continue };
-            let (full, active) = tl.with_pending_state(|s| {
-                (
-                    s.states.contains(xdg_toplevel::State::Maximized) || s.states.contains(xdg_toplevel::State::Fullscreen),
-                    s.states.contains(xdg_toplevel::State::Activated),
-                )
-            });
-            if full {
-                continue;
-            }
-            let Some(loc) = self.space.element_location(w) else { continue };
-            let geo = w.geometry();
-            let g = Rectangle::new(loc, geo.size);
-            let r = radius.min(RADIUS_MAX).min(g.size.w.max(0) as u32 / 2).min(g.size.h.max(0) as u32 / 2);
-            if r == 0 {
-                continue;
-            }
-            let px = |v: u32| (v as f64 * scale).round() as u32;
             let mut frame = Frame::default();
-
-            // The shadow: state is the radius, doubled, plus one when inactive.
-            let side = 2 * (px(SHADOW_REACH_MAX) + px(r)) + 1;
-            if let Some(key) = Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, Appearance::Light, "") {
-                self.painter.want(&key);
-                let mut wf = data.borrow_mut();
-                let wf = &mut wf.frame;
-                match self.painter.current(&key) {
-                    Some(p) => {
-                        if wf.shadow_from.as_ref().is_none_or(|(k, n)| *k != key || *n != p.number) {
-                            let n = side as i32;
-                            let a = p.a.clamp(1, (n - 1) / 2);
-                            let b = p.b.clamp(0, a);
-                            wf.shadow = nine_slices(p.px().unwrap_or_default(), n, a);
-                            wf.shadow_a = a;
-                            wf.shadow_b = b;
-                            wf.shadow_from = Some((key, p.number));
-                        }
-                        frame.shadow = place_slices(&wf.shadow, side as i32, wf.shadow_a, wf.shadow_b, g, scale);
-                    }
-                    None => {
-                        wf.shadow_from = None;
-                        wf.shadow.clear();
-                    }
-                }
+            self.bar_prepare(w, data, &mut frame);
+            // A server frame's window is not rounded nor shadowed yet: the
+            // radius would round its content under the bar (stage 4).
+            let radius = if frame.bar.is_empty() { data.borrow().radius } else { None };
+            if let Some(radius) = radius {
+                self.shadow_and_corners(w, data, radius, scale, s120, &mut frame);
             }
-
-            // The corners.
-            let side = px(r);
-            if let Some(key) = Key::new(CORNER_MASK, r, side, side, s120, Appearance::Light, "") {
-                self.painter.want(&key);
-                let surface = tl.wl_surface().clone();
-                let mask = self.painter.current(&key).and_then(|p| Some((p.px()?.to_vec(), p.number)));
-                let mut wd = data.borrow_mut();
-                let wf = &mut wd.frame;
-                let commit = with_renderer_surface_state(&surface, |s| s.current_commit()).unwrap_or_default();
-                match mask {
-                    Some((mask, number)) => {
-                        let from = (key.clone(), number, commit);
-                        if wf.corners_from.as_ref() != Some(&from) {
-                            wf.corners = corner_copies(&surface, geo.loc, geo.size, r as i32, &mask, side as i32);
-                            wf.corners_from = Some(from);
-                        }
-                        if let Some((bufs, n)) = &wf.corners {
-                            let ri = r as i32;
-                            let (x0, y0, x1, y1) = (g.loc.x, g.loc.y, g.loc.x + g.size.w - ri, g.loc.y + g.size.h - ri);
-                            let src = Rectangle::from_size((*n as f64, *n as f64).into());
-                            for (b, (x, y)) in bufs.iter().zip([(x0, y0), (x1, y0), (x0, y1), (x1, y1)]) {
-                                frame.corners.push((b.clone(), src, Rectangle::new((x, y).into(), (ri, ri).into())));
-                            }
-                            frame.body = vec![
-                                Rectangle::new((g.loc.x + ri, g.loc.y).into(), (g.size.w - 2 * ri, ri).into()),
-                                Rectangle::new((g.loc.x, g.loc.y + ri).into(), (g.size.w, g.size.h - 2 * ri).into()),
-                                Rectangle::new((g.loc.x + ri, g.loc.y + g.size.h - ri).into(), (g.size.w - 2 * ri, ri).into()),
-                            ];
-                        }
-                    }
-                    None => {
-                        wf.corners_from = None;
-                        wf.corners = None;
-                    }
-                }
-            }
-            if !frame.shadow.is_empty() || !frame.corners.is_empty() {
+            if !frame.shadow.is_empty() || !frame.corners.is_empty() || !frame.bar.is_empty() {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
+            }
+        }
+    }
+
+    /// A rounded window's shadow and corners.
+    fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, radius: u32, scale: f64, s120: u32, frame: &mut Frame) {
+        let Some(tl) = w.toplevel() else { return };
+        let (full, active) = tl.with_pending_state(|s| {
+            (
+                s.states.contains(xdg_toplevel::State::Maximized) || s.states.contains(xdg_toplevel::State::Fullscreen),
+                s.states.contains(xdg_toplevel::State::Activated),
+            )
+        });
+        if full {
+            return;
+        }
+        let Some(loc) = self.space.element_location(w) else { return };
+        let geo = w.geometry();
+        let g = Rectangle::new(loc, geo.size);
+        let r = radius.min(RADIUS_MAX).min(g.size.w.max(0) as u32 / 2).min(g.size.h.max(0) as u32 / 2);
+        if r == 0 {
+            return;
+        }
+        let px = |v: u32| (v as f64 * scale).round() as u32;
+
+        // The shadow: state is the radius, doubled, plus one when inactive.
+        let side = 2 * (px(SHADOW_REACH_MAX) + px(r)) + 1;
+        if let Some(key) = Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, Appearance::Light, "") {
+            self.painter.want(&key);
+            let mut wf = data.borrow_mut();
+            let wf = &mut wf.frame;
+            match self.painter.current(&key) {
+                Some(p) => {
+                    if wf.shadow_from.as_ref().is_none_or(|(k, n)| *k != key || *n != p.number) {
+                        let n = side as i32;
+                        let a = p.a.clamp(1, (n - 1) / 2);
+                        let b = p.b.clamp(0, a);
+                        wf.shadow = nine_slices(p.px().unwrap_or_default(), n, a);
+                        wf.shadow_a = a;
+                        wf.shadow_b = b;
+                        wf.shadow_from = Some((key, p.number));
+                    }
+                    frame.shadow = place_slices(&wf.shadow, side as i32, wf.shadow_a, wf.shadow_b, g, scale);
+                }
+                None => {
+                    wf.shadow_from = None;
+                    wf.shadow.clear();
+                }
+            }
+        }
+
+        // The corners.
+        let side = px(r);
+        if let Some(key) = Key::new(CORNER_MASK, r, side, side, s120, Appearance::Light, "") {
+            self.painter.want(&key);
+            let surface = tl.wl_surface().clone();
+            let mask = self.painter.current(&key).and_then(|p| Some((p.px()?.to_vec(), p.number)));
+            let mut wd = data.borrow_mut();
+            let wf = &mut wd.frame;
+            let commit = with_renderer_surface_state(&surface, |s| s.current_commit()).unwrap_or_default();
+            match mask {
+                Some((mask, number)) => {
+                    let from = (key.clone(), number, commit);
+                    if wf.corners_from.as_ref() != Some(&from) {
+                        wf.corners = corner_copies(&surface, geo.loc, geo.size, r as i32, &mask, side as i32);
+                        wf.corners_from = Some(from);
+                    }
+                    if let Some((bufs, n)) = &wf.corners {
+                        let ri = r as i32;
+                        let (x0, y0, x1, y1) = (g.loc.x, g.loc.y, g.loc.x + g.size.w - ri, g.loc.y + g.size.h - ri);
+                        let src = Rectangle::from_size((*n as f64, *n as f64).into());
+                        for (b, (x, y)) in bufs.iter().zip([(x0, y0), (x1, y0), (x0, y1), (x1, y1)]) {
+                            frame.corners.push((b.clone(), src, Rectangle::new((x, y).into(), (ri, ri).into())));
+                        }
+                        frame.body = vec![
+                            Rectangle::new((g.loc.x + ri, g.loc.y).into(), (g.size.w - 2 * ri, ri).into()),
+                            Rectangle::new((g.loc.x, g.loc.y + ri).into(), (g.size.w, g.size.h - 2 * ri).into()),
+                            Rectangle::new((g.loc.x + ri, g.loc.y + g.size.h - ri).into(), (g.size.w - 2 * ri, ri).into()),
+                        ];
+                    }
+                }
+                None => {
+                    wf.corners_from = None;
+                    wf.corners = None;
+                }
             }
         }
     }
