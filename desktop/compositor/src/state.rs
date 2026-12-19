@@ -5,7 +5,19 @@
 //! earlier proof (spec 02 section 10.1) did, reduced to what one window of
 //! ours needs.
 
-use std::{cell::RefCell, collections::VecDeque, path::PathBuf, time::Instant};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, VecDeque},
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
+};
+
+use smithay::reexports::wayland_server::backend::ObjectId;
+use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
@@ -151,6 +163,12 @@ pub struct Comp {
     /// The window to give the keyboard back to when a layer surface that
     /// took it lets it go.
     pub focus_return: Option<WlSurface>,
+    /// The exclusive zones of the shell's mapped layer surfaces, as last
+    /// committed, by surface: what to hold if the surface goes with its
+    /// process.
+    pub layer_zones: HashMap<ObjectId, Zone>,
+    /// Zones held for shell processes that are away (shell.rs).
+    pub held_zones: Vec<Zone>,
     /// The shell's processes (--shell).
     pub shell: Vec<crate::shell::ShellProc>,
 }
@@ -249,6 +267,8 @@ impl Comp {
             control_picture_busy: false,
             test_input: false,
             focus_return: None,
+            layer_zones: HashMap::new(),
+            held_zones: Vec::new(),
             shell: Vec::new(),
         })
     }
@@ -266,11 +286,86 @@ impl Comp {
     pub fn usable_rect(&self) -> Rectangle<i32, Logical> {
         let out = self.output_rect();
         let mut zone = layer_map_for_output(&self.output).non_exclusive_zone();
+        for h in &self.held_zones {
+            let n = h.amount;
+            match h.edge {
+                Edge::Top => {
+                    zone.loc.y = zone.loc.y.saturating_add(n);
+                    zone.size.h = zone.size.h.saturating_sub(n);
+                }
+                Edge::Bottom => zone.size.h = zone.size.h.saturating_sub(n),
+                Edge::Left => {
+                    zone.loc.x = zone.loc.x.saturating_add(n);
+                    zone.size.w = zone.size.w.saturating_sub(n);
+                }
+                Edge::Right => zone.size.w = zone.size.w.saturating_sub(n),
+            }
+        }
         if zone.size.w <= 0 || zone.size.h <= 0 {
             return out;
         }
         zone.loc += out.loc;
         zone
+    }
+
+    /// The shell's mapped layer surfaces with an exclusive zone: remember
+    /// each zone, and release a held zone whose namespace is back.
+    fn note_layer_zones(&mut self) {
+        let map = layer_map_for_output(&self.output);
+        let mut back = Vec::new();
+        for l in map.layers() {
+            let Some(client) = l.wl_surface().client() else { continue };
+            let Some(data) = client.get_data::<ClientState>() else { continue };
+            let Some(proc_) = data.shell else { continue };
+            let st = l.cached_state();
+            let ExclusiveZone::Exclusive(n) = st.exclusive_zone else {
+                self.layer_zones.remove(&l.wl_surface().id());
+                continue;
+            };
+            let (t, b, le, r) = (Anchor::TOP, Anchor::BOTTOM, Anchor::LEFT, Anchor::RIGHT);
+            let a = st.anchor;
+            let edge = if a == t || a == t | le | r {
+                Some((Edge::Top, st.margin.top))
+            } else if a == b || a == b | le | r {
+                Some((Edge::Bottom, st.margin.bottom))
+            } else if a == le || a == le | t | b {
+                Some((Edge::Left, st.margin.left))
+            } else if a == r || a == r | t | b {
+                Some((Edge::Right, st.margin.right))
+            } else {
+                None
+            };
+            let Some((edge, margin)) = edge else { continue };
+            let amount = i32::try_from(n).unwrap_or(i32::MAX).saturating_add(margin.max(0));
+            let namespace = l.namespace().to_string();
+            back.push(namespace.clone());
+            self.layer_zones.insert(l.wl_surface().id(), Zone { namespace, edge, amount, proc_, gone: data.gone.clone() });
+        }
+        drop(map);
+        self.held_zones.retain(|h| !back.contains(&h.namespace));
+    }
+
+    /// A layer surface went: if it went with its process, its exclusive
+    /// zone is held until the process is back with the same namespace, or
+    /// is left stopped.
+    fn hold_layer_zone(&mut self, surface: &WlSurface) {
+        let Some(z) = self.layer_zones.remove(&surface.id()) else { return };
+        let stopped = self.shell.get(z.proc_).is_none_or(|p| p.stopped);
+        if z.gone.load(Ordering::Relaxed) && !stopped && !self.held_zones.iter().any(|h| h.namespace == z.namespace) {
+            tracing::info!("holding the space of the shell's `{}` while its process is away", z.namespace);
+            self.held_zones.push(z);
+        }
+    }
+
+    /// The shell process `i` is left stopped: the space held for it goes,
+    /// and windows are laid out again once.
+    pub fn release_held_zones(&mut self, i: usize) {
+        let before = self.held_zones.len();
+        self.held_zones.retain(|h| h.proc_ != i);
+        if self.held_zones.len() != before {
+            tracing::info!("released the space held for a shell process that is left stopped");
+            self.layers_changed();
+        }
     }
 
     /// The topmost mapped layer surface (overlay, then top) that asks for
@@ -309,6 +404,7 @@ impl Comp {
     /// After a layer surface changed (committed, or went): the windows'
     /// usable area, and who has the keyboard.
     pub fn layers_changed(&mut self) {
+        self.note_layer_zones();
         // Maximized windows fill what is left.
         let usable = self.usable_rect();
         let maximized: Vec<Window> = self
@@ -555,18 +651,44 @@ pub fn win_id(w: &Window) -> u64 {
     w.user_data().get::<RefCell<WinData>>().map(|d| d.borrow().id).unwrap_or(0)
 }
 
+/// Which edge of the output an exclusive zone is taken from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// A shell layer surface's exclusive zone: its namespace, the edge and
+/// the strip it takes (zone and margin), and the process it is from.
+#[derive(Clone, Debug)]
+pub struct Zone {
+    pub namespace: String,
+    pub edge: Edge,
+    pub amount: i32,
+    pub proc_: usize,
+    pub gone: Arc<AtomicBool>,
+}
+
 /// Data kept per Wayland client.
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
-    /// One of the shell's processes: a connection the compositor made and
-    /// handed to a process it started (shell.rs).
-    pub shell: bool,
+    /// One of the shell's processes (its index in `Comp::shell`): a
+    /// connection the compositor made and handed to a process it started
+    /// (shell.rs).
+    pub shell: Option<usize>,
+    /// Set when the client is disconnected, before its objects are
+    /// destroyed: a layer surface destroyed then went with its process.
+    pub gone: Arc<AtomicBool>,
 }
 
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
-    fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+    fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {
+        self.gone.store(true, Ordering::Relaxed);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -966,6 +1088,7 @@ impl WlrLayerShellHandler for Comp {
             map.unmap_layer(&layer);
         }
         drop(map);
+        self.hold_layer_zone(surface.wl_surface());
         self.layers_changed();
     }
 }

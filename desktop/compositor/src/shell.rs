@@ -12,17 +12,26 @@
 //!
 //! A shell process that exits or is killed is started again, at most
 //! `RESTARTS` times in `WINDOW`; after that it is left stopped, with one log
-//! line. The compositor, the windows and the other shell processes go on at
-//! every step. On the compositor's clean exit, shell processes get SIGTERM,
-//! then SIGKILL after `GRACE`.
+//! line. Exit status 69 (`EX_UNAVAILABLE`) means "do not start me again"
+//! (a kit app that asked for a shell surface where none can be had): it is
+//! left stopped at once, with its last line of standard error in our log.
+//! The compositor, the windows and the other shell processes go on at every
+//! step. On the compositor's clean exit, shell processes get SIGTERM, then
+//! SIGKILL after `GRACE`.
+//!
+//! While a shell process is away, the exclusive zones of its layer surfaces
+//! are held (state.rs, `held_zones`), so that windows do not move out and
+//! back in during a restart; they are released when a surface of the same
+//! namespace comes back, or when the process is left stopped.
 
 use std::{
     collections::VecDeque,
+    io::Read,
     os::{
-        fd::{AsRawFd, FromRawFd, OwnedFd},
+        fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
         unix::{net::UnixStream, process::CommandExt},
     },
-    process::{Child, Command},
+    process::{Child, Command, Stdio},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -42,28 +51,53 @@ const RESTARTS: usize = 3;
 const WINDOW: Duration = Duration::from_secs(60);
 const RESTART_DELAY: Duration = Duration::from_millis(100);
 const GRACE: Duration = Duration::from_millis(1500);
+/// The exit status that asks not to be started again (as ours for "the
+/// seat cannot be taken").
+const EXIT_DO_NOT_RESTART: i32 = 69;
+/// The longest line of a shell process's standard error we keep.
+const MAX_LINE: usize = 4096;
 
 /// Whether a client is one of the shell's processes: the filter of every
 /// privileged global.
 pub fn is_shell(client: &Client) -> bool {
-    client.get_data::<ClientState>().is_some_and(|d| d.shell)
+    client.get_data::<ClientState>().is_some_and(|d| d.shell.is_some())
 }
 
 pub struct ShellProc {
     /// The command line, run by `/bin/sh -c 'exec ...'`.
     cmd: String,
     child: Option<Child>,
-    /// The pidfd's source, which tells us the child ended.
+    /// Which start this is: a source of an earlier start does nothing.
+    generation: u64,
+    /// The pidfd's source (the child ended) and the standard error's.
     watch: Option<RegistrationToken>,
+    stderr_source: Option<RegistrationToken>,
+    /// Our own handle on the child's standard error, to read the rest
+    /// when it ends.
+    stderr: Option<OwnedFd>,
+    /// What came after the last newline, and the last whole line.
+    partial: Vec<u8>,
+    last_line: String,
     /// When it ended, within the last `WINDOW`.
     deaths: VecDeque<Instant>,
-    /// Given up on (it died more than `RESTARTS` times in `WINDOW`).
-    stopped: bool,
+    /// Left stopped (it ended too often, or asked to be).
+    pub stopped: bool,
 }
 
 impl ShellProc {
     pub fn new(cmd: String) -> Self {
-        Self { cmd, child: None, watch: None, deaths: VecDeque::new(), stopped: false }
+        Self {
+            cmd,
+            child: None,
+            generation: 0,
+            watch: None,
+            stderr_source: None,
+            stderr: None,
+            partial: Vec::new(),
+            last_line: String::new(),
+            deaths: VecDeque::new(),
+            stopped: false,
+        }
     }
 }
 
@@ -77,8 +111,8 @@ pub fn start_all(state: &mut Comp) {
 fn spawn(state: &mut Comp, i: usize) {
     if let Err(e) = try_spawn(state, i) {
         tracing::warn!("shell process `{}`: {e}", state.shell[i].cmd);
-        // Counted as a death, so a command that cannot start is given up on.
-        died(state, i);
+        // Counted as an end, so a command that cannot start is given up on.
+        died(state, i, None);
     }
 }
 
@@ -90,6 +124,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let mut cmd = Command::new("/bin/sh");
     cmd.arg("-c").arg(format!("exec {}", state.shell[i].cmd));
     cmd.env("WAYLAND_SOCKET", fd.to_string()).env("WAYLAND_DISPLAY", &state.socket_name);
+    cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
@@ -104,13 +139,45 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
             Ok(())
         });
     }
-    let child = cmd.spawn()?;
+    let mut child = cmd.spawn()?;
     drop(theirs);
     let pid = child.id();
+    let generation = state.shell[i].generation + 1;
+    state.shell[i].generation = generation;
     state
         .dh
-        .insert_client(ours, Arc::new(ClientState { shell: true, ..ClientState::default() }))
+        .insert_client(ours, Arc::new(ClientState { shell: Some(i), ..ClientState::default() }))
         .map_err(std::io::Error::other)?;
+
+    // Its standard error goes to our log, a line at a time, and its last
+    // line is kept for the log line that says why it stopped.
+    let (err_source, err_fd) = match child.stderr.take() {
+        Some(err) => {
+            // SAFETY: fcntl on a descriptor we own.
+            unsafe {
+                let fl = libc::fcntl(err.as_raw_fd(), libc::F_GETFL);
+                libc::fcntl(err.as_raw_fd(), libc::F_SETFL, fl | libc::O_NONBLOCK);
+            }
+            let ours = err.as_fd().try_clone_to_owned()?;
+            let token = state
+                .handle
+                .insert_source(Generic::new(err, Interest::READ, Mode::Level), move |_, _, state| {
+                    if state.shell[i].generation != generation {
+                        return Ok(PostAction::Remove);
+                    }
+                    if read_stderr(state, i) {
+                        state.shell[i].stderr = None;
+                        state.shell[i].stderr_source = None;
+                        return Ok(PostAction::Remove);
+                    }
+                    Ok(PostAction::Continue)
+                })
+                .ok();
+            (token, Some(ours))
+        }
+        None => (None, None),
+    };
+
     // SAFETY: pidfd_open takes a pid and flags and returns a new descriptor.
     let pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) };
     let watch = if pidfd >= 0 {
@@ -119,7 +186,10 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         state
             .handle
             .insert_source(Generic::new(pidfd, Interest::READ, Mode::Level), move |_, _, state| {
-                died(state, i);
+                if state.shell[i].generation == generation {
+                    let status = state.shell[i].child.take().and_then(|mut c| c.wait().ok());
+                    died(state, i, status);
+                }
                 Ok(PostAction::Remove)
             })
             .ok()
@@ -131,15 +201,70 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let p = &mut state.shell[i];
     p.child = Some(child);
     p.watch = watch;
+    p.stderr_source = err_source;
+    p.stderr = err_fd;
+    p.partial.clear();
+    p.last_line.clear();
     Ok(())
 }
 
-/// The child ended (or could not start): reap it, then start it again
-/// unless it has died too often.
-fn died(state: &mut Comp, i: usize) {
+/// Read what the child wrote to its standard error, logging whole lines.
+/// True at its end (or an error).
+fn read_stderr(state: &mut Comp, i: usize) -> bool {
     let p = &mut state.shell[i];
-    p.watch = None; // the source removes itself
-    let status = p.child.take().and_then(|mut c| c.wait().ok());
+    let Some(fd) = p.stderr.as_ref() else { return true };
+    let mut file = std::fs::File::from(match fd.try_clone() {
+        Ok(f) => f,
+        Err(_) => return true,
+    });
+    let mut buf = [0u8; 4096];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => return true,
+            Ok(n) => {
+                p.partial.extend_from_slice(&buf[..n]);
+                while let Some(nl) = p.partial.iter().position(|b| *b == b'\n') {
+                    let line: Vec<u8> = p.partial.drain(..=nl).collect();
+                    let line = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
+                    tracing::info!("shell process `{}`: {line}", p.cmd);
+                    p.last_line = line;
+                }
+                if p.partial.len() > MAX_LINE {
+                    p.last_line = String::from_utf8_lossy(&p.partial).into_owned();
+                    p.partial.clear();
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return false,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return true,
+        }
+    }
+}
+
+/// The child ended (or could not start): start it again, unless it asked
+/// not to be or has ended too often.
+fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
+    // The rest of its standard error first: its last line says why.
+    read_stderr(state, i);
+    if !state.shell[i].partial.is_empty() {
+        let p = &mut state.shell[i];
+        p.last_line = String::from_utf8_lossy(&p.partial).into_owned();
+        p.partial.clear();
+    }
+    let p = &mut state.shell[i];
+    p.watch = None; // the pidfd's source removes itself
+    if let Some(t) = p.stderr_source.take() {
+        state.handle.remove(t);
+    }
+    let p = &mut state.shell[i];
+    p.stderr = None;
+    let how = status.map_or("did not start".into(), |s| s.to_string());
+    if status.and_then(|s| s.code()) == Some(EXIT_DO_NOT_RESTART) {
+        p.stopped = true;
+        tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.cmd, p.last_line);
+        state.release_held_zones(i);
+        return;
+    }
     let now = Instant::now();
     p.deaths.push_back(now);
     while p.deaths.front().is_some_and(|t| now.duration_since(*t) > WINDOW) {
@@ -148,15 +273,16 @@ fn died(state: &mut Comp, i: usize) {
     if p.deaths.len() > RESTARTS {
         p.stopped = true;
         tracing::warn!(
-            "shell process `{}` ended ({}) {} times in {} s: left stopped",
+            "shell process `{}` ended ({how}) {} times in {} s: left stopped (last line: {})",
             p.cmd,
-            status.map_or("did not start".into(), |s| s.to_string()),
             p.deaths.len(),
-            WINDOW.as_secs()
+            WINDOW.as_secs(),
+            p.last_line
         );
+        state.release_held_zones(i);
         return;
     }
-    tracing::info!("shell process `{}` ended ({}); starting it again", p.cmd, status.map_or("did not start".into(), |s| s.to_string()));
+    tracing::info!("shell process `{}` ended ({how}); starting it again", p.cmd);
     let _ = state.handle.insert_source(Timer::from_duration(RESTART_DELAY), move |_, _, state| {
         if !state.shell[i].stopped && state.shell[i].child.is_none() {
             spawn(state, i);
@@ -172,6 +298,9 @@ pub fn stop_all(state: &mut Comp) {
     for p in state.shell.iter_mut() {
         p.stopped = true;
         if let Some(t) = p.watch.take() {
+            state.handle.remove(t);
+        }
+        if let Some(t) = p.stderr_source.take() {
             state.handle.remove(t);
         }
         if let Some(c) = p.child.take() {
