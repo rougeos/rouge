@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Unit tests of os/files/machine-area/machine-secret (task T260): its HKDF
+against RFC 5869's test vectors, and its refusals with fake backends (a
+backend that gives too few bytes, too many, nothing with exit 0, or fails;
+an unknown use; a key written anywhere but a pipe).
+
+    python3 -I os/tests/test_machine_secret.py
+
+Fake backends are shell scripts in a temporary folder; the module's checks
+that a backend is root's are relaxed to the user running the tests, by
+giving its functions the folder (they take it as an argument), never by an
+environment variable that the installed program would read.
+"""
+import importlib.machinery
+import importlib.util
+import os
+import stat
+import tempfile
+import unittest
+from unittest import mock
+
+PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "machine-area", "machine-secret")
+loader = importlib.machinery.SourceFileLoader("machine_secret", PATH)
+spec = importlib.util.spec_from_loader("machine_secret", loader)
+ms = importlib.util.module_from_spec(spec)
+loader.exec_module(ms)
+
+
+class Hkdf(unittest.TestCase):
+    # RFC 5869, appendix A, test cases 1 to 3 (SHA-256).
+    def test_case_1(self):
+        okm = ms.hkdf_sha256(bytes.fromhex("0b" * 22), bytes.fromhex("f0f1f2f3f4f5f6f7f8f9"), 42,
+                             salt=bytes.fromhex("000102030405060708090a0b0c"))
+        self.assertEqual(okm.hex(), "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf"
+                                    "34007208d5b887185865")
+
+    def test_case_2(self):
+        okm = ms.hkdf_sha256(bytes(range(0x00, 0x50)), bytes(range(0xb0, 0x100)), 82, salt=bytes(range(0x60, 0xb0)))
+        self.assertEqual(okm.hex(), "b11e398dc80327a1c8e7f78c596a49344f012eda2d4efad8a050cc4c19afa97c"
+                                    "59045a99cac7827271cb41c65e590e09da3275600c2f09b8367793a9aca3db71"
+                                    "cc30c58179ec3e87c14c01d5c1f3434f1d87")
+
+    def test_case_3_no_salt_no_info(self):
+        okm = ms.hkdf_sha256(bytes.fromhex("0b" * 22), b"", 42)
+        self.assertEqual(okm.hex(), "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d"
+                                    "9d201395faa4b61a96c8")
+
+
+class Backends(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "machine-secret.d")
+        os.makedirs(self.dir)
+        self.order = os.path.join(self.tmp.name, "backends")
+        # Root's, as the real backends are; here, whoever runs the tests.
+        self.owner = mock.patch.object(ms.os, "stat", side_effect=self.stat_as_root)
+        self.owner.start()
+        self.addCleanup(self.owner.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    real_stat = staticmethod(os.stat)
+
+    def stat_as_root(self, path, *a, **kw):
+        st = self.real_stat(path, *a, **kw)
+        return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, 0, 0, st.st_size,
+                               st.st_atime, st.st_mtime, st.st_ctime))
+
+    def backend(self, name, derive_sh, probe_rc=0):
+        p = os.path.join(self.dir, name)
+        with open(p, "w") as f:
+            f.write("#!/bin/sh\n"
+                    f'case "$1" in probe) [ {probe_rc} = 0 ] && echo {name}; exit {probe_rc} ;;\n'
+                    f"derive) {derive_sh} ;;\n"
+                    "describe) echo boot-state=none ;;\n"
+                    "esac\n")
+        os.chmod(p, 0o755)
+
+    def use(self, *names):
+        with open(self.order, "w") as f:
+            f.write("# the order\n" + "\n".join(names) + "\n")
+
+    def key(self, use="machine-area"):
+        return ms.key(use, order_file=self.order, backends_dir=self.dir, wait=1)
+
+    def test_good_backend(self):
+        self.backend("fake", "printf '%032d' 7")
+        self.use("fake")
+        k = self.key()
+        self.assertEqual(len(k), 32)
+        # Never the backend's answer itself, and bound to the use and the backend.
+        self.assertNotEqual(k, b"%032d" % 7)
+        self.assertEqual(k, ms.hkdf_sha256(b"%032d" % 7, b"rouge/machine-area/fake"))
+
+    def test_same_answer_other_backend_other_key(self):
+        self.backend("a", "printf '%032d' 7")
+        self.backend("b", "printf '%032d' 7")
+        self.use("a")
+        ka = self.key()
+        self.use("b")
+        self.assertNotEqual(ka, self.key())
+
+    def test_label_given_to_the_backend(self):
+        self.backend("fake", '[ "$2" = "rouge machine-area v2" ] && printf "%032d" 1 || exit 9')
+        self.use("fake")
+        self.assertEqual(len(self.key()), 32)
+
+    def test_unknown_use_refused(self):
+        self.backend("fake", "printf '%032d' 7")
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "unknown use"):
+            self.key("ssh-host-key")
+
+    def test_fewer_bytes_refused(self):
+        self.backend("fake", "printf '%031d' 7")
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "31 bytes instead of 32"):
+            self.key()
+
+    def test_more_bytes_refused(self):
+        self.backend("fake", "printf '%033d' 7")
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "33 bytes instead of 32"):
+            self.key()
+
+    def test_nothing_with_exit_0_refused(self):
+        self.backend("fake", "exit 0")
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "0 bytes instead of 32"):
+            self.key()
+
+    def test_failure_refused_even_with_32_bytes(self):
+        self.backend("fake", "printf '%032d' 7; exit 3")
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "exit 3"):
+            self.key()
+
+    def test_first_that_answers_is_used(self):
+        self.backend("absent", "printf '%032d' 1", probe_rc=1)
+        self.backend("there", "printf '%032d' 2")
+        self.use("absent", "there")
+        self.assertEqual(self.key(), ms.hkdf_sha256(b"%032d" % 2, b"rouge/machine-area/there"))
+
+    def test_none_answers(self):
+        self.backend("absent", "printf '%032d' 1", probe_rc=1)
+        self.use("absent", "missing")
+        with self.assertRaisesRegex(ms.Refused, "no keeper answers"):
+            self.key()
+
+    def test_bad_backend_name_refused(self):
+        self.use("../../bin/sh")
+        with self.assertRaisesRegex(ms.Refused, "no keeper answers.*not valid"):
+            self.key()
+
+    def test_group_writable_backend_refused(self):
+        self.backend("fake", "printf '%032d' 7")
+        os.chmod(os.path.join(self.dir, "fake"), 0o775)
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
+            self.key()
+
+    def test_legacy_only_for_tpm2(self):
+        self.backend("fake", "printf '%032d' 7")
+        self.use("fake")
+        with self.assertRaisesRegex(ms.Refused, "only with the tpm2 backend"):
+            ms.legacy_key("machine-area-v1", order_file=self.order, backends_dir=self.dir, wait=1)
+
+    def test_legacy_is_the_old_hex(self):
+        self.backend("tpm2", '[ "$2" = "rouge machine-area v1" ] && printf "%032d" 5 || exit 9')
+        self.use("tpm2")
+        got = ms.legacy_key("machine-area-v1", order_file=self.order, backends_dir=self.dir, wait=1)
+        self.assertEqual(got, (b"%032d" % 5).hex().encode())
+
+
+class Output(unittest.TestCase):
+    def test_pipe_accepted(self):
+        r, w = os.pipe()
+        ms.to_pipe(b"x" * 32, w)
+        os.close(w)
+        self.assertEqual(os.read(r, 64), b"x" * 32)
+        os.close(r)
+
+    def test_file_refused(self):
+        with tempfile.TemporaryFile() as f:
+            with self.assertRaisesRegex(ms.Refused, "only to a pipe"):
+                ms.to_pipe(b"x" * 32, f.fileno())
+            f.seek(0)
+            self.assertEqual(f.read(), b"")
+
+    def test_terminal_or_null_refused(self):
+        fd = os.open(os.devnull, os.O_WRONLY)
+        try:
+            with self.assertRaisesRegex(ms.Refused, "only to a pipe"):
+                ms.to_pipe(b"x" * 32, fd)
+        finally:
+            os.close(fd)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -2768,6 +2768,100 @@ def t_no_tpm():
     record("D3", title, crit, ok, "\n".join(ev))
 
 
+# --- the machine's secret through machine-secret (task T260) ----------------
+
+# The machine area's key slots, as "1:" or "0:1:".
+AREA_SLOTS = ("cryptsetup luksDump /var/lib/rouge/machine/machine.area | sed -n '/^Keyslots:/,/^Tokens:/p' "
+              "| grep -E '^  [0-9]+: ' | awk '{printf \"%s\", $1}'; echo")
+
+
+def t_machine_secret():
+    """MS1: the machine area through machine-secret on a machine with a TPM:
+    a fresh area has the new key alone (slot 1); an area made before
+    machine-secret (slot 0, state A), one cut off between adding the new key
+    and removing the old (state B), and one where the new key cannot be
+    added, each started with the real unit (os/tests/machine-secret-guest.sh)."""
+    crit = ("On a fresh TEST disk with a TPM: machine-secret probe says tpm2, describe is recorded; the area made at "
+            "the first start has key slot 1 only. State A (slot 0 only, the old key): the unit opens it, adds the new "
+            "key, proves it, removes slot 0; a marker in the area is still there. During that start no process's "
+            "command line or environment holds either key (every process sampled from /proc while the unit runs), "
+            "and neither key is in the journal. State B (slots 0 and 1): opened with the new key, slot 0 removed. "
+            "State A with slot 1 taken by another key: the new key cannot be added, the area opens on its old key, "
+            "slot 0 is kept")
+    d = overlay("MS1")
+    with vm(d, "MS1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "machine-secret-guest.sh"), "/run/ms1.sh")
+        _, out = v.run("bash /run/ms1.sh 2>&1", timeout=600)
+        v.poweroff()
+    got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
+    want = ["fresh-slot1-only", "migrated-from-A", "migrated-from-B", "failed-add-keeps-old"]
+    ok = all(got.get(k) == "yes" for k in want)
+    record("MS1", "The machine area through machine-secret; its migration from each state a cut start can leave",
+           crit, ok, f"results: {got}\n{out}")
+
+
+def t_update_from_old():
+    """U3: an update from the newest green base run on main to this run's
+    image (image B), on a disk with an account and a marker in its machine
+    area: the area opens after the update, migrated if it was made before
+    machine-secret, and again at a second start; the account signs in."""
+    crit = ("A disk installed from the TEST image of the newest successful base run on main, started with a TPM; an "
+            "account u3 made with a password and a marker written in the machine area. After `bootc switch` to this "
+            "run's image B and a restart: the system runs B, the area is open with key slot 1 only, the marker is "
+            "there, u3 signs in with its password (its folder opens); after one more restart, the same")
+    if not (A.old_disk and A.image_b):
+        record("U3", "Update from main's image: the machine area and an account kept", crit, False,
+               f"no disk from main's image ({A.old_disk!r}) or no image B ({A.image_b})")
+        return
+    check = (f"cat /usr/lib/rouge/stamp 2>&1; echo \"slots $({AREA_SLOTS})\"; "
+             "echo \"area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
+             "echo \"marker $(cat /var/lib/rouge/area/shared/rouge-u3-marker 2>&1)\"; "
+             "PASSWORD=u3-password rouge-accounts signin u3 >/dev/null 2>&1; "
+             "echo \"folder $(findmnt -n /home/u3 >/dev/null && echo open || echo closed)\"; "
+             "rouge-accounts signout u3 >/dev/null 2>&1; "
+             "journalctl -b -o cat --no-pager -u rouge-machine-area.service | grep 'rouge-machine-area:' | tail -6")
+
+    def judged(out):
+        return ("image B" in out and "slots 1:" in out and "area open" in out and "marker u3" in out
+                and "folder open" in out)
+
+    def restart(v, what):
+        m = v.mark()
+        v.send("\nsystemctl reboot\n")
+        p, _ = v.wait([LOGIN], 400, since=m)
+        if p is None:
+            ev.append(f"no login after {what}\n" + tail(v))
+            return False
+        time.sleep(2)
+        v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
+        time.sleep(1)
+        return True
+
+    ev, ok = [], True
+    d = overlay("U3", base=A.old_disk)
+    with vm(d, "U3", extra_drives=[A.image_b_disk], memory=6144) as v:
+        v.login(300)
+        _, s0 = v.run(f"cat /usr/lib/rouge/stamp 2>&1; echo \"slots $({AREA_SLOTS})\"; "
+                      "NEWPASSWORD=u3-password rouge-accounts create u3 --size 256M; echo \"create $?\"; "
+                      "echo u3 > /var/lib/rouge/area/shared/rouge-u3-marker && sync && echo marker-written", timeout=300)
+        ev.append(f"-- main's image:\n{s0}")
+        ok &= "create 0" in s0 and "marker-written" in s0
+        _, sw = v.run("mkdir -p /run/imgb && mount -o ro LABEL=imageb /run/imgb && "
+                      "bootc switch --transport oci /run/imgb/layout 2>&1 | tail -5; echo rc=$?", timeout=1800)
+        ev.append(f"switch:\n{sw}")
+        for n in (1, 2):
+            if not restart(v, f"restart {n}"):
+                ok = False
+                break
+            _, out = v.run(check, timeout=300)
+            good = judged(out)
+            ok &= good
+            ev.append(f"-- this run's image, start {n} ({'ok' if good else 'NOT OK'}):\n{out}")
+        v.poweroff()
+    record("U3", "Update from main's image: the machine area and an account kept", crit, ok, "\n".join(ev))
+
+
 def t_product_dev_door():
     """PD: the product image refuses the development door. Given every way
     a key reaches the dev image (the ESP file, systemd's own credential
@@ -3351,6 +3445,8 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G6"] = t_session_ours  # the desktop's compositor in a user's session (task T240, spec 34)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
+TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
+TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
@@ -3370,6 +3466,7 @@ def main():
     ap.add_argument("--tools", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--image-b-disk", dest="image_b_disk")
+    ap.add_argument("--old-disk", dest="old_disk", help="the TEST image of the newest green base run on main (U3)")
     ap.add_argument("--kernel", default="fdsdk")
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")
     ap.add_argument("--only")
