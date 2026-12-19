@@ -43,7 +43,7 @@ behavior for comparison.
 | --- | --- | --- |
 | `KIT_DEBUG` | `reconciler.ts` | Logs each commit (its number of operations and bytes). |
 | `KIT_SHELL_TRACE` | `crates/backend-rune/src/shell.rs` | Any value: a shell app prints its surface's painter and capabilities when it is first shown, each key the surface receives, and timed lines of its life (the show asked for, its first frame presented, shown). |
-| `KIT_IMAGE_TRACE` | `crates/backend-rune/src/image.rs` | Any value: one line per image element's picture as it settles (its key, its state, the renderer's picture it draws from, the size held), on standard error. |
+| `KIT_IMAGE_TRACE` | `crates/backend-rune/src/image.rs` | Any value: on standard error, one line per image element's picture as it settles (its key, its state, the renderer's picture it draws from, the size held), per picture asked for (`request`: its key, how many times, the size), and per settle timer started while boxes resize (`timer`). |
 | `KIT_SHELL_TEST_SHOW_DELAY_MS` | `crates/backend-rune/src/shell.rs` | Tests only: holds a shell surface's show request back this many milliseconds, standing in for a slow first frame (`test/shell.py`). |
 | `KIT_DEBUG_DB` | `packages/live-query` | Logs each check of a watched database for writes by other processes. |
 | `KIT_TRACE` | `reconciler.ts` | Each batch carries a `trace` of what led to it, for the list measurements (`docs/lists.md`). |
