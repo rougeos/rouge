@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T03:46Z
+updated: 2026-12-19T05:45Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ Runs of the base workflow restore freedesktop-sdk's 71 unserved elements from Gi
 - 2026-12-19T01:52Z Confirmed on main's run 50425448809 (335b21cd, the first with the corrected rule): the entry of freedesktop-sdk's unserved elements was restored (the step took 45 to 56 s instead of 0) and the build step took 7 minutes on both architectures, against 82 minutes on aarch64 in run 50415676180 with the moved key (its x86_64 build was still going after 100 minutes). The two older runs on main (50415676180 and 50419416254), whose commits the newer run covers, cancelled by the coordinator to free their runners. Left: the entries saved under the moved key, to delete once the branches from before the fix (base/pages16k, the desktop's base/kit-element) have merged main or are gone
 - 2026-12-19T01:52Z checked: A base run on main after the change restores the entry and its build step is back to minutes
 - 2026-12-19T03:46Z A second cost of the moved key, found 2026-12-19 by reading the step times of an arm64 image job that had built for 85 minutes: the one slow run on main that finished its arm64 job under the moved key saved its entries, and the prune step, which kept only the newest entry of the family whatever its key, deleted main's arm64 entry under the right key (the x86_64 one survived, that job having been cancelled before its save). Since then every arm64 image job, on every branch, has missed and rebuilt freedesktop-sdk's 71 unserved elements: 85 to 115 minutes instead of 7 (seen on the runs of T227, T231, T234 and T211); a branch's own save does not help the others. Fixed in d8c149f1: the prune is within the build's own key. A base run on main was started by hand (50439401163) to build and save the entry once for everyone
+- 2026-12-19T05:45Z The rebuild measured on three arm64 jobs that finished it: 147 to 148 minutes for the job (about 130 of Build), not the 85 to 115 first estimated. From the desktop's coordinator, noted for later: a branch run started while main is rebuilding a missing entry could wait for main's entry instead of rebuilding the same artifacts beside it
