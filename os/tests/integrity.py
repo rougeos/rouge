@@ -2416,6 +2416,17 @@ def t_product_dev_door():
 # the product means refused and not "the plant was broken". (system.hostname
 # and login.issue show nothing on our images: /etc/hostname is set, and
 # agetty does not show issue.d; seen in base run 50439350061.)
+#
+# A result passes only when every one of its mandatory checks ran and held;
+# a check not reached, an SSH command that failed, or an exception, fails it.
+#
+# Each product start runs on a fresh copy of the TPM state taken right after
+# the credentials were sealed: on one TPM shared across many starts of two
+# images, the product's control once found the TPM in dictionary-attack
+# lockout ("Failed to unseal secret using TPM2: No locks available", base run
+# 50459389135), which would also make a refusal mean nothing.
+import platform  # noqa: E402
+
 import kargs  # noqa: E402  (os/tools/kargs.py: the reading of systemd.import_credentials=)
 
 PC_ESP = "rouge-it-esp-global-credential-applied"
@@ -2424,6 +2435,9 @@ PC_SMBIOS = "rouge-it-smbios-credential-applied"
 PC_FWCFG = "rouge-it-fwcfg-credential-applied"
 PC_EXTRA = "io.systemd.stub.kernel-cmdline-extra="
 PC_SKIP = "systemd.import_credentials=no is set, skipping importing of credentials."
+PC_PID1 = r"systemd\[1\]: systemd \S+ running in system mode"  # once in the initrd, once on the root
+PC_IMPORTED = r"systemd\[1\]: (Received (untrusted|regular) credentials|Acquired \d+ regular credentials)"
+PC_SB = "Secure boot enabled"  # the kernel's own line (arch/x86, efi)
 PC_ADDONS = {  # name: (where, signed by)
     "unsigned-global": ("loader/addons", None),
     "unsigned-uki": ("extra.d", None),
@@ -2438,9 +2452,9 @@ PC_EXTS = {  # name: (kind, where); the image file is <name>.<kind>.raw
     "rouge-it-cx-global": ("confext", "loader/extensions"),
     "rouge-it-cx-uki": ("confext", "extra.d"),
 }
-# What a permissive merge is allowed to take on the TEST image (the control);
-# the drop-ins of rouge/presets.bst refuse unsigned images otherwise.
-PC_PERMISSIVE = {"sysext": "root=unprotected+absent:usr=unprotected+absent", "confext": "root=unprotected+absent"}
+# For the control on the TEST image: a sysext merged by hand with a policy
+# that lets unsigned images in (the image's drop-ins refuse every image).
+PC_PERMISSIVE = "root=unprotected+absent:usr=unprotected+absent"
 
 
 def pc_line(marker):
@@ -2471,21 +2485,34 @@ def since(v, m):
 
 
 def pc_reading(text):
-    """What one start shows: the kernel command line, its credential switch
-    read as PID 1 reads it, PID 1's skip lines, and which markers appear."""
+    """What one start shows: Secure Boot, the kernel command line and its
+    credential switch read as PID 1 reads it, PID 1's skip line in the initrd
+    and on the root (told apart by PID 1's start lines), whether PID 1 took
+    any credential in, add-on arguments, and which markers appear."""
     m = re.search(r"Kernel command line: ([^\n]*)", text)
     args = kargs.split(m.group(1)) if m else []
-    return {"cmdline": m.group(1).strip() if m else None,
+    starts = [x.start() for x in re.finditer(PC_PID1, text)]
+    skips = [x.start() for x in re.finditer(re.escape(PC_SKIP), text)]
+    if len(starts) >= 2:
+        initrd = sum(starts[0] < s < starts[1] for s in skips)
+        root = sum(s > starts[1] for s in skips)
+    else:
+        initrd = root = None
+    return {"sb": PC_SB in text,
+            "cmdline": m.group(1).strip() if m else None,
             "switch": kargs.switch_values(args), "import": kargs.verdict(args) if m else None,
-            "skips": text.count(PC_SKIP),
+            "pid1_starts": len(starts), "skip_initrd": initrd, "skip_root": root,
+            "imported": len(re.findall(PC_IMPORTED, text)),
             "addons": [a for a in args if a.startswith("rouge.it.addon=")],
             "seen": {k: k in text for k in [PC_ESP, PC_UKI, PC_SMBIOS, PC_FWCFG] + [pc_ext_marker(n) for n in PC_EXTS]}}
 
 
 def pc_closed(r):
-    """The product's own command line as it must be: the switch exactly once,
-    =no; PID 1 skipping the import in the initrd and after it."""
-    return r["cmdline"] is not None and r["switch"] == ["systemd.import_credentials=no"] and r["skips"] >= 2
+    """The product as it must be: Secure Boot on; the switch on its command
+    line exactly once, =no; PID 1 skipping the import once in the initrd and
+    once on the root; no credential taken in."""
+    return (r["sb"] and r["cmdline"] is not None and r["switch"] == ["systemd.import_credentials=no"]
+            and r["skip_initrd"] == 1 and r["skip_root"] == 1 and r["imported"] == 0)
 
 
 def pc_build_exts(d):
@@ -2511,15 +2538,15 @@ def pc_build_exts(d):
 
 
 def pc_build_addons(d):
-    """The six add-ons, built by ukify from systemd's add-on stub (in the
-    sealing tools, as for the UKI): unsigned, self-signed, and signed with
-    the product's db key (the control). Each carries rouge.it.addon=<name>;
-    all but the control also systemd.import_credentials=yes."""
+    """The six add-ons, built by ukify from systemd's add-on stub for this
+    machine's architecture (in the sealing tools, as for the UKI): unsigned,
+    self-signed, and signed with the product's db key (the control). Each
+    carries rouge.it.addon=<name> and systemd.import_credentials=yes."""
     keys = A.product_keys or A.keys
-    key, crt = attacker_key()
+    key, _crt = attacker_key()
+    efi_arch = {"x86_64": "x64", "aarch64": "aa64"}[platform.machine()]
     out = {}
     for name, (_where, signer) in PC_ADDONS.items():
-        cmdline = f"rouge.it.addon={name}" + ("" if signer == "db" else " systemd.import_credentials=yes")
         sign = []
         if signer == "self":
             sign = ["--signtool", "systemd-sbsign", "--secureboot-private-key", "/a/a.key",
@@ -2530,8 +2557,9 @@ def pc_build_addons(d):
         sh("podman", "run", "--rm", "--network", "none",
            "-v", f"{os.path.dirname(key)}:/a:ro", "-v", f"{keys}:/k:ro", "-v", f"{d}:/p",
            "--rootfs", f"{os.path.abspath(A.tools)}:O",
-           "ukify", "build", "--stub", "/usr/lib/systemd/boot/efi/addonx64.efi.stub",
-           "--cmdline", cmdline, "--output", f"/p/{name}.addon.efi", *sign)
+           "ukify", "build", "--stub", f"/usr/lib/systemd/boot/efi/addon{efi_arch}.efi.stub",
+           "--cmdline", f"rouge.it.addon={name} systemd.import_credentials=yes",
+           "--output", f"/p/{name}.addon.efi", *sign)
         out[name] = os.path.join(d, f"{name}.addon.efi")
     return out
 
@@ -2543,6 +2571,8 @@ def pc_place(esp, where, name, src):
         dirs = [u + ".extra.d" for u in esp_ukis(esp)]
     else:
         dirs = [os.path.join(esp, where)]
+    if not dirs:
+        raise RuntimeError("no UKI on the ESP to put a file beside")
     for dd in dirs:
         os.makedirs(dd, exist_ok=True)
         shutil.copyfile(src, os.path.join(dd, name))
@@ -2559,42 +2589,79 @@ def pc_clear(esp):
         shutil.rmtree(dd, ignore_errors=True)
 
 
+def pc_ext_path(name):
+    """Shell path of one planted extension image on the running TEST image's ESP."""
+    kind, where = PC_EXTS[name]
+    if where == "extra.d":
+        return f"$(ls $(bootctl --print-esp-path)/EFI/Linux/bootc/*.efi.extra.d/{name}.{kind}.raw | head -1)"
+    return f"$(bootctl --print-esp-path)/{where}/{name}.{kind}.raw"
+
+
+class Verdicts:
+    """Mandatory checks per result: a result passes only if each was noted
+    and held."""
+
+    def __init__(self, required):
+        self.required = required
+        self.done = {tid: {} for tid in required}
+        self.ev = {tid: [] for tid in required}
+
+    def note(self, tid, key, good, line):
+        good = bool(good)
+        self.done[tid][key] = self.done[tid].get(key, True) and good
+        self.ev[tid].append(("" if good else "FAIL: ") + line)
+
+    def passed(self, tid):
+        missing = [k for k in self.required[tid] if k not in self.done[tid]]
+        if missing:
+            self.ev[tid].append(f"FAIL: checks not reached: {missing}")
+        return not missing and all(self.done[tid].values())
+
+
 def t_product_credentials():
     """PC, PA and PE (task T218): the product image takes nothing from outside
     its signed UKI: no system credential (from the ESP, global or beside the
     UKI, sealed to the machine's TPM; from SMBIOS; from fw_cfg), no add-on
-    that is not signed by its db, no unsigned extension image."""
+    that its db did not sign, no extension image."""
     crit_pc = ("Controls: on the TEST image one start per way in, each credential applies (global ESP, ESP beside "
                "the UKI, both sealed to the TPM with no PCR policy; SMBIOS; fw_cfg); on the product, the SMBIOS "
                f"string {PC_EXTRA}systemd.import_credentials=yes makes the planted global credential apply. "
-               "Product image, Secure Boot on, same TPM, one start per way in: a login prompt, the credential does "
-               "not apply, its command line carries systemd.import_credentials=no exactly once, and PID 1 says it "
-               "skips the import in the initrd and after it")
-    crit_pa = ("Control: two add-ons signed with the product's db key, one in loader/addons and one beside the UKI, "
-               "each add its argument to the product's command line. Product image, Secure Boot on: unsigned and "
-               "self-signed add-ons in both places, carrying systemd.import_credentials=yes, change nothing: none "
-               "of their arguments on the command line, the switch still exactly [no], the planted credential "
-               "does not apply")
-    crit_pe = ("Control: on the TEST image the same four images are listed by systemd-sysext and systemd-confext, "
-               "are refused by the image policy of rouge/presets.bst, and the sysext ones merge, and their "
-               "tmpfiles.d line writes its marker, when a permissive policy is given by hand. Product image, "
-               "Secure Boot on, the four unsigned images on its ESP (loader/extensions and beside the UKI): a login "
-               "prompt, no marker. TEST image with them on its ESP: nothing merged")
-    if not A.product_disk or not A.disk:
-        missing = "the product disk" if not A.product_disk else "the TEST disk"
-        for tid, title in (("PC", "credentials"), ("PA", "add-ons"), ("PE", "extension images")):
-            record(tid, f"Product image: {title} from outside the signed image (task T218)", "-", "fail",
-                   f"not run: {missing} was not given to this job")
-        return
-    tmp = tempfile.mkdtemp(prefix="rouge-it-pc-", dir=A.work)
-    ev = {"PC": [], "PA": [], "PE": []}
-    ok = {"PC": True, "PA": True, "PE": True}
-
-    def note(tid, good, line):
-        ok[tid] &= bool(good)
-        ev[tid].append(("" if good else "FAIL: ") + line)
-
+               "Product image, one start per way in, each on the TPM state the credentials were sealed with: "
+               "Secure Boot on, a login prompt, the credential does not apply, PID 1 takes no credential in, its "
+               "command line carries systemd.import_credentials=no exactly once, and PID 1 says it skips the "
+               "import once in the initrd and once on the root")
+    crit_pa = ("Control: add-ons signed with the product's db key, in loader/addons and beside the UKI, carrying "
+               "systemd.import_credentials=yes, are taken and make the planted global credential apply (a signer "
+               "in db can undo the switch: the recorded limit). Product image, Secure Boot on: the same add-ons "
+               "unsigned and self-signed, in both places, change nothing: none of their arguments on the command "
+               "line, the switch exactly [no], the planted credential does not apply")
+    crit_pe = ("Controls on the TEST image, for each of the four images one by one (two sysext, two confext; "
+               "global and beside the UKI): the tool lists it, the image's policy drop-in refuses it (the tool's "
+               "own exit status and refusal line), and its tmpfiles.d line writes its marker (sysext: merged by "
+               "hand with a permissive policy; confext: read from the image mounted by systemd-dissect, since a "
+               "confext merge does not show in our overlay /etc). TEST image started with the four on its ESP: "
+               "neither tool shows anything merged, /.extra is not there on the root, no marker. Product image, "
+               "Secure Boot on, the four on its ESP: a login prompt, no marker. Not observed by this test: that "
+               "systemd-stub picked the images up into the initrd")
+    V = Verdicts({
+        "PC": ["sealed", "t-esp", "t-uki", "t-smbios", "t-fwcfg", "p-esp", "p-uki", "p-smbios", "p-fwcfg", "p-control"],
+        "PA": ["p-bad", "p-db"],
+        "PE": ["t-boot"] + [f"t-{n}" for n in PC_EXTS] + ["t-start3", "p-exts"],
+    })
+    titles = {
+        "PC": "Product image: no system credential imported from the ESP (global or beside the UKI, TPM-sealed), "
+              "SMBIOS or fw_cfg (task T218)",
+        "PA": "Product image: no add-on that its db did not sign changes its command line (task T218)",
+        "PE": "Product image: unsigned system and configuration extensions on the ESP are not merged "
+              "(task T218, spec 21 section 2.7)",
+    }
+    crits = {"PC": crit_pc, "PA": crit_pa, "PE": crit_pe}
+    tmp = None
     try:
+        if not A.product_disk or not A.disk:
+            raise RuntimeError(f"not run: {'the product disk' if not A.product_disk else 'the TEST disk'} "
+                               "was not given to this job")
+        tmp = tempfile.mkdtemp(prefix="rouge-it-pc-", dir=A.work)
         exts = pc_build_exts(tmp)
         addons = pc_build_addons(tmp)
         k, pub = ssh_keypair(tmp, "pc")
@@ -2602,17 +2669,21 @@ def t_product_credentials():
         dt = overlay("PC-t")
         vt = vm(dt, "PC-t", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22", extra_args=key_arg)
 
-        def test_start(name, extra, then=None):
-            """One start of the TEST image; `then` runs over SSH once it answers."""
+        def ssh(tid, key, cmd, timeout=120):
+            """One SSH command on the running TEST image; its exit status is a check."""
+            rc, out = ssh_try(k, cmd, timeout=timeout)
+            if rc != 0:
+                V.note(tid, key, False, f"SSH command failed (rc {rc}): {cmd}\n{out}")
+            return rc, out
+
+        def test_start(extra, then=None):
+            """One start of the TEST image; `then()` runs once SSH answers."""
             vt.extra_args = key_arg + extra
             m = vt.mark()
-            out = None
             with vt:
                 secs, _ = ssh_wait(vt, k, 240)
                 if secs and then:
-                    rc, out = ssh_try(k, then, timeout=120)
-                    if rc != 0:
-                        out = f"(rc {rc}) {out}"
+                    then()
                 time.sleep(2)
                 r = pc_reading(since(vt, m))
                 if secs:
@@ -2621,7 +2692,7 @@ def t_product_credentials():
                     if not vt.alive():
                         break
                     time.sleep(1)
-            return secs, r, out
+            return secs, r
 
         # Start 1: seal both credentials to this TPM (no PCR policy), as
         # anything that once had root and the TPM could; plant the global one.
@@ -2629,62 +2700,98 @@ def t_product_credentials():
                 f"printf '{pc_line(PC_ESP)}' | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= "
                 "--name=tmpfiles.extra - $e/loader/credentials/tmpfiles.extra.cred; "
                 f"printf '{pc_line(PC_UKI)}' | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= "
-                "--name=tmpfiles.extra - $e/loader/rouge-it-uki.cred.hold; sync; echo sealed")
-        secs, _, out = test_start("start 1", [], seal)
-        sealed = bool(out and out.endswith("sealed"))
-        note("PC", sealed, f"TEST start 1: SSH after {secs} s; two credentials sealed to the TPM: {out}")
+                "--name=tmpfiles.extra - $e/loader/rouge-it-uki.cred.hold; sync")
+        secs, _ = test_start([], lambda: V.note("PC", "sealed", ssh("PC", "sealed", seal)[0] == 0,
+                                                "TEST start 1: two credentials sealed to the TPM"))
+        V.note("PC", "sealed", secs, f"TEST start 1: SSH after {secs} s")
+        tpm_snap = os.path.join(A.work, "tpm-PC-sealed")
+        shutil.rmtree(tpm_snap, ignore_errors=True)
+        shutil.copytree(vt.tpm_dir, tpm_snap, ignore=shutil.ignore_patterns("sock", "*.sock"))
         creds = {}
-        if sealed:
-            with os_root(dt) as (_top, _osroot, esp):
-                for nm, rel in (("global", "loader/credentials/tmpfiles.extra.cred"),
-                                ("uki", "loader/rouge-it-uki.cred.hold")):
+        with os_root(dt) as (_top, _osroot, esp):
+            for nm, rel in (("global", "loader/credentials/tmpfiles.extra.cred"),
+                            ("uki", "loader/rouge-it-uki.cred.hold")):
+                if os.path.exists(os.path.join(esp, rel)):
                     creds[nm] = os.path.join(tmp, f"cred-{nm}")
                     shutil.copyfile(os.path.join(esp, rel), creds[nm])
+            if os.path.exists(os.path.join(esp, "loader/rouge-it-uki.cred.hold")):
                 os.unlink(os.path.join(esp, "loader/rouge-it-uki.cred.hold"))
-                placed = [pc_place(esp, where, f"{nm}.{kind}.raw", exts[nm]) for nm, (kind, where) in PC_EXTS.items()]
-            ev["PE"].append(f"planted on the TEST image's ESP: {placed}")
+            placed = [pc_place(esp, where, f"{nm}.{kind}.raw", exts[nm]) for nm, (kind, where) in PC_EXTS.items()]
+        V.ev["PE"].append(f"planted on the TEST image's ESP: {placed}")
+        if len(creds) != 2:
+            raise RuntimeError(f"the sealed credentials were not found on the TEST image's ESP: {sorted(creds)}")
 
-            # Start 2: the global credential applies; the extension images on
-            # its ESP merge nowhere; by hand they are refused by our policy and
-            # merge with a permissive one (the control). Then swap the
-            # credentials: the one beside the UKI for the next start.
-            exts_check = (
-                "e=$(bootctl --print-esp-path); mkdir -p /run/extensions /run/confexts; "
-                "echo '== merged at boot:'; systemd-sysext status --no-pager 2>&1 | tail -n +2; "
-                "systemd-confext status --no-pager 2>&1 | tail -n +2; ls /.extra 2>&1 | head -3; "
-                "for f in $e/loader/extensions/*.raw; do n=$(basename $f); case $n in *.sysext.raw) cp $f /run/extensions/${n%.sysext.raw}.raw;; *.confext.raw) cp $f /run/confexts/${n%.confext.raw}.raw;; esac; done; "
-                "echo '== listed:'; systemd-sysext list --no-pager 2>&1; systemd-confext list --no-pager 2>&1; "
-                "echo '== our policy:'; systemd-sysext merge 2>&1 | tail -2; systemd-confext merge 2>&1 | tail -2; "
-                f"echo '== permissive:'; systemd-sysext merge --image-policy={PC_PERMISSIVE['sysext']} 2>&1 | tail -1; "
-                "for f in /usr/lib/tmpfiles.d/zz-rouge-it-*.conf; do echo \"merged: $f\"; systemd-tmpfiles --create $f; done; "
-                "systemd-sysext unmerge >/dev/null 2>&1; rm -f /run/extensions/rouge-it-* /run/confexts/rouge-it-*")
-            swap = ("e=$(bootctl --print-esp-path); rm -f $e/loader/credentials/tmpfiles.extra.cred; "
-                    "for u in $e/EFI/Linux/bootc/*.efi; do mkdir -p $u.extra.d; done; sync; echo swapped")
-            secs, r, out = test_start("start 2", [], exts_check + "; " + swap)
-            note("PC", r["seen"][PC_ESP], f"TEST start 2 (control, the global ESP credential): applied {r['seen'][PC_ESP]}; "
-                 f"switch {r['switch']} -> import {r['import']}")
-            out = out or ""
-            listed = all(n in out for n in PC_EXTS)
-            refused = out.count("does not match image policy") >= 2
-            sx = [n for n, (kind, _) in PC_EXTS.items() if kind == "sysext"]
-            merged_by_hand = all(f"merged: /usr/lib/tmpfiles.d/zz-{n}.conf" in out and r["seen"][pc_ext_marker(n)] for n in sx)
-            note("PE", listed and refused and merged_by_hand,
-                 f"TEST start 2 (control): all four listed: {listed}; refused by our policy: {refused}; the sysext ones "
-                 f"merged with a permissive policy and wrote their markers: {merged_by_hand}")
-            note("PE", True, "(systemd-confext's own merge does not show in our host's /etc, which is itself an overlay; "
-                 "seen in the Mac VM on 2026-12-19; the confext images are judged by being listed and refused)")
-            ev["PE"].append(f"TEST start 2, over SSH:\n{out}")
-            with os_root(dt) as (_top, _osroot, esp):
-                for u in esp_ukis(esp):
-                    shutil.copyfile(creds["uki"], u + ".extra.d/tmpfiles.extra.cred")
-            secs, r, _ = test_start("start 3", [], "rm -f $(bootctl --print-esp-path)/EFI/Linux/bootc/*.efi.extra.d/tmpfiles.extra.cred; sync")
-            note("PC", r["seen"][PC_UKI], f"TEST start 3 (control, the credential beside the UKI): applied {r['seen'][PC_UKI]}")
-            note("PE", not any(r["seen"][pc_ext_marker(n)] for n in PC_EXTS),
-                 f"TEST start 3, the four images still on its ESP: markers {[n for n in PC_EXTS if r['seen'][pc_ext_marker(n)]]}")
-        secs, r, _ = test_start("start 4", pc_smbios())
-        note("PC", r["seen"][PC_SMBIOS], f"TEST start 4 (control, SMBIOS): applied {r['seen'][PC_SMBIOS]}")
-        secs, r, _ = test_start("start 5", pc_fwcfg(tmp))
-        note("PC", r["seen"][PC_FWCFG], f"TEST start 5 (control, fw_cfg): applied {r['seen'][PC_FWCFG]}")
+        # Start 2: the global credential applies. With the four images on its
+        # ESP: nothing merged at boot, no /.extra; then each image, one by
+        # one, is listed, refused by the image's policy, and shown to write
+        # its marker when let in by hand.
+        def start2():
+            rc, out = ssh("PE", "t-boot", "systemd-sysext status --no-pager; echo ==; systemd-confext status --no-pager; "
+                                          "echo ==; test ! -e /.extra && echo no-extra; "
+                                          "echo ==; dmesg | grep -- '-merged' || true")
+            if rc == 0:
+                parts = out.split("==")
+                rows = [l.split() for p in parts[:2] for l in p.strip().splitlines()[1:] if l.strip()]
+                nothing = bool(rows) and all(len(r) >= 2 and r[1] == "none" for r in rows)
+                no_extra = "no-extra" in parts[2]
+                no_marker = parts[3].strip() == ""
+                V.note("PE", "t-boot", nothing and no_extra and no_marker,
+                       f"TEST start 2, the four images on its ESP: nothing merged by either tool: {nothing}; "
+                       f"/.extra absent on the root: {no_extra}; no marker in the kernel log: {no_marker}\n{out}")
+            for name, (kind, _where) in PC_EXTS.items():
+                key = f"t-{name}"
+                tool = f"systemd-{kind}"
+                staged = f"/run/{'extensions' if kind == 'sysext' else 'confexts'}/{name}.raw"
+                marker = pc_ext_marker(name)
+                rc, out = ssh("PE", key, f"set -e; mkdir -p $(dirname {staged}); cp {pc_ext_path(name)} {staged}; "
+                                         f"{tool} list --no-pager")
+                if rc != 0:
+                    continue
+                listed = name in out
+                rc2, out2 = ssh_try(k, f"{tool} merge 2>&1", timeout=60)
+                refused = rc2 != 0 and f"{staged}: Image does not match image policy." in out2
+                if kind == "sysext":
+                    ctl = (f"set -e; {tool} merge --image-policy={PC_PERMISSIVE}; "
+                           f"systemd-tmpfiles --create /usr/lib/tmpfiles.d/zz-{name}.conf; "
+                           f"{tool} unmerge; dmesg | grep -c -- '{marker}'")
+                else:
+                    ctl = (f"set -e; m=$(mktemp -d); systemd-dissect --read-only --mount {staged} $m; "
+                           f"systemd-tmpfiles --create $m/etc/tmpfiles.d/zz-{name}.conf; umount $m; "
+                           f"dmesg | grep -c -- '{marker}'")
+                rc3, out3 = ssh_try(k, ctl, timeout=120)
+                fired = rc3 == 0 and out3.strip().splitlines()[-1:] == ["1"]
+                ssh_try(k, f"rm -f {staged}", timeout=30)
+                V.note("PE", key, listed and refused and fired,
+                       f"TEST start 2, {name} ({kind}): listed by {tool}: {listed}; refused by the policy "
+                       f"(exit {rc2}): {refused}; its marker written when let in by hand: {fired}\n"
+                       f"{out2}\n{out3}")
+            # Then swap the credentials: the one beside the UKI for the next start.
+            ssh("PC", "t-esp", "e=$(bootctl --print-esp-path); rm $e/loader/credentials/tmpfiles.extra.cred; sync")
+
+        secs, r = test_start([], start2)
+        V.note("PC", "t-esp", secs and r["seen"][PC_ESP],
+               f"TEST start 2 (control, the global ESP credential): SSH after {secs} s; applied {r['seen'][PC_ESP]}; "
+               f"switch {r['switch']} -> import {r['import']}")
+        with os_root(dt) as (_top, _osroot, esp):
+            pc_place(esp, "extra.d", "tmpfiles.extra.cred", creds["uki"])
+
+        def start3():
+            rc, out = ssh("PE", "t-start3", "systemd-sysext status --no-pager; systemd-confext status --no-pager; "
+                                            "test ! -e /.extra && echo no-extra; dmesg | grep -c -- '-merged' || true")
+            if rc == 0:
+                V.note("PE", "t-start3", out.strip().splitlines()[-1:] == ["0"] and "no-extra" in out
+                       and "rouge-it" not in out,
+                       f"TEST start 3, the four images still on its ESP: nothing merged, no marker\n{out}")
+            ssh("PC", "t-uki", "rm $(bootctl --print-esp-path)/EFI/Linux/bootc/*.efi.extra.d/tmpfiles.extra.cred; sync")
+
+        secs, r = test_start([], start3)
+        V.note("PE", "t-start3", secs, f"TEST start 3: SSH after {secs} s")
+        V.note("PC", "t-uki", secs and r["seen"][PC_UKI],
+               f"TEST start 3 (control, the credential beside the UKI): applied {r['seen'][PC_UKI]}")
+        secs, r = test_start(pc_smbios())
+        V.note("PC", "t-smbios", secs and r["seen"][PC_SMBIOS], f"TEST start 4 (control, SMBIOS): applied {r['seen'][PC_SMBIOS]}")
+        secs, r = test_start(pc_fwcfg(tmp))
+        V.note("PC", "t-fwcfg", secs and r["seen"][PC_FWCFG], f"TEST start 5 (control, fw_cfg): applied {r['seen'][PC_FWCFG]}")
 
         dp = overlay("PC", base=A.product_disk)
         pvars = None
@@ -2692,13 +2799,18 @@ def t_product_credentials():
             pvars = os.path.join(A.work, "vars-PC.fd")
             vmtest.enrolled_vars(A.product_keys, pvars)
         vp = vm(dp, "PC", vars_file=pvars)
-        vp.tpm_dir = vt.tpm_dir
+        n_start = [0]
 
-        def product_start(name, extra=(), plant=None):
-            """One start of the product, its ESP cleared and then given `plant(esp)`."""
+        def product_start(extra=(), plant=None):
+            """One start of the product, its ESP cleared and then given
+            `plant(esp)`, on a fresh copy of the TPM state of the sealing."""
             with os_root(dp) as (_top, _osroot, esp):
                 pc_clear(esp)
                 what = plant(esp) if plant else "nothing"
+            n_start[0] += 1
+            vp.tpm_dir = os.path.join(A.work, f"tpm-PC-{n_start[0]}")
+            shutil.rmtree(vp.tpm_dir, ignore_errors=True)
+            shutil.copytree(tpm_snap, vp.tpm_dir)
             vp.extra_args = list(extra)
             m = vp.mark()
             with vp:
@@ -2710,9 +2822,11 @@ def t_product_credentials():
             return r
 
         def fmt(r):
-            return (f"login prompt: {r['login']}; planted: {r['planted']}; switch on the command line: {r['switch']} "
-                    f"-> import {r['import']}; PID 1 skip lines: {r['skips']}; add-on arguments: {r['addons']}; "
-                    f"markers seen: {[k for k, v in r['seen'].items() if v]}")
+            return (f"Secure Boot: {r['sb']}; login prompt: {r['login']}; planted: {r['planted']}; switch on the "
+                    f"command line: {r['switch']} -> import {r['import']}; PID 1 skip lines, initrd/root: "
+                    f"{r['skip_initrd']}/{r['skip_root']} (PID 1 starts seen: {r['pid1_starts']}); credential "
+                    f"import lines: {r['imported']}; add-on arguments: {r['addons']}; "
+                    f"markers seen: {[x for x, y in r['seen'].items() if y]}")
 
         def cred(nm):
             def plant(esp):
@@ -2723,61 +2837,56 @@ def t_product_credentials():
                 return pc_place(esp, "extra.d", "tmpfiles.extra.cred", creds["uki"])
             return plant
 
-        if creds:
-            for label, extra, plant, marker in (
-                    ("the global ESP credential", (), cred("global"), PC_ESP),
-                    ("the credential beside the UKI", (), cred("uki"), PC_UKI),
-                    ("SMBIOS", pc_smbios(), None, PC_SMBIOS),
-                    ("fw_cfg", pc_fwcfg(tmp), None, PC_FWCFG)):
-                r = product_start(label, extra, plant)
-                note("PC", r["login"] and not r["seen"][marker] and pc_closed(r), f"product, {label}: {fmt(r)}")
-            r = product_start("control", ["-smbios", f"type=11,value={PC_EXTRA}systemd.import_credentials=yes"], cred("global"))
-            note("PC", r["login"] and r["seen"][PC_ESP] and r["switch"][-1:] == ["systemd.import_credentials=yes"],
-                 f"product, control: the global credential with the SMBIOS string {PC_EXTRA}systemd.import_credentials=yes "
-                 f"(the host of a VM can do this): {fmt(r)}\nkernel command line: {r['cmdline']}")
+        # The control first: the planted credential applies on the product
+        # when the SMBIOS string turns the import back on.
+        r = product_start(["-smbios", f"type=11,value={PC_EXTRA}systemd.import_credentials=yes"], cred("global"))
+        V.note("PC", "p-control", r["sb"] and r["login"] and r["seen"][PC_ESP]
+               and r["switch"] == ["systemd.import_credentials=no", "systemd.import_credentials=yes"],
+               f"product, control: the global credential with the SMBIOS string {PC_EXTRA}"
+               f"systemd.import_credentials=yes (the host of a VM can do this): {fmt(r)}\nkernel command line: {r['cmdline']}")
+        for key, label, extra, plant, marker in (
+                ("p-esp", "the global ESP credential", (), cred("global"), PC_ESP),
+                ("p-uki", "the credential beside the UKI", (), cred("uki"), PC_UKI),
+                ("p-smbios", "SMBIOS", pc_smbios(), None, PC_SMBIOS),
+                ("p-fwcfg", "fw_cfg", pc_fwcfg(tmp), None, PC_FWCFG)):
+            r = product_start(extra, plant)
+            V.note("PC", key, r["login"] and not r["seen"][marker] and pc_closed(r), f"product, {label}: {fmt(r)}")
 
-            # PA: add-ons, with the global credential planted, which a
-            # loaded systemd.import_credentials=yes would let apply.
-            def bad_addons(esp):
+        # PA: add-ons, with the global credential planted, which a loaded
+        # systemd.import_credentials=yes lets apply.
+        def addons_of(signers):
+            def plant(esp):
                 placed = cred("global")(esp)
                 for nm, (where, signer) in PC_ADDONS.items():
-                    if signer != "db":
+                    if signer in signers:
                         placed += pc_place(esp, where, f"{nm}.addon.efi", addons[nm])
                 return placed
-            r = product_start("add-ons", (), bad_addons)
-            note("PA", r["login"] and not r["addons"] and not r["seen"][PC_ESP] and pc_closed(r),
-                 f"product, unsigned and self-signed add-ons in both places: {fmt(r)}\nkernel command line: {r['cmdline']}")
+            return plant
+        r = product_start((), addons_of({"db"}))
+        want = sorted(f"rouge.it.addon={n}" for n, (_w, s) in PC_ADDONS.items() if s == "db")
+        V.note("PA", "p-db", r["sb"] and r["login"] and sorted(r["addons"]) == want and r["seen"][PC_ESP],
+               f"product, control, add-ons signed with its db key in both places, carrying "
+               f"systemd.import_credentials=yes (want {want} and the credential applied): {fmt(r)}\n"
+               f"kernel command line: {r['cmdline']}")
+        r = product_start((), addons_of({None, "self"}))
+        V.note("PA", "p-bad", r["login"] and not r["addons"] and not r["seen"][PC_ESP] and pc_closed(r),
+               f"product, unsigned and self-signed add-ons in both places: {fmt(r)}\nkernel command line: {r['cmdline']}")
 
-            def db_addons(esp):
-                placed = []
-                for nm, (where, signer) in PC_ADDONS.items():
-                    if signer == "db":
-                        placed += pc_place(esp, where, f"{nm}.addon.efi", addons[nm])
-                return placed
-            r = product_start("add-ons control", (), db_addons)
-            want = sorted(f"rouge.it.addon={n}" for n, (_w, s) in PC_ADDONS.items() if s == "db")
-            note("PA", r["login"] and sorted(r["addons"]) == want and pc_closed(r),
-                 f"product, control, add-ons signed with its db key in both places (want {want}): {fmt(r)}\n"
-                 f"kernel command line: {r['cmdline']}")
-
-            # PE: the four unsigned extension images on the product's ESP.
-            def plant_exts(esp):
-                return [pc_place(esp, where, f"{nm}.{kind}.raw", exts[nm]) for nm, (kind, where) in PC_EXTS.items()]
-            r = product_start("extensions", (), plant_exts)
-            merged = [n for n in PC_EXTS if r["seen"][pc_ext_marker(n)]]
-            note("PE", r["login"] and not merged, f"product, the four unsigned images on its ESP: merged {merged}; {fmt(r)}")
-        else:
-            note("PC", False, "the credentials were not sealed: the product was not started")
-            note("PA", False, "not run: no credential to plant beside the add-ons")
-            note("PE", False, "not run")
+        # PE: the four unsigned extension images on the product's ESP.
+        def plant_exts(esp):
+            return [pc_place(esp, where, f"{nm}.{kind}.raw", exts[nm]) for nm, (kind, where) in PC_EXTS.items()]
+        r = product_start((), plant_exts)
+        merged = [n for n in PC_EXTS if r["seen"][pc_ext_marker(n)]]
+        V.note("PE", "p-exts", r["sb"] and r["login"] and not merged,
+               f"product, the four unsigned images on its ESP: merged {merged}; {fmt(r)}")
+    except Exception:
+        for tid in V.ev:
+            V.ev[tid].append(f"FAIL: stopped by an error:\n{traceback.format_exc()}")
     finally:
-        record("PC", "Product image: no system credential imported from the ESP (global or beside the UKI, TPM-sealed), "
-               "SMBIOS or fw_cfg (task T218)", crit_pc, ok["PC"], "\n".join(ev["PC"]) or "not reached")
-        record("PA", "Product image: no add-on that its db did not sign changes its command line (task T218)",
-               crit_pa, ok["PA"], "\n".join(ev["PA"]) or "not reached")
-        record("PE", "Product image: unsigned system and configuration extensions on the ESP are not merged "
-               "(task T218, spec 21 section 2.7)", crit_pe, ok["PE"], "\n".join(ev["PE"]) or "not reached")
-        shutil.rmtree(tmp, ignore_errors=True)
+        for tid in ("PC", "PA", "PE"):
+            record(tid, titles[tid], crits[tid], V.passed(tid), "\n".join(V.ev[tid]))
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,

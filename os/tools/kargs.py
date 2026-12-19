@@ -32,9 +32,17 @@ How PID 1 of systemd 261.5 reads systemd.import_credentials=
   - A value parse_boolean() does not take makes the call fail; PID 1 logs
     it at debug level and imports (the switch is ignored).
   - On a machine (not in a container) the words are /proc/cmdline split by
-    strv_split_full(EXTRACT_UNQUOTE|EXTRACT_RELAX): quotes are removed, and
-    "--" is not special: words after it are read like the others
+    strv_split_full(..., NULL, EXTRACT_UNQUOTE|EXTRACT_RELAX|EXTRACT_RETAIN_ESCAPE)
+    (proc_cmdline_strv_internal): words are separated by space, tab, newline
+    and carriage return only (WHITESPACE); quotes, single or double, may
+    open anywhere in a word and are removed; a quote left open runs to the
+    end of the line (EXTRACT_RELAX); a backslash is an ordinary character
+    (EXTRACT_RETAIN_ESCAPE; src/basic/extract-word.c); the line ends at the
+    first NUL. "--" is not special: words after it are read like the others
     (proc_cmdline_filter_pid1_args runs only in a container).
+The gates do not rest on this reading alone: they also require the switch's
+occurrences to be exactly the expected list, so an odd spelling fails them
+whatever a later systemd makes of it.
 PID 1 reads the switch twice, in the initrd and after it; import is off only
 when both say off.
 """
@@ -50,9 +58,14 @@ FALSE = {"0", "no", "n", "false", "f", "off"}
 INSTALL_BASES = ("usr/lib", "usr/local/lib", "etc", "run")
 
 
+SEPARATORS = " \t\n\r"  # systemd's WHITESPACE (src/fundamental/string-util.h)
+
+
 def split(cmdline):
-    """Words of a command line, quotes removed (strv_split_full with
-    EXTRACT_UNQUOTE|EXTRACT_RELAX|EXTRACT_RETAIN_ESCAPE)."""
+    """Words of a command line as proc_cmdline_strv_internal() gets them
+    (strv_split_full with EXTRACT_UNQUOTE|EXTRACT_RELAX|EXTRACT_RETAIN_ESCAPE):
+    see the module's notes."""
+    cmdline = cmdline.split("\0", 1)[0]
     words, cur, quote, have = [], [], None, False
     for ch in cmdline:
         if quote:
@@ -62,7 +75,7 @@ def split(cmdline):
                 cur.append(ch)
         elif ch in "\"'":
             quote, have = ch, True
-        elif ch.isspace():
+        elif ch in SEPARATORS:
             if cur or have:
                 words.append("".join(cur))
             cur, have = [], False
@@ -137,11 +150,16 @@ def switch_values(args):
 
 
 def kargs_d(root, arch):
-    """The arguments of ROOT/usr/lib/bootc/kargs.d as bootc 1.17.6 joins them."""
+    """The arguments of ROOT/usr/lib/bootc/kargs.d as bootc 1.17.6 joins them
+    (get_kargs_in_root, parse_kargs_toml): a file's kargs joined by spaces;
+    match-architectures, when present, must name ARCH, so an empty list
+    matches nothing (`arches.iter().any(..)`). All files are joined into one
+    line and split once, as they end up on the real command line, so a quote
+    left open in one file swallows what follows it."""
     d = os.path.join(root, "usr/lib/bootc/kargs.d")
     if not os.path.isdir(d):
         return []
-    args = []
+    parts = []
     for name in sorted(os.listdir(d), key=lambda n: n.encode()):
         if not name.endswith(".toml"):
             continue
@@ -150,8 +168,8 @@ def kargs_d(root, arch):
         arches = conf.get("match-architectures")
         if arches is not None and arch not in arches:
             continue
-        args += split(" ".join(conf.get("kargs", [])))
-    return args
+        parts += conf.get("kargs", [])
+    return split(" ".join(parts))
 
 
 def install_kargs(root):

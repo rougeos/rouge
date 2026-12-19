@@ -2,7 +2,7 @@
 """Unit tests of os/tools/kargs.py: each spelling of systemd.import_credentials=
 read the way PID 1 of systemd 261.5 reads it (task T218).
 
-    cd os/tests && python3 -m unittest test_kargs
+    python3 -I os/tests/test_kargs.py
 """
 import os
 import sys
@@ -66,6 +66,29 @@ class Verdict(unittest.TestCase):
     def test_longer_key_is_another_key(self):
         self.assertEqual(v("systemd.import_credentials_filter=no"), "on")
 
+    def test_only_systemd_whitespace_separates(self):
+        # A vertical tab or form feed is part of the word for systemd: the
+        # switch is then another word and the import stays on.
+        self.assertEqual(v("foo\x0bsystemd.import_credentials=no"), "on")
+        self.assertEqual(v("systemd.import_credentials=no\x0cfoo"), "on")
+        self.assertEqual(v("a\tsystemd.import_credentials=no\r\n"), "off")
+
+    def test_open_quote_runs_to_the_end(self):
+        self.assertEqual(v('foo="bar systemd.import_credentials=no'), "on")
+        self.assertEqual(kargs.split('a="b c" d'), ["a=b c", "d"])
+
+    def test_backslash_is_ordinary(self):
+        # EXTRACT_RETAIN_ESCAPE: no escapes, so a backslash neither joins
+        # words nor hides a quote.
+        self.assertEqual(kargs.split('a\\ b'), ["a\\", "b"])
+        self.assertEqual(v('foo="bar\\" systemd.import_credentials=no'), "off")
+        self.assertEqual(v("systemd.import_credentials=no \\systemd.import_credentials=yes"), "off")
+        self.assertEqual(v("systemd.import_credentials=\\no"), "on")
+
+    def test_nul_ends_the_line(self):
+        self.assertEqual(v("systemd.import_credentials=no\0systemd.import_credentials=yes"), "off")
+        self.assertEqual(v("rw\0systemd.import_credentials=no"), "on")
+
     def test_switch_values_in_order(self):
         args = kargs.split("a systemd.import_credentials=no rd.systemd.import-credentials=yes b")
         self.assertEqual(kargs.switch_values(args), ["systemd.import_credentials=no", "rd.systemd.import-credentials=yes"])
@@ -96,6 +119,18 @@ class KargsD(unittest.TestCase):
         arm = kargs.kargs_d(self.tmp.name, "aarch64")
         self.assertEqual(arm, ["systemd.import_credentials=no", "systemd.import_credentials=yes", "upper", "lower"])
         self.assertEqual(kargs.verdict(arm), "on")
+
+    def test_empty_match_architectures_matches_nothing(self):
+        self.put("40.toml", 'kargs = ["systemd.import_credentials=no"]\n')
+        self.put("90.toml", 'kargs = ["systemd.import_credentials=yes"]\nmatch-architectures = []\n')
+        self.assertEqual(kargs.kargs_d(self.tmp.name, "x86_64"), ["systemd.import_credentials=no"])
+
+    def test_open_quote_in_one_file_swallows_the_next(self):
+        self.put("20.toml", "kargs = ['foo=\"bar']\n")
+        self.put("40.toml", 'kargs = ["systemd.import_credentials=no"]\n')
+        args = kargs.kargs_d(self.tmp.name, "x86_64")
+        self.assertEqual(args, ["foo=bar systemd.import_credentials=no"])
+        self.assertEqual(kargs.verdict(args), "on")
 
     def test_several_in_one_entry(self):
         self.put("10.toml", 'kargs = ["a b", "systemd.import-credentials=no"]\n')

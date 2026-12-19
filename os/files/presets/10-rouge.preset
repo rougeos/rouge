@@ -130,7 +130,7 @@ enable dracut-shutdown.service
 # database directory, so ordinary user lookups no longer start it at every
 # boot; programs that ask for it still reach it (spec 24 section 12.7).
 # System and configuration extensions are not used: systemd-sysext.service,
-# systemd-confext.service and systemd-sysext.socket are masked by
+# systemd-sysext.socket and the other sysext and confext units are masked by
 # rouge/presets.bst (task T218, spec 21 section 2.7).
 enable systemd-mountfsd.socket
 enable systemd-nsresourced.socket
