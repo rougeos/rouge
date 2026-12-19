@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-19T06:57Z
+updated: 2026-12-19T11:14Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ Brick 3 of the plan (specs/os-plan.md), with the desktop coordinator. Two things
 - 2026-12-19T04:13Z From the desktop's coordinator: its compositor's outside review is read and fixed on main (d29227e7; 38 findings, 37 real). The element's first stage pins the tree before those fixes, so its binary goes into no lab image; the second stage moves the pin. Two changes its tests will meet: layer-shell only with an option, and a popup grab refused without a real input serial
 - 2026-12-19T06:03Z The desktop's compositor element, stage one: built on both architectures (2.5 minutes, largest compile 1.7 GB, its key stable under unrelated changes), by the desktop coordinator's report. Asked: move its pin to the commit after the outside review's fixes before the merge, one more run, then the OS coordinator merges it; so the lab image carries the reviewed binary and the run on real hardware does not wait for stage two. Stage two (the --compositor choice in the session tool) waits for T237; ruling on its one known fault: the choice is per user, written by the session's leader in the user's own runtime unit folder, not in the folder every user's manager reads
 - 2026-12-19T06:57Z Coordinator: read the four files of the compositor's element (the element with its two pins, the line in the TEST stack, own-elements, the lint check that no product image carries it) and the branch's run 50452208853, green on every job (arm64 image 22.4 minutes). Merged to main with the pin after the outside review's fixes. Next: the compositor on the lab desktop's card, by hand through a drop-in, from the next lab image
+- 2026-12-19T11:14Z Coordinator, on the lab machine (x86_64, Nvidia, 2560x1440) after the desktop's stage two and its pin landed on main (7c3bb2a1, ae7adcd7): updated through bootc to main's lab image, 0 failed units, start-up 15.9 s. 'rouge-session start dev --compositor rouge' with nothing set up by hand: the session's unit runs /usr/libexec/rouge-compositor as the user; EGL 60.7 and Vulkan 61.0 fps; the background, the pointer and a client's window seen through the KVM; kill -9 with a client connected: target down at 103 ms, a new process at 1054 ms, active at 1390 ms in the same session; stop leaves no socket, no drop-in, tty1. Everything put on the machine removed. Main's run 50475130589 green in 42.8 min with G6, N1, PC, PA and PE (verdict lines read in the logs); image jobs with Node restored 19.4 and 25.3 min

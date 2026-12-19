@@ -74,6 +74,9 @@ variables:
   optimize-debug: False
   strip-binaries: ''
   kitdir: '%{prefix}/src/rouge-kernel-relink'
+  # The fewest modules a build must give; a hardware variant with a slim
+  # kernel sets its own (os/docs/hardware-variant.md).
+  min-modules: '1000'
   (?):
   - arch == "aarch64":
       kernel_arch: arm64
@@ -169,7 +172,7 @@ config:
     # No module carries a signature: signing is the separate step. fdsdk's
     # configuration leaves modules uncompressed (.ko).
     n=$(find "%{install-root}%{indep-libdir}/modules" -name '*.ko' | wc -l)
-    [ "${n}" -gt 1000 ] || { echo "only ${n} uncompressed modules" >&2; exit 1; }
+    [ "${n}" -gt %{min-modules} ] || { echo "only ${n} uncompressed modules" >&2; exit 1; }
     if ! find "%{install-root}%{indep-libdir}/modules" -name '*.ko' -print0 | head -z -n 200 | \
         xargs -0 -n1 sh -c '! tail -c 28 "$1" | grep -q "Module signature appended"' _ ; then
       echo "a module is signed" >&2; exit 1
