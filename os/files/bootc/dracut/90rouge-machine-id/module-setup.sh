@@ -19,7 +19,9 @@ installkernel() {
 }
 
 install() {
-    inst_multiple tpm2_createprimary tpm2_hmac cut mktemp awk grep stat wc tail tr mount umount
+    # Every command the two scripts run; a missing one stopped the first
+    # version (rmdir: base run 50485552500, aarch64 on a Mac).
+    inst_multiple tpm2_createprimary tpm2_hmac cut mktemp awk grep stat wc tail tr mount umount rmdir rm cat
     # The same check as the machine area's (rouge/machine-area.bst).
     inst_script /usr/libexec/rouge/tpm-expected /usr/lib/rouge/tpm-expected
     inst_libdir_file "libtss2-tcti-device.so*"

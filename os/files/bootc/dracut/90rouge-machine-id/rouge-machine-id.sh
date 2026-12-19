@@ -104,6 +104,10 @@ read_kept() {
 }
 
 from_machine() {
+    # Whatever stops this function early (a command that fails under set -e)
+    # is said to the keep service, which fails and says so: never a silent
+    # new ID.
+    trap '[ -s "$status" ] || outcome "bad: the initramfs could not read @machine (exit $?)"' EXIT
     # The root's btrfs filesystem: the device mounted with the @os
     # subvolume (bootc's root setup has mounted it by now); @machine is a
     # subvolume of the same filesystem (decision D101).
@@ -115,7 +119,7 @@ from_machine() {
     fi
     m=$(mktemp -d)
     if ! mount -t btrfs -o ro,nosuid,nodev,noexec,subvol=/@machine "$dev" "$m"; then
-        rmdir "$m"
+        rmdir "$m" 2>/dev/null || true
         outcome "bad: @machine could not be mounted"
         say "@machine could not be mounted; the machine ID changes at every boot"
         exit 0
@@ -124,8 +128,8 @@ from_machine() {
     id=$(read_kept "$m" 2>"$m.err") || rc=$?
     why=$(cat "$m.err" 2>/dev/null || true)
     rm -f "$m.err"
-    umount "$m"
-    rmdir "$m"
+    umount "$m" || true
+    rmdir "$m" 2>/dev/null || true
     case "$rc" in
         0)
             printf '%s\n' "$id" > "$target"
