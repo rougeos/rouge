@@ -5,7 +5,9 @@ status: in-progress
 owner: lock screen agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T01:15Z
+updated: 2026-12-19T01:20Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T205
 ---
 
@@ -14,6 +16,14 @@ parent: T205
 The owner, 2026-12-18, on the lock screen's animated backgrounds (T205): "the Light Bands animated wallpaper is a good first try, but it's nowhere near the quality that we need. When I look at the PS5 background, it looks like a high quality video game. It's like very smoothly animated with sub pixel positioning and depth of field effects, and it looks like actual dusts of sand just going around. So, I think I don't think we're going to be able to get something this high quality with the current renderer. So, we might need something where like we use an actual 3D engine, like 3GS or I don't know, some kind of actual GPU 3D engine to drive that texture in the background."
 
 The coordinator's reading, to be confirmed or refuted by the work: the quality asked for comes from the technique (thousands of particles in three dimensions moved by a flow field, a camera with depth of field, light added in a wide-range buffer, dithering against banding), not from a particular engine; our renderer already draws through a GPU interface (wgpu) and already brings video frames into a scene as textures, so a scene drawn by our own pipelines on the same device is the shortest path, and an engine made for a browser would bring a second GPU stack with it.
+
+## Choice
+
+The dust is in your canvas (restarted a moment ago): Prototypes / Desktop, 'Lock screen (compare)', Background: Dust, now first in the switch; the knobs set depth of field, brightness, density, speed and color. It is drawn by our own GPU code on the renderer's device, at the display's rate: thousands of grains placed between pixels by a function of time, a wind and a swirl, a drifting camera with depth of field, a shaft of light, tone-mapped and dithered against banding. Two more entries show stills (four moments; depth of field and density). No 3D engine was needed and none was added. Is this the quality you meant?
+
+1. Yes, this is the direction: keep tuning it (I will say what)
+2. Closer, but not there: I will describe what is missing
+3. No: try a real 3D engine after all
 
 ## Done when
 
@@ -31,3 +41,5 @@ The coordinator's reading, to be confirmed or refuted by the work: the quality a
 - 2026-12-19T00:24Z Measured again in one run, the same container (llvmpipe, 1920x1080, light bands): without glows 1.39 to 1.51 ms to encode a frame with the compositor attached against 1.29 to 1.38 ms without; with glows 3.24 to 3.47 against 3.25 to 3.31; cores 0.15 to 0.17 against 0.14 to 0.15. The earlier gap (3.4 against 1.4 ms) did not reproduce: the machine was busier then. So the opt-in is reverted: every window can draw scenes, nothing for a developer to turn on. Same run: type check, structure test and the components' 30 unit tests pass; 8 lock screen entries snapshot; picture checks pass; dust at 1920x1080 on llvmpipe draws one still frame (5.7 ms) and then nothing (0.01 to 0.11 cores).
 - 2026-12-19T00:53Z macOS test VM (paravirtual Metal GPU): the dust draws and animates on the GPU. 1920x1080, medium: 193 frames in 3.2 s, interval median 16.7 ms, p95 19.9, longest 20.7; processor part of a frame 0.26 ms to encode, 0.09 ms to update. Two grains move 0.12 and 0.14 px a frame at a steady 7.2 and 8.3 px/s, sub-pixel and without snapping. GPU pictures at scale 2 taken there. The VM reports no GPU use, so the GPU's own time is not measured. Tuned after its pictures: the middle held back behind the text, dimmer outside the shaft, 3,000 to 26,000 grains. Merged origin/main (clean) and pushed 4922a38b: workflow run 50421000386.
 - 2026-12-19T01:15Z Run 50421000386 on 4922a38b (origin/main merged) passed: build, macOS compile, conformance, unit and pictures, both behaviour shards (arm64). Ready for the coordinator to read and land. On the VM, the live-window path (shots and processor time) hangs, probably behind its locked screen, so processor time on a GPU is not measured; frame times and GPU pictures were taken through the recording and the offscreen snapshot host. Not done: the lock screen's own rules for battery and reduced motion still need the OS (the scene takes them as 'time').
+- 2026-12-19T01:20Z Landed on main as e7b0d3e8 (branch run 50421000386 read by the agent: arm64 jobs and the macOS compile green; clean merge onto main with the new renderer pin; merged tree type-checked, structure and style tests 10/10; the core and the packages name nothing of the renderer). Mac module rebuilt (133 s), the owner's canvas and Tasks app reopened (healthy, 225 entries; recording rec-60). Every entry rendered on the Mac before and after: 439 of 446 pictures identical; what differs is the lock screen's live entry and its backgrounds grid (the dust added, first in the switch), the motion loops, and the overlay entry 'every change in C' whose picture is unsteady on its own. The coordinator looked at the dust on the Mac's GPU, off screen: the four moments (a shaft of light at the top left, grains of several sizes with out-of-focus discs) and the live entry in layout A (clock, three people and the field legible over it). The motion is the owner's to judge. Question in the inbox.
+- 2026-12-19T01:20Z asked: The dust is in your canvas (restarted a moment ago): Prototypes / Desktop, 'Lock screen (compare)', Background: Dust, now first in the switch; the knobs set depth of field, brightness, density, speed and color. It is drawn by our own GPU code on the renderer's device, at the display's rate: thousands of grains placed between pixels by a function of time, a wind and a swirl, a drifting camera with depth of field, a shaft of light, tone-mapped and dithered against banding. Two more entries show stills (four moments; depth of field and density). No 3D engine was needed and none was added. Is this the quality you meant? (1: Yes, this is the direction: keep tuning it (I will say what); 2: Closer, but not there: I will describe what is missing; 3: No: try a real 3D engine after all)
