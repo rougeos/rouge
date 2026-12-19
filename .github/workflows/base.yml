@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/compositor-pin]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
