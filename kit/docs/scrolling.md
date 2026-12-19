@@ -516,6 +516,59 @@ sent in the VM is scripted. `pan.live.locked` and `pan.live.free` (in the `scrol
 conformance run) drag diagonally over the canvas entry "Scrolling / Panning both ways" in a
 real session. The feel under a real trackpad has not been compared.
 
+### Both ways: at the edges
+
+The owner, 2026-12-18, on the canvas's stage: "It mostly works, but I think we need an agent to
+look into the behavior at the edges, it's kind of buggy. (When rubber banding and such)" (T220).
+Measured headless (`scroll_trace`'s two-way grid, 600 by 500 over 4,000 by 4,000, panning free)
+against AppKit's two-way scroll view with `usesPredominantAxisScrolling` off in the macOS test VM
+(`akref --both --free`, the same scripted gestures, 120 Hz), and by replaying the owner's own
+gestures on the canvas (a recording of 2026-12-18) against a 900 by 650 stage over a 1,400 by
+1,000 entry:
+
+| Gesture | AppKit | Ours before T220 | Ours with T220 |
+|---|---|---|---|
+| Pull 240 pt past the left edge while moving 160 pt down, held, lifted | x stretches to 17 pt while y follows the fingers exactly; x returns | x stays at 0 the whole way (y follows) | x to 17.5, y follows, x returns |
+| Pull 240 pt past a corner | 17 and 17, both return | nothing moves | 17.5 and 17.4, both return |
+| Pull 200 pt out, turn back 400 pt without lifting | the stretch shrinks as soon as the fingers turn | x still for the 200 pt the fingers come back, then it jumps into motion | the stretch within 1 pt of AppKit's at every frame |
+| Fingers back down during the return, still, lifted | holds where caught (-4), then returns | (no stretch to catch) | holds at -4.7, then returns |
+| Flick back towards the content from a stretch, lifted while still past the edge | glides on into the content | (no stretch) | glides on (282 pt in; 71 pt when only the stretch was fixed) |
+| A glide into an edge or a corner | y stretches about 20 pt and returns; x stops at its edge (below) | each axis stretches and returns on its own | unchanged |
+| The owner's 21 s of diagonal swirls on the stage | | 68 frames where the content did not follow the fingers, by up to 74 pt | 9, all on a lift (the glide's first frame) |
+
+The cause was in the renderer (`runtime/scroll/free_pan.rs`): a free pan wrote the stretched
+offset, but each frame's step then clamped an axis that was not gliding back into range, since
+nothing told it that fingers held the view (a pan locked to one axis is held by the touch's own
+state). A glide into an edge stretched, so it "mostly worked". The fix
+(`kit/patches/rune/proposed/free-pan-edges.patch`, for the fork) keeps both axes where the fingers
+put them while they pan (and follows a change of the content's or the view's size then), and
+starts a return from a stretch that the fingers leave moving back towards the content at the
+speed that crosses the edge as a glide from the fingers would, so the content glides on. A view
+that scrolls one way and a two-way view locked to one axis do not go through it.
+
+The checks (conformance `pan-both`, `tests/lib/pan_edges.py`, fixtures in
+`tests/data/scroll-edges/`): `pan.edge.pull`, `pan.corner.pull`, `pan.edge.reverse`,
+`pan.edge.catch`, `pan.edge.flick-in`, `pan.corner.flick-in`. They print `KNOWN` until the
+renderer's pin carries the change, then `FIXED`, and their mark is removed.
+
+Differences kept:
+
+- **A glide into the left edge.** With scripted events AppKit's x stops at its edge, where y
+  stretches and returns; ours stretches either axis. AppKit's glides from scripted events are
+  its own (it glided 1,094 pt from finger events alone), so this is not taken as the reference.
+- **A size change while stretched.** AppKit keeps the stale offset while the fingers rest and
+  jumps to the new edge in one frame when they lift; ours springs back to it.
+- **Flicking back from a stretch, one way.** A list that scrolls one way still returns to its
+  edge and stops a little way in (71 pt where AppKit glides 1,931 pt for the same flick); the
+  same change there is the coordinator's to make (T220's report).
+
+Open, for the owner: **a content that fits on an axis** (the stage with a small entry). Free
+panning now stretches such an axis both ways. AppKit's default (elasticity automatic) stretches
+vertically always and horizontally only when the content is wider than the view (measured: a
+400 point wide document in a 600 point view does not move sideways; with elasticity allowed it
+stretches 17 pt); our one-way views stretch on neither unless `bounce-always` is set ("Bounce
+when it fits").
+
 ## Frames on Linux: the sidebar check
 
 On the Linux build machine (CPU painter, headless compositor), a fling over the canvas's
