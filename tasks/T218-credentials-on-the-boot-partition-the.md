@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-19T06:56Z
+updated: 2026-12-19T06:58Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ Security foundations; found by the dev image agent (T216) on 2026-12-18 while re
 - 2026-12-19T06:04Z Run 50439350061 ended: failure only in lint x86_64 and aarch64 (the pipefail fault, fixed in e98b2df1); every integrity, accounts and updates job passed. Its aarch64 image job took 134 min instead of about 17: the freedesktop-sdk pin key moved on main (fdsdk-aarch64-d80a511c…, no entry for it yet), so the job built 174 freedesktop-sdk elements the public cache lacks (fdsdk_elements_built=174; the same cause as T228, not this branch). It saved fdsdk-aarch64-d80a511c…-run-50439350061-1, and main has one too, so later runs restore it. Pushed e98b2df1 and 299e5425 (the PC rewrite), started base run 50452183764 on 299e5425.
 - 2026-12-19T06:56Z Base run 50452183764 on 299e5425: success, every job (51.5 min; aarch64 image 18.9 min with the freedesktop-sdk entry restored). Lint, by kargs.d position: rouge [no], rouge-nvidia [no], rouge-test [no yes] on x86_64; rouge [no], rouge-test [no yes] on aarch64. Sealed UKIs (integrity job): test [no yes], product [no]. PC pass: TEST image on one TPM, a start per way in, each applied there (ESP TPM-sealed, SMBIOS, fw_cfg: one kernel log line each); the product on the same TPM with all three applied none, PID 1 logged the switch at 1.4 s (initrd) and 2.9 s, its command line holds 'no' only. PC2 recorded: SMBIOS io.systemd.stub.kernel-cmdline-extra=systemd.import_credentials=yes put '=yes' last on the product's command line under Secure Boot and the planted credential applied (twice: initrd and after). D1 (dev door) pass. Branch base/esp-credentials, commits 97159d8a, e98b2df1, 299e5425; ready for the coordinator and the outside reviews.
 - 2026-12-19T06:56Z checked: A VM test plants a TPM-sealed credential on the ESP of the product image and shows that nothing applies it
+- 2026-12-19T06:58Z Coordinator: the agent's run 50452183764 is green on every job. Read its report. The fix is with both outside harnesses (the diff and six questions; the one that matters most: with write access to the ESP and no signing key, can anything unsigned still change the signed image's command line or configuration on hardware under Secure Boot). Merge waits for both readings
