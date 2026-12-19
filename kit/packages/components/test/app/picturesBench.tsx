@@ -2,9 +2,9 @@
 // alone, a process that opens no window and only renders pictures. Each piece is rendered once
 // (first), then 3 times to warm up, then 50 times; prints one JSON line with the first time, the
 // median and worst of the 50 in milliseconds from the call to the pixels, and the process's
-// resident size before the first picture, after each piece's first, and after the last. Then 500
-// more of the first piece, and the resident size again: a size that still grows there is a leak,
-// not a cache.
+// resident size before the first picture, after each piece's first, and after the last. Then
+// 1,000 more of the first piece, the resident size every 100: a size that still grows there is a
+// leak, not a cache (`kbPerPicture`, over the last 900).
 import { readFileSync } from "node:fs";
 import type { ReactElement } from "react";
 import { renderPicture, type PictureSpec } from "@rouge-kit/react";
@@ -86,8 +86,14 @@ async function main() {
     out[p.name] = { firstMs: +first.toFixed(2), medianMs: +ms[RUNS >> 1].toFixed(2), worstMs: +ms[RUNS - 1].toFixed(2) };
   }
   out.rssKbAfter = rssKb();
-  for (let i = 0; i < 500; i++) await timed(PIECES[0].tree, PIECES[0].spec);
-  out.rssKbAfter500More = rssKb();
+  // The curve over 1,000 more of the first piece, a point every 100: flat is no leak.
+  const curve: number[] = [];
+  for (let i = 1; i <= 1000; i++) {
+    await timed(PIECES[0].tree, PIECES[0].spec);
+    if (i % 100 === 0) curve.push(rssKb());
+  }
+  out.rssKbEvery100 = curve;
+  out.kbPerPicture = +((curve[curve.length - 1] - curve[0]) / 900).toFixed(2);
   // Where it is: JavaScript's heap and its buffers, the rest is native.
   const m = process.memoryUsage();
   out.jsHeapKb = Math.round(m.heapUsed / 1024);
