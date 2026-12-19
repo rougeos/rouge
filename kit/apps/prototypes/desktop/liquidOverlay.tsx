@@ -147,7 +147,7 @@ export const LiquidOverlay: FC<LiquidOverlayProps> = props => {
   // The level's track fills the pill less the icon, the gap and the ends' padding (170 of 232).
   const trackW = motion.width - 62;
   const opacity = hold === undefined ? undefined : hasMotion ? liquidContentOpacity(motion, hold.at, hold.isReturning) : 1;
-  const isGoingBack = hold === undefined ? stage === "back" : hold.isReturning;
+  const isGoingBack = hold === undefined ? stage !== "out" : hold.isReturning;
 
   return (
     <Layout role="none" style={{ abs: [0, 0], w: screenWidth, h: box.h }}>
