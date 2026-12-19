@@ -35,6 +35,15 @@ key="${key_dir}/machine-area.key"
 log() { echo "rouge-machine-area: $*"; }
 
 derive_key() {
+    # A machine whose firmware says it has no TPM is not waited for; one
+    # that has a TPM, or may (tpm-expected), is waited for as before.
+    # Only its own "no" (exit 1) counts: a check that cannot run waits.
+    rc=0
+    why=$(/usr/libexec/rouge/tpm-expected) || rc=$?
+    if [ "${rc}" -eq 1 ]; then
+        log "no TPM on this machine (${why}); the machine area cannot be opened (no TPM-less mode yet)"
+        exit 1
+    fi
     i=0
     while [ ! -e /dev/tpmrm0 ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
     if [ ! -e /dev/tpmrm0 ]; then
