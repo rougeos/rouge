@@ -130,6 +130,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         Kind::View => {
             if st.dir == Some(Direction::Row) { row() } else { col() }
         }
+        Kind::ShellSurface => crate::shell::element(id, p.shell.as_ref(), st.dir == Some(Direction::Row)),
         Kind::Scroll => {
             let s = match (p.horizontal, p.vertical) {
                 // Both ways: a trackpad gesture moves its dominant axis, or with `panning="free"`
@@ -597,7 +598,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if group {
         e = crate::group_press::group(e, id);
     }
-    if matches!(n.kind, Kind::View | Kind::Scroll) {
+    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         if group {
             crate::group_press::enter(id, p.forced().press);
@@ -661,7 +662,14 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::window::before_build(cx);
     let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
-    let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE)
+    let mut root = if crate::shell::active() {
+        // A shell surface: transparent, and as large as the surface's element on the axes the
+        // display does not decide (shell.rs).
+        crate::shell::root(h)
+    } else {
+        col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)))
+    }
+    .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render.
         .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| h.window_inactive = !focused);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));

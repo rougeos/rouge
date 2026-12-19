@@ -24,6 +24,7 @@ pub mod protocol;
 pub mod review;
 pub mod role;
 pub mod scroll_fade;
+pub mod shell;
 pub mod style;
 pub mod styles;
 pub mod surface;

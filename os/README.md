@@ -13,8 +13,8 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64`, `aarch64`), `kernel` (`fdsdk`, the project default, or `rouge`, the default of every workflow), `accounts` (`own`, the default, or `homed`). |
 | `elements/freedesktop-sdk.bst` | The junction to freedesktop-sdk, at a pinned tag. |
 | `elements/plugins/` | Junctions to the BuildStream plugin packages. |
-| `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools. |
-| `elements/test/` | What only the TEST image carries: automatic login, sleep evidence, the account service's test hook, the graphics test tools, the memory test's tools. |
+| `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools, Node (`nodejs.bst`, in the TEST image only for now; [docs/node.md](docs/node.md)). |
+| `elements/test/` | What only the TEST image carries: automatic login, sleep evidence, the account service's test hook, the graphics test tools, the memory test's tools, the Node test's native module and script (`node-addon.bst`). |
 | `elements/kernel/` | Our kernel (`linux.bst`, built unsigned) and its relink kit. |
 | `elements/nvidia/` | Nvidia's driver as one stack: kernel modules, user space, settings. |
 | `elements/oci/` | The images. `oci/` is the product image `rouge`; `oci/test/` the TEST image `rouge-test`; `oci/nvidia/` the image `rouge-nvidia`. Each has the same five elements: `stack`, `filesystem`, `init-scripts`, `owners`, `image`. |
@@ -26,7 +26,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
-| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend. |
+| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates; [node.md](docs/node.md), Node from source: what is shared, what it costs, how to move its version. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend. |
 
 ### `os/tools/`
 
@@ -95,7 +95,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 
 | Suite | Letters |
 | --- | --- |
-| `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`); `U` update and factory reset; `G` graphics. |
+| `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`); `U` update and factory reset; `G` graphics; `N` Node. |
 | `accounts.py` | `O1` to `O23` the ordinary path; parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product); each part's stress result is recorded as `S-<part>`. |
 | `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence. |
 

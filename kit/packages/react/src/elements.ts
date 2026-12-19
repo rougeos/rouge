@@ -370,6 +370,22 @@ export interface SceneProps extends BaseProps {
   shape?: string;
 }
 
+/** A surface of an app with no window, attached to the display (shellSurface.tsx): only at the
+ *  top of the tree. `shell` is its place, on the wire as docs/protocol.md gives it. */
+export interface ShellSurfaceElementProps extends BaseProps {
+  shell: {
+    name: string;
+    level: string;
+    edge?: string;
+    align?: string;
+    offset?: number;
+    reserves?: boolean;
+    keyboard?: string;
+    pointer?: string;
+    display?: string;
+  };
+}
+
 /** A text element. A text element inside another is a run of the same paragraph, not a box
  *  (docs/proposals/inline-text.md): it may carry text styles and handlers, and `slot`. */
 export interface TextProps extends BaseProps {
@@ -381,6 +397,7 @@ export interface TextProps extends BaseProps {
 export interface Intrinsics {
   surface: SurfaceProps;
   scene: SceneProps;
+  shell_surface: ShellSurfaceElementProps;
   view: BaseProps;
   text: TextProps;
   input: InputProps;

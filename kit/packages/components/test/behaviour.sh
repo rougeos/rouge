@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  windows inline-text table-columns blur)
+  windows inline-text table-columns shell blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -40,6 +40,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css 
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx --css app.css --out dist/inlineText.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
@@ -72,6 +73,9 @@ if want windows; then timeout 300 node apps/prototypes/test/window-motion.mjs "$
 if want inline-text; then timeout 300 python3 packages/components/test/inline_text.py || failed=$((failed + $?)); fi
 # A table's pressed header and its resizable columns, with real pointer input (T191).
 if want table-columns; then timeout 300 python3 packages/components/test/table_columns.py || failed=$((failed + $?)); fi
+# Shell surfaces: a background, a bar that reserves its height, an overlay presses go through, a
+# panel that holds the keyboard while shown, the window's app id (T242).
+if want shell; then timeout 300 python3 packages/components/test/shell.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi

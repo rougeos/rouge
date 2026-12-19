@@ -160,3 +160,34 @@ fn a_list_that_follows_its_end_opens_there_and_reports_new_records() {
     apply(&mut t, r#"[["rd",1,0,0,[{"id":"a"}]]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Follow("thread".into(), 1)]);
 }
+
+#[test]
+fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
+    use kit_core::shell::{Keyboard, Level};
+    let mut t = Tree::default();
+    apply(
+        &mut t,
+        r#"[["c",1,"shell_surface",{"shell":{"name":"menu-bar","level":"aboveWindows","edge":"top","reserves":true}}],
+            ["c",2,"view",{}],["a",1,2,0],["a",0,1,0],
+            ["c",3,"shell_surface",{"shell":{"name":"launcher","level":"aboveAll","keyboard":"whileShown"}}],["a",0,3,0]]"#,
+    );
+    let s = t.shell_surfaces();
+    assert_eq!(s.iter().map(|(id, s)| (*id, s.name.as_str(), s.level)).collect::<Vec<_>>(), vec![(1, "menu-bar", Level::AboveWindows), (3, "launcher", Level::AboveAll)]);
+    assert_eq!(s[1].1.keyboard, Keyboard::WhileShown);
+    assert!(t.take_warnings().is_empty());
+    // A patch changes its place; removing it takes it away.
+    apply(&mut t, r#"[["u",3,{"shell":{"name":"launcher","level":"aboveAll"}}],["d",0,1]]"#);
+    let s = t.shell_surfaces();
+    assert_eq!(s.len(), 1);
+    assert_eq!(s[0].1.keyboard, Keyboard::Never);
+    // Not inside another element.
+    apply(&mut t, r#"[["c",4,"view",{}],["a",0,4,0],["c",5,"shell_surface",{"shell":{"name":"x","level":"background"}}]]"#);
+    assert!(t.apply(Op::Insert { parent: 4, child: 5, before: 0 }).unwrap_err().contains("only at the top"));
+    // Without its place: warned of, and not a surface.
+    apply(&mut t, r#"[["c",6,"shell_surface",{}],["a",0,6,0]]"#);
+    assert!(t.take_warnings().iter().any(|w| w.contains("no `shell` prop")));
+    assert_eq!(t.shell_surfaces().len(), 1);
+    // A bad level is a bad prop.
+    apply(&mut t, r#"[["c",7,"shell_surface",{"shell":{"name":"x","level":"top"}}]]"#);
+    assert!(!t.take_warnings().is_empty());
+}

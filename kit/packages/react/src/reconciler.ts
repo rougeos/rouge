@@ -9,7 +9,7 @@ import type { ScrollPlace } from "./elements.ts";
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -266,7 +266,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "scene", "params", "shape", "cursor"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);

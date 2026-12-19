@@ -45,6 +45,9 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         backend_args: args,
         platform: PlatformBehavior::from_env(),
         title_bar: TitleBar::from_env(),
+        // The launcher sets these from the app's declaration (`kit` in package.json).
+        app_id: std::env::var("KIT_APP_ID").ok().filter(|s| !s.is_empty()),
+        shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
     }
 }
 

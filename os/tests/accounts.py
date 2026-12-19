@@ -546,11 +546,11 @@ def part_o():
     du = b.ag("diskuse", "u1", timeout=1200)["result"]
     sp = du.get("space_signed_in") or {}
     shrink = (du.get("signout") or {}).get("shrink") or {}
-    ok = (sp.get("rule_gap") == 0 and du.get("allocated_signed_in", 0) >= sp.get("fs_size", 1 << 62)
+    ok = (sp.get("rule_gap") == 0 and sp.get("rule_pending") == 0 and du.get("allocated_signed_in", 0) >= sp.get("fs_size", 1 << 62)
           and du.get("grew_mib", 1 << 30) <= 16 and du.get("given_back_mib", 0) >= 200
           and shrink.get("to", 1 << 62) < shrink.get("from", 0))
     record("O12", "Disk use (D155): a folder's file system is set aside while open and given back at sign-out",
-           "signed in, every byte of the folder's file system is allocated in its image (rule_gap 0); writing "
+           "signed in, every byte of the folder's file system is allocated in its image (rule_gap 0, and rule_pending 0 once synced); writing "
            "256 MiB takes at most 16 MiB more on the partition (the space was already set aside); after deleting "
            "it and signing out, the image holds at least 200 MiB less than while signed in (the shrink and the punch of the image's tail; there is no trim since review 5); "
            "the sign-out's shrink ran in the service as shipped (not dumpable; the btrfs program reaches the "
@@ -563,16 +563,16 @@ def part_o():
     sf = b.ag("signoutfail", "u1", timeout=1200)["result"]
     a_sp, b_sp = sf.get("a_space") or {}, sf.get("b_space_after") or {}
     b_in = sf.get("b_signin") or {}
-    ok = ((sf.get("a_signout") or {}).get("ok") is False and sf.get("a_open") is True and a_sp.get("rule_gap") == 0
+    ok = ((sf.get("a_signout") or {}).get("ok") is False and sf.get("a_open") is True and a_sp.get("rule_gap") == 0 and a_sp.get("rule_pending") == 0
           and (sf.get("b_signout") or {}).get("ok") is False and sf.get("b_open") is True and sf.get("b_space_before") is None
           and b_in.get("ok") is True and b_in.get("already") is True and b_in.get("adopted_bytes") == 0
-          and b_sp.get("rule_gap") == 0
+          and b_sp.get("rule_gap") == 0 and b_sp.get("rule_pending") == 0
           and (sf.get("final_signout") or {}).get("ok") is True and sf.get("final_open") is False)
     record("O28", "A failed sign-out does not leave the folder open with holes and unwatched (D155, review 2)",
            "when the close fails after the shrink, the folder stays open, watched, with every block of its "
-           "file system allocated (rule_gap 0); when the re-adoption fails too, the folder has no holes to "
+           "file system allocated (rule_gap 0, rule_pending 0 once synced); when the re-adoption fails too, the folder has no holes to "
            "allocate (no trim since review 5), so the next sign-in finds it open with nothing left to "
-           "allocate (adopted_bytes 0) and watches it (rule_gap 0); the sign-out after that succeeds",
+           "allocate (adopted_bytes 0) and watches it (rule_gap 0, rule_pending 0); the sign-out after that succeeds",
            ok, json.dumps(sf, indent=1))
 
     # The system reserve (D155, spec 26 section 10) is sized from what one

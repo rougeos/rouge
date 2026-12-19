@@ -1,0 +1,64 @@
+// An app's declaration: the `kit` section of its package.json (docs/shell-surfaces.md, "The
+// app's id"). Read by `kit-react start`, `dev` and `build`.
+//
+//   "kit": { "id": "io.rouge.Dock", "name": "Dock", "hasWindow": false }
+//
+// - `id`: reverse-DNS, checked against Flatpak's rules for an application id. It is what the
+//   display server knows the app's windows by, and the first part of its shell surfaces' names; dev mode appends `.Devel`.
+// - `name`: the app's name as people read it; the window's title unless KIT_TITLE says otherwise.
+// - `hasWindow`: false for a piece of the desktop that draws shell surfaces instead of a window.
+import { readFileSync, existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+/** The namespace of our own apps' ids: the one place it is written. */
+export const APP_ID_NAMESPACE = "io.rouge";
+
+/**
+ * Why `id` is not a valid application id, or undefined when it is. Flatpak's rules: at most 255
+ * characters; at least three elements separated by dots; each element not empty, of ASCII
+ * letters, digits, `_` and `-`, and not starting with a digit; `-` only in the last element.
+ */
+export function appIdProblem(id) {
+  if (typeof id !== "string" || id === "") return "it is not a string";
+  if (id.length > 255) return "it is longer than 255 characters";
+  const parts = id.split(".");
+  if (parts.length < 3) return "it has fewer than three elements separated by dots";
+  for (const [i, p] of parts.entries()) {
+    if (p === "") return "an element is empty";
+    if (/^[0-9]/.test(p)) return `the element ${p} starts with a digit`;
+    if (!/^[A-Za-z0-9_-]+$/.test(p)) return `the element ${p} has a character other than letters, digits, _ and -`;
+    if (p.includes("-") && i < parts.length - 1) return `the element ${p} has a - and is not the last`;
+  }
+  return undefined;
+}
+
+/**
+ * The declaration of the app in `dir` (its package.json's `kit` section), checked; an empty one
+ * when there is no package.json or no section. Throws on an invalid id or field.
+ */
+export function readDeclaration(dir = process.cwd()) {
+  const file = join(resolve(dir), "package.json");
+  if (!existsSync(file)) return {};
+  const kit = JSON.parse(readFileSync(file, "utf8")).kit;
+  if (kit === undefined) return {};
+  if (typeof kit !== "object" || kit === null) throw new Error(`${file}: "kit" must be an object`);
+  if (kit.id !== undefined) {
+    const problem = appIdProblem(kit.id);
+    if (problem) throw new Error(`${file}: kit.id ${JSON.stringify(kit.id)} is not an application id: ${problem}`);
+    if (!kit.id.startsWith(`${APP_ID_NAMESPACE}.`)) process.stderr.write(`kit: ${file}: kit.id ${kit.id} is outside ${APP_ID_NAMESPACE}, our apps' namespace\n`);
+  }
+  if (kit.name !== undefined && typeof kit.name !== "string") throw new Error(`${file}: kit.name must be a string`);
+  if (kit.hasWindow !== undefined && typeof kit.hasWindow !== "boolean") throw new Error(`${file}: kit.hasWindow must be true or false`);
+  return { id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true };
+}
+
+/**
+ * Sets what the native module reads from the declaration (kit_core::backend::WindowSpec):
+ * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, and KIT_TITLE
+ * from the name when none is set.
+ */
+export function applyDeclaration(decl, { dev = false } = {}) {
+  if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
+  if (decl.hasWindow === false) process.env.KIT_SHELL = "1";
+  if (decl.name && process.env.KIT_TITLE === undefined) process.env.KIT_TITLE = decl.name;
+}

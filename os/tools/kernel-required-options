@@ -1,0 +1,102 @@
+# What our image's user space needs from a kernel (aarch64 first; read from
+# our kernel's configuration, os/files, os/accounts and the tests, 2026-12-18,
+# task T211). One option a line: NAME, then what is accepted (y: built in;
+# m: a module is enough; ym: either), then why. swap-kernel checks a kernel's
+# configuration against this list before it builds anything.
+# "need" lines stop the build; "want" lines are reported only.
+
+# Start-up: firmware, unified kernel image, initramfs, the root.
+need EFI                    y   the UKI is an EFI program; systemd-boot and the stub use EFI variables
+need EFI_STUB               y   the kernel starts as an EFI application inside the UKI
+need BLK_DEV_INITRD         y   the initramfs
+need RD_ZSTD                y   our initramfs is compressed with zstd (dracut --zstd)
+need EFI_PARTITION          y   GPT; the root is found by its partition type (Discoverable Partitions)
+need DEVTMPFS               y   systemd
+need TMPFS                  y   /run, /tmp, and /etc and /root in memory in the TEST image (systemd.volatile=state)
+need TMPFS_POSIX_ACL        y   systemd's tmpfs mounts
+need TMPFS_XATTR            y   systemd's tmpfs mounts
+need AUTOFS_FS              ym  systemd automounts
+need FHANDLE                y   systemd
+need CGROUPS                y   systemd
+need MEMCG                  y   our memory limits per app (spec 24, app-scope.conf)
+need CGROUP_BPF             y   systemd's device and IP rules for units
+need BPF_SYSCALL            y   systemd
+need SECCOMP_FILTER         y   our hardened units (SystemCallFilter), Flatpak, podman
+need NAMESPACES             y   hardened units, Flatpak, podman
+need USER_NS                y   Flatpak (bubblewrap), rootless podman
+need PID_NS                 y   Flatpak, podman
+need NET_NS                 y   Flatpak, podman, PrivateNetwork= units
+need UNIX                   y   systemd, D-Bus
+need INOTIFY_USER           y   systemd
+need SIGNALFD               y   systemd
+need TIMERFD                y   systemd
+need EPOLL                  y   systemd
+
+# The root: btrfs, composefs (erofs + overlayfs + fs-verity).
+need BTRFS_FS               ym  the root partition (and inside each account's folder); must be in the initramfs
+need BTRFS_FS_POSIX_ACL     y   ACLs on the root and in the users' folders
+need EROFS_FS               ym  the composefs image of the root; must be in the initramfs
+need EROFS_FS_XATTR         y   composefs keeps overlay's metadata in erofs xattrs
+need EROFS_FS_SECURITY      y   security xattrs (file capabilities) in the composefs image
+need OVERLAY_FS             ym  composefs mounts the root as an overlay of the erofs image over the files on btrfs
+need FS_VERITY              y   composefs checks every file of /usr against its digest (verity=require)
+need BLK_DEV_LOOP           ym  composefs mounts its erofs image through a loop device; account folders are loop files
+need CRYPTO_SHA512          ym  composefs.digest=v1-sha512-12 and fs-verity with SHA-512
+need CRYPTO_SHA256          ym  LUKS2 headers, TPM, signatures
+need VFAT_FS                ym  the EFI system partition
+need NLS_CODEPAGE_437       ym  the EFI system partition
+need NLS_ISO8859_1          ym  the EFI system partition
+need MSDOS_PARTITION        y   (harmless; disks we read may carry one)
+
+# Accounts: one LUKS2 file per user (specs 26, 31).
+need BLK_DEV_DM             ym  device mapper
+need DM_CRYPT               ym  each user's folder is LUKS2 (aes-xts-plain64, 4096-byte sectors) over a loop file
+need CRYPTO_AES             ym  aes-xts-plain64
+need CRYPTO_XTS             ym  aes-xts-plain64
+need CRYPTO_USER_API_HASH   ym  cryptsetup (kernel crypto API from user space)
+need CRYPTO_USER_API_SKCIPHER ym cryptsetup
+need KEYS                   y   cryptsetup's keyring use
+
+# Memory: compressed swap in memory (spec 24, os/files/memory).
+need SWAP                   y   zram is a swap device
+need ZRAM                   ym  /dev/zram0 (rouge-zram-setup loads the module)
+need ZRAM_BACKEND_ZSTD      y   we set zstd on zram0; without it the write of comp_algorithm fails
+want ZSWAP                  y   we turn it off when zram is used (the write is skipped if absent)
+
+# Security and measured start-up.
+want SECURITY_LOCKDOWN_LSM  y   lockdown=integrity on our command line (dropped for a foreign kernel)
+want MODULE_SIG             y   module.sig_enforce=1 on our command line (dropped for a foreign kernel)
+want TCG_TPM                y   the machine area is sealed to the TPM; without one it is not opened (a Mac has none)
+want TCG_TIS                ym  QEMU's TPM (tpm-tis-device)
+want TCG_CRB                ym  firmware TPMs on PCs and ARM boards
+want EFI_VARS_PSTORE        ym  crash logs (os/files/crash-logs)
+want PSTORE                 y   crash logs
+
+# Apps, containers, devices.
+need FUSE_FS                ym  Flatpak's document portal, podman's fuse-overlayfs fallback
+want TUN                    ym  rootless podman networking (pasta)
+want NETFILTER              y   podman networks
+want NF_TABLES              ym  podman's default network (netavark writes nftables rules)
+want NFT_CT                 ym  podman's default network: ct state
+want NFT_NAT                ym  podman's default network: masquerade and port forwarding
+want NFT_MASQ               ym  podman's default network: masquerade
+want NFT_FIB_INET           ym  podman's default network: fib daddr type local (absent: "Could not process rule")
+want NFT_FIB_IPV4           ym  podman's default network: fib
+want NFT_FIB_IPV6           ym  podman's default network: fib
+want NFT_REJECT             ym  podman's default network: reject rules
+want NFT_REJECT_INET        ym  podman's default network: reject rules
+want NFT_LIMIT              ym  nftables rate limits
+want NF_CONNTRACK_MARK      y   podman's default network: netavark's "ct mark" rules (absent: "Could not process rule: Operation not supported")
+want VETH                   ym  podman's default network
+want BRIDGE                 ym  podman's default network
+want DRM_VIRTIO_GPU         ym  the screen in QEMU
+want VIRTIO_BLK             ym  the disk in QEMU (y in ours)
+want VIRTIO_NET             ym  the network in QEMU
+want USERFAULTFD            y   only one test uses it (accounts' stuck write)
+want IKCONFIG_PROC          y   lets this list be checked on a running machine
+want DEBUG_INFO_BTF         y   systemd's BPF LSM programs (RestrictFileSystems=); without it systemd logs "Failed to setup LSM BPF"
+want BPF_LSM                y   systemd's BPF LSM programs, with bpf in the LSM list
+want DYNAMIC_FTRACE_WITH_DIRECT_CALLS y  BPF trampolines on arm64: without it an LSM BPF program loads but cannot attach ("Failed to link ... Operation not supported")
+want RTC_CLASS              y   the clock at start-up; without a driver for the machine's RTC the time is the build's, and TLS fails until it is set
+want RTC_DRV_PL031          ym  the RTC of QEMU's virt machine (aarch64)
+want RTC_DRV_EFI            ym  the firmware's RTC
