@@ -79,6 +79,60 @@ shares no build with the renderer.
     zone, or when the process is left stopped (then windows are laid out again, once). A surface
     its process destroys on purpose takes its zone with it at once.
   - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s.
+- **The shell's pieces from folders** (task T253; spec 02, "How the compositor learns its shell
+  pieces"). Which shell processes to start is declared one file a piece, in three folders read
+  at start, lowest first:
+
+  | Folder | Whose | Written by |
+  | --- | --- | --- |
+  | `/usr/share/rouge/shell.d/` | the image's | the element that installs the piece (made at build time by kit's CLI from the app's `package.json`) |
+  | `/etc/rouge/shell.d/` | the machine's | the machine's administrator |
+  | `$XDG_CONFIG_HOME/rouge/shell.d/` (else `~/.config/rouge/shell.d/`) | the user's | the user |
+
+  - A piece is a file `NAME.shell`. `NAME` is the piece's name: letters, digits and `-`, at most
+    64, and by convention the shell surface's name (kit's `ShellSurface` `name`, the layer
+    surface's namespace: `background`, `menu-bar`, `dock`), so that the logs name one thing one
+    way. Files with another ending are not read.
+  - A file in a later folder replaces the file of the same name in an earlier one. A file that
+    is empty (nothing but blanks) removes the piece of that name.
+  - The format: one `key = value` a line; blank lines and lines starting with `#` are ignored;
+    UTF-8, at most 4 KiB. Two keys:
+
+    ```
+    # /usr/share/rouge/shell.d/background.shell
+    command = /usr/lib/rouge/apps/background/bin/background --shell
+    order = 10
+    ```
+
+    - `command` (required): the program and its arguments, split on spaces and tabs, run as is
+      (no shell: no quoting, no variables, no `~`). The program is an absolute path to an
+      executable file.
+    - `order` (optional, 0 to 999, default 500): pieces start in increasing order, and by name
+      when two are equal.
+    - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
+      program that is not an absolute path to an executable file, a file that cannot be read)
+      makes the file bad: it is logged in one line, naming the file and why, and skipped; the
+      other pieces start.
+  - A piece is started with the same rules as `--shell`: its own connection, layer-shell, at
+    most three restarts in 60 s, exit status 69 to stay stopped, its space held while it is away.
+    The folders are read once, at start: a change takes effect at the next start of the
+    compositor.
+  - `--shell CMD` stays and adds to the list, after the pieces (for tests). `--no-shell-folders`
+    reads no folder (the headless checks, which must not start a machine's pieces);
+    `--shell-folders DIR[:DIR...]` reads those folders instead, lowest first (the checks).
+  - **Security reading.** The files are read by the compositor, which runs as the user. A piece
+    is a program started with shell rights (layer-shell, and later privileged protocols) in the
+    user's own session. The image's and the machine's folders are writable by root only; the
+    user's folder is writable by the user, and a file there can only make the user's own
+    compositor start a program of the user's choice with shell rights in the user's own session:
+    something the user could do anyway by starting a compositor of their own with `--shell`. So
+    the user's folder gives nothing the user did not have. What would change that: a folder that
+    another user (or a less trusted process of this user, such as a sandboxed app) can write.
+    So the compositor reads no other folder, and a sandboxed app must never be given write
+    access to `~/.config/rouge/` (for our Flatpak-style sandboxes, that folder stays outside
+    every app's view). The compositor does not check the folders' owners or modes today;
+    proposed for a later stage: skip a folder, and a file, that is writable by anyone but root
+    and the user.
 - **Layer surfaces** (shell processes only): anchors, margins and sizes as asked; the four
   layers in order (background and bottom under the windows, top and overlay over them); an
   exclusive zone takes its strip from where windows go: a new window is placed, and a maximized
@@ -232,7 +286,9 @@ session: `rouge-compositor`. Options:
 --socket NAME                     the Wayland socket's name (default: the first free wayland-N)
 --control                         turn the control socket on (development and tests only)
 --control-path PATH               where, inside XDG_RUNTIME_DIR (default $WAYLAND_DISPLAY.control)
---shell CMD                       start CMD as one of the shell's processes (repeatable)
+--shell CMD                       start CMD as one of the shell's processes (repeatable; after the folders')
+--no-shell-folders                read no folder of shell pieces
+--shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
 ```
 
