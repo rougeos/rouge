@@ -30,7 +30,7 @@ use rune::{El, el, wgpu};
 const MARK: u32 = 0x6b5c_0001;
 
 /// Grains at density 0 and 1.
-const GRAINS: [f32; 2] = [4000.0, 36000.0];
+const GRAINS: [f32; 2] = [3000.0, 26000.0];
 
 /// A scene's numbers, as the element gives them (`params`), with the defaults the doc lists.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -23,13 +23,15 @@ built in; there is no interface yet for an app's own GPU code (below).
 
 Grains of dust in three dimensions drifting on a slow wind and swirling in a smooth flow, seen
 through a camera with depth of field, lit by a soft shaft of light; tone-mapped and dithered so
-that its dark gradients do not band. Designed for the lock screen (T223).
+that its dark gradients do not band. The middle of the picture, from the top to near the bottom,
+is held back (the grains at 38%, the light at 60%), so that text set there stays calm: a clock,
+names, a field. Designed for the lock screen (T223).
 
 | Number | Default | What it does |
 | --- | --- | --- |
 | `red`, `green`, `blue` | 0.36, 0.42, 0.78 | The color, sRGB components from 0 to 1. |
 | `dark` | 1 | 1: the dark appearance; 0: the light one (the background a little lighter; still dark enough for white text). |
-| `density` | 0.5 | From 0 (4,000 grains) to 1 (36,000). |
+| `density` | 0.5 | From 0 (3,000 grains) to 1 (26,000). |
 | `speed` | 1 | The pace; 0 is still. |
 | `focus` | 1 | Depth of field: 0 is all in focus, 2 twice the designed blur. |
 | `brightness` | 1 | The light of the grains and the shaft. |
