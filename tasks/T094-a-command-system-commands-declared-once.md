@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T23:45Z
+updated: 2026-12-19T00:03Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ The owner, 2026-12-17: "we'll need a command system similar to what was built fo
 - 2026-12-18T23:13Z Coordinator, on the outline: go ahead. The modifier keeps the shortcut notation's existing word (Mod), one notation and parser in the framework; an item nothing handles is shown disabled, never hidden (D63, not an owner's choice); a focused list claiming every chord is a framework fault to fix at its source in this branch, with a check, or as a proposed patch if it is in the renderer; the design says what app-level commands (Quit, Settings, with no window on macOS) and a window that is not the key window do; the Rust page says what exists today and what is proposed.
 - 2026-12-18T23:24Z Coordinator's points applied: one notation, Mod, in @rouge-kit/commands (parser moved from components); a disabled-never-hidden item; a focused element now claims only the chords it names (core props::claims_key, used by the backend; no renderer patch needed). Command controls and menus built in components; Files moved onto commands (keys, toolbar, the desktop's menu bar, a table context menu); kit/docs/commands.md and the canvas page written. Remote quick run 20261218-232026-9364 passed commands 25/25, prototypes 27/27, core protocol 10/10, components 26/27 (a style-name rule, fixed); the remote machine then became unreachable, so the proof goes to the workflow on kit/t094.
 - 2026-12-18T23:45Z Workflow run 50410001348 (5f24a32a): every behaviour and conformance job passed on arm64 and x86_64, including the new checks files.commands-inspect-then-press, files.commands-mod-up-in-sidebar, files.commands-chord-from-field and the desktop menu checks; snapshots 588 passed; unit-pictures failed on one structure rule (the example file's name); renamed and pushed again.
+- 2026-12-19T00:03Z Workflow run 50412739152 (ef0671e2) passed on arm64: unit-pictures (commands 25/25, components 27/27, prototypes 27/27, canvas-app 8/8; snapshots 588 PASS; style conformance 2), conformance, behaviour-1 and -2 (new checks files.commands-inspect-then-press, files.commands-mod-up-in-sidebar, files.commands-chord-from-field pass; the list, table and desktop menu checks unchanged), macOS compile. x86_64 green except behaviour-2 still running when read. Work finished on kit/t094; ready for the coordinator's review.

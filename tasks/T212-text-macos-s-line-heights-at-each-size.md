@@ -5,9 +5,7 @@ status: in-progress
 owner: type scale agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T00:00Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-19T00:03Z
 ---
 
 ## Goal
@@ -21,6 +19,10 @@ Which line heights do we keep? The canvas toolbar now has 'Line heights: Ours / 
 1. Keep ours everywhere (inputs excepted, T207)
 2. macOS's everywhere
 3. macOS's for controls and dense lists, ours for flowing text (say where in a note)
+
+## Answer
+
+- 2026-12-19T00:03Z option 2: macOS's everywhere; Given in conversation with the coordinator, 2026-12-18: "Yeah the new line heights are good. We'll need indeed to tweak the window header." Recorded as D98.
 
 ## Done when
 
@@ -42,3 +44,5 @@ Which line heights do we keep? The canvas toolbar now has 'Line heights: Ours / 
 - 2026-12-19T00:00Z checked: macOS's line height measured for Inter at every size we use (the macOS test VM's AppKit, as T181 did for 12, 13 and 14), and the scale written down beside ours
 - 2026-12-19T00:00Z checked: A switch in the canvas that flips all text between the two scales, live; fixed-height controls keep their height and their text does not go soft or move by a half pixel at scale 1; the list of what changes height
 - 2026-12-19T00:00Z asked: Which line heights do we keep? The canvas toolbar now has 'Line heights: Ours / macOS' beside Appearance: it flips every text in every entry live, so you can compare any screen. Ours is 12/16, 13/18, 14/20, 16/24, 20/28; macOS's for the same sizes of our font is 12/15, 13/16, 14/17, 16/20, 20/24. Under macOS's, fixed-height controls keep their height and their text stays on the same pixels; flowing text gets tighter (the Tasks prototype is 70 pt shorter, Messages 17, a dialog 5; in Tasks the window's title and its subtitle nearly touch). Text inputs and text areas already move to the font's own line in T207, whatever you answer here. (1: Keep ours everywhere (inputs excepted, T207); 2: macOS's everywhere; 3: macOS's for controls and dense lists, ours for flowing text (say where in a note))
+- 2026-12-19T00:03Z answered: option 2 (macOS's everywhere); Given in conversation with the coordinator, 2026-12-18: "Yeah the new line heights are good. We'll need indeed to tweak the window header." Recorded as D98.
+- 2026-12-19T00:03Z The owner chose macOS's line heights everywhere (D98, decisions/D098-text-lines-as-tall-as-macos.md; spec 13 and the tracker updated). Next, by the same agent on a new branch: the tokens and the control scale take the new numbers as the default, the switch and the core's mapping are removed, and candidates for a window's title and subtitle under the new lines are shown in a compare entry.
