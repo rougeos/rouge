@@ -48,7 +48,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
+import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
@@ -278,16 +278,16 @@ const HeaderCell = tiwi.view`
   }}
 `;
 
-// Header titles: 12 pt on a 16 pt line, centred in the 27 pt above the hairline and lowered
-// half a point, as the small controls' 12 pt labels are (Inter sits 0.37 pt high there). The
-// title takes its own width (measured for a column's minimum), the gap the rest.
+// Header titles: 12 pt on a 15 pt line, centred in the 27 pt above the hairline and lowered
+// as the small controls' 12 pt labels are, half a point (Inter sits 0.37 pt high there; the small
+// size's `labelStyle`, which also keeps it on its pixel under macOS's line heights). The title
+// takes its own width (measured for a column's minimum), the gap the rest.
 const HeaderTitle = tiwi.text`
   shrink
   min-w-0
   truncate
   text-[12px]
-  leading-4
-  pt-px
+  leading-[15px]
 `;
 
 const HeaderGap = tiwi.view`
@@ -637,7 +637,8 @@ export function Table<T>(props: TableProps<T>) {
   // rounded: no inset there (T176; the owner: "When there are no rounded corners, the scrollbar
   // insets should be 0.").
   const isRounded = useInWindowCard() || isFramed;
-  const m = SCALE.sizes[size];
+  const m = useMetrics(size);
+  const headerLower = labelStyle(useMetrics("small"));
   const rowHeight = rowHeightGiven ?? ROW_HEIGHTS[size];
   const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
@@ -866,6 +867,7 @@ export function Table<T>(props: TableProps<T>) {
               {c.isNumeric ? <Indicator role="none" $side="before">{ind ? <Glyph glyph={ind} stroke={2} /> : undefined}</Indicator> : undefined}
               {c.isNumeric ? <HeaderGap role="none" /> : undefined}
               <HeaderTitle
+                style={headerLower}
                 ref={(n: HostNode | null) => {
                   if (n) {
                     titles.current.set(c.id, n);

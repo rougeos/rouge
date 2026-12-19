@@ -96,14 +96,15 @@
      typing and for fade-in + on (650 ms) after any key, click or caret move; then fading out in
      four held steps, hidden, fading in, solid, once a second. Plain properties the core reads
      (theme::caret), not classes; a field changes only its colour (`caret-*`). The ink is the
-     accent, as macOS draws it (the owner's choice). A field's selection highlight is as tall as
-     the caret, at its place, on every line, and joined between lines (the owner, 2026-12-18:
-     "They should be the same size"; kit/docs/caret.md, "Selection"). */
+     accent, as macOS draws it (the owner's choice). The caret and a line's selection highlight
+     are the line box, as AppKit draws both; a field's line is the font's own (scale.ts
+     `line`, macOS's, D98), so caret, highlight and line are one height (the owner, 2026-12-18: "revert
+     the carret/selection changes, so that they again match line height"; kit/docs/caret.md). */
   --caret-width: 2px;
   --caret-radius: 1px;
-  --caret-extent: font;       /* the font's ascender to descender, from the baseline, as AppKit
-                                 draws it; 1.21em or a plain number (a share of the line box)
-                                 centre it on the line box instead */
+  --caret-extent: 1;          /* the whole line box (T207); a smaller number is a share of it,
+                                 centred; 1.21em a height in em, centred; `font` hangs it from the
+                                 baseline, the font's ascender to descender (T048 to T207) */
   --caret-on: 500ms;          /* solid */
   --caret-fade-out: 150ms;
   --caret-off: 200ms;         /* hidden */
@@ -188,24 +189,26 @@
   --font-mono: "Fira Code", ui-monospace, monospace;
   --font-mono--font-feature-settings: "liga" 0, "calt" 0;
 
-  /* The scale. The smallest step is 13 px (Tailwind's is 12) with a whole-pixel 18 px line. */
+  /* The scale. The smallest step is 13 px (Tailwind's is 12). Each line is macOS's for the
+     size (D98): the font's ascender and descender, each rounded to a whole point, as AppKit
+     measured them (kit/design/tokens.md, "Line heights"). */
   --text-xs: 13px;
-  --text-xs--line-height: 18px;
+  --text-xs--line-height: 16px;
   --text-sm: 14px;
-  --text-sm--line-height: 20px;
+  --text-sm--line-height: 17px;
   --text-base: 16px;
-  --text-base--line-height: 24px;
+  --text-base--line-height: 20px;
   --text-lg: 18px;
-  --text-lg--line-height: 28px;
+  --text-lg--line-height: 21px;
   --text-xl: 20px;
-  --text-xl--line-height: 28px;
+  --text-xl--line-height: 24px;
 
-  /* Monospace runs one pixel smaller at the two small steps, on the sans line heights,
-     so mixed lines keep their rhythm. Used as `text-code-xs` and `text-code-sm`. */
+  /* Monospace runs one pixel smaller at the two small steps, on Fira Code's own lines (the same
+     rule as the sans). Used as `text-code-xs` and `text-code-sm`. */
   --text-code-xs: 12px;
-  --text-code-xs--line-height: 18px;
+  --text-code-xs--line-height: 15px;
   --text-code-sm: 13px;
-  --text-code-sm--line-height: 20px;
+  --text-code-sm--line-height: 16px;
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;

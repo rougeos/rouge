@@ -270,7 +270,7 @@ export const OverDetail = entry("Blur test: over detail, and of the element", ()
 // `scroll`: where the scroller is (points from its top; -1 its end), moved by the knob in the
 // frame that draws the change: test/blur-scroll.mjs checks that the bar shows it in that frame.
 export const Cases = entry("Blur test: scroller, popup, clip, fractions, nesting", () => {
-  const k = useKnobs({ scroll: knob<number>(-1, [-1, 0, 20, 40, 120, 300]) });
+  const k = useKnobs({ scroll: knob<number>(-1, [-1, 0, 40, 60, 120, 300]) });
   const scroller = useRef<HostNode>(null);
   useLayoutEffect(() => {
     if (!scroller.current) return;

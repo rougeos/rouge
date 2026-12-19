@@ -18,7 +18,10 @@ export interface ControlMetrics {
   height: number;
   /** Corner radius (pt), drawn as a continuous corner. */
   radius: number;
-  /** Text size and line height (pt). */
+  /** Text size and line height (pt). The line is macOS's for the size (D98), which is also the
+   *  font's own line, the height of its caret (round(ascender) + round(descender)): in a field,
+   *  caret, a line's selection highlight and the line are one height, as AppKit draws them (T207;
+   *  kit/docs/caret.md, "Selection"). */
   text: number;
   line: number;
   /** Padding at each side of a text control (pt). */
@@ -30,12 +33,19 @@ export interface ControlMetrics {
   /** The checkbox's and radio's box (pt). */
   box: number;
   /**
-   * Lowers a control's label by this much (pt), where the font leaves the text's cap height
-   * above the centre: Inter at 12 pt on any line sits 0.37 pt high in its box (measured); half a
-   * point puts it 0.12 pt low at scale 2, the nearest a device pixel allows. Applied to the label
-   * only (`labelStyle`), so icons and boxes beside it stay centred.
+   * Lowers a control's label by this much (pt; raises it, below zero), so that its glyphs sit on
+   * whole device pixels at scales 1 and 2. A line of an odd number of points (15, 17) centred in
+   * a control of even height starts on a half point, and the renderer rounds twice: the text's
+   * box to the device pixel (half up), then the baseline within the line; the control itself may
+   * sit on a half point too (a copy button in a code view's header). Each size's value is the
+   * middle of the range that draws its glyphs on the device pixels they had on the earlier, taller
+   * lines in all four cases (scale 1 and 2, the control on a whole or a half point), measured
+   * pixel for pixel in the canvas (T212): small 0.25 to 0.44, regular 0 to 0.19, large -0.25 to
+   * -0.06. Applied to the label only (`labelStyle`), so icons and boxes beside it stay centred,
+   * and to a field's text (`fieldInset`). test/cap-centring.mjs holds every label's cap height
+   * on the control's centre.
    */
-  lower?: number;
+  lower: number;
 }
 
 export interface Scale {
@@ -58,11 +68,11 @@ export const SCALE: Scale = {
   name: "20 / 24 / 28",
   source: "current macOS (26 and later): small, regular and large, measured; small at 12 pt text",
   sizes: {
-    // Small at 12 pt (the owner, 2026-12-16): a 16 pt line, 2 pt above and below in 20, a
-    // 12 pt icon to match the smaller text, and the label lowered half a point (`lower`).
-    small: { height: 20, radius: 7, text: 12, line: 16, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.5 },
-    regular: { height: 24, radius: 9, text: 13, line: 18, pad: 8, icon: 14, gap: 6, box: 14 },
-    large: { height: 28, radius: 10, text: 14, line: 20, pad: 10, icon: 16, gap: 6, box: 16 },
+    // Small at 12 pt (the owner, 2026-12-16), with a 12 pt icon to match the smaller text. Each
+    // line is macOS's for its text (D98: 15, 16 and 17 pt), and each label is moved by `lower`.
+    small: { height: 20, radius: 7, text: 12, line: 15, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.375 },
+    regular: { height: 24, radius: 9, text: 13, line: 16, pad: 8, icon: 14, gap: 6, box: 14, lower: 0.125 },
+    large: { height: 28, radius: 10, text: 14, line: 17, pad: 10, icon: 16, gap: 6, box: 16, lower: -0.125 },
   },
 };
 
@@ -83,7 +93,7 @@ export function useControlSize(size?: ControlSize): ControlSize {
   return size ?? (inToolbar ? toolbarSize : DEFAULT_SIZE);
 }
 
-/** The metrics of a control of `size` under the scale in effect. */
+/** The metrics of a control of `size`. */
 export function useMetrics(size: ControlSize = DEFAULT_SIZE): ControlMetrics {
   return SCALE.sizes[size];
 }
@@ -98,7 +108,20 @@ export function controlStyle(m: ControlMetrics, opts: { pill?: boolean; pad?: bo
   return s;
 }
 
-/** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred. */
+/**
+ * The padding above and below a single-line field's text (a text input, a growing text area at
+ * one line), inside its 1 pt border: its line centred in the control and moved by `lower`, the
+ * same rule as a label's (`labelStyle`), so a field's text sits on the device pixels a button's
+ * does; the caret and the highlight, the line box, move with it. (T207 first raised a field's
+ * 17 pt line an eighth of a point where it started on a half point; `lower` now carries that.)
+ */
+export function fieldInset(m: ControlMetrics): { pt: number; pb: number } {
+  const pad = (m.height - 2 - m.line) / 2;
+  return { pt: pad + m.lower, pb: pad - m.lower };
+}
+
+/** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred (raised, where `lower` is below zero: grown at the bottom). */
 export function labelStyle(m: ControlMetrics): Record<string, number> | undefined {
-  return m.lower ? { pt: m.lower * 2 } : undefined;
+  if (!m.lower) return undefined;
+  return m.lower > 0 ? { pt: m.lower * 2 } : { pb: -m.lower * 2 };
 }

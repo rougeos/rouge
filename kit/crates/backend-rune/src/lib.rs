@@ -37,6 +37,7 @@ mod scroll_fade;
 mod scroll_record;
 pub mod surface;
 mod rows;
+mod scene;
 mod template;
 mod view;
 mod window;
@@ -212,7 +213,9 @@ fn run_loop(w: WindowSpec) {
     // recorded with the scrolling (scroll_record.rs).
     // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
     // entrance or exit, ours or one the renderer builds for us, appears and leaves at once.
-    let app = App::new(spec).presence_opt_in(true);
+    // Scene elements are drawn by our own GPU code on the renderer's device (scene.rs); a frame
+    // without one is the renderer's own pass.
+    let app = App::new(spec).presence_opt_in(true).effect_compositor(scene::Scenes::default());
     let app = window::apply(platform::apply(app, w.platform), w.title_bar).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
         rows::frame_encoded(f);
         scroll_record::encoded(f);

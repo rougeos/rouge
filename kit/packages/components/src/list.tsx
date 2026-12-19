@@ -15,7 +15,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useLayoutEffect, useMemo, useRef, type FC } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
+import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
@@ -347,7 +347,7 @@ const Subtitle = tiwi.text`
   truncate
   text-secondary
   text-[12px]
-  leading-4
+  leading-[15px]
 
   ${{
     ink: {
@@ -384,7 +384,7 @@ const Accessory = tiwi.text`
     // At the end of the title's line, in the subtitle's size.
     onTitle: `
       text-[12px]
-      leading-4
+      leading-[15px]
     `,
   }}
 `;
@@ -422,7 +422,7 @@ const Initials = tiwi.text`
   text-secondary
   font-semibold
   text-[12px]
-  leading-4
+  leading-[15px]
 
   ${{
     ink: {
@@ -461,7 +461,7 @@ const LineSubtitle = tiwi.text`
   truncate
   text-secondary
   text-[12px]
-  leading-4
+  leading-[15px]
 
   ${{
     ink: {
@@ -506,7 +506,7 @@ const BadgeText = tiwi.text`
   text-on-accent
   font-semibold
   text-[11px]
-  leading-4
+  leading-[14px]
 
   ${{
     ink: {
@@ -532,7 +532,7 @@ export const List: FC<ListProps> = props => {
     onSelectionChange,
   } = props;
   const forced = useForced(forceState);
-  const m = SCALE.sizes[size];
+  const m = useMetrics(size);
   const isTwoLine = useMemo(() => items.some((i) => i.subtitle), [items]);
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
   const rowHeight = rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);

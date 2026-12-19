@@ -25,6 +25,16 @@ The line is taken out again when the branch is merged. A new push to the branch 
 
 A branch's runs restore `main`'s cache entries and save their own (below); a branch never saves a second copy of the freedesktop-sdk artifacts that `main` already holds.
 
+## Before a push: try it on a running image, in seconds
+
+A base run takes about 45 minutes. It is a verdict on a finished change, not a way to find out whether a unit file or a script works. Try those first on a running image, on the Mac, with no image build:
+
+- `os/tools/mac-vm` ([mac-vm.md](mac-vm.md)) starts our aarch64 TEST image in about 16 seconds, with a screen and SSH. Give yourself a VM of your own: `MAC_VM_DIR=<main checkout>/build/mac-vm-<task>` and `MAC_VM_SSH_PORT=<a free port>` for `make RUN_ID` (a green base run on main) and every later command.
+- `/usr` is read-only, but most of what a change adds can be put beside it: system units in `/run/systemd/system`, user units in `/run/systemd/user`, drop-ins in the matching `.d` folders, scripts and programs anywhere under `/run` with the unit's `ExecStart` pointing at them, then `systemctl daemon-reload`. A test's guest-side steps can be run by hand over SSH.
+- What this does not show: anything in the initramfs or the kernel, anything sealed (the composefs digest, the UKI), x86_64-only behaviour, Secure Boot. Those need the run.
+
+Where this comes from: on 2026-12-18 the session brick (T208) took three base runs for three faults of a few lines each (a missing library in a test's Flatpak runtime, a shell pipe that failed under `pipefail`, a unit's state read after it had been garbage-collected). Its agent's own verdict was that this loop would have caught all three, and that two of them, being in test scripts, could also have gone through the one-job loop below.
+
 ## A change to the test scripts alone: one job, not a whole run
 
 A fix that touches only `os/tests` does not need the image built again. The accounts workflow, started by hand, takes its scripts from the branch it is started on and its image from the base run it is given:

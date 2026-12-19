@@ -12,13 +12,15 @@ The look of our framework's component library, written for someone who will neve
 | [gray.md](gray.md) | Where the interface's gray comes from, measured surface by surface, and the switches that try other looks (T127) |
 | [status-items.md](status-items.md) | The menu bar's status items and the menus they open: what macOS, Windows and GNOME show, what we would show, what each needs from the base system; a proposal for the owner (T193) |
 | [app-grid.md](app-grid.md) | The launcher that shows every installed app as a grid: what Launchpad, macOS 26, GNOME, the iPad, Windows 11, ChromeOS, KDE and Android do, four candidates in the canvas, a recommendation; a proposal for the owner (T204) |
+| [notifications.md](notifications.md) | Notifications and where they are kept: what macOS, GNOME, Windows 11, KDE, iOS and Android do, three banner places and three centers in the canvas, each use of hover named; a proposal for the owner (T203) |
+| [lock-screen.md](lock-screen.md) | The lock and sign-in screen: choosing a person, the password field and its states, three layouts and two animated backgrounds in the canvas with their frame cost, what the base system must give before sign-in; a proposal for the owner (T205) |
 | [launcher.md](launcher.md) | The quick launcher: how the main systems and launchers do it, measured and described; three candidates, the rule on late answers, the speed targets; a proposal for the owner (T143) |
 | [cursors.md](cursors.md) | Open pointer cursor sets reviewed beside macOS's, with a shortlist; the comparison page is built by `cursors/fetch.mjs` |
 | [icons/](icons/README.md) | The icon research (a record; D68 decided the set) and the drawings our icon package is generated from: the filled twins in `icons/lucide-filled/`, our overrides in `icons/overrides/` |
 
 ## The character of the look
 
-**Quiet, dense and neutral.** A desktop tool, not a web page: 13 px text on 18 px lines is the default everywhere, controls are 26 px tall (24 to 32 by size), rows in menus are 28 px, and spacing works in 4 px steps with half and quarter steps where optics need them. Almost everything is grey; colour is reserved for one warm yellow accent and four status hues.
+**Quiet, dense and neutral.** A desktop tool, not a web page: 13 px text on 16 px lines (macOS's for the size, D98) is the default everywhere, controls are 26 px tall (24 to 32 by size), rows in menus are 28 px, and spacing works in 4 px steps with half and quarter steps where optics need them. Almost everything is grey; colour is reserved for one warm yellow accent and four status hues.
 
 **Surfaces separate by tone and hairline, not by borders and boxes.** Content sits on near-white (or near-black) planes that differ by a few percent. Controls have no borders at rest: a button is a faint tint, an icon button is nothing until hovered. What floats is marked by three things together: a 0.5 px hairline, a soft shadow, and for popups a frosted material (80% surface over a heavy blur). Fields are the exception: a 1 px border that darkens on focus.
 
@@ -68,7 +70,7 @@ Web-only choices that need a decision for a native platform (as listed on 2026-1
 
 ## Decided by the owner (2026-12-15, D62 and D63)
 
-- **Fonts:** Inter for the interface; Fira Code with ligatures off for code. Both for now. The 13 / 18 scale is to be checked against Inter.
+- **Fonts:** Inter for the interface; Fira Code with ligatures off for code. Both for now. Lines are macOS's for each size (D98): 13 / 16 the default.
 - **Accent:** the warm yellow stays for now, and the accent is configurable by the user.
 - **Primary buttons:** the split stays for now: the primary text button is monochrome, the primary icon button is accented.
 - **Motion:** menus and tooltips get a short fade; dialogs get a little more motion than the reference has. Both to be tuned in the canvas.

@@ -14,7 +14,7 @@
 //   with the answer's number and the row's place in it.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyDownEvent } from "@rouge-kit/react";
-import type { ResultItem } from "./catalog.ts";
+import type { LauncherApp, ResultItem } from "./catalog.ts";
 import { appSection, computedSection, fileSection, RECENT, type Section } from "./search.ts";
 
 //
@@ -53,6 +53,8 @@ export interface LauncherOptions {
   readonly emptyShows: EmptyShows;
   /** The files' answer comes this long after the apps' (0: in the same picture). */
   readonly fileDelayMs: number;
+  /** The apps searched; the launcher's catalog unless a host has its own (T219). */
+  readonly apps?: readonly LauncherApp[];
   readonly onOpen: (opened: Opened) => void;
   readonly onClose: () => void;
 }
@@ -71,8 +73,10 @@ export interface Launcher {
 // Constants.
 //
 
-/** The keys the field gives to the launcher; everything else is the field's editing. */
-export const LAUNCHER_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab"];
+/** The keys the field gives to the launcher; everything else is the field's editing. A field
+ *  claims only the chords it names (docs/commands.md, "Keys"): Command-Return reveals, Command-Down
+ *  and Command-Up move by section. */
+export const LAUNCHER_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab", "Mod+Enter", "Mod+ArrowDown", "Mod+ArrowUp"];
 
 //
 // Helpers.
@@ -81,11 +85,11 @@ export const LAUNCHER_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab"];
 export const itemsOf = (sections: readonly Section[]): ResultItem[] => sections.flatMap((s) => s.items);
 
 /** The answer for a text, from the sources that answer at once. */
-export function answerFor(seq: number, text: string, emptyShows: EmptyShows, fileDelayMs: number): LauncherAnswer {
+export function answerFor(seq: number, text: string, emptyShows: EmptyShows, fileDelayMs: number, apps?: readonly LauncherApp[]): LauncherAnswer {
   if (text.trim() === "") {
     return { seq, query: text, sections: emptyShows === "recent" ? [RECENT] : [], isComplete: true };
   }
-  const now = [computedSection(text), appSection(text)];
+  const now = [computedSection(text), appSection(text, apps)];
   const files = fileDelayMs > 0 ? undefined : fileSection(text);
   return { seq, query: text, sections: [...now, files].filter((s): s is Section => s !== undefined), isComplete: fileDelayMs <= 0 };
 }
@@ -98,9 +102,9 @@ const firstOf = (a: LauncherAnswer): string | undefined => (a.query.trim() === "
 //
 
 export function useLauncher(options: LauncherOptions): Launcher {
-  const { emptyShows, fileDelayMs, onOpen, onClose } = options;
+  const { emptyShows, fileDelayMs, apps, onOpen, onClose } = options;
   const [state, setState] = useState<State>(() => {
-    const answer = answerFor(0, "", emptyShows, fileDelayMs);
+    const answer = answerFor(0, "", emptyShows, fileDelayMs, apps);
     return { text: "", answer, selectedId: firstOf(answer) };
   });
   // What the screen shows: the keys act on this, not on a newer state.
@@ -110,7 +114,7 @@ export function useLauncher(options: LauncherOptions): Launcher {
   }, [state]);
 
   const setText = (text: string) => setState((s) => {
-    const answer = answerFor(s.answer.seq + 1, text, emptyShows, fileDelayMs);
+    const answer = answerFor(s.answer.seq + 1, text, emptyShows, fileDelayMs, apps);
     return { text, answer, selectedId: firstOf(answer) };
   });
 

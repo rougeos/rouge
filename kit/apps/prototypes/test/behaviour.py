@@ -7,11 +7,13 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import json, math, os, sys, time
+import json, math, os, re, sys, time
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+# A regular text field's line (packages/components/src/scale.ts, `line`).
+FIELD_LINE = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.join(KIT, "packages", "components", "src", "scale.ts")).read()).group(1))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, find, centre, pointer, window_rect  # noqa: E402
@@ -245,6 +247,32 @@ def files_checks(a):
     click(a, "files-path-1")
     check("files.path-bar-single-press", title()[0] == "sam", title())
 
+    # Commands (T094): ask the inspect interface what a shortcut does here, without sending
+    # keys, then press it. Shift+Mod+N is New Folder, which can run.
+    doc = a.inspect.call("commands") or {}
+    cmds = doc.get("commands") or []
+    by_key = [c for c in cmds if "Shift+Mod+N" in (c.get("shortcuts") or [])]
+    head, sub = title()
+    key("ctrl+shift+n")
+    head2, sub2 = title()
+    check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.new-folder" and by_key[0].get("isEnabled")
+          and not doc.get("errors") and head2 == "sam" and sub == "7 items" and sub2 == "1 of 8 selected"
+          and any(x.startswith("untitled folder") for x in rows()),
+          {"by Shift+Mod+N": by_key, "errors": doc.get("errors"), "before": sub, "after": sub2})
+    # A focused list claims only the chords it names: Mod+Up with the sidebar focused reaches the
+    # window's Enclosing Folder (it used to be taken by the sidebar as a plain Up).
+    click(a, "files-sidebar-pictures")
+    in_sidebar = any((i or "").startswith("files-sidebar") for i in focused(a))
+    chord("ctrl", "Up")
+    head, sub = title()
+    check("files.commands-mod-up-in-sidebar", in_sidebar and head == "sam" and any((i or "").startswith("files-sidebar") for i in focused(a)),
+          {"sidebar focused first": in_sidebar, "title": [head, sub], "focused": focused(a)})
+    # A field keeps its own keys and passes chords on: Mod+[ while typing in the search field goes Back.
+    click(a, "files-search")
+    chord("ctrl", "bracketleft")
+    check("files.commands-chord-from-field", title()[0] == "Pictures" and any((i or "").startswith("files-search") for i in focused(a)),
+          {"title": title(), "focused": focused(a)})
+
 
 def messages_checks(a):
     """The Messages prototype (messages/messages.tsx)."""
@@ -400,9 +428,9 @@ def messages_checks(a):
     shrink = drawn_during(lambda: key("BackSpace"))
     # At one line the field is as tall as a text input of its size (regular, 24 pt: scale.ts; the
     # search field beside it is large since T158, so it is no longer the reference), then a line
-    # (18 pt) taller.
+    # (a field's line, scale.ts `line`: 16 pt since T207) taller.
     hs = 24
-    check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - 18) < 0.5, [h0, h1, hs])
+    check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - FIELD_LINE) < 0.5, [h0, h1, hs])
     check("messages.end-in-view-as-field-grows", same(gaps(grow), g0) and round(h1) in heights(grow),
           {"before": g0, "gaps": gaps(grow)[:8], "heights": heights(grow), "frames": len(grow)})
     check("messages.end-in-view-as-field-shrinks", same(gaps(shrink), g0) and round(h0) in heights(shrink),
@@ -446,7 +474,7 @@ def messages_checks(a):
     key("shift+Return")
     typed("and a third")
     h2 = bounds(a, "messages-field")[3]
-    check("messages.field-grows-again", abs(h2 - h1 - 18) < 0.5, [h1, h2])
+    check("messages.field-grows-again", abs(h2 - h1 - FIELD_LINE) < 0.5, [h1, h2])
     key("Return")
     rows = thread()
     last = rows[-1] if rows else {}
@@ -482,7 +510,7 @@ def messages_checks(a):
         # The box: five lines tall, wherever the text inside it has scrolled.
         if abs(v[3] - h5) > 0.5 or c[1] < v[1] - 0.5 or c[1] + c[3] > v[1] + v[3] + 0.5:
             outside.append({"caret": [round(x, 1) for x in c], "visible": [round(x, 1) for x in v], "field": [round(x, 1) for x in r]})
-    check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * 18) < 0.5 and overflowing > 0 and past and not outside,
+    check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * FIELD_LINE) < 0.5 and overflowing > 0 and past and not outside,
           {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
     key("Return")
     header_checks(a)
@@ -910,7 +938,7 @@ def desktop_checks(a):
     settle()
     opened = exists(f"{D}-bar-files-go-menu")
     open_states = node(a, f"{D}-bar-files-go").get("states") or []
-    click(a, f"{D}-bar-files-go-menu-place:downloads")
+    click(a, f"{D}-bar-files-go-menu-go.place:downloads")
     settle()
     check("desktop.bar.menu-go", opened and "expanded" in open_states and head("files") == "Downloads" and not exists(f"{D}-bar-files-go-menu"),
           [opened, open_states, head("files")])
@@ -918,8 +946,8 @@ def desktop_checks(a):
     n_before = [n.get("label") for n in walk(before) if n.get("label")]
     click(a, f"{D}-bar-files-file")
     settle()
-    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-new-window").get("states") or [])
-    click(a, f"{D}-bar-files-file-menu-new-folder")
+    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.new-window").get("states") or [])
+    click(a, f"{D}-bar-files-file-menu-file.new-folder")
     settle()
     n_after = [n.get("label") for n in walk(node(a, f"{D}-files-title")) if n.get("label")]
     check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
@@ -997,7 +1025,7 @@ def desktop_checks(a):
     click(a, f"{D}-window-files-go")
     settle()
     opened = exists(f"{D}-window-files-go-menu")
-    click(a, f"{D}-window-files-go-menu-place:pictures")
+    click(a, f"{D}-window-files-go-menu-go.place:pictures")
     settle()
     check("desktop.task.menu-in-window", opened and head("files") == "Pictures", [opened, head("files")])
     # Nothing changes on hover in the taskbar or the window's menu row.
@@ -1750,6 +1778,23 @@ def launcher_checks(a):
     got = wait_for(lambda: opened().startswith("8|") and opened())
     check("launcher.calculation-copies", str(got).endswith("|1|copy"), [opened()])
 
+    # The field claims only the chords it names (docs/commands.md, "Keys"), and names the launcher's:
+    # Command-Down and Command-Up move by section, Command-Return reveals the row on screen.
+    a.inspect.act("launcher-reopen")
+    wait_for(lambda: "launcher-field" in focused(a))
+    typed("re")
+    wait_for(lambda: len(options()) > 4 and options())
+    key("ctrl+Down")
+    to_files = wait_for(lambda: "." in str(selected() or "") and selected())
+    key("ctrl+Up")
+    back = wait_for(lambda: selected() == "Recorder" and selected())
+    check("launcher.mod-arrows-move-by-section", bool(to_files) and back == "Recorder" and "launcher-field" in focused(a), [to_files, selected(), focused(a)])
+    key("ctrl+Down")
+    shown = wait_for(lambda: "." in str(selected() or "") and selected())
+    key("ctrl+Return")
+    got = wait_for(lambda: opened().endswith("|reveal") and opened())
+    check("launcher.mod-return-reveals", bool(shown) and bool(got) and str(shown).split(",")[0] in str(got), [shown, opened()])
+
     # Escape clears the text and stays; a second Escape closes.
     a.inspect.act("launcher-reopen")
     wait_for(lambda: "launcher-field" in focused(a))
@@ -1914,6 +1959,436 @@ def app_grid():
         a.stop()
 
 
+def notification_checks(a):
+    """Notifications (desktop/notificationCard.tsx and notificationCenter.tsx, T203): a banner is
+    announced (a polite status; a critical one an assertive alert) and named by its app and title,
+    it arrives without taking the focus, its actions and its close control are named buttons, and
+    the center is a list that the keyboard reaches from the clock and leaves by Escape, where
+    clearing one, a group and all removes what it says."""
+    # The field has the focus when the banners arrive (3 s after the window opened).
+    a.inspect.act("notify-field", "focus")
+    time.sleep(0.2)
+    had = focused(a)
+    for _ in range(30):
+        if node(a, "notify-banner-battery"):
+            break
+        time.sleep(0.2)
+    time.sleep(0.3)
+    check("notify.arrives-without-focus", bool(node(a, "notify-banner-message")) and had and focused(a) == had
+          and all(str(i).startswith("notify-field") for i in had), [had, focused(a)])
+    msg, crit = node(a, "notify-banner-message"), node(a, "notify-banner-battery")
+    check("notify.banner.status", msg.get("role") == "status" and msg.get("label") == "Messages: Ana Lima"
+          and "live-polite" in (msg.get("states") or []) and "focusable" not in (msg.get("states") or []),
+          [msg.get("role"), msg.get("label"), msg.get("states")])
+    check("notify.critical.alert", crit.get("role") == "alert" and crit.get("label") == "System: Battery low"
+          and "focusable" not in (crit.get("states") or []), [crit.get("role"), crit.get("label"), crit.get("states")])
+    buttons = {n.get("label") for n in walk(msg) if n.get("role") == "button"}
+    want = {"Open Messages: Ana Lima", "Reply", "Mark as Read", "Close Ana Lima"}
+    check("notify.banner.named-buttons", want <= buttons and all(buttons), sorted(str(b) for b in buttons))
+    # The close control dismisses the banner.
+    click(a, "notify-banner-battery-close")
+    time.sleep(0.3)
+    check("notify.banner.close", not node(a, "notify-banner-battery") and bool(node(a, "notify-banner-message")), None)
+
+    # The clock from the keyboard: the center opens with the focus inside it, as a list.
+    a.inspect.act("notify-clock", "focus")
+    time.sleep(0.2)
+    key("space")
+    time.sleep(0.4)
+    center = node(a, "notify-center")
+    lst = node(a, "notify-center-list")
+    items = [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
+    inside = lambda: {n.get("id") for n in walk(node(a, "notify-center"))}
+    check("notify.center.opens-focused", center.get("role") == "dialog" and center.get("label") == "Notification Center"
+          and any(i in inside() for i in focused(a)), [center.get("role"), focused(a)])
+    check("notify.center.list", lst.get("role") == "list" and len(items) >= 3 and all(n.get("label") for n in items),
+          [(n.get("id"), n.get("label")) for n in items])
+    # Tab walks it and stays inside.
+    seen = []
+    for _ in range(6):
+        key("Tab")
+        time.sleep(0.15)
+        seen.append(focused(a))
+    check("notify.center.tab-inside", all(f and all(i in inside() for i in f) for f in seen) and len({tuple(f) for f in seen}) > 2, seen)
+    # Escape closes it and gives the focus back to the clock.
+    key("Escape")
+    time.sleep(0.4)
+    check("notify.center.escape", not node(a, "notify-center") and "notify-clock" in focused(a), focused(a))
+
+    # Clearing, with the center open again.
+    key("space")
+    time.sleep(0.4)
+    labels = lambda: [n.get("label") for n in walk(node(a, "notify-center-list")) if n.get("role") == "listitem"]
+    before = labels()
+    click(a, "notify-center-event-close")
+    time.sleep(0.3)
+    after = labels()
+    check("notify.clear-one", "Calendar: Design review" in before and "Calendar: Design review" not in after and len(after) == len(before) - 1, [before, after])
+    group = node(a, "notify-center-group-messages")
+    click(a, "notify-center-group-messages-clear")
+    time.sleep(0.3)
+    check("notify.clear-group", bool(group) and not node(a, "notify-center-group-messages")
+          and not any(str(l).startswith("Messages:") for l in labels()), labels())
+    click(a, "notify-center-clear-all")
+    time.sleep(0.3)
+    said = [n.get("label") for n in walk(node(a, "notify-center")) if n.get("label")]
+    check("notify.clear-all", not node(a, "notify-center-list") and "No Notifications" in said, [labels(), said])
+
+
+def notifications():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "notifications.mjs"), size="1100x760")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        notification_checks(a)
+    finally:
+        a.stop()
+
+
+def on_black_checks(a):
+    """Notifications and controls on black (desktop/notificationsOnBlack.canvas.tsx, T225): the
+    clock opens the column with the focus inside it and Escape gives it back to the clock; the
+    column is a dialog holding the controls and a list; clearing one and all removes what it says;
+    the rounded area is cropped, not moved, so the window partly under the crop is where it was,
+    takes a press where it shows and none under the black; a press on the desktop's background
+    closes the column."""
+    inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
+    cover = node(a, "ob-messages-cover")
+    before = list(cover.get("bounds") or [])
+    a.inspect.act("ob-clock", "focus")
+    time.sleep(0.2)
+    key("space")
+    time.sleep(0.4)
+    panel = node(a, "ob-panel")
+    check("onblack.opens-focused", panel.get("role") == "dialog" and panel.get("label") == "Controls and Notifications"
+          and any(i in inside() for i in focused(a)), [panel.get("role"), panel.get("label"), focused(a)])
+    lst = node(a, "ob-panel-list")
+    items = [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
+    named = {n.get("label") for n in walk(panel) if n.get("role") in ("switch", "slider", "checkbox")}
+    check("onblack.roles", lst.get("role") == "list" and len(items) >= 3 and all(n.get("label") for n in items)
+          and {"Wi-Fi", "Bluetooth", "Do Not Disturb", "Sound", "Display"} <= named,
+          [lst.get("role"), len(items), sorted(str(n) for n in named)])
+    clock = node(a, "ob-clock")
+    check("onblack.clock-expanded", "expanded" in (clock.get("states") or []), clock.get("states"))
+    key("Escape")
+    time.sleep(0.4)
+    check("onblack.escape", not node(a, "ob-panel") and "ob-clock" in focused(a), focused(a))
+
+    key("space")
+    time.sleep(0.4)
+    labels = lambda: [n.get("label") for n in walk(node(a, "ob-panel-list")) if n.get("role") == "listitem"]
+    was = labels()
+    click(a, "ob-panel-event-close")
+    time.sleep(0.3)
+    now = labels()
+    check("onblack.clear-one", "Calendar: Design review" in was and "Calendar: Design review" not in now
+          and len(now) == len(was) - 1, [was, now])
+
+    # Cropped, not moved: the window behind keeps its place and size.
+    after = list(node(a, "ob-messages-cover").get("bounds") or [])
+    column = node(a, "ob-panel").get("bounds") or [0, 0, 0, 0]
+    edge = column[0]
+    check("onblack.not-moved", before and before == after and after[0] < edge < after[0] + after[2],
+          [before, after, column])
+    o = window_rect(a.p.pid)
+    y = after[1] + after[3] - 40
+    # Under the black, in the column's margin: the window takes nothing, the column stays.
+    pointer("move", int(o["x"] + edge + 5), int(o["y"] + y))
+    pointer("click")
+    time.sleep(0.4)
+    check("onblack.no-press-under-black", bool(node(a, "ob-messages-cover")) and bool(node(a, "ob-panel")),
+          [bool(node(a, "ob-messages-cover")), bool(node(a, "ob-panel"))])
+    # Where it shows: the press goes to the window (it comes to the front), the column stays.
+    pointer("move", int(o["x"] + edge - 60), int(o["y"] + y))
+    pointer("click")
+    time.sleep(0.4)
+    check("onblack.press-where-visible", not node(a, "ob-messages-cover") and bool(node(a, "ob-panel")),
+          [bool(node(a, "ob-messages-cover")), bool(node(a, "ob-panel"))])
+    click(a, "ob-panel-clear-all")
+    time.sleep(0.3)
+    said = [n.get("label") for n in walk(node(a, "ob-panel")) if n.get("label")]
+    check("onblack.clear-all", not node(a, "ob-panel-list") and "No Notifications" in said, said)
+    # A press on the desktop's background, clear of both windows: the column closes.
+    pointer("move", int(o["x"] + 300), int(o["y"] + after[1] + after[3] - 30))
+    pointer("click")
+    time.sleep(0.4)
+    check("onblack.background-closes", not node(a, "ob-panel"), None)
+
+
+def on_black():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "notificationsOnBlack.mjs"), size="1440x900")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        on_black_checks(a)
+    finally:
+        a.stop()
+
+
+def lock_checks(a):
+    """The lock screen (lock-screen/lockScreen.tsx, T205), candidate A with three people: the
+    keyboard alone chooses a person, types, submits and goes back; the field is a secure field
+    named for its person; a refusal is announced as a status; each person is a button named by
+    their name; the background is not exposed and takes no press."""
+    def field():
+        return node(a, "lock-field")
+
+    def named():
+        # The group round the field says whose password it takes (the renderer's secure field
+        # does not carry its own name to the tree today: printed below, not judged).
+        return node(a, "lock-secret-group").get("label")
+
+    def wait_label(want, tries=16):
+        for _ in range(tries):
+            if named() == want:
+                return True
+            time.sleep(0.15)
+        return False
+
+    def message(want, tries=20):
+        for _ in range(tries):
+            m = node(a, "lock-message")
+            if m.get("label") == want:
+                return m
+            time.sleep(0.15)
+        return node(a, "lock-message")
+
+    for _ in range(14):
+        if "lock-field" in focused(a):
+            break
+        time.sleep(0.15)
+    f = field()
+    print("lock: the field as the tree has it:", json.dumps(f, ensure_ascii=False)[:300], "; focused at start:", focused(a), flush=True)
+    check("lock.field-named", f.get("role") == "textbox" and named() == "Password for Ada Brennan", [f.get("role"), f.get("label"), named()])
+    people = {"ada": "Ada Brennan, signed in", "tomas": "Tomás Ruiz", "mei": "Mei Tanaka, signed in"}
+    seen = {id: (node(a, f"lock-user-{id}").get("role"), node(a, f"lock-user-{id}").get("label")) for id in people}
+    check("lock.users-are-buttons", all(seen[id] == ("button", label) for id, label in people.items()), seen)
+    # The background: nothing of it in the tree, and a press on it changes nothing.
+    check("lock.background-hidden", find(a.tree(), "lock-background") is None, None)
+    o = window_rect(a.p.pid)
+    before = (field().get("label"), [node(a, f"lock-user-{id}").get("states") for id in people])
+    pointer("move", int(o["x"] + 120), int(o["y"] + 640))
+    pointer("click")
+    time.sleep(0.3)
+    after = (field().get("label"), [node(a, f"lock-user-{id}").get("states") for id in people])
+    check("lock.background-takes-no-press", before == after and not [i for i in focused(a) if i not in ("lock-field", None)], [before, after, focused(a)])
+    # A press on the field gives it the keys (a window that has just opened may not have given its
+    # first field the focus yet; printed above).
+    click(a, "lock-field")
+    check("lock.field-focused", "lock-field" in focused(a), focused(a))
+    # Right chooses the next person, with a fresh field focused.
+    key("Right")
+    check("lock.arrow-chooses", wait_label("Password for Tomás Ruiz") and "lock-field" in focused(a)
+          and "selected" in (node(a, "lock-user-tomas").get("states") or []), [named(), focused(a), node(a, "lock-user-tomas").get("states")])
+    # Typed text goes to the field and is not exposed: a secure field.
+    typed("wrong")
+    v = field().get("value") or ""
+    check("lock.field-secure", "wrong" not in v, v)
+    key("Return")
+    m = message("Incorrect password. Try again.")
+    check("lock.refusal-announced", m.get("role") == "status" and m.get("label") == "Incorrect password. Try again." and "live-polite" in (m.get("states") or []),
+          [m.get("role"), m.get("label"), m.get("states")])
+    # Escape with the field empty goes back: nobody chosen.
+    key("Escape")
+    time.sleep(0.2)
+    states = [node(a, f"lock-user-{id}").get("states") or [] for id in people]
+    check("lock.escape-goes-back", not any("selected" in s for s in states), states)
+    # Left chooses again; the made-up password is accepted.
+    key("Left")
+    check("lock.back-and-choose", wait_label("Password for Ada Brennan"), named())
+    typed("letmein")
+    key("Return")
+    ok = False
+    for _ in range(20):
+        u = node(a, "lock-unlocked")
+        if u.get("label") == "Unlocked: Ada Brennan":
+            ok = True
+            break
+        time.sleep(0.15)
+    check("lock.accepted", ok, node(a, "lock-unlocked"))
+    # A person is chosen by pressing their button too, and the field keeps the keys.
+    a.inspect.act("lock-again", "press")
+    time.sleep(0.3)
+    click(a, "lock-user-mei")
+    check("lock.press-chooses", wait_label("Password for Mei Tanaka"), named())
+    # A press outside a field takes the keys from it (the framework's rule today: printed, not
+    # judged; kit/design/lock-screen.md); a press on the field gives them back.
+    print("lock: focused after a press on a person:", focused(a), flush=True)
+    click(a, "lock-field")
+    typed("x")
+    check("lock.typing-after-press", "lock-field" in focused(a) and "disabled" not in (node(a, "lock-submit").get("states") or []),
+          [focused(a), node(a, "lock-submit").get("states")])
+
+
+def lock():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "lock.mjs"), size="1440x900")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        lock_checks(a)
+    finally:
+        a.stop()
+
+
+def combined_checks(a):
+    """The combined launcher (app-grid/combinedLauncher.tsx, T219) with the everyday set: 34 cells,
+    5 a row, 20 a page. The field has the focus on open and on reopen and keeps it; nothing is
+    selected until a key moves (Return opens nothing); Down enters the grid, the arrows move over
+    it as drawn, Up from its top row gives the selection back; typing shows the quick launcher's
+    results in place of the grid, their first row selected, Up and Down moving in them, Left and
+    Right moving the caret; Return opens the row on screen; Escape clears the text, back to the
+    grid, then closes; a group opens and Escape closes it first; a press outside leaves; the roles
+    and names say a dialog, a search field, a grid of apps and a list of results."""
+    sel = lambda: [n.get("id") for n in walk(node(a, "cl-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])] if node(a, "cl-grid") else None
+    has_field = lambda: "cl-field" in focused(a)
+
+    def options():
+        r = node(a, "cl-results")
+        return [(n.get("id"), n.get("label"), "selected" in (n.get("states") or [])) for n in walk(r) if n.get("role") == "option"] if r else []
+
+    def chosen():
+        return next((o[1] for o in options() if o[2]), None)
+
+    def reopen():
+        a.action("test-reopen")
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    def settle():
+        a.inspect.idle(5)
+        time.sleep(0.1)
+
+    check("combined.focus-on-open", wait_for(has_field), focused(a))
+    d, field, grid = node(a, "cl"), node(a, "cl-field"), node(a, "cl-grid")
+    cells = [n.get("label") for n in walk(grid) if n.get("role") == "button"]
+    check("combined.a11y", d.get("role") == "dialog" and d.get("label") == "Launcher" and field.get("role") == "textbox" and field.get("label") == "Search"
+          and grid.get("role") == "grid" and grid.get("label") == "Apps" and len(cells) == 20 and cells[:2] == ["Files", "Settings"],
+          {"dialog": [d.get("role"), d.get("label")], "field": [field.get("role"), field.get("label")], "grid": [grid.get("role"), grid.get("label")], "cells": cells[:2]})
+    check("combined.nothing-selected", sel() == [], sel())
+    key("Return")
+    settle()
+    check("combined.return-on-nothing-opens-nothing", out(a, "cl-open") == "true" and out(a, "cl-opened") == "", [out(a, "cl-open"), out(a, "cl-opened")])
+
+    # Down enters the grid; Right, Down, Up, Up: as drawn (Photos under Settings, 5 a row), then the field.
+    seen = []
+    for k in ("Down", "Right", "Down", "Up", "Up"):
+        key(k)
+        settle()
+        seen.append(sel())
+    check("combined.arrows", seen == [["cl-grid-files"], ["cl-grid-settings"], ["cl-grid-photos"], ["cl-grid-settings"], []] and has_field(), [seen, focused(a)])
+    b0, b1 = (node(a, i).get("bounds") or [0, 0, 0, 0] for i in ("cl-grid-settings", "cl-grid-photos"))
+    check("combined.arrows-match-the-picture", abs(b0[0] - b1[0]) < 0.5 and b1[1] > b0[1] + b0[3] - 0.5, {"settings": b0, "photos": b1})
+    key("Down")
+    key("Return")
+    settle()
+    check("combined.return-opens-selected", out(a, "cl-opened") == "Files|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+
+    # Typing: the results in place of the grid; one character finds apps only.
+    reopen()
+    check("combined.focus-on-reopen", wait_for(has_field), focused(a))
+    typed("m")
+    settle()
+    one = options()
+    check("combined.one-character-apps-only", len(one) > 0 and all(str(o[0]).startswith("cl-results-app-") for o in one) and not node(a, "cl-grid"),
+          [o[0] for o in one])
+    typed("a")
+    rows = wait_for(lambda: len(options()) > 2 and options())
+    names = [o[1] for o in rows or []]
+    lst = node(a, "cl-results")
+    check("combined.typing-shows-results", lst.get("role") == "listbox" and lst.get("label") == "Results" and names[:2] == ["Mail", "Maps"]
+          and any("." in str(n) for n in names[2:]) and chosen() == "Mail", [lst.get("role"), lst.get("label"), names[:6], chosen()])
+    key("Left")
+    settle()
+    check("combined.left-is-the-carets", chosen() == "Mail" and node(a, "cl-field").get("value") == "ma" and has_field(), [chosen(), node(a, "cl-field").get("value")])
+    key("Down")
+    settle()
+    check("combined.down-moves-in-results", chosen() == "Maps" and has_field(), [chosen(), focused(a)])
+    key("Return")
+    settle()
+    check("combined.return-opens-shown", out(a, "cl-opened") == "Maps|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+
+    # With text the field claims the quick launcher's chords: Command-Down and Command-Up move by
+    # section, Command-Return reveals (the field claims only the chords it names).
+    reopen()
+    wait_for(has_field)
+    typed("ma")
+    wait_for(lambda: len(options()) > 2 and chosen() == "Mail")
+    key("ctrl+Down")
+    to_files = wait_for(lambda: "." in str(chosen() or "") and chosen())
+    key("ctrl+Up")
+    back = wait_for(lambda: chosen() == "Mail" and chosen())
+    check("combined.mod-arrows-move-by-section", bool(to_files) and back == "Mail" and has_field(), [to_files, chosen(), focused(a)])
+    # An app always opens; a file is revealed.
+    key("ctrl+Down")
+    shown = wait_for(lambda: "." in str(chosen() or "") and chosen())
+    key("ctrl+Return")
+    settle()
+    got = out(a, "cl-opened")
+    check("combined.mod-return-reveals", bool(shown) and got.endswith("|reveal") and str(shown).split(",")[0] in got, [shown, got])
+
+    # Escape: the text first (back to the grid, nothing selected), then the launcher.
+    reopen()
+    wait_for(has_field)
+    typed("ca")
+    settle()
+    key("Escape")
+    settle()
+    first = [node(a, "cl-field").get("value"), out(a, "cl-open"), sel(), bool(node(a, "cl-results"))]
+    key("Escape")
+    settle()
+    check("combined.escape-clears-then-closes", first[0] in ("", None) and first[1] == "true" and first[2] == [] and not first[3] and out(a, "cl-open") == "false",
+          [first, out(a, "cl-open")])
+
+    # A group: Page Down to the second page, End to the group, Return opens it, Escape closes it first.
+    reopen()
+    wait_for(has_field)
+    key("Next")
+    settle()
+    page2 = [n.get("label") for n in walk(node(a, "cl-grid")) if n.get("role") == "button"]
+    key("End")
+    settle()
+    at_end = sel()
+    key("Return")
+    settle()
+    f = node(a, "cl-folder")
+    inner = [n.get("label") for n in walk(node(a, "cl-folder-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])]
+    check("combined.page-down-turns", len(page2) == 14 and at_end == ["cl-grid-folder-utilities"], [len(page2), at_end])
+    check("combined.group-opens", f.get("role") == "group" and f.get("label") == "Utilities" and inner == ["Clock"], [f.get("role"), f.get("label"), inner])
+    key("Escape")
+    settle()
+    check("combined.escape-closes-the-group-first", not node(a, "cl-folder") and out(a, "cl-open") == "true", [bool(node(a, "cl-folder")), out(a, "cl-open")])
+
+    # The pointer: a press on an app opens it; a press outside the panel leaves.
+    reopen()
+    click(a, "cl-grid-calendar")
+    settle()
+    check("combined.press-opens", out(a, "cl-opened") == "Calendar|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+    reopen()
+    o = window_rect(a.p.pid)
+    pointer("move", int(o["x"] + 24), int(o["y"] + 800))
+    pointer("click")
+    time.sleep(0.3)
+    settle()
+    check("combined.press-outside-leaves", out(a, "cl-open") == "false" and out(a, "cl-opened") == "Calendar|open", [out(a, "cl-open"), out(a, "cl-opened")])
+
+
+def combined():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "combined.mjs"), size="1200x860")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        combined_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     files_ink()
@@ -1925,6 +2400,10 @@ def main():
     overlay()
     app_grid()
     launcher()
+    notifications()
+    on_black()
+    lock()
+    combined()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 

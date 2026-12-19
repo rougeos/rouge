@@ -68,4 +68,45 @@ export const strings = {
     discEjected: "Disc Ejected",
     discEjectedSaid: "Disc ejected",
   },
+  // Notifications and the notification center (notificationCard.tsx, notificationCenter.tsx;
+  // T203). The notices themselves are made up, in notifications.ts.
+  notifications: {
+    center: "Notification Center",
+    /** The column on black beside the cropped desktop (T225). */
+    centerAndControls: "Controls and Notifications",
+    notifications: "Notifications",
+    banners: "Notification banners",
+    clearAll: "Clear All",
+    clear: "Clear",
+    /** A notice's close control (banner) or clear control (center). */
+    close: (title: string) => `Close ${title}`,
+    clearOne: (title: string) => `Clear ${title}`,
+    clearGroup: (app: string) => `Clear ${app} notifications`,
+    showAll: (count: number) => `${count} more`,
+    showLess: "Show Less",
+    groupOf: (app: string, count: number) => `${app}, ${count} notifications`,
+    /** A banner's and a center row's name: its app and its title. */
+    named: (app: string, title: string) => `${app}: ${title}`,
+    open: (app: string, title: string) => `Open ${app}: ${title}`,
+    empty: "No Notifications",
+    doNotDisturb: "Do Not Disturb",
+    doNotDisturbOn: "Do Not Disturb is on",
+    doNotDisturbHeld: (count: number) => (count === 1 ? "1 notification arrived quietly" : `${count} notifications arrived quietly`),
+    reply: "Reply",
+    send: "Send",
+    replyTo: (name: string) => `Reply to ${name}`,
+    // The calendar beside the list (center B) and the quick controls (center C).
+    today: "Thursday, January 15",
+    month: "January 2026",
+    weekdays: ["S", "M", "T", "W", "T", "F", "S"],
+    previousMonth: "Previous Month",
+    nextMonth: "Next Month",
+    events: "Today",
+    wifi: "Wi-Fi",
+    wifiNetwork: "Home",
+    bluetooth: "Bluetooth",
+    sound: "Sound",
+    display: "Display",
+    settings: "Notification Settings…",
+  },
 };

@@ -64,6 +64,13 @@ export const PAGES: PageInfo[] = [
     }],
   },
   {
+    id: "commands", title: "Commands", examples: [{
+      id: "commands", title: "Commands, their shortcuts, a menu bar and a context menu",
+      says: "Three commands declared once, with a shortcut table, a scope with its handlers, a command button and icon button, a menu, a menu bar and a context menu all built from them (kit/docs/commands.md).",
+      tsx: "noteCommands.tsx", rust: "proposed", rustFile: "commands.rs.txt", needs: "the commands interface (command, the shortcut table as a macro, scopes, handlers as hooks), the command controls; menus and overlays",
+    }],
+  },
+  {
     id: "toggles", title: "Switch and checkbox", examples: [{
       id: "toggles", title: "A switch and a checkbox bound to state",
       says: "Two settings, each a boolean in state, with their labels as part of the click target.",

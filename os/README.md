@@ -20,13 +20,13 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `elements/oci/` | The images. `oci/` is the product image `rouge`; `oci/test/` the TEST image `rouge-test`; `oci/nvidia/` the image `rouge-nvidia`. Each has the same five elements: `stack`, `filesystem`, `init-scripts`, `owners`, `image`. |
 | `files/<name>/` | Files that an element installs, in a folder named after the element or its area (see the exceptions below). |
 | `include/` | YAML shared by several elements: `oci-image.yml` (the body of every image element), `accounts-sources.yml` and `graphics-test-sources.yml` (a crate's source plus its pinned crate list), `aliases.yml` (source URL aliases). |
-| `plugins/` | Our local BuildStream plugin: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)). |
+| `plugins/` | Our local BuildStream plugins: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)); `cargo-vendor`, a source that gives an element the crates of a Cargo workspace, vendored by Cargo and pinned by digest ([docs/cargo-source.md](docs/cargo-source.md)). |
 | `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the default service; `homed/` those of the earlier front end over systemd-homed ([23](../specs/23-accounts-build.md)). |
 | `layerkeep/` | The tool that cuts the image into layers, a Rust crate ([29](../specs/29-image-layers.md) section 11). |
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
-| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds. |
+| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend. |
 
 ### `os/tools/`
 
@@ -86,7 +86,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 - **Installed names:** our units, programs and drop-ins start with `rouge-` (`rouge-machine-area.service`, `50-rouge-volatile.toml`); helpers go under `/usr/libexec/rouge/`. Test-only things say `rouge-test` (`rouge-test-journal.service`, `05-rouge-test.preset`, `/usr/libexec/rouge-test/`).
 - **Images:** `rouge`, `rouge-test`, `rouge-nvidia`, and `rouge-lab` for the lab's package. Exception: their `os-release` variant IDs are `base`, `test` and `nvidia`.
 - **Graphics test tools** go by several names: `os/graphics-test/`, `files/test-graphics/`, `include/graphics-test-sources.yml`, `test/gfx-client.bst`, `rouge-test-graphics`.
-- **Plugins:** `os/plugins/` holds our local plugin; `os/elements/plugins/` holds the junctions to upstream plugin packages.
+- **Plugins:** `os/plugins/` holds our local plugins; `os/elements/plugins/` holds the junctions to upstream plugin packages.
 - **Tools:** scripts without an extension; Python helpers with `.py`, sometimes beside a script of the same name (`own-cache`, `own-cache.py`). `repro-compare` is Python without the extension.
 - **Test files:** suites are `<name>.py`. Names mix hyphens (`accounts-guest.py`) and underscores (`integrity_groups.py`, `test_harness.py`).
 - **Test IDs:** a letter, or two, and a number. The same letter means different things in different suites: see the next section.

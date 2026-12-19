@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The caret's height and place against the text, in every text field size and a text area,
-compared with where AppKit draws its insertion point for the same font and size (measured in the
-macOS test VM with tests/bench/appkit/caret.swift; kit/docs/caret.md, "Height").
+"""The caret, a line's selection highlight and the line box, in every text field size and in text
+areas: one height, at one place (T207; kit/docs/caret.md, "Height" and "Selection"). A text
+field's line is the font's own (scale.ts `line`: 15, 16, 17 pt at 12, 13, 14 pt), and the
+caret and each line's highlight are the line box, as AppKit draws both.
 
 For each field it clicks the field (the caret goes to the end of its text, "H "), takes a picture
 of it through the inspect interface while the caret is solid, and reads from the picture:
@@ -10,22 +11,28 @@ of it through the inspect interface while the caret is solid, and reads from the
     the area's centroid, so a soft end pixel counts for what it covers;
   - the baseline: the foot of the H's stems, and the cap height from their top, to sub-pixel
     precision the same way (each edge row counts for its share of a full stem row).
-It prints the caret's top above and bottom below the baseline, in points, and fails a field
-where either is more than half a point from AppKit's. An empty field must put its caret on the
-same rows as a field of its size with text, and a text area's caret on a blank line on the same
-rows as on a line with text (where no glyph gives the baseline).
+It fails a field whose caret's top or bottom is more than a third of a device pixel from its line
+box's (the lines are centred in the field), and reports the caret's top above and bottom below
+the baseline beside AppKit's (until T207 it held those to AppKit's within half a point: the caret
+was then hung from the baseline). An empty field must put its caret on the same rows as a field
+of its size with text, and a text area's caret on a blank line on the same rows as on a line with
+text.
 
-The selection's highlight (T181; kit/docs/caret.md, "Selection"): selecting a field's text, the
-highlight's top and bottom must be the caret's within a quarter point, in every field size and
-the text area, light and dark; over several lines (a paragraph that wraps, a blank line, a
-selection ending at a line's start, a line of two boxes in mixed directions) the highlight must
-have no unpainted row between lines, its top the first line's caret top and its bottom the last
-selected line's caret bottom. The pictures go to tests/results/caret-height, and beside the CI
-logs.
+The selection's highlight: selecting a field's text, the highlight's top and bottom must be the
+caret's within a quarter point (half a device pixel more where the line box lies between two
+rows), light and dark; over several lines (a paragraph that wraps, a blank line, a selection
+ending at a line's start, a line of two boxes in mixed directions) the highlight must have no
+unpainted row between lines, its top the first line's caret top and its bottom the last selected
+line's caret bottom. In a text area of every control size (f-multi, f-multi-small,
+f-multi-large) the caret on each line must stand on that line's box, to the device pixel, and a
+selection of everything must be equal bands that touch: highlighted rows from the first line
+box's top to the last line box's bottom, none unpainted and none painted twice (a row where two
+lines' highlights overlap is darker). The pictures go to tests/results/caret-height, and beside
+the CI logs.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
 and at scale 2.
   python3 caret_height.py"""
-import os, sys, time, json, shutil
+import os, re, sys, time, json, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -35,15 +42,43 @@ from kitapp import App, centre, pointer, find  # noqa: E402
 from behaviour import check, failures, key  # noqa: E402
 import caret as C  # noqa: E402
 
-# (text size, AppKit's caret top above and bottom below the baseline, in points). The text
-# area is compared with an NSTextView at the font's own line height (AppKit's default; with an
-# 18 pt paragraph line height AppKit's caret grows upwards to 15 above and 3 below).
+# (text size, AppKit's caret top above and bottom below the baseline, in points), reported beside
+# ours. AppKit's text view at the font's own line height: its caret is the line fragment.
 FIELDS = {"f-small": (12, 12.0, 3.0), "f-regular": (13, 13.0, 3.0), "f-large": (14, 14.0, 3.0), "f-area": (13, 13.0, 3.0),
           "f-area2": (13, 13.0, 3.0)}
 # Fields with no glyph beside the caret, and the field with text whose caret rows theirs must
 # match, in its own picture (the fields are the same size).
 SAME = {"f-empty": "f-regular", "f-blank": "f-area2"}
 CAP = 0.727  # Inter's cap height, in em
+# Where each field's line boxes are: (control size, the lines it is tall, single-line, the line
+# the caret is on when its text ends). Single-line fields are lowered where the scale says.
+BOXES = {"f-small": ("small", 1, True, 0), "f-regular": ("regular", 1, True, 0), "f-large": ("large", 1, True, 0),
+         "f-area": ("regular", 2, False, 0), "f-area2": ("regular", 2, False, 1)}
+# The text areas of four lines at each control size, held to one height for caret, highlight and line.
+# (control size, the lines it is tall: the paragraph wraps onto three lines at 14 pt).
+AREAS = {"f-multi": ("regular", 4), "f-multi-small": ("small", 5), "f-multi-large": ("large", 5)}
+
+
+def scale_table():
+    """The control scale's sizes (src/scale.ts), as numbers: height, line, lower..."""
+    src = open(os.path.join(HERE, "..", "src", "scale.ts")).read()
+    out = {}
+    for name, body in re.findall(r"\b(small|regular|large): \{([^}]*)\}", src):
+        out[name] = {k: float(v) for k, v in re.findall(r"(\w+): (-?[\d.]+)", body)}
+    return out
+
+
+SIZES = scale_table()
+
+
+def line_boxes(size, lines, single, h_px, scale):
+    """The field's line boxes, top and bottom in device pixels of its picture (`h_px` tall): the
+    lines are centred in the field (the padding is the same above and below), a single-line field
+    placed as scale.ts `fieldInset` places it (moved by the size's `lower`)."""
+    m = SIZES[size]
+    line = m["line"]
+    top = (h_px / scale - lines * line) / 2 + (m.get("lower", 0) if single else 0)
+    return [[round((top + i * line) * scale, 2), round((top + (i + 1) * line) * scale, 2)] for i in range(lines)]
 
 
 def lum(p):
@@ -164,7 +199,10 @@ def selection_check(a, fid, tag, base_px, caret_px, scale, shots):
     caret = [round((base_px - caret_px[0]) / scale, 2), round((caret_px[1] - base_px) / scale, 2)]
     # f-area2's selection runs over two lines (its caret is on the second): its bottom is the
     # caret's, its top the first line's (multi_check judges tops over several lines).
-    ok = (fid == "f-area2" or abs(got[0] - caret[0]) <= 0.25) and abs(got[1] - caret[1]) <= 0.25
+    # The highlight's edges are whole rows; the caret's may lie between two where the line box
+    # does (a 17 pt line centred in a 28 pt field at scale 1): half a device pixel more then.
+    tol = max(0.25, 0.55 / scale)
+    ok = (fid == "f-area2" or abs(got[0] - caret[0]) <= tol) and abs(got[1] - caret[1]) <= tol
     check(f"selection.{tag}", ok, {"above, below the baseline": got, "caret": caret, "scale": round(scale, 3)})
     return got
 
@@ -260,8 +298,62 @@ def multi_check(a, tag, scale, shots, fid="f-multi", cases=MULTI):
     return out
 
 
+def lines_check(a, fid, size, tall, tag, scale, shots):
+    """A text area `tall` lines tall (a paragraph that wraps, a blank line, a last line) at `size`:
+    the caret on each line against that line's box, and a selection of everything against the
+    boxes: one run of highlighted rows from the first box's top to the last's bottom, no row
+    unpainted and none painted twice."""
+    x, y = centre(a, fid)
+    pointer("move", int(x), int(y))
+    pointer("click")
+    time.sleep(0.25)
+    carets = [caret_rows(a, fid, ["ctrl+Home"], scale)]
+    for _ in range(5):
+        c = caret_rows(a, fid, ["Down"], scale)
+        if not c or not carets[-1] or abs(c[0] - carets[-1][0]) < 0.5:
+            break
+        carets.append(c)
+    p = os.path.join(KIT, "tests", "results", "caret-height", f"{fid}.caret.png")
+    _, h_px, _ = C.read_png(p)
+    boxes = line_boxes(size, tall, False, h_px, scale)
+    out = {"line": SIZES[size]["line"], "scale": round(scale, 3), "lines": []}
+    ok = all(carets) and len(carets) >= 3
+    for i, c in enumerate(carets):
+        if not c or i >= len(boxes):
+            continue
+        d = [round(c[0] - boxes[i][0], 2), round(c[1] - boxes[i][1], 2)]
+        out["lines"].append({"caret px": c, "line box px": boxes[i], "caret less box px": d})
+        # To the device pixel: the caret's ends are whole pixels; the reading is its centroid.
+        ok = ok and all(abs(v) <= 0.3 for v in d)
+    check(f"line-caret.{fid}{tag}", ok, out)
+    # Everything selected: equal bands that touch.
+    key("ctrl+a")
+    time.sleep(0.25)
+    p = os.path.join(shots, f"{fid}.all{tag}.png")
+    a.inspect.call("snapshot", path=p, id=fid)
+    key("ctrl+End")
+    _, _, rows = C.read_png(p)
+    warm, level = warm_rows(rows, scale)
+    n = len(carets)
+    t, b = round(boxes[0][0]), round(boxes[n - 1][1])
+    lit = [yy for yy in range(len(rows)) if warm[yy] > level]
+    inside = [yy for yy in lit if t - 3 * scale <= yy < b + 3 * scale]
+    got = [inside[0], inside[-1] + 1] if inside else None
+    gaps = [yy for yy in range(t, b) if warm[yy] <= level]
+    # A row painted twice is warmer than the band's other rows (the highlight is translucent).
+    band = sorted(warm[yy] for yy in range(t, b))
+    med = band[len(band) // 2] if band else 0
+    twice = [yy for yy in range(t, b) if warm[yy] > 1.12 * med]
+    seen = {"rows": got, "line boxes": [t, b], "unpainted rows": gaps[:12], "rows painted twice": twice[:12],
+            "lines": n, "scale": round(scale, 3)}
+    ok = got is not None and got == [t, b] and not gaps and not twice
+    check(f"line-bands.{fid}{tag}", ok, seen)
+    out["bands"] = seen
+    return out
+
+
 def main():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "caret.mjs"), size="420x640")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "caret.mjs"), size="620x640")
     shots = os.path.join(KIT, "tests", "results", "caret-height")
     os.makedirs(shots, exist_ok=True)
     measured = {}
@@ -299,14 +391,28 @@ def main():
                     continue
                 size, top, bottom = FIELDS[fid]
                 m.update(scale=round(scale, 3), size=size, appkit=[top, bottom], cap_expected=round(CAP * size, 2))
-                ok = abs(m["caret top"] - top) <= 0.5 and abs(m["caret bottom"] - bottom) <= 0.5
-                check(f"caret-height.{tag}", ok, m)
+                # The caret's line box (reported; held to the caret in the text areas, whose lines
+                # start on whole points; a single-line field's may lie on a half point).
+                bs, nl, single, at = BOXES[fid]
+                box = line_boxes(bs, nl, single, len(rows), scale)[at]
+                m["line box px"] = box
+                # The caret is the line box (T207): its top and bottom the box's, within a
+                # third of a device pixel (the reading is the bar's centroid). Where it lands
+                # against the baseline is reported beside AppKit's (13 above and 3 below at 13 pt,
+                # in a line of the font's own height), not judged.
+                d = [round(m["caret px"][0] - box[0], 2), round(m["caret px"][1] - box[1], 2)]
+                m["caret less line box px"] = d
+                check(f"caret-height.{tag}", all(abs(v) <= 0.3 for v in d), m)
                 # The caret's width is still the token's, and the selection is as tall as the caret.
                 width = C.tokens()["width"]
                 check(f"caret-width.{tag}", abs(m["caret width"] - width) <= 0.35, {"drawn": m["caret width"], "token": width})
                 m["selection"] = selection_check(a, fid, tag, m["baseline px"], m["caret px"], scale, shots)
             seen["f-multi"] = multi_check(a, ".dark" if dark else "", scale, shots)
             seen["f-bidi"] = multi_check(a, ".dark" if dark else "", scale, shots, "f-bidi", BIDI)
+            for fid, (size, tall) in AREAS.items():
+                seen[f"{fid} lines"] = lines_check(a, fid, size, tall, ".dark" if dark else "", scale, shots)
+            for fid in ("f-multi-small", "f-multi-large"):
+                seen[fid] = multi_check(a, ".dark" if dark else "", scale, shots, fid)
     finally:
         a.stop()
     # Every reading, to compare two builds (the caret's x and the selection must not move).
@@ -318,7 +424,7 @@ def main():
         keep = os.path.join(logs, "caret-selection")
         os.makedirs(keep, exist_ok=True)
         for f in os.listdir(shots):
-            if ".selected" in f or f.startswith(("f-multi.", "f-bidi.")) and ".caret" not in f:
+            if ".selected" in f or f.startswith(("f-multi", "f-bidi.")) and ".caret" not in f:
                 shutil.copy(os.path.join(shots, f), keep)
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))

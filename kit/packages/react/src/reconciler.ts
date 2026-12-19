@@ -9,7 +9,7 @@ import type { ScrollPlace } from "./elements.ts";
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", icon: "icon", tlist: "tlist" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -114,6 +114,10 @@ let pendingAnimate: boolean | undefined;
 // delay").
 let answeredInput: { n: number; received: number; handled: number; committing?: number } | undefined;
 let flushQueued = false;
+// The app's commands, published to the core (`cm`, docs/commands.md): read when the batch is
+// sent, so the last change of a task is what goes, once, with that task's commits.
+let commandsSource: (() => unknown) | undefined;
+let commandsSent: string | undefined;
 function commitDone() {
   const animate = committed && instantDepth === 0;
   pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
@@ -129,6 +133,14 @@ function scheduleFlush() {
 }
 
 function flush(force = false) {
+  if (commandsSource) {
+    const text = JSON.stringify(commandsSource());
+    commandsSource = undefined;
+    if (text !== commandsSent) {
+      commandsSent = text;
+      ops.push(["cm", JSON.parse(text)]);
+    }
+  }
   if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) return;
   seq++;
   const t0 = performance.now();
@@ -254,7 +266,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "cursor"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "scene", "params", "cursor"]) if (p[k] != null) w[k] = p[k];
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
@@ -751,4 +763,8 @@ export const native = {
    *  start, its end, or a template list's row by key (centred unless already in view). Called
    *  from a layout effect, it travels with the commit that changed the rows. */
   show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, place]); scheduleFlush(); },
+  /** Publishes the app's commands to the core (docs/commands.md): `read` is called when the
+   *  batch is sent, and what it returns goes with it unless it is what was sent last. The
+   *  inspect interface reports it (`{"op":"commands"}`). */
+  publishCommands: (read: () => unknown) => { commandsSource = read; scheduleFlush(); },
 };
