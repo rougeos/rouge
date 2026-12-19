@@ -239,6 +239,78 @@ Smaller questions, for the list rather than the inbox:
 - In the prototype, an app's Tab can reach a banner's buttons, because the whole desktop is one window. In the shell, a banner is a surface of its own that an app's Tab never reaches; only the desktop key moves the focus there.
 - The keyboard's focus in a banner does not hold its time in the prototype (only the pointer does).
 
+## 11. A second direction: notifications and controls on black (T225)
+
+Status: **a proposal, nothing decided** (task T225, written 2026-12-18). After seeing the candidates above, the owner asked to try another direction: "If we look at the desktop option where the space UNDER the menu bar is rounded, with the menu bar itself black, we can try something in the same direction: The control center + notification center would be to the right, and would open by having the rounded area be cropped to the left. It wouldn't move the windows, it would crop instead. And the notification center/control center would be on the back space to the right." "Back space" is read as "black space".
+
+### What it is
+
+The starting point is T133's desktop with the black menu bar: a black band edge to edge at the top, and the desktop under it in an area of its own with rounded corners (`screen-corners.ts`, bar fit `black`). Opening the panel makes that rounded area narrower from its end: the end edge, with its two rounded corners, moves in by the panel's width. Nothing inside the area moves: the wallpaper, the windows and the dock stay exactly where they were and are clipped by the new edge. The black that appears at the end is one with the bar (an L of black), and on it, under the bar's status items and clock, sits one column: the quick controls (T193's) and the notifications (T203's), each a card. Closing gives the area its full width back.
+
+The canvas entries (file `kit/apps/prototypes/desktop/notificationsOnBlack.canvas.tsx`), all at 1440 by 900 unless said, with Messages in front, reaching under the crop, so a window is seen cropped, not moved (on the 1280 screen, Files alone):
+
+- **Desktop: notifications and controls on black (compare)**, live, with a switch for each open choice and buttons that post notices.
+- **…, closed, a banner in the area (compare)**: the full rounded area and one banner (T203's A).
+- **…, open with a few (compare)**: 360 pt, controls first.
+- **…, open with many (compare)**: groups open; the controls stay, the notices scroll in their own card.
+- **…, notifications first, Do Not Disturb (compare)**.
+- **…, a 1280 by 800 screen (compare)**: with a 400 pt column, nearly a third of the width.
+- **…, square screen corners (compare)**.
+- **…, banners in a bay (compare)**: the alternative place for banners described below.
+
+How it is built: the desktop takes an optional `crop` (`desktop.tsx`; without it nothing changes, and every earlier entry's pictures were compared before and after and are identical). The rounded area gets an end margin of the crop's width and its two end corners their own radius; its contents are held at the screen's full width, so the margin clips them instead of moving them. The column is `NotificationCenter` with the design `column`: no material, two cards on black. The slide, when chosen, is the renderer's own spring on the area's layout, not a script that steps a value; the contents keep their width during it, so the windows do not move while the edge does.
+
+### How it differs from the side panel over the desktop (A, section 3)
+
+- **Nothing is covered.** The side panel floats over the wallpaper and the windows at the screen's end and hides what is under it. Here what would be under it is clipped, and the edge says plainly that the desktop is still there, just narrower.
+- **No material.** The side panel is the popup material (a blur of what is behind it, a hairline, a shadow). Here the column is on black, so it has no blur and no shadow, and the cards need no edge to stand out. This also costs nothing to draw.
+- **The bar and the column are one piece.** The black of the bar continues down the side, so the clock and the status items are visibly the top of the column they open.
+- **It is not an overlay.** The side panel is modal: a press outside it closes it and goes nowhere. Here a press on a window's visible part goes to the window and leaves the column open; a press on the desktop's background closes it; Escape inside it closes it. The column is a place on the screen, like the bar, while it is open.
+
+### What the others do that is close
+
+From memory, not rechecked for this section: OS X 10.8 and 10.9 opened Notification Center by sliding the whole desktop, menu bar and windows included, to the start, uncovering the list on a textured ground underneath. That is the closest: a panel under the desktop rather than over it. It moved everything; this moves nothing but an edge. iPadOS's Stage Manager and Android's split screen shrink windows to make room; that is resizing, which the owner ruled out. We know of no system that crops the desktop in place.
+
+### Built, and what is the owner's to judge
+
+Each is a switch in the live entry.
+
+- **Order: controls first (proposed) or notifications first.** Controls first: the controls keep a fixed place under the status items that open them, whatever the notices do; the notices fill the rest and scroll in their own card. Notifications first puts the newest notice nearest the bar, as T203's banners, but moves the controls down as the list grows, unless the list has a fixed height.
+- **What scrolls with many notices:** the notices' card alone (built). Scrolling the whole column would send the controls away with the list.
+- **Motion: none (our rule, D70) or a slide of 0.22 s.** The owner's words ("open by having the rounded area be cropped") read as motion, and here motion carries meaning: it shows that the desktop did not go anywhere, it was cropped. Proposed: the slide, short and without bounce, as the one exception, with none when the user asks for reduced motion. The live entry shows both; the still pictures show none.
+- **Width: 320, 360 (proposed) or 400 pt.** 360 is T203's banner width, so a card in the column and a banner are the same width.
+- **The cropped edge's corners:** as the other corners (proposed: 16 pt, so the area keeps one shape), larger (32 pt), or square.
+- **The dock: stays (proposed, and what the owner's words imply for the windows), clipped if it reaches; or centers itself in what remains.** At 1440 with 360 the dock does not reach the crop; on a narrow screen with many apps it would.
+- **Screen corners:** rounded or square, as T133.
+
+### Appearance and contrast
+
+The black (the bar and the column's ground) is the same in the light and the dark appearance. The two cards follow the appearance: white (surface-1) in light, dark gray (surface-2) in dark, each with a hairline, and every text and control in them is the library's on its usual ground, so their contrast is that of every other panel. Nothing in the column draws text straight on the black except the bar's items, which T133 already measured. In the dark appearance the cards stand off the black by their gray and the hairline; this is the weaker of the two and is a thing to look at in the pictures.
+
+### Banners in this design
+
+The owner did not say. Built:
+
+- **A, in the area (default):** T203's banner at the area's top end, over the wallpaper. It does not crop anything: a banner is brief and should not move an edge for six seconds.
+- **On black, a bay from the bar:** the black at the bar's end grows down into a small bay with a rounded inner corner that holds the banners on black, as if the column had begun to open. It ties the banner to where it will be kept, but it covers the area's top end corner and part of what is under it, which a banner over the wallpaper also does, with less weight. Proposed: A.
+
+### Questions for the owner (proposed; the kit coordinator sends them)
+
+> **Notifications and controls on black: which details?** The canvas entry is "Desktop: notifications and controls on black (compare)"; section 11 of kit/design/notifications.md has the reasons.
+>
+> 1. **As built (recommended):** controls first, the notices scrolling in their own card; 360 pt; the edge's corners as the screen's; the dock stays; the edge slides in 0.22 s (none with reduced motion); banners in the area (A).
+> 2. **As 1, without motion:** the edge jumps.
+> 3. **As 1, notifications first.**
+> 4. **As 1, banners in a bay on black.**
+
+And against T203: **this direction or the side panel over the desktop (A)?** If this one, T203's center candidates are set aside; the cards and the banners carry over.
+
+### Not checked
+
+- The slide was not watched running: the canvas pictures are still, and no frame-by-frame capture was made. That the windows do not move during it follows from how it is built (the contents hold the screen's width), not from a recording.
+- On a 1280 screen the column keeps its width, so the area keeps 880 pt (with 400) and a window placed for 1440 is partly hidden (the entry shows Files alone: Messages, placed for 1440, would reach past a 1280 screen); whether the column should be narrower there is open.
+- The desktop key (Super+N) is a button in the live entry, as in T203.
+
 ## Sources
 
 Read 2026-12-18; nothing of this project was sent in any query.
