@@ -35,7 +35,7 @@ pub fn element(id: NodeId, params: Option<&BTreeMap<String, f32>>) -> El {
     let handle = *r.handles.entry(id).or_insert(next + 1);
     r.next = r.next.max(handle);
     r.params.insert(handle, p);
-    el().effect_fallback(rune::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.002 }).effect(MARK).effect_data([handle as f32, 0.0, 0.0, 0.0])
+    el().effect(MARK).effect_data([handle as f32, 0.0, 0.0, 0.0])
 }
 
 fn params_of(handle: u32) -> Option<Params> {
