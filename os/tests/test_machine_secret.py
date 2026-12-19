@@ -2,7 +2,9 @@
 """Unit tests of os/files/machine-area/machine-secret (task T260): its HKDF
 against RFC 5869's test vectors, and its refusals with fake backends (a
 backend that gives too few bytes, too many, nothing with exit 0, or fails;
-an unknown use; a key written anywhere but a pipe).
+an unknown use; a key written anywhere but a pipe), and its choice of
+backend: only a probe's own "not on this machine" (exit 1) moves to the next
+in the list; a listed backend that is missing, not root's or broken stops.
 
     python3 -I os/tests/test_machine_secret.py
 
@@ -52,6 +54,7 @@ class Backends(unittest.TestCase):
         self.dir = os.path.join(self.tmp.name, "machine-secret.d")
         os.makedirs(self.dir)
         self.order = os.path.join(self.tmp.name, "backends")
+        self.state = os.path.join(self.tmp.name, "keeper")
         # Root's, as the real backends are; here, whoever runs the tests.
         self.owner = mock.patch.object(ms.os, "stat", side_effect=self.stat_as_root)
         self.owner.start()
@@ -80,7 +83,11 @@ class Backends(unittest.TestCase):
             f.write("# the order\n" + "\n".join(names) + "\n")
 
     def key(self, use="machine-area"):
-        return ms.key(use, order_file=self.order, backends_dir=self.dir, wait=1)
+        return ms.key(use, order_file=self.order, backends_dir=self.dir, wait=1, state_root=self.state)
+
+    def legacy(self):
+        return ms.legacy_key("machine-area-v1", order_file=self.order, backends_dir=self.dir, wait=1,
+                             state_root=self.state)
 
     def test_good_backend(self):
         self.backend("fake", "printf '%032d' 7")
@@ -142,32 +149,80 @@ class Backends(unittest.TestCase):
 
     def test_none_answers(self):
         self.backend("absent", "printf '%032d' 1", probe_rc=1)
-        self.use("absent", "missing")
+        self.backend("absent2", "printf '%032d' 1", probe_rc=1)
+        self.use("absent", "absent2")
         with self.assertRaisesRegex(ms.Refused, "no keeper answers"):
             self.key()
 
-    def test_bad_backend_name_refused(self):
-        self.use("../../bin/sh")
-        with self.assertRaisesRegex(ms.Refused, "no keeper answers.*not valid"):
+    # A keeper that is there but failing never hands over to the next one in
+    # the list, which may be weaker (the downgrade the design rules out).
+    def test_broken_probe_stops(self):
+        self.backend("broken", "printf '%032d' 1", probe_rc=2)
+        self.backend("weaker", "printf '%032d' 2")
+        self.use("broken", "weaker")
+        with self.assertRaisesRegex(ms.Refused, "broken probe: exit 2"):
             self.key()
 
-    def test_group_writable_backend_refused(self):
+    def test_listed_but_missing_stops(self):
+        self.backend("weaker", "printf '%032d' 2")
+        self.use("missing", "weaker")
+        with self.assertRaisesRegex(ms.Refused, "missing"):
+            self.key()
+
+    def test_bad_backend_name_stops(self):
+        self.backend("weaker", "printf '%032d' 2")
+        self.use("../../bin/sh", "weaker")
+        with self.assertRaisesRegex(ms.Refused, "not valid"):
+            self.key()
+
+    def test_group_writable_backend_stops(self):
         self.backend("fake", "printf '%032d' 7")
+        self.backend("weaker", "printf '%032d' 2")
         os.chmod(os.path.join(self.dir, "fake"), 0o775)
-        self.use("fake")
+        self.use("fake", "weaker")
         with self.assertRaisesRegex(ms.Refused, "not a root-owned executable"):
+            self.key()
+
+    # The keeper's state folder: made by the seam, root's alone, given to
+    # every verb as ROUGE_KEEPER_STATE.
+    def test_state_folder_given_to_every_verb(self):
+        want = os.path.join(self.state, "fake")
+        p = os.path.join(self.dir, "fake")
+        with open(p, "w") as f:
+            f.write("#!/bin/sh\n"
+                    f'[ "$ROUGE_KEEPER_STATE" = "{want}" ] && [ -d "$ROUGE_KEEPER_STATE" ] || exit 9\n'
+                    'case "$1" in probe) echo fake ;; derive) printf "%032d" 3 ;; esac\n')
+        os.chmod(p, 0o755)
+        self.use("fake")
+        self.assertEqual(len(self.key()), 32)
+        self.assertEqual(stat.S_IMODE(os.lstat(want).st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(os.lstat(self.state).st_mode), 0o700)
+
+    def test_state_folder_link_refused(self):
+        self.backend("fake", "printf '%032d' 7")
+        self.use("fake")
+        os.makedirs(self.state, mode=0o700)
+        os.symlink(self.tmp.name, os.path.join(self.state, "fake"))
+        with self.assertRaisesRegex(ms.Refused, "not a folder"):
+            self.key()
+
+    def test_state_root_link_refused(self):
+        self.backend("fake", "printf '%032d' 7")
+        self.use("fake")
+        os.symlink(self.tmp.name, self.state)
+        with self.assertRaisesRegex(ms.Refused, "not a folder"):
             self.key()
 
     def test_legacy_only_for_tpm2(self):
         self.backend("fake", "printf '%032d' 7")
         self.use("fake")
         with self.assertRaisesRegex(ms.Refused, "only with the tpm2 backend"):
-            ms.legacy_key("machine-area-v1", order_file=self.order, backends_dir=self.dir, wait=1)
+            self.legacy()
 
     def test_legacy_is_the_old_hex(self):
         self.backend("tpm2", '[ "$2" = "rouge machine-area v1" ] && printf "%032d" 5 || exit 9')
         self.use("tpm2")
-        got = ms.legacy_key("machine-area-v1", order_file=self.order, backends_dir=self.dir, wait=1)
+        got = self.legacy()
         self.assertEqual(got, (b"%032d" % 5).hex().encode())
 
 

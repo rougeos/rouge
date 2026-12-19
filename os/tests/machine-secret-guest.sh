@@ -7,9 +7,10 @@
 #   machine-secret-guest.sh
 #
 # The states (os/files/machine-area/rouge-machine-area): A slot 0 only (an
-# area made before machine-secret), B slots 0 and 1 (the new key added, the
-# old not yet removed), C slot 1 only. Each is made from the running area
-# with the keys machine-secret gives, then the real unit is started on it.
+# area made before machine-secret), B slots 0 and 1 (the new key added; the
+# old one kept, so that the previous image still opens the area), C slot 1
+# only (an area made by this image). Each is made from the running area with
+# the keys machine-secret gives, then the real unit is started on it.
 set -u
 I=/var/lib/rouge/machine/machine.area
 MS=/usr/libexec/rouge/machine-secret
@@ -20,6 +21,9 @@ result() { echo "result $1 $2"; }
 area_open() { mountpoint -q /var/lib/rouge/area && echo open || echo closed; }
 stop_area() { systemctl stop rouge-accounts.service rouge-machine-area.service; }
 start_area() { systemctl reset-failed rouge-machine-area.service 2>/dev/null; systemctl start rouge-machine-area.service; }
+# What the previous image does: open slot 0 with the old key.
+old_opens() { cryptsetup open --test-passphrase --type luks2 --key-file <("$MS" legacy-key machine-area-v1) \
+    --keyfile-size 64 --key-slot 0 --disable-external-tokens "$I"; }
 journal() { journalctl -o cat --no-pager -u rouge-machine-area.service --since "@$1" | grep 'rouge-machine-area:'; }
 # The keys, only through pipes; the old one with slot 1 as the key that
 # authorizes, the new one with slot 0.
@@ -72,23 +76,24 @@ cat /run/ms1-sampled.txt
 journal "$t"
 leaks=$(grep -c -e "$K" -e "$L" <(journalctl -b -o cat --no-pager) /run/ms1-sampled.txt 2>/dev/null | awk -F: '{s += $NF} END {print s + 0}')
 echo "== after A: slots $(slots), $(area_open), marker $(cat "$MARK" 2>&1); keys in the journal or the sample: $leaks"
-[ "$(slots)" = "1:" ] && [ "$(area_open)" = open ] && [ "$(cat "$MARK")" = ms1 ] \
+old_opens; echo "== the previous image's key still opens slot 0: exit $?"
+old_opens; result previous-image-still-opens $([ $? = 0 ] && echo yes || echo no)
+[ "$(slots)" = "0:1:" ] && [ "$(area_open)" = open ] && [ "$(cat "$MARK")" = ms1 ] \
     && grep -q '^held a key: 0$' /run/ms1-sampled.txt && grep -q 'cryptsetup luksAddKey' /run/ms1-sampled.txt && [ "$leaks" = 0 ]
 result migrated-from-A $([ $? = 0 ] && echo yes || echo no)
 
-# State B: the new key added, the old one not yet removed (a start cut off
-# between the two).
-stop_area; add_old
+# State B, the resting state: opened with the new key, nothing changed.
+stop_area
 echo "== state B: slots $(slots)"
 t=$(date +%s); start_area; journal "$t"
 echo "== after B: slots $(slots), $(area_open), marker $(cat "$MARK" 2>&1)"
-[ "$(slots)" = "1:" ] && [ "$(area_open)" = open ] && [ "$(cat "$MARK")" = ms1 ]
+[ "$(slots)" = "0:1:" ] && [ "$(area_open)" = open ] && [ "$(cat "$MARK")" = ms1 ] && old_opens
 result migrated-from-B $([ $? = 0 ] && echo yes || echo no)
 
 # A failure on the way: state A with slot 1 taken by a key that is not
 # ours, so the new key cannot be added. The area must open on its old key
 # and keep it.
-stop_area; add_old; kill_new
+stop_area; kill_new
 cryptsetup luksAddKey --key-file <("$MS" legacy-key machine-area-v1) --keyfile-size 64 --new-key-slot 1 \
     --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$I" <(head -c 32 /dev/urandom)
 echo "== state A with a foreign slot 1: slots $(slots)"
@@ -97,7 +102,7 @@ echo "== after: slots $(slots), $(area_open), marker $(cat "$MARK" 2>&1)"
 [ "$(slots)" = "0:1:" ] && [ "$(area_open)" = open ] && [ "$(cat "$MARK")" = ms1 ]
 result failed-add-keeps-old $([ $? = 0 ] && echo yes || echo no)
 
-# Back to C for whatever follows: the foreign slot removed, then migrated.
+# Back to B for whatever follows: the foreign slot removed, then migrated.
 stop_area
 cryptsetup luksKillSlot --key-file <("$MS" legacy-key machine-area-v1) --keyfile-size 64 "$I" 1
 start_area

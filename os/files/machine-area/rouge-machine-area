@@ -20,18 +20,25 @@
 # a pipe (bash's process substitution, /dev/fd/N), with --keyfile-size so
 # that a short or empty answer is an error, never a key.
 #
-# Key slots: slot 1 holds that key. Slot 0 held the key of areas made
+# Key slots: slot 1 holds that key. Slot 0 holds the key of areas made
 # before machine-secret: the TPM's HMAC of "rouge machine-area v1" as
-# hexadecimal text. Such an area is migrated at its first start under this
-# script (migrate, below): the new key is added to slot 1, proven to open
-# the area, and only then is slot 0 removed. Each step is a write of the
-# LUKS2 header, which keeps two copies and switches between them whole, so
-# a start cut off at any point leaves one of three states, each of which the
-# next start opens and finishes:
-#   A  slot 0 only (before)        opened with the old key; migrated
-#   B  slots 0 and 1 (added)       opened with the new key; slot 0 removed
-#   C  slot 1 only (migrated)      opened with the new key
-# Any failure on the way leaves slot 0 in place and the area open.
+# hexadecimal text. Such an area gets the new key in slot 1 at its first
+# start under this script (migrate, below), proven to open the area, and
+# keeps slot 0: the previous image, which bootc keeps and an update goes
+# back to when the new one fails, knows only slot 0. The rule: what a new
+# image writes, the previous image must still open. Removing slot 0 is a
+# later step, for a release from which no image before machine-secret can
+# be gone back to (os/docs/sealing.md). Keeping it costs nothing against
+# what we defend today: the old key is the same keeper's answer for another
+# label. The LUKS2 header keeps two copies and switches between them whole,
+# so a start cut off at any point leaves one of these states:
+#   A  slot 0 only (before)        opened with the old key; slot 1 added
+#   B  slots 0 and 1               opened with the new key; the resting state
+#   C  slot 1 only                 an area made by this script
+# Any failure on the way leaves slot 0 in place and the area open. An area
+# made by this script (C) does not open under an image from before
+# machine-secret: that is a fresh install followed by a switch to an older
+# image, which is not supported.
 #
 # Simplified from spec 04 section 3.6, and said so in spec 23: the key is not
 # bound to our signed boot policy (any system booted on this machine can
@@ -51,12 +58,16 @@ old_slot=0
 
 log() { echo "rouge-machine-area: $*"; }
 
-new_key() { "${ms}" key machine-area; }
-old_key() { "${ms}" legacy-key machine-area-v1; }
+# machine-secret's own messages (a refusal, a keeper's fault; never a
+# secret) go to the log through fd 3, while cryptsetup's are quieted below:
+# so a keeper's error and a key that does not fit read differently.
+exec 3>&2
+new_key() { "${ms}" key machine-area 2>&3; }
+old_key() { "${ms}" legacy-key machine-area-v1 2>&3; }
 
 # Open with one slot's key and no token: a token planted in a substituted
-# header is never tried (spec 04 section 3.6.2, proof step 4). Quiet when
-# the slot is not the one: the caller says what happened.
+# header is never tried (spec 04 section 3.6.2, proof step 4). cryptsetup is
+# quiet when the slot is not the one: the caller says what happened.
 open_new() {
     cryptsetup open --type luks2 --key-file <(new_key) --keyfile-size 32 --key-slot "${new_slot}" \
         --disable-external-tokens "$1" "${name}" 2>/dev/null
@@ -70,32 +81,26 @@ slot_active() {
     cryptsetup luksDump "${image}" | grep -Eq "^  ${1}: luks2"
 }
 
-# State B to C: the new key has just opened the area, so slot 0 can go. The
-# new key is given as the remaining one (luksKillSlot asks for it), which
-# proves once more that it opens a slot that stays.
-remove_old() {
-    if cryptsetup luksKillSlot --key-file <(new_key) --keyfile-size 32 "${image}" "${old_slot}"; then
-        log "migrated: the key from before machine-secret (slot ${old_slot}) is removed"
-    else
-        log "the key from before machine-secret (slot ${old_slot}) could not be removed; kept, tried again at the next start"
-    fi
-}
-
-# State A to C, with the area open through slot 0.
+# State A to B, with the area open through slot 0: add the new key to slot
+# 1 and prove that it opens the area. Slot 0 stays (header comment).
 migrate() {
-    log "migrating the area made before machine-secret: adding its new key (slot ${new_slot})"
+    if slot_active "${new_slot}"; then
+        log "slot ${new_slot} holds a key that is not the keeper's; the area stays on its old key (slot ${old_slot})"
+        return 0
+    fi
+    log "an area made before machine-secret: adding its new key (slot ${new_slot}); the old one (slot ${old_slot}) is kept"
     if ! cryptsetup luksAddKey --key-file <(old_key) --keyfile-size 64 --new-keyfile-size 32 \
             --new-key-slot "${new_slot}" --pbkdf pbkdf2 --pbkdf-force-iterations 1000 \
             "${image}" <(new_key); then
         log "the new key could not be added; the area stays on its old key (slot ${old_slot})"
         return 0
     fi
-    if ! cryptsetup open --test-passphrase --type luks2 --key-file <(new_key) --keyfile-size 32 \
+    if cryptsetup open --test-passphrase --type luks2 --key-file <(new_key) --keyfile-size 32 \
             --key-slot "${new_slot}" --disable-external-tokens "${image}"; then
+        log "migrated: the new key (slot ${new_slot}) opens the area"
+    else
         log "the new key was added but does not open the area; the old key (slot ${old_slot}) is kept"
-        return 0
     fi
-    remove_old
 }
 
 create() {
@@ -150,12 +155,12 @@ start() {
         exit 1
     fi
     log "keeper: ${keeper}"
+    # What its binding means here (no secret), once at each opening.
+    "${ms}" describe 2>&3 | while IFS= read -r line; do log "keeper: ${line}"; done
     [ -e "${image}" ] || create
     if open_new "${image}"; then
-        # State C, or B after a start cut off before slot 0 was removed.
-        if slot_active "${old_slot}"; then
-            remove_old
-        fi
+        # State B or C.
+        :
     elif open_old "${image}"; then
         # State A: an area made before machine-secret.
         migrate

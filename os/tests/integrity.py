@@ -2795,7 +2795,7 @@ def t_machine_secret():
         _, out = v.run("bash /run/ms1.sh 2>&1", timeout=600)
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
-    want = ["fresh-slot1-only", "migrated-from-A", "migrated-from-B", "failed-add-keeps-old"]
+    want = ["fresh-slot1-only", "migrated-from-A", "previous-image-still-opens", "migrated-from-B", "failed-add-keeps-old"]
     ok = all(got.get(k) == "yes" for k in want)
     record("MS1", "The machine area through machine-secret; its migration from each state a cut start can leave",
            crit, ok, f"results: {got}\n{out}")
@@ -2805,11 +2805,16 @@ def t_update_from_old():
     """U3: an update from the newest green base run on main to this run's
     image (image B), on a disk with an account and a marker in its machine
     area: the area opens after the update, migrated if it was made before
-    machine-secret, and again at a second start; the account signs in."""
+    machine-secret, and again at a second start; the account signs in. Then
+    back to main's image (bootc rollback): the area still opens there, and
+    the account signs in (what a new image writes, the previous image must
+    still open)."""
     crit = ("A disk installed from the TEST image of the newest successful base run on main, started with a TPM; an "
             "account u3 made with a password and a marker written in the machine area. After `bootc switch` to this "
-            "run's image B and a restart: the system runs B, the area is open with key slot 1 only, the marker is "
-            "there, u3 signs in with its password (its folder opens); after one more restart, the same")
+            "run's image B and a restart: the system runs B, the area is open, key slot 1 is there (and slot 0 too, if "
+            "main's image made the area before machine-secret), the marker is there, u3 signs in with its password "
+            "(its folder opens); after one more restart, the same. After `bootc rollback` and a restart: main's "
+            "image runs, the area is open, the marker is there, u3 signs in")
     if not (A.old_disk and A.image_b):
         record("U3", "Update from main's image: the machine area and an account kept", crit, False,
                f"no disk from main's image ({A.old_disk!r}) or no image B ({A.image_b})")
@@ -2822,9 +2827,9 @@ def t_update_from_old():
              "rouge-accounts signout u3 >/dev/null 2>&1; "
              "journalctl -b -o cat --no-pager -u rouge-machine-area.service | grep 'rouge-machine-area:' | tail -6")
 
-    def judged(out):
-        return ("image B" in out and "slots 1:" in out and "area open" in out and "marker u3" in out
-                and "folder open" in out)
+    def judged(out, image_b=True):
+        return (("image B" in out) == image_b and re.search(r"^slots (0:)?1:$", out, re.M) is not None
+                and "area open" in out and "marker u3" in out and "folder open" in out)
 
     def restart(v, what):
         m = v.mark()
@@ -2858,6 +2863,16 @@ def t_update_from_old():
             good = judged(out)
             ok &= good
             ev.append(f"-- this run's image, start {n} ({'ok' if good else 'NOT OK'}):\n{out}")
+        # Back to main's image, as an update that fails goes back.
+        _, rb = v.run("bootc rollback 2>&1 | tail -3; echo rc=$?", timeout=600)
+        ev.append(f"rollback:\n{rb}")
+        if ok and restart(v, "the rollback"):
+            _, out = v.run(check, timeout=300)
+            good = judged(out, image_b=False)
+            ok &= good
+            ev.append(f"-- main's image again ({'ok' if good else 'NOT OK'}):\n{out}")
+        else:
+            ok = False
         v.poweroff()
     record("U3", "Update from main's image: the machine area and an account kept", crit, ok, "\n".join(ev))
 
