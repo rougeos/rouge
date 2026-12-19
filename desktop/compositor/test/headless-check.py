@@ -1263,7 +1263,7 @@ def painter(renderer, target, work):
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
     BLUE, RED, GREY, BACK = (0x33, 0x66, 0xcc), (0xcc, 0x33, 0x33), (0x80, 0x80, 0x80), (40, 46, 58)
     # The fallback made in code: a plain bar, a disc, no title.
-    FALLBACK = [GREY, GREY, BACK]
+    FALLBACK = [(0xd8, 0xd8, 0xd8), GREY, BACK]
     shown = [  # kind, state, w, h, x, y
         (1, 0, 120, 24, 40, 40),   # bar_middle
         (3, 0, 20, 20, 200, 42),   # button: close
@@ -1596,13 +1596,261 @@ def window_frames(renderer, target, work):
         stop(comp, log)
 
 
+def server_frames(renderer, target, work):
+    """T120 stage 3: server frames for windows that ask for them
+    (xdg-decoration), from the test painter's styled pieces. Each check
+    names its point."""
+    rt = os.path.join(work, renderer + "-ssd")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
+    BAR, BACK = 28, (40, 46, 58)
+    ACTIVE, INACTIVE, BUTTON, PRESSED, DIMMED, TITLE = (0x33, 0x66, 0xcc), (0xa0, 0xa8, 0xb0), (0xcc, 0x88, 0x00), (0x66, 0x44, 0x00), (0x99, 0x99, 0x99), (0x22, 0x22, 0x22)
+    FB_BAR = (0xd8, 0xd8, 0xd8)
+
+    def run_one(name, scale, body, painter=True):
+        extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, name, env, extra)
+        probes = []
+        try:
+            body(comp, ctl, cenv, probes, scale)
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+    def pic(ctl):
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def byid(ctl, i):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
+    def at(rows, scale, x, y):
+        return pixel(rows, int(x * scale), int(y * scale))
+
+    def points(w):
+        x, y, wd = w["x"], w["y"], w["width"]
+        return {"start": (x + 4, y - 14), "middle": (x + 66, y - 14), "end": (x + wd - 4, y - 14),
+                "close": (x + 15, y - 14), "minimize": (x + 35, y - 14), "zoom": (x + 55, y - 14),
+                "title": (x + 182, y - 14), "above": (x + 150, y - BAR - 10)}
+
+    def open_window(ctl, cenv, probes, rgb, mode):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        pr(f"toplevel 300 200 {rgb}")
+        i = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
+        if mode:
+            pr("decoration" + (" server" if mode == "server" else ""))
+            pr("frame 500")
+        return pr, i
+
+    def main_steps(comp, ctl, cenv, probes, scale):
+        name = renderer
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
+        p2, id2 = open_window(ctl, cenv, probes, "aa5533", "client")
+        w1, w2 = byid(ctl, id1), byid(ctl, id2)
+        # Move the second aside so that the first's frame is clear.
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_drag", "x": w2["x"] + 150, "y": w2["y"] + 100, "to_x": 120, "to_y": 480})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        w2 = byid(ctl, id2)
+        ask(ctl, {"cmd": "test_click", "x": w1["x"] + 150, "y": w1["y"] + 100})
+        w1 = byid(ctl, id1)
+        fr = w1.get("frame") or {}
+        check(w1.get("decorated") is True and fr == {"x": w1["x"], "y": w1["y"] - BAR, "width": w1["width"], "height": w1["height"] + BAR},
+              f"{name}: a window that asks server side gets a frame whose bar is above its content: {w1.get('decorated')} {fr} (frame)")
+        check(w2.get("decorated") is False and not w2.get("frame"),
+              f"{name}: one that asks client side gets none: {w2.get('decorated')} (frame)")
+        wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["end"]), ACTIVE), 5)
+        rows = pic(ctl)
+        q = points(w1)
+        got = {k: at(rows, scale, *v) for k, v in q.items()}
+        want = {"start": ACTIVE, "middle": ACTIVE, "end": ACTIVE, "close": BUTTON, "minimize": BUTTON, "zoom": BUTTON, "title": TITLE, "above": BACK}
+        check(all(close(got[k], want[k]) for k in want), f"{name}: the bar, its three buttons on the left and the title, from the painter's pieces: {got} (bar)")
+        x2, y2 = w2["x"], w2["y"]
+        check(close(at(rows, scale, x2 + 150, y2 - 10), BACK), f"{name}: no bar above the client-side window (frame)")
+
+        # Active and inactive follow the focus.
+        ask(ctl, {"cmd": "test_click", "x": x2 + 150, "y": y2 + 100})
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), INACTIVE) and close(at(pic(ctl), scale, *points(w1)["close"]), DIMMED), 3)
+        check(ok, f"{name}: with the focus elsewhere the bar and the buttons are the inactive pieces (active, inactive)")
+        ask(ctl, {"cmd": "test_click", "x": w1["x"] + 150, "y": w1["y"] + 100})
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), ACTIVE), 3)
+        check(ok, f"{name}: and the active ones when it comes back (active, inactive)")
+
+        # A drag on the bar moves the window; the app sees no press.
+        b0 = int(p1("pointer").split()[3])
+        sx, sy = points(w1)["middle"]
+        ask(ctl, {"cmd": "test_drag", "x": sx, "y": sy, "to_x": sx + 40, "to_y": sy + 30})
+        w1b = byid(ctl, id1)
+        b1 = int(p1("pointer").split()[3])
+        check((w1b["x"] - w1["x"], w1b["y"] - w1["y"]) == (40, 30) and b1 == b0,
+              f"{name}: a drag on the bar moves the window by (40,30): {(w1b['x'] - w1['x'], w1b['y'] - w1['y'])}, {b1 - b0} button events to the app (move)")
+        w1 = w1b
+
+        # An edge outside the content resizes from it.
+        ask(ctl, {"cmd": "test_drag", "x": w1["x"] + w1["width"] + 3, "y": w1["y"] + 100, "to_x": w1["x"] + w1["width"] + 43, "to_y": w1["y"] + 100})
+        p1("frame 500")
+        r = byid(ctl, id1)
+        check((r["width"], r["x"]) == (w1["width"] + 40, w1["x"]), f"{name}: a drag just outside the right edge resizes: {r['width']} at {r['x']} (resize)")
+        ask(ctl, {"cmd": "test_drag", "x": r["x"] + 150, "y": r["y"] - BAR + 1, "to_x": r["x"] + 150, "to_y": r["y"] - BAR - 19})
+        p1("frame 500")
+        time.sleep(0.2)
+        r2 = byid(ctl, id1)
+        check((r2["height"], r2["y"]) == (r["height"] + 20, r["y"] - 20), f"{name}: a drag on the bar's top edge resizes from the top: {r2['height']} at {r2['y']} (resize)")
+        w1 = r2
+
+        # Double press on the bar: zoom, and back.
+        sx, sy = points(w1)["middle"]
+        for _ in range(2):
+            ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        p1("frame 500")
+        time.sleep(0.2)
+        m = byid(ctl, id1)
+        out = (int(SIZE[0] / scale), int(SIZE[1] / scale))
+        check(m.get("maximized") and (m["x"], m["y"], m["width"], m["height"]) == (0, BAR, out[0], out[1] - BAR),
+              f"{name}: a double press on the bar zooms, the bar inside the output: {m['x']},{m['y']} {m['width']}x{m['height']} (double press)")
+        sx, sy = points(m)["middle"]
+        for _ in range(2):
+            ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        p1("frame 500")
+        time.sleep(0.2)
+        u = byid(ctl, id1)
+        check(not u.get("maximized") and (u["x"], u["y"], u["width"], u["height"]) == (w1["x"], w1["y"], w1["width"], w1["height"]),
+              f"{name}: and again back to where and how large it was: {u['x']},{u['y']} {u['width']}x{u['height']} (double press)")
+
+        # The zoom button, the minimize button (nothing yet), the pressed look.
+        ask(ctl, {"cmd": "test_click", "x": points(u)["zoom"][0], "y": points(u)["zoom"][1]})
+        p1("frame 500")
+        z = byid(ctl, id1)
+        ask(ctl, {"cmd": "test_click", "x": points(z)["zoom"][0], "y": points(z)["zoom"][1]})
+        p1("frame 500")
+        time.sleep(0.2)
+        z2 = byid(ctl, id1)
+        check(z.get("maximized") and not z2.get("maximized") and (z2["x"], z2["y"]) == (u["x"], u["y"]),
+              f"{name}: the zoom button zooms, and back (zoom button)")
+        # A drag on a zoomed window's bar leaves the zoom with the window under the pointer.
+        ask(ctl, {"cmd": "test_click", "x": points(z2)["zoom"][0], "y": points(z2)["zoom"][1]})
+        p1("frame 500")
+        z3 = byid(ctl, id1)
+        gx, gy = z3["x"] + 400, z3["y"] - 14
+        ask(ctl, {"cmd": "test_drag", "x": gx, "y": gy, "to_x": gx, "to_y": gy + 100})
+        p1("frame 500")
+        time.sleep(0.2)
+        d = byid(ctl, id1)
+        under = d["x"] <= gx < d["x"] + d["width"] and d["y"] - BAR <= gy + 100 < d["y"]
+        check(z3.get("maximized") and not d.get("maximized") and d["width"] == z2["width"] and under,
+              f"{name}: a drag on a zoomed window's bar gives back its size with the bar under the pointer: {d['x']},{d['y']} {d['width']}x{d['height']} (move)")
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        ask(ctl, {"cmd": "test_drag", "x": d["x"] + 150, "y": d["y"] + 100, "to_x": z2["x"] + 150, "to_y": z2["y"] + 100})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        ask(ctl, {"cmd": "test_click", "x": points(z2)["minimize"][0], "y": points(z2)["minimize"][1]})
+        mn = byid(ctl, id1)
+        check((mn["x"], mn["y"], mn.get("maximized")) == (z2["x"], z2["y"], False), f"{name}: the minimize button does nothing yet (minimize)")
+        cx, cy = points(z2)["close"]
+        ask(ctl, {"cmd": "test_button", "x": cx, "y": cy, "state": "press"})
+        # Read up and left of the pointer, whose arrow is drawn at it.
+        held = wait_for(lambda: close(at(pic(ctl), scale, cx - 4, cy - 4), PRESSED), 3)
+        held_px = at(pic(ctl), scale, cx - 4, cy - 4)
+        ask(ctl, {"cmd": "test_button", "x": cx + 100, "y": cy + 60, "state": "release"})
+        closes0 = p1("pings").split()[3]
+        back = wait_for(lambda: close(at(pic(ctl), scale, cx, cy), BUTTON), 3)
+        check(held and closes0 == "0" and back,
+              f"{name}: a button shows its pressed piece while held, and a release outside it does nothing: held {held} {held_px}, closes {closes0}, back {back} (pressed)")
+        ask(ctl, {"cmd": "test_click", "x": cx, "y": cy})
+        # The close reaches the probe when the compositor next flushes.
+        sent = wait_for(lambda: p1("pings").split()[3] == "1", 3)
+        check(sent, f"{name}: the close button sends close: {p1('pings')} (close button)")
+
+        # An app that does not answer: moved and zoomed all the same; close
+        # only logged (after the ping of the last press: one a second).
+        time.sleep(1.1)
+        p1("freeze")
+        ask(ctl, {"cmd": "test_click", "x": z2["x"] + 150, "y": z2["y"] + 100})
+        wait_for(lambda: byid(ctl, id1).get("answering") is False, 3)
+        sx, sy = points(z2)["middle"]
+        ask(ctl, {"cmd": "test_drag", "x": sx, "y": sy, "to_x": sx - 30, "to_y": sy + 20})
+        f1 = byid(ctl, id1)
+        ask(ctl, {"cmd": "test_click", "x": points(f1)["zoom"][0], "y": points(f1)["zoom"][1]})
+        f2 = byid(ctl, id1)
+        ask(ctl, {"cmd": "test_click", "x": points(f2)["close"][0], "y": points(f2)["close"][1]})
+        logged = any("not answering" in l and "close" in l for l in open(os.path.join(rt, renderer + "-main.log")))
+        p1("thaw")
+        time.sleep(0.3)
+        closes = p1("pings").split()[3]
+        check(f1["answering"] is False and (f1["x"] - z2["x"], f1["y"] - z2["y"]) == (-30, 20) and f2.get("maximized") and logged and closes == "1",
+              f"{name}: a window whose app does not answer is moved and zoomed by its frame, and its close is only logged: answering {f1['answering']}, "
+              f"moved {(f1['x'] - z2['x'], f1['y'] - z2['y'])}, zoomed {f2.get('maximized')}, logged {logged}, closes {closes} (not answering)")
+
+        # A painter killed changes nothing on screen.
+        before = ask(ctl, {"cmd": "picture"})["png"]
+        pid = int(re.search(r"started \(pid (\d+)\)", open(os.path.join(rt, renderer + "-main.log")).read()).group(1))
+        os.kill(pid, signal.SIGKILL)
+        time.sleep(0.6)
+        check(ask(ctl, {"cmd": "picture"})["png"] == before, f"{name}: the painter killed changes nothing on screen (painter killed)")
+
+    run_one(renderer + "-main", 1, main_steps)
+
+    def scale2(comp, ctl, cenv, probes, scale):
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
+        w = byid(ctl, id1)
+        wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["end"]), ACTIVE), 5)
+        rows = pic(ctl)
+        q = points(w)
+        got = {k: at(rows, scale, *q[k]) for k in ("start", "end", "close", "title", "above")}
+        want = {"start": ACTIVE, "end": ACTIVE, "close": BUTTON, "title": TITLE, "above": BACK}
+        check(all(close(got[k], want[k]) for k in want), f"{renderer}: at scale 2, the bar and its pieces where expected: {got} (scale 2)")
+
+    run_one(renderer + "-scale2", 2, scale2)
+
+    def fallback(comp, ctl, cenv, probes, scale):
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
+        w = byid(ctl, id1)
+        q = points(w)
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *q["end"]), FB_BAR), 5)
+        rows = pic(ctl)
+        got = {k: at(rows, scale, *q[k]) for k in ("start", "middle", "end", "close", "title")}
+        want = {"start": FB_BAR, "middle": FB_BAR, "end": FB_BAR, "close": (0x80, 0x80, 0x80), "title": FB_BAR}
+        check(ok and all(close(got[k], want[k]) for k in want),
+              f"{renderer}: with no painter the frame is the fallback made in code, a plain bar and gray buttons, no title: {got} (fallback)")
+
+    run_one(renderer + "-fallback", 1, fallback, painter=False)
+
+    def timing(comp, ctl, cenv, probes, scale):
+        for i in range(6):
+            open_window(ctl, cenv, probes, f"{0x224466 + 0x101010 * i:06x}", "server")
+        ws = ask(ctl, {"cmd": "windows"})["windows"]
+        ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+        a = cpu_sample(comp.pid)
+        ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
+        b = cpu_sample(comp.pid)
+        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
+        span = b[0] - a[0]
+        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
+        waited = (b[3] - a[3]) / span
+        bound = FRAME_P95_BOUND_MS[renderer]
+        seen = f"six server-framed windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
+        check(len(ws) == 6 and all(w.get("decorated") for w in ws), f"{renderer}: six server-framed windows for the timing (frame time)")
+        if free < 1.0 or waited > 0.1:
+            print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
+        else:
+            check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+
+    run_one(renderer + "-timing", 1, timing)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, cascade, stage1, painter, window_frames, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, cascade, stage1, painter, window_frames, server_frames, pieces, pieces_review, faults]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:

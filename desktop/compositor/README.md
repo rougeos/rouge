@@ -42,7 +42,10 @@ shares no build with the renderer.
   seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
   shell's processes only (below, and "Security notes").
-  - xdg-decoration always answers client-side: our apps draw their own chrome.
+  - xdg-decoration answers client-side unless a client asks for server side: then it gets our
+    frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
+    own (and keeps the modifier drag). Smithay at our pin sends the decoration's configure only
+    when the mode changes, so a second request for server side gets the toplevel's configure alone.
   - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
@@ -211,7 +214,7 @@ shares no build with the renderer.
   copies each at once into a store keyed by the painter's *set* (its name for its look), and
   switches to a new set all at once, when every piece in use has come. Until a piece comes, and
   whenever a painter fails or goes, the compositor draws its own fallback, made in code (a plain
-  bar, a disc for a button, no title, no shadow, square corners), and a painter that goes leaves
+  light bar, a gray disc for a button, no title, no shadow, square corners), and a painter that goes leaves
   its set on screen.
 - **Shadows and rounded corners** (task T120, stage 2 (ii); `src/frames.rs`), from the painter's
   pieces, for a window that has declared a corner radius (for now only through the check's
@@ -224,6 +227,33 @@ shares no build with the renderer.
   or scaled by a viewport keeps square corners until the GLES path that clips in a shader. Without
   the pieces, no shadow and square corners. Subsurfaces outside the window's geometry are cut
   away on a framed window; its popups are not cut.
+- **Server frames** (task T120, stage 3; `src/decorations.rs`), for a window that asks for them
+  through xdg-decoration. A title bar 28 points high (`BAR`) is drawn above the client's surface,
+  from the painter's pieces: the bar's start, its middle (stretched) and its end, three buttons on
+  the left in the classic order (close, minimize, zoom), and the title, each for the active or
+  inactive state; a held button shows its pressed piece. Until a piece comes the fallback made in
+  code is drawn (a plain light bar, gray discs), so a frame is never missing; a title has no
+  fallback, so with no painter there is no title text (the compositor draws no text).
+  - *Geometry.* The client's surface is the window's content, and everything the protocol speaks
+    of is the content: `x`, `y`, `width`, `height` in `windows` are the content's, and `frame` is
+    the whole frame, the bar included (its `y` is 28 points higher, its height 28 more). A new
+    window is placed with its whole frame centered, so the bar is on the output. A maximized
+    window's content fills the usable area less the bar, and the bar sits at the area's top. The
+    place and size saved when a window is maximized are its content's, and are given back when it
+    leaves the maximized state (for a client drawing its own frame, the place only: it chooses its
+    own size, as before).
+  - *Input.* The compositor answers every press on a frame itself, and the client sees none: a
+    drag on the bar moves the window; a press within 8 points outside the frame (`EDGE_BAND`), or on
+    the bar's top 4 points, resizes from that edge or corner; a double press on the bar (within
+    0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
+    nothing. Close asks the app to close; minimize does nothing yet (what it does before a dock
+    exists is an open question); zoom maximizes and back. The pointer over a frame is the
+    compositor's, so no window under it gets enter or motion.
+  - *When the app does not answer*, moving, resizing and zooming still work, since they are the
+    compositor's alone (the client's surface keeps its old size until it answers). Close on a
+    window marked not answering is only logged; Force Quit is stage 5.
+  - A server-framed window gets no shadow and no rounded corners yet (its radius would round its
+    content under the bar).
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -342,7 +372,7 @@ What a client can and cannot do today:
 
 A background scene; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; compositor-drawn frames of T120; the start-up picture as the first
+the reserved action of T107; minimize; a server frame's hover look and its shadow; the start-up picture as the first
 frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
 BuildStream element.
 
@@ -403,6 +433,17 @@ EOF
 systemctl -M dev@ --user daemon-reload
 rouge-session start dev
 ```
+
+## Troubleshooting
+
+- **"Unable to become drm master, assuming unprivileged mode"** (a warning from Smithay, at start
+  on the screen). It is expected when the session is run by logind: the card comes from logind
+  through libseat, and logind has already made that open file the DRM master for the active
+  session, so Smithay's own attempt (`DRM_IOCTL_SET_MASTER`, in `DrmDeviceFd::new` at our pin) is
+  refused or not needed. Smithay then only skips dropping and taking master itself on pause and
+  resume; logind does that on a VT switch. Mode setting works all the same. It would matter only
+  if mode setting then failed with a permission error, which would mean the card was not opened
+  through the session.
 
 ## Software rendering
 
@@ -516,6 +557,20 @@ window gets nothing (its corners are its own). Then the frame time with six fram
 drawn in full (`bench`, test input only), against a p95 bound per renderer
 (`FRAME_P95_BOUND_MS`); on a loaded machine (less than one free core, or the compositor waiting
 for a core more than a tenth of the time) it prints UNJUDGED, which is not a pass.
+
+Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
+styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
+a frame with its bar above its content, and one that asks client side gets none; the bar's three
+pieces, three buttons on the left and the title where expected; the inactive pieces when the focus
+is elsewhere, and the active ones again; a drag on the bar moves the window and the app sees no
+press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
+the bar zooms with the bar inside the output, and a second one gives back the place and the size;
+the zoom button zooms and back; the minimize button does nothing; a held button shows its
+pressed piece and a release outside it does nothing; the close button sends close; a window whose
+app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
+killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
+frame is the fallback (a plain bar, gray buttons, no title); and the frame time with six
+server-framed windows, with the same bounds and the same UNJUDGED rule as above.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own

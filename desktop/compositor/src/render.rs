@@ -169,12 +169,12 @@ where
         let Some(loc) = s.space.element_location(w) else { continue };
         let bbox = Rectangle::new(loc - w.geometry().loc + w.bbox().loc, w.bbox().size);
         let frame = s.frames.get(&crate::state::win_id(w));
-        let reach = frame.map(|f| f.shadow.iter().fold(bbox, |b, (_, _, at)| b.merge(*at))).unwrap_or(bbox);
+        let reach = frame.map(|f| f.shadow.iter().chain(&f.bar).fold(bbox, |b, (_, _, at)| b.merge(*at))).unwrap_or(bbox);
         if !out_geo.overlaps(reach) {
             continue;
         }
         let render_loc = (loc - w.geometry().loc - out_geo.loc).to_physical_precise_round(scale);
-        match frame.filter(|f| !f.body.is_empty() || !f.shadow.is_empty()) {
+        match frame.filter(|f| !f.body.is_empty() || !f.shadow.is_empty() || !f.bar.is_empty()) {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
             Some(f) => window_framed(r, &mut out, w, f, render_loc, out_geo.loc, scale),
         }
@@ -185,7 +185,7 @@ where
     out
 }
 
-/// A framed window, front to back: its popups, its corners, its surfaces
+/// A framed window, front to back: its popups, its bar, its corners, its surfaces
 /// cut to its body (or whole), its shadow.
 fn window_framed<R>(
     r: &mut R,
@@ -216,6 +216,7 @@ fn window_framed<R>(
             }
         }
     };
+    memory(r, out, &f.bar);
     memory(r, out, &f.corners);
     let tree = |r: &mut R| -> Vec<WaylandSurfaceRenderElement<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, scale, 1.0, Kind::Unspecified)

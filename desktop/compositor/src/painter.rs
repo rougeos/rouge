@@ -190,10 +190,11 @@ impl Key {
         }
     }
 
-    /// Whether frames.rs reads this kind's pixels (kept as bytes, not as a
-    /// renderer's buffer).
+    /// Whether this kind is kept as bytes (frames.rs and decorations.rs
+    /// cut, multiply or copy them for each window) rather than as a
+    /// renderer's buffer: all but the cursor.
     fn kept_as_pixels(&self) -> bool {
-        self.kind == SHADOW || self.kind == CORNER_MASK
+        self.kind != CURSOR
     }
 }
 
@@ -337,6 +338,9 @@ pub struct Painter {
     tick: u64,
     fallback: HashMap<Key, MemoryRenderBuffer>,
     fallback_bytes: usize,
+    /// The check's pieces as buffers (their key and number), kept while
+    /// shown.
+    test_bufs: Vec<(Key, u64, MemoryRenderBuffer)>,
     /// Pieces shown by the check (`test_piece`), with where.
     pub test_shown: Vec<(Key, Rectangle<i32, Logical>)>,
     /// What the next frame draws: a buffer, its size in pixels, and its
@@ -367,6 +371,7 @@ impl Painter {
             tick: 0,
             fallback: HashMap::new(),
             fallback_bytes: 0,
+            test_bufs: Vec::new(),
             test_shown: Vec::new(),
             ready: Vec::new(),
         }
@@ -390,7 +395,18 @@ impl Painter {
     /// The buffer to draw for a key: the shown set's, else the fallback
     /// made in code (None: nothing is drawn).
     fn drawn(&mut self, key: &Key) -> Option<MemoryRenderBuffer> {
-        if let Some(b) = self.current(key).and_then(|p| p.buf.clone()) {
+        if let Some(p) = self.current(key) {
+            if let Some(b) = &p.buf {
+                return Some(b.clone());
+            }
+            let number = p.number;
+            if let Some((_, _, b)) = self.test_bufs.iter().find(|(k, n, _)| k == key && *n == number) {
+                return Some(b.clone());
+            }
+            let p = self.current(key)?;
+            let b = MemoryRenderBuffer::from_slice(p.px()?, Fourcc::Argb8888, (key.width as i32, key.height as i32), 1, Transform::Normal, None);
+            self.test_bufs.retain(|(k, _, _)| k != key);
+            self.test_bufs.push((key.clone(), number, b.clone()));
             return Some(b);
         }
         if let Some(b) = self.fallback.get(key) {
@@ -446,15 +462,21 @@ impl Painter {
     }
 }
 
-/// Fallback pictures, made in code: a plain bar, a disc for a button;
-/// nothing for a title, a shadow or a corner (square), and nothing for a
-/// cursor (the built-in arrow is drawn instead).
 fn fallback(key: &Key) -> Option<MemoryRenderBuffer> {
+    let px = fallback_px(key)?;
+    Some(MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (key.width as i32, key.height as i32), 1, Transform::Normal, None))
+}
+
+/// Fallback pictures, made in code (premultiplied ARGB, as in memory): a
+/// plain light bar, a gray disc for a button; nothing for a title, a
+/// shadow or a corner (square), and nothing for a cursor (the built-in
+/// arrow is drawn instead).
+pub fn fallback_px(key: &Key) -> Option<Vec<u8>> {
     if !matches!(key.kind, BAR_START | BAR_MIDDLE | BAR_END | BUTTON) {
         return None;
     }
     let (w, h) = (key.width as usize, key.height as usize);
-    let grey = [0x80u8, 0x80, 0x80, 0xff];
+    let grey = if key.kind == BUTTON { [0x80u8, 0x80, 0x80, 0xff] } else { [0xd8u8, 0xd8, 0xd8, 0xff] };
     let mut px = vec![0u8; w * h * 4];
     if key.kind == BUTTON {
         let (cx, cy, r) = (w as f32 / 2.0, h as f32 / 2.0, w.min(h) as f32 / 2.0);
@@ -473,7 +495,7 @@ fn fallback(key: &Key) -> Option<MemoryRenderBuffer> {
             c.copy_from_slice(&grey);
         }
     }
-    Some(MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (w as i32, h as i32), 1, Transform::Normal, None))
+    Some(px)
 }
 
 impl Comp {
@@ -514,7 +536,9 @@ impl Comp {
                 self.painter.ready.push((b, (k.width as i32, k.height as i32), *r));
             }
         }
-        self.painter.test_shown = shown;
+        let painter = &mut self.painter;
+        painter.test_bufs.retain(|(k, _, _)| shown.iter().any(|(s, _)| s == k));
+        painter.test_shown = shown;
         self.frames_prepare();
         let p = &mut self.painter;
         if p.seen != p.wanted {

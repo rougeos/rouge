@@ -6,6 +6,9 @@
 //!                [--mode MODE] [--back NAME] [--count N] [--rebind MS]
 //!                [--exit-on-error CODE] [--first-delay MS]
 //!
+//! --styled: each kind and state its own color (a bar's `--color` when
+//! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
+//! inactive; a title 222222, 555555 inactive), for the frames' checks.
 //! --wait: before it binds the global. --slow: each answer waits this long;
 //! --first-delay: the first answer only.
 //! Pieces are plain `--color`, but for two kinds: a shadow is a band all
@@ -112,6 +115,23 @@ fn buffer(shm: &WlShm, qh: &QueueHandle<State>, w: i32, h: i32, px: impl Fn(i32,
     (b, file)
 }
 
+/// --styled: a color for each kind and state (RGB).
+fn styled_color(kind: u32, state: u32, bar: [u8; 3]) -> [u8; 3] {
+    const BUTTON: u32 = mgr::Kind::Button as u32;
+    const TITLE: u32 = mgr::Kind::Title as u32;
+    match (kind, state) {
+        (BUTTON, s) => match s % 4 {
+            2 => [0x66, 0x44, 0x00],
+            3 => [0x99, 0x99, 0x99],
+            _ => [0xcc, 0x88, 0x00],
+        },
+        (TITLE, 0) => [0x22, 0x22, 0x22],
+        (TITLE, _) => [0x55, 0x55, 0x55],
+        (_, 0) => bar,
+        _ => [0xa0, 0xa8, 0xb0],
+    }
+}
+
 fn dispatch(queue: &mut EventQueue<State>, st: &mut State) {
     if let Err(e) = queue.blocking_dispatch(st) {
         eprintln!("test-painter: disconnected: {e}");
@@ -127,6 +147,7 @@ fn main() {
     let color = u32::from_str_radix(&opt("--color").unwrap_or_else(|| "3366cc".into()), 16).expect("--color RRGGBB");
     let [_, r, g, b] = color.to_be_bytes();
     let mode = opt("--mode").unwrap_or_else(|| "normal".into());
+    let styled = args.iter().any(|a| a == "--styled");
     let wait = Duration::from_millis(opt("--wait").map_or(0, |v| v.parse().unwrap()));
     let slow = Duration::from_millis(opt("--slow").map_or(0, |v| v.parse().unwrap()));
 
@@ -227,7 +248,8 @@ fn main() {
                     (buf, file, 0, 0)
                 }
                 _ => {
-                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |_, _| [b, g, r, 255]);
+                    let [cr, cg, cb] = if styled { styled_color(p.kind, p.state, [r, g, b]) } else { [r, g, b] };
+                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |_, _| [cb, cg, cr, 255]);
                     (buf, file, 0, 0)
                 }
             };
