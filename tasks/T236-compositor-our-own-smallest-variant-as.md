@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T02:37Z
+updated: 2026-12-19T02:51Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ This first stage is the smallest thing worth having: one output, the seat from l
 
 - 2026-12-19T02:36Z started
 - 2026-12-19T02:37Z Started: branch kit/t236 from origin/main; making own VM (build/mac-vm-comp, port 2292) from base run 50425448809 in the background; reading the proof's compositor code.
+- 2026-12-19T02:48Z Crate desktop/compositor compiles on Smithay 82b88fd (udev/DRM + headless, GLES/llvmpipe/pixman, xdg-shell, layer-shell, decoration client-side, viewporter, fractional scale, presentation time, cursor-shape, data device, control socket). Next: headless check and the build for the image.
+- 2026-12-19T02:51Z Headless check passes (test/headless-check.py): pixman and GLES on llvmpipe on the build machine; idle draws its first frame then none, window listed and drawn where listed, idle with a window draws none, SIGTERM exits 0 and removes sockets. Commit on kit/t236 (not pushed yet).
