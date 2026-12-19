@@ -10,7 +10,7 @@
 // overlay, it is a status named with the whole change, never takes the focus or a press, and
 // nothing in it changes on hover. Placed at the top of a screen `screenWidth` wide, its top at the
 // bar's top.
-import { useEffect, useState, type FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { SceneView } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData } from "@rouge-kit/icons";
@@ -114,12 +114,19 @@ export const LiquidOverlay: FC<LiquidOverlayProps> = props => {
   // A new emergence is a new scene element, so that its motion starts from inside the bar.
   const [epoch, setEpoch] = useState(0);
   const [isContentShown, setContentShown] = useState(isShown && !hasMotion);
+  // Whether it was shown at the last change: only a change from hidden to shown starts a new
+  // emergence (the first picture, a held moment and a change of the knobs do not).
+  const wasShown = useRef(isShown);
+  const isHeld = hold !== undefined;
 
   useEffect(() => {
+    if (isHeld) return undefined;
+    const isNew = isShown && !wasShown.current;
+    wasShown.current = isShown;
     if (isShown) {
       setStage("out");
-      setEpoch(e => e + 1);
-      setContentShown(!hasMotion);
+      if (isNew) setEpoch(e => e + 1);
+      if (isNew || !hasMotion) setContentShown(!hasMotion);
       if (!hasMotion) return undefined;
       const t = setTimeout(() => setContentShown(true), motion.separate * motion.duration * 1000);
       return () => clearTimeout(t);
@@ -128,7 +135,7 @@ export const LiquidOverlay: FC<LiquidOverlayProps> = props => {
     setStage(s => (s === "gone" || !hasMotion ? "gone" : "back"));
     const t = setTimeout(() => setStage("gone"), motion.backDuration * 1000);
     return () => clearTimeout(t);
-  }, [isShown, hasMotion, motion.separate, motion.duration, motion.backDuration]);
+  }, [isShown, isHeld, hasMotion, motion.separate, motion.duration, motion.backDuration]);
 
   if (hold === undefined && stage === "gone") return null;
   const box = liquidBox(motion, screenWidth);
