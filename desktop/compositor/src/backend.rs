@@ -16,7 +16,6 @@ use smithay::{
         },
     },
     reexports::{
-        calloop::timer::{TimeoutAction, Timer},
         pixman,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
@@ -159,14 +158,9 @@ impl Comp {
         if let Some(last) = h.last_frame
             && let Some(wait) = frame.checked_sub(last.elapsed()).filter(|w| !w.is_zero())
         {
-            self.render_queued = true;
-            let _ = self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
-                state.render_queued = false;
-                if state.dirty {
-                    state.render();
-                }
-                TimeoutAction::Drop
-            });
+            if !self.render_after(wait) {
+                tracing::error!("cannot pace the next frame");
+            }
             return;
         }
         self.dirty = false;
@@ -211,7 +205,7 @@ impl Comp {
                 }
                 self.after_frame(&states, drawn);
             }
-            Err(e) => tracing::error!("headless frame: {e}"),
+            Err(e) => self.frame_failed(&format!("headless frame: {e}")),
         }
     }
 

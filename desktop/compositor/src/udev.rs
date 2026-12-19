@@ -12,7 +12,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use smithay::{
@@ -26,7 +26,7 @@ use smithay::{
         drm::{
             DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime, DrmNode,
             NodeType,
-            compositor::FrameFlags,
+            compositor::{FrameFlags, PrimaryPlaneElement},
             exporter::gbm::GbmFramebufferExporter,
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
         },
@@ -47,7 +47,10 @@ use smithay::{
     },
     output::Mode,
     reexports::{
-        calloop::LoopHandle,
+        calloop::{
+            LoopHandle, RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
         drm::control::{Device as _, ModeTypeFlags, connector, crtc},
         input::Libinput,
         rustix::fs::OFlags,
@@ -109,6 +112,11 @@ pub struct Udev {
     pub mode_size: Size<i32, Physical>,
     /// A frame is queued and its page flip has not completed.
     pub flip_pending: bool,
+    /// When it was queued, and the timer that gives up on its completion.
+    flip_queued_at: Option<Instant>,
+    flip_watchdog: Option<RegistrationToken>,
+    /// Failed attempts to take the screen and input back after a pause.
+    resume_tries: u32,
     /// The session is active: we hold the screen.
     pub active: bool,
 }
@@ -351,7 +359,11 @@ impl UdevOpen {
         handle
             .insert_source(drm_notifier, |event, meta, state| match event {
                 DrmEvent::VBlank(_) => state.on_vblank(meta),
-                DrmEvent::Error(e) => tracing::error!("DRM: {e:?}"),
+                DrmEvent::Error(e) => {
+                    tracing::error!("DRM: {e:?}");
+                    // A completion may never come for the frame in flight.
+                    state.flip_lost("a DRM error");
+                }
             })
             .map_err(|e| format!("DRM events: {e}"))?;
 
@@ -365,6 +377,7 @@ impl UdevOpen {
             .map_err(|e| format!("session events: {e}"))?;
 
         let mode_size = Size::from((drm_mode.size().0 as i32, drm_mode.size().1 as i32));
+        let active = session.is_active();
         Ok(Udev {
             session,
             screen,
@@ -376,7 +389,12 @@ impl UdevOpen {
             connector_name,
             mode_size,
             flip_pending: false,
-            active: true,
+            flip_queued_at: None,
+            flip_watchdog: None,
+            resume_tries: 0,
+            // Started on another VT, the session is not ours yet: its
+            // activation draws the first frame.
+            active,
         })
     }
 }
@@ -386,8 +404,26 @@ impl Comp {
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Udev(u) = &mut self.backend else { return };
-        if !u.active || u.flip_pending {
-            // The page flip, or the session's return, draws it.
+        if !u.active {
+            // The session's return draws it.
+            return;
+        }
+        if u.flip_pending {
+            // The page flip's completion draws it; if none comes, the
+            // watchdog does.
+            if u.flip_watchdog.is_none() {
+                let wait = Duration::from_secs(1).saturating_sub(u.flip_queued_at.map_or(Duration::ZERO, |t| t.elapsed()));
+                u.flip_watchdog = self
+                    .handle
+                    .insert_source(Timer::from_duration(wait), |_, _, state| {
+                        if let Backend::Udev(u) = &mut state.backend {
+                            u.flip_watchdog = None;
+                        }
+                        state.flip_lost("no page flip completion in 1 s");
+                        TimeoutAction::Drop
+                    })
+                    .ok();
+            }
             return;
         }
         self.dirty = false;
@@ -397,7 +433,17 @@ impl Comp {
                 let elems = scene(r, &input);
                 output
                     .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| (!f.is_empty, f.states))
+                    .map(|f| {
+                        // Without usable fences, the frame must be finished
+                        // before it is queued for scan-out.
+                        if f.needs_sync()
+                            && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
+                            && e.sync.wait().is_err()
+                        {
+                            tracing::warn!("waiting for the frame's rendering was interrupted");
+                        }
+                        (!f.is_empty, f.states)
+                    })
                     .map_err(|e| format!("{e:?}"))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
@@ -412,19 +458,21 @@ impl Comp {
         let (drawn, states) = match result {
             Ok(v) => v,
             Err(e) => {
-                tracing::error!("frame: {e:?}");
+                self.frame_failed(&format!("render: {e}"));
                 return;
             }
         };
-        let mut drawn = drawn;
         if drawn {
             let feedback = self.take_feedback(&states);
             let Backend::Udev(u) = &mut self.backend else { return };
             match on_screen!(&mut u.screen, |_m, o| o.queue_frame(Some(feedback)).map_err(|e| format!("{e:?}"))) {
-                Ok(()) => u.flip_pending = true,
+                Ok(()) => {
+                    u.flip_pending = true;
+                    u.flip_queued_at = Some(Instant::now());
+                }
                 Err(e) => {
-                    tracing::error!("queue frame: {e:?}");
-                    drawn = false;
+                    self.frame_failed(&format!("queue frame: {e}"));
+                    return;
                 }
             }
         }
@@ -457,6 +505,9 @@ impl Comp {
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
         u.flip_pending = false;
+        if let Some(t) = u.flip_watchdog.take() {
+            self.handle.remove(t);
+        }
         self.frames.flips += 1;
         if self.frames.first_flip_ms.is_none() {
             self.frames.first_flip_ms = Some(self.ms_since_start());
@@ -466,31 +517,84 @@ impl Comp {
         }
     }
 
-    fn on_session(&mut self, event: SessionEvent) {
+    /// The frame in flight will not complete (an error, or no completion
+    /// in time): count it as done, reset the CRTC's state so the next
+    /// commit sets it again, and draw.
+    fn flip_lost(&mut self, why: &str) {
         let Backend::Udev(u) = &mut self.backend else { return };
+        if !u.flip_pending {
+            return;
+        }
+        tracing::warn!("page flip lost ({why}): drawing again");
+        if let Some(t) = u.flip_watchdog.take() {
+            self.handle.remove(t);
+        }
+        let done = on_screen!(&mut u.screen, |_m, o| o.with_compositor(|c| {
+            let _ = c.reset_state();
+            c.frame_submitted().map_err(|e| format!("{e:?}"))
+        }));
+        if let Ok(Some(Some(mut fb))) = done {
+            fb.discarded();
+        }
+        u.flip_pending = false;
+        u.flip_queued_at = None;
+        self.schedule_redraw();
+    }
+
+    fn on_session(&mut self, event: SessionEvent) {
         match event {
             SessionEvent::PauseSession => {
+                let Backend::Udev(u) = &mut self.backend else { return };
                 tracing::info!("session paused: the screen and input are given back");
                 u.active = false;
+                u.resume_tries = 0;
                 u.libinput.suspend();
                 on_screen!(&mut u.screen, |m, _o| m.pause());
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("session active again");
-                if u.libinput.resume().is_err() {
-                    tracing::warn!("libinput resume failed");
-                }
-                on_screen!(&mut u.screen, |m, o| {
-                    if let Err(e) = m.lock().activate(false) {
-                        tracing::warn!("DRM activate: {e}");
-                    }
-                    o.reset_buffers();
-                });
-                u.active = true;
-                u.flip_pending = false;
-                self.schedule_redraw();
+                self.resume();
             }
         }
+    }
+
+    /// Take the screen and input back. What fails is tried again, after
+    /// 100 ms, doubling to 2 s, while the session stays active.
+    fn resume(&mut self) {
+        let Backend::Udev(u) = &mut self.backend else { return };
+        if !u.session.is_active() || u.active {
+            return;
+        }
+        let input = u.libinput.resume().is_ok();
+        let screen = on_screen!(&mut u.screen, |m, o| match m.lock().activate(false) {
+            Ok(()) => {
+                o.reset_buffers();
+                Ok(())
+            }
+            Err(e) => Err(e.to_string()),
+        });
+        if input && screen.is_ok() {
+            u.active = true;
+            u.resume_tries = 0;
+            u.flip_pending = false;
+            u.flip_queued_at = None;
+            if let Some(t) = u.flip_watchdog.take() {
+                self.handle.remove(t);
+            }
+            self.schedule_redraw();
+            return;
+        }
+        u.resume_tries = u.resume_tries.saturating_add(1);
+        let delay = (Duration::from_millis(100) * (1u32 << u.resume_tries.min(5))).min(Duration::from_secs(2));
+        tracing::warn!(
+            "taking the session back failed (input {}, screen {:?}); again in {delay:?}",
+            if input { "ok" } else { "failed" },
+            screen
+        );
+        let _ = self.handle.insert_source(Timer::from_duration(delay), |_, _, state| {
+            state.resume();
+            TimeoutAction::Drop
+        });
     }
 
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {

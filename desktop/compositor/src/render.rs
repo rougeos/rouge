@@ -5,7 +5,10 @@
 //! wake. On the screen, frames are paced by page flips; headless, by a
 //! timer at the output's refresh.
 
-use std::{collections::VecDeque, time::Duration};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
@@ -172,13 +175,61 @@ impl Comp {
                 state.render();
             }
         });
+        // An idle callback runs only once the loop wakes: wake it, or the
+        // frame waits for an unrelated event.
+        self.loop_signal.wakeup();
+    }
+
+    /// Render again after `delay` (if still wanted). False if the timer
+    /// could not be made.
+    pub fn render_after(&mut self, delay: Duration) -> bool {
+        if self.render_queued {
+            return true;
+        }
+        let ok = self
+            .handle
+            .insert_source(Timer::from_duration(delay), |_, _, state| {
+                state.render_queued = false;
+                if state.dirty {
+                    state.render();
+                }
+                TimeoutAction::Drop
+            })
+            .is_ok();
+        self.render_queued = ok;
+        ok
     }
 
     pub fn render(&mut self) {
+        // Passes that draw nothing (commits without damage) at most one a
+        // refresh interval.
+        let frame = self.frame_duration();
+        if let Some(t) = self.last_empty_pass
+            && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
+        {
+            self.dirty = true;
+            self.render_after(wait);
+            return;
+        }
         match &self.backend {
             crate::backend::Backend::Headless(_) => self.render_headless(),
             crate::backend::Backend::Udev(_) => self.render_udev(),
         }
+    }
+
+    /// A frame could not be drawn: draw again later (sooner at first), and
+    /// send the frame callbacks anyway, so that no client waits on us.
+    pub fn frame_failed(&mut self, why: &str) {
+        self.render_failures = self.render_failures.saturating_add(1);
+        if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
+            tracing::error!("frame not drawn ({} in a row): {why}", self.render_failures);
+        }
+        self.dirty = true;
+        let delay = (self.frame_duration() * (1u32 << self.render_failures.min(6))).min(Duration::from_secs(1));
+        if !self.render_after(delay) {
+            tracing::error!("cannot schedule a retry: the next event draws");
+        }
+        self.send_frame_callbacks();
     }
 
     pub fn has_window(&self) -> bool {
@@ -209,7 +260,12 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
+        self.render_failures = 0;
+        self.last_empty_pass = (!drawn).then(Instant::now);
         if drawn {
+            if let Some(t) = self.callbacks_timer.take() {
+                self.handle.remove(t);
+            }
             self.send_frame_callbacks();
         } else if self.callbacks_timer.is_none() {
             let d = self.frame_duration();

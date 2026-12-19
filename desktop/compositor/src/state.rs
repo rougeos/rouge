@@ -121,6 +121,11 @@ pub struct Comp {
     pub dirty: bool,
     /// A render is queued as an idle callback or a timer.
     pub render_queued: bool,
+    /// Renders that failed in a row: the retry waits longer each time.
+    pub render_failures: u32,
+    /// When the last pass that drew nothing ran (a flood of commits
+    /// without damage gets one pass a refresh interval).
+    pub last_empty_pass: Option<Instant>,
     /// Frame callbacks owed after a frame that drew nothing (sent one frame
     /// later, so a client that commits without damage cannot spin us).
     pub callbacks_timer: Option<RegistrationToken>,
@@ -212,6 +217,8 @@ impl Comp {
             windows_placed: 0,
             dirty: true,
             render_queued: false,
+            render_failures: 0,
+            last_empty_pass: None,
             callbacks_timer: None,
             recent_input: VecDeque::new(),
         })
