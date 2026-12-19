@@ -136,7 +136,7 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
     let options = OverlayOptions { placement: Some(placement(s)), display: display(s), keys, input: input(s.pointer), ..OverlayOptions::default() };
     OverlaySpec::new(name, (0.0, 0.0), crate::view::view)
         .poll(crate::view::poll)
-        .on_key(crate::view::on_key)
+        .on_key(on_key)
         .compositor(rune::compose::StatelessCompositor::new(crate::scene::Scenes::default()))
         // A layer surface, never an ordinary window in its place: `WaylandSurface::LayerOnly`
         // once the renderer's pin carries it (patches/rune/proposed/overlay-layer-only.patch).
@@ -153,6 +153,18 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
 /// (a display unplugged), told to the app as `onClose`, not a reason to exit.
 static EVER_SHOWN: AtomicBool = AtomicBool::new(false);
 
+fn trace() -> bool {
+    std::env::var_os("KIT_SHELL_TRACE").is_some()
+}
+
+/// Keys reaching the surface (the view's own handler), traced with KIT_SHELL_TRACE.
+fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
+    if trace() {
+        eprintln!("kit: shell surface key: {k:?}");
+    }
+    crate::view::on_key(h, k, tx)
+}
+
 fn on_availability(_h: &mut Host, a: Availability, _tx: &mut Tx) {
     match a {
         Availability::Available => {
@@ -162,9 +174,10 @@ fn on_availability(_h: &mut Host, a: Availability, _tx: &mut Tx) {
             if wants_keys && let Some(o) = OVERLAY.get() {
                 o.request_keys();
             }
-            if !EVER_SHOWN.swap(true, Ordering::Relaxed) && std::env::var_os("KIT_SHELL_TRACE").is_some() {
+            if !EVER_SHOWN.swap(true, Ordering::Relaxed) && trace() {
                 let d = OVERLAY.get().and_then(|o| o.surface_description()).unwrap_or_default();
-                eprintln!("kit: shell surface available: {d}");
+                let c = OVERLAY.get().map(|o| o.capabilities());
+                eprintln!("kit: shell surface available: {d}; keys asked: {wants_keys}; {c:?}");
             }
         }
         Availability::Unavailable if !EVER_SHOWN.load(Ordering::Relaxed) => {

@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, RUN, find, pointer, window_rect  # noqa: E402
+from kitapp import App, RUN, centre, find, pointer, window_rect  # noqa: E402
 from behaviour import check, failures, typed  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
@@ -167,15 +167,16 @@ def overlay_check(w):
     try:
         shown_surface(s)
         ow, oh = output_size()
-        # A point on both the overlay's square (200 by 200 at the display's centre) and the button.
-        r = window_rect(w.p.pid)
-        b = find(w.tree(), "sh-press")["bounds"]
-        bx0, by0 = r["x"] + b[0], r["y"] + b[1]
-        x0, y0 = max(bx0, (ow - 200) // 2) + 4, max(by0, (oh - 200) // 2) + 4
+        # The button's centre, which the square (200 by 200 at the display's centre) covers.
+        x0, y0 = centre(w, "sh-press")
+        sq = ((ow - 200) // 2, (oh - 200) // 2)
+        assert sq[0] < x0 < sq[0] + 200 and sq[1] < y0 < sq[1] + 200, ("the square does not cover the button", x0, y0, sq)
         on_square = near(colour_at(int(x0), int(y0)), (0x20, 0x40, 0xc0))
         # The same press with nothing over the button first: the window takes it.
         s.stop()
+        pointer("move", int(x0), int(y0) + 1)
         pointer("move", int(x0), int(y0))
+        time.sleep(0.3)
         pointer("click", int(x0), int(y0))
         time.sleep(0.5)
         control = find(w.tree(), "sh-press").get("label")
@@ -235,6 +236,8 @@ def main():
                 check("shell." + f.__name__.replace("_check", "").replace("_", "-"), False, {"error": str(e)[:800]})
     finally:
         w.stop()
+        if failures:
+            log_tail(w)
     return len(failures)
 
 
