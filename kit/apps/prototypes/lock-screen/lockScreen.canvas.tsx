@@ -399,6 +399,10 @@ export const LockScreenGoldLook = entry("Lock screen: the gold's rays, shine and
   </Grid>
 ), { group: GROUP, size: [1560, 1100], padding: 24, background: "sunken" });
 
+export const LockScreenGoldClock = entry("Lock screen: the gold around the clock (compare)", () => (
+  <LockScreen design="b" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest />
+), { group: GROUP, size: [W + 48, H + 48], padding: 24, background: "sunken" });
+
 export const LockScreenPeople = entry("Lock screen: one, three and twelve people (compare)", () => (
   <Grid>
     {DESIGNS.map(d => (
