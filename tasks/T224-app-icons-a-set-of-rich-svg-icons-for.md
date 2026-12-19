@@ -5,9 +5,7 @@ status: in-progress
 owner: app icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T00:24Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-19T01:01Z
 ---
 
 ## Goal
@@ -24,6 +22,10 @@ App icons, stage 1: three style directions, each drawn for Files, Settings, Mail
 2. A's objects on C's deep colored tiles
 3. B, paper and glass
 4. C, the bold symbol with depth
+
+## Answer
+
+- 2026-12-19T01:01Z option 4: C, the bold symbol with depth; Given in conversation with the coordinator, 2026-12-18: "For app icons: so far Option C is by far the best. But I'm not the biggest fan of the colors. Settings grey is too dark, browser is a weird color. Also, the folder icon looks off. But great first attempt." So: direction C; a revision round on the four before the set is drawn (Settings' grey lighter, another color for the browser, the folder redrawn).
 
 ## Done when
 
@@ -46,3 +48,5 @@ App icons, stage 1: three style directions, each drawn for Files, Settings, Mail
 - 2026-12-19T00:19Z Correction: the first 'Done when' item was ticked too early by the directing agent; its last part (the owner picks one) is not yet true. The task tool has no untick; the coordinator should untick it until the owner has chosen.
 - 2026-12-19T00:24Z Stage 1 read by the coordinator: the three sheets (a dimensional object, b paper and glass, c bold symbol with depth) at every size on light and dark, and the review page's text and markup in full (it names nothing of ours). The page is with the owner as a private page titled 'App icons: three directions', with the macOS reference row the owner asked for. The first 'Done when' item was ticked early by the agent and is unticked: the owner has not chosen yet. Question in the inbox.
 - 2026-12-19T00:24Z asked: App icons, stage 1: three style directions, each drawn for Files, Settings, Mail and Browser, are on the private page 'App icons: three directions' (link in the coordinator's message), at 256 down to 16 px, on light and dark, in a dock, with macOS's icons as the reference row. A: one glossy object per app on a lightly tinted tile. B: flat layers with a frosted glass sheet on a rich tile. C: a heavy white symbol with a visible side on a deep tile. The agent's pick is A (the richest, the most consistent family; its weak point is 16 px, to be fixed by larger subjects at small sizes). The chosen direction is then drawn for the whole first set. A note on what to change in the one you pick is welcome (tile color strength, how glossy, the subjects). (1: A, the dimensional object on a light tinted tile; 2: A's objects on C's deep colored tiles; 3: B, paper and glass; 4: C, the bold symbol with depth)
+- 2026-12-19T01:01Z answered: option 4 (C, the bold symbol with depth); Given in conversation with the coordinator, 2026-12-18: "For app icons: so far Option C is by far the best. But I'm not the biggest fan of the colors. Settings grey is too dark, browser is a weird color. Also, the folder icon looks off. But great first attempt." So: direction C; a revision round on the four before the set is drawn (Settings' grey lighter, another color for the browser, the folder redrawn).
+- 2026-12-19T01:01Z Owner chose direction C (bold symbol with depth): 'so far Option C is by far the best. But I'm not the biggest fan of the colors. Settings grey is too dark, browser is a weird color. Also, the folder icon looks off.' Round 2 of the review started: three lighter greys for Settings, three or four browser hues shown as family rows, three folder constructions, and the palette written as a rule with a hue for each app of the first set.

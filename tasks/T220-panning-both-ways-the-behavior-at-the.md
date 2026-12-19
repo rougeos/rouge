@@ -5,13 +5,24 @@ status: in-progress
 owner: pan edges agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T00:58Z
+updated: 2026-12-19T01:05Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T134
 ---
 
 ## Goal
 
 The owner, 2026-12-18, on the canvas's stage, which pans freely in both directions since T134: "For the 'panning both ways' scroll. It mostly works, but I think we need an agent to look into the behavior at the edges, it's kind of buggy. (When rubber banding and such)".
+
+## Choice
+
+The two-way pan's edges are fixed and live in your canvas (restarted a moment ago). Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all. Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content. Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift). Try it on the canvas stage. Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far.
+
+1. Good as it is; leave the lists alone
+2. Good, and give ordinary lists the same flick-back glide
+3. Good, but content that fits should not stretch (or only vertically, as macOS)
+4. Still off: I will describe it
 
 ## Done when
 
@@ -30,3 +41,5 @@ The owner, 2026-12-18, on the canvas's stage, which pans freely in both directio
 - 2026-12-19T00:28Z Coordinator pushed the patch to the fork (ecae9f02, pin-2026-12-18e). On kit/t220: merged origin/main, moved the pin to ecae9f02 (kit/Cargo.toml's nine lines, Cargo.lock), recorded the patch in kit/patches/rune/README.md and removed it from proposed/, removed the KNOWN marks so the six edge checks must pass, docs/scrolling.md updated. Commit 3849cd8b; workflow run next. Now taking a short look at where the flick-back glide loses speed.
 - 2026-12-19T00:38Z Flick-back distance (bounded look): no speed is lost after the edge is crossed. Trace of pan.edge.flick-in at the new pin: the return starts at 1887 pt/s, crosses at about 1616 pt/s, and the next frames move at 1509, 1458 pt/s; the coast takes over from the crossing speed, less one frame of the spring's decay (about 7%). That crossing speed matches a release speed of about 2200 pt/s gliding through the 150 pt of finger travel that the 11 pt stretch stands for (inv_rubber_band). The fingers reach about 5000 pt/s at the lift (43 pt in the last 8.3 ms), but the release is measured as the trackpad's average (Release::Average), as for every glide (scroll.launch.default fits it), which gives about 2200 for this ramp. So the 282 pt (against my estimate of about 530, which assumed 3000 pt/s) comes from the release measurement plus the 150 pt of travel the glide pays for, not from the hand-over. A shorter debit (letting the glide start from the edge with the release speed: about 450 pt) is a choice of physics, not a fix; AppKit's 1094 came from its own synthesized momentum and is not the reference. No patch proposed.
 - 2026-12-19T00:58Z Run 50418218913 on 3849cd8b (pin ecae9f02, main merged): arm64 and macOS passed, conformance 0 failed; the six edge checks pass (pan.edge.pull/reverse/catch/flick-in, pan.corner.pull/flick-in), scroll.replay as before (regrab-bounce still KNOWN under T098). The x86_64 jobs came with the pin move: build, conformance, unit-pictures and behaviour-1 passed, behaviour-2 was still running when read. Ready for the coordinator to land.
+- 2026-12-19T01:05Z Landed on main as 5a8ecf50 with the renderer's pin at ecae9f02 (branch run 50418218913 read by the agent: arm64 and macOS green, the six edge checks required and passing). Mac module rebuilt at the new pin (259 s), the owner's canvas and Tasks app reopened (healthy, 215 entries; recording rec-59 with the stage's offsets). Every entry rendered on the Mac before and after the pin move: 428 of 430 pictures identical, the two that differ are the motion loops, which always do. The feel under a real trackpad is the owner's to judge. Flick-back distance: no speed is lost at the edge (the agent's trace); the release speed is the usual trackpad average, so a longer glide would be a change of physics, the owner's choice.
+- 2026-12-19T01:05Z asked: The two-way pan's edges are fixed and live in your canvas (restarted a moment ago). Before: a drag that reached an edge stopped dead instead of stretching, the overshoot was kept as hidden travel (a dead zone coming back), and a corner did not move at all. Now a pull past an edge or a corner stretches under your fingers as macOS does (17.5 pt against macOS's 17 for the same pull) and shrinks as soon as you turn back; a flick back out of a stretch glides on into the content. Your own 21 s of swirls replayed: 68 frames off the fingers before, 9 after (all at a lift). Try it on the canvas stage. Two things are yours to choose: (1) an entry smaller than the stage now stretches when pulled, both ways; macOS's default stretches vertically always and horizontally only when the content is wider. (2) Ordinary one-way lists have the same short flick-back from a stretch (it ends 71 pt in; macOS glides far on); unchanged so far. (1: Good as it is; leave the lists alone; 2: Good, and give ordinary lists the same flick-back glide; 3: Good, but content that fits should not stretch (or only vertically, as macOS); 4: Still off: I will describe it)
