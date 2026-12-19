@@ -61,8 +61,10 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# Its numbers: a few MB in use; threads are bounded by the slots.
+# Its numbers: a few MB in use; exactly 37 threads, made at the start
+# (rouge_peer::serve: the accepting one, and PER_UID + TOTAL = 4 + 32 that
+# serve), whatever callers do. One more could not be made.
 MemoryMax=64M
-TasksMax=48
+TasksMax=37
 Restart=on-failure
 RestartSec=1

@@ -4,11 +4,13 @@ test a service brings"; task T213). Run as root by os/tests/accounts.py,
 part SV, on the TEST image, which carries rouge-example.
 
     service-guest.py before USER OTHER OUT NEVER
-        SV1 to SV7, SV9 and SV10. USER and OTHER signed in; OUT signed in
+        SV1 to SV7, SV9, SV10 and SV12. USER and OTHER signed in; OUT signed in
         once and out again; NEVER never signed in.
     service-guest.py after USER SECRET_SHA256 NEXT
         after a reboot: SV8, then SV11 (which stops the machine area: last).
     service-guest.py client METHOD       (as any user) one call; prints JSON
+    service-guest.py churn SECONDS      (as a user) four processes connect
+                                         and close; prints how many
     service-guest.py moved TARGET METHOD (as a user) move into the user's
                                          own cgroup TARGET, then call
 
@@ -18,7 +20,6 @@ checks ran and held (Verdicts, as in os/tests/integrity.py): a check not
 reached, a command that failed, or an exception fails it. A result whose
 positive control failed fails too.
 """
-import glob
 import hashlib
 import hmac
 import json
@@ -26,6 +27,7 @@ import os
 import pwd
 import re
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -76,8 +78,12 @@ class Verdicts:
 
 def call(method, path=SOCKET):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(15)
+    # A connect that waits (up to 15 s) for room in the socket's queue, as
+    # the service's own client does: one that does not wait is refused with
+    # EAGAIN whenever the queue is full (seen in SV12: one user can fill it).
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", 15, 0))
     s.connect(path)
+    s.settimeout(15)
     s.sendall(json.dumps({"method": f"org.rouge.Example.{method}", "parameters": {}}).encode() + b"\0")
     buf = b""
     while not buf.endswith(b"\0"):
@@ -113,7 +119,10 @@ def last_json(out):
 
 
 def user_json(user, args):
+    """The JSON a run as `user` printed, read only if the run succeeded."""
     rc, out, err = as_user(user, args)
+    if rc != 0:
+        return {"_rc": rc, "failed": (err or out)[-300:]}
     j = last_json(out)
     j["_rc"] = rc
     return j
@@ -132,29 +141,44 @@ def main_pid():
 
 
 def journal_since(t0):
+    """The service's journal since t0, or None if it could not be read."""
     rc, out, _ = sh(f"journalctl -b -u {UNIT} -o cat --no-pager --since=@{t0:.3f}", 30)
-    return out
+    return out if rc == 0 else None
 
 
-def logged(t0, line, wait=5):
-    """The service's own log line (its class for the caller), waited for."""
+def logged(t0, line, wait=5, times=1):
+    """The service's own log line (its class for the caller), `times` times,
+    waited for."""
     end = time.time() + wait
     while True:
         j = journal_since(t0)
-        if line in j.splitlines():
-            return True, line
+        if j is not None and j.splitlines().count(line) == times:
+            return True, f"{line} ({times}x)"
         if time.time() > end:
-            return False, f"not in the journal: {line!r}; seen: {j[-600:]!r}"
+            return False, f"not {times}x in the journal: {line!r}; seen: {('(journal not read)' if j is None else j)[-600:]!r}"
         time.sleep(0.3)
 
 
+def prop(unit, name, user=None):
+    """One property of a unit, or None if systemctl failed."""
+    m = f"-M {user}@ --user " if user else ""
+    rc, out, _ = sh(f"systemctl {m}show -P {name} {unit}")
+    return out if rc == 0 else None
+
+
 def manager_env(uid):
-    rc, out, _ = sh(f"systemctl start user@{uid}.service; systemctl show -P MainPID user@{uid}.service")
-    pid = out.splitlines()[-1] if out else ""
-    if rc != 0 or not pid.isdigit() or pid == "0":
+    """The environment of uid's manager, started fresh; None if it could
+    not be started or read."""
+    if sh(f"systemctl stop user@{uid}.service")[0] != 0 or sh(f"systemctl start user@{uid}.service")[0] != 0:
         return None
-    with open(f"/proc/{pid}/environ", "rb") as f:
-        return dict(x.split("=", 1) for x in f.read().decode().split("\0") if "=" in x)
+    pid = prop(f"user@{uid}.service", "MainPID")
+    if not pid or not pid.isdigit() or pid == "0":
+        return None
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            return dict(x.split("=", 1) for x in f.read().decode().split("\0") if "=" in x)
+    except OSError:
+        return None
 
 
 def secret_sha():
@@ -171,9 +195,10 @@ def before(user, other, out_user, never_user):
         "SV5": ["start", "modes", "reply", "service-mac", "user-mac", "root", "core", "filter", "after"],
         "SV6": ["c1", "restart", "c2", "pid-restart", "kill", "c3", "pid-kill", "secret"],
         "SV7": ["stop", "inactive", "socket", "cgroup", "credentials", "folder", "processes", "again"],
-        "SV9": ["repo", "install", "scope", "default", "granted", "granted-log", "host", "host-log"],
-        "SV10": ["out-mount", "out-fails", "out-238", "out-nothing", "never-fails", "never-238", "never-nothing",
-                 "person-env", "root-env", "high-env", "unit-path", "folder-dropin", "runtime-dropin"],
+        "SV9": ["repo", "install", "scope", "default", "granted", "granted-log", "host", "host-log", "removed"],
+        "SV12": ["churn", "root", "threads", "limit"],
+        "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")]
+                + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
     })
     uid = pwd.getpwnam(user).pw_uid
     ouid = pwd.getpwnam(other).pw_uid
@@ -253,8 +278,7 @@ def before(user, other, out_user, never_user):
                and c.get("parameters", {}).get("uid") == uid, c)
         r = user_json(user, f"moved {tgt} Reset")
         V.note("SV4", f"{key}-reset", r.get("moved_to") == rel and r.get("error") == NA, r)
-    j = journal_since(t0)
-    V.note("SV4", "logs", j.count(f"rouge-example: uid {uid} (user): Reset refused") == 2, j[-400:])
+    V.note("SV4", "logs", *logged(t0, f"rouge-example: uid {uid} (user): Reset refused", times=2))
 
     # SV5: the per-user half: its state and secret in the user's folder, its
     # reply whole and both MACs right, the unit's lines as the guide says.
@@ -264,7 +288,7 @@ def before(user, other, out_user, never_user):
     V.note("SV5", "start", rc == 0, f"rc={rc} {e5}")
     modes = {p: os.stat(p) for p in (d, f"{d}/secret", f"{d}/last.json") if os.path.exists(p)}
     V.note("SV5", "modes", len(modes) == 3 and all(s.st_uid == uid for s in modes.values())
-           and modes[d].st_mode & 0o777 == 0o700 and all(modes[p].st_mode & 0o777 == 0o600 for p in (f"{d}/secret", f"{d}/last.json")),
+           and modes[d].st_mode & 0o7777 == 0o700 and all(modes[p].st_mode & 0o7777 == 0o600 for p in (f"{d}/secret", f"{d}/last.json")),
            {p: (s.st_uid, oct(s.st_mode)) for p, s in modes.items()})
     try:
         last = json.load(open(f"{d}/last.json"))
@@ -323,8 +347,8 @@ def before(user, other, out_user, never_user):
     # SV7: stopped, it leaves nothing but its socket; each checked on its own.
     rc, _, e = sh(f"systemctl stop {UNIT}")
     V.note("SV7", "stop", rc == 0, f"rc={rc} {e}")
-    V.note("SV7", "inactive", sh(f"systemctl show -P ActiveState {UNIT}")[1] == "inactive", "ActiveState")
-    V.note("SV7", "socket", sh("systemctl show -P ActiveState rouge-example.socket")[1] == "active", "the socket's ActiveState")
+    V.note("SV7", "inactive", prop(UNIT, "ActiveState") == "inactive", "ActiveState")
+    V.note("SV7", "socket", prop("rouge-example.socket", "ActiveState") == "active", "the socket's ActiveState")
     V.note("SV7", "cgroup", not os.path.exists(f"/sys/fs/cgroup/system.slice/{UNIT}"), "no control group")
     V.note("SV7", "credentials", not os.path.exists(f"/run/credentials/{UNIT}"), "no credentials folder")
     V.note("SV7", "folder", sorted(os.listdir("/run/rouge-example")) == ["socket"], sorted(os.listdir("/run/rouge-example")))
@@ -332,14 +356,97 @@ def before(user, other, out_user, never_user):
     V.note("SV7", "processes", procs == [], f"processes of {UID}: {procs}")
     c4 = call("Count")
     V.note("SV7", "again", counted(c4, 0, n1 + 3, "root"), f"next Count (activated again): {c4}")
-    carry["secret"] = secret_sha()
-    carry["next"] = n1 + 4
-
     sv9(V, user, uid)
     sv10(V, user, out_user, never_user)
-    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10"],
-                    needs={"SV3": ["SV2"], "SV4": ["SV2"], "SV10": ["SV5"]})
+    # Last: its flood of connections must not hide the others' log lines.
+    last_root = sv12(V, user)
+    carry["secret"] = secret_sha()
+    carry["next"] = (last_root or 0) + 1
+    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"],
+                    needs={"SV3": ["SV2"], "SV4": ["SV2"], "SV10": ["SV5"], "SV12": ["SV2"]})
     return res, carry
+
+
+# The service's threads: the accepting one and PER_UID + TOTAL that serve
+# (os/services/example/src/main.rs).
+THREADS = 1 + 4 + 32
+
+
+def sv12(V, user):
+    """SV12: one user opens and closes connections as fast as four processes
+    can, for twenty seconds; meanwhile root calls Count() again and again,
+    and gets in every time. The service's task count never passes its fixed
+    number of threads, and never meets TasksMax= (pids.events). Returns
+    root's last count."""
+    cg = f"/sys/fs/cgroup/system.slice/{UNIT}"
+    first = call("Count")
+    n = first.get("parameters", {}).get("count") if counted(first, 0, first.get("parameters", {}).get("count"), "root") else None
+    rc, tmax, _ = sh(f"systemctl show -P TasksMax {UNIT}")
+
+    def events():
+        try:
+            with open(f"{cg}/pids.events") as f:
+                return int(dict(line.split() for line in f.read().splitlines()).get("max", -1))
+        except (OSError, ValueError):
+            return -1
+
+    ev0 = events()
+    churner = subprocess.Popen(f"systemd-run -M {user}@ --user --wait -q -P /usr/bin/python3 -I {ME} churn 20",
+                               shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    calls, bad, peak = 0, [], 0
+    while churner.poll() is None:
+        try:
+            with open(f"{cg}/pids.current") as f:
+                peak = max(peak, int(f.read()))
+        except (OSError, ValueError):
+            pass
+        try:
+            r = call("Count")
+        except OSError as e:
+            r = {"oserror": str(e)}
+        calls += 1
+        if n is not None and counted(r, 0, n + 1, "root"):
+            n += 1
+        else:
+            bad.append(r)
+        time.sleep(0.05)
+    out, err = churner.communicate()
+    made = last_json(out).get("connections", 0)
+    V.note("SV12", "churn", churner.returncode == 0 and made >= 2000, f"rc={churner.returncode} {made} connections opened and closed {err[-200:]}")
+    V.note("SV12", "root", n is not None and calls >= 50 and bad == [], f"{calls} calls by root, {len(bad)} not served: {bad[:3]}")
+    V.note("SV12", "threads", 0 < peak <= THREADS, f"the service's tasks at most {peak} (its threads: {THREADS}; TasksMax={tmax})")
+    ev1 = events()
+    V.note("SV12", "limit", rc == 0 and ev0 >= 0 and ev1 == ev0, f"pids.events max: {ev0} then {ev1}")
+    return n
+
+
+def churn(seconds):
+    """As a user: four processes connect and close, as fast as they can."""
+    end = time.time() + float(seconds)
+    rd, wr = os.pipe()
+    kids = []
+    for _ in range(4):
+        pid = os.fork()
+        if pid == 0:
+            os.close(rd)
+            k = 0
+            while time.time() < end:
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                try:
+                    s.connect(SOCKET)
+                    k += 1
+                except OSError:
+                    pass
+                s.close()
+            os.write(wr, f"{k}\n".encode())
+            os._exit(0)
+        kids.append(pid)
+    os.close(wr)
+    for pid in kids:
+        os.waitpid(pid, 0)
+    with os.fdopen(rd) as f:
+        total = sum(int(x) for x in f.read().split())
+    print(json.dumps({"connections": total}))
 
 
 def _owner(pid):
@@ -355,15 +462,28 @@ APP = "org.rouge.Test.Hy-Phen"
 def sv9(V, user, uid):
     """SV9: a real Flatpak sandbox, of an app whose id holds a '-' (Flatpak
     writes it \\x2d in the scope's name). By default it cannot see the
-    socket; given the socket's folder, or the whole host, it reaches it and
-    the service sees a sandbox of that app (its log line). Made from the
-    small signed repository of os/tests/flatpak-repo.sh, with no network."""
+    socket. Given the socket's folder, it makes a real Count() call (the
+    service's own per-user client, shipped in the app) and is refused as a
+    sandbox of that app: the reply and the service's log line. Given the
+    whole host, it reaches the socket under /run/host/root and is seen as a
+    sandbox of that app (its log line; there the call is D-Bus's first
+    bytes, so the service logs a bad request). Made from the small signed
+    repository of os/tests/flatpak-repo.sh, with no network; the app and the
+    remote are removed after."""
     rc, out, err = sh("bash /run/sv/flatpak-repo.sh /run/sv/fr", 300)
     fpr = out.splitlines()[-1] if out else ""
     if not V.note("SV9", "repo", rc == 0 and re.match(r"^[0-9A-F]{40}$", fpr), f"rc={rc} {fpr} {err[-300:]}"):
         return
+    # The app: the per-user client and what it loads, and the loader, in
+    # /app; run through that loader, so the runtime's libraries do not
+    # matter.
     rc, out, err = sh(f"""set -e; export GNUPGHOME=/run/sv/fr/gnupg; arch=$(flatpak --default-arch); a=/run/sv/fr/hy
-mkdir -p $a/files $a/export
+mkdir -p $a/files/bin $a/files/lib $a/export
+bin=/usr/libexec/rouge-example/rouge-example-user
+for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$loader" ] && break; done
+cp -L $bin $a/files/bin/
+for l in $("$loader" --list $bin | grep -o '/[^ ]*') "$loader"; do cp -L "$l" $a/files/lib/; done
+ln -sf "$(basename "$loader")" $a/files/lib/ld.so
 printf '[Application]\\nname={APP}\\nruntime=org.rouge.Test.Platform/%s/1\\nsdk=org.rouge.Test.Platform/%s/1\\ncommand=bash\\n' $arch $arch > $a/metadata
 flatpak build-export --gpg-sign={fpr} --gpg-homedir=$GNUPGHOME /run/sv/fr/repo $a stable >/dev/null
 flatpak build-update-repo --gpg-sign={fpr} --gpg-homedir=$GNUPGHOME /run/sv/fr/repo >/dev/null
@@ -377,16 +497,24 @@ $U flatpak --user install -y --noninteractive sv {APP}""", 300)
     run = f"systemd-run -M {user}@ --user --wait -q -P flatpak run"
     rc, out, err = sh(f"""{run} {APP} -c 'while read -r l; do printf "%s\\n" "$l"; done < /proc/self/cgroup'""")
     V.note("SV9", "scope", rc == 0 and re.search(r"/app-flatpak-org\.rouge\.Test\.Hy\\x2dPhen-[0-9]+\.scope$", out), out or err)
-    rc, out, err = sh(f"{run} {APP} -c 'echo seen: /run/rouge-example/* /run/host/root/run/rouge-example/*'")
-    V.note("SV9", "default", rc == 0 and out == "seen: /run/rouge-example/* /run/host/root/run/rouge-example/*", out or err)
-    want = f"rouge-example: uid {uid} (sandbox {APP}): bad request"
-    for key, opt, path in (("granted", "--filesystem=/run/rouge-example", SOCKET), ("host", "--filesystem=host", f"/run/host/root{SOCKET}")):
-        t0 = time.time()
-        # busctl opens the socket and sends D-Bus's first bytes (a NUL, then
-        # AUTH): the service checks the caller, then reads an empty message.
-        rc, out, err = sh(f"{run} {opt} {APP} -c 'echo seen: {path}; busctl --address=unix:path={path} status >/dev/null 2>&1; echo rc=$?'")
-        V.note("SV9", key, rc == 0 and out.startswith(f"seen: {path}\n") and out.endswith("rc=1"), out or err)
-        V.note("SV9", f"{key}-log", *logged(t0, want))
+    rc, out, err = sh(f"{run} {APP} -c 'for p in /run/rouge-example /run/host/root/run/rouge-example; do [ -e $p ] && echo seen: $p; done; echo looked'")
+    V.note("SV9", "default", rc == 0 and out == "looked", out or err)
+    # The real call, from inside the sandbox granted the socket's folder.
+    t0 = time.time()
+    client = "STATE_DIRECTORY=/tmp /app/lib/ld.so --library-path /app/lib /app/bin/rouge-example-user"
+    rc, out, err = sh(f"{run} --filesystem=/run/rouge-example {APP} -c '[ -S {SOCKET} ] && echo seen; {client}; echo rc=$?' 2>&1")
+    V.note("SV9", "granted", rc == 0 and out.splitlines() == ["seen", f"rouge-example-user: refused: {NA}", "rc=1"], out or err)
+    V.note("SV9", "granted-log", *logged(t0, f"rouge-example: uid {uid} (sandbox {APP}): Count refused"))
+    t0 = time.time()
+    path = f"/run/host/root{SOCKET}"
+    # busctl opens the socket and sends D-Bus's first bytes (a NUL, then
+    # AUTH): the service checks the caller, then reads an empty message.
+    rc, out, err = sh(f"{run} --filesystem=host {APP} -c '[ -S {path} ] && echo seen; busctl --address=unix:path={path} status >/dev/null 2>&1; echo rc=$?'")
+    V.note("SV9", "host", rc == 0 and out.splitlines() == ["seen", "rc=1"], out or err)
+    V.note("SV9", "host-log", *logged(t0, f"rouge-example: uid {uid} (sandbox {APP}): bad request"))
+    U = f"systemd-run -M {user}@ --user --wait -q -P"
+    rc, _, err = sh(f"{U} flatpak --user uninstall -y --noninteractive {APP} && {U} flatpak --user remote-delete --force sv", 120)
+    V.note("SV9", "removed", rc == 0, f"the app and the remote removed: rc={rc} {err[-200:]}")
 
 
 def sv10(V, user, out_user, never_user):
@@ -394,24 +522,42 @@ def sv10(V, user, out_user, never_user):
     paths. A person whose folder is not mounted (signed out: the empty mount
     point; never signed in: no folder): the manager, started by root, runs
     the per-user half, which fails with 238 (STATE_DIRECTORY) and writes
-    nothing. A person's manager gets XDG_STATE_HOME and XDG_CACHE_HOME and
-    nothing else of the session, root's and a user above UID_MAX none; the
+    nothing (the folder as it was, hidden names included; absent stays
+    absent). A person's manager gets XDG_STATE_HOME and XDG_CACHE_HOME and
+    nothing else of the session; root's, 999's and 60001's none, 60000's the
+    two (the edges of the PAM line's range); the
     manager reads no unit from the folder (its unit path there holds only
     places that cannot exist, and a drop-in planted under ~/config/xdg has
     no effect, while the same in the runtime folder does)."""
-    for key, u in (("out", out_user), ("never", never_user)):
+    def look(home):
+        """The folder as it is: absent, or its owner, all twelve mode bits
+        and every name in it, hidden ones too."""
+        try:
+            st = os.lstat(home)
+        except FileNotFoundError:
+            return "absent"
+        except OSError as e:
+            return f"unreadable: {e}"
+        try:
+            names = sorted(os.listdir(home))
+        except OSError as e:
+            names = f"unreadable: {e}"
+        return (st.st_uid, oct(st.st_mode & 0o7777), names)
+
+    for key, u, want in (("out", out_user, (0, "0o700", [])), ("never", never_user, "absent")):
         uid = pwd.getpwnam(u).pw_uid
         home = pwd.getpwnam(u).pw_dir
-        if key == "out":
-            st = os.stat(home)
-            V.note("SV10", "out-mount", st.st_uid == 0 and st.st_mode & 0o777 == 0o700 and os.listdir(home) == [],
-                   f"{home}: {st.st_uid} {oct(st.st_mode)} {os.listdir(home)}")
-        rc, out, err = sh(f"systemctl start user@{uid}.service && systemctl -M {u}@ --user start {UUNIT}", 60)
-        V.note("SV10", f"{key}-fails", rc != 0, f"rc={rc} {err[-200:]}")
-        rc, st238, _ = sh(f"systemctl -M {u}@ --user show -P ExecMainStatus {UUNIT}")
+        was = look(home)
+        V.note("SV10", f"{key}-before", was == want, f"{home}: {was}")
+        rc, _, err = sh(f"systemctl start user@{uid}.service", 60)
+        V.note("SV10", f"{key}-manager", rc == 0, f"the manager started: rc={rc} {err[-200:]}")
+        inv0 = prop(UUNIT, "InvocationID", u)
+        rc, _, err = sh(f"systemctl -M {u}@ --user start {UUNIT}", 60)
+        inv1, st238 = prop(UUNIT, "InvocationID", u), prop(UUNIT, "ExecMainStatus", u)
+        V.note("SV10", f"{key}-fails", rc != 0 and inv1 not in (None, "", inv0), f"rc={rc} invocation {inv0!r} then {inv1!r} {err[-200:]}")
         V.note("SV10", f"{key}-238", st238 == "238", f"ExecMainStatus={st238}")
-        found = [p for p in glob.glob(f"{home}/**", recursive=True) if p != f"{home}/"] if os.path.exists(home) else []
-        V.note("SV10", f"{key}-nothing", found == [], f"under {home}: {found[:5]}")
+        now = look(home)
+        V.note("SV10", f"{key}-nothing", now == was, f"{home}: {was} then {now}")
         sh(f"systemctl stop user@{uid}.service")
     xdg = {"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"}
     others = {"FLATPAK_USER_DIR", "FLATPAK_APP_DATA_DIR", "GNUPGHOME", "HISTFILE", "PYTHON_HISTORY", "SQLITE_HISTORY"}
@@ -426,10 +572,20 @@ def sv10(V, user, out_user, never_user):
         {k: v for k, v in env.items() if k in xdg | others})
     env0 = manager_env(0)
     V.note("SV10", "root-env", env0 is not None and not ((xdg | others) & set(env0)), {k: v for k, v in (env0 or {}).items() if k.startswith("XDG")})
-    rc, _, err = sh("getent passwd svhigh >/dev/null || useradd -u 60500 -M -d /nonexistent svhigh")
-    envh = manager_env(60500) if rc == 0 else None
-    V.note("SV10", "high-env", envh is not None and not ((xdg | others) & set(envh)), f"rc={rc} {err} {sorted(k for k in (envh or {}) if k.startswith('XDG'))}")
-    sh("systemctl stop user@0.service user@60500.service")
+    sh("systemctl stop user@0.service")
+    # The range's edges (the PAM line's two conditions): 999 and 60001 get
+    # nothing, 60000 gets the two. Users made for this, removed after.
+    for n, gets in ((999, False), (60000, True), (60001, False)):
+        name = f"svedge{n}"
+        rc, _, err = sh(f"getent passwd {n} >/dev/null || useradd -u {n} -M -d /home/{name} {name}")
+        e = manager_env(n) if rc == 0 else None
+        have = {k: e.get(k) for k in xdg if k in e} if e is not None else None
+        home = (pwd.getpwuid(n).pw_dir if rc == 0 else "")
+        want = {"XDG_STATE_HOME": f"{home}/config/xdg/state", "XDG_CACHE_HOME": f"{home}/config/cache"} if gets else {}
+        V.note("SV10", f"edge-{n}", e is not None and have == want and not (others & set(e)), f"rc={rc} {err} {have}")
+        sh(f"systemctl stop user@{n}.service")
+        if sh(f"getent passwd {name}")[0] == 0:
+            sh(f"userdel {name}")
     # The manager reads no unit from the person's folder: every place of its
     # unit path under the folder is one that cannot exist (the folder's root
     # holds only apps, config and user, and cannot be written).
@@ -444,21 +600,21 @@ def sv10(V, user, out_user, never_user):
                "runtime": f"/run/user/{uid}/systemd/user/{UUNIT}.d"}
 
     def env_after_restart():
-        rc, _, err = sh(f"systemctl restart user@{uid}.service && timeout 60 systemctl -M {user}@ --user is-system-running --wait", 90)
-        rc2, e, _ = sh(f"systemctl -M {user}@ --user show -P Environment {UUNIT}")
-        return rc, e
+        rc, _, _ = sh(f"systemctl restart user@{uid}.service && timeout 60 systemctl -M {user}@ --user is-system-running --wait", 90)
+        e = prop(UUNIT, "Environment", user)
+        return rc == 0 and e is not None, e or ""
 
     def plant(where):
         d = planted[where]
-        sh(f"install -d -o {uid} -g {pw.pw_gid} -m 0755 '{d}' && printf '[Service]\\nEnvironment=SV10_MARK={where}\\n' > '{d}/sv10.conf' && chown {uid}:{pw.pw_gid} '{d}/sv10.conf'")
-        return os.path.exists(f"{d}/sv10.conf")
+        rc, _, _ = sh(f"install -d -o {uid} -g {pw.pw_gid} -m 0755 '{d}' && printf '[Service]\\nEnvironment=SV10_MARK={where}\\n' > '{d}/sv10.conf' && chown {uid}:{pw.pw_gid} '{d}/sv10.conf'")
+        return rc == 0 and os.path.exists(f"{d}/sv10.conf")
 
     ok = plant("folder")
-    rc, e = env_after_restart()
-    V.note("SV10", "folder-dropin", ok and rc == 0 and "SV10_MARK" not in e, f"planted={ok} restart rc={rc} Environment={e!r}")
+    good, e = env_after_restart()
+    V.note("SV10", "folder-dropin", ok and good and "SV10_MARK" not in e, f"planted={ok} restart and read: {good} Environment={e!r}")
     ok = plant("runtime")
-    rc, e = env_after_restart()
-    V.note("SV10", "runtime-dropin", ok and rc == 0 and "SV10_MARK=runtime" in e.split(), f"planted={ok} restart rc={rc} Environment={e!r}")
+    good, e = env_after_restart()
+    V.note("SV10", "runtime-dropin", ok and good and "SV10_MARK=runtime" in e.split(), f"planted={ok} restart and read: {good} Environment={e!r}")
     for d in planted.values():
         sh(f"rm -rf '{d}'")
     sh(f"systemctl restart user@{uid}.service")
@@ -467,17 +623,17 @@ def sv10(V, user, out_user, never_user):
 def after(user, want_secret, want_next):
     V = Verdicts({
         "SV8": ["count", "secret", "modes", "socket"],
-        "SV11": ["control", "stopped", "a-unmounted", "a-refused", "a-nothing", "b-failed", "b-refused", "b-nothing",
-                 "c-masked", "c-refused", "c-nothing"],
+        "SV11": ["control", "stopped"] + [f"{k}-{c}" for k in "abc" for c in ("socket", "job", "refused", "nothing")]
+                + ["a-unmounted", "b-failed", "c-masked"],
     })
     r = call("Count")
     V.note("SV8", "count", counted(r, 0, int(want_next), "root"), f"after the reboot: Count {r} (expected {want_next})")
     V.note("SV8", "secret", secret_sha() == want_secret, f"{secret_sha()[:16]} (expected {want_secret[:16]})")
     st = {p: os.stat(p) for p in (STATE, f"{STATE}/secret", f"{STATE}/counts.json")}
-    V.note("SV8", "modes", all(s.st_uid == UID for s in st.values()) and st[STATE].st_mode & 0o777 == 0o700
-           and all(st[p].st_mode & 0o777 == 0o600 for p in (f"{STATE}/secret", f"{STATE}/counts.json")),
+    V.note("SV8", "modes", all(s.st_uid == UID for s in st.values()) and st[STATE].st_mode & 0o7777 == 0o700
+           and all(st[p].st_mode & 0o7777 == 0o600 for p in (f"{STATE}/secret", f"{STATE}/counts.json")),
            {p: (s.st_uid, oct(s.st_mode)) for p, s in st.items()})
-    V.note("SV8", "socket", sh("systemctl is-active rouge-example.socket")[1] == "active", "socket active")
+    V.note("SV8", "socket", prop("rouge-example.socket", "ActiveState") == "active", "socket active")
     sv11(V, r)
     return V.results(["SV8", "SV11"], needs={"SV11": ["SV8"]})
 
@@ -485,43 +641,84 @@ def after(user, want_secret, want_next):
 def sv11(V, control):
     """SV11: no machine area, no service, and nothing on the in-memory /var.
     With the area's service active but nothing mounted (A), the area's
-    service failing (B), and masked (C): a call starts nothing, and
-    /var/lib/rouge/area stays empty. SV8's Count is the control (mounted, it
-    answers). Last: it takes the area away."""
+    service failing (B), and masked (C): each time the socket is started and
+    listening, a call is made, and the service's start job is seen to fail
+    (A: its assertion; B and C: its dependency), with no process and the
+    folder unchanged. SV8's Count is the control (mounted, it answers).
+    Last: it takes the area away."""
     V.note("SV11", "control", "parameters" in control, control)
+    mounted = os.path.ismount(AREA)
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service systemd-homed.service 'user@*.service'", 120)
+    um = []
     for m in ("/var/lib/systemd/home", "/var/cache/systemd/home", AREA):
-        sh(f"mountpoint -q {m} && umount -l {m}")
-    V.note("SV11", "stopped", rc == 0 and sh(f"mountpoint -q {AREA}")[0] != 0, f"rc={rc} {err[-200:]}")
+        if os.path.ismount(m):
+            um.append((m, sh(f"umount {m}")[0]))
+    after = os.path.ismount(AREA)
+    V.note("SV11", "stopped", mounted and rc == 0 and all(r == 0 for _, r in um) and not after and os.path.isdir(AREA),
+           f"a mount point before: {mounted}; stop rc={rc} {err[-200:]}; umount {um}; a mount point after: {after}")
+    before_list = sorted(os.listdir(AREA)) if os.path.isdir(AREA) else None
 
-    def attempt(key):
-        sh(f"systemctl reset-failed {UNIT} rouge-example.socket; systemctl start rouge-example.socket")
+    def show(unit, *props):
+        rc, out, _ = sh(f"systemctl show {' '.join('-p ' + p for p in props)} {unit}")
+        return dict(line.split("=", 1) for line in out.splitlines() if "=" in line) if rc == 0 else None
+
+    def journal3(t0):
+        rc, out, _ = sh(f"journalctl -b -o cat --no-pager --since=@{t0:.3f} -u {UNIT} -u rouge-example.socket "
+                        "-u rouge-machine-area.service", 30)
+        return out if rc == 0 else None
+
+    def attempt(key, why):
+        """One start of the socket and one call; `why` is systemd's own line
+        for the start job that the call caused and that failed."""
+        # The socket's trigger limit outlives reset-failed: a case started
+        # inside the last one's interval is refused before any start job
+        # (seen). So its interval is waited out first.
+        lim = show("rouge-example.socket", "TriggerLimitIntervalUSec") or {}
+        m = re.fullmatch(r"(\d+)(ms|s)", lim.get("TriggerLimitIntervalUSec", ""))
+        time.sleep((int(m.group(1)) / (1000 if m.group(2) == "ms" else 1) if m else 2) + 0.5)
+        sh(f"systemctl reset-failed {UNIT} rouge-example.socket rouge-machine-area.service")
+        before = show(UNIT, "ExecMainStartTimestampMonotonic")
+        rc, _, err = sh("systemctl start rouge-example.socket")
+        sock = show("rouge-example.socket", "ActiveState", "SubState")
+        V.note("SV11", f"{key}-socket", rc == 0 and sock == {"ActiveState": "active", "SubState": "listening"}, f"rc={rc} {sock} {err[-200:]}")
+        t0 = time.time()
         try:
             r = call("Count")
         except OSError as e:
             r = {"oserror": str(e)}
-        time.sleep(0.5)
-        active = sh(f"systemctl is-active {UNIT}")[1]
-        V.note("SV11", f"{key}-refused", "parameters" not in r and active != "active", f"{r}; service {active}")
-        left = os.listdir(AREA) if os.path.isdir(AREA) else []
-        V.note("SV11", f"{key}-nothing", left == [] and sh(f"mountpoint -q {AREA}")[0] != 0, f"{AREA}: {left}")
+        # The start job's end, waited for (bounded): systemd's own line.
+        end, j = time.time() + 30, None
+        while time.time() < end:
+            j = journal3(t0)
+            if j is not None and why in j:
+                break
+            time.sleep(0.3)
+        V.note("SV11", f"{key}-job", j is not None and why in j, f"{why!r} in the journal: {('(not read)' if j is None else j)[-300:]!r}")
+        st = show(UNIT, "ActiveState", "MainPID", "NRestarts", "ExecMainStartTimestampMonotonic")
+        V.note("SV11", f"{key}-refused", "parameters" not in r and before is not None and st is not None
+               and st["ActiveState"] in ("inactive", "failed") and st["MainPID"] == "0" and st["NRestarts"] == "0"
+               and st["ExecMainStartTimestampMonotonic"] == before["ExecMainStartTimestampMonotonic"], f"{r}; {before} then {st}")
+        now = sorted(os.listdir(AREA)) if os.path.isdir(AREA) else None
+        V.note("SV11", f"{key}-nothing", now == before_list and not os.path.ismount(AREA), f"{AREA}: {before_list} then {now}")
         sh(f"systemctl stop rouge-example.socket {UNIT}")
 
-    V.note("SV11", "a-unmounted", sh("systemctl is-active rouge-machine-area.service")[1] == "active", "the area's service active, nothing mounted")
-    attempt("a")
+    st = show("rouge-machine-area.service", "ActiveState")
+    V.note("SV11", "a-unmounted", st == {"ActiveState": "active"}, f"the area's service {st}, nothing mounted")
+    attempt("a", f"{UNIT}: Starting requested but asserts failed.")
     sh("systemctl stop rouge-machine-area.service")
     os.makedirs("/run/systemd/system/rouge-machine-area.service.d", exist_ok=True)
     with open("/run/systemd/system/rouge-machine-area.service.d/sv11.conf", "w") as f:
         f.write("[Service]\nExecStart=\nExecStart=/bin/false\n")
-    sh("systemctl daemon-reload; systemctl reset-failed rouge-machine-area.service")
+    rc1, _, _ = sh("systemctl daemon-reload && systemctl reset-failed rouge-machine-area.service")
     rc, _, _ = sh("systemctl start rouge-machine-area.service")
-    V.note("SV11", "b-failed", rc != 0 and sh("systemctl is-active rouge-machine-area.service")[1] == "failed",
-           f"the area's service failed to start (rc={rc})")
-    attempt("b")
+    st = show("rouge-machine-area.service", "ActiveState")
+    V.note("SV11", "b-failed", rc1 == 0 and rc != 0 and st == {"ActiveState": "failed"}, f"the area's service failed to start (rc={rc}, {st})")
+    attempt("b", f"{UNIT}: Job {UNIT}/start failed with result 'dependency'.")
     os.unlink("/run/systemd/system/rouge-machine-area.service.d/sv11.conf")
-    sh("systemctl mask --runtime rouge-machine-area.service; systemctl daemon-reload; systemctl reset-failed rouge-machine-area.service")
-    V.note("SV11", "c-masked", sh("systemctl show -P LoadState rouge-machine-area.service")[1] == "masked", "masked")
-    attempt("c")
+    rc1, _, _ = sh("systemctl mask --runtime rouge-machine-area.service && systemctl daemon-reload && systemctl reset-failed rouge-machine-area.service")
+    st = show("rouge-machine-area.service", "LoadState")
+    V.note("SV11", "c-masked", rc1 == 0 and st == {"LoadState": "masked"}, f"{st}")
+    attempt("c", "rouge-example.socket: Failed to queue service startup job")
 
 
 def moved(target, method):
@@ -545,6 +742,8 @@ def main():
             print(json.dumps(call(sys.argv[2])))
         except OSError as e:
             print(json.dumps({"oserror": str(e)}))
+    elif cmd == "churn":
+        churn(sys.argv[2])
     elif cmd == "moved":
         moved(sys.argv[2], sys.argv[3])
     elif cmd == "before":

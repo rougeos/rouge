@@ -414,6 +414,29 @@ fn a_slow_reader_times_out_the_write_as_a_whole() {
     reader.join().unwrap();
 }
 
+// Astra F3: the deadline is looked at again once poll says the socket is
+// ready; a send after it is not made. The clock here moves past the end
+// between the look before poll and the send.
+#[test]
+fn the_write_deadline_is_checked_after_poll() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static CALLS: AtomicU32 = AtomicU32::new(0);
+    static BASE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    fn clock() -> Instant {
+        let b = *BASE.get_or_init(Instant::now);
+        // The deadline's start and the look before poll see the start; every
+        // later look is a second on.
+        if CALLS.fetch_add(1, Ordering::SeqCst) < 2 { b } else { b + Duration::from_secs(1) }
+    }
+    let (mut a, mut b) = UnixStream::pair().unwrap();
+    let d = crate::wire::Deadline::by_clock(Duration::from_millis(100), clock);
+    let r = crate::wire::write_message_by(&mut a, b"late", &d);
+    assert_eq!(r.map_err(|e| e.kind()), Err(std::io::ErrorKind::TimedOut));
+    b.set_nonblocking(true).unwrap();
+    let mut got = [0u8; 8];
+    assert!(std::io::Read::read(&mut b, &mut got).is_err(), "nothing was sent");
+}
+
 // The accept path (os/docs/service.md, "Who is calling"; Neon S1, S6 and
 // the notes on the activated socket).
 mod accept {
@@ -487,13 +510,76 @@ mod accept {
         let _root = UnixStream::connect(&p).unwrap();
         rx.recv_timeout(Duration::from_secs(2)).expect("root was not served");
         assert_eq!((held.len(), closed_at_once), (4, 46));
-        assert_eq!(counts.spawned.load(Ordering::Relaxed), 5, "a thread for each slot, none for the others");
+        // Astra F7: what the handlers did is read from the handlers (each
+        // one says so before anything else), not from a count the
+        // accepting thread makes after the fact.
+        let started = |ht: &Mutex<Vec<std::thread::ThreadId>>| ht.lock().unwrap().len();
+        let t = Instant::now();
+        while started(&handler_threads) < 5 && t.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(started(&handler_threads), 5, "a handler for each slot, none for the others");
+        assert!(counts.spawned.load(Ordering::Relaxed) <= 4 + 32, "{}", counts.spawned.load(Ordering::Relaxed));
         // Every check ran on one thread, and no handler ran on it.
         let checked = checked_on.lock().unwrap();
         assert_eq!(checked.len(), 51);
         assert!(checked.iter().all(|t| *t == checked[0]), "a check ran off the accepting thread");
         assert!(handler_threads.lock().unwrap().iter().all(|t| *t != checked[0]));
         drop(held);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    // Neon 1: connections opened and closed as fast as one user can do it
+    // make no new thread: the threads that serve callers are made once, as
+    // many as the slots, so the task count has a fixed bound however fast
+    // they come and go. Root still gets in.
+    #[test]
+    fn churn_makes_no_new_threads() {
+        let mut uids = vec![Some(1000); 300];
+        uids.push(Some(0));
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let (p, counts, _) = run(uids, Slots::new(4, 8), b"no".to_vec(), move |_, c| {
+            if c.uid() == 0 {
+                tx.lock().unwrap().send(()).unwrap();
+            }
+        });
+        for _ in 0..300 {
+            drop(UnixStream::connect(&p).unwrap());
+        }
+        let _root = UnixStream::connect(&p).unwrap();
+        rx.recv_timeout(Duration::from_secs(5)).expect("root was not served");
+        assert!(counts.spawned.load(Ordering::Relaxed) <= 4 + 8, "{} threads made", counts.spawned.load(Ordering::Relaxed));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    // Neon 2: the accepting thread does not write a line for every refused
+    // caller, or every caller over its limit: a few lines for hundreds.
+    #[test]
+    fn refusals_are_logged_sparingly() {
+        let mut uids = vec![None; 250];
+        uids.push(Some(1000));
+        uids.extend(vec![Some(1000); 250]);
+        uids.push(Some(0));
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let (p, counts, _) = run(uids, Slots::new(1, 8), b"no".to_vec(), move |mut s, c| {
+            if c.uid() == 0 {
+                tx.lock().unwrap().send(()).unwrap();
+                return;
+            }
+            let mut sink = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut s, &mut sink);
+        });
+        let mut keep = Vec::new();
+        for _ in 0..501 {
+            keep.push(UnixStream::connect(&p).unwrap());
+        }
+        let _root = UnixStream::connect(&p).unwrap();
+        rx.recv_timeout(Duration::from_secs(5)).expect("root was not served");
+        let n = counts.logged.load(Ordering::Relaxed);
+        assert!(n <= 6, "{n} lines for 500 refused or over the limit");
         let _ = std::fs::remove_file(&p);
     }
 
@@ -599,7 +685,7 @@ mod state {
     #[test]
     fn an_interrupted_secret_is_made_again() {
         let d = dir();
-        let r = crate::state::secret_with(&d, "secret", 32, |_| Err(e(libc::EIO)));
+        let r = crate::state::secret_with(&d, "secret", 32, |_| Err(e(libc::EIO)), |_| Ok(()));
         assert!(r.is_err());
         assert!(!d.join("secret").exists(), "{:?}", names(&d));
         let k = secret(&d, "secret", 32).unwrap();
@@ -610,6 +696,50 @@ mod state {
         std::fs::write(d.join("short"), b"abc").unwrap();
         assert!(secret(&d, "short", 32).is_err());
         assert_eq!(std::fs::read(d.join("short")).unwrap(), b"abc");
+    }
+
+    // Astra F2, Neon 5: a start that finds the secret there (made by another
+    // start a moment before, or by one whose folder sync failed) syncs the
+    // folder itself before it uses it, and says so if that fails.
+    #[test]
+    fn a_start_that_finds_the_secret_syncs_the_folder() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let d = dir();
+        secret(&d, "secret", 32).unwrap();
+        let synced = AtomicUsize::new(0);
+        let k = crate::state::secret_with(&d, "secret", 32, |_| unreachable!(), |_| { synced.fetch_add(1, Ordering::Relaxed); Ok(()) }).unwrap();
+        assert_eq!(k.len(), 32);
+        assert_eq!(synced.load(Ordering::Relaxed), 1, "found, then synced");
+        let r = crate::state::secret_with(&d, "secret", 32, |_| unreachable!(), |_| Err(e(libc::EIO)));
+        assert!(r.is_err(), "a failed sync is not a secret");
+        // The other start links its secret between this one's look and its
+        // own link (the winner paused after its link): this one gets
+        // AlreadyExists, and must sync too.
+        let d = dir();
+        let theirs = d.clone();
+        let r = crate::state::secret_with(&d, "secret", 32, move |k| {
+            k.fill(1);
+            std::fs::write(theirs.join("secret"), [2u8; 32])
+        }, |_| Err(e(libc::EIO)));
+        assert!(r.is_err(), "took theirs without a sync: {r:?}");
+        let r = crate::state::secret_with(&d, "secret", 32, |_| unreachable!(), |_| Ok(())).unwrap();
+        assert_eq!(r, vec![2u8; 32], "theirs is the secret");
+    }
+
+    // Neon doubt 4: a name is one plain file name, nothing that leaves the
+    // folder.
+    #[test]
+    fn a_name_is_one_file_in_the_folder() {
+        let d = dir();
+        for bad in ["", ".", "..", "a/b", "/etc/passwd", "../x", "a\0b"] {
+            assert_eq!(secret(&d, &bad, 32).unwrap_err().kind(), std::io::ErrorKind::InvalidInput, "secret {bad:?}");
+            assert_eq!(load(&d, &bad, 32).unwrap_err().kind(), std::io::ErrorKind::InvalidInput, "load {bad:?}");
+            match save(&d, &bad, b"x", 32) {
+                Err(SaveError::NotSaved(e)) if e.kind() == std::io::ErrorKind::InvalidInput => {}
+                r => panic!("save {bad:?}: {r:?}"),
+            }
+        }
+        assert!(names(&d).is_empty(), "{:?}", names(&d));
     }
 
     // Two starts at once: both end with the same secret.

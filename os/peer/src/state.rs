@@ -36,18 +36,21 @@ pub(crate) fn state_dir_from(v: Option<OsString>) -> io::Result<PathBuf> {
 /// made if it is not. Made in a temporary file that is written and synced
 /// first, then linked to its name, which never replaces a file that is
 /// there: so the name only ever holds a whole secret, and two starts at once
-/// end with the same one. A secret of the wrong length is refused, not
+/// end with the same one. Whichever way it was got, the folder is synced
+/// before it is returned (another start may have linked it and not yet
+/// synced), and a failed sync is an error. A secret of the wrong length is refused, not
 /// replaced (something else is wrong; replacing it would lose what it
 /// protects).
 pub fn secret(dir: &Path, name: &str, len: usize) -> io::Result<Vec<u8>> {
-    secret_with(dir, name, len, fill_random)
+    secret_with(dir, name, len, fill_random, sync_dir)
 }
 
-pub(crate) fn secret_with(dir: &Path, name: &str, len: usize, fill: impl FnOnce(&mut [u8]) -> io::Result<()>) -> io::Result<Vec<u8>> {
-    let p = dir.join(name);
+pub(crate) fn secret_with(dir: &Path, name: &str, len: usize, fill: impl FnOnce(&mut [u8]) -> io::Result<()>, sync: impl Fn(&Path) -> io::Result<()>) -> io::Result<Vec<u8>> {
+    let p = dir.join(one_name(name)?);
+    let found = |k: Vec<u8>| sync(dir).map(|()| k);
     match read_exact_len(&p, len) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        r => return r,
+        r => return r.and_then(found),
     }
     let mut k = vec![0u8; len];
     fill(&mut k)?;
@@ -56,11 +59,11 @@ pub(crate) fn secret_with(dir: &Path, name: &str, len: usize, fill: impl FnOnce(
     let _ = std::fs::remove_file(&tmp);
     match linked {
         Ok(()) => {
-            sync_dir(dir)?;
+            sync(dir)?;
             Ok(k)
         }
         // Another start made it first: theirs is the secret.
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => read_exact_len(&p, len),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => read_exact_len(&p, len).and_then(found),
         Err(e) => Err(e),
     }
 }
@@ -105,6 +108,7 @@ pub fn save(dir: &Path, name: &str, data: &[u8], max: usize) -> Result<(), SaveE
 }
 
 pub(crate) fn save_with(dir: &Path, name: &str, data: &[u8], max: usize, sync: impl FnOnce(&Path) -> io::Result<()>) -> Result<(), SaveError> {
+    one_name(name).map_err(SaveError::NotSaved)?;
     if data.len() > max {
         return Err(SaveError::NotSaved(io::Error::new(io::ErrorKind::InvalidInput, format!("{name} would be longer than {max} bytes"))));
     }
@@ -119,11 +123,20 @@ pub(crate) fn save_with(dir: &Path, name: &str, data: &[u8], max: usize, sync: i
 /// The contents of `name` in `dir`, or None if there is none; longer than
 /// `max` is an error (`InvalidData`).
 pub fn load(dir: &Path, name: &str, max: usize) -> io::Result<Option<Vec<u8>>> {
-    match read_bounded(&dir.join(name), max) {
+    match read_bounded(&dir.join(one_name(name)?), max) {
         Ok(v) => Ok(Some(v)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
+}
+
+/// A name is one file in the folder: not empty, not "." or "..", no '/'
+/// and no NUL. (A name from elsewhere could otherwise leave the folder.)
+fn one_name(name: &str) -> io::Result<&str> {
+    if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("{name:?} is not one file name")));
+    }
+    Ok(name)
 }
 
 /// A regular file of ours (no link followed, no FIFO waited on), at most
@@ -142,8 +155,9 @@ fn read_bounded(p: &Path, max: usize) -> io::Result<Vec<u8>> {
 }
 
 /// `data` in a new file `.NAME.PID.N.tmp` of `dir`, 0600, synced. The name
-/// is new (O_EXCL), so two writers never share one. A crash leaves such a
-/// file behind; it is never read.
+/// is new (O_EXCL), so two writers never share one. A crash or a kill in the
+/// middle leaves such a file behind: it is never read, and nothing removes
+/// it (os/docs/service.md).
 fn write_temp(dir: &Path, name: &str, data: &[u8]) -> io::Result<PathBuf> {
     static N: AtomicU64 = AtomicU64::new(0);
     loop {

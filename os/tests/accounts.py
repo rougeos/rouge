@@ -13,7 +13,7 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV11, os/tests/service-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1272,7 +1272,7 @@ def part_p(kind, name):
 SG = os.path.join(HERE, "service-guest.py")
 
 
-SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10"]
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"]
 SV_AFTER = ["SV8", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
@@ -1297,17 +1297,26 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV9": ("A real Flatpak sandbox", "an app whose id holds a '-' (its scope's name has \\x2d): by default it sees no "
-            "socket; given the socket's folder, or the whole host, it reaches it and the service logs it as a sandbox of "
-            "that app"),
+            "socket; given the socket's folder, it makes a real Count() call with the service's own client and is "
+            "refused as a sandbox of that app (the reply and the service's log line); given the whole host, it reaches "
+            "the socket and the service logs it as a sandbox of that app; the app and its remote removed after"),
     "SV10": ("A person whose folder is not mounted gets nothing written", "signed out (the mount point root's, 0700, empty) "
-             "and never signed in: their manager started by root runs the per-user half, which fails with 238 "
-             "(STATE_DIRECTORY) and writes nothing; a person's manager gets XDG_STATE_HOME and XDG_CACHE_HOME and none of "
-             "the session's other variables, root's and a user above UID_MAX none; the manager reads no unit from the "
-             "folder: no XDG_CONFIG_HOME or XDG_DATA_HOME, its unit path there only places that cannot exist, a drop-in "
-             "planted in ~/config/xdg/config/systemd/user has no effect after a restart of the manager while the same in "
+             "and never signed in (no folder): their manager, started by root, runs the per-user half, which fails "
+             "with 238 (STATE_DIRECTORY), and the folder is as it was, hidden names included (absent stays absent); a "
+             "person's manager gets XDG_STATE_HOME and XDG_CACHE_HOME and none of the session's other variables; "
+             "root's, 999's and 60001's none, 60000's the two; the manager reads no unit from the folder: no "
+             "XDG_CONFIG_HOME or XDG_DATA_HOME, its unit path there only places that cannot exist, a drop-in planted in "
+             "~/config/xdg/config/systemd/user has no effect after a restart of the manager while the same in "
              "/run/user/UID/systemd/user does (the control); fails if SV5 failed"),
-    "SV11": ("No machine area, no service", "with the area's service active but nothing mounted, failing, and masked: a "
-             "call starts nothing and /var/lib/rouge/area (in memory) stays empty; SV8 is the control"),
+    "SV11": ("No machine area, no service", "the area proven mounted, then unmounted (each umount's status checked); "
+             "with the area's service active but nothing mounted, failing, and masked: each time the socket is started "
+             "and listening, a call is made, the service's start job is seen to fail in its journal (its assertion; "
+             "its dependency), the service has no process and was not restarted, and /var/lib/rouge/area (in "
+             "memory) is as it was; SV8 is the control"),
+    "SV12": ("One user's connections cannot lock root out", "one user opens and closes connections from four processes "
+             "for 20 s (at least 2000); root calls Count() every 50 ms meanwhile and is served every time; the service "
+             "never has more tasks than its fixed number of threads (37) and never meets TasksMax= (pids.events); "
+             "fails if SV2 failed"),
 }
 
 
@@ -1327,7 +1336,7 @@ def sv_take(out, want, phase):
 
 
 def part_sv():
-    """SV1 to SV11: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV12: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
@@ -1355,6 +1364,8 @@ def part_sv():
               "for u in u1 u2; do timeout 60 systemctl -M $u@ --user is-system-running --wait; done", timeout=150, check=True)
         phase = "SV-before"
         rc, out = b.run("python3 -I /run/sv/sg.py before u1 u2 u3 u4 2>/run/sv/sg.err", timeout=900)
+        if rc != 0:
+            raise RuntimeError(f"{phase}: the guest script ended with {rc}")
         res, carry = sv_take(out, SV_BEFORE, phase)
         for tid, passed, evidence in res:
             record(tid, *SV_TITLES[tid], passed, evidence)
@@ -1367,6 +1378,8 @@ def part_sv():
         b.push(SG, "/run/sv/sg.py")
         b.run("chmod 644 /run/sv/sg.py", check=True)
         rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=300)
+        if rc != 0:
+            raise RuntimeError(f"{phase}: the guest script ended with {rc}")
         res, _ = sv_take(out, SV_AFTER, phase)
         for tid, passed, evidence in res:
             record(tid, *SV_TITLES[tid], passed, evidence)

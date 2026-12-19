@@ -23,13 +23,15 @@ use rouge_peer::{read_message, write_message, Caller, Kind, Sandbox, Slots};
 use std::collections::BTreeMap;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const READ_TIME: Duration = Duration::from_secs(10);
 const WRITE_TIME: Duration = Duration::from_secs(5);
-/// Per user ID and in all (root apart): at most PER_UID + TOTAL threads
-/// serve callers, under TasksMax= in the unit.
+/// Per user ID and in all (root apart): PER_UID + TOTAL threads serve
+/// callers, made at the start; with the accepting thread, 37, which is
+/// TasksMax= in the unit.
 const PER_UID: usize = 4;
 const TOTAL: usize = 32;
 /// The longest counts.json, for the writer and the reader alike.
@@ -39,7 +41,18 @@ const COUNTS: &str = "counts.json";
 struct Service {
     dir: PathBuf,
     secret: Vec<u8>,
-    counts: Mutex<BTreeMap<u32, u64>>,
+    counts: Mutex<Counters>,
+    /// state::save; another in the tests.
+    save: fn(&std::path::Path, &str, &[u8], usize) -> Result<(), SaveError>,
+}
+
+/// The counters, and whether a save may have left the disk unlike them.
+/// Once `broken`, set under the same lock as the save, nothing more is
+/// saved: every call is told to restart, until the process has exited.
+#[derive(Default)]
+struct Counters {
+    map: BTreeMap<u32, u64>,
+    broken: Option<String>,
 }
 
 /// What a call ends in: a reply, or the end of the service (a save that
@@ -79,33 +92,52 @@ fn who(c: &Caller) -> String {
 }
 
 impl Service {
+    /// The counters, unless a save has made them unsure.
+    fn counters(&self) -> Result<std::sync::MutexGuard<'_, Counters>, Answer> {
+        let m = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        match &m.broken {
+            Some(why) => Err(Answer::Restart(why.clone())),
+            None => Ok(m),
+        }
+    }
+
     /// Publish `next` as the counters: on disk first, then in memory. A
     /// save that did not happen leaves both as they were (a user with no
-    /// counter still has none).
-    fn publish(&self, m: &mut BTreeMap<u32, u64>, next: BTreeMap<u32, u64>) -> Result<(), Answer> {
-        match state::save(&self.dir, COUNTS, &format_counts(&next), COUNTS_MAX) {
+    /// counter still has none). A save that may have happened marks them
+    /// broken before the lock is let go.
+    fn publish(&self, m: &mut Counters, next: BTreeMap<u32, u64>) -> Result<(), Answer> {
+        match (self.save)(&self.dir, COUNTS, &format_counts(&next), COUNTS_MAX) {
             Ok(()) => {
-                *m = next;
+                m.map = next;
                 Ok(())
             }
             Err(SaveError::NotSaved(e)) => {
                 eprintln!("rouge-example: not saved: {e}");
                 Err(Answer::Reply(error("Failed")))
             }
-            Err(e @ SaveError::Unsure(_)) => Err(Answer::Restart(e.to_string())),
+            Err(e @ SaveError::Unsure(_)) => {
+                m.broken = Some(e.to_string());
+                Err(Answer::Restart(e.to_string()))
+            }
         }
     }
 
     /// One more for `uid`.
     fn count(&self, uid: u32) -> Result<u64, Answer> {
-        let mut m = self.counts.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(n) = m.get(&uid).copied().unwrap_or(0).checked_add(1) else {
+        let mut m = self.counters()?;
+        let Some(n) = m.map.get(&uid).copied().unwrap_or(0).checked_add(1) else {
             return Err(Answer::Reply(error("Failed")));
         };
-        let mut next = m.clone();
+        let mut next = m.map.clone();
         next.insert(uid, n);
         self.publish(&mut m, next)?;
         Ok(n)
+    }
+
+    /// Every counter to zero.
+    fn reset(&self) -> Result<(), Answer> {
+        let mut m = self.counters()?;
+        self.publish(&mut m, BTreeMap::new())
     }
 
     fn call(&self, c: &Caller, call: &Call) -> Answer {
@@ -129,8 +161,7 @@ impl Service {
                     eprintln!("rouge-example: {}: Reset refused", who(c));
                     return Answer::Reply(error("NotAllowed"));
                 }
-                let mut m = self.counts.lock().unwrap_or_else(|e| e.into_inner());
-                if let Err(a) = self.publish(&mut m, BTreeMap::new()) {
+                if let Err(a) = self.reset() {
                     return a;
                 }
                 eprintln!("rouge-example: {}: Reset", who(c));
@@ -149,7 +180,14 @@ fn handle(svc: &Service, mut s: UnixStream, c: Caller) {
     let b = match read_message(&mut s, MESSAGE_MAX, READ_TIME) {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("rouge-example: {}: no message ({e:?})", who(&c));
+            // Costs the caller nothing but a connection: logged sparingly
+            // (the first, then one in a thousand), so that it cannot fill
+            // the journal and push the other lines out (seen in SV12).
+            static N: AtomicU64 = AtomicU64::new(0);
+            let n = N.fetch_add(1, Ordering::Relaxed);
+            if n % 1000 == 0 {
+                eprintln!("rouge-example: {}: no message ({e:?}; {} so far)", who(&c), n + 1);
+            }
             return;
         }
     };
@@ -185,7 +223,7 @@ fn main() {
         Ok(Some(b)) => parse_counts(&b).unwrap_or_else(|e| die("counts.json is unreadable; stopping", e)),
         Err(e) => die("counts.json; stopping", e),
     };
-    let svc = Arc::new(Service { dir, secret, counts: Mutex::new(counts) });
+    let svc = Arc::new(Service { dir, secret, counts: Mutex::new(Counters { map: counts, broken: None }), save: state::save });
     let slots = Slots::new(PER_UID, TOTAL);
     eprintln!("rouge-example: ready");
     let e = rouge_peer::serve(&l, &slots, error("NotAllowed").into_bytes(), move |s, c| handle(&svc, s, c));
@@ -207,6 +245,13 @@ mod tests {
         assert!(!ok(r#"{"method":"org.rouge.Example.Count","parameters":{"a":1}}"#));
         assert!(!ok(r#"{"method":"org.rouge.Example.Count","oneway":true}"#));
         assert!(!ok(r#"{"method":7}"#));
+        // Astra F5: parameters are {} or absent; objects only.
+        assert!(!ok(r#"{"method":"org.rouge.Example.Count","parameters":null}"#));
+        assert!(!ok(r#"{"method":"org.rouge.Example.Count","parameters":[]}"#));
+        assert!(!ok(r#"["org.rouge.Example.Count"]"#));
+        assert!(!ok(r#"["org.rouge.Example.Count",{}]"#));
+        assert!(!ok(r#"{"method":"org.rouge.Example.Count","method":"org.rouge.Example.Reset"}"#));
+        assert!(!ok(r#"{"method":"org.rouge.Example.Count","parameters":{},"parameters":{}}"#));
         assert!(!ok(r#"{}"#));
         assert!(!ok(""));
         let deep = format!(r#"{{"method":"x","parameters":{}1{}}}"#, r#"{"a":"#.repeat(2000), "}".repeat(2000));
@@ -238,7 +283,36 @@ mod tests {
     }
 
     fn svc(dir: PathBuf) -> Service {
-        Service { dir, secret: vec![7; 32], counts: Mutex::new(BTreeMap::new()) }
+        Service { dir, secret: vec![7; 32], counts: Mutex::default(), save: state::save }
+    }
+
+    // Astra F1, Neon 3: after a save that may or may not be on the disk, the
+    // service is between that answer and its exit. Nothing more is saved in
+    // that time, by any call: each is told to restart, and the disk keeps
+    // what the unsure save left.
+    #[test]
+    fn after_an_unsure_save_nothing_more_is_saved() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static SAVES: AtomicUsize = AtomicUsize::new(0);
+        fn first_unsure(_: &std::path::Path, _: &str, _: &[u8], _: usize) -> Result<(), SaveError> {
+            match SAVES.fetch_add(1, Ordering::SeqCst) {
+                0 => Ok(()),
+                1 => Err(SaveError::Unsure(std::io::Error::other("sync"))),
+                _ => Ok(()),
+            }
+        }
+        let mut s = svc(PathBuf::from("/nonexistent"));
+        s.save = first_unsure;
+        assert_eq!(s.count(1000), Ok(1));
+        // The unsure one; this thread now stands where handle() would exit.
+        assert!(matches!(s.count(1001), Err(Answer::Restart(_))));
+        // Another call, on another thread, before that exit.
+        let s = Arc::new(s);
+        let s2 = s.clone();
+        let other = std::thread::spawn(move || s2.count(1000)).join().unwrap();
+        assert!(matches!(other, Err(Answer::Restart(_))), "{other:?}");
+        assert!(matches!(s.reset(), Err(Answer::Restart(_))));
+        assert_eq!(SAVES.load(Ordering::SeqCst), 2, "a save after the unsure one");
     }
 
     // Astra C5, Neon C6: a failed save leaves the counters as they were; a
@@ -247,7 +321,7 @@ mod tests {
     fn a_failed_save_restores_absence() {
         let s = svc(PathBuf::from("/nonexistent/rouge-example-test"));
         assert_eq!(s.count(1000), Err(Answer::Reply(error("Failed"))));
-        assert!(s.counts.lock().unwrap().is_empty());
+        assert!(s.counts.lock().unwrap().map.is_empty());
     }
 
     #[test]
@@ -260,7 +334,7 @@ mod tests {
         assert_eq!(s.count(1000), Ok(2));
         assert_eq!(s.count(1001), Ok(1));
         assert_eq!(std::fs::read(d.join(COUNTS)).unwrap(), b"[[1000,2],[1001,1]]");
-        s.counts.lock().unwrap().insert(5, u64::MAX);
+        s.counts.lock().unwrap().map.insert(5, u64::MAX);
         assert_eq!(s.count(5), Err(Answer::Reply(error("Failed"))), "no overflow");
         let _ = std::fs::remove_dir_all(&d);
     }

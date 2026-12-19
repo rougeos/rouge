@@ -57,13 +57,18 @@ pub fn read_message(s: &mut UnixStream, max: usize, time: Duration) -> Result<Ve
 
 /// Write one message and its NUL within `time` in all (not per write: a
 /// caller that reads a little at a time does not hold the connection for
-/// ever). A message not written in time is an error of kind `TimedOut`.
+/// ever). A message not written in time is an error of kind `TimedOut`;
+/// nothing is sent after the deadline, but what was sent before it stays
+/// sent, so the peer may have part of the message.
 ///
 /// It waits with poll() and sends without blocking: a blocking write() on a
 /// Unix socket waits up to its send timeout for each buffer it fills, so a
 /// slow reader keeps one write() going however long (seen in T213's test).
 pub fn write_message(s: &mut UnixStream, msg: &[u8], time: Duration) -> io::Result<()> {
-    let deadline = Deadline::new(time);
+    write_message_by(s, msg, &Deadline::new(time))
+}
+
+pub(crate) fn write_message_by(s: &mut UnixStream, msg: &[u8], deadline: &Deadline) -> io::Result<()> {
     let mut buf = Vec::with_capacity(msg.len() + 1);
     buf.extend_from_slice(msg);
     buf.push(0);
@@ -85,6 +90,10 @@ pub fn write_message(s: &mut UnixStream, msg: &[u8], time: Duration) -> io::Resu
         if r == 0 {
             continue; // the deadline is checked at the top
         }
+        // Ready, but perhaps after the end: nothing is sent past it.
+        if deadline.left().is_none() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         // SAFETY: a send of our own buffer, without waiting.
         let n = unsafe { libc::send(fd, buf[done..].as_ptr().cast(), buf.len() - done, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) };
         if n < 0 {
@@ -100,19 +109,27 @@ pub fn write_message(s: &mut UnixStream, msg: &[u8], time: Duration) -> io::Resu
 }
 
 /// A point in time `time` from now; a time too long to add means no end.
-struct Deadline(Option<Instant>);
+pub(crate) struct Deadline {
+    end: Option<Instant>,
+    now: fn() -> Instant,
+}
 
 impl Deadline {
     fn new(time: Duration) -> Deadline {
-        Deadline(Instant::now().checked_add(time))
+        Deadline::by_clock(time, Instant::now)
+    }
+
+    /// The same with another clock, for the tests.
+    pub(crate) fn by_clock(time: Duration, now: fn() -> Instant) -> Deadline {
+        Deadline { end: now().checked_add(time), now }
     }
 
     /// What is left, or None once it has passed (never zero: a zero
     /// timeout means "none" to the socket calls).
     fn left(&self) -> Option<Duration> {
-        match self.0 {
+        match self.end {
             None => Some(Duration::from_secs(u32::MAX as u64)),
-            Some(end) => Some(end.saturating_duration_since(Instant::now())).filter(|d| !d.is_zero()),
+            Some(end) => Some(end.saturating_duration_since((self.now)())).filter(|d| !d.is_zero()),
         }
     }
 }
@@ -135,6 +152,12 @@ pub struct Slot {
 impl Slots {
     pub fn new(per_uid: usize, total: usize) -> Slots {
         Slots { held: Arc::default(), per_uid, total }
+    }
+
+    /// The most slots held at once: `total` for everyone but root, and
+    /// root's own `per_uid`.
+    pub fn most(&self) -> usize {
+        self.total.saturating_add(self.per_uid)
     }
 
     /// A slot for a checked caller, or None if its user or everyone but
