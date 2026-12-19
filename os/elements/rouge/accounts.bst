@@ -39,10 +39,21 @@ config:
   # (the PAM lines in the initial script below; T213): taken from the same
   # file, so there is one list. Only the state and cache folders: with
   # XDG_CONFIG_HOME or XDG_DATA_HOME the manager would read units, drop-ins,
-  # user.conf.d and environment.d from the person's folder (T255).
+  # user.conf.d and environment.d from the person's folder (T255). Shell
+  # built-ins only: the build sandbox has no grep or sed. Each name must be
+  # there exactly once, in this order.
   - |
-    grep -E '^XDG_(STATE|CACHE)_HOME[[:space:]]' own/rouge-session-env.conf > manager-env.conf
-    [ "$(wc -l < manager-env.conf)" -eq 2 ]
+    set -f
+    names=
+    while IFS= read -r line; do
+      set -- ${line}
+      case "${1:-}" in
+        XDG_STATE_HOME|XDG_CACHE_HOME)
+          printf '%s\n' "${line}"
+          names="${names} ${1}" ;;
+      esac
+    done < own/rouge-session-env.conf > manager-env.conf
+    [ "${names}" = " XDG_STATE_HOME XDG_CACHE_HOME" ]
     install -Dm644 manager-env.conf "%{install-root}%{indep-libdir}/rouge/manager-env.conf"
   # Tells the mount generator (os/files/bootc/rouge-data-mounts) to keep the
   # images off /home and mount /home in memory (spec 26 section 2).
