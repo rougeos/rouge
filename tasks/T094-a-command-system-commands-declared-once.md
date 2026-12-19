@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-19T01:14Z
+updated: 2026-12-19T01:48Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ The owner, 2026-12-17: "we'll need a command system similar to what was built fo
 - 2026-12-19T00:27Z Run 50415614538 on the merged head 1a60fcd9 (with the macOS job) passed on arm64: unit-pictures, conformance, behaviour-1 and -2 (929 PASS, 0 FAIL, including launcher 17, app-grid 14, lock 13, notify 12, desktop menus, files.commands 3), macOS compile; x86_64 behaviour and conformance passed, unit-pictures still running when read. Ready for review.
 - 2026-12-19T00:51Z Merged origin/main again (46075454, no conflicts). The combined launcher claims LAUNCHER_KEYS with text (its Command chords now named) and LAUNCHER_KEYS plus the grid keys while empty, reading no modifier there: no change needed. Added launcher.mod-arrows-move-by-section, launcher.mod-return-reveals, combined.mod-arrows-move-by-section, combined.mod-return-reveals. Run 50418366757: all passed but combined.mod-return-reveals, which pressed Command-Return on an app (an app always opens, by design); the check now reveals a file row (d26a5c84). New run with the macOS job started.
 - 2026-12-19T01:14Z Run 50421096705 on d26a5c84 (merged with origin/main at aeb97fca, macOS job included) passed whole, arm64 and x86_64: behaviour 976 PASS, 0 FAIL on arm64 (launcher 19, combined 21, app-grid 14, lock 13, notify 12, desktop menus 10, files.commands 3), unit-pictures, conformance, macOS compile. Ready for review.
+- 2026-12-19T01:48Z Merged origin/main at 392e8427 (renderer pin ecae9f02, T225 notifications on black, T223 scene kind) with no conflicts: head b2bea2d4. The notification center claims plain Escape only and reads no modifier, so the narrower claim does not touch it. Run 50424663746 (macOS job included) passed on arm64: behaviour 986 PASS, 0 FAIL (onblack 10, launcher 19, combined 21, app-grid 14, lock 13, notify 12, desktop 17, files 45), unit-pictures, conformance, macOS compile. x86_64: behaviour passed; conformance had one first-frame failure on the lock screen compare entry (x86_64 does not decide the run); unit-pictures still running when read.
