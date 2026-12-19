@@ -239,6 +239,30 @@ Smaller questions, for the list rather than the inbox:
 - In the prototype, an app's Tab can reach a banner's buttons, because the whole desktop is one window. In the shell, a banner is a surface of its own that an app's Tab never reaches; only the desktop key moves the focus there.
 - The keyboard's focus in a banner does not hold its time in the prototype (only the pointer does).
 
+## 11. The overlay that comes out of the black bar (T226)
+
+The owner, 2026-12-18, after the desktop with a black menu bar and the desktop in a rounded area under it (T133): "could we try the sound overlay be a rounded pill that is centered on screen and 'comes out' of the black area with a sort of fluid animation (a little like what Apple does with liquid glass, but black instead) where it looks like the two shapes start merged, but then separate in a way that reminds of a liquid."
+
+In the canvas: "Desktop: overlay from the black bar (compare)" (live, with knobs and a hold slider) and "Desktop: overlay from the black bar, the motion in stills (compare)".
+
+**What it is.** T194's pill (232 by 44, an 18 pt icon and a 170 by 4 pt level), black, centered across the screen, its top 8 pt under the 28 pt bar. The pill and the bar are one material, the bar's own black. It comes out in 0.72 s: at first it is a bulge of the bar; as it comes down a neck forms at the middle, its middle thinning slowly and then faster and faster (as the time left to the break to the power 2/3, the way a liquid neck pinches under surface tension), and it breaks at 45% of the time, pinched like an hourglass; the two cones left by the break are drawn back within 0.1 s; the pill, carried 14 pt past its place by the neck, springs back about 3 pt beyond it and settles; the bar's edge rings once. It goes back in 0.5 s: the content fades (0.1 s), the pill rises, accelerating, the two reach for each other at the middle and join, the bridge widening fast (as two drops that meet), and the pill is drawn in; the bar's edge swells a little where it went in and settles.
+
+**How it is drawn.** By our own GPU code, the framework's `liquid` scene (`kit/docs/scenes.md`): a distance field of the bar's edge, the pill and the neck, the neck flared into each by a smooth minimum, the bar and the pill meeting each other only through a narrow fillet; antialiased from the distance. The motion is worked out from the time alone, so the interface does no work per frame and any moment can be drawn on its own. Only what lies below the bar's edge is drawn; the bar and its items are the interface's.
+
+**The content.** The icon and the level are ordinary elements, white on the black: they are not inside the moving shape. They appear at the pill's resting place when the neck breaks, with a 100 ms fade, and fade out before the pill goes back, so they never stretch or swim.
+
+**What does not change from T194.** It stays 1.5 s after the last change (and at least 1 s once at rest); a change while it is out updates it in place, with no new motion; it is a status named with the whole change ("Volume, 56%"); it never takes the focus or a press; nothing in it changes on hover. With reduced motion, or without a GPU, it is simply there, a plain black pill in the same place.
+
+**A named exception.** The motion is an exception to "no entrance animation by default" (README), because the owner asked for it and because it says that the bar and the overlay are one thing outside the desktop.
+
+**Questions for the owner (proposed).**
+
+1. The motion: (a) as drawn, with the stretch and the springing back; (b) the same without the stretch, the pill going straight to its place as the neck breaks; (c) a shorter one (0.45 s out), for an overlay that is seen many times a day.
+2. Where the pill rests: (a) 8 pt under the bar (as T194's A); (b) further down (16 to 20 pt), for a longer neck and a clearer separation; (c) touching the bar, never quite separating (the neck stays as a thin waist).
+3. Whether other transient things leave the bar the same way: (a) the overlay only; (b) also notification banners (T203, T225), coming out of the bar at the top end; (c) also the bar's menus and the clock's panel.
+4. The way back: (a) as drawn, back into the bar; (b) a plain fade, keeping the liquid for the entrance only.
+5. Its size on the black: (a) T194's 232 by 44; (b) a little smaller (200 by 36), nearer the bar's own scale.
+
 ## Sources
 
 Read 2026-12-18; nothing of this project was sent in any query.
