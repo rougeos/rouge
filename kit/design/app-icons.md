@@ -1,6 +1,6 @@
 # App icons: construction and three directions
 
-Status: **a draft, nothing decided** (task T224, first item; written 2026-12-18). The owner asked for "a set of high quality SVG icons for the core apps", "a more rich style than the minimalist icons", with "different color" per app "to make it easier to tell apart". These are the apps' own icons (the dock, the app grid, the launcher, the window switcher), not the line glyphs of the icon set (D68). Three directions are drawn for four apps (Files, Settings, Mail, Browser) and shown on a private review page; the owner picks one, and the rules for the chosen one replace this draft.
+Status: **a draft** (task T224; written 2026-12-18). The owner chose direction (c), the bold symbol with depth (2026-12-18: "so far Option C is by far the best. But I'm not the biggest fan of the colors. Settings grey is too dark, browser is a weird color. Also, the folder icon looks off."); a second round changes only those three things and proposes the palette below. The rest is not decided. The owner asked for "a set of high quality SVG icons for the core apps", "a more rich style than the minimalist icons", with "different color" per app "to make it easier to tell apart". These are the apps' own icons (the dock, the app grid, the launcher, the window switcher), not the line glyphs of the icon set (D68). Three directions are drawn for four apps (Files, Settings, Mail, Browser) and shown on a private review page; the owner picks one, and the rules for the chosen one replace this draft.
 
 Every icon is our own drawing. No other system's or product's icon is copied, traced or closely imitated, and none carries a trademark or a logo; the browser's icon is a generic globe.
 
@@ -42,6 +42,47 @@ Measured on 2026-12-18: eleven test drawings, each exercising one feature, drawn
 | Browser | teal | `#3EE0C6` | `#0C93A6` |
 
 The palette is ours, beside the interface's tokens: the interface keeps its single warm accent, and the app icons are where several hues live. The other apps' hues are chosen with the full set.
+
+## The palette, as a rule (proposed in round 2)
+
+The owner found the first colors uneven: the Settings grey too dark and the browser's teal "a weird color". Measured in OKLCH, the grey's tile ended at a lightness of 0.47 with almost no chroma, the darkest and dullest of the four, and the teal turned 32 degrees of hue from top to bottom, from a mint green to a cyan, which none of the others did. So every tile is now derived by one rule, written in OKLCH (lightness L from 0 to 1, chroma C, hue H in degrees), so that no tile is much darker or duller than its neighbours:
+
+- **The gradient:** vertical, from the top of the tile to its bottom, with stops at 0, 0.42 and 1 (top, middle, bottom). The tile also has the same glow, sheen and rim in every icon.
+- **Lightness:** the bottom stop's lightness is set per hue, between 0.50 and 0.80, at about the lightness where that hue is most saturated (yellows high, blues low); the top is 0.19 lighter (0.15 for warm hues).
+- **Chroma:** 0.19 at the bottom (less where the hue cannot reach it: cyans and greens), 0.85 of that at the top. Neutral tiles stay at or under 0.015.
+- **Hue:** for cool hues the top turns 6 degrees back and the bottom 4 degrees forward; for warm hues (under 110) the top turns toward yellow, up to 22 degrees and never past 92, because a warm hue that is only lightened goes pale and pink. No tile turns more than 26 degrees in all.
+- **Neutrals:** Settings is a light silver (bottom at 0.68), not a dark grey. Terminal is the one dark tile (bottom at 0.30), on purpose and for the owner to judge.
+- **The symbol's colors follow the tile:** its side, the tint of its face, the cast shadow and the inner shade are derived from the tile's hue and chroma by fixed lightness steps (`build/app-icons/tools/recolor.py` holds them while this is a draft), so a tile can be recolored without redrawing.
+- **The accent:** no tile takes the interface's accent. A tile is a fixed color and must not change when the user picks another accent; Calculator's amber and Notes' yellow happen to sit near the default amber, which is acceptable.
+
+Proposed hues for the first set (stops as computed by the rule; neighbours on the wheel are about 25 degrees apart, and apps whose hues are close have very different symbols):
+
+| App | Hue | H | Top | Middle | Bottom |
+|---|---|---|---|---|---|
+| Calendar | red | 25 | `#F88344` | `#EE6142` | `#D33A3C` |
+| Mail | orange | 48 | `#FEB75E` | `#FE953C` | `#EF6C05` |
+| Calculator | amber | 75 | `#FFD754` | `#FDB900` | `#E39A01` |
+| Notes | yellow | 95 | `#FCDD62` | `#EBC72C` | `#DFBB02` |
+| Agents | lime | 125 | `#CFE963` | `#ADD334` | `#7AB307` |
+| Messages | green | 150 | `#81E281` | `#4BCC67` | `#07A75D` |
+| Passwords | sea green | 172 | `#6CD9AF` | `#31C29A` | `#0C9C83` |
+| Tasks | cyan | 205 | `#60DDE2` | `#1EC4D0` | `#029EB0` |
+| Browser | sky | 232 | `#7BD9FE` | `#29C1F9` | `#0A9AD7` |
+| Files | blue | 262 | `#509CFE` | `#357EF3` | `#2D54D3` |
+| Software | indigo | 282 | `#828FFE` | `#7171EC` | `#6047C8` |
+| Videos | violet | 305 | `#B68EFE` | `#A66EE8` | `#8F45C0` |
+| Music | magenta | 332 | `#E187E4` | `#D066CA` | `#B43B9E` |
+| Photos | pink | 355 | `#FF92C9` | `#F36AAC` | `#D3407E` |
+| Settings | silver | 255 | `#CED5DC` | `#B5BBC3` | `#9399A1` |
+| Terminal | graphite | 260 | `#5C6168` | `#464B52` | `#2A2E36` |
+
+Mail keeps the drawing that the owner saw; its stops differ from the rule's by less than 0.01 in lightness.
+
+## Round 2 choices (2026-12-18)
+
+- **Settings:** four greys from the present one to a light silver: S2, a mid grey, recommended. A white gear loses contrast on a light silver tile (S3, a very light gear with a darker side, washes out at 32 px), and a graphite gear (S4) breaks the family's white symbol.
+- **Browser:** teal, sky, indigo, violet and green, judged as rows of the four icons together at 56 and 32. Sky recommended, with Files made one step deeper and more indigo (bottom stop from L 0.53 to 0.50, H 261 to 266) so that the two blues stay apart; green separates most, but would take Messages' hue.
+- **The folder:** three constructions, drawn by the outside agent: a classic closed folder, a slightly open one with the front leaning forward over a dark inside, and one soft silhouette after the interface's own folder glyph with its front as a raised panel. The soft silhouette recommended: it is the only one whose shape alone reads as a folder at 16 px.
 
 ## The three directions
 
