@@ -54,7 +54,13 @@ fn parse_args() -> Args {
         headless: false,
         size: (1280, 800),
         scale: 1.0,
-        renderer: RendererChoice::Auto,
+        // The renderer is our own choice from the device (spec 34, T237);
+        // ROUGE_COMPOSITOR_RENDERER overrides it for tests, as --renderer does.
+        renderer: match std::env::var("ROUGE_COMPOSITOR_RENDERER").as_deref() {
+            Ok("gles") => RendererChoice::Gles,
+            Ok("pixman") => RendererChoice::Pixman,
+            _ => RendererChoice::Auto,
+        },
         socket: None,
         control: None,
         device: None,
@@ -143,6 +149,22 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), String>
 
     let display: Display<Comp> = Display::new().map_err(|e| e.to_string())?;
     let dh = display.handle();
+    // A compositor killed before it could clean up leaves wayland-N and its
+    // lock behind. The name is taken back when nobody holds the lock (the
+    // socket library takes the lock first, then replaces the socket).
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let names: Vec<String> = match &args.socket {
+            Some(n) => vec![n.clone()],
+            None => (1..33).map(|i| format!("wayland-{i}")).collect(),
+        };
+        for n in names {
+            let lock = std::path::Path::new(&dir).join(format!("{n}.lock"));
+            if lock.exists() {
+                tracing::info!("found {n} and its lock from an earlier compositor; the name is taken back if no one holds the lock");
+                break;
+            }
+        }
+    }
     let source = match &args.socket {
         Some(n) => ListeningSocketSource::with_name(n),
         None => ListeningSocketSource::new_auto(),

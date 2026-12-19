@@ -19,6 +19,7 @@ use smithay::{
     backend::{
         allocator::{
             Fourcc, Modifier,
+            dumb::DumbAllocator,
             format::FormatSet,
             gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
         },
@@ -63,10 +64,30 @@ use crate::{
     state::Comp,
 };
 
-type Alloc = GbmAllocator<DrmDeviceFd>;
-type Exporter = GbmFramebufferExporter<DrmDeviceFd>;
-pub type Out = DrmOutput<Alloc, Exporter, Option<OutputPresentationFeedback>, DrmDeviceFd>;
-type Manager = DrmOutputManager<Alloc, Exporter, Option<OutputPresentationFeedback>, DrmDeviceFd>;
+type Feedback = Option<OutputPresentationFeedback>;
+type GbmOut = DrmOutput<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, Feedback, DrmDeviceFd>;
+type GbmManager = DrmOutputManager<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, Feedback, DrmDeviceFd>;
+type DumbOut = DrmOutput<DumbAllocator, DrmDeviceFd, Feedback, DrmDeviceFd>;
+type DumbManager = DrmOutputManager<DumbAllocator, DrmDeviceFd, Feedback, DrmDeviceFd>;
+
+/// The screen's buffers: GBM for OpenGL ES; dumb buffers for pixman, which
+/// are linear by definition (a plane that names no modifiers, as
+/// virtio-gpu's, makes GBM allocate with an implicit one, which pixman
+/// refuses to map).
+pub enum Screen {
+    Gbm { manager: GbmManager, output: GbmOut },
+    Dumb { manager: DumbManager, output: DumbOut },
+}
+
+/// The same call on either kind of screen.
+macro_rules! on_screen {
+    ($screen:expr, |$m:ident, $o:ident| $body:expr) => {
+        match $screen {
+            Screen::Gbm { manager: $m, output: $o } => $body,
+            Screen::Dumb { manager: $m, output: $o } => $body,
+        }
+    };
+}
 
 pub enum ScreenRenderer {
     Gles(GlesRenderer),
@@ -75,8 +96,7 @@ pub enum ScreenRenderer {
 
 pub struct Udev {
     pub session: LibSeatSession,
-    pub manager: Manager,
-    pub output: Out,
+    pub screen: Screen,
     pub renderer: ScreenRenderer,
     pub libinput: Libinput,
     /// The DRM render node of a hardware GPU; none on a software path.
@@ -188,6 +208,12 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, S
             (ScreenRenderer::Gles(r), n, d)
         }
         RendererChoice::Auto => match gles() {
+            // A software EGL device: our own choice between llvmpipe and
+            // pixman (SOFTWARE_DEFAULT says which, and why).
+            Ok((_, _, d)) if d.ends_with("(software EGL device)") && SOFTWARE_DEFAULT == RendererChoice::Pixman => {
+                tracing::info!("{d}: a software device; drawing with pixman instead");
+                (ScreenRenderer::Pixman(pixman()?), None, "pixman (software EGL device found)".to_string())
+            }
             Ok((r, n, d)) => (ScreenRenderer::Gles(r), n, d),
             Err(e) => {
                 tracing::warn!("OpenGL ES unavailable ({e}); drawing with pixman");
@@ -242,6 +268,10 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, S
     })
 }
 
+/// What to draw with when the only EGL device is a software one (a VM).
+/// Measured in T236 (see README.md, "Software rendering").
+const SOFTWARE_DEFAULT: RendererChoice = RendererChoice::Pixman;
+
 fn pixman() -> Result<PixmanRenderer, String> {
     PixmanRenderer::new().map_err(|e| format!("pixman: {e}"))
 }
@@ -266,51 +296,44 @@ impl UdevOpen {
             connector_name,
             ..
         } = self;
-        let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
-        let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node.into());
-        // What the renderer can draw into. Without a hardware render node,
-        // linear buffers only: a software renderer maps them.
-        let render_formats: FormatSet = match &renderer {
-            ScreenRenderer::Gles(r) => r.egl_context().dmabuf_render_formats().iter().copied().collect(),
-            ScreenRenderer::Pixman(r) => r.dmabuf_formats().iter().copied().collect(),
+        // Opaque first: nothing is behind the primary plane.
+        let color_formats = [Fourcc::Xrgb8888, Fourcc::Xbgr8888, Fourcc::Argb8888, Fourcc::Abgr8888];
+        let screen = match &mut renderer {
+            ScreenRenderer::Gles(r) => {
+                let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
+                let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node.into());
+                // Without a hardware render node, linear buffers only: the
+                // software device maps them.
+                let formats: FormatSet = r
+                    .egl_context()
+                    .dmabuf_render_formats()
+                    .iter()
+                    .filter(|f| render_node.is_some() || f.modifier == Modifier::Linear)
+                    .copied()
+                    .collect();
+                let mut manager: GbmManager = DrmOutputManager::new(drm, allocator, exporter, Some(gbm), color_formats, formats);
+                let output = manager
+                    .lock()
+                    .initialize_output::<_, OutElem<GlesRenderer>>(crtc, drm_mode, &[connector], output, None, r, &DrmOutputRenderElements::default())
+                    .map_err(|e| format!("DRM output: {e:?}"))?;
+                Screen::Gbm { manager, output }
+            }
+            ScreenRenderer::Pixman(r) => {
+                let allocator = DumbAllocator::new(drm.device_fd().clone());
+                let exporter = drm.device_fd().clone();
+                let formats: FormatSet = r
+                    .dmabuf_formats()
+                    .iter()
+                    .map(|f| smithay::backend::allocator::Format { code: f.code, modifier: Modifier::Linear })
+                    .collect();
+                let mut manager: DumbManager = DrmOutputManager::new(drm, allocator, exporter, Some(gbm), color_formats, formats);
+                let output = manager
+                    .lock()
+                    .initialize_output::<_, OutElem<PixmanRenderer>>(crtc, drm_mode, &[connector], output, None, r, &DrmOutputRenderElements::default())
+                    .map_err(|e| format!("DRM output: {e:?}"))?;
+                Screen::Dumb { manager, output }
+            }
         };
-        let render_formats: FormatSet = render_formats
-            .iter()
-            .filter(|f| render_node.is_some() || f.modifier == Modifier::Linear)
-            .copied()
-            .collect();
-        let mut manager: Manager = DrmOutputManager::new(
-            drm,
-            allocator,
-            exporter,
-            Some(gbm),
-            // Opaque first: nothing is behind the primary plane.
-            [Fourcc::Xrgb8888, Fourcc::Xbgr8888, Fourcc::Argb8888, Fourcc::Abgr8888],
-            render_formats,
-        );
-        let out = match &mut renderer {
-            ScreenRenderer::Gles(r) => manager.lock().initialize_output::<_, OutElem<GlesRenderer>>(
-                crtc,
-                drm_mode,
-                &[connector],
-                output,
-                None,
-                r,
-                &DrmOutputRenderElements::default(),
-            )
-            .map_err(|e| format!("{e:?}")),
-            ScreenRenderer::Pixman(r) => manager.lock().initialize_output::<_, OutElem<PixmanRenderer>>(
-                crtc,
-                drm_mode,
-                &[connector],
-                output,
-                None,
-                r,
-                &DrmOutputRenderElements::default(),
-            )
-            .map_err(|e| format!("{e:?}")),
-        }
-        .map_err(|e| format!("DRM output: {e}"))?;
 
         handle
             .insert_source(drm_notifier, |event, meta, state| match event {
@@ -331,8 +354,7 @@ impl UdevOpen {
         let mode_size = Size::from((drm_mode.size().0 as i32, drm_mode.size().1 as i32));
         Ok(Udev {
             session,
-            manager,
-            output: out,
+            screen,
             renderer,
             libinput,
             render_node,
@@ -357,21 +379,22 @@ impl Comp {
         }
         self.dirty = false;
         let t = Instant::now();
-        let result = match &mut u.renderer {
-            ScreenRenderer::Gles(r) => {
+        let result = match (&mut u.renderer, &mut u.screen) {
+            (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
                 let elems = scene(r, &input);
-                u.output
+                output
                     .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
                     .map(|f| (!f.is_empty, f.states))
                     .map_err(|e| format!("{e:?}"))
             }
-            ScreenRenderer::Pixman(r) => {
+            (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
                 let elems = scene(r, &input);
-                u.output
+                output
                     .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
                     .map(|f| (!f.is_empty, f.states))
                     .map_err(|e| format!("{e:?}"))
             }
+            _ => Err("renderer and screen do not match".to_string()),
         };
         let (drawn, states) = match result {
             Ok(v) => v,
@@ -384,7 +407,7 @@ impl Comp {
         if drawn {
             let feedback = self.take_feedback(&states);
             let Backend::Udev(u) = &mut self.backend else { return };
-            match u.output.queue_frame(Some(feedback)) {
+            match on_screen!(&mut u.screen, |_m, o| o.queue_frame(Some(feedback)).map_err(|e| format!("{e:?}"))) {
                 Ok(()) => u.flip_pending = true,
                 Err(e) => {
                     tracing::error!("queue frame: {e:?}");
@@ -415,7 +438,7 @@ impl Comp {
             _ => (now, wp_presentation_feedback::Kind::Vsync),
         };
         let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
-        match u.output.frame_submitted() {
+        match on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}"))) {
             Ok(Some(Some(mut fb))) => fb.presented(time, Refresh::fixed(frame), seq, flags),
             Ok(_) => {}
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
@@ -437,17 +460,19 @@ impl Comp {
                 tracing::info!("session paused: the screen and input are given back");
                 u.active = false;
                 u.libinput.suspend();
-                u.manager.pause();
+                on_screen!(&mut u.screen, |m, _o| m.pause());
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("session active again");
                 if u.libinput.resume().is_err() {
                     tracing::warn!("libinput resume failed");
                 }
-                if let Err(e) = u.manager.lock().activate(false) {
-                    tracing::warn!("DRM activate: {e}");
-                }
-                u.output.reset_buffers();
+                on_screen!(&mut u.screen, |m, o| {
+                    if let Err(e) = m.lock().activate(false) {
+                        tracing::warn!("DRM activate: {e}");
+                    }
+                    o.reset_buffers();
+                });
                 u.active = true;
                 u.flip_pending = false;
                 self.schedule_redraw();
