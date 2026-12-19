@@ -1,8 +1,8 @@
 # Window frames, and a way to handle a window that never depends on its app
 
-Design for task T120 (D93; open question Q211). Nothing here is built yet. It serves D86 (no single
+Design for task T120 (D93; open question Q211). Stages 1 and 2 (i), (ii) are built (sections below). It serves D86 (no single
 app, and no single piece of the desktop, can take the desktop down), D84 (the way back always
-works), D80 and D63 (the look is ours, classic macOS behaviour), and spec 15's "the compositor can
+works), D80 and D63 (the look is ours, classic macOS behavior), and spec 15's "the compositor can
 always draw its own frame".
 
 ## What is there today, and the facts this rests on
@@ -106,7 +106,7 @@ describes the client's own window and gives no power:
 - `set_drag_region(wl_region)`: where a press moves the window (the `movesWindow` nodes minus
   their controls and fields), in surface coordinates;
 - `set_controls(x, y)`: where the compositor puts **its** three buttons (the `windowControls`
-  place: start edge and centre line);
+  place: start edge and center line);
 - `set_corner_radius(r)` (section 5).
 
 All three are double-buffered and applied with the surface's commit, so they never disagree with
@@ -171,3 +171,141 @@ instead of doing nothing.
    (a) after 3 s with no answer: the busy pointer and our own bar on its window; closing it offers
    Force Quit; (b) the same after 5 s, as GNOME; (c) after 3 s, and closing quits at once with no
    question. **Recommended: (a).**
+
+## Stage 2 in detail
+
+### The measurement: shadows and corners on pixman and on GLES
+
+Smithay's pixman renderer cannot clip by a picture. Its frame keeps its target image private and uses
+a mask only for opacity, so no element of ours can draw a window through a corner mask on it. The
+software path therefore does what the measurement below costs. It draws the window's body as three
+rectangles of the client's own texture (the strip between the top corners, the full-width middle, and
+the strip between the bottom corners). It draws each corner from a small copy of the client's pixels
+there, multiplied by the mask. The copies are remade on each commit of the window: 4 × r² × scale²
+pixels, 2,304 for a 12-point radius at scale 2. GLES clips in a custom texture shader
+(`compile_custom_texture_shader`). Shadows are alpha pictures, which both renderers draw as they
+are. Neither path needs a change to Smithay.
+
+A throwaway in the compositor (kept under `build/t120/` of the main checkout, not on any branch)
+drew the scene in full 200 times, at 2560x1440 with six overlapping windows. Each window had a
+40-point nine-slice shadow ring under it and four 12-point corner pieces over it, all generated in
+code. Times in ms a frame, waited for:
+
+| Renderer | Scale | Without | With shadows and corners | Added |
+| --- | --- | --- | --- | --- |
+| pixman | 1 | 0.8 mean, 1.3 p95 | 1.3 mean, 1.4 p95 | +0.5 |
+| pixman | 2 | 3.0 mean, 3.2 p95 | 4.6 mean, 4.7 p95 | +1.6 |
+| GLES on llvmpipe | 1 | 3.5 mean, 4.5 p95 | 10.1 mean, 12.9 p95 | +6.6 |
+| GLES on llvmpipe | 2 | 3.9 mean, 4.9 p95 | 11.4 mean, 15.3 p95 | +7.5 |
+
+So pixman keeps 60 frames a second with a wide margin: 4.7 ms at worst against 16.7. GLES on
+llvmpipe pays about 0.1 ms for each of the 72 small draws, and its p95 at scale 2 comes near the
+budget. It is not a product path, though: the compositor already chooses pixman when the only EGL
+device is a software one. GLES on a real GPU was not measured here: the build machine has none, and
+the lab is not mine to use. It is expected to cost nothing, and is to be measured on the lab
+machine with stage (ii).
+
+### The protocol between the painter and the compositor
+
+`rouge_painter_v1`, a global offered to the shell's processes only (`is_shell`):
+
+- **Hello.** The painter binds and sends `hello(set)`, where `set` names its piece set (the painter
+  app's version and content hash). The compositor keys every piece it keeps by set. When a new set
+  arrives, it asks for the pieces now on screen. It switches to them all at once, when every one
+  has arrived, so that two sets are never mixed on screen; then it drops the old set.
+- **The compositor asks** with the event `paint(serial, kind, scale, appearance, args)`. `scale` is
+  in 120ths. `appearance` is light or dark. `kind` is one of:
+  - `bar` (the start, middle and end of the title bar, with active or inactive);
+  - `button` (close, minimize or zoom, in the normal, hover, pressed or inactive state);
+  - `shadow` (active or inactive: one picture with its nine-slice insets);
+  - `corner_mask` (the radius);
+  - `title` (the text, the widest it may be, active or inactive);
+  - `cursor` (a name, and a frame number for an animated one).
+- **The painter answers** with `piece(serial, wl_buffer, insets, hotspot)` or `failed(serial,
+  reason)`. The buffer is the painter's own, an ordinary `wl_shm` buffer. The compositor copies it
+  into a picture of its own at once and releases it, so nothing on screen depends on the painter's
+  memory or its life. dmabuf is not needed: the pieces are small and painted rarely.
+- **Bounds.** A piece has a fixed largest size for its kind (a title 2048 by 256 pixels, a shadow
+  512 a side), and the right size for its request. Only so many requests are outstanding at once.
+  Late answers are not waited for: the compositor never waits on the painter.
+- **Before the first piece, and with no painter:** the compositor draws a fallback made in code: a
+  plain bar in one color, three plain discs for the buttons, no title, square corners and no
+  shadow. Hit-testing, moves and buttons work the same with it. The pointer is the built-in arrow.
+  When the painter dies, every piece already copied stays: only new or changed titles wait for its
+  restart.
+
+### What the framework must be able to do
+
+A kit app with nothing on screen (`hasWindow: false` and no `ShellSurface`) must render several
+small pictures off screen. Each is a React tree of its own size and scale, in light or dark, and
+each must come back as pixels (width, height, stride, premultiplied ARGB). In kit's words, an API
+beside `ShellSurface`: `renderPicture(<Title text=… />, { width, height, scale, appearance })` gives
+a promise of a picture, with the Rust twin `kit::render_picture(view, spec)`. The painter app then
+answers each `paint` with one.
+
+The closest thing that exists is the inspect `snapshot`. It renders a window's tree off screen to a
+PNG (`kit/docs/backend.md`), and the canvas's `shot` and `snapshot-mac` use it. But it renders the
+one window a process has, at that window's size. The smallest addition is to render a given tree at
+a given size and scale off screen and return the pixels in memory, not a file. Several such
+pictures may come from one process with no window. The Wayland side of `rouge_painter_v1` would sit
+in the framework's Linux backend and be offered to the app as one call: `painter.serve(request =>
+tree)`. Nothing of this is built here; the framework's agent is in those files.
+
+### Cursors ride on this
+
+T106's cursors become pieces of kind `cursor`. Each standard cursor is painted from our vector
+drawing at the output's scale, with its hotspot in the answer. An animated cursor, such as the busy
+one, comes as a fixed number of frames (for example 30 for one turn), each asked by its frame
+number. The compositor shows them in turn at the display's rate, with no round trip a frame. The
+compositor's pointer path then needs only to choose a piece by the cursor's name and frame, with the
+built-in arrow as the fallback. There is no second mechanism.
+
+### Memory
+
+As things stand, the painter is another kit process of about 300 MB (T242's background: Node and the
+renderer on the software GPU). Two things make it small:
+
+- **Paint with the framework's CPU painter**, not the GPU path. The pieces are small and rare, and
+  this saves the GPU context and its memory.
+- **Exit after painting**, and be started again on demand. The compositor keeps the pieces it
+  copied, so the painter is only needed for a new title, a new scale or appearance, or a new cursor
+  size. Starting it again costs about 0.8 s, which a new window's title would wait for.
+
+**For the first version, I recommend the CPU painter, and a painter that stays running.** Exiting
+after painting makes every new window wait 0.8 s for its title. It is worth measuring once the
+painter's resident size on the CPU path is known: if that is small (well under 100 MB), it stays
+running; if not, exiting after painting is the next step.
+
+### Sub-stages, each landable alone
+
+1. **The protocol and the compositor's side, with a test painter:** a small Rust program (an
+   example, like `probe-client`) that hands over pictures generated in code. Checks: the pieces
+   are placed (pictures); the fallback is drawn before the first piece; the painter killed while
+   windows are shown, with nothing changing on screen; a new set replaces the old one only when
+   complete; oversized or unasked pieces are refused. This needs nothing from the framework.
+2. **Shadows and corners from window geometry,** with those pieces, on GLES and on pixman
+   (pre-masked corners), measured on the lab's GPU.
+3. **The framework's off-screen pictures** (`renderPicture`, and the painter protocol in its Linux
+   backend), by the framework's agent.
+4. **The real painter app in our look,** replacing the test painter; then server frames (stage 3)
+   draw with its pieces.
+
+### Sub-stage (ii) as built
+
+Shadows and corners as above, in `src/frames.rs`, on both renderers by the same way: the body cut
+to three rectangles (Smithay's crop element) and the corners copied from the client's shared-memory
+buffer through the mask. A dmabuf window (only offered on a real GPU) keeps square corners until
+the GLES shader path, which is measured with it on the lab's GPU. Each window has its own copies of
+the slices it draws, so that no two elements of a frame share a buffer.
+
+The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
+machine: pixman 0.5 ms p95 without frames, 1.0 to 1.1 with; GLES on llvmpipe 2.2 and 5.5 to 5.7.
+The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
+
+### Open points
+
+- **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
+  global, and a new one replaces the painter. Every shell process is declared by a root-owned file,
+  so this stays inside the trusted tier. When the real painter exists, the global is to be offered
+  to the piece declared as the painter, and to no other.
+- **GLES corners for dmabuf windows**: the shader path, measured on the lab's GPU (above).
