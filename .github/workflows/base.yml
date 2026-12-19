@@ -124,9 +124,14 @@ jobs:
         # freedesktop-sdk's own elements: their keys depend only on the junction
         # and the options our project passes to it.
         # Our local plugins (os/plugins, declared in project.conf) do not
-        # change them, so their declaration is left out of the hash.
+        # change them, so their declaration is left out of the hash: the
+        # whole block, from its comment to the line before the first
+        # junction origin. (Until 2026-12-19 the range ended at the one
+        # plugin then declared; adding a second moved the key, and four runs
+        # built freedesktop-sdk's 71 unserved elements again, about an hour
+        # each.)
         hf() { { git ls-files -s os/elements/freedesktop-sdk.bst os/elements/plugins
-                 printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^  - file-owners$/d' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
+                 printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^- origin: junction$/{/^- origin: junction$/!d;}' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
         echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
         echo "FDSDK_ALL_KEY=fdsdk-all-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
         # The image job's peak use of disk is above what is free before the
