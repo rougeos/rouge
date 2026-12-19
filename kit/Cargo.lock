@@ -1635,7 +1635,10 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-metal",
  "rune",
+ "rune-edit",
  "rune-kit-core",
+ "rune-render",
+ "rune-transfer",
  "serde_json",
 ]
 
