@@ -1130,6 +1130,107 @@ def pieces_review(renderer, target, work):
     listener.close()
 
 
+def stage1(renderer, target, work):
+    """T120 stage 1 (docs/window-frames.md): ping and pong, and the
+    modifier drag that moves or resizes any window without its app. Each
+    check names its point."""
+    rt = os.path.join(work, renderer + "-stage1")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-stage1", env)
+    CTRL, LOGO = 29, 125
+    p = Probe(target, cenv)
+    try:
+        p("toplevel 300 200 3355aa")
+        w = window(ctl)
+        mid = lambda w: (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)
+        click = lambda x, y: ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+        keys = lambda state, *codes: [ask(ctl, {"cmd": "test_key", "code": c, "state": state}) for c in codes]
+        drag = lambda x, y, dx, dy: ask(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
+        pings = lambda: int(p("pings").split()[1])
+        buttons = lambda: int(p("pointer").split()[3])
+
+        # Ping on an action; answering while the client reads its events.
+        click(*mid(w))
+        time.sleep(0.3)
+        check(pings() == 1 and window(ctl).get("answering") is True,
+              f"{renderer}: a press on a window pings its client, which answers: pings {pings()}, answering {window(ctl).get('answering')} (ping)")
+
+        # No more than one ping a second.
+        time.sleep(1.1)
+        before = pings()
+        for _ in range(10):
+            click(*mid(w))
+            time.sleep(0.05)
+        time.sleep(0.2)
+        check(pings() - before == 1, f"{renderer}: ten presses in half a second send one ping: {pings() - before} (ping limit)")
+
+        # A client that stops reading is marked within the delay, and
+        # unmarked on its pong.
+        time.sleep(1.1)
+        p("freeze")
+        t0 = time.monotonic()
+        click(*mid(w))
+        marked = wait_for(lambda: window(ctl).get("answering") is False, 3)
+        took = time.monotonic() - t0
+        check(marked and took < 0.6 + 0.5, f"{renderer}: a client that stops reading is marked not answering in {took:.2f} s (delay 0.6 s) (ping)")
+        check(any("not answering" in l for l in open(os.path.join(rt, "wayland-stage1.log"))), f"{renderer}: and the log says so (ping)")
+        p("thaw")
+        check(wait_for(lambda: window(ctl).get("answering") is True, 2), f"{renderer}: its pong marks it answering again (ping)")
+
+        # The modifier drag moves a window whose client never reads its events.
+        p("freeze")
+        w = window(ctl)
+        keys("press", CTRL, LOGO)
+        drag(*mid(w), 50, 40)
+        keys("release", LOGO, CTRL)
+        w2 = window(ctl)
+        check((w2["x"] - w["x"], w2["y"] - w["y"]) == (50, 40),
+              f"{renderer}: Control-Command-drag moves a window whose client does not read: by {(w2['x'] - w['x'], w2['y'] - w['y'])} (modifier drag)")
+        p("thaw")
+        b0 = buttons()
+
+        # The modifier press does not reach the app; plain and Command-only presses do.
+        keys("press", CTRL, LOGO)
+        drag(*mid(w2), 0, 0)
+        keys("release", LOGO, CTRL)
+        b1 = buttons()
+        check(b1 == b0, f"{renderer}: the modifier press and its release do not reach the app: {b1 - b0} button events (modifier drag)")
+        click(*mid(w2))
+        b2 = buttons()
+        keys("press", LOGO)
+        click(*mid(w2))
+        keys("release", LOGO)
+        b3 = buttons()
+        check(b2 - b1 == 2 and b3 - b2 == 2 and window(ctl)["x"] == w2["x"],
+              f"{renderer}: a plain press and a Command press without Control reach the app: {b2 - b1}, {b3 - b2} (modifier drag)")
+
+        # A resize from the right edge, then from the bottom-left corner.
+        w = window(ctl)
+        keys("press", CTRL, LOGO)
+        drag(w["x"] + w["width"] - 3, w["y"] + w["height"] / 2, 40, 0)
+        keys("release", LOGO, CTRL)
+        p("frame 500")
+        r = window(ctl)
+        check((r["width"], r["height"], r["x"]) == (w["width"] + 40, w["height"], w["x"]),
+              f"{renderer}: a modifier drag at the right edge resizes from it: {r['width']}x{r['height']} at {r['x']} (resize)")
+        keys("press", CTRL, LOGO)
+        drag(r["x"] + 3, r["y"] + r["height"] - 3, -30, 20)
+        keys("release", LOGO, CTRL)
+        p("frame 500")
+        time.sleep(0.2)
+        c = window(ctl)
+        check((c["width"], c["height"], c["x"], c["y"]) == (r["width"] + 30, r["height"] + 20, r["x"] - 30, r["y"]),
+              f"{renderer}: from the bottom-left corner: {c['width']}x{c['height']} at {c['x']},{c['y']} (resize)")
+
+        # close ID sends the polite close.
+        ask(ctl, {"cmd": "close", "id": c["id"]})
+        check(p("pings").split()[3] == "1", f"{renderer}: close ID sends the app its close request: {p('pings')} (close)")
+    finally:
+        p.close()
+        stop(comp, log)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
@@ -1143,6 +1244,7 @@ def main():
             popup_grabs(r, a.target, work)
             shell(r, a.target, work)
             cascade(r, a.target, work)
+            stage1(r, a.target, work)
             pieces(r, a.target, work)
             pieces_review(r, a.target, work)
             faults(r, a.target, work)
