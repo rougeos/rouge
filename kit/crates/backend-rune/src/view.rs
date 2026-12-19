@@ -685,6 +685,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = root.child(crate::busy::layer(env.dark));
     }
     crate::window::after_build(h, cx);
+    crate::image::prune(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
     s.views += 1;
