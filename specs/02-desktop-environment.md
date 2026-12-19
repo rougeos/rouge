@@ -1555,3 +1555,27 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 
 - Settings must show which values belong to the machine and which to the user. A Wi-Fi network or Bluetooth device is private to the user unless they deliberately share it with the machine.
 
+### 10.13 The compositor's first stage (`desktop/compositor/`, task T236, 2026-12-19)
+
+The first stage of the real compositor, not a proof: on `main`, checked by the workflow `desktop`. Its README holds how it is built, run and checked.
+
+**Shown to work**, on the dev image made from the base system's run of 2026-12-18, in a VM, started by `rouge-session start` through a drop-in for the session's compositor unit (spec 34):
+
+- About 3,100 lines of ours on Smithay at the base system's pin; a 5.8 MB binary that runs on the image with nothing copied beside it.
+- One output through DRM/KMS, the seat from logind through libseat, input from libinput. The canvas, started as a transient unit of the signed-in user with nothing set by hand, is drawn as a window; clicking, typing, wheel scrolling, moving the window and a popup menu work.
+- The session contract: `WAYLAND_DISPLAY` in the user's manager, then `READY=1`; a stop leaves the unit inactive with status 0 and no socket behind; after a kill the unit starts it again in 1.3 s under the same socket name; it leaves when logind removes its session.
+- Idle: no frame drawn and no CPU used.
+- Software rendering, which it chooses by itself from the device (1280x800, the canvas drawing on the CPU):
+
+| | pixman | OpenGL ES on llvmpipe |
+| --- | --- | --- |
+| Start to ready | 199 ms | 583 ms |
+| Memory with the canvas | 51 MB | 160 MB |
+| Scrolling the canvas | 2.4% of a core, 31.5 fps | 12.9% of a core, 32.8 fps |
+
+pixman is its default on a software device, because this stage only copies buffers; to be measured again when it draws effects (section 10.1 found pixman unable to draw rounded corners and shadows without a change to Smithay's renderer).
+
+**Not shown:** a real GPU (so buffer sharing by dmabuf is untested), resizing a window, layer-shell clients, more than one output, hot-plug, the pixel-identical first frame of spec 35 (the device is opened without a reset and nothing is drawn before the first full frame, which is a plain color today).
+
+**Limits written down for later stages:** every client gets every protocol it offers, layer-shell included (to be restricted to the shell's own processes); nothing privileged is offered (no screen capture, no virtual input, no session lock); its control socket for checks exists only when a flag asks for it, and is not the product's way to read the screen; clients do not survive a compositor restart, and restarting them is the shell's work.
+
