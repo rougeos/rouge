@@ -99,9 +99,7 @@ work with no network. What differs for kit:
   URL and commit, for the renderer and for the seven crates kit patches from it. The `cargo2`
   source handles git crates (it checks each crate out at the pinned commit and writes the source
   replacement for the URL and `rev`), so kit's Cargo.lock is used as it is. 34 of the 473
-  packages are git crates, all from the one fork at one commit. A generator,
-  `os/tools/cargo2-ref`, writes the source's list from kit's Cargo.lock without a network, as
-  `bst source track` would. **Tried on a build machine** (`bst source fetch` and
+  packages are git crates, all from the one fork at one commit. **Tried on a build machine** (`bst source fetch` and
   `source checkout`, 2026-12-18): `cargo2` as freedesktop-sdk pins it (plugins 2.5.0, the same
   code in 2.6.0) fails on our fork twice. It looks for a git crate only among the workspace's
   members, and the fork keeps the crates it patches (wgpu, naga, winit and four more) in
@@ -260,7 +258,7 @@ cursor set as an element; the user unit and its environment from T208 instead of
 tool; Node and the kit element for the background scene. Started by the same `systemd-run` shape
 the OS side proved, then by T208's unit.
 
-## 5. First run
+## 5. First run, and the second under the session
 
 **Record, 2026-12-18.** The canvas drew on our TEST image, as a client of the test compositor
 (anvil), in a VM on an Apple Silicon Mac, with software rendering only. The VM: `os/tools/mac-vm`
@@ -309,21 +307,43 @@ virtual tablet through QEMU's QMP (`input-send-event`), never into the Mac. Fram
 through the canvas's inspect interface (`lists` with `record`, as `tests/bench/blur_frames.mjs`
 does); the pictures were taken by `os/tools/mac-vm shot` (QEMU's screendump).
 
-### What T208's session must make unnecessary
+The second run, on the dev image with the session (spec 34):
 
-Each was done by hand here:
+```sh
+os/tools/mac-vm make 50425448809        # 14 min; the account dev is signed in at every start
+os/tools/mac-vm start                   # 22 s to SSH
+# the same payload, piped in as root to /home/dev/user/t074; chown -R dev
+rouge-session start dev --software      # as root: dev's logind session and rouge-compositor.service
+systemd-run -M dev@ --user --unit=kit-canvas --collect /home/dev/user/t074/run-canvas.sh app PAINTER
+```
 
-1. **The user's service manager.** `rouge-accounts signin` opens the user's folders but starts no
-   logind session, so `user@1000.service`, the session bus and `/run/user/1000` did not exist until
-   `systemctl start user@1000.service`.
-2. **The compositor as root, its socket opened to everyone.** anvil runs as root with its socket in
-   `/run/user/0`; the user could reach it only after `chmod 711 /run/user/0` and making the socket
-   writable by all, and with `WAYLAND_DISPLAY` set to its full path.
-3. **No graphical session for the user.** The canvas asked for the portal
-   (`org.freedesktop.portal.Desktop`); it failed after a 120 s timeout with "Current graphical user
-   session is inactive" and "Dependency failed for Portal service".
-4. **The environment by hand**: `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `WAYLAND_DISPLAY`.
-5. **Where the app lives**: copied by hand into `/home/kit/user/t074` (T210's quick loop).
+### By hand: what the session (T208) removed, and what is left
+
+The second run (below) used the session of spec 34 on base run 50425448809. What the first run did
+by hand, and where each stands now:
+
+1. **The user's service manager**: removed. The dev image (`os/docs/dev-image.md`) makes the
+   account `dev`, signs it in and starts its manager at every start, with root's SSH by key.
+2. **The compositor as root, its socket opened to everyone**: removed. `rouge-session start dev`
+   runs anvil as the user in a logind session on seat0, with its socket in the user's runtime folder.
+3. **The environment by hand**: removed. A transient unit made with `systemd-run -M dev@ --user`
+   got `WAYLAND_DISPLAY=wayland-1`, `XDG_RUNTIME_DIR=/run/user/1000`, `XDG_SESSION_TYPE=wayland`,
+   `XDG_CURRENT_DESKTOP=Rouge`, the session's id, seat and terminal, the bus address and the
+   folder's `XDG_*_HOME` from the manager; nothing was set.
+4. **The portal's timeout**: removed. The frontend starts in about 60 ms, now that the user has an
+   active graphical session. It has no backend yet: it offers GameMode, MemoryMonitor,
+   NetworkMonitor, PowerProfileMonitor, ProxyResolver, Realtime and Trash, and a call to Settings or
+   FileChooser fails at once with "No such interface" (no wait). The OS side's (spec 34 section 4).
+
+Still by hand:
+
+5. **`--software`** on `rouge-session start` in a VM without GL (the OS side's: a VM's choice of
+   renderer, or anvil finding it alone).
+6. **Where the app lives**: the payload copied into `/home/dev/user/t074` (ours: an element, or
+   T210's quick loop).
+7. **Window placement and size**: anvil puts the canvas's window where it likes, partly off the
+   screen; it was dragged to the corner by its title bar for each measurement (ours, with our own
+   compositor; anvil is a test compositor).
 
 ### What it showed
 
@@ -362,6 +382,26 @@ medians. The output's rate is about 75 Hz (T209's clients drew at 72 to 75 frame
 
 anvil itself: 147 to 163 MB resident. The machine: 1.1 GB of 3.8 GB in use with the canvas open.
 
+**Second run, 2026-12-19**, under the session (base run 50425448809, the same payload, the same
+method), one run each:
+
+| | Software painter | Vulkan on lavapipe | OpenGL on llvmpipe |
+| --- | --- | --- | --- |
+| Start to first frame | 0.54 to 0.56 s | 1.9 s | 4.4 s |
+| Scrolling, frames a second | 75 (interval 13 ms; cost 4.6 ms) | 63 (13 ms; 4.2 ms) | 30 (34 ms; 15 ms) |
+| Drag on the materials desktop | 9 (encode 99 ms) | 14.5 (interval 68 ms) | 17 (encode 32 ms) |
+| Memory of the canvas (resident) | 655 MB | 900 MB | 851 MB |
+
+anvil: 152 to 160 MB. The machine: 1.2 GB of 3.8 GB in use. `health` from inside: 162 entries from
+37 files, every file loaded, as before.
+
+The second run is about twice as fast, and the session is not why: in the same VM, at the same
+time, the first run's way (anvil as root from `rouge-test-graphics`, its socket opened by hand) gave
+62 frames a second on the software painter's scroll, against 75 under the session. The canvas's own
+update time fell from 11.5 ms to 3.4 ms a frame, which no compositor changes; the Mac (which runs
+the VM beside other work) was presumably busier during the first run, which was not measured. Read
+the two tables as two samples of a noisy machine, not as a gain.
+
 How much to trust them: single runs, 4 virtual processors shared with anvil drawing on llvmpipe,
 input at 33 clicks a second, so the scroll's rate is also bounded by the input's. The first run with
 the default painter took 1.2 s to its first frame, a later one 3.2 s, and one start 30 s (while
@@ -371,6 +411,20 @@ the UTM guest (`linux-vm.md`). The Vulkan and OpenGL figures for a plain page ar
 software painter's, so the renderer's GPU paths on a software driver cost more than its own
 software painter.
 
+### The session from the client's side (second run)
+
+- **The compositor killed** (`SIGKILL` to anvil): the canvas ended at once and cleanly, "the display
+  connection failed: Broken pipe", exit status 1; it does not reconnect. The unit restarted anvil
+  1.4 s later on the same socket name, and a new canvas started on it normally (first frame in
+  0.56 s). `graphical-session.target` was stopped and reached again 2 ms later, while no compositor
+  ran; the portal and the accessibility bus, which hang off it, were stopped and not started again.
+- **`rouge-session stop dev`**: 0.15 s; the canvas ended as above; the logind session was gone and
+  `WAYLAND_DISPLAY`, `XDG_SESSION_ID` and `XDG_CURRENT_DESKTOP` were out of the manager's
+  environment. Left: the user's manager with its bus, PipeWire, WirePlumber, PipeWire's Pulse
+  server and mpris-proxy (it is lingering, by design of the dev image), and in `/run/user/1000` the
+  dead `wayland-1` socket and its lock. The compositor's unit ended `failed`: anvil's exit on
+  `SIGTERM` (status 143) is taken as a failure.
+
 ### Errors and warnings
 
 - The canvas, each start with a GPU painter: Mesa's probe of the AMD virtio driver prints
@@ -378,8 +432,12 @@ software painter.
   times, and `MESA-EGL: warning: egl: failed to create dri2 screen` twice. Harmless; noise in every
   app's log until the image or the app stops probing that driver.
 - The canvas: React's `Each child in a list should have a unique "key" prop`, from
-  `WindowFrame` in a prototype: a fault of ours, to fix in kit.
-- The portal's timeout above.
+  `WindowFrame`, printed 60 ms after the Files prototype (`apps/prototypes/files/files.canvas.tsx`)
+  was opened, and at each later start (which reopens it); not with the type specimen. A fault of
+  ours, to fix in kit.
+- The portal's timeout (first run only).
+- anvil as the user (second run): `Unable to become drm master, assuming unprivileged mode`;
+  it still drives the screen and input through logind.
 - anvil: `Preferred format AB24 / AR30 / AB30 not available`, `Erroneous EGL call didn't set
   EGLError`, `Failed to destroy old mode property blob`, the cursor theme; all seen in the OS side's
   own runs too.

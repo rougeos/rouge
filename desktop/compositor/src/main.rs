@@ -1,0 +1,290 @@
+//! Rouge's Wayland compositor, first stage (task T236): one output, the
+//! windows of our apps, run as the session's compositor unit
+//! (`rouge-compositor.service`, spec 34 section 3). See README.md.
+
+mod backend;
+mod control;
+mod cursor;
+mod grabs;
+mod render;
+mod session;
+mod state;
+mod udev;
+
+use std::{path::PathBuf, sync::Arc, time::Instant};
+
+use smithay::{
+    output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
+    reexports::{
+        calloop::{EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic},
+        wayland_server::Display,
+    },
+    utils::Transform,
+    wayland::socket::ListeningSocketSource,
+};
+
+use crate::{
+    backend::{Backend, Headless, RendererChoice},
+    state::{ClientState, Comp},
+};
+
+struct Args {
+    headless: bool,
+    size: (i32, i32),
+    scale: f64,
+    renderer: RendererChoice,
+    socket: Option<String>,
+    control: bool,
+    layer_shell: bool,
+    control_path: Option<PathBuf>,
+    device: Option<PathBuf>,
+}
+
+fn usage() -> ! {
+    eprintln!(
+        "usage: rouge-compositor [--headless [--size WxH]] [--scale F] [--renderer auto|gles|pixman]\n\
+         \x20                       [--socket NAME] [--control [--control-path PATH]] [--layer-shell]\n\
+         \x20                       [--drm-device /dev/dri/cardN]\n\
+         Without --headless: the screen, through the seat logind gives the session\n\
+         (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
+         user manager's environment and then READY=1 is sent."
+    );
+    std::process::exit(2)
+}
+
+fn parse_args() -> Args {
+    let mut a = Args {
+        headless: false,
+        size: (1280, 800),
+        scale: 1.0,
+        // The renderer is our own choice from the device (spec 34, T237);
+        // ROUGE_COMPOSITOR_RENDERER overrides it for tests, as --renderer does.
+        renderer: match std::env::var("ROUGE_COMPOSITOR_RENDERER").as_deref() {
+            Ok("gles") => RendererChoice::Gles,
+            Ok("pixman") => RendererChoice::Pixman,
+            _ => RendererChoice::Auto,
+        },
+        socket: None,
+        control: false,
+        layer_shell: false,
+        control_path: None,
+        device: None,
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(arg) = it.next() {
+        let mut val = || it.next().unwrap_or_else(|| usage());
+        match arg.as_str() {
+            "--headless" => a.headless = true,
+            "--size" => {
+                let v = val();
+                let (w, h) = v.split_once('x').unwrap_or_else(|| usage());
+                a.size = (w.parse().unwrap_or_else(|_| usage()), h.parse().unwrap_or_else(|_| usage()));
+                if !(1..=16384).contains(&a.size.0) || !(1..=16384).contains(&a.size.1) {
+                    usage();
+                }
+            }
+            "--scale" => {
+                a.scale = val().parse().unwrap_or_else(|_| usage());
+                // Finite, and an output of at least a few logical pixels.
+                if !(0.25..=8.0).contains(&a.scale) {
+                    usage();
+                }
+            }
+            "--renderer" => {
+                a.renderer = match val().as_str() {
+                    "auto" => RendererChoice::Auto,
+                    "gles" => RendererChoice::Gles,
+                    "pixman" => RendererChoice::Pixman,
+                    _ => usage(),
+                }
+            }
+            "--socket" => a.socket = Some(val()),
+            "--control" => a.control = true,
+            "--layer-shell" => a.layer_shell = true,
+            "--control-path" => a.control_path = Some(val().into()),
+            "--drm-device" => a.device = Some(val().into()),
+            _ => usage(),
+        }
+    }
+    a
+}
+
+fn main() {
+    let start = Instant::now();
+    // Before any thread exists: the notify socket is ours alone, and the
+    // seat comes from logind only (there is no seatd; spec 34, T140).
+    let notify = session::take_notify_socket();
+    if std::env::var_os("LIBSEAT_BACKEND").is_none() {
+        // SAFETY: still single-threaded.
+        unsafe { std::env::set_var("LIBSEAT_BACKEND", "logind") };
+    }
+    let filter = tracing_subscriber::EnvFilter::try_from_env("ROUGE_COMPOSITOR_LOG")
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,rouge_compositor=info"));
+    tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(false).init();
+    if let Err(Failure { code, msg }) = run(parse_args(), start, notify) {
+        tracing::error!("{msg}");
+        std::process::exit(code);
+    }
+}
+
+/// The exit status when the seat cannot be taken at start (logind refused,
+/// or the session is gone): sysexits' EX_UNAVAILABLE, so that the journal
+/// says why without reading the message. Any other failure exits 1.
+pub const EXIT_NO_SEAT: i32 = 69;
+
+pub struct Failure {
+    pub code: i32,
+    pub msg: String,
+}
+
+impl From<String> for Failure {
+    fn from(msg: String) -> Self {
+        Failure { code: 1, msg }
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(msg: &str) -> Self {
+        Failure { code: 1, msg: msg.to_string() }
+    }
+}
+
+fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure> {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
+    let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
+    let handle = event_loop.handle();
+    session::quit_on_signals(&handle, |state: &mut Comp, sig| {
+        tracing::info!("signal {sig}: leaving");
+        state.loop_signal.stop();
+    })
+    .map_err(|e| format!("signals: {e}"))?;
+
+    // The screen first (its mode is the output's), or a headless output.
+    let (backend_open, mode, name) = if args.headless {
+        let mode = Mode { size: args.size.into(), refresh: 60_000 };
+        (None, mode, "HEADLESS-1".to_string())
+    } else {
+        // The session first: a compositor without one has nothing to draw for.
+        let id = session::logind_session_id().ok_or(Failure {
+            code: EXIT_NO_SEAT,
+            msg: "no logind session: XDG_SESSION_ID is not set and the user has no display session".into(),
+        })?;
+        session::on_session_gone(&handle, id.clone(), |state: &mut Comp, id| {
+            tracing::info!("logind session {id} is gone: leaving");
+            state.loop_signal.stop();
+        })
+        .map_err(|e| Failure { code: EXIT_NO_SEAT, msg: format!("logind session {id}: {e}") })?;
+        let open = udev::open(args.renderer, args.device.as_deref())?;
+        let (mode, name) = (open.mode, open.connector_name.clone());
+        (Some(open), mode, name)
+    };
+    let output = Output::new(
+        name,
+        PhysicalProperties {
+            size: (0, 0).into(),
+            subpixel: Subpixel::Unknown,
+            make: "Unknown".into(),
+            model: "Unknown".into(),
+            serial_number: "Unknown".into(),
+        },
+    );
+    output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(args.scale)), Some((0, 0).into()));
+    output.set_preferred(mode);
+    let backend = match backend_open {
+        Some(open) => Backend::Udev(open.start(&output, &handle)?),
+        None => Backend::Headless(Headless::new(args.renderer, mode.size, args.scale)?),
+    };
+
+    let display: Display<Comp> = Display::new().map_err(|e| e.to_string())?;
+    let dh = display.handle();
+    // A compositor killed before it could clean up leaves wayland-N and its
+    // lock behind. The name is taken back when nobody holds the lock (the
+    // socket library takes the lock first, then replaces the socket).
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let names: Vec<String> = match &args.socket {
+            Some(n) => vec![n.clone()],
+            None => (1..33).map(|i| format!("wayland-{i}")).collect(),
+        };
+        for n in names {
+            let lock = std::path::Path::new(&dir).join(format!("{n}.lock"));
+            if lock.exists() {
+                tracing::info!("found {n} and its lock from an earlier compositor; the name is taken back if no one holds the lock");
+                break;
+            }
+        }
+    }
+    let source = match &args.socket {
+        Some(n) => ListeningSocketSource::with_name(n),
+        None => ListeningSocketSource::new_auto(),
+    }
+    .map_err(|e| format!("Wayland socket: {e}"))?;
+    let socket_name = source.socket_name().to_string_lossy().into_owned();
+    handle
+        .insert_source(source, |stream, _, state| {
+            if let Err(e) = state.dh.insert_client(stream, Arc::new(ClientState::default())) {
+                tracing::warn!("client: {e}");
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    handle
+        .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
+            // SAFETY: the display is not dropped while the loop runs.
+            if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
+                tracing::warn!("dispatching clients: {e}");
+            }
+            Ok(PostAction::Continue)
+        })
+        .map_err(|e| e.to_string())?;
+
+    // Off unless asked for: it lets any process of the user read the screen
+    // (README, "Security notes").
+    // Its file goes with this guard, on every way out of `run`.
+    let (control_path, _control_file) = if args.control {
+        let path = args.control_path.clone().unwrap_or_else(|| runtime.join(format!("{socket_name}.control")));
+        let file = control::listen(&path, &runtime, &handle).map_err(|e| format!("control socket {}: {e}", path.display()))?;
+        tracing::warn!("control socket on at {}: this build can be read by any process of the user", path.display());
+        (Some(path), Some(file))
+    } else {
+        (None, None)
+    };
+
+    let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), args.layer_shell, start)?;
+    // Test input for the check: headless only, never on the screen.
+    state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
+    let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
+    let pointer = state.seat.get_pointer().unwrap();
+    pointer.set_location(center);
+
+    // The contract's order: socket listening, WAYLAND_DISPLAY in the
+    // manager's environment, then READY=1.
+    if let Some(ns) = &notify {
+        session::export_wayland_display(&socket_name)?;
+        session::notify(ns, &format!("READY=1\nSTATUS=listening on {socket_name}"))
+            .map_err(|e| format!("sd_notify: {e}"))?;
+    }
+    state.frames.ready_ms = Some(state.ms_since_start());
+    println!(
+        "rouge-compositor: ready on {socket_name} (control {}; {}; {}x{} at scale {}) in {:.0} ms",
+        control_path.as_ref().map_or("off".to_string(), |p| p.display().to_string()),
+        state.backend.describe(),
+        mode.size.w,
+        mode.size.h,
+        args.scale,
+        state.ms_since_start()
+    );
+
+    // The first frame: drawn in full before anything is committed.
+    state.schedule_redraw();
+    event_loop
+        .run(None, &mut state, |state| {
+            let _ = state.dh.flush_clients();
+        })
+        .map_err(|e| e.to_string())?;
+
+    // Leaving: clients are disconnected when the display goes, the seat is
+    // released when the session goes, the sockets are removed.
+    tracing::info!("stopping");
+    drop(state);
+    drop(event_loop);
+    Ok(())
+}

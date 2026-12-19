@@ -1,0 +1,171 @@
+//! The session's side (spec 34 section 3): put `WAYLAND_DISPLAY` into the
+//! user manager's environment, then report ready over `NOTIFY_SOCKET`; and
+//! SIGTERM and SIGINT as an event source, so that the compositor leaves
+//! through its own loop (seat released, clients closed).
+
+use std::{
+    io,
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        linux::net::SocketAddrExt,
+        unix::net::{SocketAddr, UnixDatagram},
+    },
+    process::Command,
+};
+
+use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generic::Generic};
+
+/// Under the user manager as a `Type=notify` unit: `NOTIFY_SOCKET` is set.
+/// Taken out of the environment at once, so nothing we start inherits it.
+/// Only an absolute path or an abstract name (`@...`) is used.
+pub fn take_notify_socket() -> Option<String> {
+    let v = std::env::var("NOTIFY_SOCKET").ok().filter(|s| s.len() > 1 && (s.starts_with('/') || s.starts_with('@')));
+    // SAFETY: called at the start of main, before any other thread exists.
+    unsafe { std::env::remove_var("NOTIFY_SOCKET") };
+    v
+}
+
+/// `systemctl --user set-environment WAYLAND_DISPLAY=...`: the contract's
+/// first way, so that every unit and app the manager starts finds us.
+/// It is given `SET_ENV_TIMEOUT`: our SIGTERM waits in the signalfd while
+/// it runs, so a user manager that does not answer must not hold us.
+pub fn export_wayland_display(socket: &str) -> Result<(), String> {
+    const SET_ENV_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+    let mut cmd = Command::new("systemctl");
+    cmd.args(["--user", "set-environment", &format!("WAYLAND_DISPLAY={socket}")]);
+    unblock_signals_in_child(&mut cmd);
+    let mut child = cmd.spawn().map_err(|e| format!("systemctl: {e}"))?;
+    let until = std::time::Instant::now() + SET_ENV_TIMEOUT;
+    loop {
+        match child.try_wait().map_err(|e| format!("systemctl: {e}"))? {
+            Some(st) if st.success() => return Ok(()),
+            Some(st) => return Err(format!("systemctl --user set-environment: {st}")),
+            None if std::time::Instant::now() >= until => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("systemctl --user set-environment: no answer in {SET_ENV_TIMEOUT:?}"));
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(10)),
+        }
+    }
+}
+
+/// One sd_notify datagram (`READY=1`, `STATUS=...`).
+pub fn notify(socket: &str, msg: &str) -> io::Result<()> {
+    let sock = UnixDatagram::unbound()?;
+    let addr = match socket.strip_prefix('@') {
+        Some(name) => SocketAddr::from_abstract_name(name.as_bytes())?,
+        None => SocketAddr::from_pathname(socket)?,
+    };
+    sock.send_to_addr(msg.as_bytes(), &addr)?;
+    Ok(())
+}
+
+/// SIGTERM and SIGINT, blocked and read from a signalfd in the loop.
+pub fn quit_on_signals<D: 'static>(handle: &LoopHandle<'static, D>, on_signal: fn(&mut D, i32)) -> io::Result<()> {
+    // SAFETY: plain libc calls on a local signal set, at start-up.
+    let fd = unsafe {
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, libc::SIGTERM);
+        libc::sigaddset(&mut set, libc::SIGINT);
+        // pthread_sigmask returns the error number; it does not set errno.
+        let r = libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
+        if r != 0 {
+            return Err(io::Error::from_raw_os_error(r));
+        }
+        let fd = libc::signalfd(-1, &set, libc::SFD_NONBLOCK | libc::SFD_CLOEXEC);
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        OwnedFd::from_raw_fd(fd)
+    };
+    handle
+        .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, fd, state| {
+            let mut info: libc::signalfd_siginfo = unsafe { std::mem::zeroed() };
+            let size = std::mem::size_of::<libc::signalfd_siginfo>();
+            // SAFETY: reading one siginfo into a value of its size.
+            while unsafe { libc::read(fd.as_raw_fd(), &mut info as *mut _ as *mut libc::c_void, size) } == size as isize {
+                on_signal(state, info.ssi_signo as i32);
+            }
+            Ok(PostAction::Continue)
+        })
+        .map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(())
+}
+
+/// Children started later (none in this stage) get the default mask back.
+pub fn unblock_signals_in_child(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: only async-signal-safe calls between fork and exec.
+    unsafe {
+        cmd.pre_exec(|| {
+            let mut set: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut set);
+            libc::pthread_sigmask(libc::SIG_SETMASK, &set, std::ptr::null_mut());
+            Ok(())
+        });
+    }
+}
+
+/// The logind session this compositor draws for: `XDG_SESSION_ID`, else the
+/// user's display session, as libseat's logind backend finds it.
+pub fn logind_session_id() -> Option<String> {
+    // An id is a name in /run/systemd/sessions: letters, digits, '-' and
+    // '_' only (logind's own rule is stricter), so it can name no other file.
+    let valid = |s: &String| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if let Ok(id) = std::env::var("XDG_SESSION_ID")
+        && !id.is_empty()
+    {
+        return Some(id).filter(valid);
+    }
+    // SAFETY: getuid cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let user = std::fs::read_to_string(format!("/run/systemd/users/{uid}")).ok()?;
+    user.lines().find_map(|l| l.strip_prefix("DISPLAY=")).map(str::to_string).filter(valid)
+}
+
+/// Whether logind still has the session: its record in /run/systemd/sessions
+/// (the file sd_session_get_state reads) exists and is not closing.
+fn session_alive(id: &str) -> bool {
+    match std::fs::read_to_string(format!("/run/systemd/sessions/{id}")) {
+        Ok(s) => !s.lines().any(|l| l == "STATE=closing"),
+        Err(e) => e.kind() != io::ErrorKind::NotFound,
+    }
+}
+
+/// Call `on_gone` once when logind removes the session or starts closing it
+/// (spec 34 section 3: the compositor leaves when its session goes). Watches
+/// /run/systemd/sessions with inotify, as sd_login_monitor does.
+pub fn on_session_gone<D: 'static>(handle: &LoopHandle<'static, D>, id: String, on_gone: fn(&mut D, &str)) -> io::Result<()> {
+    const DIR: &[u8] = b"/run/systemd/sessions\0";
+    // SAFETY: plain libc calls; the path is NUL-terminated.
+    let fd = unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let fd = OwnedFd::from_raw_fd(fd);
+        let mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE;
+        if libc::inotify_add_watch(fd.as_raw_fd(), DIR.as_ptr().cast(), mask) < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        fd
+    };
+    if !session_alive(&id) {
+        return Err(io::Error::other(format!("logind has no session {id}")));
+    }
+    handle
+        .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, fd, state| {
+            let mut buf = [0u8; 4096];
+            // SAFETY: reading into a local buffer of its size; the events are not parsed.
+            while unsafe { libc::read(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+            if session_alive(&id) {
+                return Ok(PostAction::Continue);
+            }
+            on_gone(state, &id);
+            Ok(PostAction::Remove)
+        })
+        .map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(())
+}
