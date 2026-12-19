@@ -27,6 +27,10 @@ depends:
 # TEST/dev image only, started by nothing; never in a product image (the
 # lint job checks).
 - rouge/compositor.bst
+# The framework's native module and fonts (task T257, stage 1), built
+# without the renderer's spell checking (the owner's open licence question):
+# TEST/dev image only, never in a product image (the lint job checks).
+- kit/node-host.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the

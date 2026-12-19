@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T13:40Z
+updated: 2026-12-19T13:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -60,3 +60,4 @@ Lean: 1
 - 2026-12-19T13:35Z R1 checked on our cryptsetup (2.8.9, Mac VM): with --keyfile-size 32, a key of 0 bytes ('Nothing to read on input') and 31 bytes ('Cannot read requested amount of data') are refused by open, luksFormat, luksAddKey (authorising and new key) and luksKillSlot; 33 is accepted (first 32 read). An empty-passphrase slot cannot be made with the CLI from /dev/null either; open with <(true) and size 32 fails before any slot is tried. Not relied on: the script now waits for machine-secret's exit before cryptsetup reads (ebafa74f). Old code's key file: 64 bytes, no newline. MS1 guest with all R-fixes: every result yes in the Mac VM (1766 /proc passes, no key seen); a refusing machine-secret leaves the area and its slots untouched. Fix run 50490020402: memory group green (D3 passes); accounts and tamper still running
 - 2026-12-19T13:36Z 1925b8bf: a mapping left by a failed start is closed by the next start; a second start of an open area exits 0. MS1 gains both (stale-mapping-closed, second-start-ok), all MS1 results yes in the Mac VM. Head 1925b8bf waits for run 50490020402 to end before the push
 - 2026-12-19T13:40Z Fix run 50490020402 (65be718e): success, 43.1 min, every job green. D3 passes: disk X same ID at both starts (fbcabf5d...), kept root-only, source new then stored, journal folders 1 then 1, waits 0.04/0.09 s; disk Y another ID; a bad kept file refused ('not 33 bytes long'), keep unit failed, file left. Pushed head 1925b8bf (stage 1 complete 8f0e5b00, merge of main, stage 2): run 50494195565
+- 2026-12-19T13:41Z Coordinator: stage one merged into main as 36895eed (at the branch's 8f0e5b00), after run 50490020402 (green, 43 min, D3 passing) and the unit test run locally (14 cases). Decision D180 and spec 04's lines with it. Stage two runs as 50494195565
