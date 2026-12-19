@@ -11,6 +11,18 @@ import { Image, render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
+// Constants.
+//
+
+/** The wallpaper's path: `--wallpaper PATH` among the app's arguments (those before `--`), else
+ *  ROUGE_WALLPAPER. */
+const WALLPAPER = (() => {
+  const args = process.argv.slice(0, process.argv.includes("--") ? process.argv.indexOf("--") : undefined);
+  const at = args.indexOf("--wallpaper");
+  return (at >= 0 ? args[at + 1] : undefined) || process.env.ROUGE_WALLPAPER || undefined;
+})();
+
+//
 // Style.
 //
 
@@ -33,18 +45,6 @@ const Gradient = tiwi.view`
   via-[#5b4a6b]
   to-[#8a6a52]
 `;
-
-//
-// Constants.
-//
-
-/** The wallpaper's path: `--wallpaper PATH` among the app's arguments (those before `--`), else
- *  ROUGE_WALLPAPER. */
-const WALLPAPER = (() => {
-  const args = process.argv.slice(0, process.argv.includes("--") ? process.argv.indexOf("--") : undefined);
-  const at = args.indexOf("--wallpaper");
-  return (at >= 0 ? args[at + 1] : undefined) || process.env.ROUGE_WALLPAPER || undefined;
-})();
 
 //
 // Component.

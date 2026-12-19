@@ -6,7 +6,7 @@
 // JSON line: {"jsMs", "reactMs", "node", "arch"}.
 //
 //   node tests/lib/speed.mjs        (from kit/, so that React resolves)
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import TestRenderer from "react-test-renderer";
 
 const RUNS = 7;
@@ -26,9 +26,16 @@ function loop() {
 const Row = ({ i }) => h("row", { id: `r${i}`, label: `Row ${i}` }, h("cell", { n: i }, `#${i}`), h("cell", { n: i * 2 }, String(i * 2)));
 const Tree = () => h("root", null, Array.from({ length: 500 }, (_, i) => h(Row, { key: i, i })));
 
+// React renders inside act() synchronously, all of it, as a test environment does.
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
 function render() {
-  const r = TestRenderer.create(h(Tree));
-  r.unmount();
+  let r;
+  act(() => {
+    r = TestRenderer.create(h(Tree));
+  });
+  if (!r.root.findAllByType("row").length) throw new Error("the reference tree did not render");
+  act(() => r.unmount());
 }
 
 function median(f) {
