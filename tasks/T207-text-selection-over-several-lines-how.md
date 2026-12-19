@@ -5,7 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:36Z
+updated: 2026-12-18T23:56Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ The owner, 2026-12-18, on the change of T181: "You've fixed the text selection h
 - 2026-12-18T23:15Z Run 50405908488 (d18e9290): build, macOS, conformance, behaviour-2 green; failed: messages.field-grows/-again/caret-in-view (the checks assumed an 18 pt line: now read fieldLine), and cap-centring @1 size-small-field +0.63 pt (the canvas's laid-out baseline was 90.5, between pixels, and read +0.13; with the 15 pt line it is 91, the pixel the text was always drawn on: the pictures are identical; held as KNOWN with that reason). Pictures against main's run 50404873890 (same kit tree): 32 of 586 differ, all holding a text area (text area entries, the text caret entry, the focus ring entry, Tasks' new-task dialog, choice and question panels); every single-line field picture is byte-identical; Messages unchanged at rest. Selections over several lines looked at magnified: equal bands that touch. Fixes pushed as 565381aa.
 - 2026-12-18T23:35Z Run 50408768292 (565381aa): build, macOS, conformance, behaviour-1 and -2 green (messages checks pass with fieldLine); unit-pictures failed only on the structure test (caret test app's Constants section after Props); cap-centring 44 measured, 0 failures. Fixed in 05cb3a6b, pushed; its run is the one to land on.
 - 2026-12-18T23:36Z Merged origin/main (with a4d5aa6b's onEmptyArrow in textInput.tsx and the four exploration entries) into kit/t207 as e532b994, no conflict; pushed. Its run (replacing 05cb3a6b's) is the one to land on.
+- 2026-12-18T23:56Z Run 50411550668 on the merge e532b994: all 8 arm64 jobs and macOS green. Then main gained T212 (fa4e2897, macOS line heights as a canvas switch), which conflicted in scale.ts (both added after controlStyle: fieldInset here, labelStyle's raise there): kept both; under T212's macOS lines a field's metrics give the same padding as T212's own (its MACOS_LOWER never puts a field line on a half point, so fieldInset's nudge does not apply). Merged as b0918c0f and pushed; its run is the one to land on.

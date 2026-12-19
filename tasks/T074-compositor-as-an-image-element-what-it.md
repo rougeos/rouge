@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T23:27Z
+updated: 2026-12-19T00:00Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ For the step where the desktop runs on our own image (not started; the lab machi
 - 2026-12-18T23:26Z Correction to the last entry: build/t074 was 4.2 GB; the compile's target folder and the staged sources removed, it is now 1.6G (BuildStream cache with the fetched crates and fork, the payload, the module, Node's tarball).
 - 2026-12-18T23:27Z Part 3 started: making my own VM (build/mac-vm-kit, SSH port 2291) from base run 50328970116's image-aarch64.
 - 2026-12-18T23:27Z Parts 1, 2 and 4 reported (kit/docs/on-our-image.md on kit/t074). Part 3, the first run in the agent's own VM, started. The five points for the base system (the measurement run and its draft element, the source plugin's two faults on our fork and the copied plugin's licence, the project root, Noto fonts and a cursor theme, a Node element) sent to the OS coordinator; the drafts under os/ and the workflows stay unpushed until it answers. The copied plugin is LGPL: the owner's call (D122), not taken as it is.
+- 2026-12-19T00:00Z Part 3, first run done: the canvas drew on our aarch64 TEST image (base run 50328970116) in my own VM (build/mac-vm-kit, 5.4 GB; make took 20 min, start 31 s), as user kit, as a client of anvil, software rendering. Health from inside the VM: 162 entries from 37 files, every file loaded. By hand, for T208 to remove: user@1000.service started with systemctl (signin starts no session); anvil's socket opened (chmod 711 /run/user/0, socket writable by all, WAYLAND_DISPLAY by full path); the environment set by hand; the portal failed after 120 s ('graphical user session is inactive'). Numbers (single runs, 4 vCPUs, ~75 Hz output): first frame 1.8 to 3.0 s on the software painter (one 30 s outlier); scrolling the 10,000-row table 36 fps software, 17 Vulkan/lavapipe, 12.5 OpenGL/llvmpipe; dragging a window over the blurred materials desktop 5 to 8 fps on every painter (blur drawn on lavapipe); canvas 641 to 782 MB resident, anvil 147 to 163 MB. On screen: our fonts right; anvil's fallback cursor (no theme); anvil places the screen-sized window off-centre and adds its green title bar. Warnings: Mesa's amdgpu-virtio probe errors (8 per start, harmless), a React missing-key warning from a prototype's WindowFrame (ours). Pictures under build/t074/shots. Write-up: kit/docs/on-our-image.md section 5 on kit/t074 (9546a4e1), which also replaces the plugin copy with the cargo vendor staging step (copy deleted from the worktree). VM stopped; anvil's socket change undone. Next: part 2's measurement branch as the OS coordinator agreed.
