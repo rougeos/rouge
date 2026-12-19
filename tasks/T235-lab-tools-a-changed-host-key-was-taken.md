@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T02:25Z
+updated: 2026-12-19T02:31Z
 ---
 
 ## Goal
@@ -20,3 +20,4 @@ The lab's update tool never cuts power to a machine that is running: a changed S
 ## Log
 
 - 2026-12-19T02:25Z started
+- 2026-12-19T02:31Z Design: lab/ssh.sh probe classifies one connection by ssh's exit status 255 and its own whole message lines (host-key-changed / key-refused / no-ssh). update.sh: a changed host key returns at once, nothing typed, never a power cut; power is cut only when no SSH server answered at all. Before the restart, update.sh adds the lab key to the ESP (install-key now keeps keys already there) and asks the machine, over the checked connection, whether its host key survives a restart (dev door + keys-given at this start + /run key equal to the machine area's). If not, the first connection after the restart (or after a power cut) may record the new key, once: forget, record, print it next to the machine's own 'rouge-dev: SSH host key' line, refuse if the two differ, keep a KVM picture. Any other change refuses and stops (exit 3). Not chosen: pre-pinning the next key by writing it into the machine area from outside (ties the lab tool to the image's internals; does not cover a fallback to an old-kind image). Commit c0041ff2.

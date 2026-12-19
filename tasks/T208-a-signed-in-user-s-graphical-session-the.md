@@ -5,7 +5,7 @@ status: done
 owner: session agent
 area: os
 created: 2026-12-18
-updated: 2026-12-19T02:24Z
+updated: 2026-12-19T02:34Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ Brick 1 of the plan (specs/os-plan.md): the desktop needs a place to run. Today 
 - 2026-12-19T02:24Z Coordinator's check on the lab desktop (RTX 5080, Nvidia's driver 620.85.02), from main's run 50425448809: rouge-session start dev, with no --software. First result: the compositor failed three times and the session ended cleanly, as the contract says (start limit, leader exits non-zero): Nvidia's device nodes (/dev/nvidiactl, /dev/nvidia0) did not exist, a user cannot create them (root's test tool always could, which is why nobody saw it), so Nvidia's EGL found no device and Mesa was tried on Nvidia's GBM device. With the nodes made by hand (nvidia-modprobe as root), the same command brought anvil up as the user in session.slice on the card (OpenGL ES 3.2 NVIDIA, hardware acceleration enabled), a client drew (picture read: one window on the 2560x1440 screen; two clients were started, egl and vulkan, and I cannot say which one the picture shows), a killed compositor came back in the same session, stop and sign-out left no process of the user and the system running. So the session brick holds on Nvidia; the missing nodes are a fault of the Nvidia image, T234. After a fresh start the nodes are absent again (checked)
 - 2026-12-19T02:24Z checked: Checked by the coordinator on the lab desktop (Nvidia) and merged
 - 2026-12-19T02:24Z done
+- 2026-12-19T02:34Z Correction to the lab entry above: the nodes were made by nvidia-smi -L as root (Nvidia's library makes them when root uses it), not by nvidia-modprobe, which the image does not have: the command given fell through to its second half. /dev/nvidia-modeset was not among the nodes present when the session worked
