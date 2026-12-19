@@ -40,21 +40,49 @@ shares no build with the renderer.
   pixel-identical first frame and the fade are a later stage.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
-  presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell only under
-  `--layer-shell` (see "Security notes").
+  presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
+  shell's processes only (below, and "Security notes").
   - xdg-decoration always answers client-side: our apps draw their own chrome.
   - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
     headless output it reports the time the frame was drawn.
-  - layer-shell is there because the next stage needs it, and is hidden from clients unless
-    `--layer-shell` is given.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
     whose root is shown; a refused grab dismisses the popup (`popup_done`).
-- **Windows.** A new window is placed on its first commit with a buffer. It is centred, never
-  past the output's top or left edge, and later windows cascade from there; one opened maximized
-  fills the output. It is told the output's size as its bounds, gets the keyboard (unless a menu
+- **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
+  notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
+  of them can take the compositor down. The compositor starts each one itself: `--shell
+  <command line>`, repeatable, run by `/bin/sh -c 'exec <command line>'`.
+  - Each gets a connection the compositor makes (a socket pair): the compositor keeps one end as
+    that client's connection, marked as the shell's, and hands the other to the child as
+    `WAYLAND_SOCKET`. The descriptor is made inheritable in that child only, after the fork, so
+    no other process the compositor starts gets it. There is no path another process could open,
+    and no pid, executable or name is checked: a client is the shell's because of how it
+    connected.
+  - The child gets the compositor's environment (the session's), plus `WAYLAND_SOCKET`, and
+    `WAYLAND_DISPLAY` for anything it starts that is an ordinary client. Its signal mask is the
+    default, and it gets SIGTERM if the compositor dies without its clean exit.
+  - Its own children do not get the mark: the Wayland client library takes `WAYLAND_SOCKET` out
+    of the environment and makes the descriptor close-on-exec when it connects. A shell process
+    that starts something before it connects, or that makes the descriptor inheritable again,
+    hands that child its connection; that cannot be prevented from the compositor's side, and is
+    the shell process's responsibility.
+  - A shell process that exits or is killed is started again after 100 ms, at most three times in
+    60 seconds; the fourth end in a minute leaves it stopped, with one log line. The windows and
+    the other shell processes are not touched at any step.
+  - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s.
+- **Layer surfaces** (shell processes only): anchors, margins and sizes as asked; the four
+  layers in order (background and bottom under the windows, top and overlay over them); an
+  exclusive zone takes its strip from where windows go: a new window is placed, and a maximized
+  window fills, what is left, and maximized windows follow when a zone comes or goes. Keyboard
+  interactivity: `none` never gets the keyboard; `on_demand` gets it on a click; `exclusive` (on
+  the top and overlay layers) takes it while it is there, a click on a window does not take it
+  back, and when it goes the keyboard returns to the window that had it. One output: a layer
+  surface asking for another output gets this one.
+- **Windows.** A new window is placed on its first commit with a buffer. It is centred in the
+  output less the layer surfaces' exclusive zones, and later windows cascade from there; one
+  opened maximized fills that area. It is told that area's size as its bounds, gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
-  resize, from a press on its own title bar or edge). Maximize fills the output, without raising
+  resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
@@ -118,9 +146,12 @@ What a client can and cannot do today:
 - Every client that can open the Wayland socket gets every global. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
-- layer-shell is not offered unless `--layer-shell` is given (development only): with it, any
-  client can put a surface above or below every window and take the keyboard while it is there.
-  A later stage offers it to the shell's own processes only.
+- layer-shell, with which a client can put a surface above or below every window and take the
+  keyboard while it is there, is offered only on the shell's connections: those the compositor
+  made itself for the processes it started (`--shell`). An ordinary client, connected through
+  the Wayland socket, is not offered the global at all. Any later privileged global gets the
+  same filter (`shell::is_shell`). The command lines come from the compositor's own command line
+  (the session's unit), never from a client.
 - Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
   is focused when it maps, so that a window the user just opened comes to the front. Asking with
   xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
@@ -155,7 +186,8 @@ What a client can and cannot do today:
 A background scene; panels; effects (shadows, corners, animations); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; compositor-drawn frames of T120; the start-up picture as the first
-frame; layer-shell for the shell only; xdg-activation; per-client quotas; a BuildStream element.
+frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
+BuildStream element.
 
 ## Build
 
@@ -189,7 +221,7 @@ session: `rouge-compositor`. Options:
 --socket NAME                     the Wayland socket's name (default: the first free wayland-N)
 --control                         turn the control socket on (development and tests only)
 --control-path PATH               where, inside XDG_RUNTIME_DIR (default $WAYLAND_DISPLAY.control)
---layer-shell                     offer layer-shell to every client (development only)
+--shell CMD                       start CMD as one of the shell's processes (repeatable)
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
 ```
 
@@ -272,7 +304,17 @@ opened under it, frame callbacks through injected render failures
 for a serial from before the user moved to another client (clicks and keys sent through the
 control socket's `test_click` and `test_key`, which answer only when the headless backend is
 started with `ROUGE_COMPOSITOR_TEST_INPUT=1`), the control
-socket's limits, layer-shell only with its flag, and options out of range refused.
+socket's limits, and options out of range refused.
+
+Then the shell's processes (task T241): the probe started by the compositor as a shell process
+(`--shell '<probe> --connect <socket>'`, which takes its commands on a socket of the check's,
+since its standard streams are the compositor's). An ordinary client is not offered layer-shell
+and the shell process is; a background under a window and an overlay over it, in the picture;
+a top bar's exclusive zone keeps a maximized and a new window below it, and the maximized window
+grows back when the bar goes; an exclusive-keyboard overlay takes the keys, keeps them through a
+click on a window, and gives them back when it goes; a shell process killed is started again
+three times, not the fourth, while the compositor answers and a window keeps its frames; and on
+the compositor's clean exit its shell process ends.
 
 `.github/workflows/desktop.yml` runs the `checked` build, `cargo clippy -D warnings` and this check on
 arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is
