@@ -1,0 +1,90 @@
+// The cost of off-screen pictures (test/pictures.py's bench; docs/pictures.md): run with node
+// alone, a process that opens no window and only renders pictures. Each piece is rendered once
+// (first), then 3 times to warm up, then 50 times; prints one JSON line with the first time, the
+// median and worst of the 50 in milliseconds from the call to the pixels, and the process's
+// resident size before the first picture and after the last.
+import { readFileSync } from "node:fs";
+import type { ReactElement } from "react";
+import { renderPicture, type PictureSpec } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Constants.
+//
+
+const RUNS = 50;
+const WARM = 3;
+
+//
+// Style.
+//
+
+const Ground = tiwi.view`
+  w-full
+  h-full
+  items-center
+  justify-center
+`;
+
+const Title = tiwi.text`
+  text-[13px]
+  font-semibold
+  text-black
+`;
+
+const Raised = tiwi.view`
+  w-[160px]
+  h-[160px]
+  rounded-[12px]
+  bg-white
+  shadow-window
+`;
+
+//
+// Component.
+//
+
+const PIECES: readonly { readonly name: string; readonly tree: ReactElement; readonly spec: PictureSpec }[] = [
+  { name: "title-2048x128", tree: <Ground><Title>Documents — Rouge</Title></Ground>, spec: { width: 1024, height: 64, scale: 2 } },
+  { name: "shadow-512x512", tree: <Ground><Raised /></Ground>, spec: { width: 256, height: 256, scale: 2 } },
+];
+
+function rssKb(): number {
+  try {
+    const m = /VmRSS:\s+(\d+)/.exec(readFileSync("/proc/self/status", "utf8"));
+    if (m) return Number(m[1]);
+  } catch {}
+  return Math.round(process.memoryUsage().rss / 1024);
+}
+
+async function timed(tree: ReactElement, spec: PictureSpec): Promise<number | string> {
+  const t0 = performance.now();
+  try {
+    await renderPicture(tree, spec);
+    return performance.now() - t0;
+  } catch (e) {
+    return String((e as Error)?.message ?? e);
+  }
+}
+
+async function main() {
+  const before = rssKb();
+  const out: Record<string, unknown> = { rssKbBefore: before };
+  for (const p of PIECES) {
+    const first = await timed(p.tree, p.spec);
+    if (typeof first === "string") {
+      out[p.name] = { failed: first };
+      continue;
+    }
+    for (let i = 0; i < WARM; i++) await timed(p.tree, p.spec);
+    const ms: number[] = [];
+    for (let i = 0; i < RUNS; i++) ms.push((await timed(p.tree, p.spec)) as number);
+    ms.sort((a, b) => a - b);
+    out[p.name] = { firstMs: +first.toFixed(2), medianMs: +ms[RUNS >> 1].toFixed(2), worstMs: +ms[RUNS - 1].toFixed(2) };
+  }
+  out.rssKbAfter = rssKb();
+  process.stdout.write(JSON.stringify(out) + "\n");
+  process.exit(0);
+}
+
+void main();

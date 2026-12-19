@@ -1,0 +1,150 @@
+// Off-screen pictures (test/pictures.py; docs/pictures.md): trees rendered with renderPicture,
+// with no window of theirs, and what came back written to the folder PICTURES_OUT: one raw file a
+// picture (NAME.bgra, premultiplied B, G, R, A) and results.json, written last, with each
+// picture's size or failure. The window itself only says that it ran.
+//
+// - block: 40 by 20 points of blue (#2060c0) with a 1 point red (#e03030) border, at scale 1 and 2;
+// - text: "Pictures" in black on white, 80 by 20 points, at scale 1 and 2;
+// - the window frame's pieces, to learn which of them the CPU painter draws: the window's shadow
+//   around a rounded box, a 13 point title at scale 2, a rounded bar with a 1 pixel border, a
+//   button's disc;
+// - too large: 5000 by 10 points at scale 2;
+// - busy: 70 pictures of 800 by 800 points asked at once (64 may wait).
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { FC, ReactElement } from "react";
+import { PictureError, render, renderPicture, type PictureSpec } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Constants.
+//
+
+const OUT = process.env.PICTURES_OUT ?? "";
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  w-full
+  h-full
+  p-[10px]
+  bg-white
+`;
+
+const Note = tiwi.text`
+  text-[12px]
+`;
+
+const Block = tiwi.view`
+  w-full
+  h-full
+  bg-[#2060c0]
+  border
+  border-[#e03030]
+`;
+
+const Paper = tiwi.view`
+  w-full
+  h-full
+  bg-white
+  justify-center
+`;
+
+const Words = tiwi.text`
+  text-[13px]
+  text-black
+`;
+
+const Ground = tiwi.view`
+  w-full
+  h-full
+  items-center
+  justify-center
+`;
+
+const Raised = tiwi.view`
+  w-[120px]
+  h-[60px]
+  rounded-[12px]
+  bg-white
+  shadow-window
+`;
+
+const Title = tiwi.text`
+  text-[13px]
+  font-semibold
+  text-black
+`;
+
+const Bar = tiwi.view`
+  w-full
+  h-full
+  rounded-[6px]
+  bg-[#f0f0f0]
+  border
+  border-[#c0c0c0]
+`;
+
+const Disc = tiwi.view`
+  w-[12px]
+  h-[12px]
+  rounded-full
+  bg-[#ff5f57]
+`;
+
+//
+// Component.
+//
+
+interface Case {
+  readonly name: string;
+  readonly tree: ReactElement;
+  readonly spec: PictureSpec;
+}
+
+const CASES: readonly Case[] = [
+  { name: "block-1", tree: <Block />, spec: { width: 40, height: 20, scale: 1 } },
+  { name: "block-2", tree: <Block />, spec: { width: 40, height: 20, scale: 2 } },
+  { name: "text-1", tree: <Paper><Words>Pictures</Words></Paper>, spec: { width: 80, height: 20, scale: 1 } },
+  { name: "text-2", tree: <Paper><Words>Pictures</Words></Paper>, spec: { width: 80, height: 20, scale: 2 } },
+  { name: "shadow", tree: <Ground><Raised /></Ground>, spec: { width: 200, height: 140, scale: 2 } },
+  { name: "title", tree: <Ground><Title>Documents</Title></Ground>, spec: { width: 300, height: 28, scale: 2 } },
+  { name: "bar", tree: <Bar />, spec: { width: 200, height: 28, scale: 2 } },
+  { name: "disc", tree: <Ground><Disc /></Ground>, spec: { width: 14, height: 14, scale: 2 } },
+  { name: "too-large", tree: <Block />, spec: { width: 5000, height: 10, scale: 2 } },
+];
+
+type Result = { readonly width: number; readonly height: number; readonly ms: number } | { readonly kind: string; readonly detail: string };
+
+async function one(c: Case): Promise<Result> {
+  const t0 = performance.now();
+  try {
+    const p = await renderPicture(c.tree, c.spec);
+    writeFileSync(join(OUT, `${c.name}.bgra`), p.pixels);
+    return { width: p.width, height: p.height, ms: performance.now() - t0 };
+  } catch (e) {
+    if (e instanceof PictureError) return { kind: e.kind, detail: e.detail };
+    return { kind: "thrown", detail: String(e) };
+  }
+}
+
+async function run() {
+  mkdirSync(OUT, { recursive: true });
+  const results: Record<string, Result> = {};
+  for (const c of CASES) results[c.name] = await one(c);
+  // Asked at once: the first ones render or wait, past 64 waiting the rest are refused.
+  const many = Array.from({ length: 70 }, () => renderPicture(<Block />, { width: 800, height: 800, scale: 1 }).then(() => "ok", e => (e instanceof PictureError ? e.kind : "thrown")));
+  const kinds = await Promise.all(many);
+  writeFileSync(join(OUT, "results.json"), JSON.stringify({ results, many: kinds }));
+}
+
+const App: FC = () => (
+  <Page>
+    <Note>Pictures rendered off screen; see results.json.</Note>
+  </Page>
+);
+
+render(<App />);
+void run();

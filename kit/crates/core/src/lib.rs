@@ -20,6 +20,7 @@ pub mod motion;
 pub mod overlay;
 pub mod overrides;
 pub mod paragraph;
+pub mod picture;
 pub mod props;
 pub mod protocol;
 pub mod review;
