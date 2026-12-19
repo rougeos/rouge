@@ -10,7 +10,9 @@ process for now), from test/app/shell.tsx:
 - a panel with keyboard="whileShown": typed keys go to it, and once it is unmounted they go to the
   window again;
 - the window's app id (KIT_APP_ID) read back from the compositor;
-- the inspect interface's `tree` of a shell app: a surface with its name, level and size.
+- the inspect interface's `tree` of a shell app: a surface with its name, level and size;
+- the desktop's background (apps/shell-background), started as it ships, from its own declaration:
+  shown, the size of the display, its wallpaper's colors at two corners, and a window over it.
 
 Linux, in the headless session:
 
@@ -27,6 +29,7 @@ from kitapp import App, RUN, centre, find, pointer, window_rect  # noqa: E402
 from behaviour import check, failures, typed  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
+BACKGROUND = os.path.join(KIT, "apps", "shell-background")
 APP_ID = "io.rouge.ShellTestWindow"
 
 
@@ -178,6 +181,27 @@ def background_check(w):
         log_tail(s)
 
 
+def background_app_check(w):
+    """The desktop's background as it ships: no environment of the test's, its declaration says it
+    has no window. Its wallpaper runs from #3d4a5c at the top left to #8a6a52 at the bottom right."""
+    s = App(bundle=os.path.join(BACKGROUND, "dist", "app.mjs"), painter="shipped", n=7, cwd=BACKGROUND)
+    try:
+        s.wait_sockets(30)
+        surf = shown_surface(s)
+        ow, oh = output_size()
+        r = window_rect(w.p.pid)
+        top_left, bottom_right = colour_at(8, 8), colour_at(ow - 8, oh - 8)
+        inside = colour_at(r["x"] + r["width"] - 20, r["y"] + r["height"] - 20)
+        check("shell.background-app", surf.get("label") == "background" and surf["bounds"][2:] == [ow, oh]
+              and near(top_left, (0x3d, 0x4a, 0x5c)) and near(bottom_right, (0x8a, 0x6a, 0x52))
+              and near(inside, (255, 255, 255)),
+              {"surface": surf, "output": [ow, oh], "top_left": top_left, "bottom_right": bottom_right,
+               "inside_window": inside})
+    finally:
+        s.stop()
+        log_tail(s)
+
+
 def bar_check(w):
     state = os.path.join(RUN, "shell-bar.json")
     with open(state, "w") as f:
@@ -270,7 +294,7 @@ def main():
     w = window()
     try:
         app_id_check(w)
-        for f in (background_check, bar_check, overlay_check, panel_check, delayed_check):
+        for f in (background_check, background_app_check, bar_check, overlay_check, panel_check, delayed_check):
             try:
                 f(w)
             except Exception as e:
