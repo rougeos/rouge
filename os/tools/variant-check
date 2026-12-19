@@ -22,7 +22,8 @@ The rules, path by path:
    shared file.
 3. A file only in the variant: allowed when its element is one of the
    variant's own (rouge:variants/NAME/...) and its path is in the bound
-   below, which is ours, AND in the variant's own list
+   below, which is ours (or, for a D-Bus or polkit file, EXACT below and
+   named literally in the variant's list), AND in the variant's own list
    (os/files/variants/NAME/allowed-paths, one pattern a line), which the
    variant keeps as narrow as it can; or when its element is one derived
    from the kernel and the path is one that element writes.
@@ -87,6 +88,25 @@ BOUND = [
     "usr/share/rouge/variants/{name}/**",
     # Licences of what it adds.
     "usr/share/licenses/**",
+    # Files created at start, sound settings, rules for who may do what.
+    "usr/lib/tmpfiles.d/*-rouge-{name}.conf",
+    "usr/share/pipewire/*.conf.d/*-rouge-{name}.conf",
+    "usr/share/wireplumber/wireplumber.conf.d/*-rouge-{name}.conf",
+    "usr/share/polkit-1/rules.d/*-rouge-{name}.rules",
+    # ALSA's use-case files, under a vendor folder the variant names in its
+    # list (freedesktop-sdk 26.08.6 ships no alsa-ucm-conf: the generic
+    # image has no usr/share/alsa/ucm2 at all; rule 2 refuses a replaced
+    # file whatever comes later).
+    "usr/share/alsa/ucm2/**",
+]
+
+# Files named after something other than the variant (a D-Bus name, a
+# polkit action): allowed only where the variant's list names the path
+# itself, with no wildcard.
+EXACT = [
+    "usr/share/dbus-1/system.d/*.conf",
+    "usr/share/dbus-1/system-services/*.service",
+    "usr/share/polkit-1/actions/*.policy",
 ]
 
 
@@ -135,7 +155,10 @@ def main(argv):
         return 2
     with open(own_list) as f:
         own = [l.strip() for l in f if l.strip() and not l.startswith("#")]
-    in_bound = matcher(BOUND, name)
+    exact = matcher(EXACT, name)
+    literal = {l for l in own if "*" not in l}
+    bound = matcher(BOUND, name)
+    in_bound = lambda path: bound(path) or (exact(path) and path in literal)
     in_own = matcher(own, name)
     generated = matcher(GENERATED, name)
     derived = {e: matcher(ps, name) for e, ps in DERIVED.items()}
@@ -164,7 +187,9 @@ def main(argv):
                 bad.append(f"changed   {p}  ({ge} in the generic image, {ve} in the variant)")
         else:
             if ve.startswith(mine):
-                if not in_bound(p):
+                if exact(p) and p not in literal:
+                    bad.append(f"added     {p}  by {ve}: a D-Bus or polkit file must be named exactly, no wildcard, in os/files/variants/{name}/allowed-paths")
+                elif not in_bound(p):
                     bad.append(f"added     {p}  by {ve}: outside the paths a variant may use (os/tools/variant-check, BOUND)")
                 elif not in_own(p):
                     bad.append(f"added     {p}  by {ve}: not in os/files/variants/{name}/allowed-paths")

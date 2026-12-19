@@ -584,6 +584,16 @@ jobs:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
         restore-keys: own-aarch64-kernel-
+    # Node: the variant's images carry it as the generic ones do, and it
+    # takes an hour or more to build (found when the variant job built it
+    # cold after Node landed: run 50475241811).
+    - name: Restore Node from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
+        restore-keys: own-aarch64-node-
     - name: Restore the variant's kernel from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: vkernel-cache
@@ -618,7 +628,7 @@ jobs:
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
-        for d in own-cache-kernel own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        for d in own-cache-kernel own-cache-node own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
         echo "vkernel_cache_hit=${{ steps.vkernel-cache.outputs.cache-matched-key || 'none' }}" | tee out/cache-variant.txt
     - name: Build
       id: build
@@ -684,8 +694,13 @@ jobs:
         sudo podman run --rm localhost/rouge-test:unsigned bootc container lint 2>&1 | tee out/lint-variant.txt
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
-        python3 -I os/tools/initramfs-check --required os/files/bootc/initramfs-required-aarch64 \
-          --modules-dep /tmp/modules.dep --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee out/initramfs-variant.txt
+        # The variant's own list of storage drivers if it has one, as sealing
+        # does (os/tools/seal-image).
+        req=os/files/bootc/initramfs-required-aarch64
+        [ -f "os/files/variants/${VARIANT}/initramfs-required" ] && req="os/files/variants/${VARIANT}/initramfs-required"
+        echo "initramfs_required=$req" | tee out/initramfs-variant.txt
+        python3 -I os/tools/initramfs-check --required "$req" \
+          --modules-dep /tmp/modules.dep --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
     - name: Seal with throwaway TEST keys
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys"

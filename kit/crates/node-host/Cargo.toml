@@ -24,6 +24,9 @@ kit-web-cef = { path = "../web-cef", optional = true }
 serde_json = { workspace = true, optional = true }
 
 [features]
+default = ["hunspell"]
+# Spell checking in the renderer (crates/backend-rune/Cargo.toml); off in the image's build.
+hunspell = ["kit-backend-rune/hunspell"]
 web = ["dep:kit-web", "dep:kit-web-cef", "dep:serde_json"]
 # Per-frame timings by stage, for measurements (crates/backend-rune/Cargo.toml).
 frame-profile = ["kit-backend-rune/frame-profile"]
