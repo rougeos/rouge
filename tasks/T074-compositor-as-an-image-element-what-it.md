@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-19T01:35Z
+updated: 2026-12-19T02:26Z
 ---
 
 ## Goal
@@ -47,3 +47,5 @@ For the step where the desktop runs on our own image (not started; the lab machi
 - 2026-12-19T00:48Z The missing-key warning fixed on main (ce3705dd): the window frame's three lights were an array without keys. os/tools/cargo2-ref named in section 3.1 of the doc never existed on a branch: to drop at the next doc touch.
 - 2026-12-19T01:29Z The OS coordinator: the session brick (T208) is on main (335b21cd); the image is not pullable yet (main's base run 50425448809 in progress, then its check on the lab desktop). When it says green: repeat the first run under 'rouge-session start dev' with a drop-in for rouge-compositor.service, on the dev image (root SSH from a key on the ESP, an account dev signed in), and shrink the by-hand list in section 5 of the doc. Asked of us and answered: XDG_CURRENT_DESKTOP=Rouge is the value our portal configuration keys on. What blocks first, told to it: Node in the image, then fonts, then a cursor theme.
 - 2026-12-19T01:35Z The owner, 2026-12-18, to the kit coordinator: "Yeah let's build node from source. And make sure it's properly cached so that we don't pay the cache price every time." Relayed to the OS coordinator, whose task it is (T231).
+- 2026-12-19T02:26Z The OS coordinator: the session and the dev image are in main's base run 50425448809 (green, checked on a real machine). The agent repeats the first run under 'rouge-session start dev' in its own VM, with the same payload as the first run so the numbers compare, and rewrites the by-hand list.
+- 2026-12-19T02:26Z Repeat of the first run under the real session started: remaking my VM from main's base run 50425448809.
