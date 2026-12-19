@@ -247,7 +247,7 @@ Status: **a proposal, nothing decided** (task T225, written 2026-12-18). After s
 
 The starting point is T133's desktop with the black menu bar: a black band edge to edge at the top, and the desktop under it in an area of its own with rounded corners (`screen-corners.ts`, bar fit `black`). Opening the panel makes that rounded area narrower from its end: the end edge, with its two rounded corners, moves in by the panel's width. Nothing inside the area moves: the wallpaper, the windows and the dock stay exactly where they were and are clipped by the new edge. The black that appears at the end is one with the bar (an L of black), and on it, under the bar's status items and clock, sits one column: the quick controls (T193's) and the notifications (T203's), each a card. Closing gives the area its full width back.
 
-The canvas entries (file `kit/apps/prototypes/desktop/notificationsOnBlack.canvas.tsx`), all at 1440 by 900 unless said, with Files in front and Messages behind it reaching under the crop, so a window is seen cropped, not moved:
+The canvas entries (file `kit/apps/prototypes/desktop/notificationsOnBlack.canvas.tsx`), all at 1440 by 900 unless said, with Messages in front, reaching under the crop, so a window is seen cropped, not moved (on the 1280 screen, Files alone):
 
 - **Desktop: notifications and controls on black (compare)**, live, with a switch for each open choice and buttons that post notices.
 - **…, closed, a banner in the area (compare)**: the full rounded area and one banner (T203's A).

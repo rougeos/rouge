@@ -275,7 +275,7 @@ const Scene: FC<SceneProps> = props => {
     <ScreenContent role="none" style={{ w: screenW, h: screenH }}>
       <Desktop
         layout="bar-and-dock"
-        initialFocus="files"
+        initialFocus={isFilesAlone ? "files" : "messages"}
         showsFocusedOnly={isFilesAlone}
         barFrame={frame}
         clock={{ isOpen, isDoNotDisturb, focusRef: clockRef, onPress: onToggle }}
