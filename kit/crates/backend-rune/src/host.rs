@@ -22,8 +22,6 @@ pub struct Host {
     pub(crate) built: Cell<u64>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Option<bool>,
-    /// The line scale text is drawn with (request `lines`; T212), ours by default.
-    pub lines: kit_core::style::LineScale,
     /// The window is not the active one (the platform's window activation), for `inactive:`.
     pub window_inactive: bool,
     /// States and styles a review tool forces on elements (kit_core::overrides).

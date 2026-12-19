@@ -64,7 +64,7 @@ confirmed on screen); the values are AppKit's exact ones, so the cycle is 1.000 
 ## Height
 
 **Since T207 (2026-12-18) the caret is the line box**, and a text field's line is the font's own
-(12 pt text on 15, 13 on 16, 14 on 17; `fieldLine` in `packages/components/src/scale.ts`), so
+(12 pt text on 15, 13 on 16, 14 on 17; `line` in `packages/components/src/scale.ts`, every control's since D98), so
 the caret is as tall as AppKit's at the same text size and stands where the line stands. The owner,
 after comparing our line heights with macOS's: "Could we match the macOS line heights at a same
 given font size?" and "ANd revert the carret/selection changes, so that they again match line
@@ -170,7 +170,8 @@ same pixel at scales 1 and 2 (baseline 15 and 17 px at scale 1, 29 and 33 at sca
 after). A 17 pt line in a 28 pt control would start on a half point (5.5 pt below the field's top),
 and the renderer rounds the text's box to the device pixel, half up: at scale 1 the text stood a
 pixel lower than before (baseline 20 px, not 19). `fieldInset` in `scale.ts` starts such a line an
-eighth of a point higher (5.375 pt), which rounds to the pixel the text had at scales 1 and 2; the
+eighth of a point higher (5.375 pt; since D98 that is the large size's `lower`, -0.125, which every
+control's label takes too), which rounds to the pixel the text had at scales 1 and 2; the
 caret and the highlight, the line box, go with it: at scale 1 the caret's ends fall between pixels
 (5.375 to 22.375) while the highlight's rows are whole (the renderer rounds a highlight, not a
 caret drawn from the line box); at scale 2 the caret is 10.75 to 44.75 px.

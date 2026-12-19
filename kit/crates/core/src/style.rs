@@ -359,15 +359,13 @@ pub struct Env {
     pub width: f32,
     /// Window height in points.
     pub height: f32,
-    /// The line scale text is drawn with (the host's, like the appearance).
-    pub lines: LineScale,
 }
 
 impl Env {
     /// A number that changes only when a resolved style could: the breakpoint, the
-    /// appearance, whether the window is active and the line scale. A resize within one breakpoint keeps it, so cached subtrees stay valid.
+    /// appearance and whether the window is active. A resize within one breakpoint keeps it, so cached subtrees stay valid.
     pub fn bucket(&self) -> u64 {
         let bp = BREAKPOINTS.iter().filter(|&&m| self.width >= m).count() as u64;
-        bp * 8 + self.dark as u64 + 2 * self.inactive as u64 + 4 * (self.lines == LineScale::MacOS) as u64
+        bp * 4 + self.dark as u64 + 2 * self.inactive as u64
     }
 }

@@ -21,8 +21,8 @@ export interface SelectableOptions {
   onSelectionChange?: (keys: string[]) => void;
 }
 
-/** The keys a list or a table takes while it has the focus. `a` is for Cmd-A; `*` any character (type-select). */
-export const SELECTABLE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown", "a", "*"];
+/** The keys a list or a table takes while it has the focus. `Mod+a` is Select All (a chord is claimed only when named so: every other one goes on to the window's commands); `*` any character (type-select). */
+export const SELECTABLE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown", "Mod+a", "*"];
 
 /**
  * Keeps a row in view after the keyboard moved to it, in the frame that draws the move: `keep(k)`
