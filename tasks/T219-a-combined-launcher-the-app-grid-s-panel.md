@@ -1,13 +1,11 @@
 ---
 id: T219
 title: A combined launcher: the app grid's panel with the quick launcher's search
-status: in-progress
+status: done
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T00:10Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-19T00:13Z
 parent: T204
 ---
 
@@ -24,6 +22,10 @@ The combined launcher you asked for is in the canvas: Prototypes / Desktop, 'Des
 1. Take it, with nothing selected on open: Return on an empty field opens nothing, Down goes into the grid (the agent's pick)
 2. Take it, with the first app selected on open: Return opens it at once
 3. Keep the two apart: an app grid and a separate quick launcher, chosen from the earlier candidates
+
+## Answer
+
+- 2026-12-19T00:13Z option 1: Take it, with nothing selected on open: Return on an empty field opens nothing, Down goes into the grid (the agent's pick); Given in conversation with the coordinator, 2026-12-18: "Combined launcher looks good as a starting point." Recorded as D99; whether an app is selected on open was not said, so the prototype's default (nothing selected) stays as a default, not a decision.
 
 ## Done when
 
@@ -48,3 +50,9 @@ The combined launcher you asked for is in the canvas: Prototypes / Desktop, 'Des
 - 2026-12-19T00:10Z Landed on main as 2f90fa1c (branch run 50413583725 read: 7 arm64 jobs green; merged by the coordinator with the notifications' and the lock screen's lines in desktop.tsx, behaviour.py and behaviour.sh; merged tree type-checked, unit tests 22/22). The owner's canvas took the 12 entries with no restart (healthy, 214 entries). Candidates already shown unchanged on the Mac: the 29 launcher and app grid entries rendered before and after, 58 of 58 pictures identical. The coordinator looked at the live entry (light: the panel above the dock over the Files window, the large field with its caret, 5 by 4 apps, page dots) and at 'ma' typed (dark: apps then files in the same panel at the same size). The question is in the owner's inbox.
 - 2026-12-19T00:10Z checked: Looked at by the coordinator on main and put to the owner
 - 2026-12-19T00:10Z asked: The combined launcher you asked for is in the canvas: Prototypes / Desktop, 'Desktop: combined launcher (compare)', live. The app grid's panel with the quick launcher's large search: the field has the keyboard as soon as it opens; nothing typed shows the apps in pages; typing shows apps, files and calculations in the same panel, which keeps one size (560 by 488 pt). Switches: opened from the dock's button (above the dock), by a key (middle of the screen), by a key with the dock hidden; the number of apps; files arriving late; and whether an app is selected on open. Eleven more entries show the cases. If you take it, it answers the app grid's question (T204) and the quick launcher's (T143) together. Still open after that, for a note if you have a view: recent or pinned apps above the grid when nothing is typed; which key opens it. (1: Take it, with nothing selected on open: Return on an empty field opens nothing, Down goes into the grid (the agent's pick); 2: Take it, with the first app selected on open: Return opens it at once; 3: Keep the two apart: an app grid and a separate quick launcher, chosen from the earlier candidates)
+- 2026-12-19T00:13Z answered: option 1 (Take it, with nothing selected on open: Return on an empty field opens nothing, Down goes into the grid (the agent's pick)); Given in conversation with the coordinator, 2026-12-18: "Combined launcher looks good as a starting point." Recorded as D99; whether an app is selected on open was not said, so the prototype's default (nothing selected) stays as a default, not a decision.
+- 2026-12-19T00:13Z done
+
+## Result
+
+The combined launcher is in the canvas on main (2f90fa1c) and the owner took it as the starting point (D99). Building it as a piece of the shell belongs to T143 (the search, its speed and the file index) and T204 (the grid), after the compositor's brick.

@@ -5,9 +5,7 @@ status: in-progress
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:05Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-19T00:13Z
 ---
 
 ## Goal
@@ -22,6 +20,10 @@ Which app grid launcher? Four candidates are in the canvas under Prototypes / De
 2. A, full screen over a blurred desktop, as Launchpad (the agent's pick if the quick launcher is Spotlight-like)
 3. B, a panel over the dock, as Windows 11's Start
 4. D, a categorized list in a panel, as KDE's Kickoff
+
+## Answer
+
+- 2026-12-19T00:13Z wrote: Answered by the owner's choice of the combined launcher (T219, D99), given in conversation on 2026-12-18: "Combined launcher looks good as a starting point." The app grid is the panel over the dock (candidate B) with the quick launcher's search.
 
 ## Done when
 
@@ -45,3 +47,5 @@ Which app grid launcher? Four candidates are in the canvas under Prototypes / De
 - 2026-12-18T23:05Z Candidates landed on main as 9bb4ff06 (run 50404493049 read: 7 arm64 jobs green; merged tree type-checked; one made-up app word replaced by the coordinator before landing, 'Painter', since the first collided with a name that is kept out of the repository). The owner's canvas took the 22 entries with no restart (healthy, 184 entries). The coordinator looked at the Mac renderer's pictures of A, B, C and D with the everyday set, light and dark: names legible, the grid and the plates clear of the dock and the menu bar, the first app selected. The question is in the owner's inbox.
 - 2026-12-18T23:05Z checked: Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up apps (a few, about 40, about 150): at least a full-screen grid, a panel from the dock, and an overview where the grid and the search field are one surface; folders or groups shown; light and dark; one inbox question for the owner
 - 2026-12-18T23:05Z asked: Which app grid launcher? Four candidates are in the canvas under Prototypes / Desktop: 'Desktop: app grid launcher (compare)' is live (switches for the design, the number of apps, open or closed, and a pointer highlight), and 21 more entries show each case. The research is kit/design/app-grid.md. In all of them the first app is selected when it opens, the arrows, Return and typing work, Escape or a press outside leaves, nothing animates, and a tile does not change under the pointer unless the Pointer switch is on. Not built yet, and yours to say if you want them: folders made by the user and arranging apps by hand (today the system's apps come first, then alphabetical, with one system-made Utilities group); one scrolling grid in place of pages; which key opens it. (1: C, an overview where the search field and the grid are one surface, as GNOME (the agent's pick if the quick launcher takes the GNOME form); 2: A, full screen over a blurred desktop, as Launchpad (the agent's pick if the quick launcher is Spotlight-like); 3: B, a panel over the dock, as Windows 11's Start; 4: D, a categorized list in a panel, as KDE's Kickoff)
+- 2026-12-19T00:13Z answered: Answered by the owner's choice of the combined launcher (T219, D99), given in conversation on 2026-12-18: "Combined launcher looks good as a starting point." The app grid is the panel over the dock (candidate B) with the quick launcher's search.
+- 2026-12-19T00:13Z The owner's choice (D99): one launcher, the panel over the dock with the quick launcher's search. Open in D99: selection on open, recent or pinned apps, the key, sizes on other screens, folders and arranging. Built as a piece of the shell after brick 3 of specs/kit-plan.md.
