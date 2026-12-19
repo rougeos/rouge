@@ -75,7 +75,9 @@ def shell(mode, n, env=None):
 
 
 def shown_surface(a, timeout=30):
-    """The shell app's first surface as the inspect interface gives it, once it is shown with a size."""
+    """The shell app's first surface as the inspect interface gives it, waited for (bounded) until it
+    says `shown`: its first frame is on screen. Read once after that, with no sleep: a read that is
+    still wrong then is a failure."""
     end = time.time() + timeout
     last = None
     while time.time() < end:
@@ -84,13 +86,25 @@ def shown_surface(a, timeout=30):
         try:
             last = a.tree()
             s = (last.get("children") or [None])[0]
-            if s and "available" in (s.get("states") or []) and s["bounds"][2] > 0 and s["bounds"][3] > 0:
-                time.sleep(0.5)  # its first frame reaches the compositor
+            if s and "shown" in (s.get("states") or []):
+                print("shell: %s shown at %.0f" % (s.get("id"), time.time() * 1000), flush=True)
                 return s
         except Exception as e:  # not serving yet
             last = str(e)
-        time.sleep(0.1)
+        time.sleep(0.05)
     raise RuntimeError("no surface shown: %s; log: %s" % (last, open(a.err_path).read()[-2000:]))
+
+
+def window_y_once_moved(w, y, timeout=5):
+    """The window's rect once its top is at `y`, or as it is after `timeout`: the compositor moves a
+    window out of a reserved space in a configure of the window's own after the bar's first frame,
+    and the window answers it in a frame of its own, so this one wait is bounded and said."""
+    end = time.time() + timeout
+    r = window_rect(w.p.pid)
+    while time.time() < end and r["y"] != y:
+        time.sleep(0.05)
+        r = window_rect(w.p.pid)
+    return r
 
 
 def app_id_check(w):
@@ -145,18 +159,11 @@ def bar_check(w):
         shown_surface(s)
         # The window tiled: it fills what the bar leaves.
         sway("[pid=%d]" % w.p.pid, "floating", "disable")
-        time.sleep(0.5)
-        r1 = window_rect(w.p.pid)
+        r1 = window_y_once_moved(w, 28)
         print("shell: bar read at %.0f" % (time.time() * 1000), flush=True)
         with open(state, "w") as f:
             f.write('{"barHeight": 44}')
-        end = time.time() + 10
-        r2 = r1
-        while time.time() < end:
-            time.sleep(0.2)
-            r2 = window_rect(w.p.pid)
-            if r2["y"] != r1["y"]:
-                break
+        r2 = window_y_once_moved(w, 44, 10)
         surf = s.tree()["children"][0]
         check("shell.bar-reserves-its-height", r1["y"] == 28, {"window": r1})
         check("shell.bar-reserve-follows-layout", r2["y"] == 44 and surf["bounds"][3] == 44, {"window": r2, "surface": surf})
