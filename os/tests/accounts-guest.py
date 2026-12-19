@@ -1361,7 +1361,8 @@ def _stuckwrite(path, release):
     src = os.open(f"{mnt}/f", os.O_RDONLY)
     libc.mmap.restype = ctypes.c_void_p
     libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
-    addr = libc.mmap(None, 4096, mmap.PROT_READ, mmap.MAP_SHARED, src, 0)
+    # A whole page (16 KiB on Apple Silicon kernels, spec 36), not 4096.
+    addr = libc.mmap(None, mmap.PAGESIZE, mmap.PROT_READ, mmap.MAP_SHARED, src, 0)
     if addr in (None, ctypes.c_void_p(-1).value):
         print("mmap failed", ctypes.get_errno(), flush=True)
         return 2
@@ -1369,7 +1370,7 @@ def _stuckwrite(path, release):
     res = {}
 
     def w():
-        res["n"] = libc.write(fd, ctypes.c_void_p(addr), 4096)
+        res["n"] = libc.write(fd, ctypes.c_void_p(addr), mmap.PAGESIZE)
         res["errno"] = ctypes.get_errno()
     t = threading.Thread(target=w, daemon=True)
     t.start()

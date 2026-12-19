@@ -38,7 +38,9 @@ part_nodes() {
 }
 part_nodes "${dev}"
 mkfs.vfat -F 32 -n EFI-SYSTEM "${dev}p1" >/dev/null
-mkfs.btrfs -q -L root "${dev}p2"
+# 4 KiB sectors, said and not left to the default: one disk layout for 4 KiB
+# and 16 KiB page kernels (spec 36).
+mkfs.btrfs -q --sectorsize 4096 -L root "${dev}p2"
 mount "${dev}p2" "${target}"
 btrfs -q subvolume create "${target}/@os"
 btrfs -q subvolume create "${target}/@homes"
