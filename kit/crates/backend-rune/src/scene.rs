@@ -13,10 +13,15 @@
 //! A frame without a scene is the renderer's own default pass, unchanged.
 //!
 //! Where there is no GPU, or only a software one (a VM's or a build machine's llvmpipe), a scene
-//! draws one still picture of itself and asks for no further frames: it never makes a processor
-//! do a GPU's work. The CPU painter draws the slot's fallback, a flat color near the scene's.
+//! never changes how the window is drawn: its element is built as an ordinary box with the
+//! scene's plain form (`plain`), not as an effect slot, so nothing asks the renderer for a GPU
+//! and the window stays on the painter it has. Whether scenes are drawn is learnt once, from the
+//! adapter of the first frame the renderer draws on a GPU (`DRAWN`); until then they are plain.
 //!
-//! Scenes: `dust` (scene/dust.wgsl).
+//! Scenes: `dust` (scene/dust.wgsl), `liquid` (scene/liquid.rs and liquid.wgsl: drawn in one
+//! pass with transparency, no target of its own).
+
+mod liquid;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -86,9 +91,47 @@ struct Registry {
 
 static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
 
+/// Whether scenes are drawn, for the process: 0 not known yet (no frame drawn on a GPU), 1 yes (an
+/// adapter that is not a software one), 2 no. It only ever leaves 0, once.
+static DRAWN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Moves when it is learnt whether scenes are drawn (the view's memo keys mix it in).
+pub fn revision() -> u64 {
+    DRAWN.load(std::sync::atomic::Ordering::Relaxed) as u64
+}
+
+/// Learns from the first frame drawn on a GPU whether scenes are drawn, and if they are, re-runs
+/// the view so that scene elements become effect slots.
+fn learn(f: &PaintFrame<'_>) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if DRAWN.load(Relaxed) != 0 {
+        return;
+    }
+    let drawn = !f.adapter().is_some_and(|a| software(&a.get_info()));
+    DRAWN.store(if drawn { 1 } else { 2 }, Relaxed);
+    if drawn && let Some(h) = crate::HANDLE.get() {
+        h.update_if(|_h: &mut crate::host::Host, _tx: &mut rune::Tx| true);
+    }
+}
+
+/// A scene's plain form, where scenes are not drawn: `dust`, a flat color near its own; `liquid`,
+/// its pill at rest while shown (scene/liquid.rs); another, the flat color.
+fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
+    match scene {
+        Some("liquid") => liquid::plain(params),
+        _ => el().fill(Params::read(params).fallback()),
+    }
+}
+
 /// The element of a scene node: an effect slot the compositor draws, with the scene's numbers
 /// kept where the compositor reads them. An unknown scene draws its fallback only.
 pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
+    if DRAWN.load(std::sync::atomic::Ordering::Relaxed) != 1 {
+        return plain(scene, params);
+    }
+    if scene == Some("liquid") {
+        return liquid::element(id, params);
+    }
     let p = Params::read(params);
     let e = el().effect_fallback(p.fallback());
     if scene != Some("dust") {
@@ -155,6 +198,7 @@ pub struct Scenes {
     /// small enough for exact single-precision arithmetic in the shaders.
     start: Option<f64>,
     frame: u32,
+    liquid: liquid::Liquids,
 }
 
 fn bytes(v: &[f32]) -> Vec<u8> {
@@ -278,13 +322,27 @@ fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f3
 
 impl EffectCompositor for Scenes {
     fn render(&mut self, f: &mut PaintFrame<'_>) {
+        learn(f);
+        self.liquid.prepare(f);
         let slots: Vec<(u32, [f32; 4], f32)> = f.effect_slots().filter(|s| s.mark == MARK).map(|s| (s.data[0] as u32, s.rect, s.scale)).collect();
         if slots.is_empty() {
-            // No scene in this frame: the renderer's own pass, and nothing kept on the GPU.
+            // No dust in this frame, and nothing of it kept on the GPU.
             self.slots.clear();
             self.animating = false;
             self.start = None;
-            f.draw_ui();
+            if !self.liquid.any() {
+                // No scene at all: the renderer's own pass.
+                f.draw_ui();
+                return;
+            }
+            let clear = f.clear_color();
+            f.prepare_ui();
+            let liquid = &mut self.liquid;
+            f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site: &EffectSite<'_>| {
+                if site.mark == liquid::MARK {
+                    liquid.draw(pass, site);
+                }
+            });
             return;
         }
         if self.pipes.as_ref().is_none_or(|p| p.key != f.device_key()) {
@@ -346,8 +404,12 @@ impl EffectCompositor for Scenes {
 
         let clear = f.clear_color();
         f.prepare_ui();
-        let (slots, pipes) = (&self.slots, self.pipes.as_mut().unwrap());
+        let (slots, pipes, liquid) = (&self.slots, self.pipes.as_mut().unwrap(), &mut self.liquid);
         f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site: &EffectSite<'_>| {
+            if site.mark == liquid::MARK {
+                liquid.draw(pass, site);
+                return;
+            }
             if site.mark != MARK {
                 return;
             }
@@ -380,19 +442,22 @@ impl EffectCompositor for Scenes {
     fn release_gpu(&mut self) {
         self.slots.clear();
         self.pipes = None;
+        self.liquid.release_gpu();
     }
 
     fn animating(&self) -> bool {
-        self.animating
+        self.animating || self.liquid.animating()
     }
 
     fn draws_own(&self) -> bool {
-        !self.slots.is_empty()
+        !self.slots.is_empty() || self.liquid.any()
+            // Until it is known whether scenes are drawn, the first frame on a GPU comes here to learn it.
+            || DRAWN.load(std::sync::atomic::Ordering::Relaxed) == 0
     }
 
     fn partial_frames(&self) -> bool {
         // A frame without a scene is the renderer's own pass and may redraw only what changed;
         // one with a scene redraws it whole.
-        self.slots.is_empty()
+        self.slots.is_empty() && !self.liquid.any()
     }
 }
