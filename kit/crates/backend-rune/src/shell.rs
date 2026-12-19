@@ -1,0 +1,317 @@
+//! Shell surfaces (`kit_core::shell`, `docs/shell-surfaces.md`): an app with no window draws
+//! its tree in a surface attached to the display, a layer surface on Wayland.
+//!
+//! The app starts without a window, its tree in the app's own state. When the first
+//! `shell_surface` appears at the top of the tree, that state moves into an overlay of the
+//! renderer made for it, which draws the same view; batches queued on the app after the move are
+//! handed on to the overlay ([`crate::Handle::update_if`]). Mounted means shown: removing the
+//! element hides the surface, mounting one again shows it. One surface per process for now: a
+//! second one is warned of and not shown.
+//!
+//! Where no such surface can be had (macOS, Windows, X11, a compositor that offers none to this
+//! process), the process prints one line saying why and exits with
+//! [`kit_core::shell::UNAVAILABLE_EXIT`].
+
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+use kit_core::shell::{EdgeAlign, Keyboard, Level, Pointer, ScreenEdge, ShellSurface, UNAVAILABLE_EXIT};
+use rune::{Availability, ContentSizing, DisplayTarget, ExclusiveZone, KeyPolicy, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, Tx, WaylandLayer, WaylandSurface};
+
+use crate::view::Host;
+
+/// The app was started with no window (`WindowSpec::shell`).
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The app's id, which names its surfaces to the display server.
+static APP_ID: OnceLock<Option<String>> = OnceLock::new();
+/// The overlay that draws the surface, once one has been mounted.
+static OVERLAY: OnceLock<OverlayHandle<Host>> = OnceLock::new();
+/// What was last asked of the overlay, to change only what changed.
+static APPLIED: Mutex<Option<Applied>> = Mutex::new(None);
+/// Points reserved along the edge as last set, `u32::MAX` for none.
+static RESERVED: AtomicU32 = AtomicU32::new(u32::MAX);
+
+#[derive(Clone, PartialEq)]
+struct Applied {
+    node: kit_core::NodeId,
+    surface: ShellSurface,
+    shown: bool,
+}
+
+/// Whether this process draws shell surfaces instead of a window.
+pub fn active() -> bool {
+    ACTIVE.load(Ordering::Relaxed)
+}
+
+/// The overlay the tree lives in, once it has moved there.
+pub(crate) fn overlay() -> Option<&'static OverlayHandle<Host>> {
+    OVERLAY.get()
+}
+
+/// Says why no shell surface can be had, on one line, and exits with status 69.
+pub fn unavailable(reason: &str) -> ! {
+    eprintln!("kit: no shell surface: {reason}");
+    std::process::exit(UNAVAILABLE_EXIT)
+}
+
+/// Checks, before anything opens, that this process can have shell surfaces at all, and marks
+/// it as drawing them. Exits with status 69 where it cannot.
+pub fn start(app_id: Option<String>) {
+    if !cfg!(target_os = "linux") {
+        unavailable(&format!("shell surfaces are drawn by our OS's compositor; this is {}", std::env::consts::OS));
+    }
+    let wayland = std::env::var_os("WAYLAND_SOCKET").is_some_and(|v| !v.is_empty())
+        || std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+    if !wayland {
+        unavailable("no Wayland display (neither WAYLAND_SOCKET nor WAYLAND_DISPLAY is set)");
+    }
+    let _ = APP_ID.set(app_id);
+    ACTIVE.store(true, Ordering::Relaxed);
+}
+
+fn layer(level: Level) -> WaylandLayer {
+    match level {
+        Level::Background => WaylandLayer::Background,
+        Level::BelowWindows => WaylandLayer::Bottom,
+        Level::AboveWindows => WaylandLayer::Top,
+        Level::AboveAll => WaylandLayer::Overlay,
+    }
+}
+
+fn edge(e: ScreenEdge) -> rune::ScreenEdge {
+    match e {
+        ScreenEdge::Top => rune::ScreenEdge::Top,
+        ScreenEdge::Bottom => rune::ScreenEdge::Bottom,
+        ScreenEdge::Left => rune::ScreenEdge::Left,
+        ScreenEdge::Right => rune::ScreenEdge::Right,
+    }
+}
+
+fn placement(s: &ShellSurface) -> OverlayPlacement {
+    match s.edge {
+        None => OverlayPlacement::FullScreen,
+        Some(e) => OverlayPlacement::Edge {
+            edge: edge(e),
+            margin: s.offset,
+            align: match s.align {
+                EdgeAlign::Start => rune::Align::Start,
+                EdgeAlign::End => rune::Align::End,
+                EdgeAlign::Stretch | EdgeAlign::Center => rune::Align::Center,
+            },
+            inset: 0.0,
+        },
+    }
+}
+
+fn sizing(s: &ShellSurface) -> ContentSizing {
+    let d = s.display_sized();
+    match (d.width, d.height) {
+        (true, true) => ContentSizing::Fixed,
+        (true, false) => ContentSizing::FitHeight,
+        (false, true) => ContentSizing::FitWidth,
+        (false, false) => ContentSizing::Fit,
+    }
+}
+
+fn input(p: Pointer) -> OverlayInput {
+    match p {
+        Pointer::All => OverlayInput::All,
+        Pointer::None => OverlayInput::None,
+    }
+}
+
+fn display(s: &ShellSurface) -> DisplayTarget {
+    if let Some(d) = &s.display {
+        eprintln!("kit: shell surface {}: display {d:?}: naming a display is not supported yet; using the main display", s.name);
+    }
+    DisplayTarget::Primary
+}
+
+/// The overlay's spec for the first surface. What cannot change later is chosen here: the name
+/// (the layer surface's namespace) and whether it takes the keyboard on a press.
+fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
+    let app_id = APP_ID.get().cloned().flatten();
+    let name: &'static str = Box::leak(s.namespace(app_id.as_deref()).into_boxed_str());
+    let keys = if s.keyboard == Keyboard::OnPress { KeyPolicy::OnDemand } else { KeyPolicy::Exclusive };
+    let options = OverlayOptions { placement: Some(placement(s)), display: display(s), keys, input: input(s.pointer), ..OverlayOptions::default() };
+    OverlaySpec::new(name, (1.0, 1.0), crate::view::view)
+        .poll(crate::view::poll)
+        .on_key(crate::view::on_key)
+        .compositor(crate::scene::Scenes::default())
+        // A layer surface, never an ordinary window in its place: `WaylandSurface::LayerOnly`
+        // once the renderer's pin carries it (patches/rune/proposed/overlay-layer-only.patch).
+        .wayland(WaylandSurface::Layer)
+        .on_availability(on_availability)
+        .options(options)
+        .sizing(sizing(s))
+        .wayland_layer(layer(s.level))
+        .span_edge(s.edge.is_some() && s.align == EdgeAlign::Stretch)
+        .exclusive_zone(ExclusiveZone::Auto)
+}
+
+fn on_availability(_h: &mut Host, a: Availability, _tx: &mut Tx) {
+    if a == Availability::Unavailable {
+        let why = OVERLAY.get().and_then(|o| o.failure()).unwrap_or_else(|| "the display server refused the surface".into());
+        unavailable(&why);
+    }
+}
+
+/// After a batch has been applied to the tree: shows, changes or hides the surface the tree
+/// declares. Runs on the drawing thread, on the state that holds the tree (the app's before the
+/// first surface, the overlay's after).
+pub(crate) fn after_batch(host: &mut Host) {
+    if !active() {
+        return;
+    }
+    let surfaces = host.tree.shell_surfaces();
+    if surfaces.len() > 1 {
+        let names: Vec<&str> = surfaces.iter().map(|(_, s)| s.name.as_str()).collect();
+        eprintln!("kit: {} shell surfaces ({}): one per process for now; only {} is shown", names.len(), names.join(", "), names[0]);
+    }
+    let first = surfaces.first().map(|(id, s)| (*id, (*s).clone()));
+    let mut applied = APPLIED.lock().unwrap();
+    let Some(o) = OVERLAY.get() else {
+        // The first surface: the tree moves into an overlay made for it.
+        if let Some((node, surface)) = first {
+            let taken = SendHost(std::mem::take(host));
+            let first = surface.clone();
+            let handle = crate::HANDLE.get().expect("running").app.overlay(move || {
+                let SendHost(host) = taken;
+                (spec(&first), host)
+            });
+            if surface.keyboard == Keyboard::WhileShown {
+                handle.show();
+                handle.request_keys();
+            } else {
+                handle.show();
+            }
+            let _ = OVERLAY.set(handle);
+            *applied = Some(Applied { node, surface, shown: true });
+        }
+        return;
+    };
+    match (first, applied.as_mut()) {
+        (None, Some(a)) if a.shown => {
+            o.hide();
+            a.shown = false;
+            RESERVED.store(u32::MAX, Ordering::Relaxed);
+        }
+        (Some((node, s)), Some(a)) => {
+            let was = a.clone();
+            if was.shown && was.surface == s && was.node == node {
+                return;
+            }
+            if (s.keyboard == Keyboard::OnPress) != (was.surface.keyboard == Keyboard::OnPress) {
+                eprintln!("kit: shell surface {}: keyboard changed to or from onPress; this takes effect when the process starts again", s.name);
+            }
+            if s.name != was.surface.name {
+                eprintln!("kit: shell surface {}: a surface keeps the name it was first shown with ({}) for now", s.name, was.surface.name);
+            }
+            if s.level != was.surface.level {
+                o.set_wayland_layer(layer(s.level));
+            }
+            if s.edge != was.surface.edge || s.align != was.surface.align || s.offset != was.surface.offset {
+                o.set_placement(Some(placement(&s)));
+                o.set_span_edge(s.edge.is_some() && s.align == EdgeAlign::Stretch);
+            }
+            if s.pointer != was.surface.pointer {
+                o.set_input(input(s.pointer));
+            }
+            if !s.reserves && was.surface.reserves {
+                o.set_exclusive_zone(ExclusiveZone::Auto);
+                RESERVED.store(u32::MAX, Ordering::Relaxed);
+            }
+            if !was.shown {
+                o.show();
+            }
+            let keys_now = s.keyboard == Keyboard::WhileShown;
+            let keys_before = was.shown && was.surface.keyboard == Keyboard::WhileShown;
+            if keys_now && !keys_before {
+                o.request_keys();
+            } else if !keys_now && keys_before {
+                o.release_keys();
+            }
+            *a = Applied { node, surface: s, shown: true };
+        }
+        _ => {}
+    }
+}
+
+/// The shell surface's element was laid out at `rect` (window points): sets the space it keeps
+/// windows out of, when it asks for that and the number changed.
+pub(crate) fn laid_out(rect: [f32; 4]) {
+    let Some(o) = OVERLAY.get() else { return };
+    let applied = APPLIED.lock().unwrap();
+    let Some(a) = applied.as_ref().filter(|a| a.shown) else { return };
+    let Some(n) = a.surface.reserved((rect[2], rect[3])) else { return };
+    if RESERVED.swap(n, Ordering::Relaxed) != n {
+        o.set_exclusive_zone(ExclusiveZone::Reserve(n));
+    }
+}
+
+/// The view's root in a shell surface: transparent, filling the surface on the axes the display
+/// decides and as large as the surface's element on the others.
+pub(crate) fn root(h: &Host) -> rune::El {
+    let first = h.tree.shell_surfaces().first().map(|(_, s)| s.display_sized());
+    let mut root = rune::col().key("kit-root").min_h(0.0);
+    let d = first.unwrap_or(kit_core::shell::DisplaySized { width: true, height: true });
+    if d.width {
+        root = root.w_full();
+    }
+    if d.height {
+        root = root.h_full();
+    }
+    root
+}
+
+/// A `shell_surface` element: a box laid out like a view, filling the surface on the axes the
+/// display decides. Its laid-out size is published (the inspect interface's `shell` answer) and
+/// sets the space it keeps windows out of.
+pub(crate) fn element(id: kit_core::NodeId, s: Option<&ShellSurface>, is_row: bool) -> rune::El {
+    let mut e = if is_row { rune::row() } else { rune::col() };
+    if let Some(d) = s.map(ShellSurface::display_sized) {
+        if d.width {
+            e = e.w_full();
+        }
+        if d.height {
+            e = e.h_full();
+        }
+    }
+    let live = crate::live::shared().rects.entry(id).or_insert_with(|| rune::Live::new([0.0; 4])).clone();
+    e.drawn_rect_into(&live).on_layout_any(|rect, tx: &mut Tx| {
+        laid_out(rect);
+        tx.live_only();
+    })
+}
+
+/// What the inspect interface says of the surface: its name, level and size, in our words.
+pub(crate) fn describe(host: &Host) -> serde_json::Value {
+    let applied = APPLIED.lock().unwrap().clone();
+    let live = crate::live::shared();
+    let rects = &live.rects;
+    let list: Vec<serde_json::Value> = host
+        .tree
+        .shell_surfaces()
+        .iter()
+        .map(|(id, s)| {
+            let shown = applied.as_ref().is_some_and(|a| a.shown && a.node == *id);
+            let rect = rects.get(id).map(|l| l.get());
+            let reserved = RESERVED.load(Ordering::Relaxed);
+            serde_json::json!({
+                "name": s.name,
+                "level": s.level.name(),
+                "shown": shown,
+                "size": rect.map(|r| [r[2], r[3]]),
+                "reserved": (shown && reserved != u32::MAX).then_some(reserved),
+            })
+        })
+        .collect();
+    serde_json::json!(list)
+}
+
+/// The tree, moved from the app's state into the overlay's: made and consumed on the drawing
+/// thread (the overlay's `build` runs there, in the loop's next turn), so it never crosses to
+/// another thread.
+struct SendHost(Host);
+// SAFETY: see above: the value is created and taken on the drawing thread only.
+unsafe impl Send for SendHost {}

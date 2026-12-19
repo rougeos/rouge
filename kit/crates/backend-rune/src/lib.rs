@@ -38,6 +38,7 @@ mod scroll_record;
 pub mod surface;
 mod rows;
 mod scene;
+mod shell;
 mod template;
 mod view;
 mod window;
@@ -56,7 +57,33 @@ use view::Host;
 // Shared between the threads
 
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
-pub(crate) static HANDLE: OnceLock<AppHandle<Host>> = OnceLock::new();
+pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
+
+/// Where work for the state that holds the tree goes: the app's, or, once a shell surface has
+/// been mounted, the overlay's the tree moved into (shell.rs).
+pub(crate) struct Handle {
+    pub app: AppHandle<Host>,
+}
+
+impl Handle {
+    pub fn update_if(&self, f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static) {
+        if let Some(o) = shell::overlay() {
+            return o.update_if(f);
+        }
+        // Queued before the tree moved, run after: handed on to where the tree now is.
+        self.app.update_if(move |h, tx| match shell::overlay() {
+            Some(o) => {
+                o.update_if(f);
+                false
+            }
+            None => f(h, tx),
+        });
+    }
+
+    pub fn quit(&self) {
+        self.app.quit()
+    }
+}
 
 enum Start {
     Waiting,
@@ -196,6 +223,13 @@ fn register_fonts(role: &str, files: &[String]) -> Option<String> {
 }
 
 fn run_loop(w: WindowSpec) {
+    if w.shell {
+        // Exits with status 69 where no shell surface can be had, before anything opens.
+        shell::start(w.app_id.clone());
+    }
+    if let Some(id) = &w.app_id {
+        rune::set_app_id(id.clone());
+    }
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
@@ -216,6 +250,9 @@ fn run_loop(w: WindowSpec) {
     // Scene elements are drawn by our own GPU code on the renderer's device (scene.rs); a frame
     // without one is the renderer's own pass.
     let app = App::new(spec).presence_opt_in(true).effect_compositor(scene::Scenes::default());
+    // An app of shell surfaces opens no window: its tree waits in the app's state until the
+    // first surface is mounted (shell.rs).
+    let app = if w.shell { app.windowless() } else { app };
     let app = window::apply(platform::apply(app, w.platform), w.title_bar).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
@@ -224,7 +261,7 @@ fn run_loop(w: WindowSpec) {
             present::frame_drawn(f.seq());
         }
     });
-    let _ = HANDLE.set(app.handle());
+    let _ = HANDLE.set(Handle { app: app.handle() });
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
     {
@@ -317,6 +354,7 @@ impl Backend for RuneBackend {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
+            shell::after_batch(host);
             rows::applied(seq);
             present::applied(seq);
             rows::watch(host, seq);
