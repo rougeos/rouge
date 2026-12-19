@@ -233,8 +233,11 @@ def t_mac_list():
 
 def t_pan_both():
     """Panning a view that scrolls both ways, locked and free, headless against AppKit's
-    (tests/lib/pan_both.py; kit/docs/scrolling.md, "Both ways")."""
+    (tests/lib/pan_both.py; kit/docs/scrolling.md, "Both ways"), and free panning at the edges
+    (tests/lib/pan_edges.py)."""
     import pan_both
+    import pan_edges
     kit = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     tool = os.environ.get("KIT_SCROLL_TRACE") or os.path.join(kit, "target", "release", "examples", "scroll_trace")
     pan_both.run(check, tool, kit)
+    pan_edges.run(check, tool, kit)

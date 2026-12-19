@@ -25,6 +25,10 @@ pub enum Kind {
     Raw,
     /// Pictures from outside the tree (`source` names them): [`crate::surface`].
     Surface,
+    /// A moving picture drawn on the GPU by one of the framework's built-in scenes, chosen by
+    /// name (`scene`) with numeric `params`: a lock screen's or a wallpaper's background. It
+    /// takes no input and is not in the accessibility tree unless given a role.
+    Scene,
     /// A glyph drawn from path data ([`crate::props::Glyph`]), sized and coloured by its style.
     Icon,
 }
@@ -40,6 +44,7 @@ impl Kind {
             "tlist" => Kind::TList,
             "raw" => Kind::Raw,
             "surface" => Kind::Surface,
+            "scene" => Kind::Scene,
             "icon" => Kind::Icon,
             _ => return None,
         })
@@ -55,6 +60,7 @@ impl Kind {
             Kind::TList => "tlist",
             Kind::Raw => "raw",
             Kind::Surface => "surface",
+            Kind::Scene => "scene",
             Kind::Icon => "icon",
         }
     }
