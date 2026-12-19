@@ -38,8 +38,8 @@ import { InToolbar } from "./toolbar-context.ts";
 // Types.
 //
 
-/** The subtitle's size: regular, 13 pt on an 18 pt line (the default); on trial (T166), small,
- *  12 on 16 (the small controls' text), and smaller, 11 on 16. */
+/** The subtitle's size: regular, 13 pt on a 16 pt line (the default); on trial (T166), small,
+ *  12 on 15 (the small controls' text), and smaller, 11 on 14. */
 export type ToolbarSubtitleSize = "regular" | "small" | "smaller";
 
 //
@@ -104,12 +104,12 @@ const Subtitle = tiwi.text`
       `,
       small: `
         text-[12px]
-        leading-[16px]
+        leading-[15px]
         -mt-[3px]
       `,
       smaller: `
         text-[11px]
-        leading-[16px]
+        leading-[14px]
         -mt-1
       `,
     },

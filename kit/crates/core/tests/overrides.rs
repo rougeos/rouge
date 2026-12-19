@@ -2,7 +2,7 @@
 
 use kit_core::overrides::{Overrides, StyleOverride};
 use kit_core::protocol::decode_batch;
-use kit_core::style::{Env, LineScale, Style};
+use kit_core::style::{Env, Style};
 use kit_core::tree::Tree;
 use serde_json::json;
 
@@ -20,7 +20,7 @@ fn tree() -> Tree {
     t
 }
 
-const ENV: Env = Env { lines: LineScale::Ours, dark: false, inactive: false, width: 800.0, height: 600.0 };
+const ENV: Env = Env { dark: false, inactive: false, width: 800.0, height: 600.0 };
 
 fn tried(v: serde_json::Value, replace: bool) -> StyleOverride {
     StyleOverride { style: serde_json::from_value::<Style>(v.clone()).unwrap(), raw: v, replace, label: Some("px-2.5".into()) }

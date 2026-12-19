@@ -449,9 +449,6 @@ pub enum Request {
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
     Appearance { dark: Option<bool> },
-    /// The line scale text is drawn with, for the whole window, live (T212): `{"op":"lines",
-    /// "scale":"ours"|"macos"}` sets it; without `scale` it is only read. Answers the scale.
-    Lines { scale: Option<crate::style::LineScale> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
@@ -472,10 +469,6 @@ impl Request {
             "scroll" => Request::Scroll { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
-            "lines" => match v.get("scale").and_then(Value::as_str) {
-                None => Request::Lines { scale: None },
-                Some(s) => Request::Lines { scale: Some(crate::style::LineScale::parse(s).ok_or_else(|| format!("unknown line scale {s}"))?) },
-            },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
             "launch" => {

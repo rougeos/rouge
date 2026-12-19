@@ -122,52 +122,44 @@ No custom or bundled font is used by the reference. Weights used: 400, 500 (`med
 
 | Token | Size / line | Notes |
 | --- | --- | --- |
-| `text-xs` | 13 / 18 | The workhorse: buttons, fields, menu items, tooltips, shortcuts, group labels, errors. Larger than Tailwind's 12, with a whole-pixel line height |
-| `text-sm` | 14 / 20 | Compact and extra-large buttons, the large text area, dialog descriptions, banner, empty state, card label |
-| `text-base` | 16 / 24 | Tailwind default; not used by the core components |
-| `text-xl` | 20 / 28 | Dialog title |
-| `text-code-xs` | 12 / 18 | Monospace at the xs step: one pixel smaller, sans line height |
-| `text-code-sm` | 13 / 20 | Monospace at the sm step |
+| `text-xs` | 13 / 16 | The workhorse: buttons, fields, menu items, tooltips, shortcuts, group labels, errors. Larger than Tailwind's 12 |
+| `text-sm` | 14 / 17 | Compact and extra-large buttons, the large text area, dialog descriptions, banner, empty state, card label |
+| `text-base` | 16 / 20 | Tailwind default; not used by the core components |
+| `text-lg` | 18 / 21 | |
+| `text-xl` | 20 / 24 | Dialog title |
+| `text-code-xs` | 12 / 15 | Monospace at the xs step: one pixel smaller, on Fira Code's own line |
+| `text-code-sm` | 13 / 16 | Monospace at the sm step |
 
-Line heights are lengths, never ratios, so every box built on them lands on whole pixels. Exceptions: key caps use line height 1 (`leading-none`), card descriptions 1.375 (`leading-snug`). Letter spacing is never set (platform default). Text is never transformed to upper case.
+Line heights are lengths, never ratios, and each is macOS's for the font and the size (D98; below). Exceptions: key caps use line height 1 (`leading-none`), card descriptions 1.375 (`leading-snug`), and the display sizes from `text-2xl` up keep Tailwind's ratios. Letter spacing is never set (platform default). Text is never transformed to upper case.
 
-### macOS's line heights
+### Line heights
 
-The owner, 2026-12-18: "Could we match the macOS line heights at a same given font size?" Ours
-stays the scale of record until the owner chooses; macOS's can be tried live in the canvas
-(toolbar, "Line heights: Ours / macOS"; `kit-canvas stage --lines macos`) (T212).
+A line of text is as tall as macOS makes it for the same font and size (D98; the owner, 2026-12-18, after comparing the two scales live in the canvas: "Yeah the new line heights are good"). Every line height given in points follows it, wherever it is written: a token, the control scale (`scale.ts`: 12/15, 13/16, 14/17), a component's own numbers (`leading-[15px]` beside `text-[12px]`, for instance). A size that is not in the table is measured the same way, or computed from the font's metrics with the rule below, before it is used.
 
-AppKit's line for a font is its ascender and its descender, each rounded to a whole point. That
-held to the point for every size we measured, read four ways: the layout manager's
-`defaultLineHeight(for:)`, the baseline pitch of a three-line text view, its first line fragment,
-and a text field's cell. Measured on 2026-12-18 in the macOS test VM (macOS 27.0.1, scale 1) with
-`tests/bench/appkit/lines.swift`, on our own font files.
+AppKit's line for a font is its ascender and its descender, each rounded to a whole point. That held to the point for every size we measured, read four ways: the layout manager's `defaultLineHeight(for:)`, the baseline pitch of a three-line text view, its first line fragment, and a text field's cell. Measured on 2026-12-18 in the macOS test VM (macOS 27.0.1, scale 1) with `tests/bench/appkit/lines.swift`, on our own font files (T212). `packages/components/test/line-heights.test.mjs` holds the theme's tokens and the control scale to this table.
 
-| Size (pt) | Ours, interface | macOS, Inter | Ours, code | macOS, Fira Code (and the system's monospace) |
-| --- | --- | --- | --- | --- |
-| 10 | | 12 | | |
-| 11 | 14 (Messages' time stamps), 16 (code view gutter) | 14 | | 13 |
-| 12 | 16 (the small controls, `leading-4` rows) | 15 | 18 (`text-code-xs`) | 15 |
-| 13 | 18 (`text-xs`, the regular controls) | 16 | 20 (`text-code-sm`) | 16 |
-| 14 | 20 (`text-sm`, the large controls) | 17 | | 17 |
-| 15 | inherited | 19 | | |
-| 16 | 24 (`text-base`) | 20 | | |
-| 18 | 28 (`text-lg`) | 21 | | |
-| 20 | 28 (`text-xl`) | 24 | | |
-| 24 | | 29 | | |
-| 28 | | 34 | | |
-| 36 | 40 (`text-4xl`, a ratio: kept under both) | 44 | | |
+| Size (pt) | Inter | Fira Code (and the system's monospace) | Before D98 (D62's scale) |
+| --- | --- | --- | --- |
+| 10 | 12 | | |
+| 11 | 14 | 13 | 14 (Messages' time stamps), 16 (the code view's badge, list badges) |
+| 12 | 15 | 15 | 16 (the small controls, list subtitles); code 18 (`text-code-xs`) |
+| 13 | 16 | 16 | 18 (`text-xs`, the regular controls); code 20 (`text-code-sm`) |
+| 14 | 17 | 17 | 20 (`text-sm`, the large controls) |
+| 15 | 19 | | |
+| 16 | 20 | | 24 (`text-base`) |
+| 18 | 21 | | 28 (`text-lg`) |
+| 20 | 24 | | 28 (`text-xl`) |
+| 24 | 29 | | |
+| 28 | 34 | | |
+| 36 | 44 | | 40 (`text-4xl`, a ratio, kept) |
 
-Under macOS's line heights, every line height given in points takes macOS's for the text's size
-and font, wherever it was written: a token, the control scale, a component's own numbers.
-Ratios (`leading-none`, `leading-snug`) and the normal line stay as written. The core does the
-mapping (`kit_core::style::macos_line_height`), and the controls that compute from their line
-take the same number from `scale.ts` (`LineScaleContext`). The system font, for comparison:
-11/13, 12/15, 13/16, 14/17, 16/18, 20/23.
+For Inter the rule is round(size × 1984 / 2048) + round(size × 494 / 2048); for Fira Code, round(size × 1800 / 1950) + round(size × 600 / 1950). The system font, for comparison: 11/13, 12/15, 13/16, 14/17, 16/18, 20/23.
+
+Several of these lines are an odd number of points, so in a control of even height the line starts on a half point. Each control size moves its label by a small measured amount (`lower` in `scale.ts`: small 0.375 pt down, regular 0.125 down, large 0.125 up) that keeps the glyphs on whole device pixels at scales 1 and 2, the control on a whole or a half point; how it was measured is in `scale.ts`.
 
 **Optical correction.** Single-line labels inside controls (menu item labels and shortcuts, tooltip text, banner message) are nudged up by 0.5 px, because cap-height centring sits low in a box centred on the line. A select's chevron is nudged down 0.5 px.
 
-**With Inter, no nudge.** The nudge corrects the reference's system font, whose capitals sit low in a centred line. Inter's do not: at 13 / 18 its cap band (cap top to baseline) is centred in the line box to within a device pixel, so the nudge would put labels 0.5 to 0.75 px high (measured in our snapshots at scale 2). With Inter, buttons use even padding (4 / 4 at 26 px, 5 / 5 at 28 px, 6 / 6 at 32 px) and labels are not nudged; the paddings below are the reference's.
+**With Inter, no nudge.** The nudge corrects the reference's system font, whose capitals sit low in a centred line. Inter's do not: at 13 / 18 (the line before D98) its cap band (cap top to baseline) is centred in the line box to within a device pixel, so the nudge would put labels 0.5 to 0.75 px high (measured in our snapshots at scale 2). With Inter, buttons use even padding (4 / 4 at 26 px, 5 / 5 at 28 px, 6 / 6 at 32 px) and labels are not nudged; the paddings below are the reference's.
 
 ## Spacing and sizing
 
@@ -180,7 +172,7 @@ The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 
 | Icon button | a square of the control height, the icon centred; stroke 1.75 |
 | Text area frame | 6 px top and bottom, 8 px sides; grows from 1 to 16 lines by default |
 | Switch | track 38 × 20 px; thumb 22 × 16 px (a wide pill), inset 2 px, travels 12 px |
-| Menu and select row | 5 px top and bottom around an 18 px line = 28 px; 10 px sides; inset 4 px from the popup edge; popup padding 4 px top and bottom |
+| Menu and select row | as tall as a control of the menu's size (regular: 24 px, 4 px top and bottom around a 16 px line; T125); 10 px sides; inset 4 px from the popup edge; popup padding 4 px top and bottom |
 | Menu columns | icon 14 px + 8 px gap; label; shortcut with 32 px lead; check 14 px with 12 px lead |
 | Group label | 14 px sides (aligned with item text), 6 px top, 4 px bottom |
 | Tooltip | 8 px sides, 4 px top and bottom, max width 288 px, 2 px from the trigger, 8 px from window edges |

@@ -188,24 +188,26 @@
   --font-mono: "Fira Code", ui-monospace, monospace;
   --font-mono--font-feature-settings: "liga" 0, "calt" 0;
 
-  /* The scale. The smallest step is 13 px (Tailwind's is 12) with a whole-pixel 18 px line. */
+  /* The scale. The smallest step is 13 px (Tailwind's is 12). Each line is macOS's for the
+     size (D98): the font's ascender and descender, each rounded to a whole point, as AppKit
+     measured them (kit/design/tokens.md, "Line heights"). */
   --text-xs: 13px;
-  --text-xs--line-height: 18px;
+  --text-xs--line-height: 16px;
   --text-sm: 14px;
-  --text-sm--line-height: 20px;
+  --text-sm--line-height: 17px;
   --text-base: 16px;
-  --text-base--line-height: 24px;
+  --text-base--line-height: 20px;
   --text-lg: 18px;
-  --text-lg--line-height: 28px;
+  --text-lg--line-height: 21px;
   --text-xl: 20px;
-  --text-xl--line-height: 28px;
+  --text-xl--line-height: 24px;
 
-  /* Monospace runs one pixel smaller at the two small steps, on the sans line heights,
-     so mixed lines keep their rhythm. Used as `text-code-xs` and `text-code-sm`. */
+  /* Monospace runs one pixel smaller at the two small steps, on Fira Code's own lines (the same
+     rule as the sans). Used as `text-code-xs` and `text-code-sm`. */
   --text-code-xs: 12px;
-  --text-code-xs--line-height: 18px;
+  --text-code-xs--line-height: 15px;
   --text-code-sm: 13px;
-  --text-code-sm--line-height: 20px;
+  --text-code-sm--line-height: 16px;
 
   --font-weight-normal: 400;
   --font-weight-medium: 500;

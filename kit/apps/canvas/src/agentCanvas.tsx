@@ -9,7 +9,6 @@ import type { EntryFile } from "./entries.ts";
 import { Frame } from "./frame.tsx";
 import { frameSize } from "./frame-size.ts";
 import { DEFAULTS, saveSettings, type Settings } from "./state.ts";
-import { LineScaleContext } from "@rouge-kit/components";
 import { useEntries } from "./use-entries.ts";
 
 //
@@ -61,13 +60,9 @@ export const AgentCanvas: FC<AgentCanvasProps> = props => {
   const size = current ? frameSize(current, settings) ?? FREE : FREE;
   useControl({ loaded, version, settings, current, frameSize: size, set });
   useEffect(() => { request({ op: "appearance", dark: settings.dark }); }, [settings.dark]);
-  // The line scale, like the appearance: the core draws all text under it, and the controls that
-  // compute from their line take it from LineScaleContext (T212).
-  useEffect(() => { request({ op: "lines", scale: settings.lines }); }, [settings.lines]);
   const z = settings.scale;
   const frameSettings = useMemo(() => ({ ...settings, size: frameSize(current ?? ({ entry: {} } as any), settings) ? settings.size : ([...FREE] as any) }), [settings, current]);
   return (
-    <LineScaleContext.Provider value={settings.lines}>
     <Shell>
       {current ? (
         <view style={{ abs: [MARGIN, MARGIN], w: size[0] * z, h: size[1] * z }}>
@@ -77,6 +72,5 @@ export const AgentCanvas: FC<AgentCanvasProps> = props => {
         <Message>{version === 0 ? "Loading entries…" : loaded.errors.length ? `${loaded.errors[0].rel}: ${loaded.errors[0].message}` : "No entries found."}</Message>
       )}
     </Shell>
-    </LineScaleContext.Provider>
   );
 };

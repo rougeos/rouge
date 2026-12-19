@@ -131,7 +131,6 @@ const SectionLabel = tiwi.text`
   text-end
   text-secondary
   truncate
-  leading-6
 `;
 
 const Item = tiwi(Row)`

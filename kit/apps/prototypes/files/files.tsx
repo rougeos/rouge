@@ -125,7 +125,7 @@ const FREE: Record<number, string> = { [PLACES.backup]: "1.62 TB" };
 const FREE_DEFAULT = "182.4 GB";
 
 // 12 pt text sits high on its line: lowered half a point, as the small controls' labels (scale.ts `lower`).
-const SMALL_TEXT = { size: 12, lh: 16, pt: 1 } as const;
+const SMALL_TEXT = { size: 12, lh: 15, pt: 1 } as const;
 
 //
 // Props.
