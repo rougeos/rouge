@@ -89,16 +89,9 @@ struct Registry {
 
 static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
 
-/// A scene element was built since the compositor last drew. Until it draws, a window whose last
-/// frame had no scene would draw the next one without it (the compositor says it draws nothing
-/// of its own): seen as frames without the liquid scene in the first-frame check (T226).
-static BUILT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 /// The element of a scene node: an effect slot the compositor draws, with the scene's numbers
 /// kept where the compositor reads them. An unknown scene draws its fallback only.
 pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
-    // The next frame must reach the compositor even if the last one had no scene (draws_own).
-    BUILT.store(true, std::sync::atomic::Ordering::Relaxed);
     if scene == Some("liquid") {
         return liquid::element(id, params);
     }
@@ -292,7 +285,6 @@ fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f3
 
 impl EffectCompositor for Scenes {
     fn render(&mut self, f: &mut PaintFrame<'_>) {
-        BUILT.store(false, std::sync::atomic::Ordering::Relaxed);
         self.liquid.prepare(f);
         let slots: Vec<(u32, [f32; 4], f32)> = f.effect_slots().filter(|s| s.mark == MARK).map(|s| (s.data[0] as u32, s.rect, s.scale)).collect();
         if slots.is_empty() {
@@ -420,12 +412,12 @@ impl EffectCompositor for Scenes {
     }
 
     fn draws_own(&self) -> bool {
-        !self.slots.is_empty() || self.liquid.any() || BUILT.load(std::sync::atomic::Ordering::Relaxed)
+        !self.slots.is_empty() || self.liquid.any()
     }
 
     fn partial_frames(&self) -> bool {
         // A frame without a scene is the renderer's own pass and may redraw only what changed;
         // one with a scene redraws it whole.
-        self.slots.is_empty() && !self.liquid.any() && !BUILT.load(std::sync::atomic::Ordering::Relaxed)
+        self.slots.is_empty() && !self.liquid.any()
     }
 }
