@@ -1,0 +1,102 @@
+#!/bin/sh
+# TEST IMAGE ONLY (spec 34; task T208): start and end a signed-in user's
+# graphical session from a root shell (the serial console in CI, SSH in the
+# lab), until a sign-in screen does it.
+#
+#   rouge-session start USER [--software] [--scale S]
+#                     the user must be signed in (rouge-accounts signin);
+#                     opens the user's logind session on seat0, virtual
+#                     terminal 8, and starts the compositor as the user
+#                     (rouge-session@USER.service, then the user unit
+#                     rouge-compositor.service); --software for a VM
+#   rouge-session status USER
+#                     the session as logind shows it, the compositor's unit,
+#                     process, cgroup and socket
+#   rouge-session stop USER
+#                     ends the session (the compositor first); sign-out
+#                     (rouge-accounts signout) also ends it
+#
+# ROUGE_SESSION_ENV="K=V ..." passes more environment to the TEST compositor
+# (anvil), as ROUGE_GFX_ANVIL_ENV does for rouge-test-graphics.
+set -u
+die() { echo "rouge-session: $*" >&2; exit 1; }
+
+[ $# -ge 2 ] || { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
+cmd=$1; user=$2; shift 2
+uid=$(id -u "$user" 2>/dev/null) || die "no user $user"
+unit="rouge-session@$user.service"
+
+as_user() {
+  setpriv --reuid="$uid" --regid="$(id -g "$user")" --init-groups -- \
+    env XDG_RUNTIME_DIR="/run/user/$uid" "$@"
+}
+
+cmd_status() {
+  echo "session unit: $(systemctl show -P ActiveState "$unit") ($(systemctl show -P Result "$unit"))"
+  sid=$(loginctl show-user "$uid" -p Display --value 2>/dev/null)
+  if [ -n "$sid" ]; then
+    loginctl show-session "$sid" -p Id -p Name -p User -p Service -p Type -p Class -p Seat -p TTY -p VTNr \
+      -p Remote -p Active -p State -p Leader -p Scope 2>&1
+  else
+    echo "no graphical session of $user in logind"
+  fi
+  [ -d "/run/user/$uid" ] || return 0
+  echo "compositor unit: $(as_user systemctl --user show -P ActiveState rouge-compositor.service 2>&1)"
+  pid=$(as_user systemctl --user show -P MainPID rouge-compositor.service 2>/dev/null)
+  if [ -n "$pid" ] && [ "$pid" != 0 ]; then
+    for p in $(pgrep -P "$pid") "$pid"; do
+      echo "process $p: $(readlink "/proc/$p/exe"), uid $(awk '/^Uid:/ {print $2}' "/proc/$p/status"), cgroup $(cut -d: -f3- "/proc/$p/cgroup")"
+    done
+  fi
+  echo "manager's WAYLAND_DISPLAY: $(as_user systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')"
+}
+
+cmd_start() {
+  soft=""; scale=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --software) soft=1; shift ;;
+      --scale) scale=$2; shift 2 ;;
+      *) die "start: unknown option $1" ;;
+    esac
+  done
+  mountpoint -q "/home/$user" || die "$user is not signed in (rouge-accounts signin $user)"
+  systemctl -q is-active "$unit" && die "$user's session is already running"
+  mkdir -p /run/rouge-test-session
+  {
+    [ -n "$soft" ] && echo ROUGE_SESSION_SOFTWARE=1
+    [ -n "$scale" ] && echo "ANVIL_SCALE=$scale"
+    for kv in ${ROUGE_SESSION_ENV:-}; do echo "$kv"; done
+  } > /run/rouge-test-session/compositor.env
+  chmod 644 /run/rouge-test-session/compositor.env
+  systemctl reset-failed "$unit" 2>/dev/null
+  systemctl start --no-block "$unit" || die "cannot start $unit"
+  # Ready when the compositor's unit is active (it reports ready once its
+  # socket listens), or failed.
+  i=0
+  while [ $i -lt 120 ]; do
+    st=$(as_user systemctl --user show -P ActiveState rouge-compositor.service 2>/dev/null)
+    [ "$st" = active ] && break
+    if ! systemctl -q is-active "$unit" && [ $i -gt 4 ]; then
+      echo "the session ended:"; journalctl -b -u "$unit" --no-pager -n 30 -o cat
+      journalctl -b _SYSTEMD_USER_UNIT=rouge-compositor.service _UID="$uid" --no-pager -n 40 -o cat
+      exit 1
+    fi
+    sleep 0.5; i=$((i + 1))
+  done
+  [ "$st" = active ] || die "the compositor did not report ready in 60 s"
+  cmd_status
+}
+
+cmd_stop() {
+  systemctl stop "$unit"
+  systemctl reset-failed "$unit" 2>/dev/null
+  echo "session unit: $(systemctl show -P ActiveState "$unit"); virtual terminal $(cat /sys/class/tty/tty0/active 2>/dev/null)"
+}
+
+case "$cmd" in
+  start) cmd_start "$@" ;;
+  stop) cmd_stop ;;
+  status) cmd_status ;;
+  *) die "start, stop or status" ;;
+esac
