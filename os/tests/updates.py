@@ -508,7 +508,8 @@ def t_install():
         v.login(300)
         installer_digest = booted_digest(v)
         _, out = v.run("for d in /sys/block/nvme*; do printf '%s %s\\n' \"$(cat $d/device/serial 2>/dev/null || cat $d/serial)\" ${d##*/}; done")
-        names = dict(re.findall(r"rouge-(t\d) (nvme\w+)", out))
+        # NVMe serials are padded with spaces to 20 characters.
+        names = dict(re.findall(r"rouge-(t\d)\s+(nvme\w+)", out))
         d1, d2, d3 = names.get("t1"), names.get("t2"), names.get("t3")
         V.note("I1", "refusals", d1 and d2 and d3, f"targets: t1 {d1} (20 GiB), t2 {d2} (16 GiB), t3 {d3} (16 GiB less 1 MiB)")
         v.run(INSECURE)
