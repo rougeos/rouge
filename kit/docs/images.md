@@ -87,8 +87,11 @@ In Rust the constructor takes the name or says the picture is decorative
   when it has grown past what is held or fallen below half of it on both axes; meanwhile the held
   picture is drawn scaled.
 - **One decode for one source at one size.** Elements with the same source, fit and box share one
-  picture (an alignment does not change it). Bytes cross from JavaScript to the native module once,
-  beside the batches, and are dropped after the batch in which no element uses them any more.
+  picture (an alignment does not change it). Bytes are held by the array's identity, not its
+  content: keep one `Uint8Array` (in state, a memo or a constant) rather than making one at each
+  render, which hands the bytes over again and decodes them again. They cross from JavaScript to
+  the native module once, beside the batches, and are dropped after the batch in which no element
+  uses them any more.
 - **A file changed on disk** changes nothing: the picture read first stays until no element shows
   that source, and the next element reads the file again.
 

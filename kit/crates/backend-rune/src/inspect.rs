@@ -195,7 +195,18 @@ impl Inspector for RuneInspector {
     }
 
     fn wait_idle(&self, timeout_s: f64) -> Result<(), String> {
+        // Idle includes pictures: none still loading (decoded off the frame's path, so the
+        // renderer's own idle does not see them), then the frames their arrival asked for.
+        let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
         self.call("wait", json!({"idle": true, "timeout": timeout_s}), Duration::from_secs_f64(timeout_s + 5.0))?;
+        if !crate::image::loading() {
+            return Ok(());
+        }
+        while crate::image::loading() && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let left = end.saturating_duration_since(std::time::Instant::now()).as_secs_f64().max(0.5);
+        self.call("wait", json!({"idle": true, "timeout": left}), Duration::from_secs_f64(left + 5.0))?;
         Ok(())
     }
 

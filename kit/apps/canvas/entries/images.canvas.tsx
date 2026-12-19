@@ -28,6 +28,9 @@ const PICTURES = (() => {
 
 const picture = (name: string) => ({ path: join(PICTURES, name) });
 
+/** Bytes are held by the array's identity: made once, not at each render. */
+const NOT_A_PICTURE = { bytes: new Uint8Array([1, 2, 3, 4]) };
+
 //
 // Style.
 //
@@ -166,7 +169,7 @@ export const Alignments = entry("Alignments", () => (
       ))}
     </Grid>
   </Page>
-), { group: "Images", size: "1280x800", padding: 32 });
+), { group: "Images", size: "1280x1100", padding: 32 });
 
 export const Formats = entry("Formats", () => (
   <Grid>
@@ -180,7 +183,7 @@ export const Failures = entry("A source that fails", () => (
   <Grid>
     <Reported source={picture("missing.png")} caption="a missing file" />
     <Reported source={picture("corrupt.png")} caption="a corrupt file" />
-    <Reported source={{ bytes: new Uint8Array([1, 2, 3, 4]) }} caption="bytes that are no picture" />
+    <Reported source={NOT_A_PICTURE} caption="bytes that are no picture" />
   </Grid>
 ), { group: "Images", size: "1280x800", padding: 32 });
 

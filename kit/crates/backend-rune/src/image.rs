@@ -65,6 +65,12 @@ pub fn inspect(key: &str) -> Option<(&'static str, &'static str)> {
     published().lock().unwrap().get(key).copied()
 }
 
+/** Whether any image element's picture is still loading: the inspect interface's `idle` waits
+ *  for none (a decode runs off the frame's path, so the renderer alone would call it idle). */
+pub fn loading() -> bool {
+    published().lock().unwrap().values().any(|(s, _)| *s == "loading")
+}
+
 fn fit_name(f: Fit) -> &'static str {
     match f {
         Fit::Contain => "contain",
@@ -192,7 +198,10 @@ fn request(entry: &mut Entry) {
             entry.picture = Some(p);
         }
         None => {
-            entry.state = State::Failed("its bytes were not handed over (or were dropped)".into());
+            // Bytes are put before the batch that names them and dropped only after the batch in
+            // which no element uses them: missing bytes mean this element's source has already
+            // been replaced by a batch still to come, which resets the entry. Not a failure.
+            entry.state = State::Loading;
             entry.picture = None;
         }
     }
