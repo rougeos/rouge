@@ -71,10 +71,12 @@ jobs:
         echo "build_seconds=$(( $(date +%s) - t0 )) status=$rc"
         total=$(awk '/^MemTotal/ {print $2}' /proc/meminfo)
         sort -k2 -n mem.txt | head -1 | awk -v t="$total" '{printf "runner: lowest MemAvailable %d MiB of %d MiB\n", $2/1024, t/1024}'
-        sudo -E os/tools/bst --option arch aarch64 artifact checkout --deps none --no-integrate kit/node-host.bst --directory out || true
-        cat out/usr/lib/rouge-kit/measurements/build-settings.txt || true
-        cat out/usr/lib/rouge-kit/measurements/build-memory.txt || true
-        ls -la out/usr/lib/rouge-kit/addon || true
+        sudo -E os/tools/bst --option arch aarch64 artifact checkout --deps none --no-integrate kit/node-host.bst --directory /src/kit-out || true
+        # os/tools/bst runs in a container with os/ at /src: the files land in os/kit-out.
+        sudo chown -R "$(id -u)" os/kit-out || true
+        cat os/kit-out/usr/lib/rouge-kit/measurements/build-settings.txt || true
+        cat os/kit-out/usr/lib/rouge-kit/measurements/build-memory.txt || true
+        ls -la os/kit-out/usr/lib/rouge-kit/addon || true
         exit $rc
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
@@ -82,4 +84,4 @@ jobs:
         name: kit-element-measure
         path: |
           mem.txt
-          out/usr/lib/rouge-kit/measurements
+          os/kit-out/usr/lib/rouge-kit/measurements
