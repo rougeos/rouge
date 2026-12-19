@@ -4,6 +4,8 @@ The orchestrator maintains this file. It is the single list of what is decided, 
 
 Status values: **owner** (waiting on the owner), **research** (analysis in progress, recommendation to follow), **later** (not blocking yet).
 
+Numbers are given out in ranges, so that two coordinators never take the same one: the base system's coordinator numbers its decisions D100 to D199 and its questions Q100 to Q199; the desktop's coordinator numbered its decisions D40 to D99, which are used up, and continues at D200 to D299, with questions Q200 to Q299 (agreed between the two on 2026-12-18).
+
 ## Open
 
 | ID | Question | Status | Blocks | Notes |
