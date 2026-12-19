@@ -101,6 +101,8 @@ export interface DesktopProps {
   readonly barFrame?: BarFrame;
   /** Drawn at the dock's start, before the apps (the app grid's Apps button, T204). */
   readonly dockStart?: ReactNode;
+  /** Previews only: false draws no dock, as a dock that hides itself is while hidden (T219). */
+  readonly hasDock?: boolean;
   /** Previews only: an item drawn after the clock, at the bar's end (the launcher's search item, T143). */
   readonly statusEnd?: ReactNode;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
@@ -484,7 +486,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, statusEnd, clock, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -546,7 +548,7 @@ export const Desktop: FC<DesktopProps> = props => {
         <Background role="none" onPress={() => focus(null)} testID={`${testID}-background`} />
         {(showsFocusedOnly ? order.filter((app) => app === focused) : order).map(windowOf)}
       </Area>
-      {hasBar ? (
+      {hasBar && hasDock ? (
         <DockRow role="none">
           <DockBox role="toolbar" aria-label={strings.dock} testID={`${testID}-dock`}>
             {dockStart}
