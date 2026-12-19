@@ -1,6 +1,9 @@
 //! A Wayland client driven line by line from stdin, for the compositor's
 //! protocol checks (test/headless-check.py). Each command answers one line on
-//! stdout. It holds at most one toplevel and one popup.
+//! stdout. It holds at most one toplevel and one popup, and named layer
+//! surfaces. With `--connect PATH` it reads its commands from, and answers
+//! on, a Unix socket instead: so it can run as one of the compositor's shell
+//! processes (`--shell`), whose standard streams are the compositor's.
 //!
 //!   toplevel W H RRGGBB [maximized] [feedback] [nobuffer]
 //!                                                map a window (nobuffer: configure only; feedback: ask
@@ -13,10 +16,18 @@
 //!                                                grab: answers "ok done D" (D: popup_done seen)
 //!   popup-destroy                                destroy it
 //!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
-//!   frame MS                                     a frame callback on a new commit: "done N"
+//!   frame MS                                     a frame callback on a new commit (drawn again at the
+//!                                                last configure's size if it changed): "done N"
 //!   pointer                                      "enter E buttons B" seen so far
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
+//!   layer NAME LAYER W H RRGGBB [anchor=tblr] [exclusive=N] [margin=N] [keyboard=none|ondemand|exclusive]
+//!                                                a layer surface (background, bottom, top, overlay);
+//!                                                answers "configured W H"
+//!   layer-destroy NAME                           destroy it
+//!   keys                                         "keys K enter E": key presses and keyboard enters seen
+//!   pid                                          "pid N"
+//!   has GLOBAL                                   "yes" or "no": whether the global is offered
 //!   quit
 
 use std::{
@@ -25,6 +36,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+use std::io::Write as _;
+
+use wayland_protocols_wlr::layer_shell::v1::client::{
+    zwlr_layer_shell_v1::{self, ZwlrLayerShellV1},
+    zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
+};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
     globals::{GlobalList, GlobalListContents, registry_queue_init},
@@ -81,6 +98,10 @@ struct State {
     keyboard: Option<WlKeyboard>,
     /// The serial of the last button or key event this client was sent.
     input_serial: u32,
+    keys: u32,
+    kb_enters: u32,
+    /// The last layer surface configure's size.
+    layer_size: Option<(u32, u32)>,
 }
 
 struct Win {
@@ -123,7 +144,16 @@ fn main() {
 
     let mut win: Option<Win> = None;
     let mut popup: Option<Popup> = None;
-    for line in std::io::stdin().lock().lines() {
+    let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
+    let args: Vec<String> = std::env::args().collect();
+    let (input, mut output): (Box<dyn BufRead>, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
+        Some("--connect") => {
+            let s = std::os::unix::net::UnixStream::connect(&args[2]).expect("connect to the check");
+            (Box::new(std::io::BufReader::new(s.try_clone().unwrap())), Box::new(s))
+        }
+        _ => (Box::new(std::io::stdin().lock()), Box::new(std::io::stdout())),
+    };
+    for line in input.lines() {
         let Ok(line) = line else { break };
         let a: Vec<&str> = line.split_whitespace().collect();
         let answer = match a.as_slice() {
@@ -230,9 +260,18 @@ fn main() {
                 format!("presented {} discarded {}", cx.state.presented, cx.state.discarded)
             }
             ["frame", ms] => {
-                let wn = win.as_ref().unwrap();
+                cx.dispatch_for(Duration::from_millis(50));
+                let wn = win.as_mut().unwrap();
                 let before = cx.state.done;
                 wn.surface.frame(&cx.qh, ());
+                // Drawn again at the size of the last configure, if it changed.
+                let (cw, ch) = cx.state.size;
+                if cw > 0 && ch > 0 && (cw, ch) != (wn.w, wn.h) {
+                    (wn.w, wn.h) = (cw, ch);
+                    let buf = cx.buffer(wn.w, wn.h, wn.rgb);
+                    wn.surface.attach(Some(&buf), 0, 0);
+                    wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+                }
                 wn.surface.damage_buffer(0, 0, 1, 1);
                 wn.surface.commit();
                 let end = Instant::now() + Duration::from_millis(ms.parse().unwrap());
@@ -253,10 +292,81 @@ fn main() {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
                 (if found { "yes" } else { "no" }).to_string()
             }
+            ["layer", name, layer, w, h, rgb, opts @ ..] => {
+                use zwlr_layer_shell_v1::Layer as L;
+                use zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity as K};
+                let shell: ZwlrLayerShellV1 = cx.globals.bind(&cx.qh, 1..=4, ()).expect("layer-shell");
+                let layer = match *layer {
+                    "background" => L::Background,
+                    "bottom" => L::Bottom,
+                    "top" => L::Top,
+                    _ => L::Overlay,
+                };
+                let (w, h, rgb): (u32, u32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let ls = shell.get_layer_surface(&surface, None, layer, "probe".into(), &cx.qh, ());
+                ls.set_size(w, h);
+                for o in opts {
+                    match o.split_once('=') {
+                        Some(("anchor", a)) => {
+                            let mut an = Anchor::empty();
+                            for c in a.chars() {
+                                an |= match c {
+                                    't' => Anchor::Top,
+                                    'b' => Anchor::Bottom,
+                                    'l' => Anchor::Left,
+                                    _ => Anchor::Right,
+                                };
+                            }
+                            ls.set_anchor(an);
+                        }
+                        Some(("exclusive", n)) => ls.set_exclusive_zone(n.parse().unwrap()),
+                        Some(("margin", n)) => {
+                            let n = n.parse().unwrap();
+                            ls.set_margin(n, n, n, n);
+                        }
+                        Some(("keyboard", k)) => ls.set_keyboard_interactivity(match k {
+                            "exclusive" => K::Exclusive,
+                            "ondemand" => K::OnDemand,
+                            _ => K::None,
+                        }),
+                        _ => {}
+                    }
+                }
+                cx.state.layer_size = None;
+                surface.commit();
+                while cx.state.layer_size.is_none() {
+                    cx.dispatch_for(Duration::from_millis(50));
+                }
+                let (cw, ch) = cx.state.layer_size.unwrap();
+                let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
+                let buf = cx.buffer(bw, bh, rgb);
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, bw, bh);
+                surface.commit();
+                cx.roundtrip();
+                layers.insert(name.to_string(), (surface, ls));
+                format!("configured {cw} {ch}")
+            }
+            ["layer-destroy", name] => {
+                if let Some((s, l)) = layers.remove(*name) {
+                    l.destroy();
+                    s.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keys"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
+            }
+            ["pid"] => format!("pid {}", std::process::id()),
             ["quit"] => break,
             _ => format!("unknown command: {line}"),
         };
-        println!("{answer}");
+        if writeln!(output, "{answer}").and_then(|_| output.flush()).is_err() {
+            break;
+        }
     }
 }
 
@@ -338,6 +448,16 @@ delegate_noop!(State: ignore WlBuffer);
 delegate_noop!(State: XdgPositioner);
 delegate_noop!(State: ignore WpPresentation);
 delegate_noop!(State: ZxdgDecorationManagerV1);
+delegate_noop!(State: ZwlrLayerShellV1);
+
+impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
+    fn event(st: &mut Self, ls: &ZwlrLayerSurfaceV1, ev: zwlr_layer_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zwlr_layer_surface_v1::Event::Configure { serial, width, height } = ev {
+            ls.ack_configure(serial);
+            st.layer_size = Some((width, height));
+        }
+    }
+}
 
 impl Dispatch<WlSeat, ()> for State {
     fn event(st: &mut Self, seat: &WlSeat, ev: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
@@ -358,8 +478,15 @@ impl Dispatch<WlSeat, ()> for State {
 
 impl Dispatch<WlKeyboard, ()> for State {
     fn event(st: &mut Self, _: &WlKeyboard, ev: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wl_keyboard::Event::Key { serial, .. } = ev {
-            st.input_serial = serial;
+        match ev {
+            wl_keyboard::Event::Key { serial, state, .. } => {
+                st.input_serial = serial;
+                if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
+                    st.keys += 1;
+                }
+            }
+            wl_keyboard::Event::Enter { .. } => st.kb_enters += 1,
+            _ => {}
         }
     }
 }
