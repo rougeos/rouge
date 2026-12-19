@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T00:16Z
+updated: 2026-12-19T00:22Z
 parent: T203
 ---
 
@@ -25,3 +25,4 @@ The coordinator's reading: on the rounded-desktop variant with the black menu ba
 ## Log
 
 - 2026-12-19T00:16Z started
+- 2026-12-19T00:22Z Built the crop (an additive prop of the desktop), the column on black (a design of the center), the live entry and seven case entries, a test app and a behaviour check; first quick checks on the remote machine next.
