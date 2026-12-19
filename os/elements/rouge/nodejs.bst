@@ -48,9 +48,15 @@ variables:
   # No debug information: V8 with -g needs several times the memory and
   # disk to build and link, and nothing would use the debug domain.
   debug_flags: ''
-  # Parallel compile jobs: at most 4. A standard GitHub runner has 4 cores
-  # and 16 GB; Node asks for about 8 GB at 4 jobs (its BUILDING.md).
-  node-jobs: 4
+  # Parallel compile jobs, from the memory available when the compile
+  # starts: one job per 3.5 GB above a 3 GB reserve, at least one, at most
+  # the cores. V8's largest units take up to 2.7 GB each with GCC 16
+  # (maglev-graph-builder.cc, compiler/pipeline.cc, maglev-compiler.cc;
+  # measured on aarch64, 2026-12-19); at -j4 on a 16 GB runner the
+  # kernel's memory killer stopped the build on both architectures (base
+  # run 50427159621). On a standard runner this gives 3 jobs.
+  node-job-mb: 3584
+  node-reserve-mb: 3072
 
 environment:
   CARGO_HOME: '%{build-root}/.cargo-home'
@@ -75,7 +81,12 @@ config:
   # the machine's /proc/meminfo (the sandbox sees the host's), and the
   # compile's own time: both printed in this element's build log.
   - |
-    jobs=$(( MAXJOBS < %{node-jobs} ? MAXJOBS : %{node-jobs} ))
+    avail_mb=$(( $(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo) / 1024 ))
+    jobs=$(( (avail_mb - %{node-reserve-mb}) / %{node-job-mb} ))
+    [ "${jobs}" -ge 1 ] || jobs=1
+    [ "${jobs}" -le "${MAXJOBS}" ] || jobs=${MAXJOBS}
+    # cargo (V8's Temporal crates) runs inside ninja: same bound.
+    export CARGO_BUILD_JOBS=${jobs}
     min_file="%{build-root}/.mem-min"
     awk '/^MemAvailable:/ { print $2 }' /proc/meminfo > "${min_file}"
     ( while [ -e "${min_file}" ] && kill -0 $$ 2>/dev/null; do
@@ -85,7 +96,7 @@ config:
       done ) &
     t0=$(date +%s)
     ninja -C out/Release -j "${jobs}" node
-    echo "rouge-node-build: jobs=${jobs} compile_seconds=$(( $(date +%s) - t0 )) min_mem_available_kb=$(cat "${min_file}") mem_total_kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)"
+    echo "rouge-node-build: jobs=${jobs} mem_available_at_start_mb=${avail_mb} compile_seconds=$(( $(date +%s) - t0 )) min_mem_available_kb=$(cat "${min_file}") mem_total_kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)"
     rm -f "${min_file}"
 
   install-commands:

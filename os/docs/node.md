@@ -6,6 +6,7 @@ Node is built from its release source by our element `rouge/nodejs.bst` (task T2
 
 - `/usr/bin/node`, and Node's licence under `/usr/share/licenses/rouge/nodejs/`. No npm, npx or corepack (the desktop's choice: the `node` binary only).
 - The headers, under `/usr/include/node`, in the devel domain, which no image includes. They are there for an element that builds a native module against this Node: `test/node-addon.bst` does so for the test. The desktop's own module uses N-API through bindings that carry their own declarations and needs none of them.
+- Parallel compile jobs come from the memory available when the compile starts (one per 3.5 GB above a 3 GB reserve, capped at the cores): V8's largest units take up to 2.7 GB each with GCC 16, and four jobs on a 16 GB runner were stopped by the kernel's memory killer on both architectures. In CI, Node is built alone, in a step of its own before the rest of the image.
 - Built as Node's release builds are in what an app sees: the inspector built in, Temporal on (V8's Temporal is Rust; its crates are vendored in Node's tarball and built offline with freedesktop-sdk's Rust), full ICU data, no pointer compression, no shared libnode, Node's own start-up snapshot.
 
 ## Shared with the image, and bundled

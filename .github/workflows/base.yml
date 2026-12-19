@@ -232,6 +232,35 @@ jobs:
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+    # Node first and alone (task T231): its compile needs most of the
+    # runner's memory, so nothing else of the image builds or is pulled
+    # beside it; restored from its own entry, this step takes seconds. Its
+    # entry is saved at once, so that a later failure in this job never
+    # costs a second compile. The element chooses its parallel jobs from
+    # the memory available when it starts (rouge/nodejs.bst).
+    - name: Build Node alone
+      id: node-build
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst-fetch-retry $BST build rouge/nodejs.bst
+        echo "node_build_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+    # With the kernel's guards: never an empty entry (only artifacts that
+    # BuildStream holds complete are exported, so a failed or cut compile
+    # leaves nothing), never from a cancelled run, and only when the
+    # restore missed its exact key.
+    - name: Export Node for GitHub's cache
+      if: (success() || steps.node-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-node ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} node) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache-node 2>/dev/null || true
+        { du -sh own-cache-node 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "node_entry_bytes=$(du -sb own-cache-node 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-node
+      if: (success() || steps.node-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-node/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
     - name: Cache coverage
       run: |
         sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tee out/coverage-summary-${{ matrix.arch }}.txt
@@ -289,9 +318,8 @@ jobs:
         if [ "${KERNEL}" = rouge ]; then
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kernel) -- --option kernel rouge | tail -3
         fi
-        sudo -E os/tools/own-cache export own-cache-node ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} node) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
-        sudo chown -R "$(id -u)" own-cache own-cache-kernel own-cache-node 2>/dev/null || true
-        { du -sh own-cache own-cache-kernel own-cache-node 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
+        sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
+        { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-own
       if: env.OWN_CACHE_SAVE == 'true' && steps.own-cache.outputs.cache-hit != 'true' && hashFiles('own-cache/buildstream/artifacts/refs/**') != ''
@@ -307,15 +335,6 @@ jobs:
       with:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
-    # Node, with the kernel's guards: never an empty entry, and saved after
-    # a failed build when Node itself did build. Only artifacts BuildStream
-    # holds complete are exported, so a failed or cut compile saves nothing.
-    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      id: save-node
-      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-node/buildstream/artifacts/refs/**') != ''
-      with:
-        path: own-cache-node
-        key: ${{ env.NODE_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-fdsdk
       if: env.OWN_CACHE_SAVE == 'true' && env.FDSDK_BUILT != '' && env.FDSDK_BUILT != '0' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
