@@ -127,7 +127,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     let dark = env.dark;
     let mut e = match n.kind {
-        Kind::View => {
+        Kind::View | Kind::ShellSurface => {
             if st.dir == Some(Direction::Row) { row() } else { col() }
         }
         Kind::Scroll => {
