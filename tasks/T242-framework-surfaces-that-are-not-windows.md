@@ -5,7 +5,7 @@ status: in-progress
 owner: shell surfaces agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T04:53Z
+updated: 2026-12-19T04:54Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -39,3 +39,4 @@ A small naming choice that will be hard to change later: every app gets an id in
 - 2026-12-19T04:53Z Coordinator accepted the model; rulings: ShellSurface (kind shell_surface), namespace one constant (io.rouge for now), exit 69 documented, the fallback-refusing patch proposal now, WAYLAND_SOCKET proven first, checks under sway. Starting with the WAYLAND_SOCKET proof.
 - 2026-12-19T04:53Z The coordinator read the proposal (kit/docs/proposals/shell-surfaces.md on kit/t242) and accepted the model: a ShellSurface element (not 'Surface': a 'surface' kind already exists for the web view) at the top of a windowless app; props level, edge, align, offset, isSpaceReserved, keyboard, pointer, display, onClose; no size prop; one shell piece per process; where surfaces cannot be had the app exits 69 with a reason and never opens a window in their place; an app's id declared once and reverse-DNS, its namespace one constant ('io.rouge' until the owner answers). The renderer lacks a way to refuse its fallbacks (a patch for the coordinator to apply to the fork), a CPU painter for surfaces on Linux (measured first, fixed before the shell's speed is judged) and popups from a surface (before the menu bar). Stage 2 (build, with checks under the headless compositor the workflow already uses) started.
 - 2026-12-19T04:53Z asked: A small naming choice that will be hard to change later: every app gets an id in reverse-domain form (the dock, the window switcher, desktop files and Flatpak all identify an app by it), and our own apps and services need one prefix. The base system's account service already calls itself io.rouge.Accounts. Which prefix should everything of ours use? Flatpak's convention is a domain the project controls; if there is one I should use, write it in the note. (1: io.rouge (what the account service already uses); 2: A domain the project holds: I'll write it in the note; 3: io.github.rougeos (the GitHub organization's))
+- 2026-12-19T04:54Z WAYLAND_SOCKET proven (remote run 20261219-045327-73da, headless sway): the components test app started with only WAYLAND_SOCKET set (kit/tests/lib/wayland_socket.py hands it a connected descriptor; no WAYLAND_DISPLAY), its window listed by sway at 1000x760 and visible, 4 frames drawn, first frame 37 ms after launch. Its app_id is empty today, as expected. No renderer patch needed for this.
