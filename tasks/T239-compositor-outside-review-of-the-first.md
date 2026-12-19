@@ -1,11 +1,11 @@
 ---
 id: T239
 title: Compositor: outside review of the first stage before it enters an image
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T04:09Z
+updated: 2026-12-19T04:13Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ Before our compositor (desktop/compositor/, T236) enters an image: a review by t
 
 ## Done when
 
-- [ ] Both reviews run and read by the coordinator; each finding judged real or not, with the reason.
-- [ ] The real ones fixed and on main, with checks.
+- [x] Both reviews run and read by the coordinator; each finding judged real or not, with the reason.
+- [x] The real ones fixed and on main, with checks.
 
 ## Log
 
@@ -31,3 +31,11 @@ Before our compositor (desktop/compositor/, T236) enters an image: a review by t
 - 2026-12-19T03:58Z desktop run 50440331036 on kit/t239 (2f5c1b25): green in 2m32s; build with the checked profile 63 s, clippy 24 s, headless check both renderers 31 s.
 - 2026-12-19T04:04Z Coordinator's tightening: a popup grab also needs the client to have the keyboard or pointer now, and a client's input serials are dropped when the keyboard moves to another client. New headless steps (real clicks and keys through a test-only control command, headless and ROUGE_COMPOSITOR_TEST_INPUT=1 only) failed first (B's old serial took the grab, A lost the keyboard), now pass; 103 steps pass on both renderers.
 - 2026-12-19T04:09Z desktop run 50441185113 on kit/t239 head 7855b7ae: green.
+- 2026-12-19T04:13Z Landed on main as d29227e7 (13 files; the workflow 'desktop' green on main, run 50441711678; the branch's run 50441185113 read). The coordinator read the popup grab fix and asked for one tightening before landing (a grab needs the input now, not a serial from up to sixteen events ago), which is in with its check. 37 of 38 findings real; the one not real is the display variable after a stop, which spec 34 gives to the unit. About fifteen fixes rest on reading the library, not on a test (the screen backend's above all): they are listed in the task's log and the README, and the first run on real hardware is where they are tried.
+- 2026-12-19T04:13Z checked: Both reviews run and read by the coordinator; each finding judged real or not, with the reason.
+- 2026-12-19T04:13Z checked: The real ones fixed and on main, with checks.
+- 2026-12-19T04:13Z done
+
+## Result
+
+Two outside harnesses read the compositor's first stage: 20 findings of correctness and 18 of security, 37 real or partly real, fixed on main (d29227e7) with the check for each written first where a headless run can hold it (17 steps failing before, 93 passing after, with overflow checks on). The worst were between apps: a popup grab that gave any client the keyboard and the clipboard, and layer-shell open to every client. Left open on purpose and written in the README: focus on map until activation tokens, unbounded object counts, and the fixes of the screen backend that only real hardware can try.
