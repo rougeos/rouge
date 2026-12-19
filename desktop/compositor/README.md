@@ -88,7 +88,8 @@ shares no build with the renderer.
   back, and when it goes the keyboard returns to the window that had it. One output: a layer
   surface asking for another output gets this one.
 - **Windows.** A new window is placed on its first commit with a buffer. It is centred in the
-  output less the layer surfaces' exclusive zones, and later windows cascade from there; one
+  output less the layer surfaces' exclusive zones, and later windows cascade from there by the
+  first step no shown window holds (a closed window frees its step); one
   opened maximized fills that area. It is told that area's size as its bounds, gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
