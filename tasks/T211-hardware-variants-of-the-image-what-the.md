@@ -5,7 +5,7 @@ status: in-progress
 owner: pages16k agent
 area: os
 created: 2026-12-18
-updated: 2026-12-19T02:40Z
+updated: 2026-12-19T03:25Z
 waiting: the owner
 ---
 
@@ -64,3 +64,4 @@ The plan (specs/os-plan.md) has a brick for the Mac hardware work: a written, wo
 - 2026-12-19T02:25Z The Mac project's kernel rev 5b in our aarch64 TEST image (the agent's run, read by the coordinator, not rerun): starts under QEMU with HVF to the login prompt in 16.5 s with no failed unit; composefs with verity required, btrfs with 4 KiB sectors, the machine area on the virtual TPM, zram, accounts (the one failure is T227, ours); lockdown and enforced module signatures hold with its modules signed by its own build's key. Gaps passed on: no RTC driver for QEMU's virt machine (clock at build time, TLS fails), nftables options missing for podman's default network, no BTF. Its coordinator is rebuilding with all three and with the internal NVMe drivers built in, and gave the driver list for an initramfs on those machines (external USB-C storage and the laptop keyboard are modules): for the variant pattern. The disk and its start script are under build/pages16k/mac-kernel-5b in the main checkout
 - 2026-12-19T02:27Z Coordinator cancelled 50418562494 (T228 rebuild). Merged origin/main into base/pages16k (no conflicts; main's dev image left make-disk-subvol untouched, so the three --sectorsize 4096 mkfs calls stand; own-elements plan for both arches unchanged in shape, py_compile clean). Added swap-kernel --dev-key (the dev image's SSH keys on the ESP, as mac-vm writes them). Pushed 93b47390; run 50431626239. Testing swap-kernel locally on a current main image meanwhile.
 - 2026-12-19T02:40Z swap-kernel --dev-key checked on main's current TEST/dev image (run 50425448809) with the Mac rev5 kernel: the disk starts, no failed unit, the cred is at /boot/loader/credentials/rouge.dev.authorized_keys.cred, rouge-dev-keys and rouge-dev-user active, sshd listening on 22 with the given key in root's authorized_keys. Test disk deleted.
+- 2026-12-19T03:25Z Run 50431626239 at 60 min (03:25Z): 19 jobs green (x86_64 image, lint, accounts O and short-1..3, updates, integrity), 1 skipped; image (aarch64) still in its Build step since 02:26Z. Waiting up to 40 more minutes.
