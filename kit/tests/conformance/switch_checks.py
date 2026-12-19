@@ -4,6 +4,7 @@ import json, os, subprocess, sys, time
 from kitapp import NODE, RESULTS, RUN, Others, loadavg  # noqa: E402
 from verdicts import check, not_judged, report
 from helpers import set_assistive
+from speed import runner_speed, too_slow
 from demo_checks import t_accessibility
 
 
@@ -113,6 +114,7 @@ def switch_run(suffix=""):
     With `suffix` (`.assistive`), the same measurement is printed as REPORT lines named with it,
     not judged, and the canvas's `health` is read for whether it saw an assistive client.
     Either way each of the HEAVY entries' first visit is a REPORT line of its own."""
+    speed = runner_speed()  # before the switches, on a machine they do not occupy
     m = switch_measure(name="switch", health=bool(suffix))
     s, firsts, o = m["summary"], m["firsts"], m["others"]
     json.dump(m["lines"], open(os.path.join(RESULTS, f"switch{suffix}.json"), "w"), indent=1)
@@ -123,14 +125,14 @@ def switch_run(suffix=""):
               f"  view {v['viewMs'] if v['viewMs'] is not None else '?':>6}  built {v['built'] if v['built'] is not None else '?':>5}  {v['entry']}", flush=True)
     free = None if o.cores is None else round(o.cpus - o.cores, 2)
     wait = None if o.waited_ms is None or not s.get("switches") else round(o.waited_ms / s["switches"], 1)
-    seen = {"switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
+    seen = {"speed_ratio": speed.get("ratio"), "react_ms": speed.get("reactMs"), "switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
             "late": s.get("late"), "missing": s.get("missing"), "others_cores": o.cores, "free_cores": free, "cores": o.cpus,
             "own_cores": o.own_cores, "wait_ms_per_switch": wait, "load": loadavg(),
             "slowest_first_visits": firsts[:5], "stderr": m["stderr"][-300:]}
     whole = bool(s) and s.get("switches", 0) >= 20 and not s.get("missing")
     for name in HEAVY:
         v = next((v for v in firsts if v["entry"].endswith("#" + name)), None)
-        report(f"canvas.first-visit.{name}{suffix}", v and {k: v[k] for k in ("frames", "ms", "renderMs", "ops")})
+        report(f"canvas.first-visit.{name}{suffix}", v and {"speed_ratio": speed.get("ratio"), **{k: v[k] for k in ("frames", "ms", "renderMs", "ops")}})
     if suffix:
         h = m["health"] or {}
         check(f"canvas.health-assistive{suffix}", h.get("assistive") is True, {"assistive": h.get("assistive"), "error": h.get("error")})
@@ -139,6 +141,8 @@ def switch_run(suffix=""):
         not_judged("canvas.switch", f"others used {o.cores} of {o.cpus} cores, leaving {free}, under {SWITCH_MIN_FREE_CORES}", seen)
     elif whole and wait is not None and wait > SWITCH_MAX_WAIT_MS:
         not_judged("canvas.switch", f"the canvas waited {wait} ms a switch for a core, over {SWITCH_MAX_WAIT_MS}", seen)
+    elif whole and too_slow(speed):
+        not_judged("canvas.switch", too_slow(speed), seen)
     else:
         check("canvas.switch", m["code"] == 0 and whole and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES, seen)
 

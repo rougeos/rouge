@@ -1,0 +1,5 @@
+{
+  "_": "Each architecture's runners at the fixed workload (tests/lib/speed.mjs), as they ran on the morning of 2026-12-19, when canvas.switch's slowest entry (Panning) rendered in 27.09 ms (arm64) and 25.02 ms (x86_64). Derived from run 50484093883 (12:00 UTC): its workload figure times the morning's Panning render over that run's (arm64 19.89 x 27.09 / 44.09; x86_64 13.36 x 25.02 / 32.74). One run each: refine at the weekly performance review (docs/ci.md, Unjudged by speed).",
+  "arm64": { "reactMs": 12.2 },
+  "x86_64": { "reactMs": 10.2 }
+}

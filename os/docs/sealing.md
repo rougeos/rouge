@@ -43,7 +43,7 @@ When it cannot be opened (read in the script and the units; the no-TPM case also
 
 | Case | What happens | Recoverable? |
 | --- | --- | --- |
-| No TPM device | `derive_key` logs "no TPM; the machine area cannot be opened (no TPM-less mode yet)" after 10 s and the unit fails. The system starts, `degraded` | Nothing to recover: no area was ever made. No account can be made either |
+| No TPM device | If the firmware says there is none (`/usr/libexec/rouge/tpm-expected`, T260), the script logs "no TPM on this machine (...); the machine area cannot be opened (no TPM-less mode yet)" at once; if a TPM is expected and does not appear, it waits 10 s as before. Then the unit fails. The system starts, `degraded` | Nothing to recover: no area was ever made. No account can be made either |
 | TPM present, image missing (first boot) | The area is made | — |
 | TPM refuses the key | The unit fails (`set -eu`). Nothing is recreated | Next boot, if the refusal was passing |
 | PCR change (update, firmware change, Secure Boot switched off) | No effect: nothing is bound to PCRs. The area opens | — |
@@ -70,7 +70,9 @@ Not a secret ("an identifier, not a secret", says the script), but it is the oth
 
 - `os/files/bootc/dracut/90rouge-machine-id/`: a dracut module. `rouge-machine-id.service` runs in the initramfs, after `bootc-root-setup.service` has mounted the OS at `/sysroot`, before `initrd.target`. It makes the same kind of primary key (same template), takes the HMAC of `rouge machine-id v1`, formats the first 128 bits as a version 4 UUID, and writes it to `/sysroot/etc/machine-id` (the in-memory `/etc`), before PID 1 of the real system reads it.
 - Bound to: the TPM's owner seed only. Another system on the machine derives the same ID.
-- No TPM (waits 5 s): nothing is written, and systemd makes a new ID at every boot. The script exits 0, so the boot goes on.
+- Whether to wait for a TPM: `tpm-expected` (from `rouge/machine-area.bst`, copied into the initramfs) reads what systemd's `ConditionSecurity=tpm2` reads (our loader's `LoaderTpm2ActivePcrBanks`, ACPI's TPM2 table, the event log), plus a device already there and a TPM in the device tree. It says "none" only when every one of them says no: unlike systemd, a loader's 0 with an ACPI TPM2 table or an event log is a TPM expected. Only its own "no" (exit 1) skips the wait: a TPM the firmware reports but whose device is not there yet is waited for (5 s), and so is anything it cannot judge (T260; unit tests `os/tests/test_machine_id.py`).
+- A TPM expected and not answering in 5 s: nothing is written, and systemd makes a new ID for that start, as before.
+- No TPM (the firmware says so): the ID kept in `machine-id` at the top of `@machine` (the root's own btrfs, mounted read-only in the initramfs for the read). `rouge-machine-id-keep.service` writes it at the first start, from the ID systemd made at random, so the first start's ID is every later start's. A file that is not exactly one ID (33 bytes, lowercase hex and a newline, root's with mode 600, not a link) is refused and left as it is; the keep service then fails and says why, and that start's ID is not kept. A person removes the file to have a new one kept. With a TPM nothing is kept there. Integrity tests D3 and E1.
 - TPM cleared or replaced: a new ID. Nothing of ours keys anything to the ID, as far as this tree shows.
 
 So the backend is needed in two places: in the initramfs, with only what dracut put there (today: `tpm2_createprimary`, `tpm2_hmac`, the TCTI device library and the TPM drivers), and in the running system.

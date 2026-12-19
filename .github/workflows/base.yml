@@ -14,13 +14,13 @@ on:
   # its own name here, on that branch only.
   push:
     branches: [main, base/services]
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -804,6 +804,9 @@ jobs:
       run: |
         python3 -I os/tools/service-check-test
         sudo python3 -I os/tools/service-check-test
+    # The lab tag's decisions on each case (task T214), with no registry.
+    - name: Self-test of os/tools/lab-tag
+      run: os/tools/lab-tag self-test
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -894,6 +897,8 @@ jobs:
         # the switch. The sealed command line, read back from the signed UKI,
         # is checked again in integrity.yml.
         python3 -I os/tests/test_kargs.py
+        # When the machine ID and the machine area wait for a TPM (task T260).
+        python3 -I os/tests/test_machine_id.py
         for v in $products rouge-test; do
           r=$(mktemp -d)
           cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)
@@ -1151,6 +1156,45 @@ jobs:
     secrets: inherit
     with:
       run-id: ${{ github.run_id }}
+
+  # The lab's moving tag (task T214): rouge-lab:lab moves to the digest that
+  # this run's lab job pushed, only on a run of main started by a push or by
+  # hand at main's head, only when every image, lint, integrity, updates,
+  # accounts and lab job of the run has passed (skipped is not passed), and
+  # only when every commit holding the tag is older in main's history
+  # (os/tools/lab-tag, which stops with an error on anything it cannot read
+  # for certain). One at a time across runs: the group cancels nothing in
+  # progress (a third run waiting replaces the second's waiting job, which
+  # then shows as cancelled; the newer commit decides). On any other ref it
+  # only prints its decision. It needs registry rights, not the lab key: no
+  # environment.
+  lab-tag:
+    name: lab tag
+    needs: [image-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, updates, accounts, lab]
+    # It runs whenever the lab image was pushed, so that it says why it does
+    # not move the tag; lab-tag itself requires every job to have passed.
+    if: always() && !cancelled() && needs.lab.result == 'success'
+    concurrency:
+      group: rouge-lab-tag
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Move the lab tag, or say why not
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DIGEST: ${{ needs.lab.outputs.digest }}
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        set -o pipefail
+        command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+        os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
 
   accounts:
     needs: image-x86_64

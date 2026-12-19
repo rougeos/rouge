@@ -7,6 +7,10 @@ square of 80 in the middle):
 - contain letterboxes it: the box's gray above and below, the card between;
 - cover aligned left keeps the card's left end: red where centered cover shows blue;
 - a missing file draws the box alone, says so to onError, and inspect says `failed`;
+- onError gives the kind: a missing file `notFound`, a corrupt one `corrupt`, bytes that are no
+  picture `unsupported`, a folder `unreadable`, a header of 9000 by 9000 `tooLarge`;
+- a box widened through 30 sizes is decoded for again once, after it stops, and the timers that
+  wait for it to be still are one at a time (at most one started per 200 ms of resizing);
 - bytes handed over from JavaScript draw as the file does;
 - two elements with one source at one size draw from one picture (KIT_IMAGE_TRACE);
 - inspect gives each its fit as its value and `shown`.
@@ -27,7 +31,8 @@ from behaviour import check, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "images.mjs")
 PICTURES = os.path.join(KIT, "tests", "data", "pictures")
-IDS = ["im-cover", "im-contain", "im-cover-left", "im-missing", "im-bytes", "im-same"]
+IDS = ["im-cover", "im-contain", "im-cover-left", "im-missing", "im-bytes", "im-same", "im-corrupt", "im-not-a-picture", "im-folder", "im-huge", "im-resize"]
+KINDS = {"im-missing": "notFound", "im-corrupt": "corrupt", "im-not-a-picture": "unsupported", "im-folder": "unreadable", "im-huge": "tooLarge"}
 RED, BLUE, YELLOW, GRAY = (0xE0, 0x30, 0x30), (0x30, 0x50, 0xE0), (0xF0, 0xC0, 0x20), (0xD8, 0xD8, 0xD8)
 
 
@@ -49,7 +54,9 @@ def settled(a, timeout=30):
 
 
 def main():
-    a = App(bundle=BUNDLE, size="640x400", painter="cpu", n=0, env={"IMAGES_DIR": PICTURES, "KIT_IMAGE_TRACE": "1"})
+    events = os.path.join(RUN, "images-events.txt")
+    open(events, "w").close()
+    a = App(bundle=BUNDLE, size="800x640", painter="cpu", n=0, env={"IMAGES_DIR": PICTURES, "KIT_IMAGE_TRACE": "1", "IMAGES_EVENTS": events})
     try:
         a.wait_first_frame(60)
         a.wait_sockets()
@@ -64,7 +71,7 @@ def main():
             i = (Y * w + X) * 3
             return tuple(px[i:i + 3])
 
-        log = open(a.err_path, errors="replace").read()
+        log = open(a.err_path, errors="replace").read() + "\n" + open(events, errors="replace").read()
         cover = [at("im-cover", 10, 70), at("im-cover", 70, 70), at("im-cover", 130, 70)]
         check("images.cover-crops-the-sides", near(cover[0], RED) and near(cover[1], YELLOW) and near(cover[2], BLUE), {"left_middle_right": cover})
         contain = [at("im-contain", 70, 10), at("im-contain", 10, 70), at("im-contain", 130, 70), at("im-contain", 70, 130)]
@@ -73,7 +80,7 @@ def main():
         left = [at("im-cover-left", 10, 70), at("im-cover-left", 130, 20)]
         check("images.cover-aligned-left-keeps-the-left-end", near(left[0], RED) and near(left[1], RED), {"left_right": left})
         missing = find(tree, "im-missing")
-        m = re.search(r"image-error: im-missing (.*)", log)
+        m = re.search(r"image-error: im-missing \S+ (.*)", log)
         check("images.a-missing-file-fails", "failed" in (missing.get("states") or []) and near(at("im-missing", 70, 70), GRAY) and m is not None,
               {"states": missing.get("states"), "middle": at("im-missing", 70, 70), "reason": m and m.group(1)})
         check("images.bytes-draw-as-the-file", near(at("im-bytes", 10, 70), RED) and near(at("im-bytes", 130, 70), BLUE) and "image-load: im-bytes 400 200" in log,
@@ -81,6 +88,10 @@ def main():
         pics = dict(re.findall(r"kit: image trace (im-\S+) shown picture (\S+)", log))
         check("images.one-source-one-size-one-picture", pics.get("im-cover") is not None and pics.get("im-cover") == pics.get("im-same"),
               {"pictures": pics})
+        kinds = dict(re.findall(r"image-error: (im-\S+) (\S+)", log))
+        check("images.errors-have-a-kind", all(kinds.get(i) == k for i, k in KINDS.items()) and all("failed" in (find(tree, i).get("states") or []) for i in KINDS),
+              {"kinds": kinds})
+        resize_check(a)
         cov = find(tree, "im-cover")
         check("images.inspect-gives-state-and-fit", "shown" in (cov.get("states") or []) and cov.get("value") == "cover"
               and find(tree, "im-contain").get("value") == "contain" and cov.get("role") == "image" and cov.get("label") == "cover",
@@ -90,6 +101,29 @@ def main():
         if failures:
             print("--- %s\n%s" % (a.err_path, open(a.err_path, errors="replace").read()[-3000:]), flush=True)
     return len(failures)
+
+
+def resize_check(a):
+    """im-resize widened 30 times, a press at a time: one decode after it stops, timers bounded."""
+    def counts():
+        log = open(a.err_path, errors="replace").read()
+        return len(re.findall(r"kit: image request im-resize ", log)), len(re.findall(r"kit: image timer ", log))
+    req0, tim0 = counts()
+    t0 = time.time()
+    for _ in range(30):
+        a.action("im-grow")
+        time.sleep(0.02)
+    elapsed = time.time() - t0
+    end = time.time() + 5
+    while time.time() < end and counts()[0] == req0:
+        time.sleep(0.05)
+    time.sleep(0.6)  # long enough for a second decode, were one to come
+    req, tim = counts()
+    timers = tim - tim0
+    bound = int(elapsed / 0.2) + 2
+    b = find(a.tree(), "im-resize")["bounds"]
+    check("images.resize-decodes-once-after-it-stops", req - req0 == 1 and b[2] == 60 + 30 * 4, {"decodes": req - req0, "width": b[2]})
+    check("images.resize-timers-bounded", 1 <= timers <= bound, {"timers": timers, "bound": bound, "resizing_s": round(elapsed, 2)})
 
 
 def screenshot_ppm(a, path):

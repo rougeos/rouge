@@ -260,3 +260,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D177](D177-hardware-variants-in-our-tree.md) | A hardware variant is a build option of our image, with its element files in our tree and its sources in its own project | decided | 2026-12-19 |
 | [D178](D178-nothing-from-outside-the-signed-image.md) | Product images take no credentials, add-ons or extension images from outside the signed image | decided | 2026-12-19 |
 | [D179](D179-published-javascript-packages-as-sources.md) | A published JavaScript package may be a build input when it is text, pinned by hash, and holds no machine code | decided | 2026-12-19 |
+| [D180](D180-machine-id-without-a-tpm.md) | Without a TPM, the machine ID is a random ID kept on the machine's own subvolume | decided | 2026-12-19 |

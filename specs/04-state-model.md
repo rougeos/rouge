@@ -287,7 +287,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Hostname** | Stored (D33); set at boot by our unit, changed through Settings (section 3.3) | S |
 | **Time zone** | Per user; system in UTC; sign-in clock uses the selected user's zone | U |
 | Locale | System `C.UTF-8`; per user otherwise | OS, U |
-| **Machine ID** | Derived from the TPM-resident key; firmware UUID (`systemd.machine_id=firmware`, [machine-id(5)](https://www.freedesktop.org/software/systemd/man/latest/machine-id.html)) without a TPM | D |
+| **Machine ID** | Derived from the TPM-resident key; without a TPM, a random ID made at the first start and kept on the machine's subvolume (D180) | D |
 | **Account list** | Discovered from `/home/*.home`; names and pictures from account cards | U, C |
 | **Credentials** | The user's own LUKS keyslots and record | U |
 | **Administrators** | `memberOf` in each signed record; signing key derived from the TPM (H5) | U, D |
@@ -403,7 +403,7 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 
 ### 8.4 One TPM-resident key, several derived values
 
-**Not built in this form** (2026-12-19; what exists is in [os/docs/sealing.md](../os/docs/sealing.md)): today the key is made again at every boot from the TPM's seed, bound to no boot policy, and only the machine ID and the machine area's key are derived from it; without a TPM the machine ID is new at every boot. The list below is the design.
+**Not built in this form** (2026-12-19; what exists is in [os/docs/sealing.md](../os/docs/sealing.md)): today the key is made again at every boot from the TPM's seed, bound to no boot policy, and only the machine ID and the machine area's key are derived from it; without a TPM the machine ID is a random one kept on the machine's subvolume (D180, built 2026-12-19), and there is no machine area. The list below is the design.
 
 - At first boot a keyed-hash key is created inside the TPM's non-volatile memory. It can be used only under our signed boot policy. It is firmware/TPM state, not a file.
 - Each boot, early services compute HMACs with it to produce: the machine ID; NetworkManager's `secret_key`; the seed of homed's signing key pair, written to `/var/lib/systemd/home/` in memory; and the machine area's TPM keyslot secret (section 3.6.2).
@@ -414,7 +414,7 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 - **Built, for the machine ID only** ([08](08-base-build.md) section 7.2; x86_64, software TPM): the initrd creates a primary keyed-hash key in the TPM's owner hierarchy and takes the HMAC of a fixed label. A primary key is derived by the TPM from its seed and the key's template, so the same key comes back at every boot and nothing is stored, which differs from the non-volatile key described above. The key has to be created as an unrestricted signing key (`fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign`); with tpm2-tools' default attributes the TPM refuses it. The ID is ready before PID 1 reads it and is the same after a reboot (test E1). Not built: the binding to our signed boot policy, the encrypted session, and the other derived values. Since week four the key is also made with `noda` (no dictionary-attack protection): with an empty authorization value the protection guarded nothing, and power cuts were counted as failed authorizations until the TPM refused the key ([23-accounts-build.md](23-accounts-build.md) section 6.9). The derived ID changed with the template.
 - **Built, for the machine area** ([23-accounts-build.md](23-accounts-build.md) section 2.1): its secret is the HMAC of a second label under a key of the same kind. homed's signing key pair is homed's own, kept inside the area, as the stand-in for the derived key. Not built: the same list as above, plus per-user key slots and a TPM-less mode.
 - **Unverified:** whether homed accepts a key pair we provide this way (its key type and format).
-- Without a TPM: machine ID from the firmware UUID, NetworkManager's key random per boot (addresses change at every boot), homed's key and the machine area's key in files (section 3.6.3).
+- Without a TPM: the machine ID is made at random at the first start and kept in the file `machine-id` at the top of the `@machine` subvolume, which the initramfs reads at every later start ([D180](../decisions/D180-machine-id-without-a-tpm.md); built, test D3). It is not taken from the firmware's UUID, as this line said before: systemd reads one only in some virtual machines, and the signed command line cannot differ per machine. A machine is waited for a TPM only when its firmware, its ACPI tables, its device tree or a device says it may have one. NetworkManager's key random per boot (addresses change at every boot), homed's key and the machine area's key in files (section 3.6.3).
 
 ## 9. Access rules
 
@@ -555,7 +555,7 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 | More than 31 users | LUKS2 has 32 keyslots. Out of scope for a personal machine; documented. |
 | A service writes undeclared state | CI drift report on the in-memory `/etc` and `/var`, and a check that `shared/` holds only the three listed items |
 | A plain `cryptsetup open` of the area uses a planted LUKS2 token | Every open outside crypttab passes `--disable-external-tokens --key-slot N` (section 3.6.2; proven) |
-| No TPM present | Firmware UUID for the machine ID, random NetworkManager key per boot; the machine area's key in a plain file, so shared config is not protected offline (section 3.6.3); disclosed at setup |
+| No TPM present | A random machine ID kept on the machine's subvolume (D180), random NetworkManager key per boot; the machine area's key in a plain file, so shared config is not protected offline (section 3.6.3); disclosed at setup |
 
 ## 14. Proof experiment
 

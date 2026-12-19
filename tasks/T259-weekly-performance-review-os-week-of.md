@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T11:16Z
+updated: 2026-12-19T13:24Z
 ---
 
 ## Goal
@@ -20,3 +20,6 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
 ## Log
 
 - 2026-12-19T11:16Z Coordinator, a correction to measurement (3): the variant job on main does not restore Node's cache entry (the variants pattern and Node merged the same morning, and the variant job was written before Node's step existed), so the 84 min of main's variant run 50464075195 were the variant kernel AND Node compiled cold, not the kernel alone. Found by the T243 agent on its branch (its variant job was still building after 55 min) and fixed there; the fix reaches main with stage 1b. Also from the desktop coordinator: hosted runners about a quarter slower since about 09:15 UTC on unchanged code (its control job: median 1.455 against 1.145 that morning), which fits Node's 59 against 89 min on arm64
+- 2026-12-19T12:03Z Coordinator, from the desktop coordinator's measurement of the framework's native module as an element (run 50482640830, cold, standard runners, on a slow-runner morning): arm64 build 14 min 55 s, peak rustc 7.0 GiB; x86_64 14 min 48 s, 6.9 GiB; lowest available memory 6.3 and 6.5 of 15.9 GiB. So no larger runner is needed
+- 2026-12-19T12:11Z Coordinator, a bottleneck that is not the build system: on 2026-12-19 two agents sat silent, one for 105 minutes waiting for the notification of a run that had failed in its first 8 minutes, one for about 45 minutes inside a VM trial, while the messages sent to them waited for a tool round that did not come. The coordinator's watch on task logs found both (at 75 then 60 minutes), but the first was only noticed through a neighbour's alarm. What would lift it: briefs that forbid ending a turn on a run's notification (wait with a command that returns), a time limit on every command that talks to a VM, and the watch at 45 minutes for a task with a run in flight
+- 2026-12-19T13:24Z Coordinator: a limit of the product found by a red run, for the review: free space for an update. Reserve min(4 GiB, partition/8) against bootc's requirement of the whole compressed image (2.0 GB today); 2.06 GB free measured on a 16 GiB disk with one person signed in. T262

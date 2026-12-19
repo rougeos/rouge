@@ -9,7 +9,7 @@ use smithay::{
         drm::DrmNode,
         egl::{EGLContext, EGLDevice, EGLDisplay, native::EGLSurfacelessDisplay},
         renderer::{
-            Bind, ImportDma, Offscreen,
+            Bind, ImportDma, Offscreen, Renderer,
             damage::OutputDamageTracker,
             gles::{GlesRenderbuffer, GlesRenderer},
             pixman::PixmanRenderer,
@@ -216,6 +216,42 @@ impl Comp {
             }
             Err(e) => self.frame_failed(&format!("headless frame: {e}")),
         }
+    }
+
+    /// The check's timing (test input only, headless): `n` frames of the
+    /// whole scene drawn in full, each waited for; their times in ms.
+    pub fn bench_frames(&mut self, n: usize) -> Result<Vec<f64>, String> {
+        let output = self.output.clone();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
+        let mut times = Vec::with_capacity(n);
+        for _ in 0..n {
+            let mut tracker = OutputDamageTracker::from_output(&output);
+            let t = Instant::now();
+            match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, fb } => {
+                    let e = scene(renderer, &input);
+                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                    let res = tracker.render_output(renderer, &mut target, 0, &e, BG).map_err(|e| format!("{e:?}"))?;
+                    renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))?;
+                }
+                HeadlessGfx::Pixman { renderer, fb } => {
+                    let e = scene(renderer, &input);
+                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                    let res = tracker.render_output(renderer, &mut target, 0, &e, BG).map_err(|e| format!("{e:?}"))?;
+                    res.sync.wait().map_err(|e| format!("{e:?}"))?;
+                }
+            }
+            times.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        // The real frame after: the damage tracker of the output is not
+        // told of these.
+        if let Backend::Headless(h) = &mut self.backend {
+            h.age = 0;
+        }
+        self.schedule_redraw();
+        Ok(times)
     }
 
     /// The output as RGBA8 rows from the top: what was composed last
