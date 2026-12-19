@@ -5,7 +5,7 @@ status: in-progress
 owner: pages16k agent
 area: os
 created: 2026-12-18
-updated: 2026-12-19T04:57Z
+updated: 2026-12-19T04:59Z
 waiting: the owner
 ---
 
@@ -24,9 +24,9 @@ The plan (specs/os-plan.md) has a brick for the Mac hardware work: a written, wo
 
 ## Done when
 
-- [ ] The owner has said which Mac hardware comes first and where that work lives
+- [x] The owner has said which Mac hardware comes first and where that work lives
 - [ ] A guide in os/docs: how a hardware variant is added, with the Nvidia image as the worked example and a skeleton that builds
-- [ ] If Apple Silicon: the aarch64 image boots with a 16 KiB page kernel in a VM, or each thing that breaks is listed
+- [x] If Apple Silicon: the aarch64 image boots with a 16 KiB page kernel in a VM, or each thing that breaks is listed
 
 ## Log
 
@@ -69,3 +69,6 @@ The plan (specs/os-plan.md) has a brick for the Mac hardware work: a written, wo
 - 2026-12-19T04:15Z Mac kernel rev5c (Image sha256 760ad4fe... matches; kernel-check: 0 required missing) swapped with the branch's swap-kernel --signed-modules --dev-key into main's dev image (run 50425448809): starts in 20.5 s, no failed unit, lockdown integrity, sig_enforce Y, SSH by the given key works. Clock: rtc-efi sets it at start (04:09:49Z, correct), one TLS connection 200. BTF: /sys/kernel/btf/vmlinux present, bpf in the LSM list, but systemd's LSM BPF program fails to attach ('Failed to link restrict_filesystems: Operation not supported'): rev5c lacks FUNCTION_TRACER/DYNAMIC_FTRACE_WITH_DIRECT_CALLS (BPF trampolines on arm64; our kernel has them). podman default network still fails ('Could not process rule: Operation not supported'): fib, reject, limit, masquerade, dnat now pass; ct mark/zone/label fail, so NF_CONNTRACK_MARK is missing (most likely netavark's need). Both added to the want list and guide in local commit e296bfc0 (not pushed). Disk build/pages16k/mac-kernel-5c/disk.qcow2 (4.6 GB), start.sh beside it (SSH on 127.0.0.1:2222). Cleanup: 5b disk, download-main, run folders' firmware copies removed.
 - 2026-12-19T04:56Z Run 50431626239 on 93b47390: success, 149.7 min (21 jobs green, lab skipped; image aarch64 146.8 min, the freedesktop-sdk rebuild the coordinator described). Local commit e296bfc0 (kernel list and guide only) not pushed.
 - 2026-12-19T04:57Z Coordinator: run 50431626239 green, every job (arm64 image 147 minutes for the cache reason of T228). Read the diff: the sector size said explicitly in the three places a file system is made, two tests that assumed a 4 KiB page, the swap tool, the kernel check with its list, the guide, spec 36. Merged to main with the agent's last local commit (the two options the Mac project's rev 5c lacked, added to the list) and decision D176: one aarch64 image, Apple Silicon a hardware variant, 4 KiB blocks in every file system we make. Remaining on this task: the guide to adding a variant as elements, with the Mac project's list as the test case, and the machine ID on a machine without a TPM
+- 2026-12-19T04:59Z checked: The owner has said which Mac hardware comes first and where that work lives
+- 2026-12-19T04:59Z checked: If Apple Silicon: the aarch64 image boots with a 16 KiB page kernel in a VM, or each thing that breaks is listed
+- 2026-12-19T04:59Z The guide to adding a variant (item 2) continues as its own task, T243, starting with a proposal for the coordinator to choose from; this task stays open until it lands
