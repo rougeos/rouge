@@ -2042,11 +2042,11 @@ def on_black_checks(a):
 
     # Cropped, not moved: the window behind keeps its place and size.
     after = list(node(a, "ob-messages-cover").get("bounds") or [])
-    area = node(a, "ob-area").get("bounds") or [0, 0, 0, 0]
-    check("onblack.not-moved", before and before == after and area[0] + area[2] < after[0] + after[2],
-          [before, after, area])
+    column = node(a, "ob-panel").get("bounds") or [0, 0, 0, 0]
+    edge = column[0]
+    check("onblack.not-moved", before and before == after and after[0] < edge < after[0] + after[2],
+          [before, after, column])
     o = window_rect(a.p.pid)
-    edge = area[0] + area[2]
     y = after[1] + after[3] - 40
     # Under the black, in the column's margin: the window takes nothing, the column stays.
     pointer("move", int(o["x"] + edge + 5), int(o["y"] + y))
@@ -2065,7 +2065,7 @@ def on_black_checks(a):
     said = [n.get("label") for n in walk(node(a, "ob-panel")) if n.get("label")]
     check("onblack.clear-all", not node(a, "ob-panel-list") and "No Notifications" in said, said)
     # A press on the desktop's background, clear of both windows: the column closes.
-    pointer("move", int(o["x"] + area[0] + 300), int(o["y"] + area[1] + area[3] - 30))
+    pointer("move", int(o["x"] + 300), int(o["y"] + after[1] + after[3] - 30))
     pointer("click")
     time.sleep(0.4)
     check("onblack.background-closes", not node(a, "ob-panel"), None)
