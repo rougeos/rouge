@@ -1,0 +1,78 @@
+// A shell piece's file (node/piece.mjs): what kit-react shell-piece writes for the compositor.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { shellPiece, shellPieceOf, pathProblem, DEFAULT_LAUNCHER } from "../node/piece.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const background = join(here, "..", "..", "..", "apps", "shell-background");
+const cli = join(here, "..", "node", "cli.mjs");
+
+test("the background's piece is made from its own package.json", () => {
+  const text = shellPieceOf(background, { name: "background", installed: "/usr/lib/rouge/apps/background", order: 10 });
+  assert.equal(
+    text,
+    [
+      "# Background (io.rouge.Background): written by kit-react shell-piece from the app's package.json; do not edit.",
+      `command = ${DEFAULT_LAUNCHER} start --app /usr/lib/rouge/apps/background --bundle /usr/lib/rouge/apps/background/dist/app.mjs`,
+      "order = 10",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("the file is in the compositor's format: command and order, nothing else", () => {
+  const text = shellPiece({ hasWindow: false, name: "Dock" }, { name: "dock", installed: "/opt/dock/", launcher: "/opt/bin/kit-react" });
+  const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
+  assert.deepEqual(keys, ["command", "order"]);
+  assert.match(text, /^command = \/opt\/bin\/kit-react start --app \/opt\/dock --bundle \/opt\/dock\/dist\/app\.mjs$/m);
+  assert.match(text, /^order = 500$/m);
+});
+
+test("an app with a window gets no piece", () => {
+  assert.throws(() => shellPiece({ hasWindow: true }, { name: "tasks", installed: "/opt/tasks" }), /has a window/);
+  assert.throws(() => shellPiece({}, { name: "tasks", installed: "/opt/tasks" }), /has a window/);
+});
+
+test("paths must be absolute and hold no blank; the reason is given", () => {
+  const decl = { hasWindow: false };
+  assert.throws(() => shellPiece(decl, { name: "bg", installed: "apps/bg" }), /--installed "apps\/bg" is not an absolute path/);
+  assert.throws(() => shellPiece(decl, { name: "bg", installed: "/opt/my apps/bg" }), /--installed .* holds a blank/);
+  assert.throws(() => shellPiece(decl, { name: "bg", installed: "/opt/bg", launcher: "kit-react" }), /--launcher "kit-react" is not an absolute path/);
+  assert.throws(() => shellPiece(decl, { name: "bg", installed: "/opt/bg", bundle: "dist/my app.mjs" }), /the bundle .* holds a blank/);
+  assert.throws(() => shellPiece(decl, { name: "bg" }), /--installed is missing/);
+  assert.equal(pathProblem("x", "/a/b"), undefined);
+});
+
+test("name and order are checked as the compositor checks them", () => {
+  const decl = { hasWindow: false };
+  assert.throws(() => shellPiece(decl, { name: "menu bar", installed: "/opt/m" }), /--name/);
+  assert.throws(() => shellPiece(decl, { name: "", installed: "/opt/m" }), /--name/);
+  assert.throws(() => shellPiece(decl, { name: "m", installed: "/opt/m", order: 1000 }), /--order/);
+  assert.throws(() => shellPiece(decl, { name: "m", installed: "/opt/m", order: "1.5" }), /--order/);
+  assert.match(shellPiece(decl, { name: "m", installed: "/opt/m", order: "0" }), /^order = 0$/m);
+});
+
+test("kit-react shell-piece writes the file, and refuses with the reason", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kit-piece-"));
+  try {
+    const out = join(dir, "background.shell");
+    execFileSync(process.execPath, [cli, "shell-piece", "--name", "background", "--installed", "/usr/lib/rouge/apps/background", "--order", "10", "--out", out], { cwd: background });
+    assert.match(readFileSync(out, "utf8"), /^command = \/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/background /m);
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "tasks", kit: { id: "io.rouge.Tasks" } }));
+    let err;
+    try {
+      execFileSync(process.execPath, [cli, "shell-piece", "--name", "tasks", "--installed", "/opt/tasks"], { cwd: dir, stdio: "pipe" });
+    } catch (e) {
+      err = e;
+    }
+    assert.equal(err?.status, 1);
+    assert.match(String(err.stderr), /kit-react shell-piece: the app has a window/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

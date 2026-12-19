@@ -7,6 +7,10 @@
 # desktop's own element ships its own unit of this name (kit, T074). Lines
 # marked TEST are this unit's own and the desktop's unit drops them; every
 # other line is the contract (spec 34 section 3).
+# `rouge-session start USER --compositor rouge` runs the desktop's
+# compositor (rouge/compositor.bst) here for one user's session: the leader
+# writes a drop-in in that user's runtime units that replaces the TEST lines
+# only, and removes it when the session ends (T240).
 #
 # What the compositor is given and must do (spec 34 section 3): the
 # manager's environment holds XDG_SESSION_ID, XDG_SEAT, XDG_VTNR,

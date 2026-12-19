@@ -58,6 +58,8 @@ jobs:
     - name: Build
       # The release profile with overflow checks on (Cargo.toml's [profile.checked]).
       run: cargo build --locked --profile checked --bins --examples
+    - name: Unit tests
+      run: cargo test --locked --profile checked --bins
     - name: Clippy
       run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: Headless check (pixman and OpenGL ES on llvmpipe)

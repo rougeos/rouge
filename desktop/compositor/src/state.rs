@@ -68,7 +68,7 @@ use smithay::{
                 WlrLayerShellState,
             },
             xdg::{
-                PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
+                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
                 decoration::{XdgDecorationHandler, XdgDecorationState},
             },
         },
@@ -161,6 +161,13 @@ pub struct Comp {
     /// The check's test input (`ROUGE_COMPOSITOR_TEST_INPUT=1`, headless
     /// only): clicks and keys through the control socket.
     pub test_input: bool,
+    /// A test-only fault in starting a shell process (shell.rs, `fault`).
+    pub test_fault: Option<String>,
+    /// Each client's last ping, and whether it answers (T120).
+    pub pings: Vec<Ping>,
+    /// How long a client has to answer a ping (`PING_DELAY`; shorter for
+    /// the check, through a test-only variable).
+    pub ping_delay: std::time::Duration,
     /// The window to give the keyboard back to when a layer surface that
     /// took it lets it go.
     pub focus_return: Option<WlSurface>,
@@ -266,6 +273,9 @@ impl Comp {
             control_conns: 0,
             control_picture_busy: false,
             test_input: false,
+            test_fault: None,
+            pings: Vec::new(),
+            ping_delay: PING_DELAY,
             focus_return: None,
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),
@@ -581,6 +591,112 @@ impl Comp {
         Ok(())
     }
 
+    /// Ping the client of a window the person acts on, at most once a
+    /// second; no pong within `ping_delay` marks it not answering.
+    pub fn ping_window(&mut self, w: &Window) {
+        let Some(tl) = w.toplevel() else { return };
+        let client = tl.client();
+        if !client.alive() {
+            return;
+        }
+        self.pings.retain(|p| p.client.alive());
+        let i = match self.pings.iter().position(|p| p.client == client) {
+            Some(i) => i,
+            None => {
+                self.pings.push(Ping { client: tl.client(), pending: None, last: None, answering: true });
+                self.pings.len() - 1
+            }
+        };
+        let now = std::time::Instant::now();
+        let p = &mut self.pings[i];
+        if p.pending.is_some() || p.last.is_some_and(|t| now.duration_since(t) < PING_EVERY) {
+            return;
+        }
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        if client.send_ping(serial).is_err() {
+            return;
+        }
+        p.pending = Some(serial);
+        p.last = Some(now);
+        let delay = self.ping_delay;
+        let timer = smithay::reexports::calloop::timer::Timer::from_duration(delay);
+        let inserted = self.handle.insert_source(timer, move |_, _, state| {
+            let ids = state.client_windows(&client);
+            if let Some(p) = state.pings.iter_mut().find(|p| p.client == client)
+                && p.pending == Some(serial)
+                && p.answering
+            {
+                p.answering = false;
+                tracing::warn!("windows {ids:?}: their client did not answer a ping within {} ms: not answering", delay.as_millis());
+            }
+            smithay::reexports::calloop::timer::TimeoutAction::Drop
+        });
+        if let Err(e) = inserted {
+            tracing::warn!("the ping's timer could not be registered: {e}");
+        }
+    }
+
+    /// Whether a window's client answers its pings (true until one is late).
+    pub fn answering(&self, w: &Window) -> bool {
+        w.toplevel().is_none_or(|tl| {
+            let c = tl.client();
+            self.pings.iter().find(|p| p.client == c).is_none_or(|p| p.answering)
+        })
+    }
+
+    /// The ids of a client's windows, for the log.
+    fn client_windows(&self, client: &ShellClient) -> Vec<u64> {
+        self.space
+            .elements()
+            .filter(|w| w.toplevel().is_some_and(|tl| tl.client() == *client))
+            .map(win_id)
+            .collect()
+    }
+
+    /// A press with `window_modifiers` held on a window: the compositor
+    /// moves it (or resizes it from the edge or corner within `EDGE_BAND`),
+    /// and the press and its release go to no client.
+    fn window_drag(&mut self, w: &Window, button: u32, time: smithay::backend::input::InputTime) {
+        use smithay::input::pointer::GrabStartData;
+        let pointer = self.seat.get_pointer().unwrap();
+        let pos = pointer.current_location();
+        let Some(loc) = self.space.element_location(w) else { return };
+        let rect = Rectangle::new(loc, w.geometry().size);
+        let (x0, y0) = (rect.loc.x as f64, rect.loc.y as f64);
+        let (x1, y1) = (x0 + rect.size.w as f64, y0 + rect.size.h as f64);
+        let mut edges = 0u32;
+        if pos.x < x0 + EDGE_BAND {
+            edges |= 4; // left
+        } else if pos.x >= x1 - EDGE_BAND {
+            edges |= 8; // right
+        }
+        if pos.y < y0 + EDGE_BAND {
+            edges |= 1; // top
+        } else if pos.y >= y1 - EDGE_BAND {
+            edges |= 2; // bottom
+        }
+        let start_data = GrabStartData { focus: None, button, location: pos };
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        let tl = w.toplevel().unwrap().clone();
+        match xdg_toplevel::ResizeEdge::try_from(edges) {
+            Ok(e) if edges != 0 => {
+                let grab = ResizeGrab::start(start_data, w.clone(), e, rect);
+                pointer.set_grab(self, grab, serial, Focus::Clear);
+            }
+            _ => {
+                // A maximized window leaves it, as a drag of its title bar would.
+                if tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized)) {
+                    self.unmaximize_request(tl);
+                }
+                pointer.set_grab(self, MoveGrab { start_data, window: w.clone(), initial: loc }, serial, Focus::Clear);
+            }
+        }
+        // The press goes to the grab, which hands it to no surface.
+        let state = smithay::backend::input::ButtonState::Pressed;
+        pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
+        pointer.frame(self);
+    }
+
     /// A key from the seat (the screen backend, or the check's test input):
     /// to the focused client, except Ctrl+Alt+F1..F12, which are kept and
     /// answered with the VT to switch to (0 for a kept release).
@@ -593,6 +709,9 @@ impl Comp {
         use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
         let kb = self.seat.get_keyboard().unwrap();
+        if pressed && let Some(w) = kb.current_focus().and_then(|f| self.window_of(&f)) {
+            self.ping_window(&w);
+        }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.note_input(serial, kb.current_focus().as_ref());
         kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
@@ -619,6 +738,12 @@ impl Comp {
             if let Some((s, _)) = self.surface_under(pos) {
                 if let Some(w) = self.window_of(&s) {
                     self.focus_window(&w);
+                    self.ping_window(&w);
+                    let held = self.seat.get_keyboard().is_some_and(|k| window_modifiers(&k.modifier_state()));
+                    if held {
+                        self.window_drag(&w, button, time);
+                        return;
+                    }
                 } else if let Some(root) = self.layer_root(&s)
                     && self.layer_takes_keyboard(&root)
                     && self.exclusive_layer().is_none_or(|e| e == root)
@@ -654,6 +779,32 @@ impl Comp {
             self.recent_input.push_back((serial, c.id()));
         }
     }
+}
+
+/// How long a client has to answer a ping before it is "not answering"
+/// (docs/window-frames.md; a default awaiting the owner).
+pub const PING_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
+/// No more than one ping a second to a client (so to a window).
+pub const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+/// Within this many points of a window's edge, a modifier drag resizes
+/// from that edge (from the corner where two meet).
+pub const EDGE_BAND: f64 = 8.0;
+
+/// The keys held with a press that make the compositor move or resize the
+/// window, whatever its app does: Control and Command (Ctrl and Logo in
+/// xkb's terms), as macOS's own. A default awaiting the owner: the one
+/// place to change.
+pub fn window_modifiers(m: &smithay::input::keyboard::ModifiersState) -> bool {
+    m.ctrl && m.logo
+}
+
+/// A client's ping: the one waiting for its pong, when the last was sent,
+/// and whether it answers.
+pub struct Ping {
+    pub client: ShellClient,
+    pub pending: Option<Serial>,
+    pub last: Option<std::time::Instant>,
+    pub answering: bool,
 }
 
 pub fn win_id(w: &Window) -> u64 {
@@ -947,6 +1098,17 @@ impl XdgShellHandler for Comp {
         &mut self.xdg_shell_state
     }
 
+    fn client_pong(&mut self, client: ShellClient) {
+        let ids = self.client_windows(&client);
+        if let Some(p) = self.pings.iter_mut().find(|p| p.client == client) {
+            p.pending = None;
+            if !p.answering {
+                p.answering = true;
+                tracing::info!("windows {ids:?}: their client answers again");
+            }
+        }
+    }
+
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output.
@@ -1020,6 +1182,9 @@ impl XdgShellHandler for Comp {
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {
+        if let Some(w) = self.window_for_surface(surface.wl_surface()) {
+            self.ping_window(&w);
+        }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
@@ -1029,6 +1194,9 @@ impl XdgShellHandler for Comp {
     }
 
     fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, edges: xdg_toplevel::ResizeEdge) {
+        if let Some(w) = self.window_for_surface(surface.wl_surface()) {
+            self.ping_window(&w);
+        }
         let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
         let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
