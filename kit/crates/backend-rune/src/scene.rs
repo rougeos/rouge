@@ -16,7 +16,10 @@
 //! draws one still picture of itself and asks for no further frames: it never makes a processor
 //! do a GPU's work. The CPU painter draws the slot's fallback, a flat color near the scene's.
 //!
-//! Scenes: `dust` (scene/dust.wgsl).
+//! Scenes: `dust` (scene/dust.wgsl), `liquid` (scene/liquid.rs and liquid.wgsl: drawn in one
+//! pass with transparency, no target of its own).
+
+mod liquid;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -89,6 +92,9 @@ static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
 /// The element of a scene node: an effect slot the compositor draws, with the scene's numbers
 /// kept where the compositor reads them. An unknown scene draws its fallback only.
 pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
+    if scene == Some("liquid") {
+        return liquid::element(id, params);
+    }
     let p = Params::read(params);
     let e = el().effect_fallback(p.fallback());
     if scene != Some("dust") {
@@ -155,6 +161,7 @@ pub struct Scenes {
     /// small enough for exact single-precision arithmetic in the shaders.
     start: Option<f64>,
     frame: u32,
+    liquid: liquid::Liquids,
 }
 
 fn bytes(v: &[f32]) -> Vec<u8> {
@@ -278,13 +285,26 @@ fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f3
 
 impl EffectCompositor for Scenes {
     fn render(&mut self, f: &mut PaintFrame<'_>) {
+        self.liquid.prepare(f);
         let slots: Vec<(u32, [f32; 4], f32)> = f.effect_slots().filter(|s| s.mark == MARK).map(|s| (s.data[0] as u32, s.rect, s.scale)).collect();
         if slots.is_empty() {
-            // No scene in this frame: the renderer's own pass, and nothing kept on the GPU.
+            // No dust in this frame, and nothing of it kept on the GPU.
             self.slots.clear();
             self.animating = false;
             self.start = None;
-            f.draw_ui();
+            if !self.liquid.any() {
+                // No scene at all: the renderer's own pass.
+                f.draw_ui();
+                return;
+            }
+            let clear = f.clear_color();
+            f.prepare_ui();
+            let liquid = &mut self.liquid;
+            f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site: &EffectSite<'_>| {
+                if site.mark == liquid::MARK {
+                    liquid.draw(pass, site);
+                }
+            });
             return;
         }
         if self.pipes.as_ref().is_none_or(|p| p.key != f.device_key()) {
@@ -346,8 +366,12 @@ impl EffectCompositor for Scenes {
 
         let clear = f.clear_color();
         f.prepare_ui();
-        let (slots, pipes) = (&self.slots, self.pipes.as_mut().unwrap());
+        let (slots, pipes, liquid) = (&self.slots, self.pipes.as_mut().unwrap(), &mut self.liquid);
         f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site: &EffectSite<'_>| {
+            if site.mark == liquid::MARK {
+                liquid.draw(pass, site);
+                return;
+            }
             if site.mark != MARK {
                 return;
             }
@@ -380,19 +404,20 @@ impl EffectCompositor for Scenes {
     fn release_gpu(&mut self) {
         self.slots.clear();
         self.pipes = None;
+        self.liquid.release_gpu();
     }
 
     fn animating(&self) -> bool {
-        self.animating
+        self.animating || self.liquid.animating()
     }
 
     fn draws_own(&self) -> bool {
-        !self.slots.is_empty()
+        !self.slots.is_empty() || self.liquid.any()
     }
 
     fn partial_frames(&self) -> bool {
         // A frame without a scene is the renderer's own pass and may redraw only what changed;
         // one with a scene redraws it whole.
-        self.slots.is_empty()
+        self.slots.is_empty() && !self.liquid.any()
     }
 }

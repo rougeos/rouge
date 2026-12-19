@@ -38,6 +38,41 @@ that its dark gradients do not band. Designed for the lock screen (T223).
 
 A number not in the table is ignored; a number out of range is clamped.
 
+### `liquid`
+
+A pill that comes out of a bar above it like a drop leaving a surface, and goes back into it: the
+system change overlay on the desktop with the black menu bar (T226, `apps/prototypes/desktop/liquidOverlay.tsx`). The element is placed with its top at the bar's top; the scene draws, in one
+color, only what lies below the bar's lower edge: the pill, and the bar's edge where the pill pulls
+it. The bar itself, and anything in it, is the interface's.
+
+The outline is a distance field: the bar's edge (a line, dipped where it is pulled) and the pill (a
+stadium, its top lifted where it is pulled) joined by a polynomial smooth minimum whose radius is
+wide only near the middle, so they are one surface with a neck there and nowhere else
+(`crates/backend-rune/src/scene/liquid.wgsl`), antialiased from the distance. The motion is worked
+out each frame from the time alone (`liquid.rs`, with tests): the neck's width goes as the time
+left to its break to the power 2/3, as a liquid's under surface tension; after the break the pill
+and the pulled ends settle on damped springs, and the last sixth of the duration eases what is left
+of them into the rest exactly. Time counts from when the element first draws, and again from when
+`shown` changes.
+
+| Number | Default | What it does |
+| --- | --- | --- |
+| `bar` | 28 | The bar's height, points from the element's top. |
+| `width`, `height` | 232, 44 | The pill's size, points. |
+| `gap` | 8 | The pill's top below the bar's edge at rest, points. |
+| `neck` | 10 | The smoothing radius at the middle beyond the edges' own 6 pt fillet: how wide the neck is. |
+| `stretch` | 8 | How far the neck carries the pill past its place before it breaks, points. |
+| `duration` | 0.72 | Coming out, seconds. |
+| `separate` | 0.45 | When the neck breaks, as a share of `duration`. |
+| `backDuration` | 0.5 | Going back, seconds (its first 0.1 s holds still while content fades). |
+| `shown` | 1 | 1: coming out, or at rest; 0: going back, then nothing. |
+| `at` | absent | Present: held still at this share of the current motion (0 to 1). |
+| `red`, `green`, `blue`, `opacity` | 0, 0, 0, 1 | The color, sRGB components; the bar's black by default. |
+
+On a software adapter the pill is drawn at rest (or not at all once gone) and no frames are asked
+for. Where no GPU compositor runs at all, the element draws nothing: an app shows its plain pill
+there, as with reduced motion.
+
 ## How a scene is drawn
 
 The backend draws a scene element as an effect slot of the renderer (`crates/backend-rune/src/scene.rs`).

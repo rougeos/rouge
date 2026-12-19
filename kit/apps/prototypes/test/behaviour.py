@@ -2108,6 +2108,50 @@ def lock():
         a.stop()
 
 
+def liquid_checks(a):
+    """The overlay that comes out of the black bar (desktop/liquidOverlay.tsx, T226): a change
+    brings a status (a polite live region) named with the value, while the focus stays on the
+    button that made it; nothing in it can take the focus; the pill rests centered, 8 pt under the
+    28 pt bar, 232 by 44; a second change updates it in place; it is gone after its time (1 s after
+    the last change in the test app, then 0.5 s going back)."""
+    check("liquid.absent-before", not node(a, "liquid-pill"), node(a, "liquid-pill"))
+    a.inspect.act("liquid-raise", "focus")
+    time.sleep(0.2)
+    key("space")
+    n = wait_for(lambda: node(a, "liquid-pill"))
+    check("liquid.status", bool(n) and n.get("role") == "status" and n.get("label") == "Volume, 63%" and "live-polite" in (n.get("states") or []),
+          [n and n.get("role"), n and n.get("label"), n and n.get("states")])
+    check("liquid.focus-stays", "liquid-raise" in focused(a), focused(a))
+    check("liquid.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n))
+          and not any(x.get("role") not in ("none", "group", "text", "image") or x.get("label") for x in walk(n)[1:]),
+          [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
+    b = [round(v) for v in (bounds(a, "liquid-pill") or [0, 0, 0, 0])]
+    check("liquid.rest-place", b == [384, 36, 232, 44], b)
+    # A second change while it is out: the same status, its new value.
+    time.sleep(0.3)
+    key("space")
+    check("liquid.updates-in-place", wait_for(lambda: (node(a, "liquid-pill") or {}).get("label") == "Volume, 69%"), node(a, "liquid-pill"))
+    # Tab from the button goes on to the next button, never into the overlay.
+    key("Tab")
+    time.sleep(0.2)
+    check("liquid.tab-skips", "liquid-after" in focused(a), focused(a))
+    # 1 s after the last change it goes back (0.5 s), and is gone.
+    time.sleep(1.0)
+    check("liquid.gone-after", wait_for(lambda: not node(a, "liquid-pill")), node(a, "liquid-pill"))
+
+
+def liquid():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "liquidOverlay.mjs"), size="1000x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        liquid_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     files_ink()
@@ -2117,6 +2161,7 @@ def main():
     blur_keep()
     corners()
     overlay()
+    liquid()
     app_grid()
     launcher()
     notifications()
