@@ -31,9 +31,6 @@ import tempfile
 
 LEAD = 0.1  # scroll_trace posts the first event 0.1 s into its trace
 FPS = 120
-# Until the renderer's pin carries the change (kit/patches/rune/proposed/free-pan-edges.patch),
-# these checks print KNOWN rather than fail; once they pass they print FIXED: remove this mark.
-KNOWN = "T220: needs the renderer change kit/patches/rune/proposed/free-pan-edges.patch"
 
 
 def trace(tool, fx):
@@ -76,12 +73,12 @@ def stretch_against(s, ak, axis, t0, t1):
     return round(best or 0.0, 2)
 
 
-def run(check, known_or_check, tool, kit):
+def run(check, tool, kit):
     if not os.path.exists(tool):
         check("pan-edges", False, {"error": f"no {tool}: cargo build --release -p kit-backend-rune --example scroll_trace"})
         return
     fxs = {os.path.basename(p)[:-5]: json.load(open(p)) for p in sorted(glob.glob(os.path.join(kit, "tests", "data", "scroll-edges", "*.json")))}
-    verdict = lambda name, ok, seen: known_or_check(name, ok, seen, KNOWN)
+    verdict = check
 
     for name, axes in (("free-edge-pull", (0,)), ("free-corner-pull", (0, 1))):
         fx = fxs[name]

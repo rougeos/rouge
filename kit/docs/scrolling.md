@@ -540,7 +540,8 @@ The cause was in the renderer (`runtime/scroll/free_pan.rs`): a free pan wrote t
 offset, but each frame's step then clamped an axis that was not gliding back into range, since
 nothing told it that fingers held the view (a pan locked to one axis is held by the touch's own
 state). A glide into an edge stretched, so it "mostly worked". The fix
-(`kit/patches/rune/proposed/free-pan-edges.patch`, for the fork) keeps both axes where the fingers
+(on the fork since `pin-2026-12-18e`; kit/patches/rune/README.md, "Scrolling: free panning at
+the edges") keeps both axes where the fingers
 put them while they pan (and follows a change of the content's or the view's size then), and
 starts a return from a stretch that the fingers leave moving back towards the content at the
 speed that crosses the edge as a glide from the fingers would, so the content glides on. A view
@@ -548,8 +549,7 @@ that scrolls one way and a two-way view locked to one axis do not go through it.
 
 The checks (conformance `pan-both`, `tests/lib/pan_edges.py`, fixtures in
 `tests/data/scroll-edges/`): `pan.edge.pull`, `pan.corner.pull`, `pan.edge.reverse`,
-`pan.edge.catch`, `pan.edge.flick-in`, `pan.corner.flick-in`. They print `KNOWN` until the
-renderer's pin carries the change, then `FIXED`, and their mark is removed.
+`pan.edge.catch`, `pan.edge.flick-in`, `pan.corner.flick-in`.
 
 Differences kept:
 

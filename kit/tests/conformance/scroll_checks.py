@@ -240,4 +240,4 @@ def t_pan_both():
     kit = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     tool = os.environ.get("KIT_SCROLL_TRACE") or os.path.join(kit, "target", "release", "examples", "scroll_trace")
     pan_both.run(check, tool, kit)
-    pan_edges.run(check, known_or_check, tool, kit)
+    pan_edges.run(check, tool, kit)

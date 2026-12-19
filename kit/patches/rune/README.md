@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and free panning at the edges (`free-pan-edges.patch`, T220: a drag past an edge stretches, a flick back from a stretch glides on; its header says what and why), for the coordinator to review and push.
+This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
 
 ## Moving to a newer upstream
 
@@ -647,3 +647,28 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   light and dark), which pass on the GPU in the macOS VM and are gaps on the software painter.
 - **Upstream**: changes what a blur inside such a layer reads; ours only.
 - **In the pin since** 2026-12-18: on the fork it is `752c5e70`, on `30d8d9a9`.
+
+### Scrolling: free panning at the edges
+
+- **What**: two changes to a free-pan viewport (`El::free_pan` on `El::scroll_xy`,
+  `runtime/scroll/free_pan.rs`), nothing else. While fingers pan it, `step_touch_scroll` asks
+  `free_pan_hold` first, which keeps each axis's offset where the fingers put it (stretched past
+  an edge included) instead of the at-rest clamp, follows a change of the content's or the view's
+  size while held, and moves the pan's origin with it as `TouchEffect::Hold` does. And when the
+  fingers lift while moving back towards the content from past an edge, the return starts at the
+  speed that crosses the edge at the speed a glide from the fingers (the stretch undone) would
+  have there (`through_entry`), so the per-axis coast glides on into the content. About 120 lines
+  in `free_pan.rs` and `touch.rs`, and a changelog entry.
+- **Why**: the owner found the canvas's stage "kind of buggy" at the edges (T220). Measured
+  against AppKit's two-way scroll view with `usesPredominantAxisScrolling` off: a pull past an
+  edge or a corner drew no stretch at all (AppKit 17 pt), fingers turning back from past an edge
+  first made up the hidden travel and then jumped, and a flick back from a stretch stopped 71 pt
+  in where AppKit glides on (kit/docs/scrolling.md, "Both ways: at the edges").
+- **Used by**: `kit-backend-rune`, `panning="free"` (the canvas's stage).
+- **Defaults**: only a free pan reaches either change; one-way views, two-way views locked to one
+  axis, wheels, keys and touchscreens are unchanged.
+- **Tests**: none in the renderer. In the framework: conformance `pan-both`, the checks
+  `pan.edge.*` and `pan.corner.*` (`tests/lib/pan_edges.py`, AppKit fixtures in
+  `tests/data/scroll-edges/`), and `scroll-replay` and the earlier `pan-both` checks unchanged.
+- **Upstream**: ours; builds on our free pan.
+- **In the pin since** 2026-12-18: on the fork it is `ecae9f02` (tag `pin-2026-12-18e`), on `752c5e70`.
