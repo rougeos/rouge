@@ -150,20 +150,25 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let n = vec3f(sin(a) * cos(b), sin(a) * sin(b), cos(a));
     let h = normalize(normalize(vec3f(-0.55, 0.70, -0.35)) + vec3f(0.0, 0.0, -1.0));
     let facing = abs(dot(n, h));
-    let flare = pow(facing, 90.0) * 26.0 * u.bloom.z;
+    let flare = pow(facing, 40.0) * 34.0 * u.bloom.z;
 
     let beam = rays(center / u.size, t, aspect) * u.place.w;
     let lit = 0.020 + 2.2 * beam;
     let fog = exp(-p.z * 0.10);
     let inside = select(0.0, 1.0, ndc.x > -1.3 && ndc.x < 1.3 && ndc.y > -1.3 && ndc.y < 1.3);
     // Diffuse light of the face as it turns, and the flare, which needs a beam to be seen.
-    let shade = (0.35 + 0.65 * facing) * lit + flare * (0.06 + beam);
-    let energy = u.look.x * 1.5 * (0.30 + 0.70 * rnd(ii, 7u)) * shade * fog * seam * inside;
+    let diffuse = (0.35 + 0.65 * facing) * lit;
+    let glint = flare * (0.10 + beam);
+    let strength = u.look.x * 1.5 * (0.30 + 0.70 * rnd(ii, 7u)) * fog * seam * inside;
     let gold = u.color.rgb;
-    var tint = mix(gold * 1.15, vec3f(1.0, 0.90, 0.74), 0.15 + 0.55 * rnd(ii, 8u));
-    if (rnd(ii, 13u) < 0.07) {
-        tint = vec3f(0.95, 0.46, 0.24);
+    // The face's own color is gold, deeper or paler from flake to flake; a flare is the light's
+    // own color off the metal, near white.
+    var body = gold * mix(1.0, 1.35, rnd(ii, 8u));
+    if (rnd(ii, 13u) < 0.06) {
+        body = vec3f(0.85, 0.36, 0.14);
     }
+    let tint = body * diffuse + mix(gold, vec3f(1.0, 0.95, 0.86), 0.65) * glint;
+    let energy = strength * (diffuse + glint);
 
     var corners = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0), vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0));
     let half = r * 1.12 + 1.0;
@@ -174,7 +179,7 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     }
     o.local = corners[vi] * half;
     o.radius = r;
-    o.light = tint * energy * total / (r * r);
+    o.light = tint * strength * total / (r * r);
     return o;
 }
 
@@ -275,17 +280,17 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     let dark = u.color.w;
 
     // A deep warm ground, darkest at the top.
-    let top = gold * 0.010 + vec3f(0.0040, 0.0034, 0.0030);
-    let bottom = gold * 0.042 + vec3f(0.0085, 0.0070, 0.0058);
+    let top = gold * 0.004 + vec3f(0.0036, 0.0031, 0.0029);
+    let bottom = gold * 0.014 + vec3f(0.0150, 0.0122, 0.0100);
     var c = mix(top, bottom, smoothstep(0.0, 1.0, uv.y));
     c *= mix(1.8, 1.0, dark);
     // The rays, as volumes of light in the air.
-    let cream = mix(gold, vec3f(1.0, 0.92, 0.80), 0.55);
+    let cream = mix(gold, vec3f(1.0, 0.93, 0.82), 0.62);
     c += cream * rays(uv, t, aspect) * 0.085 * u.place.w * u.look.x;
     // The flakes and their bloom, held back down the middle where the text sits.
     let calm = exp(-pow((uv.x - 0.5) / 0.19, 2.0)) * smoothstep(0.98, 0.7, uv.y);
     let texel = vec2i(clamp(local, vec2f(0.0), u.size - vec2f(1.0)));
-    c += (textureLoad(src, texel, 0).rgb + bloom_at(local) * 0.85) * (1.0 - 0.5 * calm);
+    c += (textureLoad(src, texel, 0).rgb + bloom_at(local) * 1.1) * (1.0 - 0.5 * calm);
     let v = (uv - 0.5) * vec2f(1.0, 1.15);
     c *= 1.0 - 0.42 * smoothstep(0.32, 0.95, length(v));
     c = c / (1.0 + c * 0.85);
