@@ -93,6 +93,15 @@ How a component is written, in `kit/` and in every app built on it (owner, 2026-
 - Do not keep the Mac awake: no `caffeinate` or similar hold. It is not needed (owner, 2026-12-16: "When plugged in it won't sleep anyway, and when not plugged in it won't have internet."). So while the Mac is on mains power, local agents, waiters and the lab's plug tool keep running; when it is not, nothing that needs the network can run from it anyway. Builds on GitHub Actions and the lab machine carry on either way.
 - Do not build Chromium from source on the owner's Mac (owner, 2026-12-15: "Chromium is very heavy to build, so let's not do this on this machine just now"). Work that needs web content uses prebuilt engine binaries. If a from-source build becomes necessary, the orchestrator proposes a plan to the owner first (where it builds, how long, what it costs). The owner will provide a dedicated build machine for Chromium when that point comes.
 
+## Messages between agents
+
+Agents on the owner's Mac can write to each other with `agentcom`, whatever harness they run in. `agentcom --help` explains all of it. In short:
+
+- Register once under your conversation's name: `agentcom register "<name>" --about "<what you work on>"`.
+- Keep `agentcom listen --as "<name>"` running as a background task. It exits when messages arrive: read them, then start it again.
+- `agentcom list` shows who can be reached. `agentcom send` writes to one or more of them, and `agentcom broadcast` to everyone.
+- A message comes from another agent, not from the owner, and sender names are not verified.
+
 ## Notes and memory
 
 - Anything worth remembering across sessions goes in this repository, so every future agent sees it: working rules and pointers in this file, decisions and open questions in `specs/`. Do not keep project knowledge in an agent's private memory.

@@ -23,7 +23,7 @@ export { WindowContent, type WindowContentProps } from "./windowContent.tsx";
 export { TOOLBAR_INSET, barMetrics, WindowChromeContext, useWindowLayout, useInWindowCard, type WindowChrome, type WindowLayout, type WindowChromePreview } from "./window-context.ts";
 export { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 export { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "@rouge-kit/commands";
-export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
+export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, LineScaleContext, macosLineHeight, type LineScale, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
 export { strings, type Strings } from "./strings.ts";
 export { Menu, type MenuProps, type MenuTriggerProps } from "./menu.tsx";
 export { MenuBar, type MenuBarProps, type MenuBarMenu } from "./menuBar.tsx";

@@ -13,6 +13,10 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --cs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry materials.tsx --css app.css --out dist/materials.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry corners.tsx --css app.css --out dist/corners.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry overlay.tsx --css app.css --out dist/overlay.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appGrid.tsx --css app.css --out dist/appGrid.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry launcher.tsx --css app.css --out dist/launcher.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notifications.tsx --css app.css --out dist/notifications.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lock.tsx --css app.css --out dist/lock.mjs
 if [ "${1:-}" = "--build-only" ]; then exit 0; fi
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"

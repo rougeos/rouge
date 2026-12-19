@@ -5,7 +5,8 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:41Z
+updated: 2026-12-18T23:18Z
+blocked: parked on base/who (green, not merged): the principle needs no service; rework as a library later
 ---
 
 ## Goal
@@ -63,3 +64,6 @@ From the kit coordinator, for the OS coordinator. D88 (owner, 2026-12-17): "We s
 - 2026-12-18T22:34Z Short loop 50399779997 on 30d94db9: W1 to W20 pass. W20: root's and the desktop's answers at the same time in about 1.2 s each, the three heavy processes 'unexamined', the deep and mirror processes not named; root's answer for the hostile user's folder 48 ms. W9 median 10 ms, max 13; W15 18 ms and 281 ms; memory peak 175 MB under 192 MiB. Final base run on the head commit: 50402598634 (dispatched).
 - 2026-12-18T22:40Z Coordinator: the owner's direction is that D88 is a principle for the system's dialogs, not a service; rouge-who is parked (not merged), to be reworked as a library later. Finishing this round to green on base/who only: short loop 50399779997 green (W1 to W20); base run 50402598634 on head 30d94db9 running.
 - 2026-12-18T22:41Z Direction changed by the owner on 2026-12-18: 'I don't think I said we needed a whole dedicated service for that. This was more of a guiding principles for OS dialogs (like deleting a file in the files app). Do we need a whole background service for that?' The coordinator's answer: no. The service was the coordinator's design, not the owner's request; the principle is met by a library that a system app runs with the user's own rights about the user's own programs, and by saying 'in use by another user or the system' for the rest. The last round is being brought to a green state on base/who and then parked there, not merged; the rework as a library waits, probably in the desktop layer (specs/os-plan.md)
+- 2026-12-18T23:18Z Base run 50402598634 on head 30d94db9 green (W1 to W20 included). Then 'parked' status line written into spec 32 section 1.2 (owner's direction), commit [skip ci] on base/who, specs only. Round finished; service not merged. Reported to the coordinator.
+- 2026-12-18T23:18Z Coordinator: the last round is green on base/who (base run 50402598634 on 30d94db9, every job, W1 to W20; spec status in ad02d73c). Parked there, not merged, as the owner directed: no dedicated service in the image. The branch stays (not merged, so not deleted). What is worth keeping for later: the rule from a process to an app and the bounded walk, as a library a system app runs with the user's own rights (probably the desktop's layer), and the caller check for brick 5 (T213). The agent's remaining hardening list is in its last report and matters only if the service form returns
+- 2026-12-18T23:18Z blocked: parked on base/who (green, not merged): the principle needs no service; rework as a library later

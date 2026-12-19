@@ -49,7 +49,7 @@ override and forced state. `entryError` is set when the shown entry threw.
 | `drags` | | The window's record of the recent drags: the delay from each pointer input to the frame that showed it, with its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay"). Read only, answered at once (no sync). `kit-canvas drags` prints the last gesture's spread and the median of each stage. |
 | `entries` | | `entries` (`id`, `title`, `group`, `size`, `background`, `moving`, `hidden`, `current`), `fileErrors`. Hidden entries (fixtures for checks) are listed and opened like the others; only the sidebar leaves them out. |
 | `open` | `entry` (id, `Group/Title`, title or a part of it), `stage` | `entry`, `frameSize`, `error` |
-| `stage` | `appearance` (`light`, `dark`), `size` (`WxH`, a preset, `entry`), `background`, `zoom` (0.25 to 8, about the stage's centre), `scale` (1, 2, 3) | `settings`, `frameSize`, `scale` |
+| `stage` | `appearance` (`light`, `dark`), `lines` (`ours`, `macos`: the line heights all text is drawn with, T212), `size` (`WxH`, a preset, `entry`), `background`, `zoom` (0.25 to 8, about the stage's centre), `scale` (1, 2, 3) | `settings`, `frameSize`, `scale` |
 | `knobs` | `set` (values) | `schema`, `values` |
 | `state` | `target`, `states` (`["press"]` or `{"press": true}`) | `id`, `states` |
 | `drawn` | `target`; `for` (ms) and `during` (a request, such as `{"op": "knobs", "set": {…}}`) to sample | now: `bounds`, `target` (where layout puts it), `opacity`, `scale`, `fill`, `moving`, `exiting`; sampled: `samples` (each with `t`), `end`, `changed` |

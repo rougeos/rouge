@@ -1,0 +1,292 @@
+// The lock screen and sign-in screen prototype (T205), in three candidates put to the owner:
+// - A: the clock at the top, the people in a row at the middle, the password field under the chosen
+//   one (in the manner of macOS's login window and the consoles' user selection).
+// - B: the clock and the date alone first; a key or a press brings the chosen person large, the
+//   field under them, and the others small in a row at the bottom (Windows, GNOME, iPadOS).
+// - C: the clock and the last person's field at once, the others small under the field: one person
+//   first, for a machine one person uses most of the time.
+//
+// One field, mounted in every state and kept focused, so the keyboard alone does everything: typing
+// goes to the field (on B's clock it brings the field, the key typed in it); Left and Right, while
+// the field is empty, choose the person before or after; Return submits; Escape clears the field,
+// then goes back (to the clock in B, to the row with nobody chosen in A, to the first person in C).
+// Every person is also a button. A press on it, as any press outside a field, takes the keys from the
+// field (the framework's rule today); a press on the field gives them back (kit/design/lock-screen.md). The power
+// menu is at the bottom end in every state, so nobody is stuck. Nothing of a session behind the
+// screen is shown, only that one is open ("Signed in"). No entrance or exit motion: each state
+// appears whole in its first frame.
+//
+// The check is made up: PASSWORD (users.ts) is accepted after 0.7 s, anything else refused and the
+// field emptied; after ATTEMPTS refusals the field closes for 60 s, counted down.
+import { useEffect, useState, type FC } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { Button, Column, Text } from "@rouge-kit/components";
+import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
+import type { BackgroundDensity } from "./bandsBackground.tsx";
+import { LockClock } from "./lockClock.tsx";
+import { UserRow } from "./userRow.tsx";
+import { ChosenUser } from "./chosenUser.tsx";
+import { SecretField, type SecretCheck } from "./secretField.tsx";
+import { LockControls } from "./lockControls.tsx";
+import { AVATAR, TILE_GAP, TILE_W, rowSize, rowWindow, slotX, type AvatarSize } from "./metrics.ts";
+import { ATTEMPTS, PASSWORD, type LockUser } from "./users.ts";
+import { strings } from "./strings.ts";
+
+//
+// Types.
+//
+
+export type LockDesign = "a" | "b" | "c";
+
+//
+// Constants.
+//
+
+/** The field's width (secretField.tsx). */
+const FIELD_W = 248;
+const LOCKOUT_S = 60;
+const CHECK_MS = 700;
+
+//
+// Props.
+//
+
+interface LockScreenProps {
+  readonly design: LockDesign;
+  readonly users: readonly LockUser[];
+  readonly w: number;
+  readonly h: number;
+  readonly background: LockBackgroundKind;
+  /** The backgrounds' color; undefined: the chosen person's. */
+  readonly color: string | undefined;
+  readonly speed: number;
+  readonly density: BackgroundDensity;
+  readonly isFrozen?: boolean;
+  /** The screen's corner radius (0: square); the controls keep clear of it. */
+  readonly cornerRadius: number;
+  readonly isCapsLockOn?: boolean;
+  /** The person chosen when it opens. */
+  readonly initialChosen: number;
+  /** The light bands' glows: a soft shadow each, which costs about four times the rest of the
+   *  picture in a software painter (kit/design/lock-screen.md, section 5). */
+  readonly hasGlows?: boolean;
+  /** Opens at rest: B's clock alone, A's row with nobody chosen. */
+  readonly isInitiallyAtRest?: boolean;
+  readonly initialText?: string;
+  readonly initialCheck?: SecretCheck;
+  readonly testID?: string;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi.view`
+  relative
+  overflow-hidden
+  bg-black
+`;
+
+const Place = tiwi.view`
+  absolute
+`;
+
+const Across = tiwi(Column)`
+  absolute
+  items-center
+`;
+
+// B's clock alone: a press anywhere brings the field (a key does too, through the field).
+const Curtain = tiwi.view`
+  absolute
+`;
+
+const Hint = tiwi.text`
+  text-sm
+  font-medium
+  text-white/80
+`;
+
+const Done = tiwi(Column)`
+  items-center
+  gap-4
+  px-8
+  py-6
+  rounded-3xl
+  corner-continuous
+  bg-frosted-2
+  backdrop-blur-popup
+  border-hairline
+  border-line-1
+  shadow-floating
+`;
+
+//
+// Component.
+//
+
+export const LockScreen: FC<LockScreenProps> = props => {
+  const { design, users, w, h, background, color, speed, density, isFrozen, hasGlows, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, testID = "lock" } = props;
+  const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
+  const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
+  const [text, setText] = useState(initialText ?? "");
+  const [check, setCheck] = useState<SecretCheck>(initialCheck ?? "idle");
+  const [wait, setWait] = useState(LOCKOUT_S);
+  const [attempts, setAttempts] = useState(0);
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const user = users[chosen]!;
+
+  // The made-up check, and the count-down after too many refusals. Started by a submit only, so a
+  // case that opens "checking" or "locked" stays as it is.
+  const [submitted, setSubmitted] = useState("");
+  useEffect(() => {
+    if (submitted === "") {
+      return;
+    }
+    const t = setTimeout(() => {
+      if (submitted === PASSWORD) {
+        setIsUnlocked(true);
+        setCheck("idle");
+        setAttempts(0);
+      } else {
+        setCheck(attempts + 1 >= ATTEMPTS ? "locked" : "refused");
+        setAttempts(a => a + 1);
+        setWait(LOCKOUT_S);
+      }
+      setSubmitted("");
+    }, CHECK_MS);
+    return () => clearTimeout(t);
+  }, [submitted]);
+  const isCounting = check === "locked" && attempts >= ATTEMPTS;
+  useEffect(() => {
+    if (!isCounting) {
+      return;
+    }
+    const t = setInterval(() => setWait(s => {
+      if (s <= 1) {
+        setCheck("idle");
+        setAttempts(0);
+        return LOCKOUT_S;
+      }
+      return s - 1;
+    }), 1000);
+    return () => clearInterval(t);
+  }, [isCounting]);
+
+  const choose = (i: number) => {
+    setChosen(Math.min(Math.max(0, i), users.length - 1));
+    setText("");
+    setCheck(c => (c === "locked" ? c : "idle"));
+    setIsAtRest(false);
+  };
+  const change = (t: string) => {
+    setText(t);
+    setIsAtRest(false);
+    setCheck(c => (c === "refused" ? "idle" : c));
+  };
+  const submit = () => {
+    if (isAtRest) {
+      setIsAtRest(false);
+      return;
+    }
+    if (text === "" || check === "checking" || check === "locked") {
+      return;
+    }
+    setCheck("checking");
+    setSubmitted(text);
+    setText("");
+  };
+  const cancel = () => {
+    if (text !== "") {
+      setText("");
+      return;
+    }
+    if (design === "c") {
+      choose(0);
+      return;
+    }
+    setIsAtRest(true);
+  };
+  const lockAgain = () => {
+    setIsUnlocked(false);
+    setIsAtRest(!!isInitiallyAtRest);
+  };
+
+  // Where things are. A: the row at 40% of the height, the field under the chosen tile. B and C:
+  // the chosen person large and the field under them, the others in a small row lower down.
+  const inset = 24 + Math.round(cornerRadius * 0.6);
+  const isRow = design === "a";
+  const rowAvatar: AvatarSize = isRow ? rowSize(users.length, w) : "tiny";
+  const cap = Math.floor((w - 192 + TILE_GAP) / (TILE_W[rowAvatar] + TILE_GAP));
+  const win = rowWindow(users.length, chosen, cap);
+  const slot = (chosen - win.start) + (win.before > 0 ? 1 : 0);
+  const rowTop = isRow ? Math.round(h * 0.4) : design === "b" ? Math.round(h * 0.8) : Math.round(h * 0.74);
+  const bigAvatar: AvatarSize = design === "b" ? "huge" : "large";
+  const bigTop = design === "b" ? Math.round(h * 0.24) : Math.round(h * 0.36);
+  const fieldTop = isRow ? rowTop + AVATAR[rowAvatar].d + 8 + 16 + 64 : bigTop + AVATAR[bigAvatar].d + 12 + 28 + 12 + 20 + 20;
+  const fieldLeft = isRow
+    ? Math.min(Math.max(inset, slotX(slot, win.slots, rowAvatar, w) + TILE_W[rowAvatar] / 2 - FIELD_W / 2), w - inset - FIELD_W)
+    : (w - FIELD_W) / 2;
+  const showsClock = !(design === "b" && !isAtRest);
+  const showsPerson = !isRow && !(design === "b" && isAtRest);
+  const showsRow = isRow || (showsPerson && users.length > 1);
+  const isFieldHidden = isAtRest || isUnlocked;
+
+  return (
+    <Layout
+      role="group"
+      aria-label={strings.lockScreen}
+      testID={testID}
+      style={{ w, h }}
+    >
+      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} isLean={!hasGlows} />
+      {showsClock ? (
+        <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : design === "c" ? 0.1 : 0.1)), 0, null] }}>
+          <LockClock isLarge={design === "b"} />
+        </Across>
+      ) : null}
+      {design === "b" && isAtRest ? (
+        <>
+          <Curtain role="button" aria-label={strings.pressAnyKey} focusable={false} testID="lock-curtain" style={{ abs: [0, 0], w, h }} onPress={() => setIsAtRest(false)} />
+          <Across role="none" style={{ abs: [0, Math.round(h * 0.86), 0, null] }}>
+            <Hint role="none">{strings.pressAnyKey}</Hint>
+          </Across>
+        </>
+      ) : null}
+      {showsPerson && !isUnlocked ? (
+        <Across role="none" style={{ abs: [0, bigTop, 0, null] }}>
+          <ChosenUser user={user} size={bigAvatar} />
+        </Across>
+      ) : null}
+      {showsRow && !isUnlocked ? (
+        <Place role="none" style={{ abs: [slotX(0, win.slots, rowAvatar, w), rowTop] }}>
+          <UserRow users={users} chosen={isRow && isAtRest ? undefined : chosen} size={rowAvatar} window={win} onChoose={choose} />
+        </Place>
+      ) : null}
+      {isUnlocked ? (
+        <Across role="none" style={{ abs: [0, Math.round(h * 0.4), 0, null] }}>
+          <Done role="status" aria-label={strings.unlocked(user.name)} testID="lock-unlocked">
+            <Text role="none" $size="lg" $weight="semibold">{strings.unlocked(user.name)}</Text>
+            <Button testID="lock-again" onPress={lockAgain}>{strings.lockAgain}</Button>
+          </Done>
+        </Across>
+      ) : (
+        <Place key={check === "locked" ? "closed" : "open"} role="none" style={{ abs: [fieldLeft, fieldTop] }}>
+          <SecretField
+            name={user.name}
+            value={text}
+            check={check}
+            wait={wait}
+            isCapsLockOn={isCapsLockOn}
+            isHidden={isFieldHidden}
+            onChange={change}
+            onSubmit={submit}
+            onCancel={cancel}
+            onArrow={k => (isAtRest && design === "b" ? setIsAtRest(false) : choose(chosen + (k === "ArrowLeft" ? -1 : 1)))}
+          />
+        </Place>
+      )}
+      <LockControls inset={inset} />
+    </Layout>
+  );
+};
