@@ -858,7 +858,8 @@ def pieces(renderer, target, work):
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(sock)
     listener.listen(16)
-    probe = os.path.join(target, "examples", "probe-client")
+    # A piece's program must be an absolute path (the workflow gives a relative --target).
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
 
     def piece(folder, name, text):
         with open(os.path.join(folder, name + ".shell"), "w") as f:
