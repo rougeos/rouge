@@ -290,6 +290,11 @@ pub struct Props {
     pub measure: bool,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
     pub source: Option<String>,
+    /// A scene element's built-in scene, by name (`dust`).
+    pub scene: Option<String>,
+    /// A scene element's numbers, by name; a scene documents the ones it reads and their
+    /// defaults, and ignores the others.
+    pub params: Option<std::collections::BTreeMap<String, f32>>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;
     /// [`crate::paragraph`]).
     pub slot: Option<String>,
