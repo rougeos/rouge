@@ -28,3 +28,9 @@ variables:
   variant-id: base
   variant-name: development
   console-kargs: '"console=%{serial-console},115200n8", "console=tty0"'
+  # A hardware variant names itself (os/docs/hardware-variant.md). Last in
+  # this block: BuildStream 2.8 refuses a conditional between its keys.
+  (?):
+  - variant == "pages16k":
+      variant-id: pages16k
+      variant-name: development, 16 KiB pages

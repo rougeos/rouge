@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T08:11Z
+updated: 2026-12-19T08:14Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -20,10 +20,10 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 
 ## Done when
 
-- [ ] Options for where a variant's elements live and how a variant image is selected and built, with a recommendation, read and chosen by the coordinator before anything is built
+- [x] Options for where a variant's elements live and how a variant image is selected and built, with a recommendation, read and chosen by the coordinator before anything is built
 - [ ] The chosen form works: a variant image with a kernel that is not ours is built by the same workflow, sealed, and started in a VM; the Nvidia image is expressed the same way or the difference is explained
 - [ ] A guide (os/docs/hardware-variant.md) that the Mac project's coordinator can follow with its own list of elements, and its answer that it could
-- [ ] What a variant may not change (the shared user space, disk formats, the sealing chain) is written and checked by a lint
+- [x] What a variant may not change (the shared user space, disk formats, the sealing chain) is written and checked by a lint
 
 ## Log
 
@@ -44,3 +44,6 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 - 2026-12-19T07:38Z Run 50451585681 green (96.7 min): variant job built the 16 KiB kernel cold in 84 min, saved its cache entry (0.13 GB); variant-check pass (193,639 generic files, 188,408 identical, 5,230 kernel files replaced, 5,226 the variant's own); kernel-check 0 missing; bootc lint 17 passed; initramfs guard passed (58 storage modules); sealed (composefs digest df876acb..., cmdline keeps lockdown and sig_enforce). On the real maps doctored: a planted file, a shared file changed by the variant's element and the same file changed in place each fail. Fault found: load-image consumes its archive, so the artifact lacked the TEST image; fixed (upload before the checks) and dispatched again: run 50460861972.
 - 2026-12-19T08:06Z Run 50460861972 green (22.8 min; the variant job 22.7 min warm, its kernel restored from its own entry): artifact image-pages16k-aarch64 now holds the TEST image. Making the HVF disk with mac-vm (own folder build/variants/mac-vm, port 2297, so the shared mac-vm disk is untouched).
 - 2026-12-19T08:11Z HVF start of run 50460861972's pages16k TEST image with os/tools/mac-vm (make --artifact image-pages16k-aarch64; 3000 modules signed at sealing): kernel 7.3.8-pages16k, PAGESIZE 16384, system running with no failed unit, machine area open (dm-crypt btrfs at /var/lib/rouge/area; machine-area and accounts services active), root overlay with verity=require and metacopy, lockdown integrity, module.sig_enforce=1, VARIANT_ID=test-pages16k; login 20 s, SSH 20 s. Stage 1 done on base/variants (head 91fb0da2), for the coordinator to review.
+- 2026-12-19T08:14Z Coordinator: read the branch (19 files: the option and its conditionals, the stand-in variant's elements, ci-keys, variant-check's use in the workflow, the guide) and the two runs (50451585681 cold, 96.7 min; 50460861972 warm, 22.8 min); on the merged tree ci-keys gives the same names as before (FDSDK d80a511c, KERNEL 3e4c9bef). Merged into main as stage one, with the decision record D177, spec 28 section 11, and the device-tree line of section 8.6 corrected as an account of the Mac project's, not a test of ours. Still open here: the Mac project's answer that it could follow the guide; the Nvidia image in this form; the owner's seven questions
+- 2026-12-19T08:14Z checked: Options for where a variant's elements live and how a variant image is selected and built, with a recommendation, read and chosen by the coordinator before anything is built
+- 2026-12-19T08:14Z checked: What a variant may not change (the shared user space, disk formats, the sealing chain) is written and checked by a lint

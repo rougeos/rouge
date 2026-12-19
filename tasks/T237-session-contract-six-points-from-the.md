@@ -1,7 +1,7 @@
 ---
 id: T237
 title: Session contract: six points from the desktop's first run under it
-status: in-progress
+status: done
 owner: agent
 area: os
 created: 2026-12-19
@@ -40,3 +40,4 @@ The session contract (spec 34) and its units are right on the six points the des
 - 2026-12-19T08:12Z checked: The session tool chooses software rendering itself where the device has no usable GL, so no option is needed in a VM
 - 2026-12-19T08:12Z checked: Spec 34 says what clients get across a compositor restart (nothing: they exit, restarting them is the desktop's), and that the unprivileged-mode message under logind is expected
 - 2026-12-19T08:12Z checked: Proven in the Mac VM loop and by the session tests in one base run; read by the coordinator, merged, the desktop's coordinator told
+- 2026-12-19T08:12Z done

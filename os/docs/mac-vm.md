@@ -9,6 +9,7 @@ Needs on the Mac: Homebrew's `qemu` and `swtpm`, `gh` signed in, and an OrbStack
 ```sh
 os/tools/ci-wait latest                 # a green base run, for its id
 os/tools/mac-vm make RUN_ID             # download image-aarch64, seal, install: about 5 min with the download
+os/tools/mac-vm make RUN_ID --artifact image-pages16k-aarch64   # a hardware variant's TEST image instead (hardware-variant.md)
 os/tools/mac-vm start                   # about 16 s to a login, 18 s to SSH
 os/tools/mac-vm ssh rouge-test-graphics start --software
 os/tools/mac-vm ssh 'rouge-test-graphics client shm --seconds 20 &'

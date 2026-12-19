@@ -4,7 +4,7 @@
 # cannot drift apart (task T084: layerkeep was missing from base.yml's list
 # and rebuilt in every run).
 #
-#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|repro]
+#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|repro] [VARIANT]
 #
 #   cache   our elements kept in GitHub's cache between runs, without the
 #           kernel (kept apart) and the images (not cached); the default
@@ -14,11 +14,21 @@
 #           and the images
 #
 # KERNEL and ACCOUNTS are the build options of the same names (rouge or
-# fdsdk; own or homed). Prints one element per line.
+# fdsdk; own or homed). VARIANT, the option `variant` (default generic): for
+# a hardware variant that brings its own kernel, `kernel` lists that kernel
+# and its relink kit (variants/VARIANT/), which base.yml's variant job keeps
+# in an entry of their own (os/docs/hardware-variant.md). Prints one element
+# per line.
 set -euo pipefail
-arch="$1"; kernel="$2"; accounts="$3"; what="${4:-cache}"
+arch="$1"; kernel="$2"; accounts="$3"; what="${4:-cache}"; variant="${5:-generic}"
 
-kernel_elements() { [ "${kernel}" = rouge ] && printf '%s\n' kernel/linux.bst kernel/relink-kit.bst || true; }
+kernel_elements() {
+  if [ "${variant}" != generic ]; then
+    printf '%s\n' "variants/${variant}/kernel.bst" "variants/${variant}/relink-kit.bst"
+  elif [ "${kernel}" = rouge ]; then
+    printf '%s\n' kernel/linux.bst kernel/relink-kit.bst
+  fi
+}
 # Nvidia's driver (spec 28): in rouge-nvidia and the TEST image, x86_64 with
 # our kernel only.
 nvidia() { [ "${arch}" = x86_64 ] && [ "${kernel}" = rouge ]; }
