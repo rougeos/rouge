@@ -1,11 +1,11 @@
 ---
 id: T241
 title: Compositor: the shell's processes get their own connections, and layer-shell only there
-status: queued
+status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T04:44Z
+updated: 2026-12-19T04:45Z
 ---
 
 ## Goal
@@ -19,3 +19,8 @@ Brick 3, next stage. The desktop's own pieces (background, menu bar, dock, overl
 - [ ] A layer surface is laid out as the protocol asks (anchors, exclusive zone, layers under and over windows, keyboard interactivity), windows avoid exclusive zones, checked headless with a test client.
 - [ ] On the dev image in a VM: a kit app as the background surface under the canvas's window (with T242), pictures read by the coordinator.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-19T04:45Z started
+- 2026-12-19T04:45Z Started by the compositor's agent on kit/t241 with the coordinator's design (in spec 02): shell processes are started by the compositor on connections it hands over; layer-shell only there; restart with a limit.

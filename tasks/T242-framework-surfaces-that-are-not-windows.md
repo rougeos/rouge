@@ -1,11 +1,11 @@
 ---
 id: T242
 title: Framework: surfaces that are not windows (background, bars, overlays), and a window's app id
-status: queued
+status: in-progress
 owner: shell surfaces agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T04:44Z
+updated: 2026-12-19T04:45Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ Brick 3 and 5 meet here. A kit app must be able to open a surface that is not a 
 - [ ] Built: a kit app opens a background surface, a bar with a reserved edge and an overlay; checked on Linux in the workflow against a compositor that offers layer-shell; a window's app id is set from the app's declaration and read back in a check.
 - [ ] The first shell piece: a small kit app that draws the desktop's background (a wallpaper from a file, or a color), run under our compositor on the dev image in a VM with the canvas's window over it (with T241); pictures read by the coordinator.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-19T04:45Z started
