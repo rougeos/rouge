@@ -35,7 +35,61 @@ static RESERVED: AtomicU32 = AtomicU32::new(u32::MAX);
 struct Applied {
     node: kit_core::NodeId,
     surface: ShellSurface,
-    shown: bool,
+    phase: Phase,
+}
+
+impl Applied {
+    /// Showing was asked for and not taken back (`opening` or `shown`).
+    fn requested(&self) -> bool {
+        self.phase != Phase::Hidden
+    }
+}
+
+/// Where a surface is between being asked for and being on screen. `Shown` is the truth the
+/// inspect interface and the app may rely on: the first frame after the show has been presented
+/// by the compositor, and, for a surface that reserves space, a frame carrying that reservation
+/// too. Each show has its own number, so that an answer about an earlier show changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Phase {
+    Hidden,
+    Opening { show: u32, frame: bool, zone: bool },
+    Shown,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum PhaseEvent {
+    /// A show was asked for; `needs_zone`: it reserves space.
+    ShowRequested { show: u32, needs_zone: bool },
+    /// A frame of that show was presented.
+    FramePresented { show: u32 },
+    /// A frame carrying the reserved space was presented.
+    ZonePresented { show: u32 },
+    Hidden,
+}
+
+fn step(phase: Phase, event: PhaseEvent) -> Phase {
+    let settle = |show, frame, zone| if frame && zone { Phase::Shown } else { Phase::Opening { show, frame, zone } };
+    match (phase, event) {
+        (_, PhaseEvent::Hidden) => Phase::Hidden,
+        (_, PhaseEvent::ShowRequested { show, needs_zone }) => Phase::Opening { show, frame: false, zone: !needs_zone },
+        (Phase::Opening { show, zone, .. }, PhaseEvent::FramePresented { show: s }) if s == show => settle(show, true, zone),
+        (Phase::Opening { show, frame, .. }, PhaseEvent::ZonePresented { show: s }) if s == show => settle(show, frame, true),
+        (p, _) => p,
+    }
+}
+
+/// The number of the latest show.
+static SHOW: AtomicU32 = AtomicU32::new(0);
+
+fn phase_event(e: PhaseEvent) {
+    let mut applied = APPLIED.lock().unwrap();
+    if let Some(a) = applied.as_mut() {
+        let before = a.phase;
+        a.phase = step(a.phase, e);
+        if before != Phase::Shown && a.phase == Phase::Shown {
+            trace_at("shown");
+        }
+    }
 }
 
 /// Whether this process draws shell surfaces instead of a window.
@@ -178,8 +232,9 @@ static EVER_SHOWN: AtomicBool = AtomicBool::new(false);
 
 /// Asks for the surface to be shown. `KIT_SHELL_TEST_SHOW_DELAY_MS` (tests only) holds the
 /// request back that long, standing in for a slow first frame.
-fn show(o: &OverlayHandle<Host>) {
+fn show(o: &OverlayHandle<Host>, needs_zone: bool) -> Phase {
     trace_at("show requested");
+    let n = SHOW.fetch_add(1, Ordering::Relaxed) + 1;
     let delay = std::env::var("KIT_SHELL_TEST_SHOW_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
     if delay > 0 {
         let o = o.clone();
@@ -190,8 +245,17 @@ fn show(o: &OverlayHandle<Host>) {
     } else {
         o.show();
     }
-    o.after_committed(|_h: &mut Host, c, _tx: &mut Tx| trace_at(&format!("first commit after the show: {c:?}")));
-    o.after_presented(|_h: &mut Host, p, _tx: &mut Tx| trace_at(&format!("first frame presented after the show: {p:?}")));
+    o.after_presented(move |_h: &mut Host, p, _tx: &mut Tx| {
+        trace_at(&format!("first frame presented after the show: {p:?}"));
+        if p.is_presented() {
+            phase_event(PhaseEvent::FramePresented { show: n });
+        }
+    });
+    step(Phase::Hidden, PhaseEvent::ShowRequested { show: n, needs_zone })
+}
+
+fn needs_zone(s: &ShellSurface) -> bool {
+    s.reserves && s.edge.is_some()
 }
 
 /// One timed line of the surface's life, with KIT_SHELL_TRACE (wall clock, ms).
@@ -219,7 +283,7 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
             trace_at("available");
             // The keyboard is asked for once the surface exists: a request made before it is
             // mapped is not kept.
-            let wants_keys = APPLIED.lock().unwrap().as_ref().is_some_and(|a| a.shown && a.surface.keyboard == Keyboard::WhileShown);
+            let wants_keys = APPLIED.lock().unwrap().as_ref().is_some_and(|a| a.requested() && a.surface.keyboard == Keyboard::WhileShown);
             if wants_keys && let Some(o) = OVERLAY.get() {
                 o.request_keys();
                 // The field marked to take focus first takes it now that the surface has the
@@ -272,24 +336,24 @@ pub(crate) fn after_batch(host: &mut Host) {
                 let SendHost(host) = taken;
                 (spec(&first), host)
             });
-            show(&handle);
+            let phase = show(&handle, needs_zone(&surface));
             if surface.keyboard == Keyboard::WhileShown {
                 handle.request_keys();
             }
             let _ = OVERLAY.set(handle);
-            *applied = Some(Applied { node, surface, shown: true });
+            *applied = Some(Applied { node, surface, phase });
         }
         return;
     };
     match (first, applied.as_mut()) {
-        (None, Some(a)) if a.shown => {
+        (None, Some(a)) if a.requested() => {
             o.hide();
-            a.shown = false;
+            a.phase = step(a.phase, PhaseEvent::Hidden);
             RESERVED.store(u32::MAX, Ordering::Relaxed);
         }
         (Some((node, s)), Some(a)) => {
             let was = a.clone();
-            if was.shown && was.surface == s && was.node == node {
+            if was.requested() && was.surface == s && was.node == node {
                 return;
             }
             if (s.keyboard == Keyboard::OnPress) != (was.surface.keyboard == Keyboard::OnPress) {
@@ -312,17 +376,15 @@ pub(crate) fn after_batch(host: &mut Host) {
                 o.set_exclusive_zone(ExclusiveZone::Auto);
                 RESERVED.store(u32::MAX, Ordering::Relaxed);
             }
-            if !was.shown {
-                show(o);
-            }
+            let phase = if was.requested() { was.phase } else { show(o, needs_zone(&s)) };
             let keys_now = s.keyboard == Keyboard::WhileShown;
-            let keys_before = was.shown && was.surface.keyboard == Keyboard::WhileShown;
+            let keys_before = was.requested() && was.surface.keyboard == Keyboard::WhileShown;
             if keys_now && !keys_before {
                 o.request_keys();
             } else if !keys_now && keys_before {
                 o.release_keys();
             }
-            *a = Applied { node, surface: s, shown: true };
+            *a = Applied { node, surface: s, phase };
         }
         _ => {}
     }
@@ -333,10 +395,19 @@ pub(crate) fn after_batch(host: &mut Host) {
 pub(crate) fn laid_out(rect: [f32; 4]) {
     let Some(o) = OVERLAY.get() else { return };
     let applied = APPLIED.lock().unwrap();
-    let Some(a) = applied.as_ref().filter(|a| a.shown) else { return };
+    let Some(a) = applied.as_ref().filter(|a| a.requested()) else { return };
     let Some(n) = a.surface.reserved((rect[2], rect[3])) else { return };
     if RESERVED.swap(n, Ordering::Relaxed) != n {
         o.set_exclusive_zone(ExclusiveZone::Reserve(n));
+        // The surface is shown once a frame carrying the reservation has been presented.
+        if let Phase::Opening { show, .. } = a.phase {
+            o.after_presented(move |_h: &mut Host, p, _tx: &mut Tx| {
+                trace_at(&format!("reserved space presented: {p:?}"));
+                if p.is_presented() {
+                    phase_event(PhaseEvent::ZonePresented { show });
+                }
+            });
+        }
     }
 }
 
@@ -391,25 +462,31 @@ pub(crate) fn inspect_tree() -> kit_core::inspect::InspectNode {
     let children = declared
         .into_iter()
         .map(|(id, name, level)| {
-            let shown = applied.as_ref().is_some_and(|a| a.shown && a.node == id);
+            let phase = applied.as_ref().filter(|a| a.node == id).map_or(Phase::Hidden, |a| a.phase);
+            let shown = phase == Phase::Shown;
             if shown && !INSPECT_SAID_SHOWN.swap(true, Ordering::Relaxed) {
                 trace_at("inspect tree first says shown");
             }
             let r = live.rects.get(&id).map(|l| l.get()).unwrap_or([0.0; 4]);
+            let mut states: Vec<String> = match phase {
+                Phase::Hidden => vec![],
+                Phase::Opening { .. } => vec!["opening".into()],
+                Phase::Shown => vec!["shown".into()],
+            };
+            if phase != Phase::Hidden {
+                states.push(match OVERLAY.get().map(|o| o.availability()) {
+                    Some(Availability::Available) => "available".into(),
+                    Some(Availability::Unavailable) => "unavailable".into(),
+                    _ => "pending".into(),
+                });
+            }
             kit_core::inspect::InspectNode {
                 id: Some(name.clone()),
                 role: "shellSurface".into(),
                 label: Some(name),
                 value: Some(level.name().into()),
                 bounds: [0.0, 0.0, r[2], r[3]],
-                states: if shown { vec!["shown".into()] } else { vec![] }
-                    .into_iter()
-                    .chain(shown.then(|| match OVERLAY.get().map(|o| o.availability()) {
-                        Some(Availability::Available) => "available".to_string(),
-                        Some(Availability::Unavailable) => "unavailable".to_string(),
-                        _ => "pending".to_string(),
-                    }))
-                    .collect(),
+                states,
                 children: vec![],
             }
         })
@@ -435,6 +512,26 @@ mod tests {
         assert_eq!(reason_line(&why), "kit: no shell surface: the compositor offers no layer-shell to this client");
         assert_eq!(lost(false, None), Lost::Refused("the display server refused the surface".into()));
         assert_eq!(UNAVAILABLE_EXIT, 69);
+    }
+
+    #[test]
+    fn shown_only_once_its_first_frame_is_presented() {
+        let opening = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 1, needs_zone: false });
+        assert!(matches!(opening, Phase::Opening { .. }), "asking is not showing");
+        assert_eq!(step(opening, PhaseEvent::FramePresented { show: 1 }), Phase::Shown);
+        // A frame of an earlier show changes nothing.
+        let again = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 2, needs_zone: false });
+        assert_eq!(step(again, PhaseEvent::FramePresented { show: 1 }), again);
+        assert_eq!(step(Phase::Shown, PhaseEvent::Hidden), Phase::Hidden);
+    }
+
+    #[test]
+    fn a_surface_that_reserves_space_is_shown_once_the_reservation_is_presented_too() {
+        let opening = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 3, needs_zone: true });
+        let framed = step(opening, PhaseEvent::FramePresented { show: 3 });
+        assert!(matches!(framed, Phase::Opening { frame: true, zone: false, .. }));
+        assert_eq!(step(framed, PhaseEvent::ZonePresented { show: 3 }), Phase::Shown);
+        assert_eq!(step(step(opening, PhaseEvent::ZonePresented { show: 3 }), PhaseEvent::FramePresented { show: 3 }), Phase::Shown);
     }
 
     #[test]

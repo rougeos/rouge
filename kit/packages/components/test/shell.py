@@ -107,6 +107,34 @@ def window_y_once_moved(w, y, timeout=5):
     return r
 
 
+def delayed_check(w):
+    """A surface whose first frame is held back (the show request delayed 1500 ms) is `opening`, not
+    `shown`, until that frame is on screen; once `shown`, the picture is its own."""
+    t0 = time.time()
+    s = shell("background", 6, {"KIT_SHELL_TEST_SHOW_DELAY_MS": "1500"})
+    try:
+        states = set()
+        end = time.time() + 30
+        while time.time() < end:
+            try:
+                c = (s.tree().get("children") or [None])[0]
+            except Exception:
+                c = None
+            st = (c or {}).get("states") or []
+            states.update(st)
+            if "shown" in st:
+                break
+            time.sleep(0.05)
+        waited = time.time() - t0
+        r = window_rect(w.p.pid)
+        outside = colour_at(r["x"] // 2, r["y"] // 2)
+        check("shell.not-shown-before-its-first-frame", "opening" in states and "shown" in states and waited >= 1.5
+              and near(outside, (0x20, 0xc0, 0x40)), {"states": sorted(states), "waited_s": round(waited, 2), "outside": outside})
+    finally:
+        s.stop()
+        log_tail(s)
+
+
 def app_id_check(w):
     t = json.loads(sway("-t", "get_tree", "-r"))
     ids = []
@@ -242,7 +270,7 @@ def main():
     w = window()
     try:
         app_id_check(w)
-        for f in (background_check, bar_check, overlay_check, panel_check):
+        for f in (background_check, bar_check, overlay_check, panel_check, delayed_check):
             try:
                 f(w)
             except Exception as e:
