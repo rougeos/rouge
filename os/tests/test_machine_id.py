@@ -73,11 +73,31 @@ class TpmExpected(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertTrue(out.startswith("none"), out)
 
-    def test_loader_says_none_even_with_a_stale_acpi_table(self):
-        # edk2 on arm64 can publish the table with no TPM (systemd's
-        # efi_has_tpm2 says so); the loader's word comes first.
-        rc, _ = self.run_with({VAR: efivar("0x0"), "sys/firmware/acpi/tables/TPM2": b"TPM2"})
-        self.assertEqual(rc, 1)
+    def test_device_tree_without_the_loader_word(self):
+        f = "sys/firmware/devicetree/base/tpm@0/compatible"
+        self.assertEqual(self.run_with({f: b"tcg,tpm-tis-mmio\0"}), (0, "device-tree"))
+
+    def test_loader_says_none_but_acpi_has_a_tpm2_table(self):
+        # A firmware that does not give its TPM protocol to the loader (or has
+        # no active bank) but describes a TPM in ACPI: the kernel makes the
+        # device a moment later. Waited for, as before: "none" needs every
+        # fact to say no. (systemd's efi_has_tpm2 trusts the loader's 0 alone;
+        # this is stricter on purpose. The cost: edk2 on arm64, which can
+        # publish the table with no TPM, waits as it did before T260.)
+        rc, out = self.run_with({VAR: efivar("0x00000000"), "sys/firmware/acpi/tables/TPM2": b"TPM2"})
+        self.assertEqual(rc, 0)
+        self.assertTrue(out.startswith("acpi"), out)
+
+    def test_loader_says_none_but_the_event_log_is_there(self):
+        rc, out = self.run_with({VAR: efivar("0x00000000"),
+                                 "sys/kernel/security/tpm0/binary_bios_measurements": b"x"})
+        self.assertEqual(rc, 0)
+        self.assertTrue(out.startswith("event-log"), out)
+
+    def test_loader_silent_and_no_acpi_table_but_event_log(self):
+        rc, out = self.run_with({"sys/firmware/acpi/tables/DSDT": b"x",
+                                 "sys/kernel/security/tpm0/binary_bios_measurements": b"x"})
+        self.assertEqual(rc, 0)
 
     def test_acpi_without_tpm2_table(self):
         rc, out = self.run_with({"sys/firmware/acpi/tables/DSDT": b"x"})
