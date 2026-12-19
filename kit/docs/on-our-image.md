@@ -112,27 +112,19 @@ work with no network. What differs for kit:
   That copy is gone: the plugin is LGPL and the repository is MIT, and copyleft files in our tree
   are the owner's call (D122). Fetching from cold took about 8 minutes, most of it the fork fetched
   once per git crate (34 times, about 12 s each).
-- **How the crates get into the build instead** (the OS coordinator's choice, 2026-12-18): a
-  staging step before `bst` runs `cargo vendor --locked` for kit at the pinned state (the runner
-  has the network, the sandbox does not) into a gitignored folder under `os/`, copies `kit/`
-  beside it, and the element takes that folder as a plain `local` source with a cargo
-  configuration pointing at the vendored crates. Cargo.lock's checksums and `--locked` keep it
-  pinned, and BuildStream keys the element on the folder's content. This also removes the pinned
-  commit of our own repository as a source. The alternatives that were weighed: the two fixes
-  sent upstream to buildstream-plugins-community and a newer plugin pin (slow, not in our hands);
-  a source plugin of our own written from scratch under MIT (started by the OS side as T221; the
-  element moves to it when it lands); and the vendoring step, which needs nothing but cargo.
-- **kit/ is outside the BuildStream project.** A `local` source cannot reach outside `os/`, and
-  `os/tools/bst` mounts only `os/`. For the first element the repository itself is a `git_repo`
-  source at a pinned commit (simple, but every change to kit then needs that pin moved). The way
-  for the product is the OS coordinator's call: the project's root at the repository's root
-  (`element-path: os/elements`), so that `kit/` is a local source like `os/graphics-test`.
-- **The Rust version.** freedesktop-sdk has Rust 1.100.0; kit pins 1.99.1 for the renderer. The
-  element builds with 1.100.0 (it removes `rust-toolchain.toml`, which would otherwise ask rustup
-  for 1.99.1). A newer compiler can warn where the older did not; whether it builds is the first
-  thing the measurement shows.
-- **Run-time libraries** are run-time dependencies of the element, not build ones: Wayland,
-  xkbcommon and its data, glvnd, the Vulkan loader, fontconfig.
+- **How the crates get into the build instead.** First, as a step before `bst` (the OS
+  coordinator's choice, 2026-12-18): a script ran `cargo vendor --locked` on kit into a gitignored
+  folder under `os/`, which the element took as a plain `local` source (473 crates, 839 MB, 19 s
+  on a hosted runner; the fork's `vendor/` folder did not trouble it). That replaced the copy of
+  the plugin; the alternatives weighed were the two fixes sent upstream with a newer plugin pin
+  (slow, not in our hands), a source plugin of our own under MIT, and the vendoring step. The
+  plugin of our own came the same night (T221, `os/plugins/cargo-vendor.py`, documented in
+  `os/docs/cargo-source.md`), and the element now uses it: its sources are our repository at a
+  pinned commit and a `cargo-vendor` source with `manifest: kit/Cargo.toml`, which runs
+  `cargo vendor --locked` at fetch time and pins the vendored tree by a digest. No step runs
+  before `bst` any more. Track took 40 s and fetch 24 s on our build machine, 59 s on a hosted
+  runner; the sandbox sees `.cargo-home/config.toml` and the 473 crates (805 MB) in
+  `.cargo-home/vendor`, and cargo resolves kit's workspace offline from them alone.
 
 ### 3.2 The JavaScript side
 
@@ -174,17 +166,25 @@ Compiling the renderer's main crate takes about 14 GB (measured on our build mac
 hosted runner has 16 GB, and BuildStream runs the build inside a sandbox on it with
 `max-jobs` = the number of processors (4), so other crates compile beside it.
 
-The measurement: the draft element `os/elements/kit/node-host.bst` (with
-`os/include/kit-sources.yml` and `os/files/kit/build-measured`) builds the module and records,
-from inside the sandbox, the lowest available memory and the highest resident size of any one
-`rustc` with the crate it was compiling, and puts them in the artifact. Run once, on its own
-branch, for one architecture (aarch64, on `ubuntu-24.04-arm`), by a one-job workflow that
-restores freedesktop-sdk's artifacts from `main`'s cache entries (restore only, never save),
-builds only this element, samples the runner's memory from outside too, and prints both. It does
-not touch the OS workflows or their cache. Cost: one runner for about 60 to 90 minutes (fetching
-about 470 crates and the fork, the dependencies from the cache, then the compile: on our build
-machine the module builds in about 5 minutes with 6 cores and a warm dependency tree, so a cold
-build on 4 cores is perhaps 20 to 30 minutes), within the free minutes.
+**Measured, 2026-12-19** (workflow `kit-element.yml` on the branch `base/kit-element`,
+aarch64, `ubuntu-24.04-arm`: 4 processors, 15.6 GiB, 3 GiB of swap that stayed unused): it fits.
+
+| Run | Crates from | Compile in the sandbox | Runner's lowest available memory |
+| --- | --- | --- | --- |
+| [50415043560](https://github.com/rougeos/rouge/actions/runs/50415043560) | the vendoring step | 9 min (573 s for `bst build`) | 6.4 GiB of 15.6 |
+| [50417611676](https://github.com/rougeos/rouge/actions/runs/50417611676) | the `cargo-vendor` source | 14.5 min (891 s) | 6.4 GiB of 15.6 |
+
+Both with 4 jobs (`max-jobs` = the processors), freedesktop-sdk's Rust (1.100) and kit's own
+release profile. So the compile that takes about 14 GB on our build machines peaked at about
+9 GiB here: the build machines' figure includes their debug-info and test settings and a shared
+compile cache, which the element does not use. The difference in compile time between the two runs
+is not explained yet (same flags; runner variance is the likely cause). The sandbox's own record
+(the peak `rustc` and its crate, and what the compile was set to: jobs, codegen units, debug info,
+LTO, the rustc version) is written into the artifact, but neither run's workflow read it back (the
+first checked out with integration, which needs a shell; the second wrote outside the folder the
+container shares); the fix is ready, unpushed, for a third run if wanted.
+
+The ways out below are therefore not needed today; they stay listed for when the renderer grows.
 
 If it does not fit, in order of cost:
 
