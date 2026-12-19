@@ -72,19 +72,8 @@ impl Params {
         let [r, g, b] = self.color;
         let lift = if self.dark { 1.0 } else { 1.9 };
         let px = |c: f32, k: f32| ((c * 0.035 + k) * lift).clamp(0.0, 1.0);
-        rune::Color { r: px(r, 0.006), g: px(g, 0.006), b: px(b, 0.008), a: 1.0 }.encode_srgb_like()
-    }
-}
-
-trait EncodeLike {
-    fn encode_srgb_like(self) -> Self;
-}
-
-impl EncodeLike for rune::Color {
-    /// `rune::Color` holds sRGB-encoded components (as the interface's colors are written).
-    fn encode_srgb_like(self) -> Self {
-        let e = |c: f32| if c <= 0.0031308 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
-        rune::Color { r: e(self.r), g: e(self.g), b: e(self.b), a: self.a }
+        // `rune::Color` holds linear components.
+        rune::Color { r: px(r, 0.006), g: px(g, 0.006), b: px(b, 0.008), a: 1.0 }
     }
 }
 
@@ -275,8 +264,8 @@ fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f3
     u[4..7].copy_from_slice(&p.color);
     u[7] = if p.dark { 1.0 } else { 0.0 };
     u[8] = p.brightness;
-    // Aperture: at focus 1, a grain against the lens blurs to about a tenth of the height.
-    u[9] = 0.0095 * p.focus;
+    // Aperture: at focus 1, a grain at the nearest depth blurs to about a twentieth of the height.
+    u[9] = 0.0042 * p.focus;
     u[10] = scale;
     u[11] = p.seed;
     // The focal plane drifts slowly through the middle of the dust.
@@ -309,9 +298,6 @@ impl EffectCompositor for Scenes {
         let mut kept = Vec::with_capacity(slots.len());
         for (handle, rect, scale) in slots {
             let Some(p) = params_of(handle) else { continue };
-            if std::env::var_os("KIT_SCENE_LOG").is_some() {
-                eprintln!("kit scene: prepare handle {handle} rect {rect:?} scale {scale} target {:?} {:?}", f.size, f.format);
-            }
             let size = [rect[2].round().clamp(1.0, 8192.0) as u32, rect[3].round().clamp(1.0, 8192.0) as u32];
             kept.push(handle);
             if self.slots.get(&handle).is_none_or(|s| s.size != size) {
@@ -375,9 +361,6 @@ impl EffectCompositor for Scenes {
             let y1 = (y + r[3]).min((sy + sh) as f32).min(site.size[1] as f32).ceil();
             if x1 <= x0 || y1 <= y0 {
                 return;
-            }
-            if std::env::var_os("KIT_SCENE_LOG").is_some() {
-                eprintln!("kit scene: draw handle {} rect {:?} origin {:?} size {:?} scissor {:?} format {:?} in_layer {} slot {:?} u0 {:?}", site.data[0], r, site.origin, site.size, site.scissor, site.format, site.in_layer, slot.size, &slot.uniform[..4]);
             }
             let mut u = slot.uniform;
             // Write encoded values into a target that holds them (8-bit, gamma-blended), linear

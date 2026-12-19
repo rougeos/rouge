@@ -101,7 +101,7 @@ fn vs_dust(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let aspect = u.size.x / u.size.y;
     let th = u.cam.y;
     // Depth: more grains far away (where each covers less of the screen), a few very near.
-    let z0 = mix(0.75, 9.0, pow(rnd(ii, 0u), 0.85));
+    let z0 = mix(1.15, 9.0, pow(rnd(ii, 0u), 0.8));
     // The box the grain lives in at its depth, a little wider than what the camera sees so that
     // grains enter and leave the picture rather than appear in it.
     let halfh = z0 * th * 1.18 + 0.15;
@@ -131,21 +131,21 @@ fn vs_dust(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let grain = mix(0.0028, 0.0105, pow(rnd(ii, 4u), 3.0));
     let r0 = grain * ppu;
     let coc = u.look.y * abs(p.z - u.cam.x) / p.z * u.size.y;
-    let rmax = 26.0 * u.look.z;
+    let rmax = 18.0 * u.look.z;
     let r = clamp(sqrt(r0 * r0 + coc * coc), 0.55, rmax);
     let total = r0 * r0;
 
     // It glints as it turns, is lit more inside the shaft, and fades with distance.
     let glint = 0.62 + 0.38 * sin(t * (0.5 + 1.7 * rnd(ii, 5u)) + TAU * rnd(ii, 6u));
-    let lit = 0.18 + 1.9 * light(center / u.size, t, aspect);
+    let lit = 0.035 + 2.6 * light(center / u.size, t, aspect);
     let fog = exp(-p.z * 0.11);
     let inside = select(0.0, 1.0, ndc.x > -1.3 && ndc.x < 1.3 && ndc.y > -1.3 && ndc.y < 1.3);
-    let energy = u.look.x * 1.5 * (0.35 + 0.65 * rnd(ii, 7u)) * glint * lit * fog * seam * inside;
+    let energy = u.look.x * 1.7 * (0.35 + 0.65 * rnd(ii, 7u)) * glint * lit * fog * seam * inside;
     let tint = mix(u.color.rgb * 1.7 + vec3f(0.10), vec3f(1.0, 0.88, 0.72), 0.30 + 0.55 * rnd(ii, 8u));
 
     // Six corners of a square around the disc, one pixel of margin for its soft edge.
     var corners = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0), vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0));
-    let half = r + 1.0;
+    let half = r * 1.12 + 1.0;
     let at = center + corners[vi] * half;
     o.pos = vec4f(at / u.size * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.0, 1.0);
     if (energy <= 0.0) {
@@ -160,11 +160,13 @@ fn vs_dust(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
 @fragment
 fn fs_dust(g: Grain) -> @location(0) vec4f {
     let d = length(g.local);
-    // Coverage of a disc of this radius by the pixel, to one pixel of softness: the sum over the
-    // pixels stays the same wherever the center falls between them.
-    let a = clamp(g.radius + 0.5 - d, 0.0, 1.0);
-    // An out-of-focus disc is a little brighter at its rim, as through a real lens.
-    let rim = select(1.0, 0.86 + 0.28 * smoothstep(0.5, 1.0, d / g.radius), g.radius > 4.0);
+    // Coverage of a disc of this radius by the pixel, to one pixel of softness for a sharp grain
+    // (the sum over the pixels stays the same wherever the center falls between them), softer
+    // for a large disc, whose edge a real lens also smears.
+    let soft = 1.0 + 0.22 * max(g.radius - 2.0, 0.0);
+    let a = clamp((g.radius + 0.5 * soft - d) / soft, 0.0, 1.0);
+    // An out-of-focus disc is a little brighter toward its rim, as through a real lens.
+    let rim = select(1.0, 0.9 + 0.16 * smoothstep(0.4, 0.95, d / g.radius), g.radius > 4.0);
     return vec4f(g.light * a * rim, 0.0);
 }
 
@@ -210,7 +212,7 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     c *= mix(1.9, 1.0, dark);
     // The volume of light the dust drifts through.
     let beam = mix(tone, vec3f(1.0, 0.9, 0.78), 0.45);
-    c += beam * light(uv, t, aspect) * 0.075 * u.look.x;
+    c += beam * light(uv, t, aspect) * 0.11 * u.look.x;
     // The grains.
     let texel = vec2i(clamp(local, vec2f(0.0), u.size - vec2f(1.0)));
     c += textureLoad(grains, texel, 0).rgb;
