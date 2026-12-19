@@ -524,3 +524,41 @@ impl EffectCompositor for Scenes {
         self.slots.is_empty()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(pairs: &[(&str, f32)]) -> std::collections::BTreeMap<String, f32> {
+        pairs.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+    }
+
+    #[test]
+    fn gold_defaults_and_clamps() {
+        let p = Params::read(Kind::Gold, None);
+        assert_eq!((p.rays, p.shine, p.layer, p.depth), (1.0, 1.0, 0, 2.6));
+        assert_eq!(p.count, 18000);
+        assert!(p.enter.is_none() && p.enter_at.is_none());
+        let p = Params::read(Kind::Gold, Some(&map(&[("rays", 9.0), ("shine", -1.0), ("layer", 7.0), ("enterAt", 3.0), ("enter", 1.0)])));
+        assert_eq!((p.rays, p.shine, p.layer, p.enter_at), (3.0, 0.0, 2, Some(1.0)));
+        assert!(p.enter.is_some());
+    }
+
+    #[test]
+    fn plain_forms() {
+        // Without a GPU: the back layer and the whole scene are the ground's color, the front
+        // layer nothing.
+        let back = Params::read(Kind::Gold, Some(&map(&[("layer", 1.0)])));
+        let front = Params::read(Kind::Gold, Some(&map(&[("layer", 2.0)])));
+        assert_eq!(back.fallback().a, 1.0);
+        assert_eq!(front.fallback().a, 0.0);
+    }
+
+    #[test]
+    fn dust_is_unchanged_by_the_gold_numbers() {
+        let a = Params::read(Kind::Dust, None);
+        let b = Params::read(Kind::Dust, Some(&map(&[("rays", 2.0), ("shine", 2.0)])));
+        assert_eq!(uniform(&a, [100, 100], 40.0, 2.0, 0)[..32], uniform(&b, [100, 100], 40.0, 2.0, 0)[..32]);
+        assert_eq!(a.count, 14500);
+    }
+}
