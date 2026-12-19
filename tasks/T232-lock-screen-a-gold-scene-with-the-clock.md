@@ -1,11 +1,11 @@
 ---
 id: T232
 title: Lock screen: a gold scene with the clock inside it, moving rays, and a zoom through the grains at sign-in
-status: queued
+status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T01:33Z
+updated: 2026-12-19T01:34Z
 parent: T223
 ---
 
@@ -22,3 +22,7 @@ The sign-in motion is asked for by the owner, so it is a named exception to "no 
 - [ ] The rays of light move; the reference the owner gave is studied and what was taken from it is written down
 - [ ] At sign-in the view moves slightly forward through the grains while the lock screen fades and the desktop zooms in; tried in the live entry; no per-frame work in the interface; reduced motion and no GPU have a plain form
 - [ ] Stills at fixed moments, frame cost on a GPU, checks; the dust and the entries already shown unchanged; looked at by the coordinator on main and put to the owner
+
+## Log
+
+- 2026-12-19T01:34Z started
