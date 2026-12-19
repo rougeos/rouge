@@ -16,7 +16,7 @@
 //! draws one still picture of itself and asks for no further frames: it never makes a processor
 //! do a GPU's work. The CPU painter draws the slot's fallback, a flat color near the scene's.
 //!
-//! Scenes: `dust` (scene/dust.wgsl).
+//! Scenes: `dust` (scene/dust.wgsl) and `gold` (scene/gold.wgsl).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -31,10 +31,20 @@ const MARK: u32 = 0x6b5c_0001;
 
 /// Grains at density 0 and 1.
 const GRAINS: [f32; 2] = [3000.0, 26000.0];
+/// The gold scene's flakes at density 0 and 1.
+const FLAKES: [f32; 2] = [6000.0, 30000.0];
+
+/// Which scene an element draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Kind {
+    Dust,
+    Gold,
+}
 
 /// A scene's numbers, as the element gives them (`params`), with the defaults the doc lists.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Params {
+    kind: Kind,
     /// Linear RGB of the color.
     color: [f32; 3],
     dark: bool,
@@ -45,6 +55,9 @@ struct Params {
     /// Drawn still at this time, in seconds; `None`: moving.
     still: Option<f32>,
     seed: f32,
+    /// Gold only: the rays' strength and the flakes' shine.
+    rays: f32,
+    shine: f32,
 }
 
 fn linear(c: f32) -> f32 {
@@ -52,18 +65,25 @@ fn linear(c: f32) -> f32 {
 }
 
 impl Params {
-    fn read(p: Option<&std::collections::BTreeMap<String, f32>>) -> Params {
+    fn read(kind: Kind, p: Option<&std::collections::BTreeMap<String, f32>>) -> Params {
         let get = |k: &str, d: f32| p.and_then(|m| m.get(k)).copied().filter(|v| v.is_finite()).unwrap_or(d);
         let density = get("density", 0.5).clamp(0.0, 1.0);
+        let (rgb, range) = match kind {
+            Kind::Dust => ([0.36, 0.42, 0.78], GRAINS),
+            Kind::Gold => ([0.86, 0.67, 0.38], FLAKES),
+        };
         Params {
-            color: [linear(get("red", 0.36).clamp(0.0, 1.0)), linear(get("green", 0.42).clamp(0.0, 1.0)), linear(get("blue", 0.78).clamp(0.0, 1.0))],
+            kind,
+            color: [linear(get("red", rgb[0]).clamp(0.0, 1.0)), linear(get("green", rgb[1]).clamp(0.0, 1.0)), linear(get("blue", rgb[2]).clamp(0.0, 1.0))],
             dark: get("dark", 1.0) >= 0.5,
-            count: (GRAINS[0] + (GRAINS[1] - GRAINS[0]) * density).round() as u32,
+            count: (range[0] + (range[1] - range[0]) * density).round() as u32,
             speed: get("speed", 1.0).clamp(0.0, 8.0),
             focus: get("focus", 1.0).clamp(0.0, 3.0),
             brightness: get("brightness", 1.0).clamp(0.0, 4.0),
             still: p.and_then(|m| m.get("time")).copied().filter(|v| v.is_finite() && *v >= 0.0),
             seed: get("seed", 0.0).abs().min(1.0e6),
+            rays: get("rays", 1.0).clamp(0.0, 3.0),
+            shine: get("shine", 1.0).clamp(0.0, 3.0),
         }
     }
 
@@ -89,9 +109,14 @@ static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
 /// The element of a scene node: an effect slot the compositor draws, with the scene's numbers
 /// kept where the compositor reads them. An unknown scene draws its fallback only.
 pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
-    let p = Params::read(params);
+    let kind = match scene {
+        Some("dust") => Some(Kind::Dust),
+        Some("gold") => Some(Kind::Gold),
+        _ => None,
+    };
+    let p = Params::read(kind.unwrap_or(Kind::Dust), params);
     let e = el().effect_fallback(p.fallback());
-    if scene != Some("dust") {
+    if kind.is_none() {
         if let Some(name) = scene {
             eprintln!("kit: no scene is named {name:?}; the element draws a flat color (docs/scenes.md)");
         }
@@ -130,15 +155,95 @@ struct Pipes {
     grains: wgpu::RenderPipeline,
     compose: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     software: bool,
+    gold: Gold,
+}
+
+/// The gold scene's module and pipelines: the flakes, the three passes of the bloom, and the
+/// compose (one per target format).
+struct Gold {
+    module: wgpu::ShaderModule,
+    layout: wgpu::BindGroupLayout,
+    flakes: wgpu::RenderPipeline,
+    down: wgpu::RenderPipeline,
+    blur_h: wgpu::RenderPipeline,
+    blur_v: wgpu::RenderPipeline,
+    compose: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
+}
+
+/// A gold slot's bloom: two targets a quarter of the element's size, and the bind groups of its
+/// three passes.
+struct Bloom {
+    size: [u32; 2],
+    a: wgpu::TextureView,
+    b: wgpu::TextureView,
+    down: wgpu::BindGroup,
+    h: wgpu::BindGroup,
+    v: wgpu::BindGroup,
+}
+
+fn pipeline(device: &wgpu::Device, label: &str, layout: &wgpu::BindGroupLayout, module: &wgpu::ShaderModule, vs: &str, fs: &str, format: wgpu::TextureFormat, blend: Option<wgpu::BlendState>) -> wgpu::RenderPipeline {
+    let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some(label), bind_group_layouts: &[Some(layout)], immediate_size: 0 });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(&pl),
+        vertex: wgpu::VertexState { module, entry_point: Some(vs), compilation_options: Default::default(), buffers: &[] },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(fs),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn texture(d: &wgpu::Device, label: &str, size: [u32; 2]) -> wgpu::TextureView {
+    d.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: GRAIN_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    })
+    .create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+/// One full-target pass of a fullscreen triangle.
+fn full_pass(encoder: &mut wgpu::CommandEncoder, label: &str, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, group: &wgpu::BindGroup) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipe);
+    pass.set_bind_group(0, group, &[]);
+    pass.draw(0..3, 0..1);
 }
 
 struct Slot {
+    kind: Kind,
     size: [u32; 2],
     view: wgpu::TextureView,
     grains_uniform: wgpu::Buffer,
     compose_uniform: wgpu::Buffer,
     grains_group: wgpu::BindGroup,
     compose_group: wgpu::BindGroup,
+    bloom: Option<Bloom>,
     /// What the target holds, for a still: the numbers and the time it was drawn with.
     drawn: Option<(Params, f32)>,
     /// The uniforms of the last frame, for the compose pass.
@@ -198,10 +303,30 @@ impl Pipes {
             cache: None,
         });
         let software = f.adapter().is_some_and(|a| software(&a.get_info()));
-        Pipes { key: f.device_key(), device, queue: f.queue.clone(), module, layout_grains, layout_compose, grains, compose: HashMap::new(), software }
+        let gold = {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("kit scene gold"), source: wgpu::ShaderSource::Wgsl(include_str!("scene/gold.wgsl").into()) });
+            let texture = |binding| wgpu::BindGroupLayoutEntry { binding, ..texture };
+            let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("kit scene gold"), entries: &[uniform, texture(1), texture(2)] });
+            let additive = Some(wgpu::BlendState { color: add, alpha: add });
+            Gold {
+                flakes: pipeline(&device, "kit scene gold flakes", &layout_grains, &module, "vs_gold", "fs_gold", GRAIN_FORMAT, additive),
+                down: pipeline(&device, "kit scene gold down", &layout, &module, "vs_full", "fs_down", GRAIN_FORMAT, None),
+                blur_h: pipeline(&device, "kit scene gold blur", &layout, &module, "vs_full", "fs_blur_h", GRAIN_FORMAT, None),
+                blur_v: pipeline(&device, "kit scene gold blur", &layout, &module, "vs_full", "fs_blur_v", GRAIN_FORMAT, None),
+                compose: HashMap::new(),
+                module,
+                layout,
+            }
+        };
+        Pipes { key: f.device_key(), device, queue: f.queue.clone(), module, layout_grains, layout_compose, grains, compose: HashMap::new(), software, gold }
     }
 
-    fn compose(&mut self, format: wgpu::TextureFormat) -> &wgpu::RenderPipeline {
+    fn compose(&mut self, kind: Kind, format: wgpu::TextureFormat) -> &wgpu::RenderPipeline {
+        if kind == Kind::Gold {
+            let (device, g) = (&self.device, &mut self.gold);
+            let (module, layout) = (&g.module, &g.layout);
+            return g.compose.entry(format).or_insert_with(|| pipeline(device, "kit scene gold compose", layout, module, "vs_full", "fs_compose", format, None));
+        }
         let (device, module, layout) = (&self.device, &self.module, &self.layout_compose);
         self.compose.entry(format).or_insert_with(|| {
             let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("kit scene compose"), bind_group_layouts: &[Some(layout)], immediate_size: 0 });
@@ -224,7 +349,7 @@ impl Pipes {
         })
     }
 
-    fn slot(&self, size: [u32; 2]) -> Slot {
+    fn slot(&self, kind: Kind, size: [u32; 2]) -> Slot {
         let d = &self.device;
         let tex = d.create_texture(&wgpu::TextureDescriptor {
             label: Some("kit scene grains"),
@@ -245,17 +370,47 @@ impl Pipes {
             layout: &self.layout_grains,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: grains_uniform.as_entire_binding() }],
         });
-        let compose_group = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("kit scene compose"),
-            layout: &self.layout_compose,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: compose_uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) }],
-        });
-        Slot { size, view, grains_uniform, compose_uniform, grains_group, compose_group, drawn: None, uniform: [0.0; 32] }
+        let group = |label, buffer: &wgpu::Buffer, a: &wgpu::TextureView, b: &wgpu::TextureView| {
+            d.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(label),
+                layout: &self.gold.layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(a) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(b) },
+                ],
+            })
+        };
+        let (compose_group, bloom) = match kind {
+            Kind::Dust => (
+                d.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("kit scene compose"),
+                    layout: &self.layout_compose,
+                    entries: &[wgpu::BindGroupEntry { binding: 0, resource: compose_uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) }],
+                }),
+                None,
+            ),
+            Kind::Gold => {
+                let bsize = [size[0].div_ceil(4), size[1].div_ceil(4)];
+                let a = texture(d, "kit scene gold bloom", bsize);
+                let b = texture(d, "kit scene gold bloom", bsize);
+                let bloom = Bloom {
+                    size: bsize,
+                    down: group("kit scene gold down", &grains_uniform, &view, &view),
+                    h: group("kit scene gold blur", &grains_uniform, &a, &a),
+                    v: group("kit scene gold blur", &grains_uniform, &b, &b),
+                    a,
+                    b,
+                };
+                (group("kit scene gold compose", &compose_uniform, &view, &bloom.a), Some(bloom))
+            }
+        };
+        Slot { kind, size, view, grains_uniform, compose_uniform, grains_group, compose_group, bloom, drawn: None, uniform: [0.0; 32] }
     }
 }
 
 /// The uniforms (dust.wgsl's `U`), the compose part left for `draw`.
-fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f32; 32] {
+fn uniform(p: &Params, size: [u32; 2], bloom: [u32; 2], time: f32, scale: f32, frame: u32) -> [f32; 32] {
     let mut u = [0.0; 32];
     u[0] = size[0] as f32;
     u[1] = size[1] as f32;
@@ -273,6 +428,15 @@ fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f3
     // tan(half of a 50 degree vertical field of view).
     u[13] = 0.466;
     u[14] = (frame % 64) as f32;
+    if p.kind == Kind::Gold {
+        // A wider aperture than the dust's: the near flakes are large soft discs.
+        u[9] = 0.0060 * p.focus;
+        u[12] = 3.0 + 0.8 * (time * 0.017).sin();
+        u[23] = p.rays;
+        u[24] = bloom[0] as f32;
+        u[25] = bloom[1] as f32;
+        u[26] = p.shine;
+    }
     u
 }
 
@@ -300,8 +464,8 @@ impl EffectCompositor for Scenes {
             let Some(p) = params_of(handle) else { continue };
             let size = [rect[2].round().clamp(1.0, 8192.0) as u32, rect[3].round().clamp(1.0, 8192.0) as u32];
             kept.push(handle);
-            if self.slots.get(&handle).is_none_or(|s| s.size != size) {
-                self.slots.insert(handle, pipes.slot(size));
+            if self.slots.get(&handle).is_none_or(|s| s.size != size || s.kind != p.kind) {
+                self.slots.insert(handle, pipes.slot(p.kind, size));
             }
             let slot = self.slots.get_mut(&handle).unwrap();
             // A still: the time asked for, or, on a software adapter, a moment chosen to look
@@ -319,7 +483,7 @@ impl EffectCompositor for Scenes {
                 continue;
             }
             let frame = if still.is_some() { 0 } else { self.frame };
-            slot.uniform = uniform(&p, size, time, scale, frame);
+            slot.uniform = uniform(&p, size, slot.bloom.as_ref().map_or([0, 0], |b| b.size), time, scale, frame);
             f.queue.write_buffer(&slot.grains_uniform, 0, &bytes(&slot.uniform));
             {
                 let mut pass = f.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -335,9 +499,14 @@ impl EffectCompositor for Scenes {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
-                pass.set_pipeline(&pipes.grains);
+                pass.set_pipeline(if p.kind == Kind::Gold { &pipes.gold.flakes } else { &pipes.grains });
                 pass.set_bind_group(0, &slot.grains_group, &[]);
                 pass.draw(0..6, 0..p.count);
+            }
+            if let Some(b) = &slot.bloom {
+                full_pass(f.encoder, "kit scene gold down", &b.a, &pipes.gold.down, &b.down);
+                full_pass(f.encoder, "kit scene gold blur", &b.b, &pipes.gold.blur_h, &b.h);
+                full_pass(f.encoder, "kit scene gold blur", &b.a, &pipes.gold.blur_v, &b.v);
             }
             slot.drawn = Some((p, time));
         }
@@ -371,7 +540,7 @@ impl EffectCompositor for Scenes {
             u[21] = y;
             pipes.queue.write_buffer(&slot.compose_uniform, 0, &bytes(&u));
             pass.set_scissor_rect(x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32);
-            pass.set_pipeline(pipes.compose(site.format));
+            pass.set_pipeline(pipes.compose(slot.kind, site.format));
             pass.set_bind_group(0, &slot.compose_group, &[]);
             pass.draw(0..3, 0..1);
         });

@@ -73,6 +73,9 @@ interface LockScreenProps {
   /** The dust's depth of field and brightness (dustBackground.tsx). */
   readonly focus?: number;
   readonly brightness?: number;
+  /** The gold's rays and shine (goldBackground.tsx). */
+  readonly rays?: number;
+  readonly shine?: number;
   /** Opens at rest: B's clock alone, A's row with nobody chosen. */
   readonly isInitiallyAtRest?: boolean;
   readonly initialText?: string;
@@ -129,7 +132,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, hasGlows, focus, brightness, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, hasGlows, focus, brightness, rays, shine, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -242,7 +245,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       testID={testID}
       style={{ w, h }}
     >
-      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} isLean={!hasGlows} focus={focus} brightness={brightness} />
+      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} shine={shine} />
       {showsClock ? (
         <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : design === "c" ? 0.1 : 0.1)), 0, null] }}>
           <LockClock isLarge={design === "b"} />
