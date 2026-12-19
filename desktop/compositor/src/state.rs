@@ -92,6 +92,12 @@ pub struct WinData {
     pub mapped: bool,
     /// Its step in the cascade from the centre, while it is shown there.
     pub step: Option<i32>,
+    /// Its corner radius in points, as declared (for now by the check's
+    /// `test_radius`; the shape protocol is stage 4): with one, it gets
+    /// rounded corners and a shadow (frames.rs).
+    pub radius: Option<u32>,
+    /// Its frame's own copies (frames.rs).
+    pub frame: crate::frames::WinFrame,
 }
 
 // Some protocol states are only held so their globals live.
@@ -181,6 +187,8 @@ pub struct Comp {
     pub shell: Vec<crate::shell::ShellProc>,
     /// The painter's global and the pieces it hands over (painter.rs).
     pub painter: crate::painter::Painter,
+    /// Each framed window's shadow and corners for the next frame (frames.rs).
+    pub frame_draws: crate::frames::Draws,
 }
 
 impl Comp {
@@ -285,6 +293,7 @@ impl Comp {
             held_zones: Vec::new(),
             shell: Vec::new(),
             painter,
+            frame_draws: Default::default(),
         })
     }
 
@@ -1125,7 +1134,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default() }));
         self.unmapped.push(window);
     }
 

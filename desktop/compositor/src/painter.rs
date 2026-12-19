@@ -137,10 +137,13 @@ fn cut(s: &str, max: usize) -> &str {
 /// A piece the compositor holds: its own copy.
 pub struct Piece {
     pub buf: MemoryRenderBuffer,
+    /// Its pixels (premultiplied ARGB, as in memory), for what is cut or
+    /// multiplied from it (frames.rs).
+    pub px: Vec<u8>,
+    /// Which answer it was (the serial): a new piece has a new number.
+    pub number: u64,
     /// The kind's two numbers (a shadow's inset, a cursor's hotspot).
-    #[allow(dead_code)] // read by the frames, in the next sub-stage
     pub a: i32,
-    #[allow(dead_code)]
     pub b: i32,
     bytes: usize,
     used: u64,
@@ -237,6 +240,14 @@ impl Painter {
             self.fallback.clear();
         }
         self.fallback.entry(key.clone()).or_insert_with(|| fallback(key)).clone()
+    }
+
+    /// The current set's piece for a key, if it has one (no fallback).
+    pub fn current(&mut self, key: &Key) -> Option<&Piece> {
+        self.tick += 1;
+        let p = self.current.as_mut()?.pieces.get_mut(key)?;
+        p.used = self.tick;
+        Some(p)
     }
 
     /// What the next frame draws (called before each frame).
@@ -539,7 +550,8 @@ impl Comp {
         };
         // Room for it: pieces not in use go first, oldest first, from the
         // set it is for; past that it is refused.
-        let bytes = px.len();
+        // Its pixels are kept twice: as they came, and in the renderer's buffer.
+        let bytes = px.len() * 2;
         let wanted: HashSet<Key> = self.painter.wanted.iter().cloned().collect();
         let total = |p: &Painter| p.current.as_ref().map_or(0, Set::bytes) + p.coming.as_ref().map_or(0, Set::bytes);
         while total(&self.painter) + bytes > STORE_MAX {
@@ -562,7 +574,7 @@ impl Comp {
         let is_current = self.painter.current.as_ref().is_some_and(|c| c.name == ask.set);
         if let Some(s) = self.painter_set(&ask.set) {
             s.failed.remove(&key);
-            s.pieces.insert(key, Piece { buf, a, b, bytes, used: tick });
+            s.pieces.insert(key, Piece { buf, px, number: u64::from(serial), a, b, bytes, used: tick });
         }
         if is_current {
             self.schedule_redraw();

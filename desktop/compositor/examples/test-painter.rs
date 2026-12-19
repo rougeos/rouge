@@ -5,7 +5,10 @@
 //!   test-painter [--set NAME] [--color RRGGBB] [--wait MS] [--slow MS] [--mode MODE]
 //!
 //! --wait: before its hello. --slow: every answer after the first waits
-//! this long. Modes, for the refusals: `normal`; `silent` (answers
+//! this long. Pieces are plain `--color`, but for two kinds: a shadow is
+//! a band all round, opaque, reaching 24 points outside its window when
+//! active and 12 when inactive (black, and grey 0x606060), clear inside;
+//! a corner mask is a hard-edged quarter disc. Modes, for the refusals: `normal`; `silent` (answers
 //! nothing); `hostile` (its first answer is one pixel too wide, its second
 //! over its kind's bound, its third for a serial never asked, then normal);
 //! `steal` (no hello; answers serials 1 to 40, asked of another painter).
@@ -35,8 +38,12 @@ mod proto {
 }
 use proto::rouge_painter_manager_v1::{self as mgr, RougePainterManagerV1};
 
+const SHADOW: u32 = mgr::Kind::Shadow as u32;
+const CORNER_MASK: u32 = mgr::Kind::CornerMask as u32;
+
 struct Paint {
     serial: u32,
+    scale: u32,
     kind: u32,
     state: u32,
     width: i32,
@@ -54,12 +61,12 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 
 impl Dispatch<RougePainterManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougePainterManagerV1, ev: mgr::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        let mgr::Event::Paint { serial, kind, state, width, height, .. } = ev;
+        let mgr::Event::Paint { serial, kind, state, scale, width, height, .. } = ev;
         let kind = match kind {
             wayland_client::WEnum::Value(k) => k as u32,
             wayland_client::WEnum::Unknown(k) => k,
         };
-        st.asked.push(Paint { serial, kind, state, width: width as i32, height: height as i32 });
+        st.asked.push(Paint { serial, scale, kind, state, width: width as i32, height: height as i32 });
     }
 }
 
@@ -143,17 +150,30 @@ fn main() {
                     _ => {}
                 }
             }
-            // Plain colour, with the kind and state in the alpha of the
-            // first pixel so a picture can tell pieces apart if needed.
-            let (kind, state) = (p.kind, p.state);
-            let buf = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
-                if x == 0 && y == 0 {
-                    [b, g, r, 255 - (kind * 16 + state) as u8 % 64]
-                } else {
-                    [b, g, r, 255]
+            let px = |pt: u32| ((pt * p.scale) as f64 / 120.0).round() as i32;
+            let (buf, a, bb) = match p.kind {
+                SHADOW => {
+                    let inactive = p.state & 1 == 1;
+                    let e = px(if inactive { 12 } else { 24 });
+                    let radius = px(p.state >> 1);
+                    let c = if inactive { 0x60 } else { 0 };
+                    let n = w;
+                    let buf = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
+                        if x < e || y < e || x >= n - e || y >= n - e { [c, c, c, 255] } else { [0, 0, 0, 0] }
+                    });
+                    (buf, e + radius, e)
                 }
-            });
-            painter.piece(serial, &buf, 0, 0);
+                CORNER_MASK => {
+                    let n = w as f64;
+                    let buf = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
+                        let d = ((n - x as f64 - 0.5).powi(2) + (n - y as f64 - 0.5).powi(2)).sqrt();
+                        if d <= n { [255, 255, 255, 255] } else { [0, 0, 0, 0] }
+                    });
+                    (buf, 0, 0)
+                }
+                _ => (buffer(&shm, &qh, w.max(1), h.max(1), |_, _| [b, g, r, 255]), 0, 0),
+            };
+            painter.piece(serial, &buf, a, bb);
             buf.destroy();
             conn.flush().ok();
         }

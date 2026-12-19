@@ -9,13 +9,19 @@
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
 //!   {"cmd":"windows"}   title, app id, geometry, focus of each window, and
-//!                       whether its client answers its pings (`answering`)
+//!                       whether its client answers its pings (`answering`),
+//!                       is maximized, and has a frame drawn (`framed`)
 //!   {"cmd":"close","id":N}  the window's polite close (xdg_toplevel.close;
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames
+//!
+//! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
+//! `test_piece` (a painter's piece shown at a place), `test_radius` (a
+//! window's corner radius, until the shape protocol) and `bench` (frames of
+//! the whole scene drawn in full, timed).
 //!
 //! What a client of it cannot do to the desktop:
 //! - stall it: nothing is written with the socket blocking; an answer is
@@ -72,6 +78,12 @@ enum Request {
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     Close { id: u64 },
+    /// `frames` frames of the whole scene drawn in full, each waited for:
+    /// their times (headless only).
+    Bench { frames: usize },
+    /// A window's corner radius in points, declared for it (until the shape
+    /// protocol, stage 4); 0 takes it away.
+    TestRadius { id: u64, radius: u32 },
     /// A painter's piece shown at a place (logical points), for the check.
     TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32 },
 }
@@ -400,6 +412,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
+            | Request::TestRadius { .. }
+            | Request::Bench { .. }
             if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
         }
@@ -457,6 +471,21 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such kind, or over its bound"}),
             }
         }
+        Request::Bench { frames } => match state.bench_frames(frames.min(500)) {
+            Ok(ms) => json!({"ok": true, "ms": ms}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::TestRadius { id, radius } => {
+            let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
+            match w.as_ref().and_then(|w| w.user_data().get::<RefCell<crate::state::WinData>>()) {
+                Some(d) => {
+                    d.borrow_mut().radius = (radius > 0).then_some(radius);
+                    state.schedule_redraw();
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such window"}),
+            }
+        }
         Request::Close { id } => {
             let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
             match w {
@@ -505,6 +534,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "width": size.w, "height": size.h,
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
                 "answering": state.answering(w),
+                "framed": state.frame_draws.contains_key(&win_id(w)),
                 "maximized": tl.with_pending_state(|s| {
                     s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Maximized)
                 }),

@@ -1,0 +1,314 @@
+//! Shadows and rounded corners from a window's geometry (T120 stage 2 (ii);
+//! docs/window-frames.md), made from the painter's pieces (painter.rs).
+//!
+//! A window gets them only when it has declared a corner radius (for now
+//! through the check's `test_radius`: the shape protocol is stage 4) and
+//! is not maximized or fullscreen. Without the painter's pieces it gets
+//! neither (the fallback: square corners and no shadow).
+//!
+//! - **The shadow** is one picture from the painter, a nine-slice: its four
+//!   corners drawn as they are, its four edges stretched, its centre never
+//!   drawn. The painter says how far it reaches outside the window (the
+//!   piece's `b`) and how large its corners are (`a`).
+//! - **The corners.** Neither renderer here can clip a surface by a
+//!   picture (Smithay's pixman frame takes masks for opacity only), so the
+//!   window's body is drawn as three rectangles of its own surfaces (the
+//!   strip between the top corners, the full-width middle, the strip
+//!   between the bottom corners), and each corner from a small copy of the
+//!   client's pixels there, multiplied by the painter's corner mask. The
+//!   copies are remade when the window commits. A window whose buffer is
+//!   not shared memory (dmabuf, on a real GPU only), or is cropped or
+//!   scaled by a viewport, keeps square corners: the GLES path that clips
+//!   in a shader is to come with the lab's measurement.
+//!
+//! Each window has its own copies of what it draws, so that no two
+//! elements of a frame share a buffer (the damage tracker follows
+//! elements by their buffer).
+
+use std::{cell::RefCell, collections::HashMap};
+
+use smithay::{
+    backend::{
+        allocator::Fourcc,
+        renderer::{
+            element::memory::MemoryRenderBuffer,
+            utils::{CommitCounter, with_renderer_surface_state},
+        },
+    },
+    desktop::Window,
+    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
+    utils::{Logical, Point, Rectangle, Transform},
+    wayland::shm::with_buffer_contents,
+};
+
+use crate::{
+    painter::{CORNER_MASK, Key, SHADOW},
+    state::{Comp, WinData},
+};
+
+/// The most a shadow may reach outside its window, in points.
+pub const SHADOW_REACH_MAX: u32 = 48;
+/// The largest corner radius, in points.
+pub const RADIUS_MAX: u32 = 32;
+
+/// One picture to draw: a buffer, the part of it (in its pixels), and
+/// where (logical).
+pub type Slice = (MemoryRenderBuffer, Rectangle<f64, Logical>, Rectangle<i32, Logical>);
+
+/// What a window's frame draws this frame.
+#[derive(Default, Clone)]
+pub struct Frame {
+    /// Behind the window.
+    pub shadow: Vec<Slice>,
+    /// Over the window's corners.
+    pub corners: Vec<Slice>,
+    /// The rectangles the window's own surfaces are cut to (logical,
+    /// absolute); empty: drawn whole.
+    pub body: Vec<Rectangle<i32, Logical>>,
+}
+
+/// A window's own copies, kept between frames.
+#[derive(Default)]
+pub struct WinFrame {
+    /// Which shadow piece the slices were cut from (its key and number).
+    shadow_from: Option<(Key, u64)>,
+    shadow: Vec<(MemoryRenderBuffer, i32, i32)>,
+    shadow_a: i32,
+    shadow_b: i32,
+    /// Which mask and which commit the corners were copied from.
+    corners_from: Option<(Key, u64, CommitCounter)>,
+    corners: Option<([MemoryRenderBuffer; 4], i32)>,
+}
+
+impl Comp {
+    /// Build each framed window's frame for the next picture (before each
+    /// frame; asks the painter for what is missing).
+    pub fn frames_prepare(&mut self) {
+        self.frame_draws.clear();
+        let scale = self.output.current_scale().fractional_scale();
+        let s120 = (scale * 120.0).round() as u32;
+        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        let mut asked = false;
+        for w in &windows {
+            let Some(tl) = w.toplevel() else { continue };
+            let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
+            let Some(radius) = data.borrow().radius else { continue };
+            let (full, active) = tl.with_pending_state(|s| {
+                (
+                    s.states.contains(xdg_toplevel::State::Maximized) || s.states.contains(xdg_toplevel::State::Fullscreen),
+                    s.states.contains(xdg_toplevel::State::Activated),
+                )
+            });
+            if full {
+                continue;
+            }
+            let Some(loc) = self.space.element_location(w) else { continue };
+            let geo = w.geometry();
+            let g = Rectangle::new(loc, geo.size);
+            let r = radius.min(RADIUS_MAX).min(g.size.w.max(0) as u32 / 2).min(g.size.h.max(0) as u32 / 2);
+            if r == 0 {
+                continue;
+            }
+            let px = |v: u32| (v as f64 * scale).round() as u32;
+            let mut frame = Frame::default();
+
+            // The shadow: state is the radius, doubled, plus one when inactive.
+            let side = 2 * (px(SHADOW_REACH_MAX) + px(r)) + 1;
+            if let Some(key) = Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, "") {
+                self.painter.want(key.clone());
+                asked = true;
+                let mut wf = data.borrow_mut();
+                let wf = &mut wf.frame;
+                match self.painter.current(&key) {
+                    Some(p) => {
+                        if wf.shadow_from.as_ref().is_none_or(|(k, n)| *k != key || *n != p.number) {
+                            let n = side as i32;
+                            let a = p.a.clamp(1, (n - 1) / 2);
+                            let b = p.b.clamp(0, a);
+                            wf.shadow = nine_slices(&p.px, n, a);
+                            wf.shadow_a = a;
+                            wf.shadow_b = b;
+                            wf.shadow_from = Some((key, p.number));
+                        }
+                        frame.shadow = place_slices(&wf.shadow, side as i32, wf.shadow_a, wf.shadow_b, g, scale);
+                    }
+                    None => {
+                        wf.shadow_from = None;
+                        wf.shadow.clear();
+                    }
+                }
+            }
+
+            // The corners.
+            let side = px(r);
+            if let Some(key) = Key::new(CORNER_MASK, r, side, side, s120, "") {
+                self.painter.want(key.clone());
+                asked = true;
+                let surface = tl.wl_surface().clone();
+                let mask = self.painter.current(&key).map(|p| (p.px.clone(), p.number));
+                let mut wd = data.borrow_mut();
+                let wf = &mut wd.frame;
+                let commit = with_renderer_surface_state(&surface, |s| s.current_commit()).unwrap_or_default();
+                match mask {
+                    Some((mask, number)) => {
+                        let from = (key.clone(), number, commit);
+                        if wf.corners_from.as_ref() != Some(&from) {
+                            wf.corners = corner_copies(&surface, geo.loc, geo.size, r as i32, &mask, side as i32);
+                            wf.corners_from = Some(from);
+                        }
+                        if let Some((bufs, n)) = &wf.corners {
+                            let ri = r as i32;
+                            let (x0, y0, x1, y1) = (g.loc.x, g.loc.y, g.loc.x + g.size.w - ri, g.loc.y + g.size.h - ri);
+                            let src = Rectangle::from_size((*n as f64, *n as f64).into());
+                            for (b, (x, y)) in bufs.iter().zip([(x0, y0), (x1, y0), (x0, y1), (x1, y1)]) {
+                                frame.corners.push((b.clone(), src, Rectangle::new((x, y).into(), (ri, ri).into())));
+                            }
+                            frame.body = vec![
+                                Rectangle::new((g.loc.x + ri, g.loc.y).into(), (g.size.w - 2 * ri, ri).into()),
+                                Rectangle::new((g.loc.x, g.loc.y + ri).into(), (g.size.w, g.size.h - 2 * ri).into()),
+                                Rectangle::new((g.loc.x + ri, g.loc.y + g.size.h - ri).into(), (g.size.w - 2 * ri, ri).into()),
+                            ];
+                        }
+                    }
+                    None => {
+                        wf.corners_from = None;
+                        wf.corners = None;
+                    }
+                }
+            }
+            if !frame.shadow.is_empty() || !frame.corners.is_empty() {
+                self.frame_draws.insert(crate::state::win_id(w), frame);
+            }
+        }
+        if asked {
+            self.painter_pump();
+        }
+    }
+}
+
+/// The eight outer slices of a nine-slice picture of `n` pixels a side
+/// with corners of `a`, each its own buffer: the corners (top-left,
+/// top-right, bottom-left, bottom-right), then the edges (top, bottom,
+/// left, right). Each with its width and height.
+fn nine_slices(px: &[u8], n: i32, a: i32) -> Vec<(MemoryRenderBuffer, i32, i32)> {
+    let m = n - 2 * a;
+    let cut = |x: i32, y: i32, w: i32, h: i32| {
+        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        for row in y..y + h {
+            let i = ((row * n + x) * 4) as usize;
+            out.extend_from_slice(&px[i..i + (w * 4) as usize]);
+        }
+        (MemoryRenderBuffer::from_slice(&out, Fourcc::Argb8888, (w, h), 1, Transform::Normal, None), w, h)
+    };
+    vec![
+        cut(0, 0, a, a),
+        cut(n - a, 0, a, a),
+        cut(0, n - a, a, a),
+        cut(n - a, n - a, a, a),
+        cut(a, 0, m, a),
+        cut(a, n - a, m, a),
+        cut(0, a, a, m),
+        cut(n - a, a, a, m),
+    ]
+}
+
+/// Where the slices go around a window `g`: the picture's corners at the
+/// corners of `g` grown by the reach `b`, `a` pixels a side.
+fn place_slices(slices: &[(MemoryRenderBuffer, i32, i32)], _n: i32, a: i32, b: i32, g: Rectangle<i32, Logical>, scale: f64) -> Vec<Slice> {
+    let c = (a as f64 / scale).round() as i32;
+    let e = (b as f64 / scale).round() as i32;
+    let o: Rectangle<i32, Logical> = Rectangle::new((g.loc.x - e, g.loc.y - e).into(), (g.size.w + 2 * e, g.size.h + 2 * e).into());
+    let (l, t, r, btm) = (o.loc.x, o.loc.y, o.loc.x + o.size.w - c, o.loc.y + o.size.h - c);
+    let (mw, mh) = (o.size.w - 2 * c, o.size.h - 2 * c);
+    let places: [(Point<i32, Logical>, (i32, i32)); 8] = [
+        ((l, t).into(), (c, c)),
+        ((r, t).into(), (c, c)),
+        ((l, btm).into(), (c, c)),
+        ((r, btm).into(), (c, c)),
+        ((l + c, t).into(), (mw, c)),
+        ((l + c, btm).into(), (mw, c)),
+        ((l, t + c).into(), (c, mh)),
+        ((r, t + c).into(), (c, mh)),
+    ];
+    slices
+        .iter()
+        .zip(places)
+        .filter(|(_, (_, (w, h)))| *w > 0 && *h > 0)
+        .map(|((buf, w, h), (at, size))| (buf.clone(), Rectangle::from_size((*w as f64, *h as f64).into()), Rectangle::new(at, size.into())))
+        .collect()
+}
+
+/// The client's pixels at the four corners of its geometry, multiplied by
+/// the mask (the top-left corner's, `ms` pixels a side, mirrored for the
+/// others); with their side in the buffer's pixels. None when the buffer is
+/// not shared memory, is transformed or cropped by a viewport, or is too
+/// small.
+fn corner_copies(
+    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+    geo_loc: Point<i32, Logical>,
+    geo_size: smithay::utils::Size<i32, Logical>,
+    r: i32,
+    mask: &[u8],
+    ms: i32,
+) -> Option<([MemoryRenderBuffer; 4], i32)> {
+    let (buffer, bs, view, size) = with_renderer_surface_state(surface, |s| {
+        let size = s.buffer_size()?;
+        if s.buffer_transform() != Transform::Normal {
+            return None;
+        }
+        Some((s.buffer()?.clone(), s.buffer_scale(), s.view()?, size))
+    })??;
+    // A viewport's crop or scale: not handled here.
+    if view.src != Rectangle::from_size(size.to_f64()) || view.dst != size {
+        return None;
+    }
+    if !(1..=4).contains(&bs) || ms <= 0 || mask.len() < (ms * ms * 4) as usize {
+        return None;
+    }
+    let n = r * bs;
+    with_buffer_contents(&buffer, |ptr, len, d| {
+        let opaque = match d.format {
+            smithay::reexports::wayland_server::protocol::wl_shm::Format::Argb8888 => false,
+            smithay::reexports::wayland_server::protocol::wl_shm::Format::Xrgb8888 => true,
+            _ => return None,
+        };
+        let (w, h, stride, offset) = (d.width, d.height, d.stride as usize, usize::try_from(d.offset).ok()?);
+        // Smithay checked the buffer against its pool when it was made.
+        if stride < (w as usize) * 4 || offset + stride * (h as usize) > len {
+            return None;
+        }
+        let corners = [(false, false), (true, false), (false, true), (true, true)];
+        let mut out = Vec::with_capacity(4);
+        for (right, bottom) in corners {
+            let x0 = if right { (geo_loc.x + geo_size.w - r) * bs } else { geo_loc.x * bs };
+            let y0 = if bottom { (geo_loc.y + geo_size.h - r) * bs } else { geo_loc.y * bs };
+            if x0 < 0 || y0 < 0 || x0 + n > w || y0 + n > h {
+                return None;
+            }
+            let mut px = vec![0u8; (n * n * 4) as usize];
+            for y in 0..n {
+                let row = offset + (y0 + y) as usize * stride + x0 as usize * 4;
+                // SAFETY: row + n * 4 <= offset + stride * h <= len, checked above.
+                let src = unsafe { std::slice::from_raw_parts(ptr.add(row), (n * 4) as usize) };
+                let my = if bottom { n - 1 - y } else { y } * ms / n;
+                for x in 0..n {
+                    let mx = if right { n - 1 - x } else { x } * ms / n;
+                    let m = mask[((my * ms + mx) * 4 + 3) as usize] as u32;
+                    let i = (x * 4) as usize;
+                    let o = ((y * n + x) * 4) as usize;
+                    for c in 0..4 {
+                        let v = if opaque && c == 3 { 255 } else { src[i + c] as u32 };
+                        px[o + c] = ((v * m + 127) / 255) as u8;
+                    }
+                }
+            }
+            out.push(MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (n, n), 1, Transform::Normal, None));
+        }
+        let arr: [MemoryRenderBuffer; 4] = out.try_into().ok()?;
+        Some((arr, n))
+    })
+    .ok()?
+}
+
+/// Frames by window id, for the scene.
+pub type Draws = HashMap<u64, Frame>;

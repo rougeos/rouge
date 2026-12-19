@@ -289,3 +289,15 @@ running; if not, exiting after painting is the next step.
    backend), by the framework's agent.
 4. **The real painter app in our look,** replacing the test painter; then server frames (stage 3)
    draw with its pieces.
+
+### Sub-stage (ii) as built
+
+Shadows and corners as above, in `src/frames.rs`, on both renderers by the same way: the body cut
+to three rectangles (Smithay's crop element) and the corners copied from the client's shared-memory
+buffer through the mask. A dmabuf window (only offered on a real GPU) keeps square corners until
+the GLES shader path, which is measured with it on the lab's GPU. Each window has its own copies of
+the slices it draws, so that no two elements of a frame share a buffer.
+
+The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
+machine: pixman 0.5 ms p95 without frames, 1.0 to 1.1 with; GLES on llvmpipe 2.2 and 5.5 to 5.7.
+The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).

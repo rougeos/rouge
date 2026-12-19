@@ -212,8 +212,18 @@ shares no build with the renderer.
   switches to a new set all at once, when every piece in use has come. Until a piece comes, and
   whenever a painter fails or goes, the compositor draws its own fallback, made in code (a plain
   bar, a disc for a button, no title, no shadow, square corners), and a painter that goes leaves
-  its set on screen. Nothing draws the pieces yet but the check's `test_piece`; frames use them
-  in the next sub-stage.
+  its set on screen.
+- **Shadows and rounded corners** (task T120, stage 2 (ii); `src/frames.rs`), from the painter's
+  pieces, for a window that has declared a corner radius (for now only through the check's
+  `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
+  the painter's nine-slice picture for the active or inactive state, placed as far outside the
+  window as the painter says. The corners: the window's surfaces are drawn cut to three
+  rectangles, and each corner from a copy of the client's pixels there multiplied by the
+  painter's corner mask, remade when the window commits (neither renderer here can clip by a
+  picture). A window whose buffer is not shared memory (dmabuf, on a real GPU only) or is cropped
+  or scaled by a viewport keeps square corners until the GLES path that clips in a shader. Without
+  the pieces, no shadow and square corners. Subsurfaces outside the window's geometry are cut
+  away on a framed window; its popups are not cut.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -326,7 +336,7 @@ What a client can and cannot do today:
 
 ## Not in it yet
 
-A background scene; panels; effects (shadows, corners, animations); several outputs; hot-plug;
+A background scene; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; compositor-drawn frames of T120; the start-up picture as the first
 frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
@@ -483,6 +493,17 @@ too wide, one over its kind's bound, and one for a serial never asked are each r
 line; pieces for serials asked of another painter are refused, and a flood of 40 costs 8 log
 lines and one more; before any piece the fallback is drawn; and a second set replaces the first
 all at once (pictures taken every 100 ms while it comes in show no mix).
+
+Then shadows and corners (task T120, stage 2 (ii)), by picture, with the test painter's pieces
+(a band reaching 24 points when active, 12 when inactive; a 12-point corner): a window with no
+radius has square corners and no shadow; with one, the pixels outside each of its four corners
+are the background's and those inside its own; the active window's shadow reaches 24 points and
+no further on all four sides; an inactive window's is the inactive piece, reaching 12; a maximized
+window gets nothing (its corners are its own). Then the frame time with six framed windows,
+drawn in full (`bench`, test input only), against a p95 bound per renderer
+(`FRAME_P95_BOUND_MS`); on a loaded machine (less than one free core, or the compositor waiting
+for a core more than a tenth of the time) it prints UNJUDGED, which is not a pass.
+`--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the
