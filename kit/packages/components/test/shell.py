@@ -114,6 +114,11 @@ def log_tail(a):
 
 
 def background_check(w):
+    # The session's own background (swaybg, from sway's `output bg`) is a client on the same
+    # level, and which of two backgrounds is on top is the compositor's choice: it is stopped for
+    # this check and started again after.
+    subprocess.run(["pkill", "-x", "swaybg"], timeout=5)
+    time.sleep(0.3)
     s = shell("background", 1)
     try:
         surf = shown_surface(s)
@@ -130,6 +135,7 @@ def background_check(w):
     finally:
         s.stop()
         log_tail(s)
+        sway("output", "*", "bg", "#3b4252", "solid_color")
 
 
 def bar_check(w):
