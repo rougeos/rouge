@@ -2208,6 +2208,242 @@ def t_session():
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     ok5 = all(rchecks.values()) and len(rchecks) == 7
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
+def t_session_ours():
+    """G6 (task T240; spec 34): the desktop's compositor (rouge/compositor.bst)
+    in a user's session, chosen for one user with `rouge-session start USER
+    --compositor rouge`. The leader writes a drop-in in that user's own
+    runtime units that replaces the TEST lines of rouge-compositor.service
+    and removes it when the session ends; the contract's lines stay. Shown:
+    the compositor runs as the user on the session's seat, a client draws,
+    a kill is a restart, a stop ends it inactive (success); a second user is
+    untouched; two starts after a stop come up (ours, then anvil), the one
+    without the option with no drop-in or choice left; a failure of ours
+    before ready on its first start ends the session once."""
+    import random
+    title = "The desktop's compositor in a user's session, chosen for that user only (rouge-session --compositor rouge)"
+    crit = ("`rouge-session start USER --compositor rouge --software` is refused and starts nothing. "
+            "`rouge-session start USER --compositor rouge` succeeds; the user's rouge-compositor.service runs "
+            "/usr/libexec/rouge-compositor (NotifyAccess=main, no EnvironmentFile) through one drop-in under the "
+            "user's runtime folder, and keeps Upholds=graphical-session.target and both ExecStopPost lines; "
+            "nothing is under /run/systemd/user; the choice file is root's, mode 644. Ours runs with the user's ID "
+            "in session.slice, with XDG_SESSION_ID naming the session, holding the screen's DRM device and an input "
+            "device; graphical-session.target is active and the manager holds WAYLAND_DISPLAY. Our client draws "
+            "90 to 101 % of its 280x176 window in its colour, 10 frames or more. A second signed-in user's unit runs "
+            "the TEST wrapper with no drop-in of ours. Ours killed is restarted (NRestarts 1) in the same session "
+            "and the target is active again. `rouge-session stop` leaves the unit inactive (success), no Wayland "
+            "socket, no drop-in and no choice file. Started again with the option it is ready (ours); started "
+            "again without it, anvil runs through the wrapper with no drop-in and no choice file. Ours failing "
+            "before ready on its first start (a DRM device that does not exist): `rouge-session start` fails, ours "
+            "ran once, 5 s later its unit is inactive (or failed) with no restart, the leader exited non-zero, no "
+            "display session is left, the drop-in is gone, and sign-out exits 0")
+    users = ["s1", "s2"]
+    pw = {u: f"{u}-{random.getrandbits(32):08x}" for u in users}
+    size = (280, 176)
+    colour = "e01b24"
+    ours = "/usr/libexec/rouge-compositor"
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g6-"), "qmp.sock")
+    d = overlay("G6")
+    v = vm(d, "G6", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+                                "-qmp", f"unix:{qsock},server=on,wait=off"])
+    ev, checks = [], {}
+    ids, mgrs = {}, {}
+
+    def rcrun(cmd, timeout=300, lines=8):
+        _, out = v.run(f"{{ {cmd} ; }} > /run/g6/out 2>&1; echo rc=$?; cut -c1-300 /run/g6/out | tail -{lines}",
+                       timeout=timeout)
+        m = re.search(r"^rc=(\d+)$", out, re.M)
+        return (int(m.group(1)) if m else -1), out
+
+    def facts(cmd, timeout=60):
+        rc, out = v.run(cmd, timeout=timeout)
+        return rc, out, dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
+
+    def state(u):
+        """The user's compositor unit, its process and what is around it."""
+        uid, mgr = ids[u], mgrs[u]
+        dropin = f"/run/user/{uid}/systemd/user/rouge-compositor.service.d/50-rouge-session.conf"
+        _, out, f = facts(
+            f"echo sid=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
+            f"echo unit=$(systemctl is-active rouge-session@{u}.service); "
+            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P Result rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo restarts=$({mgr} systemctl --user show -P NRestarts rouge-compositor.service 2>/dev/null); "
+            f"echo program=$({mgr} systemctl --user show -P ExecStart rouge-compositor.service 2>/dev/null | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p' | head -1); "
+            f"echo notify=$({mgr} systemctl --user show -P NotifyAccess rouge-compositor.service 2>/dev/null); "
+            f"echo envfiles=$({mgr} systemctl --user show -P EnvironmentFiles rouge-compositor.service 2>/dev/null | wc -w); "
+            f"echo upholds=$({mgr} systemctl --user show -P Upholds rouge-compositor.service 2>/dev/null); "
+            f"echo stoppost=$({mgr} systemctl --user show -P ExecStopPost rouge-compositor.service 2>/dev/null | grep -c -e compositor-stopped -e 'stop graphical-session.target'); "
+            f"echo dropins=$({mgr} systemctl --user show -P DropInPaths rouge-compositor.service 2>/dev/null); "
+            f"echo dropin=$([ -e {dropin} ] && echo yes || echo no); "
+            f"echo choice=$(stat -c %U:%a /run/rouge-session/{u} 2>/dev/null || echo none); "
+            f"echo system_user_units=$(ls -A /run/systemd/user 2>/dev/null | tr '\\n' ' '); "
+            f"echo target=$({mgr} systemctl --user is-active graphical-session.target 2>/dev/null); "
+            f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p'); "
+            f"pid=$(pgrep -u {uid} -f '^{ours}' | head -1); echo ours_pid=$pid; "
+            f"echo ours_count=$(pgrep -f '^{ours}' | wc -l); echo anvil=$(pgrep -u {uid} -x anvil | wc -l); "
+            f"[ -n \"$pid\" ] && {{ echo ours_uids=$(awk '/^Uid:/ {{print $2\"/\"$3}}' /proc/$pid/status); "
+            f"echo ours_cgroup=$(cut -d: -f3- /proc/$pid/cgroup); "
+            f"echo ours_session=$(tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
+            f"echo ours_drm=$(ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
+            f"echo ours_input=$(ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); }}; "
+            f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep -c '^wayland-'); "
+            f"echo vt=$(cat /sys/class/tty/tty0/active)")
+        return f
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run(f"command -v rouge-session && test -x {ours}")[0] != 0:
+            v.poweroff()
+            record("G6", title, crit, "recorded", "this image has no rouge-session or no rouge-compositor")
+            return
+        v.run("mkdir -p /run/g6 && chmod 755 /run/g6", check=True)
+        for u in users:
+            rc1, out1 = rcrun(f"NEWPASSWORD='{pw[u]}' rouge-accounts create {u} --size 1G", lines=3)
+            rc2, out2 = rcrun(f"PASSWORD='{pw[u]}' rouge-accounts signin {u}", lines=3)
+            checks[f"{u} created and signed in"] = rc1 == 0 and rc2 == 0
+            ev.append(f"--- {u}: create (rc {rc1})\n{out1}\n--- sign-in (rc {rc2})\n{out2}")
+            _, o = v.run(f"id -u {u}; id -g {u}")
+            uid, gid = o.split()[:2]
+            ids[u] = uid
+            mgrs[u] = (f"setpriv --reuid={uid} --regid={gid} --init-groups -- env -i PATH=/usr/bin:/bin "
+                       f"HOME=/home/{u} XDG_RUNTIME_DIR=/run/user/{uid} "
+                       f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus")
+            v.run(f"systemctl start user@{uid}.service")
+        u, u2 = users
+        U = f"{mgrs[u]} systemd-run --user --wait --pipe --quiet --collect --"
+
+        rc, out = rcrun(f"rouge-session start {u} --compositor rouge --software", timeout=60, lines=3)
+        f = state(u)
+        checks["--software refused with ours, nothing started"] = (rc != 0 and f.get("unit") != "active"
+                                                                  and f.get("choice") == "none")
+        ev.append(f"--- --compositor rouge --software (rc {rc})\n{out}")
+
+        rc, out = rcrun(f"rouge-session start {u} --compositor rouge", timeout=150, lines=20)
+        f = state(u)
+        sid = f.get("sid")
+        checks["session starts with ours"] = rc == 0 and f.get("compositor") == "active success" and bool(sid)
+        checks["ours through one drop-in of the user's, contract lines kept"] = (
+            f.get("program") == ours and f.get("notify") == "main" and f.get("envfiles") == "0"
+            and f.get("dropin") == "yes" and f.get("dropins", "").count("/run/user/") == 1
+            and "graphical-session.target" in f.get("upholds", "") and f.get("stoppost") == "2"
+            and f.get("anvil") == "0")
+        checks["the choice is root's, nothing under /run/systemd/user"] = (
+            f.get("choice") == "root:644" and "rouge-compositor" not in f.get("system_user_units", ""))
+        checks["ours as the user on the session's seat"] = (
+            f.get("ours_uids") == f"{ids[u]}/{ids[u]}" and f.get("ours_count") == "1"
+            and f.get("ours_cgroup") == f"/user.slice/user-{ids[u]}.slice/user@{ids[u]}.service/session.slice/rouge-compositor.service"
+            and f.get("ours_session") == sid and int(f.get("ours_drm") or 0) >= 1 and int(f.get("ours_input") or 0) >= 1
+            and f.get("target") == "active" and bool(f.get("manager_wayland")))
+        ev.append(f"--- rouge-session start {u} --compositor rouge (rc {rc})\n{out}\n{f}")
+
+        # A client, started as a service of the user's manager.
+        log = "/run/g6/client.log"
+        v.run(f"( {U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colour} "
+              f"--size {size[0]}x{size[1]} --seconds 8 > {log} 2>&1 & )")
+        end = time.time() + 120
+        while time.time() < end:
+            _, n = v.run(f"grep -c ' fps ' {log}; grep -c -E '^result mode=|: error:' {log}")
+            n = [int(x) for x in n.split() if x.isdigit()] + [0, 0]
+            if n[0] >= 2 or n[1] > 0:
+                break
+            time.sleep(1)
+        _, _, px = screendump(qsock, "G6-client")
+        end = time.time() + 90
+        while time.time() < end and v.run(f"grep -q -E '^result mode=|: error:' {log}")[0] != 0:
+            time.sleep(1)
+        _, out = v.run(f"grep -v ' fps ' {log} | cut -c1-300 | tail -10; grep ' fps ' {log} | tail -1")
+        n, exp = px.count(bytes.fromhex(colour)), size[0] * size[1]
+        m = re.search(r"result mode=\S+ frames=(\d+)", out)
+        frames = int(m.group(1)) if m else 0
+        checks["a client draws on ours"] = 0.9 * exp <= n <= 1.01 * exp and frames >= 10
+        ev.append(f"--- client: {n} pixels of #{colour} for {exp} ({n / exp:.3f}); {frames} frames\n{out}")
+
+        f2 = state(u2)
+        checks["the second user is untouched"] = (
+            f2.get("program") == "/usr/libexec/rouge-test/session/compositor" and f2.get("dropin") == "no"
+            and "50-rouge-session" not in f2.get("dropins", "") and f2.get("choice") == "none")
+        ev.append(f"--- the second user, {u2}\n{f2}")
+
+        # A kill is a restart, in the same session.
+        pid = f.get("ours_pid") or "0"
+        v.run(f"kill -KILL {pid}")
+        end, g = time.time() + 30, {}
+        while time.time() < end:
+            time.sleep(1)
+            g = state(u)
+            if g.get("ours_pid") not in ("", pid) and g.get("compositor") == "active success" and g.get("target") == "active":
+                break
+        checks["ours killed is restarted in the same session"] = (
+            g.get("restarts") == "1" and g.get("ours_pid") not in ("", pid) and g.get("sid") == sid
+            and g.get("unit") == "active" and g.get("target") == "active" and g.get("program") == ours)
+        ev.append(f"--- after a kill of ours (pid {pid})\n{g}")
+
+        rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
+        time.sleep(1)
+        g = state(u)
+        checks["stop: inactive (success), no socket, no drop-in, no choice"] = (
+            rc == 0 and g.get("compositor") == "inactive success" and g.get("sockets") == "0"
+            and g.get("dropin") == "no" and g.get("choice") == "none" and g.get("ours_count") == "0"
+            and g.get("sid") == "" and g.get("vt") == "tty1")
+        ev.append(f"--- rouge-session stop (rc {rc})\n{out}\n{g}")
+
+        # Two starts after the stop: ours, then the TEST compositor.
+        rc, out = rcrun(f"rouge-session start {u} --compositor rouge", timeout=150, lines=3)
+        g = state(u)
+        checks["started again with ours, ready"] = (rc == 0 and g.get("compositor") == "active success"
+                                                   and g.get("program") == ours and g.get("ours_count") == "1")
+        ev.append(f"--- second start with ours (rc {rc})\n{out}\n{g}")
+        rc2, out2 = rcrun(f"rouge-session stop {u}", timeout=60)
+        rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
+        g = state(u)
+        checks["then without the option: anvil, no drop-in, no choice"] = (
+            rc2 == 0 and rc == 0 and g.get("compositor") == "active success"
+            and g.get("program") == "/usr/libexec/rouge-test/session/compositor" and g.get("anvil") == "1"
+            and g.get("ours_count") == "0" and g.get("dropin") == "no" and g.get("choice") == "none"
+            and "50-rouge-session" not in g.get("dropins", ""))
+        ev.append(f"--- stop (rc {rc2}), then a start without the option (rc {rc})\n{out}\n{g}")
+        rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
+        rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
+        ev.append(f"--- stop (rc {rc}), sign-out (rc {rc2})\n{so}")
+
+        # Ours failing before ready on its first start: our own binary, given
+        # a DRM device that does not exist (bound over its path, test only).
+        v.run(f"cp {ours} /run/g6/rouge-compositor && printf '%s\\n' '#!/bin/sh' "
+              f"'echo \"g6: ours with a DRM device that does not exist\"' "
+              f"'exec /run/g6/rouge-compositor --drm-device /dev/dri/card-g6-none \"$@\"' > /run/g6/fail && "
+              f"chmod 755 /run/g6/fail /run/g6/rouge-compositor && mount --bind /run/g6/fail {ours}", check=True)
+        v.run(f"PASSWORD='{pw[u]}' rouge-accounts signin {u}", timeout=300)
+        rc, out = rcrun(f"rouge-session start {u} --compositor rouge", timeout=150, lines=8)
+        time.sleep(5)  # RestartSec=1: a restart in a dead session would have run by now
+        _, out2, a = facts(
+            f"echo compositor=$({mgrs[u]} systemctl --user show -P ActiveState -P SubState -P NRestarts rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo runs=$(journalctl -b _UID={ids[u]} -o cat --no-pager | grep -c 'g6: ours with a DRM device'); "
+            f"echo leader_status=$(systemctl show -P ExecMainStatus rouge-session@{u}.service); "
+            f"echo unit=$(systemctl is-active rouge-session@{u}.service); "
+            f"echo display=$(loginctl show-user {ids[u]} -p Display --value 2>/dev/null); "
+            f"echo vt=$(cat /sys/class/tty/tty0/active); "
+            f"echo dropin=$([ -e /run/user/{ids[u]}/systemd/user/rouge-compositor.service.d/50-rouge-session.conf ] && echo yes || echo no); "
+            f"journalctl -b _UID={ids[u]} -o cat --no-pager | grep -i -e 'drm' -e 'rouge-compositor' | tail -4 | cut -c1-200; "
+            f"journalctl -b -u rouge-session@{u}.service -o cat --no-pager | tail -3 | cut -c1-200")
+        v.run(f"umount {ours}")
+        rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
+        checks["ours failing before ready on its first start ends the session once"] = (
+            rc != 0 and a.get("compositor") in ("inactive dead 0", "failed failed 0") and a.get("runs") == "1"
+            and a.get("leader_status") not in ("", "0") and a.get("unit") != "active" and a.get("display") == ""
+            and a.get("vt") == "tty1" and a.get("dropin") == "no" and rc2 == 0)
+        ev.append(f"--- ours fails before ready (rouge-session start rc {rc})\n{out}\n{out2}\n--- sign-out (rc {rc2})\n{so}")
+        _, j = v.run(f"journalctl -b -u 'rouge-session@*' --no-pager -o short-monotonic | cut -c1-220 | tail -30", timeout=60)
+        ev.append(f"--- the session units' journal\n{j}")
+        v.poweroff()
+    except Exception:  # noqa: BLE001
+        ev.append(traceback.format_exc())
+        checks["harness"] = False
+        with contextlib.suppress(Exception):
+            v.stop()
+    ok = all(checks.values()) and bool(checks)
+    record("G6", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
+
+
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
 
 DEV_PORT = 2224          # the host's port forwarded to the guest's SSH port
@@ -3011,6 +3247,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
+TESTS["G6"] = t_session_ours  # the desktop's compositor in a user's session (task T240, spec 34)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it

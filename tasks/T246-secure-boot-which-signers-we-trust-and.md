@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T07:52Z
+updated: 2026-12-19T09:39Z
 ---
 
 ## Goal
@@ -21,3 +21,4 @@ Say which signers a machine's Secure Boot list (db) may hold for our boot chain 
 ## Log
 
 - 2026-12-19T07:52Z assigned: coordinator
+- 2026-12-19T09:39Z From the delivery proposal (T214): nothing checks an image's signature before an update is staged (the container policy accepts anything; spec 21 section 8's second check is not built). With public packages and TEST keys this is today's known state; it belongs with the signers question before any real key

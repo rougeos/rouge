@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T08:20Z
+updated: 2026-12-19T09:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -54,3 +54,4 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 - 2026-12-19T08:19Z Stage 1b on base/variants-2: variant-check's bound adds tmpfiles.d, PipeWire and WirePlumber conf.d, polkit rules.d named after the variant, and ALSA ucm2 under a vendor folder (freedesktop-sdk 26.08.6 has no alsa-ucm-conf, so our images carry no ucm2 at all); D-Bus system.d and system-services and polkit actions must be named exactly in the variant's list. On the real maps of run 50451585681, doctored: one of each passes when listed; an unlisted D-Bus policy, a wildcard in place of its exact name, and a replaced generic D-Bus policy, polkit action and PipeWire file each fail. Sealing and the variant job now read os/files/variants/<name>/initramfs-required when the image's VARIANT_ID is <name> or test-<name>; pages16k carries one (the aarch64 list less qcom_q6v5_pas). The kernel recipe's module floor is now a variable, min-modules (1000): BuildStream keys unchanged (0 of 791 and 802 moved), but the file changed, so the GitHub entry names KERNEL_KEY, kernel.yml's and the variant's move (one new save each; a restore by prefix still finds the same artifacts). A variant overriding it to 300 resolves to '-gt 300' (bst show; reverted).
 - 2026-12-19T08:19Z The Mac project's coordinator, on Mesa: our image's Mesa 26.2.8 looks for the kernel driver name 'asahi'; its kernel's GPU driver registers as 'aurora' and its M3 to M5 support needs its own Mesa branch (26.3 development). So an M1 can be tried on our stock Mesa (with a name alias on its side), but its first target, the M5, needs the replaced-Mesa seam: the owner's question 5 in this task now holds the M5's graphics, where before it was hypothetical
 - 2026-12-19T08:20Z Stage 1b committed on base/variants-2 (ac2f621d, from 114503c9, before the Node merge; not pushed). bst show on it: 0 of 791 and 0 of 802 generic keys moved, the variant kernel's key unchanged. The variant kernel's cache entry is not saved yet: main's run 50464075195 is pending; waiting for it (end: 150 min), then one dispatch.
+- 2026-12-19T09:41Z Coordinator: the 80 minutes without a log are a known wait, not a stall: stage 1b is committed locally and its agent waits for main's run 50464075195 to save the variant kernel's cache entry (a cold kernel build of about 84 minutes that started at 08:52 UTC, because the first entry had been saved under a branch that was then deleted: my ordering mistake at the merge). Expected about 10:15 UTC; the agent's wait ends at 10:50

@@ -1,8 +1,9 @@
 # Our own Wayland compositor, rouge-compositor (desktop/compositor, task
-# T236; this element, T240). Stage one: carried by the TEST/dev image only
-# (oci/test/stack.bst) and started by nothing; the session (spec 34) still
-# runs anvil. The lint job checks that no product image has
-# /usr/libexec/rouge-compositor.
+# T236; this element, T240). Carried by the TEST/dev image only
+# (oci/test/stack.bst, and test/session.bst depends on it); the session
+# (spec 34) runs anvil unless `rouge-session start USER --compositor rouge`
+# asks for this one, for that user's session. The lint job checks that no
+# product image has /usr/libexec/rouge-compositor.
 #
 # The pin is after the outside review's fixes (d29227e7) and the shell's
 # processes (9772de71): layer-shell is offered to the shell's own processes,
@@ -17,6 +18,14 @@
 # at the commit that include/graphics-test-sources.yml pins for anvil
 # (82b88fd): the two pins must move together. Moving the commit:
 # `os/tools/bst source track rouge/compositor.bst`. No patch of Smithay.
+#
+# Licences: every vendored crate's licence files are installed under
+# %{licensedir}/crates/NAME-VERSION/, with an index (crate, the licence
+# field of its Cargo.toml, the files). The build fails if the vendored
+# folders are not exactly the lock file's packages (all but our own), or
+# if a crate has neither a licence file nor a licence field. It is a
+# superset of what the binary links: cargo vendor takes every platform's
+# crates and the dev-dependencies too.
 kind: manual
 
 sources:
@@ -68,4 +77,47 @@ config:
   install-commands:
   - install -Dm755 desktop/compositor/target/release/rouge-compositor "%{install-root}%{libexecdir}/rouge-compositor"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
-  - install -Dm644 .cargo-home/vendor/smithay-0.7.0/LICENSE.txt "%{install-root}%{licensedir}/smithay-LICENSE.txt"
+  - |
+    set -eu
+    v=.cargo-home/vendor
+    out="%{install-root}%{licensedir}/crates"
+    want=0; name=""; ver=""
+    while IFS= read -r line; do
+      case "$line" in
+        '[[package]]') name=""; ver="" ;;
+        'name = "'*) name=${line#name = \"}; name=${name%\"} ;;
+        'version = "'*) ver=${line#version = \"}; ver=${ver%\"} ;;
+        'source = '*)
+          want=$((want + 1))
+          [ -d "$v/$name-$ver" ] || { echo "licences: $name $ver is in the lock file but not vendored"; exit 1; } ;;
+      esac
+    done < desktop/compositor/Cargo.lock
+    have=$(( $(ls "$v" | wc -l) ))
+    [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
+    mkdir -p "$out"
+    printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
+    n=0
+    for d in "$v"/*/; do
+      d=${d%/}; c=${d##*/}
+      lic=""; lf=""; files=""
+      while IFS= read -r l; do
+        case "$l" in
+          'license = "'*) [ -n "$lic" ] || { lic=${l#license = \"}; lic=${lic%\"}; } ;;
+          'license-file = "'*) [ -n "$lf" ] || { lf=${l#license-file = \"}; lf=${lf%\"}; } ;;
+        esac
+      done < "$d/Cargo.toml"
+      for f in "$d"/*; do
+        case "${f##*/}" in
+          [Ll][Ii][Cc][Ee][Nn][CcSs][Ee]* | [Cc][Oo][Pp][Yy][Ii][Nn][Gg]* | [Nn][Oo][Tt][Ii][Cc][Ee]* | [Uu][Nn][Ll][Ii][Cc][Ee][Nn][Ss][Ee]*)
+            files="$files ${f##*/}" ;;
+        esac
+      done
+      case " $files " in *" ${lf##*/} "*) ;; *) [ -z "$lf" ] || [ ! -e "$d/$lf" ] || files="$files $lf" ;; esac
+      [ -n "$lic$files" ] || { echo "licences: $c has neither a licence file nor a licence field"; exit 1; }
+      mkdir -p "$out/$c"
+      for f in $files; do cp -R "$d/$f" "$out/$c/"; done
+      printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
+      n=$((n + 1))
+    done
+    # The build sandbox has coreutils but no sed or grep: plain shell above.
+    echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
