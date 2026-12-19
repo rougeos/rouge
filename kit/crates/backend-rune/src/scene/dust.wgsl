@@ -137,7 +137,7 @@ fn vs_dust(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
 
     // It glints as it turns, is lit more inside the shaft, and fades with distance.
     let glint = 0.62 + 0.38 * sin(t * (0.5 + 1.7 * rnd(ii, 5u)) + TAU * rnd(ii, 6u));
-    let lit = 0.015 + 3.0 * light(center / u.size, t, aspect);
+    let lit = 0.004 + 3.4 * light(center / u.size, t, aspect);
     let fog = exp(-p.z * 0.11);
     let inside = select(0.0, 1.0, ndc.x > -1.3 && ndc.x < 1.3 && ndc.y > -1.3 && ndc.y < 1.3);
     let energy = u.look.x * 1.7 * (0.35 + 0.65 * rnd(ii, 7u)) * glint * lit * fog * seam * inside;
@@ -212,10 +212,13 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     c *= mix(1.9, 1.0, dark);
     // The volume of light the dust drifts through.
     let beam = mix(tone, vec3f(1.0, 0.9, 0.78), 0.45);
-    c += beam * light(uv, t, aspect) * 0.11 * u.look.x;
+    // Calm down the middle, where the clock, the names and the field sit: the light and the
+    // grains there are held back, the edges keep them.
+    let calm = exp(-pow((uv.x - 0.5) / 0.19, 2.0)) * smoothstep(0.98, 0.7, uv.y);
+    c += beam * light(uv, t, aspect) * 0.11 * u.look.x * (1.0 - 0.4 * calm);
     // The grains.
     let texel = vec2i(clamp(local, vec2f(0.0), u.size - vec2f(1.0)));
-    c += textureLoad(grains, texel, 0).rgb;
+    c += textureLoad(grains, texel, 0).rgb * (1.0 - 0.62 * calm);
     // A vignette, and a tone curve with a soft shoulder: light piles up without clipping.
     let v = (uv - 0.5) * vec2f(1.0, 1.15);
     c *= 1.0 - 0.38 * smoothstep(0.35, 0.95, length(v));

@@ -5,9 +5,7 @@ status: in-progress
 owner: launcher agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:19Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-19T00:13Z
 ---
 
 ## Goal
@@ -22,6 +20,10 @@ Which form for the quick launcher (Q168)? Three candidates are live in the canva
 2. A: a panel in the middle of the screen with a preview of the selected row, as Spotlight from 2014 to 2024
 3. B: a small menu from a search item at the menu bar's end, as Spotlight before 2014
 4. None of these: the GNOME kind, search and the app grid in one overview (T204's C)
+
+## Answer
+
+- 2026-12-19T00:13Z wrote: Answered by the owner's choice of the combined launcher (T219, D99), given in conversation on 2026-12-18: "Combined launcher looks good as a starting point." The quick launcher is the large search field at the top of the app grid's panel, not a separate surface.
 
 ## Done when
 
@@ -50,3 +52,5 @@ Which form for the quick launcher (Q168)? Three candidates are live in the canva
 - 2026-12-18T23:17Z Workflow run 50406296990 on 8156cfbe passed (arm64: build, unit and pictures, conformance with the first-frame check, both behaviour shards). Pictures of the 7 launcher entries read in light and dark: nothing cut or off the stage. First item's work is ready for the coordinator's look: kit/design/launcher.md (research, candidates, late-answer rule, speed targets, recommendation C and the proposed inbox question), entries under Prototypes/Desktop 'Desktop: quick launcher ...'. Not sent to the owner: the question is the coordinator's to ask.
 - 2026-12-18T23:19Z Candidates landed on main as e7848ce9 (branch run 50406296990 read: 7 arm64 jobs green; merged by the coordinator with the app grid's lines kept beside the launcher's in desktop.tsx, behaviour.py, behaviour.sh and the design index; merged tree type-checked, structure 3/3, the launcher's, the app grid's and the style rules' unit tests 18/18; the two behaviour parts run together for the first time on main's run). The owner's canvas took the 7 entries with no restart (healthy, 191 entries). The coordinator looked at the Mac renderer's pictures: the live entry in dark and the 'apps with files and a calculation' cases in light, all three candidates legible and inside their stages. The question is in the owner's inbox.
 - 2026-12-18T23:19Z asked: Which form for the quick launcher (Q168)? Three candidates are live in the canvas under Prototypes / Desktop, 'Desktop: quick launcher (compare)': type, use the arrows, Return and Escape; the 'Files arrive: 150 ms later' switch shows that a late result never changes what Return opens. Six more entries show the cases side by side. All three behave the same: apps first, then files, calculations and conversions as rows; nothing animates; rows do not change under the pointer. The research is kit/design/launcher.md. This goes with the app grid's question (T204): if you pick the GNOME kind here, the app grid's candidate C is the same surface. Smaller points you can answer in a note: whether the empty field shows nothing (the agent's pick) or the recent apps; whether Command-1 to 9 open the n-th row; whether it keeps the last text when opened again. (1: C: a bar attached under the middle of the menu bar, two-line rows, grows with its results (the agent's pick); 2: A: a panel in the middle of the screen with a preview of the selected row, as Spotlight from 2014 to 2024; 3: B: a small menu from a search item at the menu bar's end, as Spotlight before 2014; 4: None of these: the GNOME kind, search and the app grid in one overview (T204's C))
+- 2026-12-19T00:13Z answered: Answered by the owner's choice of the combined launcher (T219, D99), given in conversation on 2026-12-18: "Combined launcher looks good as a starting point." The quick launcher is the large search field at the top of the app grid's panel, not a separate surface.
+- 2026-12-19T00:13Z The owner's choice (D99) settles the form (Q168 (a)): the search lives at the top of the app grid's panel. This task keeps the rest: speed targets and how they are measured, ranking, the file index through the base system's service, and the build as a piece of the shell after brick 3 of specs/kit-plan.md.

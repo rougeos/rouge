@@ -326,7 +326,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
   const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
     const isOff = !isActive && !hasGlyphs;
     return (
-      <Hit role="button" aria-label={label} focusable={false} onPress={onPress} testID={testID && `${testID}-${kind}`}>
+      <Hit key={kind} role="button" aria-label={label} focusable={false} onPress={onPress} testID={testID && `${testID}-${kind}`}>
         <Light $inactive={isOff}>
           {!isOff && kind !== "close" ? <Dim $step={kind === "minimize" ? "one" : "two"} /> : undefined}
           {hasGlyphs ? <Icon icon={icon} size={8} stroke={3.5} /> : undefined}
