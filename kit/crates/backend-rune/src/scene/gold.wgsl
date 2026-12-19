@@ -203,21 +203,19 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let ndc = vec2f(p.x / (p.z * th * aspect), p.y / (p.z * th));
     var center = (ndc * vec2f(0.5, -0.5) + 0.5) * u.size;
 
-    // Near the shape's depth the flakes part around it (pushed down the field's slope) and
-    // catch its light.
+    // Near the shape's depth the flakes part around it: a flake inside the field is moved out
+    // along its slope, by up to 40 pt where the field is strong, so a calm margin follows the
+    // letters; those on the margin catch the letters' light.
     var pickup = 0.0;
     if (u.field.w > 0.5) {
-        let near = exp(-pow((zs - depth) / 0.9, 2.0));
+        let near = exp(-pow((zs - depth) / 1.3, 2.0));
+        let here = field_at(center);
         let dx = 6.0 * u.look.z;
-        let gx = field_at(center + vec2f(dx, 0.0)) - field_at(center - vec2f(dx, 0.0));
-        let gy = field_at(center + vec2f(0.0, dx)) - field_at(center - vec2f(0.0, dx));
-        var push = -vec2f(gx, gy) / (2.0 * dx) * 3000.0 * u.look.z * near;
-        let most = 70.0 * u.look.z;
-        if (length(push) > most) {
-            push = push * (most / length(push));
-        }
-        center += push;
-        pickup = field_at(center) * near;
+        let g = vec2f(field_at(center + vec2f(dx, 0.0)) - field_at(center - vec2f(dx, 0.0)), field_at(center + vec2f(0.0, dx)) - field_at(center - vec2f(0.0, dx)));
+        // On a ridge the slope vanishes: such a flake leaves upward or downward, by its index.
+        let away = select(vec2f(0.0, select(-1.0, 1.0, rnd(ii, 14u) < 0.5)), -normalize(g), length(g) > 1.0e-4);
+        center += away * smoothstep(0.02, 0.30, here) * 40.0 * u.look.z * near;
+        pickup = smoothstep(0.0, 0.25, here) * near;
     }
 
     let grain = mix(0.0024, 0.0095, pow(rnd(ii, 4u), 3.0));
