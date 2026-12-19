@@ -609,8 +609,9 @@ jobs:
       run: |
         sudo -E $BST --option variant generic artifact checkout --deps none --directory /src/.owners-generic oci/test/owners.bst
         sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps none --directory /src/.owners-variant oci/test/owners.bst
-        cp os/.owners-generic/owners.json out/owners-generic-aarch64.json
-        cp os/.owners-variant/owners.json "out/owners-${VARIANT}-aarch64.json"
+        sudo cp os/.owners-generic/owners.json out/owners-generic-aarch64.json
+        sudo cp os/.owners-variant/owners.json "out/owners-${VARIANT}-aarch64.json"
+        sudo chown "$(id -u)" out/owners-*.json
         sudo rm -rf os/.owners-generic os/.owners-variant
         sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps none --directory /src/.checkout-test oci/test/image.bst
         sudo os/tools/pack-oci os/.checkout-test out/rouge-test-aarch64.oci.tar.zst | tee out/archives-variant.txt
