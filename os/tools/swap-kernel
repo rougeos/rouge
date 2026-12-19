@@ -1,0 +1,192 @@
+#!/bin/bash
+# Put another kernel into one of our images and make a bootable disk from it:
+# replace the kernel and its modules, make the initramfs again with our dracut
+# configuration, assemble and sign the unified kernel image (UKI) with
+# os/tools/seal-image, install to a disk with os/tools/make-disk-subvol.
+# Written for T211 (our aarch64 image under a 16 KiB page kernel, spec 36);
+# the guide is os/docs/another-kernel.md. Runs on Linux as root with
+# podman, skopeo, zstd, qemu-img and the disk tools (the OrbStack machine
+# rouge-base on the Mac; there, through build/locks/heavy).
+#
+#   swap-kernel --image IMAGE --seal-tools TOOLS --kernel VMLINUZ --modules DIR
+#               --out DISK.qcow2 [--kit KIT] [--karg ARG]... [--drop-karg ARG]...
+#               [--required FILE] [--size 32G] [--keys DIR]
+#
+# IMAGE       an image archive as CI uploads it (rouge-test-aarch64.oci.tar.zst,
+#             from the artifact image-ARCH of a base run; it is COPIED, never
+#             consumed) or a podman reference already loaded. Must be UNSIGNED
+#             (the image as built, before seal-image).
+# TOOLS       seal-tools-ARCH.tar.zst from the same artifact, or that tree
+#             already unpacked.
+# VMLINUZ     the kernel's boot image (arm64: the EFI zboot vmlinuz.efi or
+#             Image; x86_64: bzImage).
+# DIR         the modules tree: DIR/<release>/ or DIR/lib/modules/<release>/,
+#             one release only, as `make modules_install` writes it (unsigned
+#             or signed by the kernel's own key). dtbs/ in it is kept as given.
+# KIT         optional: the relink kit our kernel element records
+#             (os/files/kernel/relink-kit record), for a kernel built with
+#             our configuration (an empty SYSTEM_EXTRA_CERTIFICATE slot,
+#             MODULE_SIG_FORCE). With it, sealing writes the module
+#             certificate into the kernel and signs every module, as for our
+#             own images. Without it, the modules are used as given, the
+#             script makes the initramfs itself, and module.sig_enforce=1 is
+#             dropped from the kernel arguments with lockdown=integrity, and
+#             the script says so loudly (a kernel built with
+#             MODULE_SIG_FORCE then refuses unsigned modules anyway).
+# Before building anything, the kernel's configuration (embedded, IKCONFIG,
+# or DIR/<release>/config) is checked against os/tools/kernel-required-options
+# (os/tools/kernel-check); a missing "need" option stops it.
+# --karg      add a kernel argument (into /usr/lib/bootc/kargs.d, so the UKI's
+#             signed command line holds it). Repeatable.
+# --drop-karg remove an argument our kargs.d files set. Repeatable.
+# --required  the list of modules the initramfs must hold (default
+#             os/files/bootc/initramfs-required-ARCH). A kernel that builds
+#             a listed driver in, or lacks it, needs its own list.
+# --keys      keep the throwaway TEST keys there (for Secure Boot enrolment);
+#             by default they are made for this disk and deleted.
+set -euo pipefail
+R=$(cd "$(dirname "$(realpath "$0")")/../.." && pwd)   # the checkout: os/tools/ -> ../..
+image= tools= kernel= modules= out= kit= required= size=32G keepkeys=
+kargs=() drops=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --image) image=$2; shift 2 ;;
+    --seal-tools) tools=$2; shift 2 ;;
+    --kernel) kernel=$2; shift 2 ;;
+    --modules) modules=$2; shift 2 ;;
+    --out) out=$2; shift 2 ;;
+    --kit) kit=$2; shift 2 ;;
+    --karg) kargs+=("$2"); shift 2 ;;
+    --drop-karg) drops+=("$2"); shift 2 ;;
+    --required) required=$2; shift 2 ;;
+    --size) size=$2; shift 2 ;;
+    --keys) keepkeys=$2; shift 2 ;;
+    *) echo "swap-kernel: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+for v in image tools kernel modules out; do [ -n "${!v}" ] || { echo "swap-kernel: --${v/tools/seal-tools} is required" >&2; exit 2; }; done
+[ "$(id -u)" = 0 ] || { echo "swap-kernel: run as root" >&2; exit 2; }
+arch=$(uname -m)
+[ -d "$modules/lib/modules" ] && modules=$modules/lib/modules
+[ "$(ls "$modules" | wc -l)" = 1 ] || { echo "swap-kernel: $modules must hold one release" >&2; exit 2; }
+kver=$(ls "$modules")
+# 0. Before anything is built: does this kernel have what our user space
+#    needs? Its embedded configuration (IKCONFIG), else the modules tree's
+#    config file.
+here=$(dirname "$(realpath "$0")")
+cfgsrc=$kernel
+[ -f "$modules/$kver/config" ] && cfgsrc=$modules/$kver/config
+python3 -I "$here/kernel-check" "$cfgsrc" "$here/kernel-required-options" || {
+  echo "swap-kernel: the kernel lacks options our image needs (above); nothing built" >&2; exit 1; }
+tag=localhost/swap-kernel-$$
+work=$(mktemp -d /var/tmp/swap-kernel.XXXXXX)
+ctr=
+cleanup() {
+  [ -n "$ctr" ] && { podman unmount "$ctr" >/dev/null 2>&1 || true; podman rm -f "$ctr" >/dev/null 2>&1 || true; }
+  podman rmi -f "$tag:base" "$tag:swapped" "$tag:stage" "$tag:sealed" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+log() { echo "swap-kernel: $*"; }
+t0=$(date +%s)
+
+# 1. The image, and the tools (a private copy of os/tools and os/files/bootc,
+#    so that another required list can be given without touching the checkout).
+if [ -f "$image" ]; then
+  cp "$image" "$work/image.oci.tar.zst"
+  "$R/os/tools/load-image" "$work/image.oci.tar.zst" "$tag:base" >/dev/null
+else
+  podman tag "$image" "$tag:base"
+fi
+mkdir -p "$work/seal-tools"
+if [ -f "$tools" ]; then zstd -q -d -c "$tools" | tar -C "$work/seal-tools" -xf -; else cp -al "$tools/." "$work/seal-tools/"; fi   # hard links: the kit subtree is replaced, never written
+rm -rf "$work/seal-tools/usr/src/rouge-kernel-relink"
+if [ -n "$kit" ]; then
+  mkdir -p "$work/seal-tools/usr/src/rouge-kernel-relink"
+  cp -a "$kit" "$work/seal-tools/usr/src/rouge-kernel-relink/$kver"
+fi
+mkdir -p "$work/os/files"
+cp -a "$R/os/tools" "$work/os/tools"
+cp -a "$R/os/files/bootc" "$work/os/files/bootc"
+[ -z "$required" ] || cp "$required" "$work/os/files/bootc/initramfs-required-$arch"
+
+# 2. The kernel and modules swapped in, and the kernel arguments.
+ctr=$(podman create "$tag:base" /bin/true)
+root=$(podman mount "$ctr")
+old=$(ls "$root/usr/lib/modules")
+log "image's kernel: $old; new: $kver"
+rm -rf "$root/usr/lib/modules/"*
+cp -a "$modules/$kver" "$root/usr/lib/modules/$kver"
+rm -f "$root/usr/lib/modules/$kver/build" "$root/usr/lib/modules/$kver/source"
+install -m644 "$kernel" "$root/usr/lib/modules/$kver/vmlinuz"
+depmod -b "$root/usr" "$kver"
+kd=$root/usr/lib/bootc/kargs.d
+if [ -z "$kit" ]; then
+  drops+=("module.sig_enforce=1" "lockdown=integrity")
+  echo "swap-kernel: ******************************************************************" >&2
+  echo "swap-kernel: FOREIGN KERNEL (no relink kit): its modules are not signed by a key" >&2
+  echo "swap-kernel: this image trusts. DROPPING module.sig_enforce=1 and lockdown=integrity" >&2
+  echo "swap-kernel: from the kernel arguments. This disk is NOT a secured image." >&2
+  echo "swap-kernel: ******************************************************************" >&2
+fi
+for d in "${drops[@]}"; do
+  for f in "$kd"/*.toml; do
+    python3 -I - "$f" "$d" <<'PY'
+import re, sys
+f, arg = sys.argv[1], sys.argv[2]
+t = open(f).read()
+n = re.sub(r'\s*"%s"\s*,?' % re.escape(arg), "", t)
+n = re.sub(r",\s*\]", "]", n)
+if n != t:
+    open(f, "w").write(n)
+    print(f"swap-kernel: dropped {arg} from {f.rsplit('/', 1)[1]}")
+PY
+  done
+done
+if [ ${#kargs[@]} -gt 0 ]; then
+  printf 'kargs = [%s]\n' "$(printf '"%s", ' "${kargs[@]}" | sed 's/, $//')" > "$kd/90-swap-kernel.toml"
+  log "added: ${kargs[*]}"
+fi
+# 3. Without a kit, seal-image keeps the initramfs it finds: make it here, as
+#    seal-image (and rouge/initramfs.bst) make it, in the image itself (a
+#    throwaway commit of the swapped tree, to run dracut in). With a kit,
+#    seal-image makes it again from the signed modules; it only needs a file
+#    to move out.
+if [ -z "$kit" ]; then
+  podman commit -q "$ctr" "$tag:stage" >/dev/null
+  sde=$(stat -c %Y "$root/usr/lib/os-release")
+  podman run --rm --network none -v "$work:/work" -e SOURCE_DATE_EPOCH="$sde" "$tag:stage" \
+    sh -c 'set -e; ls -d /usr/lib/*-linux-gnu > /etc/ld.so.conf
+      if [ -L /root ]; then rm /root; mkdir -m 0700 /root; fi
+      exec dracut --quiet --force --reproducible --no-hostonly --no-machineid --zstd --kver "$1" /work/initramfs.img' _ "$kver" \
+    > "$work/dracut.log" 2>&1 || { cat "$work/dracut.log"; exit 1; }
+  cat "$work/dracut.log"
+  ! grep -E 'dracut\[E\]|dracut-install: ERROR|FAILED' "$work/dracut.log" || { echo "swap-kernel: dracut reported an error" >&2; exit 1; }
+  install -m644 "$work/initramfs.img" "$root/usr/lib/modules/$kver/initramfs.img"
+  podman rmi -f "$tag:stage" >/dev/null
+else
+  : > "$root/usr/lib/modules/$kver/initramfs.img"
+fi
+# One flat layer: the swap deletes files of the image's layers, and
+# seal-image's layer rewriting (layerkeep) does not handle whiteouts. A test
+# disk loses nothing by it (the layers only matter to updates).
+labels=$(podman image inspect --format '{{range $k, $v := .Config.Labels}}{{$k}}={{$v}}{{"\n"}}{{end}}' "$tag:base")
+changes=(); while IFS= read -r l; do [ -n "$l" ] && changes+=(--change "LABEL $l"); done <<<"$labels"
+podman unmount "$ctr" >/dev/null
+podman export "$ctr" | podman import -q "${changes[@]}" - "$tag:swapped" >/dev/null
+podman rm -f "$ctr" >/dev/null; ctr=
+log "swapped image: one layer, labels: $(echo $labels)"
+# Flattening must keep file capabilities (newuidmap, newgidmap): compare.
+caps() { local c r; c=$(podman create "$1" /bin/true); r=$(podman mount "$c"); getcap -r "$r/usr" 2>/dev/null | sed "s|^$r||" | sort; podman unmount "$c" >/dev/null; podman rm -f "$c" >/dev/null; }
+[ "$(caps "$tag:base")" = "$(caps "$tag:swapped")" ] || { echo "swap-kernel: file capabilities lost in flattening" >&2; exit 1; }
+
+# 4. Seal (throwaway TEST keys) and install.
+keys=${keepkeys:-$work/keys}
+rm -rf "$keys"; "$work/os/tools/test-keys" "$keys" >/dev/null
+rc=0; "$work/os/tools/seal-image" "$work/seal-tools" "$tag:swapped" "$tag:sealed" "$keys" > "$out.seal.log" 2>&1 || rc=$?
+grep -E '^(uki_cmdline|signed|kernel with|initramfs from|module certificates|seal-image)' "$out.seal.log" || true
+[ "$rc" = 0 ] || { echo "swap-kernel: seal-image failed ($rc); its log: $out.seal.log" >&2; tail -30 "$out.seal.log"; exit 1; }
+"$work/os/tools/make-disk-subvol" "$tag:sealed" "$work/disk.raw" "$size" 1G >/dev/null
+qemu-img convert -O qcow2 "$work/disk.raw" "$out.new"
+mv "$out.new" "$out"
+log "disk: $out ($(du -h "$out" | cut -f1)) in $(( $(date +%s) - t0 )) s"

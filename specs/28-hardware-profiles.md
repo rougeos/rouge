@@ -87,6 +87,8 @@ Every hardware-specific addition with a real case found, sorted by class. "Verif
 
 On x86_64, **Nvidia with the open modules is the only candidate that needs its own image.** The closed 580 driver for older cards would be a second one, optional and time-limited. On aarch64, nothing needs its own image today: the Apple Silicon image comes from its kernel, not from an addition. A few small closed parts (Broadcom `wl`, DisplayLink) are borderline. They are small, so their question is licence and maintenance, not image count; the owner may prefer to leave them out.
 
+**Apple Silicon and the page size (T211, 2026-12-18).** The page size does not make Apple Silicon a separate user space. Our aarch64 TEST image, unchanged but for a kernel built with 16 KiB pages and its modules, starts and passes the checks and suites that were run ([spec 36](36-page-sizes.md)). So the Apple image is a hardware variant on the shared aarch64 user space: its own kernel element, modules and signed kernel image, everything else the same. One disk layout serves both page sizes if every on-disk block stays at 4 KiB: btrfs sectors (now passed explicitly to `mkfs.btrfs`), erofs blocks and fs-verity blocks. How to try another kernel on our image: [os/docs/another-kernel.md](../os/docs/another-kernel.md). Recording this as the variant decision is pending.
+
 ## 5. Kernel builds
 
 | Target | One kernel with a broad configuration? | Why | Status |
