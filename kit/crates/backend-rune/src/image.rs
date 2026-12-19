@@ -259,6 +259,12 @@ pub fn settle(h: &Host) -> bool {
 
 fn report(id: NodeId, e: &mut Entry) {
     e.reported = true;
+    // KIT_IMAGE_TRACE: one line per settled picture, with the renderer's picture it drew from (two
+    // elements of one source at one size share one: test/images.py).
+    if std::env::var_os("KIT_IMAGE_TRACE").is_some() {
+        let pic = e.picture.as_ref().map(|p| format!("{:?}", p.id())).unwrap_or_default();
+        eprintln!("kit: image trace {} {} picture {pic} held {:?}", e.key, e.state.name(), e.held);
+    }
     match &e.state {
         State::Shown { width, height } if e.listens & listen::LOAD != 0 => {
             crate::emit(Event::Load { id, width: *width, height: *height })
