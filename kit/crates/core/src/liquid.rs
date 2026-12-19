@@ -8,15 +8,16 @@
 //! cosines after), so that any moment can be drawn alone (`at`), a slow frame does not slow it,
 //! and the interface does nothing per frame.
 //!
-//! The emergence: the pill starts inside the bar and comes down; while it does, the bar's edge
-//! and the pill's top are drawn towards each other at the middle and joined by a smooth minimum
-//! whose radius is wide there, so they are one surface with a neck. The neck thins faster as it
-//! gets thin (its width goes as the time left to the break to the power 2/3, as a liquid's neck
-//! pinching under surface tension), breaks at `separate` of the duration, and then the pill
-//! settles to its place with a small overshoot while the two pulled ends spring back (the bar's
-//! edge with a small rebound, the pill's top with a small dent). The return: the pill rises,
-//! accelerating, reaches for the bar at the middle, joins it and is drawn in; the bar's edge
-//! swells where it went in and settles.
+//! The emergence: the pill starts inside the bar and comes down, held to it by a neck (a stroke
+//! from the bar to the pill, flared into each by a smooth minimum). The neck thins slowly at
+//! first, then faster and faster: its thickness goes as the time left to the break to the power
+//! 2/3, as a liquid neck pinching under surface tension. It breaks at `separate` of the duration,
+//! where it is thinnest (the middle); what is left of it on each side is drawn back in; the pill,
+//! carried past its place by `stretch`, springs back a little beyond it and settles; the bar's edge
+//! rings once and the pill's top is pressed in a little and comes back. The return: the pill
+//! rises, accelerating; each side reaches for the other at the middle; they join, the bridge
+//! widening as the root of the time since they touched (as two drops that meet); the pill is drawn
+//! in and the bar's edge swells where it went in and settles.
 
 use std::collections::BTreeMap;
 
@@ -77,12 +78,16 @@ pub struct Shape {
     /// Its vertical and horizontal scales.
     pub sy: f32,
     pub sx: f32,
-    /// How far the bar's edge is pulled down at the middle (never up: the bar is not ours to draw).
+    /// How far the bar's edge is pressed down at the middle (never up: the bar is not ours to draw).
     pub dip: f32,
     /// How far the pill's top is pulled up at the middle (negative: pressed in).
     pub lift: f32,
-    /// The smoothing radius at the middle.
-    pub neck: f32,
+    /// The neck: a vertical stroke from inside the bar to the pill's middle, this thick on each
+    /// side. At zero it is a line; below zero it has let go, and what is left of it on each side
+    /// is drawn back in as it goes further below (gone past minus `smooth`).
+    pub radius: f32,
+    /// The smoothing radius at the middle, where the neck flares into the bar and the pill.
+    pub smooth: f32,
 }
 
 /// A damped cosine from 1 to 0 with no speed at its start: `e^(-a t) (cos w t + a/w sin w t)`,
@@ -92,67 +97,93 @@ fn settle(t: f32, a: f32, period: f32) -> f32 {
     (-a * t).exp() * ((w * t).cos() + a / w * (w * t).sin())
 }
 
+/// A damped sine from 0, its first swing 1 high at most: a kick that rings out.
+fn ring(t: f32, a: f32, period: f32) -> f32 {
+    (-a * t).exp() * (std::f32::consts::TAU / period * t).sin()
+}
+
 fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Where the pill starts and ends inside the bar: wholly hidden, its bottom far enough above the
-/// edge that the smoothing does not reach it.
-fn hidden(p: &Params) -> f32 {
-    -(p.height + FILLET + p.neck + 2.0)
+impl Params {
+    /// The smoothing radius where the neck flares.
+    fn smooth(&self) -> f32 {
+        FILLET + self.neck
+    }
+
+    /// How far below zero the neck's radius goes once let go: far enough that nothing of it is
+    /// left.
+    fn gone(&self) -> f32 {
+        -(self.smooth() + 2.0)
+    }
+
+    /// Where the pill starts and ends inside the bar: wholly hidden, its bottom far enough above
+    /// the edge that the smoothing does not reach it.
+    fn hidden(&self) -> f32 {
+        -(self.height + self.smooth() + 2.0)
+    }
+
+    /// The neck's radius when it starts: a little under half the pill's height.
+    fn neck_start(&self) -> f32 {
+        0.42 * self.height
+    }
 }
 
 /// The emergence at `t` seconds.
 pub fn emerge(p: &Params, t: f32) -> Shape {
-    let rest = Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, neck: FILLET };
+    let rest = Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), smooth: p.smooth() };
     if t >= p.duration {
         return rest;
     }
-    let h = -hidden(p);
-    let k = FILLET + p.neck;
+    let h = -p.hidden();
     let tb = p.separate * p.duration;
-    // Where the pill's top is when the neck breaks: the neck spans half the smoothing radius
-    // (where a polynomial smooth minimum of two facing surfaces stops joining them) plus what is
-    // pulled out of each side.
-    let top_b = k / 2.0 + p.stretch;
-    // The pulled length at the break, shared by the two sides.
-    let pulled = |top: f32, gap: f32| (top - gap).max(0.0);
-    let x = (t / tb).min(1.0);
-    // Before the break: the pill comes down, slowing as the neck holds it; the gap the neck has to
-    // close at the middle grows as (1 - x)^(4/3) runs out, so its width (as the root of what is
-    // left) goes as (time left)^(2/3).
-    let attach = |x: f32| {
-        let y = 1.0 - x;
-        let top = -h + (top_b + h) * (1.0 - y * y);
-        let gap = k / 2.0 - (k / 2.0 + h) * y.powf(4.0 / 3.0);
-        let pull = pulled(top, gap);
-        (top, pull)
-    };
-    let (top_break, pull_break) = attach(1.0);
-    let stretch_of = |pull: f32| 1.0 + 0.06 * (pull / p.height.max(1.0) * 4.0).min(1.0);
+    // Where the pill's top is when the neck breaks: carried past its place by `stretch`.
+    let top_b = p.gap + p.stretch;
     let s = if t < tb {
-        let (top, pull) = attach(x);
-        let sy = stretch_of(pull);
-        Shape { top, sy, sx: 1.0 - 0.25 * (sy - 1.0), dip: 0.55 * pull, lift: 0.45 * pull, neck: k }
-    } else {
-        // After the break: each part springs back on its own curve, the pulled ends fastest.
-        let tau = t - tb;
-        let top = p.gap + (top_break - p.gap) * settle(tau, 9.0, 0.34);
-        let sy = 1.0 + (stretch_of(pull_break) - 1.0) * settle(tau, 11.0, 0.26);
+        // Before the break: the pill comes down, slowing as the neck holds it. The neck thins as
+        // (time left)^(2/3), as a liquid's under surface tension: slowly at first, then faster
+        // and faster, to nothing at the break.
+        let y = 1.0 - t / tb;
+        let sy = 1.0 + 0.05 * (1.0 - y) * (1.0 - y);
         Shape {
-            top,
+            top: -h + (top_b + h) * (1.0 - y * y),
             sy,
-            sx: 1.0 - 0.25 * (sy - 1.0),
-            dip: (0.55 * pull_break * settle(tau, 13.0, 0.22)).max(0.0),
-            lift: 0.45 * pull_break * settle(tau, 12.0, 0.24),
-            neck: FILLET + p.neck * (-tau / 0.05).exp(),
+            sx: 1.0 - 0.2 * (sy - 1.0),
+            dip: 0.0,
+            lift: 0.0,
+            radius: p.neck_start() * y.powf(2.0 / 3.0),
+            smooth: p.smooth(),
+        }
+    } else {
+        // After the break: what is left of the neck on each side is drawn back in at once; the
+        // pill springs back to its place, a little beyond, and settles; the bar's edge, let go,
+        // rings once; the pill's top, let go, is pressed in a little and comes back.
+        let tau = t - tb;
+        let sy = 1.0 + 0.05 * settle(tau, 11.0, 0.26) - 0.02 * ring(tau, 9.0, 0.3);
+        Shape {
+            top: p.gap + p.stretch * settle(tau, 9.0, 0.34),
+            sy,
+            sx: 1.0 - 0.2 * (sy - 1.0),
+            dip: (0.05 * p.height * ring(tau, 10.0, 0.24)).max(0.0),
+            lift: -0.04 * p.height * ring(tau, 9.0, 0.26),
+            radius: p.gone() * (1.0 - (-tau / 0.035).exp()),
+            smooth: p.smooth(),
         }
     };
     // The last sixth of the duration eases what is left of the springs into the rest exactly.
     let f = 1.0 - smoothstep(p.duration * 5.0 / 6.0, p.duration, t);
     let mix = |a: f32, b: f32| b + (a - b) * f;
-    Shape { top: mix(s.top, rest.top), sy: mix(s.sy, 1.0), sx: mix(s.sx, 1.0), dip: mix(s.dip, 0.0), lift: mix(s.lift, 0.0), neck: mix(s.neck, FILLET) }
+    Shape {
+        top: mix(s.top, rest.top),
+        sy: mix(s.sy, 1.0),
+        sx: mix(s.sx, 1.0),
+        dip: mix(s.dip, 0.0),
+        lift: mix(s.lift, 0.0),
+        radius: if t < tb { s.radius } else { mix(s.radius, rest.radius) },
+        smooth: s.smooth,
+    }
 }
 
 /// The return at `t` seconds; `None` once the pill is back in the bar.
@@ -165,25 +196,32 @@ pub fn retreat(p: &Params, t: f32) -> Option<Shape> {
     // edge settling.
     let hold = (0.1f32).min(d * 0.25);
     let travel = (d - hold) * 0.6;
-    let h = -hidden(p);
+    let h = -p.hidden();
     let swell = 0.12 * p.height;
+    // The moment of the rise when the two touch: the pill's top at 40% of its gap.
+    let touch = (0.6 * p.gap / (p.gap + h)).max(0.0).powf(1.0 / 2.4);
     if t < hold + travel {
         let s = ((t - hold) / travel).max(0.0);
-        // Accelerating, as drawn in.
-        let top = p.gap - (p.gap + h) * s.powf(2.4);
+        // Accelerating, as drawn in. Before they touch, each reaches for the other at the
+        // middle (the neck's ends grow back from nothing); then the bridge between them widens
+        // fast, as the root of the time since they touched, as two drops that meet.
+        let radius = if s < touch {
+            p.gone() * (1.0 - smoothstep(0.4 * touch, touch, s))
+        } else {
+            p.neck_start() * ((s - touch) / (1.0 - touch).max(0.01)).sqrt()
+        };
         Some(Shape {
-            top,
+            top: p.gap - (p.gap + h) * s.powf(2.4),
             sy: 1.0 + 0.06 * s,
             sx: 1.0 - 0.015 * s,
-            // The bar's edge swells where the pill goes in; the pill's top reaches for it first.
             dip: swell * smoothstep(0.45, 1.0, s),
-            lift: 0.25 * p.gap * smoothstep(0.0, 0.5, s),
-            // The neck widens as they near, so they join at the middle first.
-            neck: FILLET + p.neck * smoothstep(0.0, 0.35, s),
+            lift: 0.0,
+            radius,
+            smooth: p.smooth(),
         })
     } else {
         let tau = t - hold - travel;
-        Some(Shape { top: -h - 4.0, sy: 1.0, sx: 1.0, dip: (swell * settle(tau, 8.0, 0.24)).max(0.0), lift: 0.0, neck: FILLET })
+        Some(Shape { top: -h - 4.0, sy: 1.0, sx: 1.0, dip: (swell * settle(tau, 8.0, 0.24)).max(0.0), lift: 0.0, radius: p.gone(), smooth: p.smooth() })
     }
 }
 
@@ -195,19 +233,13 @@ mod tests {
         Params::read(None)
     }
 
-    /// The gap the outline leaves open at the middle: the pill's top less what each side has
-    /// pulled out. The smooth minimum joins two facing surfaces while it is under half its radius.
-    fn open(s: &Shape) -> f32 {
-        s.top - s.dip - s.lift - s.neck / 2.0
-    }
-
     #[test]
     fn starts_hidden_and_rests_exactly() {
         let p = params();
         let s = emerge(&p, 0.0);
-        assert!(s.top <= -p.height, "{s:?}");
+        assert!(s.top + p.height < -p.smooth(), "{s:?}");
         let r = emerge(&p, p.duration);
-        assert_eq!(r, Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, neck: FILLET });
+        assert_eq!(r, Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), smooth: p.smooth() });
         // The last frames before the end are already within a hundredth of a point.
         let n = emerge(&p, p.duration - 0.004);
         assert!((n.top - p.gap).abs() < 0.01 && n.dip < 0.01 && n.lift.abs() < 0.01, "{n:?}");
@@ -220,26 +252,28 @@ mod tests {
         let mut t = 0.0;
         while t < p.duration {
             let s = emerge(&p, t);
-            if t < tb - 0.01 {
-                assert!(open(&s) <= 0.0, "open before the break at {t}: {s:?}");
-            } else if t > tb + 0.005 {
-                assert!(open(&s) > 0.0, "joined again at {t}: {s:?}");
+            if t < tb - 0.001 {
+                assert!(s.radius > 0.0, "let go before the break at {t}: {s:?}");
+            } else if t > tb {
+                assert!(s.radius < 0.0, "joined again at {t}: {s:?}");
+                // The pill never comes back within reach of the fillet between it and the bar.
+                assert!(s.top - s.dip - s.lift > FILLET / 2.0, "{t}: {s:?}");
             }
             t += 0.002;
         }
+        // What is left of the neck is gone within 0.15 s of the break.
+        assert!(emerge(&p, tb + 0.15).radius < -p.smooth());
     }
 
     #[test]
-    fn the_neck_closes_faster_as_it_thins() {
-        // The neck's width goes as the square root of how much it overlaps; that overlap must
-        // shrink with a speed that grows as the break nears, then vanishes at it (no jump).
+    fn the_neck_thins_faster_as_it_thins() {
         let p = params();
         let tb = p.separate * p.duration;
-        let width = |t: f32| (-open(&emerge(&p, t))).max(0.0).sqrt();
-        let early = width(tb * 0.5) - width(tb * 0.5 + 0.01);
-        let late = width(tb - 0.012) - width(tb - 0.002);
-        assert!(late > early, "{early} {late}");
-        assert!(width(tb) < 0.05);
+        let r = |t: f32| emerge(&p, t).radius;
+        let early = r(tb * 0.4) - r(tb * 0.4 + 0.01);
+        let late = r(tb - 0.012) - r(tb - 0.002);
+        assert!(late > 2.0 * early, "{early} {late}");
+        assert!(r(tb - 0.0001) < 0.2);
     }
 
     #[test]
@@ -262,7 +296,9 @@ mod tests {
     fn goes_back_and_ends() {
         let mut p = params();
         p.shown = false;
-        assert_eq!(retreat(&p, 0.0).map(|s| s.top), Some(p.gap));
+        let first = retreat(&p, 0.0).unwrap();
+        assert_eq!(first.top, p.gap);
+        assert!(first.radius <= p.gone());
         assert!(retreat(&p, p.back_duration).is_none());
         let s = retreat(&p, p.back_duration * 0.75).unwrap();
         assert!(s.top < -p.height);

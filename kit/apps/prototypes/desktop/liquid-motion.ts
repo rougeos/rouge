@@ -13,7 +13,7 @@ export interface LiquidMotion {
   readonly separate: number;
   /** How far the pill is carried past its place by the neck before it breaks. */
   readonly stretch: number;
-  /** How wide the neck is: the smoothing radius at the middle, beyond the edges' own fillet. */
+  /** How widely the neck flares into the bar and the pill: its smoothing radius, beyond the 6 pt fillet. */
   readonly neck: number;
   /** The pill's top below the bar, at rest. */
   readonly gap: number;
@@ -23,9 +23,6 @@ export interface LiquidMotion {
 
 /** The menu bar's height (the desktop's, T133). */
 export const LIQUID_BAR = 28;
-
-/** The fillet where the pill's ends meet the bar's edge (the scene's own, liquid.rs). */
-const FILLET = 6;
 
 /** The designed motion: the pill of T194's candidate A (232 by 44), 8 pt under the bar. */
 export const LIQUID_MOTION: LiquidMotion = {
@@ -46,7 +43,7 @@ export const LIQUID_FADE_S = 0.1;
  *  as the bar, the pill at its lowest (carried past its place and stretched) and a margin. */
 export function liquidBox(m: LiquidMotion, screenWidth: number) {
   const w = m.width + 48;
-  const lowest = Math.max(m.gap, (FILLET + m.neck) / 2 + m.stretch);
+  const lowest = m.gap + m.stretch;
   return { x: (screenWidth - w) / 2, w, h: Math.ceil(LIQUID_BAR + lowest + m.height * 1.1 + 12) };
 }
 

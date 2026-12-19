@@ -1,14 +1,17 @@
 // The `liquid` scene: a black pill that comes out of the black menu bar like a drop leaving a
 // surface (T226). One pass, drawn in the element's place with transparency: the outline is the
-// zero of a signed distance, the bar's lower edge (a line, dipped where the neck pulls it) united
-// with the pill (a stadium, its top lifted where the neck pulls it) by a smooth minimum whose
-// radius is large only near the middle, so that the two join by a neck there and nowhere else.
-// Where the pill and the bar are one, the outline is one curve of continuous slope.
+// zero of a signed distance made of three shapes: the bar's lower edge (a line, pressed down a
+// little at the middle once the neck lets go), the pill (a stadium, its top pressed in a little
+// then), and the neck (a vertical stroke from inside the bar to the pill's middle, of a given
+// thickness). The neck flares into the bar and into the pill through a polynomial smooth minimum
+// of a wide radius; the bar and the pill meet each other only through a narrow fillet, so once
+// the neck has let go they never join again. Where the shapes are one, the outline is one curve
+// of continuous slope.
 //
-// The motion (where the pill is, how far the neck pulls each side, how wide the smoothing is) is
-// worked out on the processor for each frame from the time alone (liquid.rs); this shader draws
-// the outline those numbers give, antialiased from the distance. Only what lies below the bar's
-// edge is drawn: the bar's own pixels, its items included, are never covered.
+// The motion (where the pill is, how thick the neck is, how the edges ring) is worked out on the
+// processor for each frame from the time alone (kit_core::liquid); this shader draws the outline
+// those numbers give, antialiased from the distance. Only what lies below the bar's edge is drawn:
+// the bar's own pixels, its items included, are never covered.
 
 struct U {
     // xy: the element's top-left in target pixels; z: device pixels per point; w: the bar's
@@ -17,12 +20,12 @@ struct U {
     // x: the pill's half width; y: its half height; z: its top below the bar's edge (negative:
     // inside the bar); w: its vertical scale (stretched above 1, squashed below).
     pill: vec4f,
-    // x: how far the bar's edge is pulled down at the middle; y: how far the pill's top is pulled
-    // up at the middle (negative: pressed in); z: the smoothing radius at the middle; w: the
-    // smoothing radius elsewhere (all in points).
+    // x: how far the bar's edge is pressed down at the middle; y: how far the pill's top is
+    // pulled up at the middle (negative: pressed in); z: the smoothing radius where the neck
+    // flares; w: the fillet between the bar and the pill (all in points).
     neck: vec4f,
-    // x: the pill's horizontal scale; y, z, w: the widths of the bar's dip, of the pill's lift
-    // and of the smoothing's middle (points).
+    // x: the pill's horizontal scale; y, z: the widths of the bar's dip and of the pill's lift;
+    // w: the neck's thickness on each side (points; at or below zero it has let go).
     widths: vec4f,
     // The color, premultiplied, in the target's values.
     color: vec4f,
@@ -73,10 +76,15 @@ fn field(p: vec2f) -> f32 {
     let q = vec2f(abs(x) / sx, (p.y + lift - cy) / sy);
     let e = vec2f(max(q.x - (u.pill.x - u.pill.y), 0.0), q.y);
     let d_pill = (length(e) - u.pill.y) * min(sx, sy);
-    // The smoothing: wide at the middle (the neck), narrow elsewhere (a fillet where the pill's
-    // ends cross the edge while it is still coming out).
-    let k = u.neck.w + (u.neck.z - u.neck.w) * bell(x, u.widths.w);
-    return smin(d_bar, d_pill, k);
+    // The neck: a vertical stroke from inside the bar down to the pill's middle.
+    let k = u.neck.z;
+    let y0 = bar - k;
+    let y1 = max(cy, y0);
+    let d_neck = length(vec2f(x, p.y - clamp(p.y, y0, y1))) - u.widths.w;
+    // It flares into each side; the two sides meet each other only through the narrow fillet.
+    let with_bar = smin(d_bar, d_neck, k);
+    let with_pill = smin(d_pill, d_neck, k);
+    return smin(with_bar, with_pill, u.neck.w);
 }
 
 @fragment

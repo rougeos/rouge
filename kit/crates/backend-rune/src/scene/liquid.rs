@@ -166,9 +166,9 @@ impl Liquids {
         let u = [
             x, y, scale, p.bar,
             p.width / 2.0, h / 2.0, shape.top, shape.sy,
-            shape.dip, shape.lift, shape.neck, FILLET,
-            // The widths of the dip, the lift and the neck's smoothing, from the pill's height.
-            shape.sx, 0.3 * h, 0.28 * h, 0.75 * h,
+            shape.dip, shape.lift, shape.smooth, FILLET,
+            // The widths of the dip and the lift, from the pill's height; the neck's radius.
+            shape.sx, 0.3 * h, 0.28 * h, shape.radius,
             c(cr) * ca, c(cg) * ca, c(cb) * ca, ca,
             r[2] / scale, 0.0, 0.0, 0.0,
         ];
