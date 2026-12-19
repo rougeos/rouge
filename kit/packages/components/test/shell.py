@@ -156,9 +156,9 @@ def log_tail(a):
 
 
 def background_check(w):
-    # The session's own background (swaybg, from sway's `output bg`) is a client on the same
-    # level, and which of two backgrounds is on top is the compositor's choice: it is stopped for
-    # this check and started again after.
+    # The session's own background (swaybg) sits on the same level and is left running: sway shows
+    # the newer of the two on top. The failures once blamed on it were reads made before our first
+    # frame was on screen (T242; the check now waits for `shown`).
     s = shell("background", 1)
     try:
         surf = shown_surface(s)

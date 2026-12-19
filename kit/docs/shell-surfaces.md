@@ -85,8 +85,11 @@ with the same fields.
   background, the menu bar, the dock, the notifications and the launcher are five processes.
 - **The inspect interface** of a shell app answers `tree` with a `shell` root and one
   `shellSurface` node per surface: its id and label the surface's name, its value its level, its
-  bounds its laid-out size, and among its states `shown` while it is shown and, while shown,
-  `available`, `unavailable` or `pending` (whether the display server has made it yet).
+  bounds its laid-out size, and among its states `opening` from the moment it is asked for, then
+  `shown` once its first frame is on screen (presented by the compositor; for a surface that
+  reserves space, a frame carrying the reservation too), and with either `available`,
+  `unavailable` or `pending` (whether the display server has made it yet). A check or a tool that
+  needs the surface on screen waits for `shown`, then reads once.
 
 ## Where no shell surface can be had
 
@@ -158,8 +161,8 @@ Each is a present limit of what is built, not a principle:
   `patches/rune/proposed/overlay-layer-only.patch`, the renderer may show the surface as an
   ordinary window there instead of failing, and the exit with 69 happens only where the answer is
   known at start.
-- **No `first-frame` event** is printed for a shell app yet; a test waits on the inspect
-  interface's `shown` instead.
+- **No `first-frame` event** is printed for a shell app yet, and the app's own code cannot see
+  `shown`; a test waits on the inspect interface's `shown`.
 
 ## Checks
 
@@ -170,6 +173,8 @@ Each is a present limit of what is built, not a principle:
   sway: a background under a window; a top bar that reserves its height, a tiled window starting
   below it and moving when the bar grows; an overlay with `pointer="none"` that a press goes
   through; a `whileShown` panel that takes typed keys and gives them back when unmounted; the
-  window's app id read back from `swaymsg -t get_tree`; and the inspect tree of a shell app.
+  window's app id read back from `swaymsg -t get_tree`; the inspect tree of a shell app; and a
+  surface whose first frame is held back 1500 ms (`KIT_SHELL_TEST_SHOW_DELAY_MS`) is `opening`,
+  not `shown`, until it is on screen. Each check waits for `shown`, bounded, and reads once.
 - Our compositor (`desktop/compositor`, T241) is not in this job yet: adding it is the next step,
   its cost said first (its build is about a minute on an arm64 runner).

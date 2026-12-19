@@ -42,7 +42,8 @@ behavior for comparison.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_DEBUG` | `reconciler.ts` | Logs each commit (its number of operations and bytes). |
-| `KIT_SHELL_TRACE` | `crates/backend-rune/src/shell.rs` | Any value: a shell app prints its surface's painter and capabilities when it is first shown, and each key the surface receives. |
+| `KIT_SHELL_TRACE` | `crates/backend-rune/src/shell.rs` | Any value: a shell app prints its surface's painter and capabilities when it is first shown, each key the surface receives, and timed lines of its life (the show asked for, its first frame presented, shown). |
+| `KIT_SHELL_TEST_SHOW_DELAY_MS` | `crates/backend-rune/src/shell.rs` | Tests only: holds a shell surface's show request back this many milliseconds, standing in for a slow first frame (`test/shell.py`). |
 | `KIT_DEBUG_DB` | `packages/live-query` | Logs each check of a watched database for writes by other processes. |
 | `KIT_TRACE` | `reconciler.ts` | Each batch carries a `trace` of what led to it, for the list measurements (`docs/lists.md`). |
 | `KIT_TRACE_NATIVE` | `reconciler.ts` | With `KIT_TRACE`, each traced switch's line also says what the backend spent once its frame was presented: `nativeApplyMs` (the batch applied to the tree), `viewMs` (the last view build) and `built` (the elements it built). Set by the conformance suite's switch check (T190). |
