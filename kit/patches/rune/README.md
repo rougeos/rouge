@@ -17,8 +17,10 @@ behind upstream.
    push the new branch. No branch of the fork is force-pushed; the commits older pins name stay
    reachable under their `pin-` tags. Drop a patch upstream has made unnecessary, and say so in
    its note below.
-2. In `kit/Cargo.toml`: put the new tip's revision on the nine lines that name the renderer,
-   and run `cargo update -p rune`.
+2. In `kit/Cargo.toml`: put the new tip's revision on the twelve lines that name the renderer,
+   and run `cargo update -p rune`. The `rune` line lists the renderer's default features but
+   `hunspell` (T257): compare it with `default` in the fork's `crates/rune/Cargo.toml` and add
+   what is new.
 3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
    the canvas on macOS, before the pin lands on `main`.
 4. Update "Upstream base today" below.
