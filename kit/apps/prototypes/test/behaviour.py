@@ -2241,9 +2241,13 @@ def combined_checks(a):
     key("ctrl+Up")
     back = wait_for(lambda: chosen() == "Mail" and chosen())
     check("combined.mod-arrows-move-by-section", bool(to_files) and back == "Mail" and has_field(), [to_files, chosen(), focused(a)])
+    # An app always opens; a file is revealed.
+    key("ctrl+Down")
+    shown = wait_for(lambda: "." in str(chosen() or "") and chosen())
     key("ctrl+Return")
     settle()
-    check("combined.mod-return-reveals", out(a, "cl-opened") == "Mail|reveal", [out(a, "cl-opened")])
+    got = out(a, "cl-opened")
+    check("combined.mod-return-reveals", bool(shown) and got.endswith("|reveal") and str(shown).split(",")[0] in got, [shown, got])
 
     # Escape: the text first (back to the grid, nothing selected), then the launcher.
     reopen()
