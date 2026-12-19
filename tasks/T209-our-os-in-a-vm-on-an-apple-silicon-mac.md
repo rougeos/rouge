@@ -5,7 +5,7 @@ status: done
 owner: mac vm agent
 area: os
 created: 2026-12-18
-updated: 2026-12-18T23:08Z
+updated: 2026-12-19T00:11Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ Brick 2 of the plan (specs/os-plan.md): the desktop is developed on Apple Silico
 - 2026-12-18T23:08Z checked: Steps for UTM written and tried as far as can be without opening a window; what is untried is said
 - 2026-12-18T23:08Z checked: Checked by the coordinator and merged
 - 2026-12-18T23:08Z done
+- 2026-12-19T00:11Z For this tool, from T216 (the dev image), on branch base/dev-image: os/tools/mac-vm make now writes the SSH public key (build/mac-vm/ssh/id_ed25519.pub, plus --key FILE.pub) to the disk's ESP as loader/credentials/rouge.dev.authorized_keys.cred, and start no longer types on the serial console: it waits for SSH (checked on aarch64 under HVF: SSH 29.5 s after start) and types only as a fallback for an image without the door. The host key is recorded in build/mac-vm/known_hosts and checked. QEMU-only alternative, no disk step: -smbios type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=BASE64-OF-THE-PUBLIC-KEY-LINE. Keep the swtpm folder with the disk: the host key and the test account live in the machine area. VZ (no SMBIOS, no fw_cfg): the ESP file is the way; qemu-img convert -O raw build/mac-vm/disk.qcow2 disk.raw. Details in os/docs/dev-image.md.

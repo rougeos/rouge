@@ -43,6 +43,7 @@
 // row lies over the trigger with its text in the same place (AppKit gives a pop-up button's menu
 // the button's font). The menu bar (MenuBar) opens one menu at a time and, while one is open,
 // moves to another title under the pointer or with Left and Right, as AppKit's does.
+import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
 import { native, type KeyDownEvent, type OverlaySpec } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -52,7 +53,6 @@ import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, 
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
-import { formatShortcut } from "./shortcut-notation.ts";
 
 //
 // Constants.

@@ -15,6 +15,7 @@
 //! | `{"op":"overrides"}` | The overrides in effect. |
 //! | `{"op":"clear"}`, `{"op":"clear","id":S}` | Removes every override, or one element's. |
 //! | `{"op":"resize","width":W,"height":H}` | Asks for the window's content to be this size in points. |
+//! | `{"op":"commands"}` | The app's commands as it last published them: each command's title, state and shortcuts, the bindings, the menus (`kit/docs/commands.md`); `null` when the app publishes none. |
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -95,6 +96,7 @@ pub fn handle(ins: &dyn Inspector, op: &str, v: &Value) -> Option<Result<Value, 
             None => Err("node needs an id".into()),
         },
         "nodes" => ins.read_core(Box::new(|c: CoreView| Ok(describe::nodes_json(c.tree)))),
+        "commands" => ins.read_core(Box::new(|c: CoreView| Ok(c.tree.commands.clone()))),
         "resize" => {
             let n = |k: &str| v.get(k).and_then(Value::as_f64).filter(|x| *x >= 1.0).map(|x| x as f32);
             match (n("width"), n("height")) {

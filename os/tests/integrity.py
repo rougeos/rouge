@@ -1268,6 +1268,49 @@ def relogin(v, since, timeout=300):
     return False
 
 
+def screendump(qsock, name):
+    """The screen through QEMU's screendump (PPM), kept as OUT/NAME.png;
+    returns (width, height, RGB bytes). Tests G1 and G3."""
+    import socket
+    import zlib
+    ppm = os.path.join(A.work, f"{name}.ppm")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(60)
+    s.connect(qsock)
+    f = s.makefile("rw")
+    f.readline()
+    for cmd in ({"execute": "qmp_capabilities"}, {"execute": "screendump", "arguments": {"filename": ppm}}):
+        f.write(json.dumps(cmd) + "\n")
+        f.flush()
+        while True:
+            r = json.loads(f.readline())
+            if "return" in r or "error" in r:
+                break
+        if "error" in r:
+            raise RuntimeError(f"QMP {cmd['execute']}: {r['error']}")
+    s.close()
+    data = open(ppm, "rb").read()
+    os.unlink(ppm)
+    toks, pos = [], 0
+    while len(toks) < 4:
+        while data[pos] in b" \t\r\n":
+            pos += 1
+        start = pos
+        while data[pos] not in b" \t\r\n":
+            pos += 1
+        toks.append(data[start:pos])
+    w, h = int(toks[1]), int(toks[2])
+    px = data[pos + 1:pos + 1 + w * h * 3]
+    raw = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
+
+    def chunk(t, b):
+        return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
+    with open(os.path.join(A.out, f"{name}.png"), "wb") as out:
+        out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                  + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+    return w, h, px
+
+
 def t_graphics():
     """G1 and G2 (task T069): graphics in the TEST image, in a VM with no
     graphics card (a virtio display, software rendering). G1: Smithay's
@@ -1279,10 +1322,8 @@ def t_graphics():
     at scale 1 and at scale 1.5; kmscube draws without a compositor. The
     screen is read through QEMU (screendump) and the colours are counted
     exactly. G2: the lab's driver switch (rouge-test-gpu-driver) is applied
-    at the next boot, before udev loads drivers. Self-contained: everything
-    it needs is defined here."""
-    import socket
-    import zlib
+    at the next boot, before udev loads drivers. Everything it needs is
+    defined here but the screen read (screendump, shared with G3)."""
     from collections import Counter
 
     title1 = ("Graphics without a GPU: anvil draws each test client's window in its exact colour (scale 1 and 1.5, "
@@ -1309,43 +1350,7 @@ def t_graphics():
     ev, checks, fps = [], {}, {}
 
     def shot(name):
-        """The screen through QEMU's screendump (PPM), kept as PNG."""
-        ppm = os.path.join(A.work, f"G1-{name}.ppm")
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(60)
-        s.connect(qsock)
-        f = s.makefile("rw")
-        f.readline()
-        for cmd in ({"execute": "qmp_capabilities"}, {"execute": "screendump", "arguments": {"filename": ppm}}):
-            f.write(json.dumps(cmd) + "\n")
-            f.flush()
-            while True:
-                r = json.loads(f.readline())
-                if "return" in r or "error" in r:
-                    break
-            if "error" in r:
-                raise RuntimeError(f"QMP {cmd['execute']}: {r['error']}")
-        s.close()
-        data = open(ppm, "rb").read()
-        os.unlink(ppm)
-        toks, pos = [], 0
-        while len(toks) < 4:
-            while data[pos] in b" \t\r\n":
-                pos += 1
-            start = pos
-            while data[pos] not in b" \t\r\n":
-                pos += 1
-            toks.append(data[start:pos])
-        w, h = int(toks[1]), int(toks[2])
-        px = data[pos + 1:pos + 1 + w * h * 3]
-        raw = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
-
-        def chunk(t, b):
-            return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
-        with open(os.path.join(A.out, f"G1-{name}.png"), "wb") as out:
-            out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-                      + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
-        return w, h, px
+        return screendump(qsock, f"G1-{name}")
 
     def count(px, colour):
         return px.count(bytes.fromhex(colour))
@@ -1819,11 +1824,585 @@ def t_memory():
            "\n".join(ev))
 
 
+def t_session():
+    """G3 and G4 (task T208; spec 34): a signed-in user's graphical session in
+    the TEST image, in a VM with a virtio display (software rendering). A
+    user is made and signs in through the account service; `rouge-session
+    start` opens the user's logind session (rouge-session@USER.service,
+    PAM service rouge-signin) and starts the user unit
+    rouge-compositor.service, which runs anvil as the user. Our test client
+    and a Flatpak app (made here, with the Wayland socket and nothing else)
+    draw on it, started through the user's own service manager with nothing
+    opened or set by hand. Then the session is stopped and the user signs
+    out; and a second time, sign-out alone ends a running session. G4
+    records what else the session has (bus, PipeWire, portals), for the
+    list of what is missing."""
+    import random
+    title = ("A signed-in user's graphical session: the compositor runs as the user in its logind session; "
+             "a client and a Flatpak app draw in it; stop and sign-out end it")
+    crit = ("After `rouge-accounts signin`, `rouge-session start USER --software` succeeds; logind shows the user's "
+            "display session on seat0, virtual terminal 8 (the one on screen), type wayland, class user, active, "
+            "opened by the PAM service rouge-signin, its leader in the session's scope; anvil runs with the user's "
+            "ID (and no anvil runs as root), in user@UID.service/session.slice/rouge-compositor.service, with "
+            "XDG_SESSION_ID naming that session, holding the screen's DRM device and at least one input device "
+            "(given by logind); graphical-session.target is active and the user manager's environment holds "
+            "WAYLAND_DISPLAY; seatd is not running. Our client (shared memory), started as a service of the user's "
+            "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
+            "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
+            "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1; "
+            "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
+            "running, `rouge-accounts signout` alone exits 0 and leaves no process of the user, no session and the "
+            "folder unmounted")
+    title5 = "The compositor's crash: restarted in the same session up to the start limit, then the session ends"
+    crit5 = ("anvil killed (SIGKILL) is started again by rouge-compositor.service (NRestarts 1) in the same logind "
+             "session, which stays active, holding the DRM device and an input device again, with the same leader "
+             "and the session unit still active; graphical-session.target is active again and a unit PartOf= and "
+             "WantedBy= it was stopped and started (new process, 'Stopped' in the journal); our client draws again "
+             "(its colour on 90 to 101 % of its window, 10 frames or more). In a new session, the third death within "
+             "a minute (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
+             "display session for the user, the screen on virtual terminal 1, and sign-out exits 0 and unmounts")
+    user = "s1"
+    pw = f"s1-{random.getrandbits(32):08x}"
+    size = (280, 176)
+    colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
+    d = overlay("G3")
+    v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+                                "-qmp", f"unix:{qsock},server=on,wait=off"])
+    ev, checks = [], {}
+    ev5, rchecks = [], {}
+    uid = mgr = U = ""
+
+    def rcrun(cmd, timeout=300, lines=8):
+        """A command's own exit status, and the end of its output."""
+        _, out = v.run(f"{{ {cmd} ; }} > /run/g3/out 2>&1; echo rc=$?; cut -c1-300 /run/g3/out | tail -{lines}",
+                       timeout=timeout)
+        m = re.search(r"^rc=(\d+)$", out, re.M)
+        return (int(m.group(1)) if m else -1), out
+
+    def facts(cmd, timeout=60):
+        rc, out = v.run(cmd, timeout=timeout)
+        return rc, out, dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
+
+    def snap():
+        """The session's state, the compositor's and the helper's, in one call."""
+        _, _, f = facts(
+            f"sid=$(loginctl show-user {uid} -p Display --value 2>/dev/null); echo sid=$sid; "
+            f"[ -n \"$sid\" ] && loginctl show-session \"$sid\" -p Active -p State; "
+            f"echo leader=$([ -n \"$sid\" ] && loginctl show-session \"$sid\" -p Leader --value); "
+            f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
+            f"pid=$(pgrep -u {uid} -x anvil | head -1); echo anvil_pid=$pid; "
+            f"echo anvil_session=$([ -n \"$pid\" ] && tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
+            f"echo anvil_drm=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
+            f"echo anvil_input=$([ -n \"$pid\" ] && ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
+            f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P SubState rouge-compositor.service 2>/dev/null | tr '\\n' ' ' | sed 's/ $//'); "
+            f"echo restarts=$({mgr} systemctl --user show -P NRestarts rouge-compositor.service 2>/dev/null); "
+            f"echo target=$({mgr} systemctl --user is-active graphical-session.target 2>/dev/null); "
+            f"echo helper=$({mgr} systemctl --user is-active g3-helper.service 2>/dev/null); "
+            f"echo helper_pid=$({mgr} systemctl --user show -P MainPID g3-helper.service 2>/dev/null); "
+            f"echo vt=$(cat /sys/class/tty/tty0/active)")
+        return f
+
+    def draw(name, cmd, into=None, evs=None):
+        """Run a drawing command as the user (in the background), read the
+        screen while it draws, then its result line."""
+        log = f"/run/g3/{name}.log"
+        v.run(f"( {cmd} > {log} 2>&1 & )")
+        end = time.time() + 120
+        while time.time() < end:
+            _, n = v.run(f"grep -c ' fps ' {log}; grep -c -E '^result mode=|: error:' {log}")
+            n = [int(x) for x in n.split() if x.isdigit()] + [0, 0]
+            if n[0] >= 2 or n[1] > 0:
+                break
+            time.sleep(1)
+        _, _, px = screendump(qsock, f"G3-{name}")
+        end = time.time() + 90
+        while time.time() < end:
+            if v.run(f"grep -q -E '^result mode=|: error:' {log}")[0] == 0:
+                break
+            time.sleep(1)
+        _, out = v.run(f"grep -v ' fps ' {log} | cut -c1-300 | tail -20; grep ' fps ' {log} | tail -1")
+        n = px.count(bytes.fromhex(colours[name]))
+        exp = size[0] * size[1]
+        m = re.search(r"result mode=\S+ frames=(\d+)", out)
+        frames = int(m.group(1)) if m else 0
+        (checks if into is None else into)[f"{name} draws"] = 0.9 * exp <= n <= 1.01 * exp and frames >= 10
+        (ev if evs is None else evs).append(f"--- {name}: {n} pixels of #{colours[name]} for {exp} ({n / exp:.3f}); {frames} frames\n{out}")
+
+    try:
+        v.start()
+        v.login(300)
+        if v.run("command -v rouge-session")[0] != 0:
+            v.poweroff()
+            record("G3", title, crit, "recorded", "this image has no rouge-session (accounts variant without our service)")
+            return
+        v.run("mkdir -p /run/g3 && chmod 755 /run/g3", check=True)
+        rc1, out1 = rcrun(f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 1G", lines=3)
+        rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {user}", lines=3)
+        rc3, _ = v.run(f"mountpoint -q /home/{user}")
+        checks["created and signed in"] = rc1 == 0 and rc2 == 0 and rc3 == 0
+        ev.append(f"--- create (rc {rc1})\n{out1}\n--- sign-in (rc {rc2})\n{out2}")
+        _, ids = v.run(f"id -u {user}; id -g {user}")
+        uid, gid = ids.split()[:2]
+        mgr = (f"setpriv --reuid={uid} --regid={gid} --init-groups -- env -i PATH=/usr/bin:/bin HOME=/home/{user} "
+               f"XDG_RUNTIME_DIR=/run/user/{uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus")
+        # A service of the user's manager: the environment a session gives.
+        U = f"{mgr} systemd-run --user --wait --pipe --quiet --collect --"
+
+        # The Flatpak app, installed before the session exists.
+        v.run(f"systemctl start user@{uid}.service")
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "flatpak-repo.sh"), "/run/g3/flatpak-repo.sh")
+        rc0, out = rcrun("bash /run/g3/flatpak-repo.sh /run/g3/repo-dir wayland", lines=5)
+        rc, out2 = rcrun(f"{U} sh -c 'flatpak remote-add --user --gpg-import=/run/g3/repo-dir/key.gpg rouge-test "
+                         f"file:///run/g3/repo-dir/repo && flatpak install --user -y --noninteractive rouge-test "
+                         f"org.rouge.Test.Wayland'", timeout=900, lines=5)
+        checks["Flatpak app installed"] = rc0 == 0 and rc == 0
+        ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
+        _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
+        ev.append(f"--- before the session: Wayland sockets, WAYLAND_DISPLAY in the manager: {before.split()}")
+
+        rc, out = rcrun(f"rouge-session start {user} --software", timeout=150, lines=40)
+        checks["session starts"] = rc == 0
+        ev.append(f"--- rouge-session start (rc {rc})\n{out}")
+        rc, out, f = facts(
+            f"sid=$(loginctl show-user {uid} -p Display --value); echo sid=$sid; "
+            f"loginctl show-session \"$sid\" -p Name -p Service -p Type -p Class -p Seat -p TTY -p VTNr -p Remote "
+            f"-p Active -p State -p Leader; "
+            f"echo leader_cgroup=$(cut -d: -f3- /proc/$(loginctl show-session \"$sid\" -p Leader --value)/cgroup); "
+            f"pid=$(pgrep -u {uid} -x anvil | head -1); echo anvil_pid=$pid; "
+            f"echo anvil_uids=$(awk '/^Uid:/ {{print $2\"/\"$3}}' /proc/$pid/status); "
+            f"echo anvil_cgroup=$(cut -d: -f3- /proc/$pid/cgroup); "
+            f"echo anvil_session=$(tr '\\0' '\\n' < /proc/$pid/environ | sed -n 's/^XDG_SESSION_ID=//p'); "
+            f"echo anvil_drm=$(ls -l /proc/$pid/fd | grep -c ' /dev/dri/card'); "
+            f"echo anvil_input=$(ls -l /proc/$pid/fd | grep -c ' /dev/input/event'); "
+            f"echo root_anvil=$(pgrep -u 0 -x anvil | wc -l); "
+            f"echo vt=$(cat /sys/class/tty/tty0/active); echo seatd=$(systemctl is-active seatd.service); "
+            f"echo target=$({mgr} systemctl --user is-active graphical-session.target); "
+            f"echo compositor=$({mgr} systemctl --user is-active rouge-compositor.service); "
+            f"echo manager_wayland=$({mgr} systemctl --user show-environment | sed -n 's/^WAYLAND_DISPLAY=//p'); "
+            f"echo sockets=$(ls /run/user/{uid} | grep '^wayland-' | tr '\\n' ' ')")
+        sid = f.get("sid", "")
+        checks["logind session"] = (bool(sid) and f.get("Name") == user and f.get("Service") == "rouge-signin"
+                                    and f.get("Type") == "wayland" and f.get("Class") == "user"
+                                    and f.get("Seat") == "seat0" and f.get("TTY") == "tty8" and f.get("VTNr") == "8"
+                                    and f.get("Remote") == "no" and f.get("Active") == "yes" and f.get("vt") == "tty8"
+                                    and f.get("leader_cgroup") == f"/user.slice/user-{uid}.slice/session-{sid}.scope")
+        checks["anvil as the user"] = (f.get("anvil_uids") == f"{uid}/{uid}" and f.get("root_anvil") == "0" and
+                                       f.get("anvil_cgroup") == f"/user.slice/user-{uid}.slice/user@{uid}.service/"
+                                                                "session.slice/rouge-compositor.service")
+        checks["anvil on the session's seat"] = (f.get("anvil_session") == sid and int(f.get("anvil_drm") or 0) >= 1
+                                                 and int(f.get("anvil_input") or 0) >= 1 and f.get("seatd") != "active")
+        checks["session target and socket"] = (f.get("target") == "active" and f.get("compositor") == "active"
+                                                and bool(f.get("manager_wayland"))
+                                                and f.get("manager_wayland", "-") in f.get("sockets", ""))
+        ev.append(f"--- the session (rc {rc})\n{out}")
+        _, alog = v.run(f"journalctl -b _SYSTEMD_USER_UNIT=rouge-compositor.service --no-pager -o cat | "
+                        f"grep -aiE 'seat|logind|session|primary gpu|GL Renderer|listening|ERROR|panicked' | "
+                        f"cut -c1-240 | head -25", timeout=60)
+        ev.append(f"--- the compositor's journal (seat, renderer, errors)\n{alog}")
+
+        if checks["session starts"]:
+            _, _, px = screendump(qsock, "G3-session")
+            draw("client", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['client']} "
+                           f"--size {size[0]}x{size[1]} --seconds 8")
+            _, inside = v.run(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c "
+                              f"'echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; echo $XDG_RUNTIME_DIR/*' 2>&1 | head -12", timeout=180)
+            ev.append(f"--- inside the sandbox\n{inside}")
+            draw("flatpak", f"{U} flatpak run org.rouge.Test.Wayland shm --color {colours['flatpak']} "
+                            f"--size {size[0]}x{size[1]} --seconds 8")
+
+        # G4: what else the session has, recorded for spec 34's list.
+        _, have = v.run(
+            f"{mgr} systemctl --user list-units --all --no-legend --plain 'dbus*' 'pipewire*' 'wireplumber*' "
+            f"'xdg-desktop-portal*' 'xdg-document-portal*' 'graphical-session*' 2>&1 | cut -c1-160; echo '-- unit files'; "
+            f"{mgr} systemctl --user list-unit-files --no-legend 2>&1 | grep -E 'dbus|pipewire|wireplumber|portal|pulse' | cut -c1-120; "
+            f"echo '-- programs'; for p in dbus-broker dbus-daemon pipewire wireplumber pipewire-pulse Xwayland "
+            f"/usr/libexec/xdg-desktop-portal /usr/libexec/xdg-document-portal /usr/libexec/xdg-desktop-portal-gtk "
+            f"/usr/libexec/xdg-desktop-portal-gnome rtkit-daemon gnome-keyring-daemon; do "
+            f"command -v $p >/dev/null 2>&1 && echo \"has $p\" || echo \"lacks $p\"; done; "
+            f"echo '-- portal backends'; ls /usr/share/xdg-desktop-portal/portals/ 2>&1; "
+            f"ls /usr/share/xdg-desktop-portal/*.conf 2>&1; echo '-- runtime folder'; ls /run/user/{uid}", timeout=60)
+        record("G4", "What else a user's graphical session has today (bus, PipeWire, portals)",
+               "Recorded, not judged: the list of what spec 34 says the image still lacks", "recorded", have)
+
+        # G5 (a, b): the compositor killed is restarted by its unit in the same
+        # logind session, the leader keeps the session, graphical-session.target
+        # goes down and up with it and a unit PartOf= it is restarted.
+        v.run("mkdir -p /run/systemd/user/graphical-session.target.wants && printf '[Unit]\\nPartOf=graphical-session.target\\n"
+              "After=graphical-session.target\\n[Service]\\nExecStart=/bin/sleep infinity\\n[Install]\\n"
+              "WantedBy=graphical-session.target\\n' > /run/systemd/user/g3-helper.service && "
+              "ln -sf ../g3-helper.service /run/systemd/user/graphical-session.target.wants/g3-helper.service")
+        v.run(f"{mgr} systemctl --user daemon-reload; {mgr} systemctl --user start g3-helper.service")
+        r1 = snap()
+        v.run(f"kill -KILL {r1.get('anvil_pid') or 0}; date +%s > /run/g3/kill1")
+        r2 = r1
+        end = time.time() + 60
+        while time.time() < end:
+            time.sleep(2)
+            r2 = snap()
+            if (r2.get("anvil_pid") not in ("", r1.get("anvil_pid")) and r2.get("compositor") == "active running"
+                    and r2.get("target") == "active" and r2.get("helper") == "active"):
+                break
+        _, tj = v.run("journalctl -b USER_UNIT=graphical-session.target -o short-monotonic --no-pager | cut -c1-160 | tail -6; "
+                      "journalctl -b USER_UNIT=g3-helper.service -o short-monotonic --no-pager | cut -c1-160 | tail -6",
+                      timeout=60)
+        rchecks["(a) same session, restarted, seat taken again"] = (
+            bool(r1.get("sid")) and r2.get("sid") == r1.get("sid") and r2.get("Active") == "yes"
+            and r2.get("anvil_pid") not in ("", r1.get("anvil_pid")) and r2.get("anvil_session") == r1.get("sid")
+            and int(r2.get("anvil_drm") or 0) >= 1 and int(r2.get("anvil_input") or 0) >= 1
+            and r2.get("leader") == r1.get("leader") != "" and r2.get("unit") == "active"
+            and r2.get("compositor") == "active running" and r2.get("restarts") == "1")
+        rchecks["(b) target down and up, PartOf unit restarted"] = (
+            r1.get("helper") == "active" and r2.get("helper") == "active" and r2.get("target") == "active"
+            and r2.get("helper_pid") not in ("", "0", r1.get("helper_pid")) and "Stopped" in tj)
+        ev5.append(f"--- before the kill\n{r1}\n--- after\n{r2}\n--- the target's and the helper's journal\n{tj}")
+        draw("restarted", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
+                          f"--size {size[0]}x{size[1]} --seconds 8", rchecks, ev5)
+
+        rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
+        time.sleep(1)
+        rc2, out2, g = facts(
+            f"for i in $(seq 20); do [ -z \"$(loginctl show-user {uid} -p Display --value 2>/dev/null)\" ] && break; "
+            f"sleep 0.5; done; echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
+            f"echo session_state=$(loginctl show-session '{sid}' -p State --value 2>&1 | head -1); "
+            f"echo unit=$(systemctl is-active rouge-session@{user}.service); echo anvil=$(pgrep -x anvil | wc -l); "
+            f"echo vt=$(cat /sys/class/tty/tty0/active); "
+            f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | grep -c WAYLAND_DISPLAY)")
+        checks["stop ends the session"] = (rc == 0 and g.get("display") == "" and g.get("unit") != "active"
+                                          and g.get("anvil") == "0" and g.get("vt") == "tty1"
+                                          and g.get("manager_wayland") == "0")
+        ev.append(f"--- rouge-session stop (rc {rc})\n{out}\n{out2}")
+        rc, out = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
+        rc3, _ = v.run(f"mountpoint -q /home/{user}")
+        checks["sign-out after stop"] = rc == 0 and rc3 != 0
+        ev.append(f"--- sign-out after the session ended\n{out}")
+
+        # G5 (c): deaths within the start limit end the session cleanly.
+        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
+        rc, out = rcrun(f"rouge-session start {user} --software", timeout=150, lines=3)
+        ev5.append(f"--- session for the start limit (rc {rc})\n{out}")
+        deaths, t0, last = 0, time.time(), snap()
+        while deaths < 5 and last.get("unit") == "active":
+            v.run(f"kill -KILL {last.get('anvil_pid') or 0}")
+            deaths += 1
+            end = time.time() + 40
+            prev = last.get("anvil_pid")
+            while time.time() < end:
+                time.sleep(2)
+                last = snap()
+                if last.get("unit") != "active" or (last.get("anvil_pid") not in ("", prev)
+                                                    and last.get("compositor") == "active running"):
+                    break
+        took = round(time.time() - t0)
+        time.sleep(3)  # the leader notices within a second; then chvt 1
+        last = snap()
+        _, lj = v.run(f"journalctl -b -u rouge-session@{user}.service -o cat --no-pager | tail -4 | cut -c1-200")
+        rc, so = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
+        rc3, _ = v.run(f"mountpoint -q /home/{user}")
+        rchecks["(c) three deaths in a minute end the session"] = (
+            deaths == 3 and took < 60 and last.get("compositor") == "failed failed"
+            and last.get("unit") in ("inactive", "failed") and last.get("sid") == "" and last.get("vt") == "tty1"
+            and rc == 0 and rc3 != 0)
+        ev5.append(f"--- start limit: {deaths} deaths in {took} s; last state {last}\n{lj}\n--- sign-out (rc {rc})\n{so}")
+
+        # Sign-out alone ends a running session.
+        v.run(f"PASSWORD='{pw}' rouge-accounts signin {user}", timeout=300)
+        rc, out = rcrun(f"rouge-session start {user} --software", timeout=150, lines=3)
+        ev.append(f"--- second session (rc {rc})\n{out}")
+        rc2, out2 = v.run(f"rouge-accounts signout {user} > /run/g3/so 2>&1; echo rc=$?; tail -3 /run/g3/so; sleep 1; "
+                          f"mountpoint -q /home/{user}; echo mounted=$?; echo procs=$(pgrep -u {uid} | wc -l); "
+                          f"echo display=$(loginctl show-user {uid} -p Display --value 2>/dev/null); "
+                          f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
+                          f"echo vt=$(cat /sys/class/tty/tty0/active)", timeout=120)
+        h = dict(re.findall(r"^(\w+)=(.*)$", out2, re.M))
+        checks["sign-out ends a running session"] = (rc == 0 and h.get("rc") == "0" and h.get("mounted") != "0"
+                                                    and h.get("procs") == "0" and h.get("display") == ""
+                                                    and h.get("unit") != "active")
+        ev.append(f"--- sign-out with the session running\n{out2}")
+        _, j = v.run(f"journalctl -b -u 'rouge-session@*' --no-pager -o short-monotonic | cut -c1-220 | tail -30", timeout=60)
+        ev.append(f"--- the session units' journal\n{j}")
+        v.poweroff()
+    except Exception:  # noqa: BLE001
+        ev.append(traceback.format_exc())
+        checks["harness"] = False
+        with contextlib.suppress(Exception):
+            v.stop()
+    ok = all(checks.values()) and bool(checks)
+    record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
+    ok5 = all(rchecks.values()) and len(rchecks) == 4
+    record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
+# --- the development door (task T216, os/docs/dev-image.md) --------------------
+
+DEV_PORT = 2224          # the host's port forwarded to the guest's SSH port
+DEV_CRED = "rouge.dev.authorized_keys"
+
+
+def ssh_keypair(d, name):
+    """A throwaway ed25519 key pair in the test's own temporary folder."""
+    k = os.path.join(d, name)
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"rouge-it-{name}", "-f", k)
+    return k, open(k + ".pub").read().strip()
+
+
+def ssh_try(key, cmd, port=DEV_PORT, known=None, extra=(), timeout=40):
+    """One SSH command as root through the forwarded port. Returns (rc, output).
+    With `known`, the host key must be the one in that file (strict)."""
+    opts = ["-p", str(port), "-i", key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+            "-o", "ConnectTimeout=10", "-o", "LogLevel=ERROR"]
+    if known:
+        opts += ["-o", f"UserKnownHostsFile={known}", "-o", "StrictHostKeyChecking=yes"]
+    else:
+        opts += ["-o", "UserKnownHostsFile=/dev/null", "-o", "StrictHostKeyChecking=no"]
+    try:
+        r = subprocess.run(["ssh", *opts, *extra, "root@127.0.0.1", cmd], text=True, timeout=timeout,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return r.returncode, r.stdout.strip()
+    except subprocess.TimeoutExpired:
+        return 124, "timed out"
+
+
+def ssh_wait(v, key, seconds, **kw):
+    """Try SSH until it answers, without touching the console. Returns
+    (seconds since QEMU started, last output) or (None, last output)."""
+    end, out = time.time() + seconds, ""
+    while time.time() < end and v.alive():
+        rc, out = ssh_try(key, "true", **kw)
+        if rc == 0:
+            return round(time.time() - v.start_time), out
+        time.sleep(3)
+    return None, out
+
+
+def host_key(port=DEV_PORT):
+    """The guest's ed25519 host key as ssh-keyscan reads it."""
+    r = subprocess.run(["ssh-keyscan", "-p", str(port), "-t", "ed25519", "-T", "10", "127.0.0.1"],
+                       text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return r.stdout.strip()
+
+
+def smbios_cred(name, value):
+    """QEMU arguments that give a system credential through SMBIOS type 11
+    (base64, so the value needs no escaping)."""
+    import base64
+    return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}="
+            + base64.b64encode(value.encode()).decode()]
+
+
+# What the dev image shows about its test account, asked over SSH.
+DEV_USER_CHECK = ("for i in $(seq 120); do s=$(systemctl show -P ActiveState rouge-dev-user.service); "
+                  "[ \"$s\" = active ] || [ \"$s\" = failed ] && break; sleep 1; done; "
+                  "echo \"unit $(systemctl show -P ActiveState rouge-dev-user.service) $(systemctl show -P Result rouge-dev-user.service)\"; "
+                  "echo \"folder $(mountpoint -q /home/dev && echo open || echo closed)\"; "
+                  "u=$(id -u dev 2>/dev/null); echo \"uid ${u:-none}\"; "
+                  "echo \"manager $(systemctl show -P ActiveState user@${u:-0}.service)\"; "
+                  "echo \"as-user $(systemd-run -M dev@ --user --wait -P -q sh -c 'id -un; echo $HOME' 2>&1 | tr '\\n' ' ')\"; "
+                  "echo \"linger $(ls /var/lib/systemd/linger 2>&1 | tr '\\n' ' ')\"; "
+                  "journalctl -b -o cat --no-pager -u rouge-dev-keys.service -u rouge-dev-user.service -u sshd.service 2>&1 | grep -v '^$' | tail -12")
+
+
+def dev_user_ok(out):
+    kv_ = dict(l.split(" ", 1) for l in out.splitlines() if " " in l)
+    return (kv_.get("unit") == "active success" and kv_.get("folder") == "open"
+            and kv_.get("manager") == "active" and kv_.get("as-user", "").split()[:2] == ["dev", "/home/dev"])
+
+
+# D2: what the boot does with credentials left on the ESP (recorded). They
+# are planted from the running dev image, as anything that once ran on the
+# machine with the TPM could: one sealed to the TPM with no PCR policy
+# (tmpfiles.extra: a file in /run), one with systemd's null key (login.motd)
+# and one in plain text under a name a stock unit imports (vconsole.keymap).
+D2_PLANT = (
+    "set -e; esp=$(bootctl --print-esp-path); mkdir -p \"$esp/loader/credentials\"; c=\"$esp/loader/credentials\"; "
+    "printf 'f /run/rouge-it-esp-cred-tpm2 0644 root root - planted\\n' | "
+    "systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs= --name=tmpfiles.extra - \"$c/tmpfiles.extra.cred\" 2>&1; "
+    "printf 'rouge-it null key\\n' | systemd-creds encrypt --with-key=null --name=login.motd - \"$c/login.motd.cred\" 2>&1; "
+    "printf 'de\\n' > \"$c/vconsole.keymap.cred\"; ls -l \"$c\"")
+D2_READ = (
+    "echo \"tpm2-sealed tmpfiles.extra applied: $(test -e /run/rouge-it-esp-cred-tpm2 && echo yes || echo no)\"; "
+    "echo \"null-key login.motd applied: $(test -e /etc/motd.d/50-provision.conf && echo yes || echo no)\"; "
+    "echo \"plain vconsole.keymap: vconsole-setup $(systemctl show -P ActiveState systemd-vconsole-setup.service) "
+    "$(systemctl show -P Result systemd-vconsole-setup.service)\"; "
+    "echo \"tmpfiles-setup: $(systemctl show -P ActiveState systemd-tmpfiles-setup.service) $(systemctl show -P Result systemd-tmpfiles-setup.service)\"; "
+    "ls -l /run/credentials/@encrypted 2>&1; "
+    "journalctl -b -o cat --no-pager -u systemd-tmpfiles-setup.service -u systemd-vconsole-setup.service 2>&1 | grep -iE 'credential|decrypt|null' | head -10; "
+    "tpm2_pcrread sha256:12 2>&1 | tail -1")
+
+
+def t_dev():
+    """D1 (and D2): the TEST/dev image reached over SSH from its first
+    start with a key written on the ESP when the disk was made, no step in
+    between; password logins refused; the test account dev signed in with
+    its user manager; after a stop and a new start with a second key given
+    through SMBIOS, the same host key, both keys, the account signed in
+    again. D2 records what the boot does with credentials planted on the
+    ESP (sealed to the TPM, null key, plain text)."""
+    crit = ("Start 1 (key A in loader/credentials/rouge.dev.authorized_keys.cred on the ESP, written before the first "
+            "start, nothing typed on the console): SSH as root with key A answers within 240 s of QEMU's start; a "
+            "password login is refused; rouge-dev-user.service is active, /home/dev is open, dev's user manager is "
+            "active and `systemd-run -M dev@ --user` runs as dev in /home/dev. Start 2 (QEMU stopped and started "
+            "again on the same disk, firmware variables and TPM, key B given as systemd's ssh.authorized_keys.root "
+            "through SMBIOS): SSH with key A and with key B, each with the host key recorded at start 1 checked "
+            "strictly; the account signed in again")
+    d = overlay("D1")
+    tmp = tempfile.mkdtemp(prefix="rouge-it-dev-", dir=A.work)
+    ev, ok = [], True
+    try:
+        ka, pa = ssh_keypair(tmp, "a")
+        kb, pb = ssh_keypair(tmp, "b")
+        with os_root(d) as (_top, _osroot, esp):
+            c = os.path.join(esp, "loader", "credentials")
+            os.makedirs(c, exist_ok=True)
+            with open(os.path.join(c, DEV_CRED + ".cred"), "w") as f:
+                f.write(f"# the test's key A\n{pa}\n")
+        known = os.path.join(tmp, "known_hosts")
+        v = vm(d, "D1", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22")
+        with v:
+            secs, out = ssh_wait(v, ka, 240)
+            ok &= secs is not None
+            ev.append(f"-- start 1: SSH with key A (ESP) answered {secs} s after QEMU started; nothing typed" if secs
+                      else f"-- start 1: SSH with key A did not answer in 240 s: {out}\n{tail(v)}")
+            hk1 = host_key()
+            with open(known, "w") as f:
+                f.write(hk1 + "\n")
+            ev.append(f"host key: {hk1.split(' ', 1)[-1][:90]}")
+            rc, pw = ssh_try(ka, "true", extra=("-o", "PreferredAuthentications=password,keyboard-interactive",
+                                                "-o", "PubkeyAuthentication=no"))
+            # The server lists the methods it would take, whatever the client
+            # may try (BatchMode keeps it from asking for a password).
+            methods = re.search(r"Permission denied \(([^)]*)\)", pw)
+            pw_refused = rc != 0 and methods is not None and methods.group(1) == "publickey"
+            ok &= pw_refused
+            ev.append(f"password login: rc {rc}, {pw!r} ({'refused' if pw_refused else 'NOT REFUSED'})")
+            rc, u1 = ssh_try(ka, DEV_USER_CHECK, known=known, timeout=200)
+            u1_ok = rc == 0 and dev_user_ok(u1)
+            ok &= u1_ok
+            ev.append(f"-- start 1: test account ({'ok' if u1_ok else 'NOT OK'})\n{u1}")
+            ev.append(f"console lines of rouge-dev:\n{grep(v, r'rouge-dev: ', 10)}")
+            rc, plant = ssh_try(ka, D2_PLANT, known=known)
+            ev.append(f"-- D2 planted on the ESP (rc {rc}):\n{plant}")
+            ssh_try(ka, "systemctl poweroff", known=known, timeout=15)
+            for _ in range(120):
+                if not v.alive():
+                    break
+                time.sleep(1)
+        # Start 2: a new QEMU on the same disk, variables and TPM.
+        v.extra_args = smbios_cred("ssh.authorized_keys.root", pb + "\n")
+        with v:
+            secs, out = ssh_wait(v, kb, 240, known=known)
+            ok &= secs is not None
+            ev.append(f"-- start 2: SSH with key B (SMBIOS, systemd's own credential), host key checked strictly: "
+                      + (f"answered after {secs} s" if secs else f"NO ANSWER: {out}\n{tail(v)}"))
+            rc, out = ssh_try(ka, "true", known=known)
+            ok &= rc == 0
+            ev.append(f"key A (ESP) at start 2, host key checked strictly: rc {rc} {out}")
+            hk2 = host_key()
+            same = bool(hk1) and hk1 == hk2
+            ok &= same
+            ev.append(f"host key the same as at start 1: {same}")
+            rc, u2 = ssh_try(kb, DEV_USER_CHECK, known=known, timeout=200)
+            u2_ok = rc == 0 and dev_user_ok(u2)
+            ok &= u2_ok
+            ev.append(f"-- start 2: test account ({'ok' if u2_ok else 'NOT OK'})\n{u2}")
+            rc, d2 = ssh_try(kb, D2_READ, known=known)
+            ssh_try(kb, "systemctl poweroff", known=known, timeout=15)
+            for _ in range(120):
+                if not v.alive():
+                    break
+                time.sleep(1)
+        record("D1", "Dev image: SSH from the first start with a key given when the disk was made; host key kept; "
+               "the test account signed in", crit, ok, "\n".join(ev))
+        record("D2", "Credentials left on the ESP: which the boot applies (recorded)",
+               "Recorded: a credential sealed to the machine's TPM with no PCR policy (tmpfiles.extra), one with the "
+               "null key (login.motd) and one in plain text under a stock name (vconsole.keymap), planted from the "
+               "running system at start 1, as read at start 2", "recorded", d2)
+        # Start 3: no TPM at all, as under Apple's Virtualization framework
+        # with none attached (or a Mac): the same disk, only key A on its ESP.
+        v.extra_args = []
+        v.tpm_dir = None
+        ev3 = []
+        with v:
+            secs3, out3 = ssh_wait(v, ka, 300)
+            ev3.append(f"SSH with key A (ESP), no TPM: " + (f"answered after {secs3} s" if secs3 else f"NO ANSWER: {out3}\n{tail(v)}"))
+            hk3 = host_key()
+            ev3.append(f"host key the same as with the TPM: {bool(hk3) and hk3 == hk1}")
+            if secs3:
+                _, st3 = ssh_try(ka, "sleep 20; systemctl is-system-running; systemctl --failed --no-legend --plain; "
+                                 "for u in rouge-machine-area rouge-accounts rouge-dev-user sshd; do "
+                                 "echo \"$u $(systemctl show -P ActiveState $u.service) $(systemctl show -P Result $u.service)\"; done; "
+                                 "echo \"area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
+                                 "echo \"folder $(mountpoint -q /home/dev && echo open || echo closed)\"; "
+                                 "journalctl -b -o cat --no-pager -u rouge-machine-area.service -u rouge-dev-user.service "
+                                 "-u sshd.service 2>&1 | grep -v '^$' | tail -12; "
+                                 "journalctl -b -o cat --no-pager 2>&1 | grep -m2 'rouge-machine-id'", timeout=90)
+                ev3.append(st3)
+                ssh_try(ka, "systemctl poweroff", timeout=15)
+                for _ in range(120):
+                    if not v.alive():
+                        break
+                    time.sleep(1)
+        record("D3", "Dev image with no TPM at all (as under Apple's Virtualization framework): reachable over SSH",
+               "SSH with key A (on the ESP) answers within 300 s of QEMU's start with no TPM device; what the machine "
+               "area, the account service, the test account and the host key do is recorded", secs3 is not None,
+               "\n".join(ev3))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def t_product_dev_door():
+    """PD: the product image refuses the development door. Given every way
+    a key reaches the dev image (the ESP file, systemd's own credential
+    through SMBIOS) and the SSH generator's credentials (ssh.listen,
+    ssh.ephemeral-authorized_keys-all), it takes no SSH connection and logs
+    nobody in automatically."""
+    if not A.product_disk:
+        return
+    crit = ("With key A in rouge.dev.authorized_keys on the ESP and given through SMBIOS as rouge.dev.authorized_keys, "
+            "ssh.authorized_keys.root and ssh.ephemeral-authorized_keys-all, and ssh.listen=22: a login prompt "
+            "appears with no automatic login, and no SSH login with key A succeeds through the forwarded port in "
+            "the 90 s after it")
+    d = overlay("PD", base=A.product_disk)
+    tmp = tempfile.mkdtemp(prefix="rouge-it-pd-", dir=A.work)
+    try:
+        ka, pa = ssh_keypair(tmp, "a")
+        with os_root(d) as (_top, _osroot, esp):
+            c = os.path.join(esp, "loader", "credentials")
+            os.makedirs(c, exist_ok=True)
+            with open(os.path.join(c, DEV_CRED + ".cred"), "w") as f:
+                f.write(pa + "\n")
+        pvars = None
+        if A.product_keys:
+            pvars = os.path.join(A.work, "vars-PD.fd")
+            vmtest.enrolled_vars(A.product_keys, pvars)
+        args = (smbios_cred(DEV_CRED, pa + "\n") + smbios_cred("ssh.authorized_keys.root", pa + "\n")
+                + smbios_cred("ssh.ephemeral-authorized_keys-all", pa + "\n") + smbios_cred("ssh.listen", "22"))
+        with vm(d, "PD", vars_file=pvars, netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22", extra_args=args) as v:
+            p, _ = v.wait([r"login:"], 300)
+            auto = bool(re.search(r"automatic login", v.text()))
+            tries, got_in, last = 0, False, ""
+            end = time.time() + 90
+            while time.time() < end and v.alive():
+                rc, last = ssh_try(ka, "true", timeout=20)
+                tries += 1
+                if rc == 0:
+                    got_in = True
+                    break
+                time.sleep(5)
+        record("PD", "Product image: no SSH and no test account, whatever key it is given (task T216)", crit,
+               p is not None and not auto and not got_in and tries > 0,
+               f"login prompt: {p is not None}; automatic login: {auto}\nSSH attempts: {tries}; got in: {got_in}; "
+               f"last answer: {last!r}\n{tail(v, 10)}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
+TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
+TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
+TESTS["PD"] = t_product_dev_door  # the product refuses it
 
 
 def main():
