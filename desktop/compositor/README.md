@@ -134,11 +134,16 @@ shares no build with the renderer.
   - A piece is started with the same rules as `--shell`: its own connection, layer-shell, at
     most three restarts in 60 s, exit status 69 to stay stopped, its space held while it is away.
     Unlike a `--shell` line, it gets a clean environment: `HOME`, `USER`, `LOGNAME`,
-    `XDG_RUNTIME_DIR`, `XDG_SESSION_ID`, `XDG_SEAT`, `LANG`, `LANGUAGE`, every `LC_*`, `TZ` and
-    `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and the two Wayland
-    variables; nothing else (no `NODE_*`, `LD_*`, `KIT_*`, `XDG_CONFIG_HOME` or
-    `XDG_DATA_DIRS`), so that a variable planted in the session's environment cannot run code in
-    a process with shell rights. The list grows on request. Every shell process, pieces and
+    `XDG_RUNTIME_DIR`, `XDG_SESSION_ID`, `XDG_SEAT`, the user's four base folders
+    (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`), `LANG`, `LANGUAGE`,
+    every `LC_*`, `TZ` and `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and
+    the two Wayland variables; nothing else (no `NODE_*`, `LD_*`, `KIT_*`, `XDG_DATA_DIRS` or
+    `XDG_CONFIG_DIRS`), so that a variable planted in the session's environment cannot run code
+    in a process with shell rights. The four base folders are passed because on our image the
+    person's folders are not at the defaults (the session sets them; the home itself is
+    read-only), so a piece without them cannot find its cache or settings; and they give a
+    foreign process nothing it did not have, since they only name folders of the person's that
+    it could already write. The list grows on request. Every shell process, pieces and
     `--shell` lines alike, has standard input from `/dev/null`; standard output is the
     compositor's (the journal), standard error is read into the log a line at a time (a line
     over 4 KiB is logged cut).
@@ -433,7 +438,8 @@ are bad (A2); a program this user cannot execute is bad (A3, judged when not run
 non-breaking space does not split, `order = +10` and a file of comments only are bad (A4); a name
 not UTF-8 is logged, and "removed" only when there was a piece (A5); a piece from a folder does
 not see `NODE_OPTIONS` or `LD_PRELOAD` planted in the compositor's environment and sees
-`XDG_RUNTIME_DIR` and `PATH=/usr/bin`, while a `--shell` line keeps them (B6); standard input is
+`XDG_RUNTIME_DIR`, `PATH=/usr/bin` and the four base folders but not `XDG_DATA_DIRS`, while a
+`--shell` line keeps them (B6); standard input is
 `/dev/null` (B7); with test-only faults (`ROUGE_COMPOSITOR_TEST_FAULT`, headless and
 `ROUGE_COMPOSITOR_TEST_INPUT=1` only), a child whose watch fails is killed, reaped and counted, a
 restart that cannot be scheduled leaves the piece stopped, and a child whose error output is not

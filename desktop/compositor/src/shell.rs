@@ -60,9 +60,26 @@ const MAX_LINE: usize = 4096;
 /// (with every `LC_*`), besides `PATH=/usr/bin` and the two Wayland
 /// variables. Nothing else: a variable planted in the session's
 /// environment (`NODE_OPTIONS`, `LD_PRELOAD`, `PATH`) must not run code in
-/// a process with the shell's rights. The list grows on request.
-const PASSED: [&str; 10] =
-    ["HOME", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "XDG_SESSION_ID", "XDG_SEAT", "LANG", "LANGUAGE", "TZ", "DBUS_SESSION_BUS_ADDRESS"];
+/// a process with the shell's rights. The user's four base folders are
+/// passed: on our image they are not at the defaults (the home is
+/// read-only), and they only name folders the process could write anyway.
+/// The list grows on request.
+const PASSED: [&str; 14] = [
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "XDG_RUNTIME_DIR",
+    "XDG_SESSION_ID",
+    "XDG_SEAT",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "LANG",
+    "LANGUAGE",
+    "TZ",
+    "DBUS_SESSION_BUS_ADDRESS",
+];
 
 /// A test-only fault (headless, `ROUGE_COMPOSITOR_TEST_INPUT=1` and
 /// `ROUGE_COMPOSITOR_TEST_FAULT`): `watch`, `timer` or `stderr` makes that
