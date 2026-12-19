@@ -598,7 +598,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if group {
         e = crate::group_press::group(e, id);
     }
-    if matches!(n.kind, Kind::View | Kind::Scroll) {
+    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         if group {
             crate::group_press::enter(id, p.forced().press);
