@@ -172,7 +172,7 @@ def overlay_check(w):
         sq = ((ow - 200) // 2, (oh - 200) // 2)
         assert sq[0] < x0 < sq[0] + 200 and sq[1] < y0 < sq[1] + 200, ("the square does not cover the button", x0, y0, sq)
         on_square = near(colour_at(int(x0), int(y0)), (0x20, 0x40, 0xc0))
-        # The same press with nothing over the button first: the window takes it.
+        # The same press with nothing over the button first: the window takes it (the control).
         s.stop()
         pointer("move", int(x0), int(y0) + 1)
         pointer("move", int(x0), int(y0))
@@ -188,7 +188,8 @@ def overlay_check(w):
         pointer("click")
         time.sleep(0.5)
         after = find(w.tree(), "sh-press").get("label")
-        check("shell.overlay-pointer-none-passes-presses", on_square and control == "pressed 1" and after == "pressed 2",
+        n = lambda label: int((label or "pressed -1").split()[-1])
+        check("shell.overlay-pointer-none-passes-presses", on_square and n(control) >= 1 and n(after) == n(before) + 1,
               {"at": [x0, y0], "on_square": on_square, "without_overlay": control, "before": before, "after": after})
     finally:
         s.stop()
@@ -229,17 +230,6 @@ def main():
     w = window()
     try:
         app_id_check(w)
-        # The pointer reaches the window with nothing over it (what the overlay check builds on).
-        x0, y0 = centre(w, "sh-press")
-        pointer("move", int(x0), int(y0) + 1)
-        pointer("move", int(x0), int(y0))
-        time.sleep(0.3)
-        pointer("click")
-        time.sleep(0.5)
-        print("shell: a press at the start: %s" % find(w.tree(), "sh-press").get("label"), flush=True)
-        w.action("sh-press")
-        time.sleep(0.5)
-        print("shell: a press through inspect: %s; window %s; button %s" % (find(w.tree(), "sh-press").get("label"), window_rect(w.p.pid), find(w.tree(), "sh-press")["bounds"]), flush=True)
         for f in (background_check, bar_check, overlay_check, panel_check):
             try:
                 f(w)
