@@ -35,3 +35,9 @@ variables:
   # Serial last: systemd's status output and emergency messages go there,
   # where the test harness reads them.
   console-kargs: '"console=tty0", "console=%{serial-console},115200n8"'
+  # A hardware variant names itself (os/docs/hardware-variant.md). Last in
+  # this block: BuildStream 2.8 refuses a conditional between its keys.
+  (?):
+  - variant == "pages16k":
+      variant-id: test-pages16k
+      variant-name: TEST and development, 16 KiB pages, root on the consoles, SSH by key

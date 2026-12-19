@@ -97,12 +97,18 @@ depends:
       - rouge/accounts-homed.bst
       - freedesktop-sdk.bst:vm/config/systemd-homed-firstboot.bst
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with
-# signed modules (kernel/linux.bst).
-- kernel == "fdsdk":
+# signed modules (kernel/linux.bst), unless the hardware variant brings its
+# own (os/docs/hardware-variant.md; the same list in rouge/firmware.bst and
+# rouge/seal-tools.bst).
+- kernel == "fdsdk" and variant not in ["pages16k"]:
     depends:
       (>):
       - freedesktop-sdk.bst:components/linux.bst
-- kernel == "rouge":
+- kernel == "rouge" and variant not in ["pages16k"]:
     depends:
       (>):
       - kernel/linux.bst
+- variant == "pages16k":
+    depends:
+      (>):
+      - variants/pages16k/kernel.bst

@@ -54,6 +54,11 @@ on:
         description: Seal the TEST image with the lab key (D133) and publish it installed on a disk, for the hardware lab
         type: boolean
         default: false
+      variant:
+        description: 'Hardware variant (os/docs/hardware-variant.md): one more aarch64 job builds its TEST image, checks it against the generic one, seals it with throwaway keys and uploads it. none: no variant job'
+        type: choice
+        options: [none, pages16k]
+        default: none
 
 permissions:
   contents: read
@@ -120,20 +125,11 @@ jobs:
         # Cache keys, computed once before anything writes under os/.
         h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
         echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-${ACCOUNTS_SERVICE}-$(h os)" >> "$GITHUB_ENV"
-        echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/files/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
-        # freedesktop-sdk's own elements: their keys depend only on the junction
-        # and the options our project passes to it.
-        # Our local plugins (os/plugins, declared in project.conf) do not
-        # change them, so their declaration is left out of the hash: the
-        # whole block, from its comment to the line before the first
-        # junction origin. (Until 2026-12-19 the range ended at the one
-        # plugin then declared; adding a second moved the key, and four runs
-        # built freedesktop-sdk's 71 unserved elements again, about an hour
-        # each.)
-        hf() { { git ls-files -s os/elements/freedesktop-sdk.bst os/elements/plugins
-                 printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^- origin: junction$/{/^- origin: junction$/!d;}' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
-        echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
-        echo "FDSDK_ALL_KEY=fdsdk-all-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
+        # KERNEL_KEY, FDSDK_KEY and FDSDK_ALL_KEY: os/tools/ci-keys, which
+        # leaves out of project.conf what changes none of those artifacts
+        # (the declaration of our local plugins, and the option `variant`;
+        # T228, T243).
+        os/tools/ci-keys ${{ matrix.arch }} >> "$GITHUB_ENV"
         # The image job's peak use of disk is above what is free before the
         # cleanup, so the cleanup is needed; it runs while the caches are
         # restored and the build starts (task T084).
@@ -500,6 +496,177 @@ jobs:
       contents: read
       actions: write
     steps: *image-steps
+
+  # A hardware variant's TEST image (os/docs/hardware-variant.md, T243): by
+  # hand only (the input `variant`), aarch64, beside the other jobs. Built
+  # from the same caches as the image job, the variant's kernel from an
+  # entry of its own (os/tools/ci-keys: own-aarch64-vkernel-NAME-...).
+  # Checked: its kernel against what our user space needs
+  # (os/tools/kernel-check), its files against the generic TEST image's
+  # (os/tools/variant-check, on the two owners maps), bootc's lint and the
+  # initramfs guard; sealed with throwaway TEST keys by the unchanged
+  # seal-image. Uploaded unsealed, with the sealing tools, as
+  # image-VARIANT-aarch64, the same two files as image-aarch64, so that
+  # `os/tools/mac-vm make RUN_ID --artifact image-VARIANT-aarch64` starts
+  # it. Nothing is published.
+  variant-aarch64:
+    name: variant ${{ inputs.variant }} (aarch64)
+    if: github.event_name == 'workflow_dispatch' && inputs.variant != 'none'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: write
+    env:
+      VARIANT: ${{ inputs.variant }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        echo "BST=os/tools/bst --option arch aarch64 --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}" >> "$GITHUB_ENV"
+        os/tools/ci-keys aarch64 "${VARIANT}" >> "$GITHUB_ENV"
+        CLEANUP=background os/tools/ci-prepare
+        command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+        sudo os/tools/disk-sampler start /tmp/disk
+        mkdir -p out
+    # The generic kernel (the generic TEST image's owners map is the
+    # reference), our other elements and freedesktop-sdk's: restored as the
+    # image job does, never saved here. The variant's kernel: its own entry.
+    - name: Restore our kernel from GitHub's cache
+      if: env.OWN_CACHE == 'true' && env.KERNEL == 'rouge'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kernel
+        key: ${{ env.KERNEL_KEY }}
+        restore-keys: own-aarch64-kernel-
+    - name: Restore the variant's kernel from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: vkernel-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-vkernel
+        key: ${{ env.VARIANT_KERNEL_KEY }}
+        restore-keys: own-aarch64-vkernel-${{ inputs.variant }}-
+    - name: Restore our other elements from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache
+        key: own-aarch64-${{ env.KERNEL }}-${{ env.ACCOUNTS_SERVICE }}-variant-never-exact
+        restore-keys: own-aarch64-${{ env.KERNEL }}-${{ env.ACCOUNTS_SERVICE }}-
+    - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ env.FDSDK_KEY }}-run-
+    - name: Restore freedesktop-sdk's artifacts from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_ALL_KEY }}-run-
+          fdsdk-all-aarch64-
+    - name: Import the cache
+      if: env.OWN_CACHE == 'true'
+      run: |
+        for d in own-cache-kernel own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        echo "vkernel_cache_hit=${{ steps.vkernel-cache.outputs.cache-matched-key || 'none' }}" | tee out/cache-variant.txt
+    - name: Build
+      id: build
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst-fetch-retry $BST --option variant generic build oci/test/owners.bst
+        sudo -E os/tools/bst-fetch-retry $BST --option variant "${VARIANT}" build oci/test/image.bst oci/test/owners.bst rouge/seal-tools.bst
+        echo "build_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-variant.txt
+    # The variant's kernel only, also after a failed build (an hour of
+    # work), never an empty entry and never over an exact hit.
+    - name: Save the variant's kernel to GitHub's cache
+      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.vkernel-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-vkernel aarch64 $(os/tools/own-elements aarch64 ${KERNEL} ${ACCOUNTS_SERVICE} kernel "${VARIANT}") -- --option kernel ${KERNEL} --option variant "${VARIANT}" | tail -3
+        sudo chown -R "$(id -u)" own-cache-vkernel
+        du -sh own-cache-vkernel | tee -a out/cache-variant.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-vkernel
+      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.vkernel-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-vkernel/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-vkernel
+        key: ${{ env.VARIANT_KERNEL_KEY }}
+    - name: Check the save and prune older entries of the variant's kernel
+      if: always() && env.OWN_CACHE_SAVE == 'true'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if [ "${{ steps.save-vkernel.outcome }}" = success ]; then os/tools/gh-cache check "$VARIANT_KERNEL_KEY" vkernel_cache | tee -a out/cache-variant.txt; fi
+        os/tools/gh-cache prune "own-aarch64-vkernel-${VARIANT}-" 2
+    - name: Export the image, the sealing tools and the owners maps
+      run: |
+        sudo -E $BST --option variant generic artifact checkout --deps none --directory /src/.owners-generic oci/test/owners.bst
+        sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps none --directory /src/.owners-variant oci/test/owners.bst
+        cp os/.owners-generic/owners.json out/owners-generic-aarch64.json
+        cp os/.owners-variant/owners.json "out/owners-${VARIANT}-aarch64.json"
+        sudo rm -rf os/.owners-generic os/.owners-variant
+        sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps none --directory /src/.checkout-test oci/test/image.bst
+        sudo os/tools/pack-oci os/.checkout-test out/rouge-test-aarch64.oci.tar.zst | tee out/archives-variant.txt
+        sudo rm -rf os/.checkout-test
+        sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
+        sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-aarch64.tar.zst
+        sudo rm -rf os/.seal-tools
+    - name: Check the variant against the generic image
+      run: |
+        os/tools/variant-check "${VARIANT}" out/owners-generic-aarch64.json "out/owners-${VARIANT}-aarch64.json" 2>&1 | tee out/variant-check.txt
+        sudo os/tools/load-image out/rouge-test-aarch64.oci.tar.zst localhost/rouge-test:unsigned
+        # The kernel, against what our user space needs.
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/config' > out/kernel-config.txt
+        os/tools/kernel-check out/kernel-config.txt 2>&1 | tee out/kernel-check.txt
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'ls /usr/lib/modules; grep -E "^(PRETTY_NAME|VARIANT_ID)=" /usr/lib/os-release' | tee -a out/kernel-check.txt
+        sudo podman run --rm localhost/rouge-test:unsigned bootc container lint 2>&1 | tee out/lint-variant.txt
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
+        python3 -I os/tools/initramfs-check --required os/files/bootc/initramfs-required-aarch64 \
+          --modules-dep /tmp/modules.dep --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee out/initramfs-variant.txt
+    - name: Seal with throwaway TEST keys
+      run: |
+        os/tools/test-keys "$RUNNER_TEMP/keys"
+        sudo mkdir -p /var/tmp/seal-tools
+        zstd -d -c out/seal-tools-aarch64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
+        sudo SEAL_OUT=out/seal-variant os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-variant.log
+        sudo chown -R "$(id -u)" out
+        rm -rf "$RUNNER_TEMP/keys"
+    - name: Record time and disk
+      if: always()
+      run: |
+        {
+          echo "job=variant variant=${VARIANT} arch=aarch64 kernel=${KERNEL}"
+          echo "job_seconds=$(( $(date +%s) - JOB_START ))"
+          sudo os/tools/disk-sampler stop /tmp/disk
+        } | tee out/metrics-variant.txt
+        cat out/metrics-variant.txt out/cache-variant.txt out/variant-check.txt out/kernel-check.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        sudo tar -C "$BST_CACHE" -czf out/bst-logs-variant.tar.gz buildstream/logs 2>/dev/null || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: image-${{ inputs.variant }}-aarch64
+        path: |
+          out/rouge-test-aarch64.oci.tar.zst
+          out/seal-tools-aarch64.tar.zst
+        retention-days: 5
+        compression-level: 0
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-variant-${{ inputs.variant }}-aarch64
+        path: |
+          out/*.txt
+          out/*.json
+          out/seal-variant/*.txt
+          out/bst-logs-variant.tar.gz
+        retention-days: 14
 
   # GitHub's cache: the entries of branches deleted or merged into main and
   # of closed pull requests are deleted (os/tools/gh-cache). On main only;
