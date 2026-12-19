@@ -146,9 +146,12 @@ def main():
 
 def bench():
     try:
-        r = subprocess.run(["node", BENCH], cwd=KIT, capture_output=True, text=True, timeout=120)
+        r = subprocess.run(["node", BENCH], cwd=KIT, capture_output=True, text=True, timeout=300, env={**os.environ, "KIT_PICTURE_TRACE": "1"})
         line = (r.stdout.strip().splitlines() or [""])[-1]
         report("pictures.bench", json.loads(line) if line.startswith("{") else {"exit": r.returncode, "stderr": r.stderr[-500:]})
+        # Where the first picture's memory goes: the resident size at each of its steps.
+        steps = [l.split("kit: picture ", 1)[1] for l in r.stderr.splitlines() if l.startswith("kit: picture ")]
+        report("pictures.first-steps", steps[:6])
     except (subprocess.TimeoutExpired, ValueError) as e:
         report("pictures.bench", {"error": str(e)})
 

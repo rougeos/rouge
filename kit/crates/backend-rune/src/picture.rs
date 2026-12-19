@@ -76,34 +76,63 @@ fn paint(spec: Spec, batch: Batch) -> Result<Picture, Failure> {
     }
     // Focus and the like mean nothing in a picture.
     let _ = host.tree.take_effects();
-    let mut app_spec = AppSpec::<Host>::new("picture", (spec.width, spec.height), Host::default, view::picture_view);
-    if let Some(f) = FAMILIES.get() {
-        app_spec.families = *f;
-    }
-    let mut rt = App::new_with(app_spec, move || host)
-        .presence_opt_in(true)
-        .headless_runtime((spec.width, spec.height), Env::new(spec.is_dark(), spec.scale));
-    rt.set_renderer_kind(RendererKind::Cpu);
-    rt.set_transparent(true);
-    // The first frame builds the tree; the second lays out what the first measured (text
-    // shaped with the fonts it loaded).
-    rt.frame(0.0);
-    rt.frame(0.0);
-    let mut pixels = vec![0u8; w as usize * h as usize * 4];
-    // One painter for the thread (its worker threads are made once); it forgets the last
-    // picture, which was of another tree and maybe another size.
-    PAINTER.with(|p| {
-        let mut p = p.borrow_mut();
-        let painter = p.get_or_insert_with(|| CpuPainter::new(painter_threads()));
+    trace("start");
+    // One windowless runtime and one painter for the thread, made with the first picture and
+    // kept: each picture gives the runtime its tree, size, scale and appearance, and the painter
+    // forgets the last picture. A runtime and a painter a picture cost about 36 MB and a pool of
+    // threads each time, and the painter's threads were never given back (T258's bench).
+    KEPT.with(|k| {
+        let mut k = k.borrow_mut();
+        let (rt, painter) = k.get_or_insert_with(|| {
+            let mut app_spec = AppSpec::<Host>::new("picture", (spec.width, spec.height), Host::default, view::picture_view);
+            if let Some(f) = FAMILIES.get() {
+                app_spec.families = *f;
+            }
+            let mut rt = App::new(app_spec).presence_opt_in(true).headless_runtime((spec.width, spec.height), Env::new(spec.is_dark(), spec.scale));
+            rt.set_renderer_kind(RendererKind::Cpu);
+            rt.set_transparent(true);
+            trace("runtime made");
+            let painter = CpuPainter::new(painter_threads());
+            trace("painter made");
+            (rt, painter)
+        });
+        rt.set_viewport((spec.width, spec.height), spec.scale);
+        rt.set_system_dark(spec.is_dark());
+        rt.update(move |s, _tx| *s = host);
+        // The first frame builds the tree; the second lays out what the first measured (text
+        // shaped with the fonts it loaded).
+        rt.frame(0.0);
+        rt.frame(0.0);
+        trace("frames built");
+        let mut pixels = vec![0u8; w as usize * h as usize * 4];
         painter.forget();
-        rt.paint_on_cpu(painter, (w, h), &mut pixels)
+        let r = rt.paint_on_cpu(painter, (w, h), &mut pixels);
+        trace("painted");
+        // The tree goes: nothing of this picture is kept until the next one.
+        rt.update(|s, _tx| *s = Host::default());
+        rt.frame(0.0);
+        r.map(|_| Picture { width: w, height: h, pixels })
     })
-    .map_err(|why| Failure::new(FailKind::NeedsGpu, format!("the tree uses {} (drawn only by a GPU)", why.name())))?;
-    Ok(Picture { width: w, height: h, pixels })
+    .map_err(|why| Failure::new(FailKind::NeedsGpu, format!("the tree uses {} (drawn only by a GPU)", why.name())))
 }
 
 thread_local! {
-    static PAINTER: std::cell::RefCell<Option<CpuPainter>> = const { std::cell::RefCell::new(None) };
+    static KEPT: std::cell::RefCell<Option<(rune::Runtime<Host>, CpuPainter)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// With KIT_PICTURE_TRACE set, the process's resident size at each step of a picture, on
+/// standard error ("kit: picture STEP rss KB"): where a picture's memory goes.
+fn trace(step: &str) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("KIT_PICTURE_TRACE").is_some()) {
+        return;
+    }
+    let rss = std::fs::read_to_string("/proc/self/statm")
+        .ok()
+        .and_then(|s| s.split_whitespace().nth(1).and_then(|p| p.parse::<u64>().ok()))
+        .map(|pages| pages * 4)
+        .unwrap_or(0);
+    eprintln!("kit: picture {step} rss {rss}");
 }
 
 /// Threads the painter may use: half the processors, at least one and at most four, so a
