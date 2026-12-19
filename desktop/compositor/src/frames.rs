@@ -268,8 +268,19 @@ fn place_slices(slices: &[(MemoryRenderBuffer, i32, i32)], _n: i32, a: i32, b: i
     slices
         .iter()
         .zip(places)
-        .filter(|(_, (_, (w, h)))| *w > 0 && *h > 0)
-        .map(|((buf, w, h), (at, size))| (buf.clone(), Rectangle::from_size((*w as f64, *h as f64).into()), Rectangle::new(at, size.into())))
+        .enumerate()
+        .filter(|(_, (_, (_, (w, h))))| *w > 0 && *h > 0)
+        .map(|(i, ((buf, w, h), (at, size)))| {
+            // A stretched edge is read a pixel inside its ends along the
+            // stretch, so that filtering does not blend in the clear outside.
+            let (w, h) = (*w as f64, *h as f64);
+            let src = match i {
+                4 | 5 if w > 2.0 => Rectangle::new((1.0, 0.0).into(), (w - 2.0, h).into()),
+                6 | 7 if h > 2.0 => Rectangle::new((0.0, 1.0).into(), (w, h - 2.0).into()),
+                _ => Rectangle::from_size((w, h).into()),
+            };
+            (buf.clone(), src, Rectangle::new(at, size.into()))
+        })
         .collect()
 }
 

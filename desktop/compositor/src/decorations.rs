@@ -170,7 +170,58 @@ fn round_top(px: &mut [u8], w: usize, h: usize, mask: &[u8], ms: usize, right: b
     }
 }
 
+/// What a surface asked for through KDE's protocol: server side or not.
+struct KdeWish(std::cell::Cell<bool>);
+
+/// Whether a surface asked for a server frame through KDE's protocol.
+pub fn kde_wants_server(surface: &WlSurface) -> bool {
+    with_states(surface, |s| s.data_map.get::<KdeWish>().is_some_and(|w| w.0.get()))
+}
+
+/// KDE's older server-decoration protocol (`org_kde_kwin_server_decoration`),
+/// which GTK 3 uses to ask for a server frame. Its default mode is server
+/// (the protocol's way of saying a server frame is offered); a window that
+/// asks for server side through it is treated exactly as one that asked
+/// through xdg-decoration, and one that asks for client side, or releases
+/// it, draws its own.
+impl smithay::wayland::shell::kde::decoration::KdeDecorationHandler for Comp {
+    fn kde_decoration_state(&self) -> &smithay::wayland::shell::kde::decoration::KdeDecorationState {
+        &self.kde_decoration_state
+    }
+
+    fn request_mode(&mut self, surface: &WlSurface, decoration: &KdeDecoration, mode: smithay::reexports::wayland_server::WEnum<KdeMode>) {
+        let smithay::reexports::wayland_server::WEnum::Value(mode) = mode else { return };
+        // The answer is the mode asked: the protocol's acknowledgement.
+        decoration.mode(mode);
+        self.kde_set(surface, mode == KdeMode::Server);
+    }
+
+    fn release(&mut self, _decoration: &KdeDecoration, surface: &WlSurface) {
+        self.kde_set(surface, false);
+    }
+}
+
+type KdeDecoration = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration;
+type KdeMode = smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration::Mode;
+
 impl Comp {
+    fn kde_set(&mut self, surface: &WlSurface, server: bool) {
+        with_states(surface, |s| {
+            s.data_map.insert_if_missing(|| KdeWish(std::cell::Cell::new(false)));
+            s.data_map.get::<KdeWish>().unwrap().0.set(server);
+        });
+        let Some(tl) = self.window_for_surface(surface).and_then(|w| w.toplevel().cloned()) else { return };
+        let mode = if server { Mode::ServerSide } else { Mode::ClientSide };
+        if tl.with_pending_state(|s| s.decoration_mode) == Some(mode) {
+            return;
+        }
+        tl.with_pending_state(|s| s.decoration_mode = Some(mode));
+        self.decoration_changed(&tl);
+        if tl.is_initial_configure_sent() {
+            tl.send_pending_configure();
+        }
+    }
+
     /// A window's content rectangle (where the space places it).
     fn content_rect(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
         Some(Rectangle::new(self.space.element_location(w)?, w.geometry().size))

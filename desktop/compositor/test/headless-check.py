@@ -1855,6 +1855,21 @@ def server_frames(renderer, target, work):
 
     run_one(renderer + "-fallback", 1, fallback, painter=False)
 
+    def kde(comp, ctl, cenv, probes, scale):
+        # KDE's older protocol (GTK 3's way to ask): server side is the same frame.
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", None)
+        r1 = p1("kde-decoration server")
+        p1("frame 300")
+        w = byid(ctl, id1)
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["end"]), ACTIVE), 5)
+        check(w.get("decorated") is True and w.get("frame") and ok and r1.endswith("modes 1"),
+              f"{renderer}: a window that asks server side through KDE's protocol gets the same frame: {r1}, {w.get('decorated')} (kde)")
+        r2 = p1("kde-decoration client")
+        w = byid(ctl, id1)
+        check(w.get("decorated") is False and r2.endswith("modes 1"), f"{renderer}: and client side through it, none: {r2}, {w.get('decorated')} (kde)")
+
+    run_one(renderer + "-kde", 1, kde)
+
     def timing(comp, ctl, cenv, probes, scale):
         for i in range(6):
             open_window(ctl, cenv, probes, f"{0x224466 + 0x101010 * i:06x}", "server")

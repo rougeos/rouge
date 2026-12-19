@@ -46,6 +46,11 @@ shares no build with the renderer.
     frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
     own (and keeps the modifier drag). Smithay at our pin sends the decoration's configure only
     when the mode changes, so a second request for server side gets the toplevel's configure alone.
+  - KDE's older server-decoration protocol (`org_kde_kwin_server_decoration`, Smithay's), whose
+    default mode is server: GTK 3 asks for a server frame only through it (with `GTK_CSD=0`). A
+    window that asks for server side through it gets exactly the frame of xdg-decoration; one that
+    asks for client side, or releases it, draws its own. Tried with zenity on our image: the frame,
+    its shadow and its corners, GTK drawing only the content.
   - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
@@ -576,7 +581,8 @@ pressed piece and a release outside it does nothing; the close button sends clos
 app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
 killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
 frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
-has the focus; and the frame time with six
+has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
+for client side; and the frame time with six
 server-framed windows, with the same bounds and the same UNJUDGED rule as above.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
