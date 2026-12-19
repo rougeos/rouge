@@ -99,6 +99,7 @@ static BUILT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
     // The next frame must reach the compositor even if the last one had no scene (draws_own).
     BUILT.store(true, std::sync::atomic::Ordering::Relaxed);
+    if std::env::var_os("KIT_LIQUID_DEBUG").is_some() { eprintln!("scene built {:?} at {:?}", scene, std::time::Instant::now()); }
     if scene == Some("liquid") {
         return liquid::element(id, params);
     }
@@ -292,6 +293,7 @@ fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f3
 
 impl EffectCompositor for Scenes {
     fn render(&mut self, f: &mut PaintFrame<'_>) {
+        if std::env::var_os("KIT_LIQUID_DEBUG").is_some() { eprintln!("scenes render clock={} slots={} at {:?}", f.clock(), f.effect_slots().count(), std::time::Instant::now()); }
         BUILT.store(false, std::sync::atomic::Ordering::Relaxed);
         self.liquid.prepare(f);
         let slots: Vec<(u32, [f32; 4], f32)> = f.effect_slots().filter(|s| s.mark == MARK).map(|s| (s.data[0] as u32, s.rect, s.scale)).collect();
