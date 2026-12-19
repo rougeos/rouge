@@ -113,7 +113,7 @@ pub struct Comp {
     pub cursor_arrow: MemoryRenderBuffer,
     pub backend: Backend,
     pub frames: FrameLog,
-    pub control_path: PathBuf,
+    pub control_path: Option<PathBuf>,
 
     pub next_window_id: u64,
     pub windows_placed: u32,
@@ -135,7 +135,7 @@ impl Comp {
         socket_name: String,
         output: Output,
         backend: Backend,
-        control_path: PathBuf,
+        control_path: Option<PathBuf>,
         start: Instant,
     ) -> Self {
         let clock = Clock::<Monotonic>::new();

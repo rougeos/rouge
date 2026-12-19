@@ -11,7 +11,11 @@ the control socket only:
      the background around it;
   4. with the window open and idle, no frame is drawn for 1 s;
   5. the client gone, its window is no longer listed;
-  6. SIGTERM: the compositor exits 0 and removes its sockets.
+  6. a control client that asks for pictures and reads nothing does not stop
+     the desktop: another control client gets `frames` answered promptly, an
+     animated window keeps getting its frame callbacks, and the stalled
+     client is dropped;
+  7. SIGTERM: the compositor exits 0 and removes its sockets.
 
 Usage (from desktop/compositor, after `cargo build --release --examples`):
 
@@ -46,23 +50,36 @@ def check(ok, what):
     return ok
 
 
-def ask(path, req):
+def recv_exact(s, n):
+    buf = b""
+    while len(buf) < n:
+        chunk = s.recv(min(1 << 20, n - len(buf)))
+        if not chunk:
+            raise EOFError("control socket closed")
+        buf += chunk
+    return buf
+
+
+def ask(path, req, timeout=10):
+    """One request; a picture's PNG comes back as the answer's "png" key."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.settimeout(10)
+        s.settimeout(timeout)
         s.connect(path)
         s.sendall((json.dumps(req) + "\n").encode())
         buf = b""
         while not buf.endswith(b"\n"):
-            chunk = s.recv(1 << 20)
+            chunk = s.recv(1)
             if not chunk:
                 break
             buf += chunk
-    return json.loads(buf)
+        answer = json.loads(buf)
+        if answer.get("ok") and "bytes" in answer:
+            answer["png"] = recv_exact(s, answer["bytes"])
+    return answer
 
 
-def png_rgba(path):
+def png_rgba(data):
     """Decode the compositor's own PNGs: 8-bit RGBA, not interlaced."""
-    data = open(path, "rb").read()
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     pos, idat, w, h = 8, b"", 0, 0
     while pos < len(data):
@@ -132,7 +149,7 @@ def run(renderer, target, work):
     log = open(os.path.join(rt, "compositor.log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", "wayland-check"],
+         "--renderer", renderer, "--socket", "wayland-check", "--control"],
         env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, "wayland-check.control")
     client = None
@@ -173,11 +190,10 @@ def run(renderer, target, work):
 
         # 3. The picture.
         time.sleep(0.1)  # let the frame with the window be drawn
-        png = os.path.join(rt, "picture.png")
-        r = ask(ctl, {"cmd": "picture", "path": png})
-        if not check(r.get("ok"), f"{renderer}: picture written"):
+        r = ask(ctl, {"cmd": "picture"})
+        if not check(r.get("ok") and len(r.get("png", b"")) == r.get("bytes"), f"{renderer}: picture returned"):
             return
-        width, height, rows = png_rgba(png)
+        width, height, rows = png_rgba(r["png"])
         check((width, height) == SIZE, f"{renderer}: picture is {width}x{height}")
         x, y = w["x"], w["y"]
         # Not the output's centre: the pointer starts there and is drawn.
@@ -201,12 +217,15 @@ def run(renderer, target, work):
         gone = wait_for(lambda: ask(ctl, {"cmd": "windows"})["windows"] == [] or None)
         check(gone is not None, f"{renderer}: window gone with its client")
 
+        # 6. A control client that reads nothing.
+        stalled_reader(renderer, ctl, target, cenv)
+
         f = ask(ctl, {"cmd": "frames"})["frames"]
         print("    frames: " + json.dumps({k: f[k] for k in ("drawn", "empty", "ready_ms", "first_frame_ms", "first_window_frame_ms")}), flush=True)
     finally:
         if client:
             client.kill()
-        # 6. Leaving.
+        # 7. Leaving.
         comp.send_signal(signal.SIGTERM)
         try:
             rc = comp.wait(10)
@@ -218,6 +237,52 @@ def run(renderer, target, work):
         check(not any(n.startswith("wayland-check") for n in left), f"{renderer}: sockets removed (left: {left})")
         log.close()
         print("    log: " + open(os.path.join(rt, "compositor.log")).read().strip().replace("\n", "\n    "), flush=True)
+
+
+def stalled_reader(renderer, ctl, target, cenv):
+    anim = subprocess.Popen(
+        [os.path.join(target, "examples", "test-client"), "64", "64", "ff0000", "animated", "animate"],
+        env=cenv, stdout=subprocess.PIPE, text=True)
+    lines = []
+    import threading
+    threading.Thread(target=lambda: [lines.append(l) for l in anim.stdout], daemon=True).start()
+    hog = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        wait_for(lambda: len(lines) > 5, 5)
+        hog.connect(ctl)
+        # Ask for pictures and read nothing: far more than a socket buffer
+        # holds (the next is answered only once the last has been sent).
+        hog.sendall(b'{"cmd":"picture"}\n' * 2000)
+        start = len(lines)
+        slow = 0.0
+        for _ in range(10):
+            t = time.monotonic()
+            ok = ask(ctl, {"cmd": "frames"}, timeout=2).get("ok")
+            slow = max(slow, time.monotonic() - t)
+            if not ok:
+                break
+            time.sleep(0.1)
+        got = len(lines) - start
+        check(slow < 0.5, f"{renderer}: with a stalled reader, frames answered within {slow * 1000:.0f} ms")
+        check(got >= 20, f"{renderer}: with a stalled reader, the animated window got {got} frame callbacks in about 1 s")
+
+        # The stalled client is dropped once it has read nothing for 2 s;
+        # then its socket ends after what was already in flight.
+        time.sleep(3.0)
+        hog.settimeout(2)
+        try:
+            while hog.recv(1 << 20):
+                pass
+            ended = True
+        except socket.timeout:
+            ended = False
+        except OSError:
+            ended = True
+        check(ended, f"{renderer}: the stalled control client is dropped")
+    finally:
+        hog.close()
+        anim.terminate()
+        anim.wait(5)
 
 
 def main():

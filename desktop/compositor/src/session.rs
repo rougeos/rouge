@@ -91,3 +91,60 @@ pub fn unblock_signals_in_child(cmd: &mut Command) {
         });
     }
 }
+
+/// The logind session this compositor draws for: `XDG_SESSION_ID`, else the
+/// user's display session, as libseat's logind backend finds it.
+pub fn logind_session_id() -> Option<String> {
+    if let Some(id) = std::env::var("XDG_SESSION_ID").ok().filter(|s| !s.is_empty()) {
+        return Some(id);
+    }
+    // SAFETY: getuid cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let user = std::fs::read_to_string(format!("/run/systemd/users/{uid}")).ok()?;
+    user.lines().find_map(|l| l.strip_prefix("DISPLAY=")).map(str::to_string).filter(|s| !s.is_empty())
+}
+
+/// Whether logind still has the session: its record in /run/systemd/sessions
+/// (the file sd_session_get_state reads) exists and is not closing.
+fn session_alive(id: &str) -> bool {
+    match std::fs::read_to_string(format!("/run/systemd/sessions/{id}")) {
+        Ok(s) => !s.lines().any(|l| l == "STATE=closing"),
+        Err(e) => e.kind() != io::ErrorKind::NotFound,
+    }
+}
+
+/// Call `on_gone` once when logind removes the session or starts closing it
+/// (spec 34 section 3: the compositor leaves when its session goes). Watches
+/// /run/systemd/sessions with inotify, as sd_login_monitor does.
+pub fn on_session_gone<D: 'static>(handle: &LoopHandle<'static, D>, id: String, on_gone: fn(&mut D, &str)) -> io::Result<()> {
+    const DIR: &[u8] = b"/run/systemd/sessions\0";
+    // SAFETY: plain libc calls; the path is NUL-terminated.
+    let fd = unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let fd = OwnedFd::from_raw_fd(fd);
+        let mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE;
+        if libc::inotify_add_watch(fd.as_raw_fd(), DIR.as_ptr().cast(), mask) < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        fd
+    };
+    if !session_alive(&id) {
+        return Err(io::Error::other(format!("logind has no session {id}")));
+    }
+    handle
+        .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, fd, state| {
+            let mut buf = [0u8; 4096];
+            // SAFETY: reading into a local buffer of its size; the events are not parsed.
+            while unsafe { libc::read(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+            if session_alive(&id) {
+                return Ok(PostAction::Continue);
+            }
+            on_gone(state, &id);
+            Ok(PostAction::Remove)
+        })
+        .map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(())
+}

@@ -79,6 +79,8 @@ impl Backend {
     }
 }
 
+// One value for the life of the process: boxing a variant buys nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum HeadlessGfx {
     Gles { renderer: GlesRenderer, fb: GlesRenderbuffer },
     Pixman { renderer: PixmanRenderer, fb: pixman::Image<'static, 'static> },

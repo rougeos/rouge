@@ -2,8 +2,10 @@
 //! of a given size, filled with one colour from shared memory, drawn once.
 //! It then only answers the compositor (pings, configures) until it is
 //! killed or closed, so an idle desktop with it open must draw nothing.
+//! With `animate`, it commits again at every frame callback and prints
+//! `frame N` for each, so a check can see that frames keep coming.
 //!
-//!   test-client WIDTH HEIGHT RRGGBB [TITLE]
+//!   test-client WIDTH HEIGHT RRGGBB [TITLE] [animate]
 
 use std::os::fd::{AsFd, FromRawFd, OwnedFd};
 
@@ -11,7 +13,7 @@ use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
-        wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_registry::WlRegistry, wl_shm, wl_shm::WlShm,
+        wl_buffer::WlBuffer, wl_callback::{self, WlCallback}, wl_compositor::WlCompositor, wl_registry::WlRegistry, wl_shm, wl_shm::WlShm,
         wl_shm_pool::WlShmPool, wl_surface::WlSurface,
     },
 };
@@ -25,6 +27,8 @@ use wayland_protocols::xdg::shell::client::{
 struct State {
     configured: bool,
     closed: bool,
+    frames: u64,
+    redraw: Option<(WlSurface, WlBuffer, i32, i32)>,
 }
 
 fn main() {
@@ -36,6 +40,7 @@ fn main() {
     let (w, h): (i32, i32) = (args[1].parse().unwrap(), args[2].parse().unwrap());
     let rgb = u32::from_str_radix(&args[3], 16).expect("colour as RRGGBB");
     let title = args.get(4).cloned().unwrap_or_else(|| "rouge test client".into());
+    let animate = args.get(5).is_some_and(|a| a == "animate");
 
     let conn = Connection::connect_to_env().expect("connect to the compositor");
     let (globals, mut queue) = registry_queue_init::<State>(&conn).expect("registry");
@@ -71,6 +76,10 @@ fn main() {
     let buffer = pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &qh, ());
     surface.attach(Some(&buffer), 0, 0);
     surface.damage_buffer(0, 0, w, h);
+    if animate {
+        surface.frame(&qh, ());
+        state.redraw = Some((surface.clone(), buffer.clone(), w, h));
+    }
     surface.commit();
     conn.flush().ok();
     println!("test-client: drew {w}x{h} #{:06x}", rgb);
@@ -87,6 +96,21 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+
+impl Dispatch<WlCallback, ()> for State {
+    fn event(st: &mut Self, _: &WlCallback, ev: wl_callback::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let wl_callback::Event::Done { .. } = ev {
+            st.frames += 1;
+            println!("frame {}", st.frames);
+            if let Some((surface, buffer, w, h)) = &st.redraw {
+                surface.attach(Some(buffer), 0, 0);
+                surface.damage_buffer(0, 0, *w, *h);
+                surface.frame(qh, ());
+                surface.commit();
+            }
+        }
+    }
+}
 delegate_noop!(State: ignore WlSurface);
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: WlShmPool);

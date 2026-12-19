@@ -89,6 +89,8 @@ macro_rules! on_screen {
     };
 }
 
+// One value for the life of the process: boxing a variant buys nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum ScreenRenderer {
     Gles(GlesRenderer),
     Pixman(PixmanRenderer),
@@ -157,8 +159,11 @@ fn card_with_screen(cards: &[PathBuf]) -> Option<PathBuf> {
 
 /// Take the seat from logind, open the screen's card and pick its first
 /// connected connector at its preferred mode.
-pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, String> {
-    let (mut session, session_notifier) = LibSeatSession::new().map_err(|e| format!("libseat session: {e}"))?;
+pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, crate::Failure> {
+    let (mut session, session_notifier) = LibSeatSession::new().map_err(|e| crate::Failure {
+        code: crate::EXIT_NO_SEAT,
+        msg: format!("cannot take the seat from logind through libseat: {e}"),
+    })?;
     let seat = session.seat();
     let path = match device {
         Some(p) => p.to_path_buf(),

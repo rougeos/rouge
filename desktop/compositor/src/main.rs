@@ -34,14 +34,15 @@ struct Args {
     scale: f64,
     renderer: RendererChoice,
     socket: Option<String>,
-    control: Option<PathBuf>,
+    control: bool,
+    control_path: Option<PathBuf>,
     device: Option<PathBuf>,
 }
 
 fn usage() -> ! {
     eprintln!(
         "usage: rouge-compositor [--headless [--size WxH]] [--scale F] [--renderer auto|gles|pixman]\n\
-         \x20                       [--socket NAME] [--control PATH] [--drm-device /dev/dri/cardN]\n\
+         \x20                       [--socket NAME] [--control [--control-path PATH]] [--drm-device /dev/dri/cardN]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
          user manager's environment and then READY=1 is sent."
@@ -62,7 +63,8 @@ fn parse_args() -> Args {
             _ => RendererChoice::Auto,
         },
         socket: None,
-        control: None,
+        control: false,
+        control_path: None,
         device: None,
     };
     let mut it = std::env::args().skip(1);
@@ -85,7 +87,8 @@ fn parse_args() -> Args {
                 }
             }
             "--socket" => a.socket = Some(val()),
-            "--control" => a.control = Some(val().into()),
+            "--control" => a.control = true,
+            "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
             _ => usage(),
         }
@@ -105,13 +108,35 @@ fn main() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("ROUGE_COMPOSITOR_LOG")
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,rouge_compositor=info"));
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(false).init();
-    if let Err(e) = run(parse_args(), start, notify) {
-        tracing::error!("{e}");
-        std::process::exit(1);
+    if let Err(Failure { code, msg }) = run(parse_args(), start, notify) {
+        tracing::error!("{msg}");
+        std::process::exit(code);
     }
 }
 
-fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), String> {
+/// The exit status when the seat cannot be taken at start (logind refused,
+/// or the session is gone): sysexits' EX_UNAVAILABLE, so that the journal
+/// says why without reading the message. Any other failure exits 1.
+pub const EXIT_NO_SEAT: i32 = 69;
+
+pub struct Failure {
+    pub code: i32,
+    pub msg: String,
+}
+
+impl From<String> for Failure {
+    fn from(msg: String) -> Self {
+        Failure { code: 1, msg }
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(msg: &str) -> Self {
+        Failure { code: 1, msg: msg.to_string() }
+    }
+}
+
+fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle = event_loop.handle();
@@ -126,6 +151,16 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), String>
         let mode = Mode { size: args.size.into(), refresh: 60_000 };
         (None, mode, "HEADLESS-1".to_string())
     } else {
+        // The session first: a compositor without one has nothing to draw for.
+        let id = session::logind_session_id().ok_or(Failure {
+            code: EXIT_NO_SEAT,
+            msg: "no logind session: XDG_SESSION_ID is not set and the user has no display session".into(),
+        })?;
+        session::on_session_gone(&handle, id.clone(), |state: &mut Comp, id| {
+            tracing::info!("logind session {id} is gone: leaving");
+            state.loop_signal.stop();
+        })
+        .map_err(|e| Failure { code: EXIT_NO_SEAT, msg: format!("logind session {id}: {e}") })?;
         let open = udev::open(args.renderer, args.device.as_deref())?;
         let (mode, name) = (open.mode, open.connector_name.clone());
         (Some(open), mode, name)
@@ -186,8 +221,16 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), String>
         })
         .map_err(|e| e.to_string())?;
 
-    let control_path = args.control.clone().unwrap_or_else(|| runtime.join(format!("{socket_name}.control")));
-    control::listen(&control_path, &handle).map_err(|e| format!("control socket {}: {e}", control_path.display()))?;
+    // Off unless asked for: it lets any process of the user read the screen
+    // (README, "Security notes").
+    let control_path = if args.control {
+        let path = args.control_path.clone().unwrap_or_else(|| runtime.join(format!("{socket_name}.control")));
+        control::listen(&path, &handle).map_err(|e| format!("control socket {}: {e}", path.display()))?;
+        tracing::warn!("control socket on at {}: this build can be read by any process of the user", path.display());
+        Some(path)
+    } else {
+        None
+    };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start);
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
@@ -204,7 +247,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), String>
     state.frames.ready_ms = Some(state.ms_since_start());
     println!(
         "rouge-compositor: ready on {socket_name} (control {}; {}; {}x{} at scale {}) in {:.0} ms",
-        control_path.display(),
+        control_path.as_ref().map_or("off".to_string(), |p| p.display().to_string()),
         state.backend.describe(),
         mode.size.w,
         mode.size.h,
@@ -223,7 +266,9 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), String>
     // Leaving: clients are disconnected when the display goes, the seat is
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
-    let _ = std::fs::remove_file(&control_path);
+    if let Some(p) = &control_path {
+        let _ = std::fs::remove_file(p);
+    }
     drop(state);
     drop(event_loop);
     Ok(())
