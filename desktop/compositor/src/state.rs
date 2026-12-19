@@ -307,22 +307,28 @@ impl Comp {
         (x, y).into()
     }
 
+    /// The output in the popup's parent's coordinates. The popup's offsets
+    /// are the client's numbers: the sums saturate rather than overflow.
     fn unconstrain_popup(&self, popup: &PopupSurface) {
+        fn sub(a: Point<i32, Logical>, b: Point<i32, Logical>) -> Point<i32, Logical> {
+            (a.x.saturating_sub(b.x), a.y.saturating_sub(b.y)).into()
+        }
+        fn add(popup: Point<i32, Logical>, root: Point<i32, Logical>) -> Point<i32, Logical> {
+            (popup.x.saturating_add(root.x), popup.y.saturating_add(root.y)).into()
+        }
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
         let out = self.output_rect();
         let mut target = out;
         if let Some(window) = self.window_for_surface(&root)
             && let Some(geo) = self.space.element_geometry(&window)
         {
-            target.loc -= get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()));
-            target.loc -= geo.loc;
+            target.loc = sub(target.loc, add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
         } else {
             let map = layer_map_for_output(&self.output);
             if let Some(l) = map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
                 && let Some(geo) = map.layer_geometry(l)
             {
-                target.loc -= get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()));
-                target.loc -= geo.loc;
+                target.loc = sub(target.loc, add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
             }
         }
         popup.with_pending_state(|state| {

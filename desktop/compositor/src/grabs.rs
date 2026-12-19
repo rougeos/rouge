@@ -273,7 +273,7 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
             ResizeState::Resizing { edges, initial } => (edges, initial),
             ResizeState::LastCommit { edges, initial, serial } => {
                 // Done once the last configure's state is committed.
-                if serial.is_none_or(|want| acked.is_some_and(|a| a == want || a > want)) {
+                if serial.is_none_or(|want| acked.is_some_and(|a| a >= want)) {
                     *s = ResizeState::Idle;
                 }
                 (edges, initial)
