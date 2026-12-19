@@ -129,8 +129,8 @@ const Subtitle = tiwi.text`
 
 // The trial spacings (`spacing`), as the elements' own style, which wins over their classes; today's
 // is the classes alone. The gap restored: a 2 pt top margin on the subtitle (4 on the earlier lines)
-// puts its cap height as far from the title's baseline as before D98 (4.5 pt in layout, measured
-// from the pixels: test/toolbar-spacing.mjs). The pair's own lines: the line each had before D98.
+// puts its cap height as far from the title's baseline as before D98 (4.5 pt in layout; 3.5 pt of clear rows
+// at scale 2, as before, measured from the pixels, T212). The pair's own lines: the line each had before D98.
 const GAP_TOP = -2;
 const EARLIER_LINE: Record<ToolbarSubtitleSize, number> = { regular: 18, small: 16, smaller: 16 };
 

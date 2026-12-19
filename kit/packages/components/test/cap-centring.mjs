@@ -5,9 +5,10 @@
 // centre, at scale 2 and at scale 1. Inside the build machine, from kit/:
 //   node packages/components/test/cap-centring.mjs
 //
-// Baselines land on device pixels, so the tolerance is per scale: a quarter point at scale 2; at
-// scale 1, 0.3 pt, as a whole pixel allows no better for 13 pt Inter in 24 (0.27 low; 0.23 high
-// at scale 2). At scale 2 the session's output holds the row only up to about 960 pt: controls
+// The baseline read is the drawn one (measure's `drawnBaseline`: the laid-out one has the text
+// box's top unrounded, which the renderer rounds to the device pixel). Baselines land on device
+// pixels, so the tolerance is per scale: a quarter point at scale 2; at scale 1, 0.3 pt, as a whole
+// pixel allows no better for 13 pt Inter in 24 (0.27 low; 0.23 high at scale 2). At scale 2 the session's output holds the row only up to about 960 pt: controls
 // beyond it are measured at scale 1 only. The workflow's pictures job runs it; each label prints a
 // PASS or FAIL line.
 import { Canvas, startHeadless, stopHeadless } from "../../canvas/node/control/client.mjs";
@@ -18,14 +19,16 @@ import { dirname, join } from "node:path";
 
 requireFonts("the cap-height centring test");
 console.log(describeFonts());
-const TOL = { 2: 0.25, 1: 0.3 };
-// Known: the small field at scale 1 (12 pt text in a 20 pt control). Its text is drawn on the
-// pixel whose cap centre is 0.63 pt low, before T207 and after (the pictures are the same): no
-// whole pixel centres it closer than 0.37 high or 0.63 low. On a 16 pt line the laid-out baseline
-// was 90.5 pt, between pixels, and read 0.13 low; on its 15 pt line (T207) it is the drawn one.
-const KNOWN = { "1 size-small-field": 0.65 };
-const here = dirname(fileURLToPath(import.meta.url));
 const WHAT = ["button", "default", "icon-label", "select", "segments", "checkbox", "radio", "switch", "field"];
+const r3 = (x) => Math.round(x * 1000) / 1000;
+const TOL = { 2: 0.25, 1: 0.3 };
+// Known: every small control at scale 1 (12 pt text in a 20 pt control). Its text is drawn on the
+// pixel whose cap centre is 0.64 pt low, before D98 and after (the pictures are the same): no
+// whole pixel centres it closer than 0.36 high or 0.64 low, and the one 0.36 high would put it
+// 0.37 high at scale 2, out of tolerance there (the scale's `lower` keeps scale 2's best). The
+// laid-out baseline, read before T212, hid it (0.13 low on the 16 pt line).
+const KNOWN = Object.fromEntries(WHAT.map((w) => [`1 size-small-${w}`, 0.65]));
+const here = dirname(fileURLToPath(import.meta.url));
 // A headless canvas of its own, wide enough for the entry's rows (the default window is 1000 pt).
 const rec = await startHeadless({ folders: [join(here, "..")], size: "1600x900" });
 const c = new Canvas(rec);
@@ -53,12 +56,13 @@ try {
           continue;
         }
         measured++;
-        const dy = Math.round(((t.capTop + t.baseline) / 2 - (y + h / 2)) * 100) / 100;
+        const drawn = t.drawnBaseline ?? t.baseline, cap = t.capTop + drawn - t.baseline;
+        const dy = Math.round(((cap + drawn) / 2 - (y + h / 2)) * 100) / 100;
         const known = KNOWN[`${scale} ${id}`];
         const ok = Math.abs(dy) <= TOL[scale];
         const held = !ok && known !== undefined && Math.abs(dy) <= known;
         if (!ok && !held) failures++;
-        console.log(`${ok ? "PASS" : held ? "KNOWN" : "FAIL"} cap-centring @${scale} ${id}: cap centre ${dy > 0 ? "+" : ""}${dy} pt from the control's centre (baseline ${t.baseline}, cap top ${t.capTop}, ${t.font.size}/${t.font.line_height})`);
+        console.log(`${ok ? "PASS" : held ? "KNOWN" : "FAIL"} cap-centring @${scale} ${id}: cap centre ${dy > 0 ? "+" : ""}${dy} pt from the control's centre (drawn baseline ${drawn}, laid out ${t.baseline}, cap top ${r3(cap)}, ${t.font.size}/${t.font.line_height})`);
       }
     }
   }
