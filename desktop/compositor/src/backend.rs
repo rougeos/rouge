@@ -16,7 +16,6 @@ use smithay::{
         },
     },
     reexports::{
-        calloop::timer::{TimeoutAction, Timer},
         pixman,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
@@ -71,6 +70,14 @@ impl Backend {
         }
     }
 
+    /// Whether the screen is ours (always, headless).
+    pub fn is_active(&self) -> bool {
+        match self {
+            Backend::Headless(_) => true,
+            Backend::Udev(u) => u.active,
+        }
+    }
+
     pub fn describe(&self) -> String {
         match self {
             Backend::Headless(h) => format!("headless, {}", h.desc),
@@ -94,6 +101,9 @@ pub struct Headless {
     age: usize,
     last_frame: Option<Instant>,
     seq: u64,
+    /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
+    /// next N renders fail, for the check that frames still come after.
+    fail_renders: u32,
 }
 
 impl Headless {
@@ -119,6 +129,7 @@ impl Headless {
             age: 0,
             last_frame: None,
             seq: 0,
+            fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
         })
     }
 }
@@ -153,17 +164,11 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return };
         // Paced at the output's refresh, as a screen would be.
         if let Some(last) = h.last_frame
-            && last.elapsed() < frame
+            && let Some(wait) = frame.checked_sub(last.elapsed()).filter(|w| !w.is_zero())
         {
-            let wait = frame - last.elapsed();
-            self.render_queued = true;
-            let _ = self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
-                state.render_queued = false;
-                if state.dirty {
-                    state.render();
-                }
-                TimeoutAction::Drop
-            });
+            if !self.render_after(wait) {
+                tracing::error!("cannot pace the next frame");
+            }
             return;
         }
         self.dirty = false;
@@ -172,7 +177,9 @@ impl Comp {
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return };
         let age = h.age;
-        let result = match &mut h.gfx {
+        let injected = h.fail_renders > 0;
+        h.fail_renders = h.fail_renders.saturating_sub(1);
+        let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
                 let elems = scene(renderer, &input);
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
@@ -187,7 +194,7 @@ impl Comp {
                     h.damage.render_output(renderer, target, age, &elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
                 })
             }
-        };
+        } };
         h.age = 1;
         h.last_frame = Some(Instant::now());
         if matches!(result, Ok((true, _))) {
@@ -196,6 +203,7 @@ impl Comp {
         let seq = h.seq;
         match result {
             Ok((drawn, states)) => {
+                self.update_primary_outputs(&states);
                 if drawn {
                     let mut fb = self.take_feedback(&states);
                     fb.presented(self.clock.now(), Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
@@ -204,9 +212,9 @@ impl Comp {
                 } else {
                     self.frames.empty += 1;
                 }
-                self.after_frame(&states, drawn);
+                self.after_frame(drawn);
             }
-            Err(e) => tracing::error!("headless frame: {e}"),
+            Err(e) => self.frame_failed(&format!("headless frame: {e}")),
         }
     }
 

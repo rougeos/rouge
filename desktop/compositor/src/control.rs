@@ -1,7 +1,9 @@
 //! The control socket, a development and test tool: a Unix socket in
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
-//! line. It reads only: nothing here injects input or changes the desktop.
+//! line. It reads only: nothing here injects input or changes the desktop,
+//! except `test_click` and `test_key`, which answer only on the headless
+//! backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
@@ -11,19 +13,23 @@
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames
 //!
-//! Nothing is written with the stream blocking: an answer is queued and sent
-//! as the client reads it, and the client's next request waits until it has
-//! been sent. A client that reads nothing for `STALL` while an answer waits
-//! is dropped, so a reader that does not read cannot stop the desktop.
+//! What a client of it cannot do to the desktop:
+//! - stall it: nothing is written with the socket blocking; an answer is
+//!   queued and sent as the client reads it, the next request waits until it
+//!   has gone, one request is answered a turn of the loop;
+//! - hold it: at most `MAX_CONNS` connections, each closed after `IDLE`
+//!   without a request, or when an answer is not all read within `DEADLINE`;
+//! - make it render pictures in a row: one picture at a time for all
+//!   connections together, and none while the session is paused.
 
 use std::{
     cell::RefCell,
     io::{Read, Write},
     os::unix::{
-        fs::PermissionsExt,
+        fs::MetadataExt,
         net::{UnixListener, UnixStream},
     },
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -43,8 +49,10 @@ use crate::state::{Comp, WinData, win_id};
 
 const MAX_REQUEST: usize = 64 * 1024;
 /// The largest answer: a picture of an 8K output, uncompressed, fits.
-const MAX_QUEUED: usize = 160 * 1024 * 1024;
-const STALL: Duration = Duration::from_secs(2);
+const MAX_ANSWER: usize = 160 * 1024 * 1024;
+const MAX_CONNS: usize = 4;
+const IDLE: Duration = Duration::from_secs(30);
+const DEADLINE: Duration = Duration::from_secs(5);
 
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
@@ -53,6 +61,9 @@ enum Request {
     Windows,
     Picture,
     Frames,
+    /// Test input, refused unless the check turned it on (headless only).
+    TestClick { x: f64, y: f64 },
+    TestKey { code: u32 },
 }
 
 struct Conn {
@@ -60,124 +71,258 @@ struct Conn {
     inbuf: Vec<u8>,
     out: Vec<u8>,
     sent: usize,
-    last_progress: Instant,
-    writer: Option<RegistrationToken>,
+    /// The client closed its writing half: answer what it asked, then close.
+    read_eof: bool,
+    last_request: Instant,
+    /// When the answer being sent was queued.
+    answer_since: Option<Instant>,
+    /// The answer being sent is a picture (one at a time for everyone).
+    has_picture: bool,
+    token: Option<RegistrationToken>,
+    timer: Option<RegistrationToken>,
     dead: bool,
 }
 
 type Shared = Rc<RefCell<Conn>>;
 
-pub fn listen(path: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<()> {
-    let _ = std::fs::remove_file(path);
-    let listener = UnixListener::bind(path)?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+/// The socket's file, removed when this is dropped, on every way out of
+/// `run` (an early error or a panic's unwinding included), and only if it
+/// is still the socket we made.
+pub struct ControlFile {
+    path: PathBuf,
+    id: (u64, u64),
+}
+
+impl Drop for ControlFile {
+    fn drop(&mut self) {
+        if let Ok(m) = std::fs::symlink_metadata(&self.path)
+            && (m.dev(), m.ino()) == self.id
+        {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Listen at `path`, which must be inside `runtime` (the user's own 0700
+/// folder). The socket is made with mode 0600 from the start (umask 0177),
+/// so it is never open to others and never changed after.
+pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+    let dir = path.parent().ok_or_else(|| std::io::Error::other("no folder"))?.canonicalize()?;
+    if !dir.starts_with(runtime.canonicalize()?) {
+        return Err(std::io::Error::other(format!("must be inside {}", runtime.display())));
+    }
+    let path = dir.join(path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?);
+    // A socket left by a compositor that was killed is replaced; anything
+    // else at that path is not touched.
+    if let Ok(m) = std::fs::symlink_metadata(&path) {
+        use std::os::unix::fs::FileTypeExt;
+        if !m.file_type().is_socket() {
+            return Err(std::io::Error::other("something that is not a socket is there"));
+        }
+        if UnixStream::connect(&path).is_ok() {
+            return Err(std::io::Error::other("another compositor listens there"));
+        }
+        std::fs::remove_file(&path)?;
+    }
+    // SAFETY: umask only changes the process's file-creation mask; nothing
+    // else creates files at this point of start-up.
+    let old = unsafe { libc::umask(0o177) };
+    let bound = UnixListener::bind(&path);
+    // SAFETY: as above.
+    unsafe { libc::umask(old) };
+    let listener = bound?;
+    let m = std::fs::symlink_metadata(&path)?;
+    let file = ControlFile { path, id: (m.dev(), m.ino()) };
     listener.set_nonblocking(true)?;
-    handle
-        .insert_source(Generic::new(listener, Interest::READ, Mode::Level), |_, listener, state| {
-            while let Ok((stream, _)) = listener.accept() {
-                if let Err(e) = accept(stream, &state.handle) {
-                    tracing::warn!("control client: {e}");
+    let token: Rc<RefCell<Option<RegistrationToken>>> = Rc::default();
+    let token2 = token.clone();
+    let t = handle
+        .insert_source(Generic::new(listener, Interest::READ, Mode::Level), move |_, listener, state| {
+            loop {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        if state.control_conns >= MAX_CONNS {
+                            continue; // dropped: closed at once
+                        }
+                        if let Err(e) = accept(stream, state) {
+                            tracing::warn!("control client: {e}");
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(e) => {
+                        // Out of descriptors, say: stop accepting for a
+                        // second instead of spinning on a socket that stays
+                        // readable.
+                        tracing::warn!("control socket: {e}; paused for 1 s");
+                        if let Some(t) = *token2.borrow() {
+                            let _ = state.handle.insert_source(Timer::from_duration(Duration::from_secs(1)), move |_, _, state| {
+                                let _ = state.handle.enable(&t);
+                                TimeoutAction::Drop
+                            });
+                        }
+                        return Ok(PostAction::Disable);
+                    }
                 }
             }
             Ok(PostAction::Continue)
         })
         .map_err(|e| std::io::Error::other(e.to_string()))?;
-    Ok(())
+    *token.borrow_mut() = Some(t);
+    Ok(file)
 }
 
-fn accept(stream: UnixStream, handle: &LoopHandle<'static, Comp>) -> std::io::Result<()> {
+fn accept(stream: UnixStream, state: &mut Comp) -> std::io::Result<()> {
     stream.set_nonblocking(true)?;
-    let reader = stream.try_clone()?;
+    let reg = stream.try_clone()?; // the registration's own handle: dropped with the source
     let conn: Shared = Rc::new(RefCell::new(Conn {
         stream,
         inbuf: Vec::new(),
         out: Vec::new(),
         sent: 0,
-        last_progress: Instant::now(),
-        writer: None,
+        read_eof: false,
+        last_request: Instant::now(),
+        answer_since: None,
+        has_picture: false,
+        token: None,
+        timer: None,
         dead: false,
     }));
-    handle
-        .insert_source(Generic::new(reader, Interest::READ, Mode::Level), move |_, _, state| {
-            Ok(on_readable(&conn, state))
+    // One registration, read and write, edge-triggered: each event reads
+    // and writes until the socket would block.
+    let c = conn.clone();
+    let token = state
+        .handle
+        .insert_source(Generic::new(reg, Interest::BOTH, Mode::Edge), move |_, _, state| {
+            on_event(&c, state);
+            Ok(if c.borrow().dead { PostAction::Remove } else { PostAction::Continue })
         })
         .map_err(|e| std::io::Error::other(e.to_string()))?;
+    let c = conn.clone();
+    let timer = state
+        .handle
+        .insert_source(Timer::from_duration(Duration::from_secs(1)), move |_, _, state| {
+            let expired = {
+                let c = c.borrow();
+                if c.dead {
+                    return TimeoutAction::Drop;
+                }
+                match c.answer_since {
+                    Some(t) => t.elapsed() > DEADLINE,
+                    None => c.last_request.elapsed() > IDLE,
+                }
+            };
+            if expired {
+                tracing::info!("control client closed: idle, or its answer not read in time");
+                close(&c, state);
+                return TimeoutAction::Drop;
+            }
+            TimeoutAction::ToDuration(Duration::from_secs(1))
+        })
+        .ok();
+    {
+        let mut c = conn.borrow_mut();
+        c.token = Some(token);
+        c.timer = timer;
+    }
+    state.control_conns += 1;
     Ok(())
 }
 
-fn on_readable(conn: &Shared, state: &mut Comp) -> PostAction {
+fn on_event(conn: &Shared, state: &mut Comp) {
     {
         let mut c = conn.borrow_mut();
         if c.dead {
-            return PostAction::Remove;
+            return;
         }
         let mut chunk = [0u8; 4096];
-        loop {
+        while !c.read_eof {
             match c.stream.read(&mut chunk) {
-                Ok(0) => return close(&mut c, &state.handle),
+                Ok(0) => c.read_eof = true,
                 Ok(n) => c.inbuf.extend_from_slice(&chunk[..n]),
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
-                Err(_) => return close(&mut c, &state.handle),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => {
+                    drop(c);
+                    close(conn, state);
+                    return;
+                }
             }
             if c.inbuf.len() > MAX_REQUEST {
-                return close(&mut c, &state.handle);
+                drop(c);
+                close(conn, state);
+                return;
             }
         }
     }
     pump(conn, state);
-    if conn.borrow().dead { PostAction::Remove } else { PostAction::Continue }
 }
 
-/// Answer the next request, if the previous answer has been sent: one
-/// request a turn of the loop, so that a client asking for many pictures
-/// delays nobody by more than one, and one that does not read its answers
-/// gets no more work done for it.
+/// Send what can be sent; if nothing is waiting, answer the next request
+/// and come back on a later turn of the loop for the one after.
 fn pump(conn: &Shared, state: &mut Comp) {
-    if !flush(conn) {
-        close(&mut conn.borrow_mut(), &state.handle);
+    if !flush(conn, state) {
+        close(conn, state);
         return;
     }
     let line = {
         let mut c = conn.borrow_mut();
-        if c.dead {
+        if c.dead || !c.out.is_empty() {
             return;
         }
-        if !c.out.is_empty() {
+        // Blank lines are skipped in one pass.
+        let start = c.inbuf.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(c.inbuf.len());
+        c.inbuf.drain(..start);
+        let Some(pos) = c.inbuf.iter().position(|b| *b == b'\n') else {
+            let done = c.read_eof;
             drop(c);
-            watch_writes(conn, &state.handle);
+            if done {
+                close(conn, state);
+            }
             return;
-        }
-        let Some(pos) = c.inbuf.iter().position(|b| *b == b'\n') else { return };
-        let line: Vec<u8> = c.inbuf.drain(..=pos).collect();
-        line
+        };
+        c.last_request = Instant::now();
+        c.inbuf.drain(..=pos).collect::<Vec<u8>>()
     };
     let line = String::from_utf8_lossy(&line);
-    if !line.trim().is_empty() {
-        let (answer, payload) = match serde_json::from_str::<Request>(line.trim()) {
-            Ok(req) => handle_request(state, req),
-            Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), None),
-        };
+    let (answer, payload) = match serde_json::from_str::<Request>(line.trim()) {
+        Ok(Request::Picture) if state.control_picture_busy => {
+            (json!({"ok": false, "error": "busy: another picture is being sent"}), None)
+        }
+        Ok(req) => handle_request(state, req),
+        Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), None),
+    };
+    {
         let mut c = conn.borrow_mut();
-        let size = answer.to_string().len() + 1 + payload.as_ref().map_or(0, Vec::len);
-        if size > MAX_QUEUED {
-            tracing::warn!("control client dropped: an answer of {size} bytes");
-            close(&mut c, &state.handle);
+        let mut bytes = answer.to_string().into_bytes();
+        bytes.push(b'\n');
+        if bytes.len() + payload.as_ref().map_or(0, Vec::len) > MAX_ANSWER {
+            drop(c);
+            tracing::warn!("control client dropped: the answer is too large");
+            close(conn, state);
             return;
         }
-        c.last_progress = Instant::now();
-        c.out.extend_from_slice(answer.to_string().as_bytes());
-        c.out.push(b'\n');
+        c.out = bytes;
         if let Some(p) = payload {
             c.out.extend_from_slice(&p);
+            c.has_picture = true;
+            state.control_picture_busy = true;
         }
+        c.sent = 0;
+        c.answer_since = Some(Instant::now());
     }
-    // The rest on a later turn of the loop.
+    if !flush(conn, state) {
+        close(conn, state);
+        return;
+    }
+    // The next request, on a later turn of the loop; woken, since an idle
+    // callback alone waits for the next event.
     let c2 = conn.clone();
     state.handle.insert_idle(move |state| pump(&c2, state));
+    state.loop_signal.wakeup();
 }
 
 /// Write what the socket takes now. False when the client is gone.
-fn flush(conn: &Shared) -> bool {
+fn flush(conn: &Shared, state: &mut Comp) -> bool {
     let mut c = conn.borrow_mut();
     if c.dead {
         return true;
@@ -186,74 +331,41 @@ fn flush(conn: &Shared) -> bool {
         let Conn { stream, out, sent, .. } = &mut *c;
         match stream.write(&out[*sent..]) {
             Ok(0) => return false,
-            Ok(n) => {
-                c.sent += n;
-                c.last_progress = Instant::now();
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+            Ok(n) => c.sent += n,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return true,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             Err(_) => return false,
         }
     }
-    if c.sent == c.out.len() {
-        c.out.clear();
-        c.sent = 0;
+    // All sent.
+    c.out = Vec::new();
+    c.sent = 0;
+    c.answer_since = None;
+    if std::mem::take(&mut c.has_picture) {
+        state.control_picture_busy = false;
     }
     true
 }
 
-/// Until the queue is empty: send on writability, and drop the client if it
-/// reads nothing for `STALL`.
-fn watch_writes(conn: &Shared, handle: &LoopHandle<'static, Comp>) {
-    if conn.borrow().writer.is_some() {
+/// Forget the client: its queue is freed, its sources go.
+fn close(conn: &Shared, state: &mut Comp) {
+    let mut c = conn.borrow_mut();
+    if c.dead {
         return;
     }
-    let Ok(w) = conn.borrow().stream.try_clone() else { return };
-    let c2 = conn.clone();
-    let token = handle.insert_source(Generic::new(w, Interest::WRITE, Mode::Level), move |_, _, state| {
-        if c2.borrow().dead {
-            return Ok(PostAction::Remove);
-        }
-        if !flush(&c2) {
-            let mut c = c2.borrow_mut();
-            c.writer = None;
-            close(&mut c, &state.handle);
-            return Ok(PostAction::Remove);
-        }
-        if c2.borrow().out.is_empty() {
-            c2.borrow_mut().writer = None;
-            // Sent: the next request, if there is one.
-            pump(&c2, state);
-            return Ok(PostAction::Remove);
-        }
-        Ok(PostAction::Continue)
-    });
-    let Ok(token) = token else { return };
-    conn.borrow_mut().writer = Some(token);
-    let c3 = conn.clone();
-    let _ = handle.insert_source(Timer::from_duration(STALL / 4), move |_, _, state| {
-        let mut c = c3.borrow_mut();
-        if c.dead || c.writer.is_none() {
-            return TimeoutAction::Drop;
-        }
-        if c.last_progress.elapsed() >= STALL {
-            tracing::warn!("control client dropped: it read nothing for {STALL:?}");
-            close(&mut c, &state.handle);
-            return TimeoutAction::Drop;
-        }
-        TimeoutAction::ToDuration(STALL / 4)
-    });
-}
-
-/// Forget the client: its queue is freed, its sources go.
-fn close(c: &mut Conn, handle: &LoopHandle<'static, Comp>) -> PostAction {
     c.dead = true;
     c.out = Vec::new();
-    c.sent = 0;
-    let _ = c.stream.shutdown(std::net::Shutdown::Both);
-    if let Some(t) = c.writer.take() {
-        handle.remove(t);
+    c.inbuf = Vec::new();
+    if std::mem::take(&mut c.has_picture) {
+        state.control_picture_busy = false;
     }
-    PostAction::Remove
+    // The shutdown wakes the connection's own source, which sees it dead
+    // and removes itself (a source is not removed from outside while it may
+    // be the one dispatching); its timer drops itself at its next tick.
+    let _ = c.stream.shutdown(std::net::Shutdown::Both);
+    c.token = None;
+    c.timer = None;
+    state.control_conns = state.control_conns.saturating_sub(1);
 }
 
 fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
@@ -277,6 +389,28 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
+        Request::TestClick { .. } | Request::TestKey { .. } if !state.test_input => {
+            json!({"ok": false, "error": "test input is off"})
+        }
+        Request::TestClick { x, y } => {
+            use smithay::backend::input::{ButtonState, InputTime};
+            const BTN_LEFT: u32 = 0x110;
+            let out = state.output_rect();
+            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            state.pointer_to(pos, InputTime::now());
+            state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
+            state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
+            json!({"ok": true})
+        }
+        Request::TestKey { code } => {
+            use smithay::backend::input::{InputTime, KeyState};
+            // An evdev code; XKB's are 8 more.
+            let key = smithay::input::keyboard::Keycode::new(code.saturating_add(8));
+            state.key_input(key, KeyState::Pressed, InputTime::now());
+            state.key_input(key, KeyState::Released, InputTime::now());
+            json!({"ok": true})
+        }
+        Request::Picture if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
         Request::Picture => {
             match state.picture().and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),

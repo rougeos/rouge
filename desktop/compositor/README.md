@@ -40,43 +40,58 @@ shares no build with the renderer.
   pixel-identical first frame and the fade are a later stage.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
-  presentation time, cursor-shape, xdg-decoration and layer-shell, plus xdg-output.
+  presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell only under
+  `--layer-shell` (see "Security notes").
   - xdg-decoration always answers client-side: our apps draw their own chrome.
   - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
     headless output it reports the time the frame was drawn.
-  - layer-shell is there because the next stage needs it.
-- **Windows.** A new window is placed on its first commit with content. It is centred, never past
-  the output's top or left edge, and later windows cascade from there. It is told the output's
-  size as its bounds, gets the keyboard, and is raised and focused on click. A window moves and
-  resizes by its own requests (xdg_toplevel's move and resize, from a press on its own title bar
-  or edge). Maximize fills the output.
+  - layer-shell is there because the next stage needs it, and is hidden from clients unless
+    `--layer-shell` is given.
+  - A popup's grab is given only for the client's own recent key press or click, on a popup
+    whose root is shown; a refused grab dismisses the popup (`popup_done`).
+- **Windows.** A new window is placed on its first commit with a buffer. It is centred, never
+  past the output's top or left edge, and later windows cascade from there; one opened maximized
+  fills the output. It is told the output's size as its bounds, gets the keyboard (unless a menu
+  or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
+  its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
+  resize, from a press on its own title bar or edge). Maximize fills the output, without raising
+  or activating a window in the background.
+- **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
+  never comes (watched for a second) do not leave the output waiting: the frame is dropped,
+  clients get their frame callbacks, and the next frame is tried again later, after a pause that
+  doubles with each failure up to a second. A frame with nothing to draw is paced at the output's
+  rate, so a client that commits without damage cannot make the compositor spin.
 - **The pointer.** A plain built-in arrow (`src/cursor.rs`), drawn for every shape a client names
-  through cursor-shape. A client's own cursor surface is drawn instead when it sets one. The image
-  has no cursor theme; the vector cursors are task T106.
+  through cursor-shape. A client's own cursor surface is drawn instead when it sets one, if it is
+  no larger than 256 logical pixels a side and still alive; otherwise the arrow is drawn. The
+  image has no cursor theme; the vector cursors are task T106.
 - **The session's side.**
-  - When `NOTIFY_SOCKET` is set (a `Type=notify` unit), the compositor first listens on its socket.
-    Then it runs `systemctl --user set-environment WAYLAND_DISPLAY=wayland-N`. Then it sends
-    `READY=1`.
+  - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
+    the compositor first listens on its socket. Then it runs `systemctl --user set-environment
+    WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer. Then it sends `READY=1`.
   - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
     inactive, not failed; a crash or a kill still shows as a failure. Clients are disconnected,
     the seat is released, and the Wayland socket, its lock and the control socket are removed.
   - After a kill, `wayland-N` and its lock stay behind. At start the compositor says so in its log
     and takes the same name back, since no one holds the lock.
-  - The unit's `ExecStopPost=` takes `WAYLAND_DISPLAY` out again.
+  - The unit's `ExecStopPost=` takes `WAYLAND_DISPLAY` out again; spec 34 (section 3, item 3)
+    gives that to the unit, not to the compositor, so that it happens after a crash too.
   - It leaves, exiting 0 with its sockets removed, when logind removes its session or starts
     closing it (spec 34 section 3). The session is `XDG_SESSION_ID`, else the user's display
-    session; the compositor watches logind's record of it in `/run/systemd/sessions` with inotify,
+    session (letters, digits, `-` and `_` only); the compositor watches logind's record of it in `/run/systemd/sessions` with inotify,
     as `sd_login_monitor` does.
   - When it cannot take the seat at start (no logind session, or libseat refused), it exits with
     status 69 (`EX_UNAVAILABLE`, shown by systemd as `UNAVAILABLE`) and says why. Any other failure
     exits 1, a bad command line 2.
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
-  `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control` (mode 0600), and its start is logged as a warning:
+  `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control`, made with mode 0600 (a `--control-path` outside
+  `XDG_RUNTIME_DIR` is refused), and its start is logged as a warning:
   while it is on, any process of the user can read the screen without the user seeing it, which
   a guarantee of the product forbids ([spec 15](../../specs/15-desktop-guarantees.md)). It will
   not be on in the product in this form: reading the screen there needs a broker that asks the
   user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
-  stage injects input or changes the desktop.
+  stage injects input or changes the desktop (the check's `test_click` and `test_key` answer only
+  on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`).
 
   | Request | Answer |
   | --- | --- |
@@ -89,10 +104,12 @@ shares no build with the renderer.
   buffer of its own. The screen's buffers belong to KMS. Headless, it is the buffer the frames
   are drawn into.
 
-  A client that does not read cannot stop the desktop: nothing is written with the socket
-  blocking. An answer is queued and sent as the client reads it, one request is answered a turn
-  of the event loop, the next waits until the last answer is sent, and a client that reads
-  nothing for 2 s while an answer waits is dropped.
+  A client of it cannot stop or hold the desktop: nothing is written with the socket blocking. An
+  answer is queued and sent as the client reads it, one request is answered a turn of the event
+  loop, and the next waits until the last answer is sent. At most four connections are open; a
+  connection is closed after 30 s without a request, or when an answer is not all read within
+  5 s. One picture is made at a time for all connections together (the others are told `busy`),
+  and none while the session is paused.
 
 ## Security notes
 
@@ -101,12 +118,36 @@ What a client can and cannot do today:
 - Every client that can open the Wayland socket gets every global. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
-- layer-shell is open to any client, so any client can put a surface above or below every window
-  and take the keyboard while it is there. A later stage must restrict it to the shell's own
-  processes.
-- The keyboard goes to the focused window only, and the pointer to the surface under it. A
-  client sees another's windows only through what the data device carries (the clipboard and
-  drag and drop, which any client can read once it has the focus).
+- layer-shell is not offered unless `--layer-shell` is given (development only): with it, any
+  client can put a surface above or below every window and take the keyboard while it is there.
+  A later stage offers it to the shell's own processes only.
+- Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
+  is focused when it maps, so that a window the user just opened comes to the front. Asking with
+  xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
+  menu or a move holds the input, and a maximize does not raise or activate a window in the
+  background.
+- A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
+  button event that this client was sent, among the last 16 and since the keyboard last came to
+  it (a client's serials are forgotten when the keyboard focus moves to another client), and the
+  client must have the keyboard or the pointer at that moment. The popup's root must be shown,
+  and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
+  holding the grab is allowed). A refused grab dismisses the popup.
+- The keyboard goes to the focused window only, and the pointer to the surface under it. A click
+  focuses the window the hit surface belongs to. A client sees another's windows only through
+  what the data device carries (the clipboard and drag and drop, which any client can read once
+  it has the focus).
+- A client's cursor surface is drawn only up to 256 logical pixels a side.
+- Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
+  queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
+  drops the client when a message does not fit. Commits to surfaces that are not shown draw
+  nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
+  the number of objects a client creates (surfaces, buffers, popups) and the memory they hold;
+  per-client quotas are a later stage. Each commit walks the windows' list and the popups' list,
+  so a client with thousands of windows makes every commit slower (not measured).
+- No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
+  the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
+  the product binary is the release build, where such an overflow wraps, so a client that caused
+  one would misplace a window, not end the session.
 - The control socket (above) reads the screen and is off unless asked for.
 
 ## Not in it yet
@@ -114,7 +155,7 @@ What a client can and cannot do today:
 A background scene; panels; effects (shadows, corners, animations); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; compositor-drawn frames of T120; the start-up picture as the first
-frame; restricting layer-shell to the shell; a BuildStream element.
+frame; layer-shell for the shell only; xdg-activation; per-client quotas; a BuildStream element.
 
 ## Build
 
@@ -124,7 +165,8 @@ On Linux, with Rust 1.99.1 (`rust-toolchain.toml`) or newer and the development 
 ```sh
 cd desktop/compositor
 cargo build --release              # target/release/rouge-compositor
-cargo build --release --examples   # and the check's client, target/release/examples/test-client
+cargo build --release --examples   # and the check's clients, target/release/examples/
+cargo build --profile checked --bins --examples   # the same with overflow checks, for the check
 ```
 
 The binary links `libgbm`, `libseat`, `libudev`, `libinput`, `libpixman-1`, `libxkbcommon` and
@@ -141,12 +183,13 @@ In the session, as the unit's program (spec 34): no options. By hand on a VT, wi
 session: `rouge-compositor`. Options:
 
 ```
---headless [--size WxH]           no screen (default 1280x800)
---scale F                         the output's scale (default 1)
+--headless [--size WxH]           no screen (default 1280x800; 1 to 16384 a side)
+--scale F                         the output's scale (default 1; 0.25 to 8)
 --renderer auto|gles|pixman       default auto: EGL on a GPU, else pixman
 --socket NAME                     the Wayland socket's name (default: the first free wayland-N)
 --control                         turn the control socket on (development and tests only)
---control-path PATH               where (default $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control)
+--control-path PATH               where, inside XDG_RUNTIME_DIR (default $WAYLAND_DISPLAY.control)
+--layer-shell                     offer layer-shell to every client (development only)
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
 ```
 
@@ -198,9 +241,12 @@ may no longer be enough.
 Without a screen, on any Linux build machine with Mesa (for llvmpipe):
 
 ```sh
-cargo build --release --examples
-python3 -I test/headless-check.py            # both renderers; --renderer pixman|gles for one
+cargo build --profile checked --bins --examples
+python3 -I test/headless-check.py --target target/checked   # both renderers; --renderer pixman|gles for one
 ```
+
+`checked` is the release profile with overflow checks on, so that arithmetic that would wrap in
+the product panics in the check instead.
 
 It starts the headless backend in a runtime folder of its own for each renderer. Then, through the
 control socket only, it checks:
@@ -216,6 +262,18 @@ control socket only, it checks:
    its frame callbacks, and the stalled client is dropped.
 7. SIGTERM exits 0 and removes both sockets.
 
-`.github/workflows/desktop.yml` runs the build, `cargo clippy -D warnings` and this check on
+Then, with a scripted client (`examples/probe-client.rs`, one command a line on its stdin), the
+findings of the review before the compositor entered an image (task T239), each step named after
+its finding: windows unmapped and mapped again, configures answered, popups and their grabs
+(a client with no input of its own cannot take a grab, and the focused client keeps the
+keyboard), presentation feedback on a window's first frame, the pointer's focus on a window
+opened under it, frame callbacks through injected render failures
+(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honoured by the headless backend only), a grab refused
+for a serial from before the user moved to another client (clicks and keys sent through the
+control socket's `test_click` and `test_key`, which answer only when the headless backend is
+started with `ROUGE_COMPOSITOR_TEST_INPUT=1`), the control
+socket's limits, layer-shell only with its flag, and options out of range refused.
+
+`.github/workflows/desktop.yml` runs the `checked` build, `cargo clippy -D warnings` and this check on
 arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s.
