@@ -86,10 +86,15 @@ first times a fixed workload of ours (`tests/lib/speed.mjs`: a JavaScript loop a
 of a fixed tree, each the median of seven) and prints it as `REPORT runner.speed`, with `ratio`:
 its React render time over the figure stored for that architecture's runners in
 `tests/conformance/speed-reference.json`. Every frame-count check prints the ratio beside its
-figures (`speed_ratio`), and when the ratio is over 1.3 (`tests/conformance/speed.py`) it prints
-`UNJUDGED` with the ratio instead of a verdict.
+figures (`speed_ratio`). The check is judged first: a pass prints `PASS`, whatever the ratio (a
+slower machine only makes it a stronger pass). A result that would fail prints `UNJUDGED`, with
+the figures and why, when the ratio is over 1.3 (`tests/conformance/speed.py`) or the machine was
+loaded by others (the older guards, `others_cores` and the wait for a core, follow the same order);
+at a normal ratio on an unloaded machine it is `FAIL`. The assistive variant and the first-visit
+lines are REPORT lines and carry the ratio beside their figures.
 
-- **UNJUDGED is not a pass.** The figures were measured and are in the line; nobody judged them.
+- **UNJUDGED is not a pass.** It is a result that would have failed, on a machine too slow or too
+  loaded to say whether the code did; the figures are in the line, and nobody judged them.
   The limit is never scaled by the ratio: a scaled limit would hide what a slow machine did.
 - **A change that touches the canvas's switching or an entry's first frames**, landing on a run
   where these checks were unjudged by speed, is judged on the remote machine before it lands
@@ -98,8 +103,10 @@ figures (`speed_ratio`), and when the ratio is over 1.3 (`tests/conformance/spee
 - **The margin** comes from the day's runs replayed with Panning's own render as the gauge (the
   morning's job on each architecture as 1.0): judged and passing at 1.00 (worst switch 4.06 and
   3.87), 1.24 (4.72) and 1.26 (4.02); at 1.41 to 2.11 the same code passed (4.61 to 5.55) and
-  failed (6.15, 6.56). With the rule, the two red jobs and five green ones of that day would have
-  been UNJUDGED, and the four at 1.26 or under judged as they were.
+  failed (6.15, 6.56). With the rule, nine of that day's eleven conformance jobs are judged, all
+  passes, from 1.00 to 1.78; the two that would have failed (2.11 on x86_64 and 1.45 on arm64, both
+  on 4e4231d0) print UNJUDGED. Main's run 50490891602 (ratios 1.33 and 1.48, worst switches 3.91
+  and 5.12) passes on both.
 - **The reference figures** are each architecture's runners at the fixed workload on a normal
   day: 12.2 ms on arm64 and 10.2 ms on x86_64, derived from run 50484093883 (its workload figures,
   19.89 and 13.36 ms, scaled by Panning's render that morning over its render in that run: 27.09
