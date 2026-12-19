@@ -1778,6 +1778,23 @@ def launcher_checks(a):
     got = wait_for(lambda: opened().startswith("8|") and opened())
     check("launcher.calculation-copies", str(got).endswith("|1|copy"), [opened()])
 
+    # The field claims only the chords it names (docs/commands.md, "Keys"), and names the launcher's:
+    # Command-Down and Command-Up move by section, Command-Return reveals the row on screen.
+    a.inspect.act("launcher-reopen")
+    wait_for(lambda: "launcher-field" in focused(a))
+    typed("re")
+    wait_for(lambda: len(options()) > 4 and options())
+    key("ctrl+Down")
+    to_files = wait_for(lambda: "." in str(selected() or "") and selected())
+    key("ctrl+Up")
+    back = wait_for(lambda: selected() == "Recorder" and selected())
+    check("launcher.mod-arrows-move-by-section", bool(to_files) and back == "Recorder" and "launcher-field" in focused(a), [to_files, selected(), focused(a)])
+    key("ctrl+Down")
+    shown = wait_for(lambda: "." in str(selected() or "") and selected())
+    key("ctrl+Return")
+    got = wait_for(lambda: opened().endswith("|reveal") and opened())
+    check("launcher.mod-return-reveals", bool(shown) and bool(got) and str(shown).split(",")[0] in str(got), [shown, opened()])
+
     # Escape clears the text and stays; a second Escape closes.
     a.inspect.act("launcher-reopen")
     wait_for(lambda: "launcher-field" in focused(a))
@@ -2212,6 +2229,21 @@ def combined_checks(a):
     key("Return")
     settle()
     check("combined.return-opens-shown", out(a, "cl-opened") == "Maps|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+
+    # With text the field claims the quick launcher's chords: Command-Down and Command-Up move by
+    # section, Command-Return reveals (the field claims only the chords it names).
+    reopen()
+    wait_for(has_field)
+    typed("ma")
+    wait_for(lambda: len(options()) > 2 and chosen() == "Mail")
+    key("ctrl+Down")
+    to_files = wait_for(lambda: "." in str(chosen() or "") and chosen())
+    key("ctrl+Up")
+    back = wait_for(lambda: chosen() == "Mail" and chosen())
+    check("combined.mod-arrows-move-by-section", bool(to_files) and back == "Mail" and has_field(), [to_files, chosen(), focused(a)])
+    key("ctrl+Return")
+    settle()
+    check("combined.mod-return-reveals", out(a, "cl-opened") == "Mail|reveal", [out(a, "cl-opened")])
 
     # Escape: the text first (back to the grid, nothing selected), then the launcher.
     reopen()
