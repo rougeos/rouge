@@ -137,7 +137,11 @@ export const LiquidOverlay: FC<LiquidOverlayProps> = props => {
     return () => clearTimeout(t);
   }, [isShown, isHeld, hasMotion, motion.separate, motion.duration, motion.backDuration]);
 
-  if (hold === undefined && stage === "gone") return null;
+  // Gone, the scene stays mounted and draws nothing: a window on a software renderer moves to
+  // the GPU when a scene first appears, and its first frame then draws without the scene. Kept
+  // mounted, that happens before the first change, not on it.
+  const isGone = hold === undefined && stage === "gone";
+  if (isGone && !hasMotion) return null;
   const box = liquidBox(motion, screenWidth);
   const share = level === undefined ? undefined : Math.min(1, Math.max(0, level));
   // The level's track fills the pill less the icon, the gap and the ends' padding (170 of 232).
@@ -152,23 +156,25 @@ export const LiquidOverlay: FC<LiquidOverlayProps> = props => {
           <SceneView name="liquid" params={liquidParams(motion, !isGoingBack, hold?.at)} />
         </Shape>
       ) : null}
-      <Pill
-        role="status"
-        aria-label={announcement}
-        focusable={false}
-        testID={testID}
-        $plain={!hasMotion}
-        style={{ abs: [(screenWidth - motion.width) / 2, LIQUID_BAR + motion.gap], w: motion.width, h: motion.height }}
-      >
-        <Content role="none" $hidden={hold === undefined && !isContentShown} style={opacity === undefined ? undefined : { opacity }}>
-          <Icon icon={icon} size={18} stroke={1.75} />
-          {share === undefined ? null : (
-            <Track role="none" style={{ w: trackW }}>
-              <Fill role="none" $look={isMuted ? "muted" : "on"} style={{ w: share * trackW }} />
-            </Track>
-          )}
-        </Content>
-      </Pill>
+      {isGone ? null : (
+        <Pill
+          role="status"
+          aria-label={announcement}
+          focusable={false}
+          testID={testID}
+          $plain={!hasMotion}
+          style={{ abs: [(screenWidth - motion.width) / 2, LIQUID_BAR + motion.gap], w: motion.width, h: motion.height }}
+        >
+          <Content role="none" $hidden={hold === undefined && !isContentShown} style={opacity === undefined ? undefined : { opacity }}>
+            <Icon icon={icon} size={18} stroke={1.75} />
+            {share === undefined ? null : (
+              <Track role="none" style={{ w: trackW }}>
+                <Fill role="none" $look={isMuted ? "muted" : "on"} style={{ w: share * trackW }} />
+              </Track>
+            )}
+          </Content>
+        </Pill>
+      )}
     </Layout>
   );
 };
