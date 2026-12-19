@@ -165,7 +165,7 @@ fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
     crate::view::on_key(h, k, tx)
 }
 
-fn on_availability(_h: &mut Host, a: Availability, _tx: &mut Tx) {
+fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
     match a {
         Availability::Available => {
             // The keyboard is asked for once the surface exists: a request made before it is
@@ -173,6 +173,12 @@ fn on_availability(_h: &mut Host, a: Availability, _tx: &mut Tx) {
             let wants_keys = APPLIED.lock().unwrap().as_ref().is_some_and(|a| a.shown && a.surface.keyboard == Keyboard::WhileShown);
             if wants_keys && let Some(o) = OVERLAY.get() {
                 o.request_keys();
+                // The field marked to take focus first takes it now that the surface has the
+                // keyboard: at the first build it had none to take.
+                let first = h.tree.nodes.values().filter(|n| n.props.autofocus).min_by_key(|n| n.key.clone()).map(|n| n.key.clone());
+                if let Some(key) = first {
+                    tx.focus(key, false);
+                }
             }
             if !EVER_SHOWN.swap(true, Ordering::Relaxed) && trace() {
                 let d = OVERLAY.get().and_then(|o| o.surface_description()).unwrap_or_default();

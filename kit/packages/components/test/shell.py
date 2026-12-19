@@ -229,6 +229,14 @@ def main():
     w = window()
     try:
         app_id_check(w)
+        # The pointer reaches the window with nothing over it (what the overlay check builds on).
+        x0, y0 = centre(w, "sh-press")
+        pointer("move", int(x0), int(y0) + 1)
+        pointer("move", int(x0), int(y0))
+        time.sleep(0.3)
+        pointer("click", int(x0), int(y0))
+        time.sleep(0.5)
+        print("shell: a press at the start: %s" % find(w.tree(), "sh-press").get("label"), flush=True)
         for f in (background_check, bar_check, overlay_check, panel_check):
             try:
                 f(w)
