@@ -3,24 +3,36 @@
 //! protocols/rouge-window-shape-v1.xml): a client states its window's
 //! corner radius, the region where a press moves it, and where the
 //! compositor puts its own close, minimize and zoom buttons. All of its
-//! handling is here; what the shape changes is read through `shape_of`
-//! (frames.rs: the radius; decorations.rs: the buttons, the resize band and
-//! the drag region).
+//! handling is here; decorations.rs and frames.rs ask through
+//! `shape_radius`, `controls_rect` and `in_drag_region`.
 //!
-//! Every client may bind it: it describes only the client's own window. A
-//! request only replaces pending state; at the surface's commit the pending
-//! state becomes current once (`recomputes` counts it), the drag region is
-//! clipped to the window geometry and the controls' block clamped inside
-//! it (again when the geometry changes). Bounds: a radius above
-//! `RADIUS_MAX` is `bad_radius`; a drag region of more than `RECTS_MAX`
-//! rectangles is `too_complex`; a second shape object for a toplevel is
-//! `already_shaped`; a request after the toplevel is gone is `gone`. A
-//! window with the compositor's server-side frame ignores its shape.
+//! Every client may bind it: it describes only the client's own window.
+//! - **Numbers the client chooses** are brought into ±`SANE` where they
+//!   enter (a controls place, a region's rectangles: empty and negative
+//!   ones dropped, the others clipped), and every sum made with them is
+//!   done in 64 bits.
+//! - **Pending until the commit.** A request only replaces pending state;
+//!   at the toplevel's commit it becomes current once, if it changed
+//!   (`recomputes` counts it). Nothing is clipped then: the window
+//!   geometry is read when the shape is used (hit, drawn, reported), so a
+//!   geometry that changes without a root commit (a subsurface's) is
+//!   followed. Coordinates are relative to the window geometry's origin.
+//! - **Never outside the window**: the drag region is intersected with the
+//!   geometry at each use; the controls' block is clamped inside it, and
+//!   there is none when the window is smaller than the block.
+//! - **The toplevel's**: the state is cleared with the toplevel, and a
+//!   request after it is gone is `gone`.
+//! - Bounds: a radius above `RADIUS_MAX` is `bad_radius`; a region of more
+//!   than `RECTS_MAX` rectangles is `too_complex` (Smithay at our pin gives
+//!   a region's rectangles only as a copy, so they are counted on it); a
+//!   second shape object is `already_shaped`. A window with the
+//!   compositor's server-side frame ignores its shape.
 
 use std::cell::RefCell;
 
 use smithay::{
     desktop::Window,
+    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     reexports::wayland_server::{
         Client, DataInit, DisplayHandle, New, Resource,
         backend::{ClientId, GlobalId},
@@ -29,7 +41,8 @@ use smithay::{
     utils::{Logical, Point, Rectangle},
     wayland::{
         Dispatch2, GlobalDispatch2,
-        compositor::{RectangleKind, RegionAttributes, get_region_attributes, with_states},
+        compositor::{RectangleKind, get_region_attributes, with_states},
+        shell::xdg::ToplevelSurface,
     },
 };
 
@@ -61,29 +74,53 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-window-shape-v1.xml"
 pub const RADIUS_MAX: u32 = crate::painter::RADIUS_MAX;
 /// The most rectangles a drag region may be made of.
 pub const RECTS_MAX: usize = 64;
+/// The range a coordinate the client gives is brought into.
+pub const SANE: i64 = 65536;
 /// The controls' block: three buttons, in points (decorations.rs draws them).
 pub const CONTROLS_W: i32 = 54;
 pub const CONTROLS_H: i32 = 14;
 
-/// What the client asked for, pending or current.
-#[derive(Clone, Default)]
+/// A rectangle of a region, normalized: inside ±SANE, not empty.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Rect {
+    add: bool,
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+}
+
+impl Rect {
+    fn new(add: bool, r: Rectangle<i32, Logical>) -> Option<Rect> {
+        let (x, y, w, h) = (r.loc.x as i64, r.loc.y as i64, r.size.w as i64, r.size.h as i64);
+        if w <= 0 || h <= 0 {
+            return None;
+        }
+        let c = |v: i64| v.clamp(-SANE, SANE);
+        let rect = Rect { add, x0: c(x), y0: c(y), x1: c(x + w), y1: c(y + h) };
+        (rect.x1 > rect.x0 && rect.y1 > rect.y0).then_some(rect)
+    }
+
+    /// Intersected with (0, 0)–(w, h).
+    fn within(&self, w: i64, h: i64) -> Option<Rect> {
+        let r = Rect { add: self.add, x0: self.x0.max(0), y0: self.y0.max(0), x1: self.x1.min(w), y1: self.y1.min(h) };
+        (r.x1 > r.x0 && r.y1 > r.y0).then_some(r)
+    }
+
+    fn contains(&self, x: i64, y: i64) -> bool {
+        x >= self.x0 && x < self.x1 && y >= self.y0 && y < self.y1
+    }
+}
+
+/// What the client asked for, pending or current (normalized).
+#[derive(Clone, Default, PartialEq, Eq)]
 struct Asked {
     radius: u32,
-    drag: Option<Vec<(RectangleKind, Rectangle<i32, Logical>)>>,
-    controls: Option<(i32, i32)>,
+    drag: Option<Vec<Rect>>,
+    controls: Option<(i64, i64)>,
 }
 
-/// A window's shape, as the compositor uses it (surface-local points).
-#[derive(Clone, Default)]
-pub struct Shape {
-    pub radius: u32,
-    /// Clipped to the window geometry.
-    pub drag: Option<RegionAttributes>,
-    /// The controls' block's top-left, clamped inside the window geometry.
-    pub controls: Option<Point<i32, Logical>>,
-}
-
-/// Kept on the toplevel's surface.
+/// Kept on the toplevel's surface, cleared with the toplevel.
 #[derive(Default)]
 struct ShapeData {
     /// A shape object exists for it.
@@ -92,10 +129,7 @@ struct ShapeData {
     dirty: bool,
     /// The object was destroyed: no shape at the next commit.
     dropped: bool,
-    asked: Option<Asked>,
-    current: Option<Shape>,
-    /// The window geometry `current` was clipped to.
-    clipped_to: Rectangle<i32, Logical>,
+    current: Option<Asked>,
     recomputes: u64,
 }
 
@@ -104,6 +138,12 @@ fn with_data<T>(surface: &WlSurface, f: impl FnOnce(&mut ShapeData) -> T) -> T {
         s.data_map.insert_if_missing(|| RefCell::new(ShapeData::default()));
         f(&mut s.data_map.get::<RefCell<ShapeData>>().unwrap().borrow_mut())
     })
+}
+
+/// The toplevel's role is gone: its shape with it (a new toplevel on the
+/// same surface starts with none).
+pub fn forget(surface: &WlSurface) {
+    with_data(surface, |d| *d = ShapeData::default());
 }
 
 pub struct ShapeGlobal {
@@ -118,8 +158,15 @@ impl ShapeGlobal {
 
 pub struct ShapeManagerGlobal;
 pub struct ShapeManagerData;
-/// A shape object's toplevel surface (none: made after its toplevel went).
-pub struct ShapeObject(Option<WlSurface>);
+/// A shape object's toplevel (none: made for a toplevel already gone).
+pub struct ShapeObject(Option<ToplevelSurface>);
+
+impl ShapeObject {
+    /// Its toplevel's surface, while the toplevel lives.
+    fn surface(&self) -> Option<&WlSurface> {
+        self.0.as_ref().filter(|t| t.alive()).map(|t| t.wl_surface())
+    }
+}
 
 impl GlobalDispatch2<RougeWindowShapeManagerV1, Comp> for ShapeManagerGlobal {
     fn bind(&self, _: &mut Comp, _: &DisplayHandle, _: &Client, res: New<RougeWindowShapeManagerV1>, init: &mut DataInit<'_, Comp>) {
@@ -151,8 +198,7 @@ impl Dispatch2<RougeWindowShapeManagerV1, Comp> for ShapeManagerData {
         match req {
             mgr::Request::Destroy => {}
             mgr::Request::GetWindowShape { id, toplevel } => {
-                let Some(tl) = state.xdg_shell_state.get_toplevel(&toplevel) else {
-                    // The toplevel is already gone.
+                let Some(tl) = state.xdg_shell_state.get_toplevel(&toplevel).filter(|t| t.alive()) else {
                     let obj = init.init(id, ShapeObject(None));
                     violation(&obj, shape::Error::Gone as u32, "gone", "the toplevel is gone");
                     return;
@@ -169,7 +215,7 @@ impl Dispatch2<RougeWindowShapeManagerV1, Comp> for ShapeManagerData {
                     d.pending = Asked::default();
                     d.dirty = true;
                 });
-                init.init(id, ShapeObject(Some(surface)));
+                init.init(id, ShapeObject(Some(tl)));
             }
         }
     }
@@ -177,23 +223,18 @@ impl Dispatch2<RougeWindowShapeManagerV1, Comp> for ShapeManagerData {
 
 impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
     fn request(&self, _: &mut Comp, _: &Client, res: &RougeWindowShapeV1, req: shape::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
-        let Some(surface) = self.0.as_ref().filter(|s| s.is_alive()) else {
+        let Some(surface) = self.surface() else {
             if !matches!(req, shape::Request::Destroy) {
                 violation(res, shape::Error::Gone as u32, "gone", "the toplevel is gone");
             }
             return;
         };
-        if matches!(req, shape::Request::Destroy) {
-            {
-                with_data(surface, |d| {
-                    d.object = false;
-                    d.dropped = true;
-                    d.dirty = true;
-                });
-            }
-            return;
-        }
         match req {
+            shape::Request::Destroy => with_data(surface, |d| {
+                d.object = false;
+                d.dropped = true;
+                d.dirty = true;
+            }),
             shape::Request::SetCornerRadius { radius } => {
                 if radius > RADIUS_MAX {
                     violation(res, shape::Error::BadRadius as u32, "bad_radius", "a radius above 32 points");
@@ -205,27 +246,32 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                 });
             }
             shape::Request::SetDragRegion { region } => {
-                let rects = region.map(|r| get_region_attributes(&r).rects);
-                if rects.as_ref().is_some_and(|r| r.len() > RECTS_MAX) {
-                    violation(res, shape::Error::TooComplex as u32, "too_complex", "a drag region of more than 64 rectangles");
-                    return;
-                }
+                let rects = match region {
+                    None => None,
+                    Some(r) => {
+                        let rects = get_region_attributes(&r).rects;
+                        if rects.len() > RECTS_MAX {
+                            violation(res, shape::Error::TooComplex as u32, "too_complex", "a drag region of more than 64 rectangles");
+                            return;
+                        }
+                        Some(rects.into_iter().filter_map(|(k, r)| Rect::new(matches!(k, RectangleKind::Add), r)).collect())
+                    }
+                };
                 with_data(surface, |d| {
                     d.pending.drag = rects;
                     d.dirty = true;
                 });
             }
             shape::Request::SetControls { x, y } => with_data(surface, |d| {
-                d.pending.controls = Some((x, y));
+                d.pending.controls = Some(((x as i64).clamp(-SANE, SANE), (y as i64).clamp(-SANE, SANE)));
                 d.dirty = true;
             }),
-            shape::Request::Destroy => {}
         }
     }
 
     fn destroyed(&self, _: &mut Comp, _: ClientId, _: &RougeWindowShapeV1) {
         // A client that goes without destroying it: the same as destroy.
-        if let Some(s) = self.0.as_ref().filter(|s| s.is_alive()) {
+        if let Some(s) = self.surface() {
             with_data(s, |d| {
                 if d.object {
                     d.object = false;
@@ -237,47 +283,54 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
     }
 }
 
-/// The current shape clipped to a geometry (surface-local).
-fn clip(asked: &Asked, geo: Rectangle<i32, Logical>) -> Shape {
-    let drag = asked.drag.as_ref().map(|rects| RegionAttributes {
-        rects: rects
-            .iter()
-            .filter_map(|(k, r)| match k {
-                RectangleKind::Add => r.intersection(geo).map(|r| (RectangleKind::Add, r)),
-                RectangleKind::Subtract => Some((RectangleKind::Subtract, *r)),
-            })
-            .collect(),
-    });
-    let controls = asked.controls.map(|(x, y)| {
-        let x = x.clamp(geo.loc.x, (geo.loc.x + geo.size.w - CONTROLS_W).max(geo.loc.x));
-        let top = (y - CONTROLS_H / 2).clamp(geo.loc.y, (geo.loc.y + geo.size.h - CONTROLS_H).max(geo.loc.y));
-        Point::from((x, top))
-    });
-    Shape { radius: asked.radius, drag, controls }
+/// The window's current maximized and fullscreen states: the ones its
+/// client acknowledged and committed (what is drawn and hit follows them).
+pub fn committed_states(tl: &ToplevelSurface) -> (bool, bool) {
+    tl.with_committed_state(|s| {
+        s.map_or((false, false), |s| (s.states.contains(xdg_toplevel::State::Maximized), s.states.contains(xdg_toplevel::State::Fullscreen)))
+    })
 }
 
+/// A rectangle with every number brought into ±SANE (sizes into 0 to
+/// SANE), so that sums of a few of them fit in 32 bits.
+pub fn sane_rect(r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    let s = SANE as i32;
+    Rectangle::new((r.loc.x.clamp(-s, s), r.loc.y.clamp(-s, s)).into(), (r.size.w.clamp(0, s), r.size.h.clamp(0, s)).into())
+}
+
+/// A window's geometry as it is now, for sums: a client chooses it (and
+/// the positions of its subsurfaces, which Smithay's bounding box follows),
+/// so every place that adds or subtracts with it takes it from here.
+pub fn geometry(w: &Window) -> Rectangle<i32, Logical> {
+    sane_rect(w.geometry())
+}
+
+/// A window's geometry size in points, as it is now.
+fn size_of(w: &Window) -> (i64, i64) {
+    let g = geometry(w);
+    (g.size.w as i64, g.size.h as i64)
+}
 
 impl Comp {
-    /// At a toplevel's commit: the pending shape becomes current, clipped
-    /// to the window geometry (and clipped again when that changes).
+    /// At a toplevel's commit: the pending shape becomes current, if it
+    /// changed.
     pub fn shape_commit(&mut self, w: &Window) {
         let Some(tl) = w.toplevel() else { return };
-        let geo = w.geometry();
         let changed = with_data(tl.wl_surface(), |d| {
-            if d.dirty {
-                d.dirty = false;
-                if d.dropped {
-                    d.dropped = false;
-                    d.asked = None;
-                    d.current = None;
-                } else {
-                    d.asked = Some(d.pending.clone());
-                }
-            } else if d.clipped_to == geo || d.asked.is_none() {
+            if !d.dirty {
                 return false;
             }
-            d.current = d.asked.as_ref().map(|a| clip(a, geo));
-            d.clipped_to = geo;
+            d.dirty = false;
+            let next = if d.dropped {
+                d.dropped = false;
+                None
+            } else {
+                Some(d.pending.clone())
+            };
+            if next == d.current {
+                return false;
+            }
+            d.current = next;
             d.recomputes += 1;
             true
         });
@@ -286,43 +339,88 @@ impl Comp {
         }
     }
 
-    /// A window's shape, unless it has the compositor's server frame.
-    pub fn shape_of(&self, w: &Window) -> Option<Shape> {
+    /// The current shape, unless the window has the compositor's server
+    /// frame, given to `f` (no copy).
+    fn with_shape<T>(&self, w: &Window, f: impl FnOnce(&Asked) -> T) -> Option<T> {
         let tl = w.toplevel()?;
         if crate::decorations::decorated(tl) {
             return None;
         }
-        with_data(tl.wl_surface(), |d| d.current.clone())
+        with_data(tl.wl_surface(), |d| d.current.as_ref().map(f))
     }
 
-    /// For the `windows` report: the shape as current (surface-local), and
-    /// how many times one was made current.
-    pub fn shape_report(&self, w: &Window) -> serde_json::Value {
-        let Some(tl) = w.toplevel() else { return serde_json::Value::Null };
-        with_data(tl.wl_surface(), |d| match &d.current {
-            None => serde_json::json!({"recomputes": d.recomputes}),
-            Some(s) => serde_json::json!({
-                "radius": s.radius,
-                "drag": s.drag.as_ref().map(|r| r.rects.iter().filter(|(k, _)| matches!(k, RectangleKind::Add))
-                    .map(|(_, r)| [r.loc.x, r.loc.y, r.size.w, r.size.h]).collect::<Vec<_>>()),
-                "controls": s.controls.map(|p| [p.x, p.y + CONTROLS_H / 2]),
-                "recomputes": d.recomputes,
-            }),
-        })
+    /// Whether the window has a current shape (and no server frame).
+    pub fn is_shaped(&self, w: &Window) -> bool {
+        self.with_shape(w, |_| ()).is_some()
+    }
+
+    /// The radius to draw (points): Some (0 for square) when the window
+    /// has a shape, bounded by half its smaller side, 0 while maximized or
+    /// fullscreen; None without a shape.
+    pub fn shape_radius(&self, w: &Window) -> Option<u32> {
+        let r = self.with_shape(w, |s| s.radius)?;
+        let (max, full) = committed_states(w.toplevel()?);
+        let (gw, gh) = size_of(w);
+        Some(if max || full { 0 } else { (r as i64).min(gw / 2).min(gh / 2).max(0) as u32 })
+    }
+
+    /// The controls' block (geometry-relative points, its top-left), clamped
+    /// inside the window; none when the window is smaller than the block,
+    /// fullscreen, or asked for none.
+    pub fn controls_rect(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
+        let (x, y) = self.with_shape(w, |s| s.controls)??;
+        if committed_states(w.toplevel()?).1 {
+            return None;
+        }
+        let (gw, gh) = size_of(w);
+        let (bw, bh) = (CONTROLS_W as i64, CONTROLS_H as i64);
+        if gw < bw || gh < bh {
+            return None;
+        }
+        let x = x.clamp(0, gw - bw);
+        let top = (y - bh / 2).clamp(0, gh - bh);
+        Some(Rectangle::new((x as i32, top as i32).into(), (CONTROLS_W, CONTROLS_H).into()))
     }
 
     /// Whether a press at `pos` (global) is in a window's drag region:
-    /// inside its window geometry and its region, not fullscreen.
+    /// inside its window geometry as it is now, and its region; never while
+    /// it is fullscreen.
     pub fn in_drag_region(&self, w: &Window, pos: Point<f64, Logical>) -> bool {
         let Some(tl) = w.toplevel() else { return false };
-        if tl.with_pending_state(|s| s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Fullscreen)) {
+        if committed_states(tl).1 {
             return false;
         }
-        let Some(shape) = self.shape_of(w) else { return false };
-        let Some(region) = shape.drag else { return false };
         let Some(loc) = self.space.element_location(w) else { return false };
-        let geo = w.geometry();
-        let local = (pos - (loc - geo.loc).to_f64()).to_i32_floor::<i32>();
-        Rectangle::new(geo.loc, geo.size).contains(local) && region.contains(local)
+        let (gw, gh) = size_of(w);
+        let (x, y) = ((pos.x - loc.x as f64).floor() as i64, (pos.y - loc.y as f64).floor() as i64);
+        if x < 0 || y < 0 || x >= gw || y >= gh {
+            return false;
+        }
+        self.with_shape(w, |s| {
+            s.drag.as_ref().is_some_and(|rects| rects.iter().fold(false, |inside, r| if r.contains(x, y) { r.add } else { inside }))
+        })
+        .unwrap_or(false)
+    }
+
+    /// For the `windows` report: the shape as current and as it applies
+    /// now (the region as it is effective, the block where it is drawn,
+    /// the radius drawn), and how many times one was made current.
+    pub fn shape_report(&self, w: &Window) -> serde_json::Value {
+        let Some(tl) = w.toplevel() else { return serde_json::Value::Null };
+        let recomputes = with_data(tl.wl_surface(), |d| d.recomputes);
+        let (gw, gh) = size_of(w);
+        let controls = self.controls_rect(w).map(|r| [r.loc.x, r.loc.y + CONTROLS_H / 2]);
+        let radius_drawn = self.shape_radius(w);
+        self.with_shape(w, |s| {
+            let drag = s.drag.as_ref().map(|rects| {
+                rects
+                    .iter()
+                    .filter_map(|r| r.within(gw, gh))
+                    .map(|r| serde_json::json!([if r.add { "add" } else { "sub" }, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0]))
+                    .collect::<Vec<_>>()
+            });
+            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "recomputes": recomputes})
+        })
+        .unwrap_or_else(|| serde_json::json!({"recomputes": recomputes}))
     }
 }

@@ -19,7 +19,13 @@
 //!                                                the compositor closed the connection
 //!   shape commit | second | destroy | flood N    commit the surface; a second shape object; destroy it;
 //!                                                N set_corner_radius(N % 33) without a commit
-//!   fullscreen on|off                            set_fullscreen / unset_fullscreen
+//!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
+//!   noack on|off                                 stop (or go on) acknowledging configures
+//!   geometry X Y W H                             set_window_geometry and commit; "ok" or "dead ..."
+//!   subsurface X Y W H / subsurface-size W H     a desynchronized child; its new size, its commit only
+//!   retoplevel                                   a new xdg_toplevel on the same surface, mapped
+//!   shape drag ... sub X Y W H ...               rectangles to subtract after `sub`
+//!   shape destroy-toplevel                       destroy the xdg_toplevel, keeping the surface
 //!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
 //!                                                "configures N modes M"
 //!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
@@ -122,6 +128,8 @@ struct State {
     kde_modes: u32,
     enters: u32,
     buttons: u32,
+    /// Do not acknowledge configures (`noack on`).
+    noack: bool,
     pings: u32,
     closes: u32,
     presented: u32,
@@ -149,6 +157,8 @@ struct Win {
     decoration: Option<ZxdgToplevelDecorationV1>,
     shape: Option<RougeWindowShapeV1>,
     kde: Option<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration>,
+    /// A child surface (`subsurface`), desynchronized.
+    child: Option<(WlSurface, wayland_client::protocol::wl_subsurface::WlSubsurface)>,
 }
 
 struct Popup {
@@ -208,7 +218,7 @@ fn main() {
                 if flags.contains(&"maximized") {
                     toplevel.set_maximized();
                 }
-                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None };
+                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None };
                 if flags.contains(&"nobuffer") {
                     cx.state.configured = false;
                     wn.surface.commit();
@@ -231,6 +241,13 @@ fn main() {
             ["remap"] => {
                 cx.map(win.as_mut().unwrap(), false);
                 "ok".into()
+            }
+            ["unmaximize"] => {
+                let before = cx.state.configures;
+                win.as_ref().unwrap().toplevel.unset_maximized();
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {}", cx.state.configures - before)
             }
             ["maximize"] => {
                 let before = cx.state.configures;
@@ -255,6 +272,7 @@ fn main() {
             }
             ["fullscreen", on] => {
                 let wn = win.as_ref().unwrap();
+                let before = cx.state.configures;
                 if *on == "on" {
                     wn.toplevel.set_fullscreen(None);
                 } else {
@@ -262,12 +280,71 @@ fn main() {
                 }
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {}", cx.state.configures - before)
+            }
+            ["noack", on] => {
+                cx.state.noack = *on == "on";
+                "ok".into()
+            }
+            ["geometry", x, y, w, h] => {
+                let wn = win.as_ref().unwrap();
+                wn.xdg.set_window_geometry(x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["subsurface", x, y, w, h] => {
+                let (x, y, w, h): (i32, i32, i32, i32) = (x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                let wn = win.as_mut().unwrap();
+                let s = cx.compositor.create_surface(&cx.qh, ());
+                let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
+                ss.set_position(x, y);
+                ss.set_desync();
+                let buf = cx.buffer(w, h, 0x777777);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.commit();
+                wn.surface.commit();
+                wn.child = Some((s, ss));
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["subsurface-size", w, h] => {
+                let (w, h): (i32, i32) = (w.parse().unwrap(), h.parse().unwrap());
+                let wn = win.as_ref().unwrap();
+                let (s, _) = wn.child.as_ref().unwrap();
+                let buf = cx.buffer(w, h, 0x777777);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                // Its own commit only: desynchronized, the parent does not commit.
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["retoplevel"] => {
+                // A new toplevel on the same surface: unmapped, the role's
+                // objects destroyed, new ones made, mapped again.
+                let wn = win.as_mut().unwrap();
+                wn.surface.attach(None, 0, 0);
+                wn.surface.commit();
+                wn.shape = None;
+                wn.decoration = None;
+                wn.toplevel.destroy();
+                wn.xdg.destroy();
+                wn.xdg = cx.wm.get_xdg_surface(&wn.surface, &cx.qh, ());
+                wn.toplevel = wn.xdg.get_toplevel(&cx.qh, ());
+                wn.toplevel.set_title("probe".into());
+                wn.toplevel.set_app_id("org.rouge.CompositorProbe".into());
+                cx.map(wn, false);
                 "ok".into()
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
                 let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("shape manager");
-                if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"]) {
+                if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
                 let sh = wn.shape.clone();
@@ -281,11 +358,21 @@ fn main() {
                 match rest {
                     ["radius", r] => sh.unwrap().set_corner_radius(r.parse().unwrap()),
                     ["drag", nums @ ..] => {
-                        let n: Vec<i32> = nums.iter().map(|v| v.parse().unwrap()).collect();
-                        let rects: Vec<_> = n.as_chunks::<4>().0.iter().map(|c| (c[0], c[1], c[2], c[3])).collect();
-                        let r = region(&rects);
+                        // Rectangles to add, then after `sub` rectangles to subtract.
+                        let split = nums.iter().position(|v| *v == "sub").unwrap_or(nums.len());
+                        let parse = |v: &[&str]| -> Vec<(i32, i32, i32, i32)> {
+                            let n: Vec<i32> = v.iter().map(|v| v.parse().unwrap()).collect();
+                            n.as_chunks::<4>().0.iter().map(|c| (c[0], c[1], c[2], c[3])).collect()
+                        };
+                        let r = region(&parse(&nums[..split]));
+                        for (x, y, w, h) in parse(nums.get(split + 1..).unwrap_or(&[])) {
+                            r.subtract(x, y, w, h);
+                        }
                         sh.unwrap().set_drag_region(Some(&r));
                         r.destroy();
+                    }
+                    ["destroy-toplevel"] => {
+                        wn.toplevel.destroy();
                     }
                     ["drag-many", n] => {
                         let rects: Vec<_> = (0..n.parse::<i32>().unwrap()).map(|i| (i * 3, 0, 2, 2)).collect();
@@ -622,6 +709,8 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: wayland_client::protocol::wl_subcompositor::WlSubcompositor);
+delegate_noop!(State: wayland_client::protocol::wl_subsurface::WlSubsurface);
 delegate_noop!(State: ignore WlSurface);
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: WlShmPool);
@@ -715,7 +804,9 @@ impl Dispatch<XdgWmBase, ()> for State {
 impl Dispatch<XdgSurface, ()> for State {
     fn event(st: &mut Self, s: &XdgSurface, ev: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_surface::Event::Configure { serial } = ev {
-            s.ack_configure(serial);
+            if !st.noack {
+                s.ack_configure(serial);
+            }
             // Which surface: the popup's configure is told by its own event
             // first (xdg_popup.configure), so count only when it was not.
             if st.popup_configured_pending() {

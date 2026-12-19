@@ -270,13 +270,24 @@ shares no build with the renderer.
   corner radius (0 to 32 points; the compositor cuts the corners and gives it the painter's
   shadow), its drag region (a press there is the compositor's move, a double press zooms; the
   client sees no press), and the place of the compositor's own close, minimize and zoom buttons,
-  drawn above the content and hit before it. All three apply at the surface's commit, clipped to
-  the window geometry (the controls' block, 54 by 14 points, clamped inside it). A shaped window
-  also gets the resize band outside its geometry. Maximized: no radius or shadow, the buttons and
-  the drag region still work; fullscreen: none of them. A window with a server frame ignores its
-  shape. The bounds (a radius above 32, a region of more than 64 rectangles, a second shape object,
-  a request after the toplevel is gone) are protocol errors, logged in one line. Fullscreen itself
-  is minimal: the one output, whole, and back to the saved place and size.
+  drawn above the content and hit before it. All three apply at the toplevel's commit, relative to
+  the window geometry's origin, and are taken against the geometry as it is when used (the drag
+  region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
+  for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
+  they enter, and sums with them are done in 64 bits. The drag region takes the primary button
+  alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
+  is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
+  the resize band outside its geometry. Maximized: no radius or shadow, the buttons and the drag
+  region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
+  shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
+  than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
+  errors, logged in one line.
+- **Fullscreen** follows the state its client acknowledged and committed: asked only, the window
+  keeps its place, frame and buttons; it is moved onto the one output when the state becomes
+  current, and back to its saved place and size (or to maximized, if it was) when leaving it does.
+  A request for the state already asked sends nothing. A person can always leave it without the
+  app: Control-Command-drag (the modifier drag) leaves fullscreen on the first motion, as it leaves
+  zoom, also when the client does not answer.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -609,6 +620,20 @@ shape; the shape destroyed, unshaped at the next commit; a region and a place ou
 clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
 region of 65 rectangles and a second shape object each a protocol error; and the frame time with
 six shaped windows, with the same bounds and UNJUDGED rule.
+
+Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
+part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
+compositor answering and the buttons inside the window; a region of negative, huge and empty
+rectangles with subtracts, reported as effective; a 1x1 window with no buttons; a subsurface's
+own commit shrinking the window and the buttons following; a geometry starting at (12, 8) and the
+buttons and the drag region placed from its origin; the right button, a press with another button
+held, a popup over the buttons and a popup's grab each left to the client; no radius while
+maximized, the radius bounded by half the smaller side, an explicit 0 square; a commit that changes
+nothing recomputing nothing and a repeated fullscreen request sending nothing; `gone` after the
+toplevel is destroyed and a new toplevel on the same surface starting clean; and fullscreen on
+the committed state: a client that never acknowledges keeps its place and buttons, fullscreen and
+back, unfullscreen when not fullscreen, maximized then fullscreen then back, and the modifier drag
+leaving fullscreen on a client that does not read.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own

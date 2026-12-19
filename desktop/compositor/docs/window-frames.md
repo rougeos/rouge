@@ -346,11 +346,25 @@ buttons; plus a shaped window gets the resize band, maximized keeps the buttons 
 not the radius, fullscreen has none of them, and a server frame wins over a shape. The framework's
 half (kit's Linux backend sending them) is the framework's.
 
+After the two outside reviews: coordinates are relative to the window geometry's origin and
+brought into ±65536 where they enter, with sums done in 64 bits; nothing is clipped at the commit,
+the drag region and the controls' block are taken against the geometry as it is when used (a
+subsurface's commit may change it), and a window smaller than the block has no buttons; the drag
+region is the primary button's alone, never under a popup, with another button held or during a
+grab; the radius is bounded by half the smaller side and an explicit 0 is square; the shape belongs
+to the toplevel and is cleared with it; a commit that changes nothing recomputes nothing. Fullscreen
+follows the state the client committed, not the one asked, and the modifier drag leaves it on the
+first motion without the client.
+
 ### Open points
 
 - **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
   compositor's and the client takes its size from its own theme, the numbers the painter draws
   with. A later version may tell it.
+- **A reserved key to leave fullscreen.** A person can always leave a fullscreen window without the
+  app's help (an app can never trap the user): today by the modifier drag, which leaves fullscreen
+  on its first motion whether the client answers or not. A reserved key for the same will come with
+  the shortcuts.
 
 - **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,

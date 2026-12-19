@@ -75,8 +75,8 @@ enum Request {
     TestClick { x: f64, y: f64 },
     /// Press at (x, y), move to (to_x, to_y), release.
     TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
-    /// The left button pressed or released at (x, y).
-    TestButton { x: f64, y: f64, state: String },
+    /// A button (default the left, 0x110) pressed or released at (x, y).
+    TestButton { x: f64, y: f64, state: String, button: Option<u32> },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     Close { id: u64 },
@@ -432,7 +432,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
-        Request::TestButton { x, y, state: which } => {
+        Request::TestButton { x, y, state: which, button } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let out = state.output_rect();
@@ -443,7 +443,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 _ => return (json!({"ok": false, "error": "state is press or release"}), None),
             };
             state.pointer_to(pos, InputTime::now());
-            state.button_input(BTN_LEFT, st, InputTime::now());
+            state.button_input(button.unwrap_or(BTN_LEFT), st, InputTime::now());
             json!({"ok": true})
         }
         Request::TestDrag { x, y, to_x, to_y } => {
@@ -565,6 +565,11 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),
                 "maximized": tl.with_pending_state(|s| {
                     s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Maximized)
+                }),
+                // Fullscreen as committed by its client, and as asked.
+                "fullscreen": crate::shape::committed_states(tl).1,
+                "fullscreen_asked": tl.with_pending_state(|s| {
+                    s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Fullscreen)
                 }),
             })
         })

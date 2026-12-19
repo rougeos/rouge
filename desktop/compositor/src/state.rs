@@ -98,8 +98,13 @@ pub struct WinData {
     pub radius: Option<u32>,
     /// Its frame's own copies (frames.rs).
     pub frame: crate::frames::WinFrame,
-    /// Where it was and how large (its content) before it was maximized.
+    /// Where it was and how large (its content) before it was maximized
+    /// or made fullscreen.
     pub restore: Option<Rectangle<i32, Logical>>,
+    /// Placed on the output for a fullscreen state its client committed.
+    pub full_placed: bool,
+    /// Where it goes once its client commits leaving fullscreen.
+    pub full_back: Option<Point<i32, Logical>>,
 }
 
 // Some protocol states are only held so their globals live.
@@ -199,6 +204,8 @@ pub struct Comp {
     /// A server frame's button held, and the last press on a bar
     /// (decorations.rs).
     pub bar_held: Option<crate::decorations::Held>,
+    /// The pointer's buttons held now (pressed, not yet released).
+    pub buttons_down: Vec<u32>,
     pub bar_last: Option<crate::decorations::LastBarPress>,
 }
 
@@ -313,6 +320,7 @@ impl Comp {
             shape_global,
             frame_draws: Default::default(),
             bar_held: None,
+            buttons_down: Vec::new(),
             bar_last: None,
         })
     }
@@ -453,7 +461,11 @@ impl Comp {
         let maximized: Vec<Window> = self
             .space
             .elements()
-            .filter(|w| w.toplevel().is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized))))
+            .filter(|w| {
+                w.toplevel().is_some_and(|t| {
+                    t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized) && !s.states.contains(xdg_toplevel::State::Fullscreen))
+                })
+            })
             .cloned()
             .collect();
         for w in maximized {
@@ -731,7 +743,11 @@ impl Comp {
                 // A maximized window leaves it, as a drag of its title bar would.
                 // A maximized window leaves that state once the pointer moves
                 // (so that a double press on a bar is not a drag).
-                let zoomed = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized));
+                // So does a fullscreen one: a person can always leave it,
+                // whether its client answers or not.
+                let zoomed = tl.with_pending_state(|s| {
+                    s.states.contains(xdg_toplevel::State::Maximized) || s.states.contains(xdg_toplevel::State::Fullscreen)
+                }) || crate::shape::committed_states(&tl).1;
                 pointer.set_grab(self, MoveGrab { start_data, window: w.clone(), initial: loc, zoomed }, serial, Focus::Clear);
             }
         }
@@ -757,9 +773,68 @@ impl Comp {
             let off = (pointer_at.x - loc.x as f64) * r.size.w as f64 / width as f64;
             at.x = (pointer_at.x - off).round() as i32;
         }
-        self.unmaximize_request(tl);
+        if tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)) || crate::shape::committed_states(&tl).1 {
+            self.leave_fullscreen(&tl);
+        }
+        if tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized)) {
+            self.unmaximize_request(tl);
+        }
+        // The person places it from here on: no move at the client's commit.
+        if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+            let mut d = d.borrow_mut();
+            d.full_placed = false;
+            d.full_back = None;
+        }
         self.space.relocate_element(w, at);
         at
+    }
+
+    /// Fullscreen as its client committed it: placed on the output when it
+    /// becomes current, and back when leaving it becomes current.
+    fn place_fullscreen(&mut self, window: &Window) {
+        let Some(tl) = window.toplevel() else { return };
+        let Some(d) = window.user_data().get::<RefCell<WinData>>() else { return };
+        if self.space.element_location(window).is_none() {
+            return;
+        }
+        let full = crate::shape::committed_states(tl).1;
+        let mut d = d.borrow_mut();
+        if full && !d.full_placed {
+            d.full_placed = true;
+            self.space.relocate_element(window, self.output_rect().loc);
+            self.schedule_redraw();
+        } else if !full && d.full_placed {
+            d.full_placed = false;
+            if let Some(to) = d.full_back.take() {
+                self.space.relocate_element(window, to);
+            }
+            self.schedule_redraw();
+        }
+    }
+
+    /// Asks the client to leave fullscreen: back to maximized if it was,
+    /// else to its saved place and size.
+    fn leave_fullscreen(&mut self, surface: &ToplevelSurface) {
+        let window = self.window_for_surface(surface.wl_surface());
+        let data = window.as_ref().and_then(|w| w.user_data().get::<RefCell<WinData>>());
+        let maximized = surface.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized));
+        let (back, size) = if maximized {
+            let z = self.zoomed_rect(surface);
+            (Some(z.loc), Some(z.size))
+        } else {
+            let r = data.and_then(|d| d.borrow_mut().restore.take());
+            (r.map(|r| r.loc), r.map(|r| r.size))
+        };
+        if let Some(d) = data {
+            d.borrow_mut().full_back = back;
+        }
+        surface.with_pending_state(|s| {
+            s.size = size;
+            s.states.unset(xdg_toplevel::State::Fullscreen);
+        });
+        if surface.is_initial_configure_sent() {
+            surface.send_configure();
+        }
     }
 
     /// A key from the seat (the screen backend, or the check's test input):
@@ -799,12 +874,23 @@ impl Comp {
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
         let pointer = self.seat.get_pointer().unwrap();
         let pos = pointer.current_location();
+        // Another button held when this one is pressed (none of the shape's
+        // own handling starts then).
+        let others_held = self.buttons_down.iter().any(|b| *b != button);
+        if state == smithay::backend::input::ButtonState::Pressed {
+            if !self.buttons_down.contains(&button) && self.buttons_down.len() < 32 {
+                self.buttons_down.push(button);
+            }
+        } else {
+            self.buttons_down.retain(|b| *b != button);
+        }
         if state == smithay::backend::input::ButtonState::Released && self.frame_release(button, pos) {
             return;
         }
         if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() {
             if self.surface_under(pos).is_none()
                 && let crate::decorations::WinHit::Frame(w, part) = self.window_hit(pos)
+                && (!others_held || w.toplevel().is_some_and(crate::decorations::decorated))
             {
                 self.frame_press(&w, part, button, time);
                 return;
@@ -820,7 +906,13 @@ impl Comp {
                     }
                     // The window's drag region (shape.rs): the compositor
                     // moves it, as a press on a bar does; the client sees none.
-                    if self.in_drag_region(&w, pos) {
+                    // The primary button alone, with no other held, and
+                    // never under a popup (the surface hit is the toplevel's).
+                    if button == 0x110
+                        && !others_held
+                        && !self.in_popup(&s)
+                        && self.in_drag_region(&w, pos)
+                    {
                         self.frame_press(&w, crate::decorations::Part::Bar, button, time);
                         return;
                     }
@@ -961,6 +1053,7 @@ impl CompositorHandler for Comp {
                 self.shape_commit(&window);
                 if has_buffer(surface) {
                     self.map_if_ready(&window);
+                    self.place_fullscreen(&window);
                 } else {
                     unmapped = self.unmap_window(&window);
                 }
@@ -1076,6 +1169,15 @@ impl Comp {
 
     /// The mapped window a surface belongs to (itself, a subsurface, or a
     /// popup of it).
+    /// Whether a surface is a popup or a popup's subsurface.
+    fn in_popup(&self, surface: &WlSurface) -> bool {
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        self.popups.find_popup(&root).is_some()
+    }
+
     pub fn window_of(&self, surface: &WlSurface) -> Option<Window> {
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
@@ -1211,11 +1313,14 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), restore: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), restore: None, full_placed: false, full_back: None }));
         self.unmapped.push(window);
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        // Its shape goes with the role (a new toplevel on the surface starts
+        // without one).
+        crate::shape::forget(surface.wl_surface());
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         self.space.unmap_elem(&window);
@@ -1303,7 +1408,17 @@ impl XdgShellHandler for Comp {
         // surfaces' exclusive zones), but neither raised nor activated: a
         // window in the background may not come forward by asking.
         let out = self.zoomed_rect(&surface);
-        let was = surface.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized));
+        let (was, full) = surface.with_pending_state(|s| {
+            (s.states.contains(xdg_toplevel::State::Maximized), s.states.contains(xdg_toplevel::State::Fullscreen))
+        });
+        if full {
+            // Fullscreen first: maximized is what it goes back to.
+            surface.with_pending_state(|s| s.states.set(xdg_toplevel::State::Maximized));
+            if surface.is_initial_configure_sent() {
+                surface.send_configure();
+            }
+            return;
+        }
         if let Some(w) = self.window_for_surface(surface.wl_surface())
             && let Some(loc) = self.space.element_location(&w)
         {
@@ -1350,21 +1465,24 @@ impl XdgShellHandler for Comp {
     }
 
     fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>) {
-        // The one output, whole; like maximize, neither raised nor
-        // activated, and the place and size kept for the way back.
-        let out = self.output_rect();
-        let was = surface.with_pending_state(|s| {
-            s.states.contains(xdg_toplevel::State::Fullscreen) || s.states.contains(xdg_toplevel::State::Maximized)
+        // The one output, whole. Asked only: the window is moved when its
+        // client commits the state (place_fullscreen), and until then it is
+        // drawn and hit as it was. A request for the state already asked
+        // changes nothing.
+        let (full, maximized) = surface.with_pending_state(|s| {
+            (s.states.contains(xdg_toplevel::State::Fullscreen), s.states.contains(xdg_toplevel::State::Maximized))
         });
-        if let Some(w) = self.window_for_surface(surface.wl_surface())
-            && let Some(loc) = self.space.element_location(&w)
-        {
-            if !was && let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                d.borrow_mut().restore = Some(Rectangle::new(loc, w.geometry().size));
-            }
-            self.space.relocate_element(&w, out.loc);
-            self.schedule_redraw();
+        if full {
+            return;
         }
+        if !maximized
+            && let Some(w) = self.window_for_surface(surface.wl_surface())
+            && let Some(loc) = self.space.element_location(&w)
+            && let Some(d) = w.user_data().get::<RefCell<WinData>>()
+        {
+            d.borrow_mut().restore = Some(Rectangle::new(loc, w.geometry().size));
+        }
+        let out = self.output_rect();
         surface.with_pending_state(|s| {
             s.size = Some(out.size);
             s.states.set(xdg_toplevel::State::Fullscreen);
@@ -1375,26 +1493,11 @@ impl XdgShellHandler for Comp {
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
-        let was = surface.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen));
-        let window = self.window_for_surface(surface.wl_surface());
-        let restore = window
-            .as_ref()
-            .and_then(|w| w.user_data().get::<RefCell<WinData>>())
-            .and_then(|d| d.borrow_mut().restore.take())
-            .filter(|_| was);
-        if let (Some(w), Some(r)) = (&window, restore)
-            && self.space.element_location(w).is_some()
-        {
-            self.space.relocate_element(w, r.loc);
-            self.schedule_redraw();
+        // Not fullscreen: nothing to do, and nothing sent.
+        if !surface.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)) {
+            return;
         }
-        surface.with_pending_state(|s| {
-            s.size = restore.map(|r| r.size);
-            s.states.unset(xdg_toplevel::State::Fullscreen);
-        });
-        if surface.is_initial_configure_sent() {
-            surface.send_configure();
-        }
+        self.leave_fullscreen(&surface);
     }
 
     fn title_changed(&mut self, _surface: ToplevelSurface) {

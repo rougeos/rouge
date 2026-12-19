@@ -134,8 +134,14 @@ pub fn decorated(tl: &ToplevelSurface) -> bool {
     tl.with_pending_state(|s| s.decoration_mode == Some(Mode::ServerSide))
 }
 
+/// Maximized and fullscreen as the client acknowledged and committed them:
+/// what is drawn and hit follows these, never a state only asked for.
 fn is_maximized(tl: &ToplevelSurface) -> bool {
-    tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized))
+    crate::shape::committed_states(tl).0
+}
+
+fn is_fullscreen(tl: &ToplevelSurface) -> bool {
+    crate::shape::committed_states(tl).1
 }
 
 /// The bar's rectangle above a content rectangle.
@@ -224,7 +230,7 @@ impl Comp {
 
     /// A window's content rectangle (where the space places it).
     fn content_rect(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
-        Some(Rectangle::new(self.space.element_location(w)?, w.geometry().size))
+        Some(Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size))
     }
 
     /// A server-framed window's whole frame: its bar and its content.
@@ -251,8 +257,7 @@ impl Comp {
     /// The part of a window's frame at a point (outside its content).
     fn frame_part(&self, w: &Window, pos: Point<f64, Logical>) -> Option<Part> {
         let tl = w.toplevel()?;
-        let full = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen));
-        if full {
+        if is_fullscreen(tl) {
             return None;
         }
         // The buttons first: a server frame's, or a shaped window's controls.
@@ -265,7 +270,7 @@ impl Comp {
         let deco = decorated(tl);
         let f = if deco {
             self.frame_rect(w)?
-        } else if self.shape_of(w).is_some() {
+        } else if self.is_shaped(w) {
             content
         } else {
             return None;
@@ -299,7 +304,7 @@ impl Comp {
     /// inside it; none when fullscreen.
     pub fn buttons(&self, w: &Window) -> Vec<Rectangle<i32, Logical>> {
         let Some(tl) = w.toplevel() else { return Vec::new() };
-        if tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)) {
+        if is_fullscreen(tl) {
             return Vec::new();
         }
         let Some(content) = self.content_rect(w) else { return Vec::new() };
@@ -307,9 +312,10 @@ impl Comp {
             let bar = bar_rect(content);
             return (0..3).map(|i| button_rect(bar, i)).filter(|r| r.loc.x + r.size.w <= bar.loc.x + bar.size.w).collect();
         }
-        let Some(at) = self.shape_of(w).and_then(|s| s.controls) else { return Vec::new() };
-        // Surface-local to global.
-        let origin = content.loc - w.geometry().loc + at;
+        // The block is inside the window geometry (shape.rs clamps it, and
+        // gives none for a window smaller than it), relative to its origin.
+        let Some(block) = self.controls_rect(w) else { return Vec::new() };
+        let origin = content.loc + block.loc;
         (0..3)
             .map(|i| Rectangle::new((origin.x + BUTTON_STEP * i, origin.y).into(), (BUTTON_SIDE, BUTTON_SIDE).into()))
             .collect()
@@ -320,7 +326,11 @@ impl Comp {
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
         for w in self.space.elements().rev() {
             let Some(loc) = self.space.element_location(w) else { continue };
-            let render_loc = (loc - w.geometry().loc).to_f64();
+            let render_loc = (loc - crate::shape::geometry(w).loc).to_f64();
+            // A popup of the window is above everything of it.
+            if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
+                return WinHit::Surface(s, p.to_f64() + render_loc);
+            }
             // The compositor's buttons are hit before the client's surface
             // at their place, whatever the client draws there.
             if let Some(i) = self.buttons(w).iter().position(|r| inside(*r, pos)) {
