@@ -265,6 +265,29 @@ fn publish(entry: &Entry) {
     }
 }
 
+/// After each view build: forgets the entries of image nodes that are gone, so their pictures'
+/// handles drop at once and the renderer's decoder skips or stops a decode nobody wants (it holds
+/// a picture weakly), instead of finishing it during the next entry's first frames (T252,
+/// canvas.switch).
+pub fn prune(h: &Host) {
+    ENTRIES.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.is_empty() {
+            return;
+        }
+        m.retain(|id, e| {
+            let alive = h.tree.nodes.get(id).is_some_and(|n| n.kind == kit_core::protocol::Kind::Image);
+            if !alive {
+                if trace() {
+                    eprintln!("kit: image gone {} at {:.1}", e.key, crate::now_ms());
+                }
+                published().lock().unwrap().remove(&e.key);
+            }
+            alive
+        });
+    });
+}
+
 /// The view's thread: settles what the renderer has finished (each element's state, its event),
 /// asks again for boxes that have been still long enough, and forgets nodes that are gone.
 /// Whether the view should run again.
