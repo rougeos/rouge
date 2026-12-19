@@ -476,7 +476,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let Some(key) = key_name(&k.key) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl;
-            if !keys.iter().any(|x| *x == key || (x == "*" && typed)) {
+            // A chord the element does not name goes on to the window (`claims_key`).
+            if !kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed) {
                 return false;
             }
             emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });

@@ -50,6 +50,7 @@ fn round_trips_through_the_encoder() {
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::End },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Visible("k".into()) },
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
+            Op::Commands { doc: json!({"commands": [{"id": "file.new-folder", "isEnabled": true}]}) },
             Op::Blur,
         ],
         ..Default::default()
@@ -73,6 +74,21 @@ fn a_shared_value_set_by_the_interface_reaches_the_backend() {
         assert!(!t.apply(op).unwrap(), "a value changes no node");
     }
     assert_eq!(t.take_effects(), vec![kit_core::tree::Effect::Value("table-1:size".into(), 40.0)]);
+}
+
+#[test]
+fn the_apps_commands_are_kept_whole_for_the_inspect_interface() {
+    let mut t = kit_core::tree::Tree::default();
+    assert!(t.commands.is_null(), "nothing published yet");
+    let b = decode_batch(r#"{"seq": 1, "ops": [["cm", {"commands": [{"id": "go.back", "title": "Back"}]}]]}"#).unwrap();
+    for op in b.ops {
+        assert!(!t.apply(op).unwrap(), "a publication changes no node");
+    }
+    assert_eq!(t.commands, json!({"commands": [{"id": "go.back", "title": "Back"}]}));
+    // A later publication replaces it whole.
+    t.apply(Op::Commands { doc: json!({"commands": []}) }).unwrap();
+    assert_eq!(t.commands, json!({"commands": []}));
+    assert!(t.take_effects().is_empty());
 }
 
 #[test]
@@ -138,4 +154,23 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"chosen"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Chosen });
     assert!(Request::decode(r#"{"op":"launch","launch":"0.2"}"#).is_err());
     assert_eq!(GlideLaunch::default(), GlideLaunch::Native);
+}
+
+#[test]
+fn an_element_claims_only_the_chords_it_names() {
+    use kit_core::props::claims_key;
+    let list: Vec<String> = ["ArrowUp", "ArrowDown", "Mod+a", "*"].iter().map(|s| s.to_string()).collect();
+    // The arrows, with Shift or Alt (extend, jump) or nothing: the list's.
+    assert!(claims_key(&list, "ArrowUp", false, false, false));
+    // With the shortcut modifier: not named, so on to the window (Command-Up: Enclosing Folder).
+    assert!(!claims_key(&list, "ArrowUp", true, false, false));
+    assert!(!claims_key(&list, "ArrowUp", true, true, false), "Control elsewhere than macOS sets both");
+    // Named with Mod: the list's (Select All).
+    assert!(claims_key(&list, "a", true, false, false));
+    // Control alone, on macOS: Ctrl+ names it.
+    assert!(!claims_key(&list, "ArrowDown", false, true, false));
+    assert!(claims_key(&["Ctrl+ArrowDown".to_string()], "ArrowDown", false, true, false));
+    // Type-ahead: a typed character, never a chord.
+    assert!(claims_key(&list, "x", false, false, true));
+    assert!(!claims_key(&list, "x", true, false, false));
 }
