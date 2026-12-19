@@ -228,8 +228,15 @@ secure_dir() {
 start() {
     secure_dir
     if [ -e "/dev/mapper/${name}" ]; then
-        log "the machine area is open already (/dev/mapper/${name}); nothing is done"
-        exit 1
+        if findmnt -n --source "/dev/mapper/${name}" --target "${area}" >/dev/null; then
+            # A second start of an open area is not a failure.
+            log "the machine area is open already; nothing is done"
+            exit 0
+        fi
+        # Left by a start that opened the mapping and then failed (ExecStop
+        # does not run after a failed start): nothing is mounted from it.
+        log "closing /dev/mapper/${name}, left open by an earlier start that failed"
+        cryptsetup close "${name}"
     fi
     if ! keeper=$("${ms}" probe); then
         log "no keeper of the machine's secret answers on this machine; the machine area cannot be opened (no mode without one yet)"

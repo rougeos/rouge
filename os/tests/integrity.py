@@ -2789,7 +2789,9 @@ def t_machine_secret():
             "the old key file still opens slot 0, the new key opens slot 1, a marker in the area is still there. "
             "While the unit runs, a sample of every process's command line and environment taken from /proc in a "
             "loop holds neither key, and neither key is in the journal. State B: opened, left as it is. Slot 1 "
-            "holding a key that is not the keeper's: replaced, authorised by the old key; both keys open after")
+            "holding a key that is not the keeper's: replaced, authorised by the old key; both keys open after. A "
+            "mapping left open by a failed start is closed by the next start, which opens the area; a second start of "
+            "an open area exits 0")
     d = overlay("MS1")
     with vm(d, "MS1") as v:
         v.login(300)
@@ -2798,7 +2800,7 @@ def t_machine_secret():
         v.poweroff()
     got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
     want = ["probe-tpm2", "describe", "fresh-slot1-only", "previous-image-still-opens", "migrated-from-A",
-            "no-key-seen", "resting-B", "wrong-slot1-replaced"]
+            "no-key-seen", "resting-B", "wrong-slot1-replaced", "stale-mapping-closed", "second-start-ok"]
     ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
     record("MS1", "The machine area through machine-secret; the migration of an area made before it",
            crit, ok, f"results: {got}\n{out}")

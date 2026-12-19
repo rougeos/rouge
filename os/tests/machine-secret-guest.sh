@@ -137,6 +137,17 @@ t=$(date +%s); start_area; journal "$t"
 echo "== after: slots $(slots), $(area_open), marker $(cat "$MARK" 2>&1)"
 result wrong-slot1-replaced "$(judge eval '[ "$(slots)" = "0:1:" ] && [ "$(area_open)" = open ] && [ "$(cat "$MARK")" = ms1 ] && new_opens && old_opens')"
 
+# A mapping left open by a start that failed after opening it (ExecStop
+# does not run then): the next start closes it and goes on. And a second
+# start of an open area is no failure.
+must stop_area
+must cryptsetup open --type luks2 --key-file <("$MS" key machine-area) --keyfile-size 32 --key-slot 1 \
+    --disable-external-tokens "$I" rouge-machine-area
+t=$(date +%s); start_area; rc=$?; journal "$t"
+result stale-mapping-closed "$(judge eval '[ "$rc" = 0 ] && [ "$(area_open)" = open ] && [ "$(cat "$MARK")" = ms1 ]')"
+/usr/libexec/rouge/machine-area start; rc=$?
+result second-start-ok "$(judge eval '[ "$rc" = 0 ] && [ "$(area_open)" = open ]')"
+
 # Left in B, with the accounts started.
 systemctl start rouge-accounts.service
 echo "== end: slots $(slots), $(area_open), accounts $(systemctl is-active rouge-accounts.service)"
