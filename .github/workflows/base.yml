@@ -1098,8 +1098,9 @@ jobs:
       run-id: ${{ github.run_id }}
 
   # The lab's moving tag (task T214): rouge-lab:lab moves to the digest that
-  # this run's lab job pushed, only on a push to main, only when every image,
-  # lint, integrity, updates, accounts and lab job of the run has passed, and
+  # this run's lab job pushed, only on a run of main started by a push or by
+  # hand at main's head, only when every image, lint, integrity, updates,
+  # accounts and lab job of the run has passed (skipped is not passed), and
   # only when every commit holding the tag is older in main's history
   # (os/tools/lab-tag, which stops with an error on anything it cannot read
   # for certain). One at a time across runs: the group cancels nothing in
@@ -1110,11 +1111,9 @@ jobs:
   lab-tag:
     name: lab tag
     needs: [image-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, updates, accounts, lab]
-    if: >-
-      always() && !cancelled() && (inputs.kernel || 'rouge') == 'rouge' && needs.lab.result == 'success'
-      && needs.image-x86_64.result == 'success' && needs.image-aarch64.result == 'success'
-      && needs.lint-x86_64.result == 'success' && needs.lint-aarch64.result == 'success'
-      && needs.integrity.result == 'success' && needs.updates.result == 'success' && needs.accounts.result == 'success'
+    # It runs whenever the lab image was pushed, so that it says why it does
+    # not move the tag; lab-tag itself requires every job to have passed.
+    if: always() && !cancelled() && needs.lab.result == 'success'
     concurrency:
       group: rouge-lab-tag
       cancel-in-progress: false
@@ -1131,11 +1130,11 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         DIGEST: ${{ needs.lab.outputs.digest }}
+        NEEDS: ${{ toJSON(needs) }}
       run: |
         set -o pipefail
         command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
-        if [ "${{ github.event_name }}" = push ] && [ "${{ github.ref }}" = refs/heads/main ]; then mode=move; else mode=check; fi
-        os/tools/lab-tag "$mode" "${{ github.sha }}" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+        os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
 
   accounts:
     needs: image-x86_64

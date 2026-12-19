@@ -2,19 +2,21 @@
 """Move the lab's moving tag, ghcr.io/rougeos/rouge-lab:lab, to the image
 that this run of main pushed and tested, or say why not (task T214).
 
-  os/tools/lab-tag move SHA DIGEST    on a push to main: move, hold, or stop
+  os/tools/lab-tag move SHA DIGEST    move, hold, or stop (reads GITHUB_EVENT_NAME,
+                                      GITHUB_REF and NEEDS, the jobs' results as JSON)
   os/tools/lab-tag check SHA DIGEST   anywhere: print the decision, change nothing
   os/tools/lab-tag self-test          the decisions on each case, no registry
 
-Run by base.yml's last job, lab-tag, which runs only when every image, lint,
-integrity, updates, accounts and lab job of the run has passed, one at a time
+Run by base.yml's last job, lab-tag, one at a time
 across runs (a concurrency group that cancels nothing in progress). DIGEST is
 the manifest digest that lab.yml pushed as rouge-lab:SHA in this run, taken
 from that job's output: the tag is pointed at that digest, never at whatever
 the commit's tag holds when this runs (a rerun of the commit could have
 replaced it).
 
-The rule. The commits that hold the tag now are found by listing the
+The rule. Only a run of main in which every image, lint, integrity,
+updates, accounts and lab job passed (skipped or cancelled is not passed),
+started by a push, or by hand at main's head, may move it. The commits that hold the tag now are found by listing the
 package's tags (each commit's image is tagged with its commit). The tag
 moves only when the run's commit is on main and every commit holding the tag
 is an ancestor of it in the commit graph (the full history of main is
@@ -59,6 +61,30 @@ def relation(is_ancestor, a, b):
     if is_ancestor(b, a):
         return "newer"
     return "apart"
+
+
+REQUIRED = ("image-x86_64", "image-aarch64", "lint-x86_64", "lint-aarch64",
+            "integrity", "updates", "accounts", "lab")
+
+
+def decide_run(*, event, ref, sha, main_tip, results):
+    """Whether this run may move the tag at all: ('go' | 'hold', reason).
+
+    event, ref  the run's trigger and ref; sha its commit; main_tip main's
+    head now; results {job: result} of the jobs it needs. Every required job
+    must have passed: skipped or cancelled is not passed."""
+    if ref != "refs/heads/main":
+        return "hold", f"not a run of main ({ref})"
+    missing = [j for j in REQUIRED if results.get(j) != "success"]
+    if missing:
+        return "hold", "not every test job passed: " + ", ".join(f"{j} {results.get(j, 'absent')}" for j in missing)
+    if event == "push":
+        return "go", "a push to main with every job passed"
+    if event == "workflow_dispatch" and sha == main_tip:
+        return "go", "a full run of main's head, started by hand"
+    if event == "workflow_dispatch":
+        return "hold", f"a run started by hand at {sha[:10]}, not main's head ({main_tip[:10]})"
+    return "hold", f"a run started by {event}"
 
 
 def decide(*, digest, on_main, lab, holders):
@@ -134,12 +160,19 @@ def git_is_ancestor(a, b):
     raise Unknown(f"git merge-base {a} {b}: {r.stderr.strip()}")
 
 
-def facts(sha, digest):
+def fetch_main():
     r = run("git", "fetch", "-q", "--unshallow", "origin", "main")
     if r.returncode:
         r = run("git", "fetch", "-q", "origin", "main")
         if r.returncode:
             raise Unknown(f"fetching main: {r.stderr.strip()}")
+    r = run("git", "rev-parse", "FETCH_HEAD")
+    if r.returncode:
+        raise Unknown("main's head is not known")
+    return r.stdout.strip()
+
+
+def facts(sha, digest):
     on_main = git_is_ancestor(sha, "FETCH_HEAD")
     lab = manifest_digest(TAG)
     holders = {}
@@ -222,6 +255,22 @@ def self_test():
                    holders={c["b1"]: rel("b1", "c3")}), "stop")
         finally:
             os.chdir(cwd)
+    ok_all = {j: "success" for j in REQUIRED}
+    tip = "c" * 40
+    expect("a push to main with every job passed goes", decide_run(event="push", ref="refs/heads/main", sha="a" * 40,
+           main_tip=tip, results=ok_all), "go")
+    expect("test jobs skipped (a variant dispatch) hold", decide_run(event="workflow_dispatch", ref="refs/heads/main",
+           sha=tip, main_tip=tip, results=dict(ok_all, updates="skipped", accounts="skipped", integrity="skipped")), "hold")
+    expect("a test job cancelled holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results=dict(ok_all, accounts="cancelled")), "hold")
+    expect("a job missing from the results holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results={k: v for k, v in ok_all.items() if k != "integrity"}), "hold")
+    expect("a dispatch at an older commit holds, every job passed", decide_run(event="workflow_dispatch",
+           ref="refs/heads/main", sha="b" * 40, main_tip=tip, results=ok_all), "hold")
+    expect("a full dispatch at main's head goes", decide_run(event="workflow_dispatch", ref="refs/heads/main", sha=tip,
+           main_tip=tip, results=ok_all), "go")
+    expect("a branch's run holds", decide_run(event="push", ref="refs/heads/base/x", sha=tip, main_tip=tip,
+           results=ok_all), "hold")
     expect("the tag holding what no commit tag names stops", decide(digest=D(3), on_main=True, lab=D(7), holders={}), "stop")
     expect("no digest from the run stops", decide(digest="", on_main=True, lab=D(1), holders={}), "stop")
     expect("the tag not there yet moves", decide(digest=D(3), on_main=True, lab=None, holders={}), "move")
@@ -246,13 +295,25 @@ def main():
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     mode, sha, digest = sys.argv[1:]
+    import json
     print(f"this run: {REF}:{sha} @ {digest or '(no digest)'}")
     try:
+        tip = fetch_main()
+        results = {k: v.get("result") for k, v in json.loads(os.environ.get("NEEDS") or "{}").items()}
+        go, why = decide_run(event=os.environ.get("GITHUB_EVENT_NAME", ""), ref=os.environ.get("GITHUB_REF", ""),
+                             sha=sha, main_tip=tip, results=results)
+        print(f"this run may move the tag: {go} ({why})")
+        if go != "go":
+            mode = "check"
         f = facts(sha, digest)
         print(f"lab now: {f['lab'] or '(no tag)'}")
         for h, r in sorted(f["holders"].items()):
             print(f"held by: {h} ({r} than this commit)")
-        verdict, why = decide(**f)
+        verdict, why2 = decide(**f)
+        if go != "go" and verdict == "move":
+            verdict = "hold"
+        else:
+            why = why2
     except Unknown as e:
         verdict, why = "stop", str(e)
     print(f"decision: {verdict} ({why})")
@@ -266,9 +327,10 @@ def main():
             print(f"::error title=lab tag::{e}")
             return 1
         print(f"lab_tag=moved to {sha} ({digest})")
-    elif mode == "move":
+    else:
         print(f"lab_tag=not moved ({why})")
-        print(f"::notice title=lab tag not moved::{why}")
+        if mode == "move":
+            print(f"::notice title=lab tag not moved::{why}")
     return 0
 
 
