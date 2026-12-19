@@ -21,6 +21,11 @@ import { UserTile } from "./userTile.tsx";
 import { LockControls } from "./lockControls.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
+import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
+import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
+
+/** The desktop's apps' data, for the desktop shown after signing in. */
+const DESKTOP_DB = `${FILES}\n${MESSAGES}`;
 import { USERS, usersOf, type LockUser } from "./users.ts";
 
 //
@@ -357,7 +362,7 @@ const screenOf = (design: LockDesign, background: LockBackgroundKind, users: rea
 );
 
 export const LockScreenCompare = entry("Lock screen (compare)", () => <Live />,
-  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", moving: true });
+  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", moving: true, db: DESKTOP_DB, now: NOW });
 
 export const LockScreenBackgrounds = entry("Lock screen: A, B and C over each background (compare)", () => (
   <Grid>
@@ -480,7 +485,7 @@ export const LockScreenSignIn = entry("Lock screen: signing in over the gold, he
       </GridRow>
     ))}
   </Grid>
-), { group: GROUP, size: [1520, 1040], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1520, 1040], padding: 24, background: "sunken", db: DESKTOP_DB, now: NOW });
 
 export const LockScreenPeople = entry("Lock screen: one, three and twelve people (compare)", () => (
   <Grid>
