@@ -1301,9 +1301,11 @@ SV_TITLES = {
             "that app"),
     "SV10": ("A person whose folder is not mounted gets nothing written", "signed out (the mount point root's, 0700, empty) "
              "and never signed in: their manager started by root runs the per-user half, which fails with 238 "
-             "(STATE_DIRECTORY) and writes nothing; a person's manager gets exactly the four XDG folders and none of "
-             "the session's other variables, root's and a user above UID_MAX none; user units are read from "
-             "~/config/xdg/config; fails if SV5 failed"),
+             "(STATE_DIRECTORY) and writes nothing; a person's manager gets XDG_STATE_HOME and XDG_CACHE_HOME and none of "
+             "the session's other variables, root's and a user above UID_MAX none; the manager reads no unit from the "
+             "folder: no XDG_CONFIG_HOME or XDG_DATA_HOME, its unit path there only places that cannot exist, a drop-in "
+             "planted in ~/config/xdg/config/systemd/user has no effect after a restart of the manager while the same in "
+             "/run/user/UID/systemd/user does (the control); fails if SV5 failed"),
     "SV11": ("No machine area, no service", "with the area's service active but nothing mounted, failing, and masked: a "
              "call starts nothing and /var/lib/rouge/area (in memory) stays empty; SV8 is the control"),
 }

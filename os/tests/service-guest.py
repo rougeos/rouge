@@ -173,7 +173,7 @@ def before(user, other, out_user, never_user):
         "SV7": ["stop", "inactive", "socket", "cgroup", "credentials", "folder", "processes", "again"],
         "SV9": ["repo", "install", "scope", "default", "granted", "granted-log", "host", "host-log"],
         "SV10": ["out-mount", "out-fails", "out-238", "out-nothing", "never-fails", "never-238", "never-nothing",
-                 "person-env", "root-env", "high-env", "unit-path"],
+                 "person-env", "root-env", "high-env", "unit-path", "folder-dropin", "runtime-dropin"],
     })
     uid = pwd.getpwnam(user).pw_uid
     ouid = pwd.getpwnam(other).pw_uid
@@ -394,9 +394,11 @@ def sv10(V, user, out_user, never_user):
     paths. A person whose folder is not mounted (signed out: the empty mount
     point; never signed in: no folder): the manager, started by root, runs
     the per-user half, which fails with 238 (STATE_DIRECTORY) and writes
-    nothing. A person's manager gets exactly the four XDG folders, root's
-    and a user above UID_MAX none; the manager reads user units from the
-    folder's config."""
+    nothing. A person's manager gets XDG_STATE_HOME and XDG_CACHE_HOME and
+    nothing else of the session, root's and a user above UID_MAX none; the
+    manager reads no unit from the folder (its unit path there holds only
+    places that cannot exist, and a drop-in planted under ~/config/xdg has
+    no effect, while the same in the runtime folder does)."""
     for key, u in (("out", out_user), ("never", never_user)):
         uid = pwd.getpwnam(u).pw_uid
         home = pwd.getpwnam(u).pw_dir
@@ -415,8 +417,11 @@ def sv10(V, user, out_user, never_user):
     others = {"FLATPAK_USER_DIR", "FLATPAK_APP_DATA_DIR", "GNUPGHOME", "HISTFILE", "PYTHON_HISTORY", "SQLITE_HISTORY"}
     pw = pwd.getpwnam(user)
     env = manager_env(pw.pw_uid) or {}
+    # Only the state and cache folders: with XDG_CONFIG_HOME or XDG_DATA_HOME
+    # the manager would read units, drop-ins, user.conf.d and environment.d
+    # from the person's folder (T255).
     V.note("SV10", "person-env", {k: env.get(k) for k in xdg} == {
-        "XDG_CONFIG_HOME": f"{pw.pw_dir}/config/xdg/config", "XDG_DATA_HOME": f"{pw.pw_dir}/config/xdg/data",
+        "XDG_CONFIG_HOME": None, "XDG_DATA_HOME": None,
         "XDG_STATE_HOME": f"{pw.pw_dir}/config/xdg/state", "XDG_CACHE_HOME": f"{pw.pw_dir}/config/cache"} and not (others & set(env)),
         {k: v for k, v in env.items() if k in xdg | others})
     env0 = manager_env(0)
@@ -425,9 +430,38 @@ def sv10(V, user, out_user, never_user):
     envh = manager_env(60500) if rc == 0 else None
     V.note("SV10", "high-env", envh is not None and not ((xdg | others) & set(envh)), f"rc={rc} {err} {sorted(k for k in (envh or {}) if k.startswith('XDG'))}")
     sh("systemctl stop user@0.service user@60500.service")
+    # The manager reads no unit from the person's folder: every place of its
+    # unit path under the folder is one that cannot exist (the folder's root
+    # holds only apps, config and user, and cannot be written).
     rc, up, _ = sh(f"systemctl -M {user}@ --user show -P UnitPath")
-    V.note("SV10", "unit-path", rc == 0 and f"{pw.pw_dir}/config/xdg/config/systemd/user" in up.split()
-           and f"{pw.pw_dir}/.config/systemd/user" not in up.split(), up[:300])
+    inside = [p for p in up.split() if p.startswith(pw.pw_dir + "/")]
+    V.note("SV10", "unit-path", rc == 0 and up != "" and all(
+        p[len(pw.pw_dir) + 1:].split("/")[0] not in ("apps", "config", "user") and not os.path.exists(p) for p in inside), up[:400])
+    # A drop-in planted in the folder has no effect after the manager
+    # restarts; the same drop-in in the runtime folder does (the control).
+    uid = pw.pw_uid
+    planted = {"folder": f"{pw.pw_dir}/config/xdg/config/systemd/user/{UUNIT}.d",
+               "runtime": f"/run/user/{uid}/systemd/user/{UUNIT}.d"}
+
+    def env_after_restart():
+        rc, _, err = sh(f"systemctl restart user@{uid}.service && timeout 60 systemctl -M {user}@ --user is-system-running --wait", 90)
+        rc2, e, _ = sh(f"systemctl -M {user}@ --user show -P Environment {UUNIT}")
+        return rc, e
+
+    def plant(where):
+        d = planted[where]
+        sh(f"install -d -o {uid} -g {pw.pw_gid} -m 0755 '{d}' && printf '[Service]\\nEnvironment=SV10_MARK={where}\\n' > '{d}/sv10.conf' && chown {uid}:{pw.pw_gid} '{d}/sv10.conf'")
+        return os.path.exists(f"{d}/sv10.conf")
+
+    ok = plant("folder")
+    rc, e = env_after_restart()
+    V.note("SV10", "folder-dropin", ok and rc == 0 and "SV10_MARK" not in e, f"planted={ok} restart rc={rc} Environment={e!r}")
+    ok = plant("runtime")
+    rc, e = env_after_restart()
+    V.note("SV10", "runtime-dropin", ok and rc == 0 and "SV10_MARK=runtime" in e.split(), f"planted={ok} restart rc={rc} Environment={e!r}")
+    for d in planted.values():
+        sh(f"rm -rf '{d}'")
+    sh(f"systemctl restart user@{uid}.service")
 
 
 def after(user, want_secret, want_next):
