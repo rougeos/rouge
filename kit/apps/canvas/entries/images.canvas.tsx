@@ -169,7 +169,7 @@ export const Alignments = entry("Alignments", () => (
       ))}
     </Grid>
   </Page>
-), { group: "Images", size: "1280x1100", padding: 32 });
+), { group: "Images", size: "content", padding: 32 });
 
 export const Formats = entry("Formats", () => (
   <Grid>
