@@ -4,7 +4,7 @@
 # cannot drift apart (task T084: layerkeep was missing from base.yml's list
 # and rebuilt in every run).
 #
-#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|node|repro] [VARIANT]
+#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|node|kit|repro] [VARIANT]
 #
 #   cache   our elements kept in GitHub's cache between runs, without the
 #           kernel (kept apart) and the images (not cached); the default
@@ -12,6 +12,9 @@
 #   node    Node (rouge/nodejs.bst), kept apart like the kernel: an hour
 #           or more to build, and its key does not move with the rest of
 #           os/ (task T231)
+#   kit     the framework's native module (kit/node-host.bst), kept apart
+#           like Node: the renderer's compile, and a key that moves only
+#           with the element's pin (task T257)
 #   repro   what repro.yml builds twice and compares: the kernel, Node, the cache
 #           list without the sealing tools (compared through two sealings),
 #           and the images
@@ -55,6 +58,7 @@ case "${what}" in
   cache) cache_elements ;;
   kernel) kernel_elements ;;
   node) echo rouge/nodejs.bst ;;
+  kit) echo kit/node-host.bst ;;
   repro)
     kernel_elements
     echo rouge/nodejs.bst
@@ -62,5 +66,5 @@ case "${what}" in
     printf '%s\n' oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;
-  *) echo "own-elements: cache, kernel, node or repro" >&2; exit 1 ;;
+  *) echo "own-elements: cache, kernel, node, kit or repro" >&2; exit 1 ;;
 esac

@@ -2729,7 +2729,9 @@ def t_node():
             "nobody, reports ok for " + ", ".join(NODE_CHECKS) + " (node:sqlite, node:crypto, node:zlib with Brotli and "
             "zstd, node:fs, node:child_process, Intl in French, Japanese and Polish, a native module built against the "
             "element's headers loaded through createRequire, node:worker_threads, node:net) and finishes; no npm, npx "
-            "or corepack and no Node headers in the image. The fonts are recorded, not judged")
+            "or corepack and no Node headers in the image. The framework's native module "
+            "(/usr/lib/rouge/kit/kit_node_host.node, kit/node-host.bst, T257) is there and `node` loads it, with at "
+            "least one export. The fonts are recorded, not judged")
     d = overlay("N1")
     ev, ok = [], True
     with vm(d, "N1") as v:
@@ -2742,6 +2744,10 @@ def t_node():
                 and all(r == "ok" for r in checks.values())
                 and k.get("done") == "yes" and k.get("check_exit") == "0"
                 and k.get("headers_in_image") == "no" and not k.get("npm_in_image", "").strip())
+        # T257: the framework's native module, loaded by node.
+        kit_ok = k.get("kit_module") == "present" and (k.get("kit_module_exports") or "").isdigit() \
+            and int(k.get("kit_module_exports")) > 0
+        n_ok = n_ok and kit_ok
         ok &= n_ok
         ev.append(f"-- node ({'ok' if n_ok else 'NOT OK'}): " + ", ".join(f"{c} {r}" for c, r in checks.items()) + f"\n{out}")
         _, fonts = v.run("echo fc_list=$(fc-list | wc -l); echo fc_list_noto=$(fc-list | grep -ci noto); "

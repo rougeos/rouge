@@ -13,6 +13,13 @@ echo "start_ms=$(( (t1 - t0) / 1000000 ))"
 echo "trivial=$(node -e 'console.log([1, 2, 3].map(x => x * 2).join(","))')"
 echo "headers_in_image=$(test -e /usr/include/node/node_api.h && echo yes || echo no)"
 echo "npm_in_image=$(command -v npm npx corepack 2>/dev/null | tr '\n' ' ')"
+# The framework's native module (task T257): loaded by node as an app's
+# launcher loads it; its exports counted, and what it links.
+kit=/usr/lib/rouge/kit/kit_node_host.node
+echo "kit_module=$([ -e "$kit" ] && echo present || echo absent)"
+echo "kit_module_bytes=$(stat -c %s "$kit" 2>/dev/null)"
+echo "kit_module_exports=$(node -e "console.log(Object.keys(require(process.argv[1])).length)" "$kit" 2>&1 | tail -1)"
+echo "kit_module_links=$(ldd "$kit" 2>&1 | awk '{ print $1 }' | tr '\n' ' ')"
 cd /
 if command -v setpriv >/dev/null; then
   echo "check_user=nobody"
