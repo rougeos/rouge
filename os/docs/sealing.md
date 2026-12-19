@@ -1,0 +1,190 @@
+# Sealing: what the image binds to the machine today
+
+Task T229. Written for whoever adds a second backend beside the TPM, first the Apple Silicon work: those Macs have no TPM, and that team proposes a backend on the Secure Enclave. This page says what exists on `main` today, file by file. Section 5 is a proposal, marked open; it is not a decision. Decisions are the OS coordinator's and the owner's, and the design they come from is in specs [04](../../specs/04-state-model.md) sections 3.6 and 8.4 and [21](../../specs/21-boot-integrity.md).
+
+"Read in our tree" means read in this repository. Statements about systemd are about the version we ship, 261.5, and say where they come from: systemd's documentation or source, not our tree.
+
+## 1. The short version
+
+- **Nothing of ours is sealed.** No secret of ours is a blob encrypted by the TPM and stored on disk. Our code uses the TPM for one thing: it asks the TPM to compute an HMAC of a fixed label with a key the TPM derives from its own seed. The same answer comes back at every boot, and nothing secret is stored.
+- **That is done in two places, both shell scripts:** the machine ID in the initramfs, and the machine area's key after the root is up. Both call `tpm2_createprimary` and `tpm2_hmac` directly.
+- **Neither is bound to the boot state.** No PCR, no signed policy, no password. Any system booted on the same machine gets the same values. The specs' design binds them to our signed boot policy; that part is not built.
+- **The UKI carries no signed PCR policy.** The sealing step signs for Secure Boot only.
+- **Without a TPM** the image starts, but the machine area does not open, so the account service does not start and no account can exist. This is the gap a second backend fills.
+- **One TPM use that is not ours:** systemd applies credentials left on the EFI system partition when they decrypt with this machine's TPM, with no PCR policy needed (task T218, open).
+
+## 2. Every secret or value tied to the machine
+
+### 2.1 The machine area's key
+
+The machine area is a 128 MiB LUKS2 image with btrfs inside, `/var/lib/rouge/machine/machine.area`, on the `@machine` subvolume. It is mounted at `/var/lib/rouge/area`. Its key is the only real secret our image derives from the TPM.
+
+| | Today | From |
+| --- | --- | --- |
+| What it is | 32 bytes: the HMAC-SHA256 of the label `rouge machine-area v1`, as 64 hex characters, used as the LUKS2 key file for slot 0 | `os/files/machine-area/rouge-machine-area`, `derive_key` |
+| The TPM key | A primary keyed-hash key in the owner hierarchy, made at every boot with `tpm2_createprimary -C o -G hmac -g sha256 -a 'fixedtpm\|fixedparent\|sensitivedataorigin\|userwithauth\|sign\|noda'`, empty authorization value. A primary key is derived from the hierarchy's seed and the template, so it is the same at every boot until the TPM is cleared. It is flushed after use | same |
+| Bound to | This TPM's owner seed, nothing else. No PCR, no policy, no password. `noda`: no dictionary-attack lockout (it guarded nothing with an empty authorization, and power cuts were counted as failures until the TPM refused the key; spec 23 section 6.9) | same; spec 23 section 2.1 |
+| Session | Plain, not encrypted: the result can be read off the bus of a discrete TPM | script header; spec 23 section 2.1 |
+| Who creates the area | `rouge-machine-area start`, on the first boot where `machine.area` is missing: made as `machine.area.new`, formatted (`luksFormat`, slot 0, PBKDF2 at 1,000 iterations, label `rouge-machine`), btrfs made, then renamed. A half-made area is never used | script, `create` |
+| Who opens it | `rouge-machine-area.service` (`Type=oneshot`, `RemainAfterExit=yes`, wanted by `multi-user.target`). It runs `cryptsetup open --key-file /run/rouge/machine-area.key --key-slot 0 --disable-external-tokens`, then deletes the key file. Only slot 0 and no token: a token planted in a replaced header is never tried | `os/files/machine-area/rouge-machine-area.service`, script `open_area` |
+| When | After the root and `/var` are up: after `systemd-tmpfiles-setup.service`, with `RequiresMountsFor=/var/lib/rouge/machine` (the `@machine` mount made by `os/files/bootc/rouge-data-mounts`), ordinary default dependencies, so after `sysinit.target`. Before `rouge-accounts.service` and `systemd-homed.service`. It waits up to 10 s for `/dev/tpmrm0` | unit; script |
+| Before opening | Makes the `@machine` folder root's alone (0700) and refuses a link or a non-regular file in place of the image | script, `secure_dir` |
+| Stored on disk | Nothing secret. The key exists only in `/run/rouge/machine-area.key` (0600, memory) between the HMAC and `cryptsetup open` | script |
+
+What it holds (read in our tree):
+
+- `shared/`: shared config, empty today.
+- `accounts/`: the account service's durable files (section 2.2).
+- `crash/`: kernel crash records copied from pstore at boot (`os/files/crash-logs/rouge-crash-logs`).
+- `dev/ssh_host_ed25519_key`: on the TEST/dev image only, and only on a machine given a developer key (`os/files/test-dev/rouge-dev`, `host-key`).
+- `cards/`: only in the homed build variant (`accounts=homed`, `ROUGE_AREA_HOMED_CARDS=1`): homed's records, blob folders and its signing key pair, bind-mounted at `/var/lib/systemd/home` and `/var/cache/systemd/home`. Not the default build.
+
+When it cannot be opened (read in the script and the units; the no-TPM case also measured by integrity test D3, task T216):
+
+| Case | What happens | Recoverable? |
+| --- | --- | --- |
+| No TPM device | `derive_key` logs "no TPM; the machine area cannot be opened (no TPM-less mode yet)" after 10 s and the unit fails. The system starts, `degraded` | Nothing to recover: no area was ever made. No account can be made either |
+| TPM present, image missing (first boot) | The area is made | — |
+| TPM refuses the key | The unit fails (`set -eu`). Nothing is recreated | Next boot, if the refusal was passing |
+| PCR change (update, firmware change, Secure Boot switched off) | No effect: nothing is bound to PCRs. The area opens | — |
+| TPM cleared (including systemd's factory-reset path, which our preset enables: `systemd-tpm2-clear.service`), TPM or main board replaced, disk moved to another machine | The seed changed, so the key changed. `cryptsetup open` fails and the unit fails. The existing image is never replaced (spec 23 section 2.1, test O8) | Not by the system. The area's contents are lost. Users' folders are intact and still open with their password or recovery key, but the account service does not start without the area, and taking a folder back into a new area is not built: its header copy is signed by the old area's key (spec 26 sections 7 and 11). Someone must delete `machine.area` by hand for a new, empty one to be made |
+| Another OS booted on the same machine | It computes the same key and opens the area, reads and rewrites it | That is the open gap of Q138, not a failure case |
+
+The per-user key slots of spec 04 section 3.6.2 (a spare key in each user's folder, to open the area when the TPM refuses) are not built. So a TPM that refuses leaves the area closed, with no way in at sign-in.
+
+### 2.2 What the account service keeps in the area
+
+The account service (`os/accounts`, spec 26) calls no TPM. It keeps these in `accounts/` (`os/accounts/src/store.rs`):
+
+- `key`: 32 random bytes, made by the service at its first start (`Area::key`). It signs, with HMAC-SHA256, the copy of each record kept in the LUKS2 header of the user's folder image. Its only protection is the area's encryption: it is as strong as the area's key, and today any system booted on the machine can read and change it.
+- `users/<name>.json`: the records, which hold the volume-key check and key-slot fingerprints, the administrator flag, the IDs.
+- `intents/`, `revoked`: changes in progress, and the volume-key checks of wiped accounts.
+
+Users' folders are LUKS2 images keyed by the password (argon2id) and a recovery key (PBKDF2), nothing else (spec 26 section 4; `os/accounts/src/steps.rs`). The TPM binding of user folders decided in D120 is not built: the record format leaves room for a slot kind for it.
+
+The unit: `rouge-accounts.service` has `Requires=` and `After=rouge-machine-area.service` (`os/accounts/own/rouge-accounts.service`), and its start-up opens the area's `accounts/` folder and its `key`, panicking if it cannot (`os/accounts/src/own.rs`, `expect("the machine area's key")`). No area, no service.
+
+### 2.3 The machine ID
+
+Not a secret ("an identifier, not a secret", says the script), but it is the other value derived from the TPM, and it uses the same mechanism, so a backend has to provide it too.
+
+- `os/files/bootc/dracut/90rouge-machine-id/`: a dracut module. `rouge-machine-id.service` runs in the initramfs, after `bootc-root-setup.service` has mounted the OS at `/sysroot`, before `initrd.target`. It makes the same kind of primary key (same template), takes the HMAC of `rouge machine-id v1`, formats the first 128 bits as a version 4 UUID, and writes it to `/sysroot/etc/machine-id` (the in-memory `/etc`), before PID 1 of the real system reads it.
+- Bound to: the TPM's owner seed only. Another system on the machine derives the same ID.
+- No TPM (waits 5 s): nothing is written, and systemd makes a new ID at every boot. The script exits 0, so the boot goes on.
+- TPM cleared or replaced: a new ID. Nothing of ours keys anything to the ID, as far as this tree shows.
+
+So the backend is needed in two places: in the initramfs, with only what dracut put there (today: `tpm2_createprimary`, `tpm2_hmac`, the TCTI device library and the TPM drivers), and in the running system.
+
+### 2.4 Measured boot: who extends which PCR
+
+Nothing of ours extends a PCR or reads one. What extends them is the firmware and systemd:
+
+| PCR | What | By | Source of this statement |
+| --- | --- | --- | --- |
+| 0 to 7 | Firmware, boot programs, Secure Boot state and keys (PCR 7) | Firmware | Spec 21 section 3.1. Integrity tests B0 and T10 record PCR 7, 11 and 12 with Secure Boot on and off (`os/tests/integrity.py`); with it off, PCR 7 differs and PCR 11 does not |
+| 11 | Every section of the UKI, the `.cmdline` with the composefs digest included, then the boot phases | systemd-stub; systemd-pcrphase for the phases | systemd's documentation (TPM2 PCR measurements page), as summarized in spec 21 section 3.1. Whether the pcrphase units run on our image was not checked here; nothing of ours disables them |
+| 12 | Command line, add-ons and credentials the stub accepted, the ESP's `loader/credentials/*.cred` included | systemd-stub | Same; and task T216's reading of systemd 261.5's source |
+| 15 | Machine ID and similar | systemd | Same; not checked on our image |
+| NvPCRs | systemd's NV-based registers | `systemd-tpm2-setup-early.service` in the initramfs creates them; `os/files/bootc/dracut/90rouge-tpm2-hwdb/` gives it the hardware database entry that marks TPMs where they break | `os/files/presets/50-rouge-no-tpm2-setup.conf` and the hwdb module, which read systemd 261.5's `src/tpm2-setup/tpm2-setup.c` |
+
+Turned off by us:
+
+- `systemd-tpm2-setup.service` (the main system's half): kept from running by a condition never met (`os/files/presets/50-rouge-no-tpm2-setup.conf`). The initramfs half still runs and creates systemd's storage root key (SRK) if missing. Nothing of ours uses the SRK.
+- The seven `systemd-pcrlock-*` services: off by our preset (`os/files/presets/10-rouge.preset`). With `/var` in memory they made a new NV index at every boot (Q131).
+
+Left on: `systemd-pcrextend.socket` (measurements on request; nothing of ours asks) and `systemd-tpm2-clear.service` with `systemd-factory-reset.socket` (clear the TPM on a factory reset request), both marked "unsure" in the preset.
+
+### 2.5 Signing, and what does not touch the TPM
+
+`os/tools/seal-image` signs systemd-boot and the UKI for Secure Boot (`systemd-sbsign`, `db.key`), signs kernel modules (`sign-file`, `module.key`), and puts the composefs digest on the UKI's command line. It calls `bootc container ukify` with Secure Boot keys only and no PCR key, so the UKI has no `.pcrsig` or `.pcrpkey` section: there is no PCR policy signed by our key (read in `seal-image`; that `ukify` adds those sections only when given a PCR key is from systemd's documentation). Keys are TEST keys today (D133); no release key exists (spec 21 section 6).
+
+The update path (bootc) does not touch the TPM: since nothing is bound to PCRs, an update needs no re-enrollment and changes nothing for the area.
+
+The initramfs has no disk unlock: `os/files/bootc/dracut-rouge.conf` leaves out `crypt`, `systemd-cryptsetup`, `fido2` and `pkcs11`. The root is not encrypted (spec 04 section 1.3). So `systemd-cryptenroll` and `systemd-cryptsetup` are not used anywhere in our image.
+
+### 2.6 Credentials on the ESP (task T218, open)
+
+`systemd-creds` and PID 1 can decrypt credentials with the TPM. We use none of that ourselves. But, as read in systemd 261.5's source by task T216 and confirmed by integrity test D2 (base run 50414087971): files under the ESP's `loader/credentials/` are passed on by systemd-stub (measured into PCR 12), and a credential encrypted to this machine's TPM with an empty PCR policy (what `systemd-creds encrypt --tpm2-pcrs=` gives) is decrypted and applied at the next boot. D2 planted a `tmpfiles.extra` that way from the running system and it was applied. A null-key credential was refused (Secure Boot and a TPM present), and a plain-text one under a name a stock unit imports made that unit fail.
+
+So anything that once had root on the machine, or another OS booted there, can leave settings applied at every boot. Where it stands: T218 is queued in the OS plan (`specs/os-plan.md`), with three proposed parts (an allowlist of credential names in our elements, none today; a way upstream to refuse ESP credentials without a signed PCR policy; binding the machine area to PCR 12 as well). Nothing is changed yet. The kernel command line carries neither `systemd.import_credentials=no` nor `systemd.credentials_boot_policy=` (read in `os/files/bootc/*.toml`).
+
+The dev image's own credential, `rouge.dev.authorized_keys`, is plain text on purpose and read by our script from `/run/credentials/@encrypted` without decryption (`os/files/test-dev/rouge-dev`); it seals nothing.
+
+## 3. What depends on the machine area
+
+| Depends | How | Without the area |
+| --- | --- | --- |
+| `rouge-accounts.service` | `Requires=`, `After=` | Does not start. No user is known to the system (it is also the userdb source), nobody can sign in, no account can be made |
+| `rouge-crash-logs.service` | `Wants=`, `After=` | Copies nothing; the records stay in pstore for a later boot |
+| `sshd` on the TEST/dev image | `Wants=` (`os/files/test-dev/sshd-rouge-dev.conf`) | Starts with a host key for this start only |
+| `rouge-dev-user.service` (dev image) | waits for the account service | Fails: no test account |
+| `systemd-homed` (homed variant only) | `Requires=` (`os/accounts/homed/50-rouge-machine-area.conf`) | Does not start |
+
+Not dependent on it: the boot itself, the OS's integrity (Secure Boot and composefs), the network, SSH by key on the dev image. Shared config (network, Bluetooth, hostname) is not stored in the area yet, so it is not lost either; it is not kept at all (`/etc` and `/var` are in memory).
+
+A machine without any backend therefore starts and runs, but has no accounts, no lasting crash records and a new machine ID at every boot.
+
+## 4. Who calls the TPM, and how
+
+| Caller | What it does with the TPM | Ours? |
+| --- | --- | --- |
+| `90rouge-machine-id/rouge-machine-id.sh` (initramfs) | `tpm2_createprimary`, `tpm2_hmac` | Ours |
+| `rouge-machine-area` (`derive_key`) | `tpm2_createprimary`, `tpm2_hmac`, `tpm2_flushcontext` | Ours |
+| `os/accounts` | Nothing | Ours |
+| systemd-stub, systemd-pcrphase, PID 1 | PCR 11, 12, 15 measurements | systemd |
+| `systemd-tpm2-setup-early` (initramfs) | SRK, NvPCRs | systemd |
+| PID 1, `systemd-creds` | Decrypt ESP credentials (section 2.6) | systemd |
+| `systemd-tpm2-clear` | Clears the TPM on a factory reset request | systemd |
+| `systemd-cryptenroll`, `systemd-cryptsetup`, pcrlock | Not used | — |
+
+So a second backend changes two shell scripts of ours. systemd's own TPM users simply find no TPM on such a machine; that is systemd's behaviour without a TPM, not ours to change, except the factory reset (section 5.3).
+
+## 5. The seam: a proposal, open
+
+**Status: proposed by the agent that wrote this page. Not decided.** Spec 21 section 6.10 already asks for one interface ("release a machine secret only to our signed system; record a version") so that a Mac backend can be added without changing folders, backups or recovery keys. This section says what that interface would be, given the code as it is.
+
+### 5.1 Derive, not seal
+
+Today's design does not seal a stored secret; it asks the device to compute one. Spec 04 section 3.6.2 chose that on purpose: sealing to a TPM needs only public information (the TPM's storage key and the policy), so anyone could build a machine area that our boot would open, with planted contents. With a computed key, only the device can produce the key, so only the device can make an area that opens. A backend must keep that property. So the core verb is "derive", not "seal/unseal". A backend that can only seal must show that nobody outside the device can make a blob it accepts.
+
+### 5.2 The smallest interface
+
+One program, say `/usr/libexec/rouge/machine-secret`, present in the initramfs and in the system, with backends behind it (`tpm2`, a Secure Enclave one, and possibly `none`):
+
+| Verb | Contract |
+| --- | --- |
+| `probe` | Exit 0 and print the backend's name if a backend is usable on this machine, within a bounded wait (today 5 s in the initramfs, 10 s after). Exit non-zero otherwise |
+| `derive LABEL` | Write 32 bytes to stdout, the same for the same machine, label and policy at every boot; different for every label; impossible to compute off this device; changed by a factory reset. Fails, never returns something else, when the device refuses |
+| `describe` | Print what the binding means on this machine, as fixed fields: `machine-bound` (yes/no), `boot-state` (`none`, `pcr`, `signed-policy`, or the backend's own word), `survives-os-update` (yes/no), `cleared-by` (what resets it), `bus-protected` (yes/no). Settings and the "reduced protection" label of spec 21 section 7.3 read it |
+| `clear` | Make every derived value change (factory reset). Today `systemd-tpm2-clear` does this for the TPM |
+
+Labels in use today: `rouge machine-id v1` (in the initramfs) and `rouge machine-area v1`. Today's two scripts would call `derive` instead of `tpm2_*`, and keep their own formatting (hex key file, UUID).
+
+Later needs, not built and not part of the minimum: a monotonic counter (rollback of the area, Q138 (b), spec 21 section 5); `derive LABEL` mixed with a password, with a rate limit, for the TPM-bound folders of D120.
+
+### 5.3 What a backend must give for the specs' argument to hold
+
+| Property | Why | TPM today | For another device to map |
+| --- | --- | --- | --- |
+| Bound to this machine | A copied disk opens nowhere else | Yes: owner seed | A key that never leaves the device |
+| Not computable off the device | Nobody can build an area our boot accepts (5.1) | Yes | Same |
+| Bound to the boot state | Another OS booted on the machine must not get the key (D103's second point). Not met today by the TPM either (Q138) | Not built. Designed: a policy on PCR 7 (Secure Boot state) plus PCR 11 signed by our PCR key, so any UKI we signed is accepted without re-enrollment (spec 21 section 3.2) | **The hard one.** A signed PCR policy (a list of acceptable boot states that our key can extend, checked by the device) has no obvious equivalent. Whatever stands for it must tie the key to "our signed system started" and survive our updates without asking the user. On Apple Silicon the boot chain is anchored by Apple's boot policy for the first-stage loader (Q114); what the Secure Enclave can be told about what booted after that is for that team to say |
+| Survives updates | No prompt at every update | Yes (nothing bound) | Same, once bound |
+| Changed by factory reset | Old accounts stop being trusted | Yes (`tpm2_clear`) | A way to destroy or rotate the key |
+| Usable in the initramfs | The machine ID is written before PID 1 reads it | Yes | Or the machine ID moves later, or comes from elsewhere |
+| Answers without a person | The area opens with no prompt | Yes (empty authorization) | Same: no Touch ID or password at boot |
+| Bus not readable | A discrete TPM's bus can be sniffed | Not met (no encrypted session) | Likely moot for an on-chip enclave |
+| Rate limit on password guesses | Only once a password is involved (D120) | Not used (`noda`) | Needed then |
+
+### 5.4 The no-backend case
+
+D110 records, as recommended and not separately confirmed: on a machine with no TPM the area's key is kept in a plain file, unprotected, and setup says so. That mode is not built ("no TPM-less mode yet" in the script). A `none` backend behind the same seam would be one way to build it. Whether a Mac uses that until an enclave backend exists is not decided.
+
+## 6. Not determined from the repository
+
+- Whether systemd-pcrphase and the PCR 15 measurement units actually run on our image, and which NvPCRs systemd 261.5 extends on it. Only PCR 7, 11 and 12 values are recorded by our tests.
+- Whether `bootc container ukify` adds any PCR-related section by itself. Read: `seal-image` passes no PCR key. The UKI's section list (`uki-inspect.txt`, written by sealing) was not read for this page.
+- Whether systemd 261.5's credential import can be closed by a kernel argument on our version: spec 21 section 2.7 marks `systemd.import_credentials=no` as unverified, and gives `systemd.credentials_boot_policy=` as a v262 option, newer than what we ship.
+- What a TPM clear followed by a boot does in practice on our image (the area stays closed is read in the script; not run for this page), and how `systemd-tpm2-clear` and our missing factory-reset unit for `@machine` would combine.
+- Whether anything outside this repository (the desktop, a future sign-in screen) will read the machine ID as stable.
+- Anything about the Secure Enclave under Linux: nothing in this repository says what it can do.
