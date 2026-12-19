@@ -35,6 +35,7 @@ Inputs:
 - `--kit` (optional): the relink kit our kernel element records. Only for a kernel built with our configuration (an empty certificate slot and `MODULE_SIG_FORCE`). With it, the module certificate goes into the kernel and every module is signed, as for our own images.
 - `--karg ARG`, `--drop-karg ARG`: add or remove a kernel argument. They go into the UKI's signed command line.
 - `--required FILE`: the list of storage modules the initramfs must hold. The default is `os/files/bootc/initramfs-required-ARCH`. For a kernel without our kit, the default list is cut to the drivers your kernel ships as modules (a driver built in, or absent, cannot be in the initramfs), and the tool prints what it cut.
+- `--dev-key FILE.pub`: SSH public keys for the TEST/dev image's development door, written to the disk's ESP as `loader/credentials/rouge.dev.authorized_keys.cred`, as `os/tools/mac-vm` does ([dev-image.md](dev-image.md)). Without it the disk starts the same, with no key; the serial console still logs in.
 - `--signed-modules`: your modules are signed by a key your kernel itself trusts (its build key, `CONFIG_MODULE_SIG_ALL`). Then `module.sig_enforce=1` and `lockdown=integrity` are kept.
 - `--size`: the disk's size (default 32G).
 

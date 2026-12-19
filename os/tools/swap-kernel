@@ -10,7 +10,7 @@
 #
 #   swap-kernel --image IMAGE --seal-tools TOOLS --kernel VMLINUZ --modules DIR
 #               --out DISK.qcow2 [--kit KIT] [--karg ARG]... [--drop-karg ARG]...
-#               [--required FILE] [--size 32G] [--keys DIR]
+#               [--required FILE] [--size 32G] [--keys DIR] [--dev-key FILE.pub]
 #
 # IMAGE       an image archive as CI uploads it (rouge-test-aarch64.oci.tar.zst,
 #             from the artifact image-ARCH of a base run; it is COPIED, never
@@ -33,6 +33,11 @@
 #             dropped from the kernel arguments with lockdown=integrity, and
 #             the script says so loudly (a kernel built with
 #             MODULE_SIG_FORCE then refuses unsigned modules anyway).
+# --dev-key FILE.pub  SSH public keys for the TEST/dev image's development
+#             door: written to the disk's ESP as
+#             loader/credentials/rouge.dev.authorized_keys.cred, as
+#             os/tools/mac-vm does (os/docs/dev-image.md). Without it the disk
+#             starts the same, with no SSH key; the serial console still logs in.
 # --signed-modules  without a kit: the modules are signed by a key the kernel
 #             itself trusts (its build key, CONFIG_MODULE_SIG_ALL); keep
 #             module.sig_enforce=1 and lockdown=integrity.
@@ -51,7 +56,7 @@
 #             by default they are made for this disk and deleted.
 set -euo pipefail
 R=$(cd "$(dirname "$(realpath "$0")")/../.." && pwd)   # the checkout: os/tools/ -> ../..
-image= tools= kernel= modules= out= kit= required= size=32G keepkeys= signed=
+image= tools= kernel= modules= out= kit= required= size=32G keepkeys= signed= devkey=
 kargs=() drops=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -67,6 +72,7 @@ while [ $# -gt 0 ]; do
     --size) size=$2; shift 2 ;;
     --keys) keepkeys=$2; shift 2 ;;
     --signed-modules) signed=1; shift ;;
+    --dev-key) devkey=$2; shift 2 ;;
     *) echo "swap-kernel: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -216,6 +222,16 @@ rc=0; "$work/os/tools/seal-image" "$work/seal-tools" "$tag:swapped" "$tag:sealed
 grep -E '^(uki_cmdline|signed|kernel with|initramfs from|module certificates|seal-image)' "$out.seal.log" || true
 [ "$rc" = 0 ] || { echo "swap-kernel: seal-image failed ($rc); its log: $out.seal.log" >&2; tail -30 "$out.seal.log"; exit 1; }
 "$work/os/tools/make-disk-subvol" "$tag:sealed" "$work/disk.raw" "$size" 1G >/dev/null
+if [ -n "$devkey" ]; then
+  grep -q "PRIVATE KEY" "$devkey" && { echo "swap-kernel: --dev-key takes a public key file" >&2; exit 2; }
+  loop=$(losetup -P --show -f "$work/disk.raw")
+  for _ in $(seq 50); do [ -e "${loop}p1" ] && break; sleep 0.1; done
+  mkdir -p "$work/esp" && mount "${loop}p1" "$work/esp"
+  mkdir -p "$work/esp/loader/credentials"
+  grep -v '^#' "$devkey" | grep . > "$work/esp/loader/credentials/rouge.dev.authorized_keys.cred"
+  umount "$work/esp"; losetup -d "$loop"
+  echo "swap-kernel: dev key on the ESP: loader/credentials/rouge.dev.authorized_keys.cred" >&2
+fi
 qemu-img convert -O qcow2 "$work/disk.raw" "$out.new"
 mv "$out.new" "$out"
 log "disk: $out ($(du -h "$out" | cut -f1)) in $(( $(date +%s) - t0 )) s"
