@@ -77,8 +77,7 @@ pub struct SceneInput<'a> {
 #[macro_export]
 macro_rules! scene_input {
     ($c:expr, $pointer:expr) => {{
-        $c.painter.prepare();
-        $c.frames_prepare();
+        $c.painter_frame();
         $crate::render::SceneInput {
             space: &$c.space,
             output: &$c.output,

@@ -10,15 +10,42 @@
     shadows, corners and cursors from; the compositor places, stretches and hit-tests them
     itself, and never waits for one. This global is offered to the shell's processes only.
 
-    The compositor treats the painter as untrusted: every piece is checked against the size
-    asked and its kind's bound before a byte of it is read, copied into the compositor's own
-    memory at once, and its buffer released.
+    There is one painter at a time. A client binds the global once; a bind by another client
+    (the painter started again) replaces the earlier painter, whose open questions are dropped
+    and whose requests are ignored from then on.
+
+    Anything a painter sends that it was not asked for, or that is not what it was asked, is a
+    protocol error (the codes below): the compositor logs one line and the painter is
+    disconnected. The shell's rule for starting a process again (a few times a minute, then
+    left stopped) is what bounds a painter that keeps doing it. Two things are not errors: a
+    failed request, and an answer that comes after its question was closed (it timed out, or a
+    hello replaced it), which is dropped.
+
+    The compositor copies each picture into its own memory at once and releases the buffer.
+    That the picture's alpha is premultiplied is the painter's duty: it is not checked (a
+    picture that is not premultiplied only looks wrong).
+
+    Not handled: big-endian machines (pixels are as in memory on a little-endian one); a serial
+    that wraps around 2^32 (a painter would have to answer four billion questions first).
   </description>
 
   <interface name="rouge_painter_manager_v1" version="1">
-    <description summary="one painter's link to the compositor">
+    <description summary="the painter's link to the compositor">
       Bound once by the painter. Nothing is asked of it before its hello.
     </description>
+
+    <enum name="error">
+      <entry name="already_bound" value="0" summary="the global was bound a second time by the same client"/>
+      <entry name="unasked" value="1" summary="a piece or failed for a serial never asked"/>
+      <entry name="bad_size" value="2" summary="a piece not of the size asked"/>
+      <entry name="over_bound" value="3" summary="a piece larger than its kind's bound"/>
+      <entry name="bad_format" value="4" summary="a piece neither argb8888 nor xrgb8888, or with a stride shorter than a row"/>
+      <entry name="not_shm" value="5" summary="a piece's buffer is not a wl_shm buffer"/>
+      <entry name="bad_numbers" value="6" summary="a piece's a or b out of range for its kind"/>
+      <entry name="bad_set_name" value="7" summary="a set's name empty, too long, or with other characters than letters, digits, '.', '_' and '-'"/>
+      <entry name="too_many_hellos" value="8" summary="more than 4 hellos in 10 seconds"/>
+      <entry name="bad_pool" value="9" summary="a piece's pool could not be read (its file was made smaller)"/>
+    </enum>
 
     <request name="destroy" type="destructor">
       <description summary="the painter goes">
@@ -28,22 +55,28 @@
 
     <request name="hello">
       <description summary="the painter is ready, and names its set of pieces">
-        set names the painter's pieces as a whole (its version and the hash of its look), at
-        most 128 bytes. The compositor shows one set at a time: when a new set is named, it asks
-        again for every piece in use and switches to them all at once, when every one has come.
-        A second hello replaces the first.
+        set names the painter's pieces as a whole (its version and the hash of its look): 1 to
+        64 letters, digits, '.', '_' or '-'. At most 4 hellos in 10 seconds.
+
+        The compositor shows one set at a time. A hello naming another set than the one shown
+        starts that set coming: the compositor asks for every piece shown now, and switches to
+        the new set, all at once, when every one of them has come as a picture. If nothing is
+        shown, the switch is at once. A failed, a question left unanswered for 5 seconds, or a
+        piece the compositor has no room for abandons the coming set; the one shown stays, and
+        nothing more is asked until the next hello. While a set is coming, nothing is asked for
+        the one shown. A new hello replaces a coming set; a hello naming the set shown cancels
+        it. Each hello closes every open question.
       </description>
       <arg name="set" type="string" summary="the set's name"/>
     </request>
 
     <request name="piece">
       <description summary="the answer to a paint event">
-        buffer is a wl_shm buffer in argb8888 or xrgb8888 (premultiplied alpha), of exactly the
-        width and height the paint event asked. a and b are the kind's two numbers: for a
-        shadow, the nine-slice's inset; for a cursor, its hotspot; 0 otherwise. The compositor
-        copies the picture and releases the buffer at once. A piece for a serial that was not
-        asked of this painter, of the wrong size, over its kind's bound, or not a shm buffer is
-        refused (logged) and its buffer released.
+        buffer is a wl_shm buffer in argb8888 or xrgb8888, of exactly the width and height the
+        paint event asked. a and b are 0, but for a shadow: a, its nine-slice's corner (from 0
+        to half the picture's side) and b, how far it reaches outside the window (from 0 to a);
+        and for a cursor: its hotspot (inside the picture). The compositor copies the picture
+        and releases the buffer at once.
       </description>
       <arg name="serial" type="uint" summary="the paint event's serial"/>
       <arg name="buffer" type="object" interface="wl_buffer"/>
@@ -53,17 +86,20 @@
 
     <request name="failed">
       <description summary="a piece cannot be painted">
-        The compositor goes on with what it has (its own fallback, made in code).
+        For the set shown, the compositor draws its own fallback for that piece and does not
+        ask for it again while it stays shown or until another painter binds; for a coming
+        set, the set is abandoned. reason is logged, escaped and cut to 256 bytes.
       </description>
       <arg name="serial" type="uint"/>
-      <arg name="reason" type="string" summary="for the log, at most 256 bytes are kept"/>
+      <arg name="reason" type="string"/>
     </request>
 
     <event name="paint">
       <description summary="paint one piece">
         width and height are in pixels, for scale (in 120ths); the answer must be exactly that
         size. state is the kind's state (below). text is the title for a title, the cursor's
-        name for a cursor, empty otherwise; it is only ever text to draw or a name to look up.
+        name for a cursor, empty otherwise, at most 512 bytes; it is only ever text to draw or a
+        name to look up. The pieces asked are for the set of the painter's last hello.
       </description>
       <arg name="serial" type="uint"/>
       <arg name="kind" type="uint" enum="kind"/>
@@ -76,14 +112,18 @@
     </event>
 
     <enum name="kind">
+      <description summary="what a piece is, its state, and its bound in pixels">
+        The bounds: a bar's start or end 256x128, its middle 1024x128, a button 128x128, a
+        shadow 512x512, a corner mask 128x128, a title 2048x128, a cursor 256x256.
+      </description>
       <entry name="bar_start" value="0" summary="the title bar's start; state: 0 active, 1 inactive"/>
       <entry name="bar_middle" value="1" summary="its middle, stretched; state as bar_start"/>
       <entry name="bar_end" value="2" summary="its end; state as bar_start"/>
       <entry name="button" value="3" summary="state: button (0 close, 1 minimize, 2 zoom) times 4 plus look (0 normal, 1 hover, 2 pressed, 3 inactive)"/>
-      <entry name="shadow" value="4" summary="the shadow as a nine-slice picture; state: 0 active, 1 inactive; a: the inset"/>
-      <entry name="corner_mask" value="5" summary="the top-left corner's mask (alpha); state: the radius in points"/>
+      <entry name="shadow" value="4" summary="the shadow as a nine-slice picture, clear where the window is; state: the window's corner radius in points (1 to 32) times 2, plus 1 when inactive"/>
+      <entry name="corner_mask" value="5" summary="the top-left corner's mask, in its alpha; state: the radius in points (1 to 32)"/>
       <entry name="title" value="6" summary="a window's title; state: 0 active, 1 inactive; text: the title"/>
-      <entry name="cursor" value="7" summary="state: the frame of an animated cursor; text: its name; a, b: the hotspot"/>
+      <entry name="cursor" value="7" summary="state: the frame of an animated cursor (0 to 255); text: its name"/>
     </enum>
 
     <enum name="appearance">

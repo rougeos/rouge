@@ -42,14 +42,12 @@ use smithay::{
 };
 
 use crate::{
-    painter::{CORNER_MASK, Key, SHADOW},
+    painter::{Appearance, CORNER_MASK, Key, RADIUS_MAX, SHADOW},
     state::{Comp, WinData},
 };
 
 /// The most a shadow may reach outside its window, in points.
 pub const SHADOW_REACH_MAX: u32 = 48;
-/// The largest corner radius, in points.
-pub const RADIUS_MAX: u32 = 32;
 
 /// One picture to draw: a buffer, the part of it (in its pixels), and
 /// where (logical).
@@ -88,7 +86,6 @@ impl Comp {
         let scale = self.output.current_scale().fractional_scale();
         let s120 = (scale * 120.0).round() as u32;
         let windows: Vec<Window> = self.space.elements().cloned().collect();
-        let mut asked = false;
         for w in &windows {
             let Some(tl) = w.toplevel() else { continue };
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
@@ -114,9 +111,8 @@ impl Comp {
 
             // The shadow: state is the radius, doubled, plus one when inactive.
             let side = 2 * (px(SHADOW_REACH_MAX) + px(r)) + 1;
-            if let Some(key) = Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, "") {
-                self.painter.want(key.clone());
-                asked = true;
+            if let Some(key) = Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, Appearance::Light, "") {
+                self.painter.want(&key);
                 let mut wf = data.borrow_mut();
                 let wf = &mut wf.frame;
                 match self.painter.current(&key) {
@@ -125,7 +121,7 @@ impl Comp {
                             let n = side as i32;
                             let a = p.a.clamp(1, (n - 1) / 2);
                             let b = p.b.clamp(0, a);
-                            wf.shadow = nine_slices(&p.px, n, a);
+                            wf.shadow = nine_slices(p.px().unwrap_or_default(), n, a);
                             wf.shadow_a = a;
                             wf.shadow_b = b;
                             wf.shadow_from = Some((key, p.number));
@@ -141,11 +137,10 @@ impl Comp {
 
             // The corners.
             let side = px(r);
-            if let Some(key) = Key::new(CORNER_MASK, r, side, side, s120, "") {
-                self.painter.want(key.clone());
-                asked = true;
+            if let Some(key) = Key::new(CORNER_MASK, r, side, side, s120, Appearance::Light, "") {
+                self.painter.want(&key);
                 let surface = tl.wl_surface().clone();
-                let mask = self.painter.current(&key).map(|p| (p.px.clone(), p.number));
+                let mask = self.painter.current(&key).and_then(|p| Some((p.px()?.to_vec(), p.number)));
                 let mut wd = data.borrow_mut();
                 let wf = &mut wd.frame;
                 let commit = with_renderer_surface_state(&surface, |s| s.current_commit()).unwrap_or_default();
@@ -179,9 +174,6 @@ impl Comp {
             if !frame.shadow.is_empty() || !frame.corners.is_empty() {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
-        }
-        if asked {
-            self.painter_pump();
         }
     }
 }

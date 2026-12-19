@@ -85,7 +85,9 @@ enum Request {
     /// protocol, stage 4); 0 takes it away.
     TestRadius { id: u64, radius: u32 },
     /// A painter's piece shown at a place (logical points), for the check.
-    TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32 },
+    TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
+    /// The check's pieces taken off the screen.
+    TestPieceClear,
 }
 
 struct Conn {
@@ -412,6 +414,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
+            | Request::TestPieceClear
             | Request::TestRadius { .. }
             | Request::Bench { .. }
             if !state.test_input => {
@@ -458,18 +461,24 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
             json!({"ok": true})
         }
-        Request::TestPiece { kind, state: st, width, height, text, x, y } => {
+        Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
             let scale = state.output.current_scale().fractional_scale();
             let px = |v: u32| (v as f64 * scale).round() as u32;
             let s120 = (scale * 120.0).round() as u32;
-            match crate::painter::Key::new(kind, st, px(width), px(height), s120, text.as_deref().unwrap_or("")) {
+            let key = crate::painter::Key::new(kind, st, px(width), px(height), s120, if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light }, text.as_deref().unwrap_or(""));
+            match key {
                 Some(key) => {
                     let at = smithay::utils::Rectangle::new((x, y).into(), (width as i32, height as i32).into());
                     state.painter_test_show(key, at);
                     json!({"ok": true})
                 }
-                None => json!({"ok": false, "error": "no such kind, or over its bound"}),
+                None => json!({"ok": false, "error": "no such kind, or over its bound, or a state or text it does not take"}),
             }
+        }
+        Request::TestPieceClear => {
+            state.painter.test_shown.clear();
+            state.schedule_redraw();
+            json!({"ok": true})
         }
         Request::Bench { frames } => match state.bench_frames(frames.min(500)) {
             Ok(ms) => json!({"ok": true, "ms": ms}),

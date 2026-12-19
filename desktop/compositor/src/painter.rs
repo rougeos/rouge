@@ -1,42 +1,57 @@
 //! The painter (T120 stage 2; docs/window-frames.md, "Stage 2 in detail"):
 //! `rouge_painter_v1` (protocols/rouge-painter-v1.xml), offered to the
-//! shell's processes only, the store of the pieces a painter hands over,
-//! keyed by set, and the fallback made in code.
+//! shell's processes only, the store of the pieces it hands over, keyed by
+//! set, and the fallback made in code.
 //!
 //! All of the protocol's handling is in this file. The painter is one of
-//! our own processes, but it takes buffers and strings from another
-//! process, so it is treated as hostile:
-//! - a piece is looked up by its serial first: a serial never asked, or
-//!   asked of another painter, is refused and changes nothing;
-//! - its buffer's size is checked against its kind's bound, then against
-//!   the size asked, then its format, stride and offset against the pool's
-//!   real length, all before a byte is read; it is copied at once and the
-//!   buffer released;
-//! - each painter has at most `OUTSTANDING_MAX` questions open, each with
-//!   an end (`ASK_TIMEOUT`); the pieces kept are capped (`STORE_MAX` bytes,
-//!   `WANTED_MAX` pieces in use), pieces not in use dropped first;
-//! - a set's name, a failure's reason and a title are bounded, and are
-//!   only ever logged, compared, or handed back as text to draw;
-//! - refusals are logged, `REFUSALS_LOGGED` lines a painter at most;
-//! - nothing waits for a painter: until a piece comes, the fallback is drawn.
+//! our own processes, but it hands over buffers and strings, so the model is
+//! kept small and strict:
+//! - **One painter.** A client binds the global once (a second bind is a
+//!   protocol error); a bind by another client replaces the painter, whose
+//!   open questions are dropped and whose requests are ignored from then on.
+//! - **A violation is a protocol error** (the codes in the XML): one log
+//!   line and the client is gone. The shell's restart rule (three in 60 s,
+//!   then left stopped) bounds a painter that keeps doing it. Not
+//!   violations: `failed`, and an answer to a question already closed
+//!   (dropped).
+//! - **Only pictures complete a set.** A coming set replaces the shown one
+//!   when every piece shown has come as a picture; a `failed`, a question
+//!   past `ASK_TIMEOUT`, or no room in the store abandons it. While a set
+//!   is coming nothing is asked for the shown one. Each hello closes every
+//!   open question.
+//! - **Wanted means on screen**: rebuilt at each frame from what it draws.
+//! - Bounds: `OUTSTANDING_MAX` open questions, one timer for them; a piece's
+//!   size checked against its kind's bound, the size asked, its format,
+//!   stride and offset against the pool, before a byte is read; the copy
+//!   made with raw copies into memory allocated before the pool is touched;
+//!   the store capped (`STORE_MAX`, its worst case below), pieces not shown
+//!   dropped first; strings from the client escaped then cut when logged.
+//!
+//! Not handled: big-endian machines; a serial that wraps around 2^32.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     time::{Duration, Instant},
 };
 
 use smithay::{
     backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
     reexports::{
-        calloop::timer::{TimeoutAction, Timer},
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
         wayland_server::{
             Client, DataInit, DisplayHandle, New, Resource,
-            backend::{ClientId, GlobalId, ObjectId},
+            backend::{ClientId, GlobalId},
             protocol::{wl_buffer::WlBuffer, wl_shm},
         },
     },
     utils::{Logical, Rectangle, Transform},
-    wayland::{Dispatch2, GlobalDispatch2, shm::with_buffer_contents},
+    wayland::{
+        Dispatch2, GlobalDispatch2,
+        shm::{BufferAccessError, with_buffer_contents},
+    },
 };
 
 use crate::state::{ClientState, Comp};
@@ -53,25 +68,34 @@ mod proto {
     use self::__interfaces::*;
     wayland_scanner::generate_server_code!("protocols/rouge-painter-v1.xml");
 }
-use proto::rouge_painter_manager_v1::{Kind, Request, RougePainterManagerV1};
+use proto::rouge_painter_manager_v1::{Error, Kind, Request, RougePainterManagerV1};
 
-/// A set's name, in bytes.
-const SET_NAME_MAX: usize = 128;
-/// A title's text, in bytes (cut at a character).
+/// A set's name, in bytes (letters, digits, '.', '_', '-').
+const SET_NAME_MAX: usize = 64;
+/// A title's text or a cursor's name, in bytes (cut at a character).
 pub const TEXT_MAX: usize = 512;
-/// A failure's reason, as logged.
-const REASON_MAX: usize = 256;
-/// Questions open at once, a painter.
+/// What is logged of a string from the client, escaped, in bytes.
+const LOGGED_MAX: usize = 256;
+/// Questions open at once.
 const OUTSTANDING_MAX: usize = 32;
-/// How long a question stays open.
-const ASK_TIMEOUT: Duration = Duration::from_secs(5);
-/// The pieces kept, in bytes, the sets together (the current one and the
-/// one coming).
-const STORE_MAX: usize = 64 * 1024 * 1024;
-/// Pieces in use at once.
-const WANTED_MAX: usize = 256;
-/// Refusals logged, a painter (one more line says the rest are not).
-const REFUSALS_LOGGED: u32 = 8;
+/// How long a question stays open (the check shortens it).
+pub const ASK_TIMEOUT: Duration = Duration::from_secs(5);
+/// Hellos allowed in `HELLO_WINDOW`.
+const HELLOS_MAX: usize = 4;
+const HELLO_WINDOW: Duration = Duration::from_secs(10);
+/// Pieces shown at once (more are drawn by the fallback).
+pub const WANTED_MAX: usize = 48;
+/// The largest piece, in bytes: a shadow of 512x512 or a title of 2048x128.
+const PIECE_MAX: usize = 1024 * 1024;
+/// The store, both sets together. Its worst case: a shown set and a coming
+/// one, each of `WANTED_MAX` pieces of `PIECE_MAX` bytes (96 MiB); what a
+/// desktop uses is a few MiB (a shadow and a mask a radius, a title a
+/// window).
+const STORE_MAX: usize = 2 * WANTED_MAX * PIECE_MAX;
+/// The fallback pictures kept, in bytes.
+const FALLBACK_MAX: usize = 4 * 1024 * 1024;
+/// The largest corner radius, in points.
+pub const RADIUS_MAX: u32 = 32;
 
 /// The kinds, as on the wire.
 pub const BAR_START: u32 = Kind::BarStart as u32;
@@ -83,42 +107,86 @@ pub const CORNER_MASK: u32 = Kind::CornerMask as u32;
 pub const TITLE: u32 = Kind::Title as u32;
 pub const CURSOR: u32 = Kind::Cursor as u32;
 
-/// The largest piece of a kind, in pixels (at any scale); None: no such kind.
-pub fn bound(kind: u32) -> Option<(u32, u32)> {
+/// The largest piece of a kind, in pixels; None: no such kind.
+fn bound(kind: u32) -> Option<(u32, u32)> {
     Some(match kind {
-        BAR_START | BAR_END => (256, 256),
-        BAR_MIDDLE => (1024, 256),
-        BUTTON | CORNER_MASK | CURSOR => (256, 256),
+        BAR_START | BAR_END => (256, 128),
+        BAR_MIDDLE => (1024, 128),
+        BUTTON | CORNER_MASK => (128, 128),
+        CURSOR => (256, 256),
         SHADOW => (512, 512),
-        TITLE => (2048, 256),
+        TITLE => (2048, 128),
         _ => return None,
     })
 }
 
-/// What a piece is asked as: everything that changes its pixels.
+/// Whether a state is one of its kind's.
+fn state_ok(kind: u32, state: u32) -> bool {
+    match kind {
+        BAR_START | BAR_MIDDLE | BAR_END | TITLE => state <= 1,
+        BUTTON => state < 12,
+        SHADOW => (1..=RADIUS_MAX).contains(&(state >> 1)),
+        CORNER_MASK => (1..=RADIUS_MAX).contains(&state),
+        CURSOR => state < 256,
+        _ => false,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Appearance {
+    Light,
+    Dark,
+}
+
+/// What a piece is asked as: everything that changes its pixels. Made only
+/// by `Key::new`, which holds it to its kind's rules.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
-    pub kind: u32,
-    pub state: u32,
+    kind: u32,
+    state: u32,
     /// In pixels.
-    pub width: u32,
-    pub height: u32,
+    width: u32,
+    height: u32,
     /// The output's scale in 120ths.
-    pub scale: u32,
-    pub appearance: u32,
-    /// A title's text or a cursor's name, at most `TEXT_MAX` bytes.
-    pub text: String,
+    scale: u32,
+    appearance: Appearance,
+    /// A title's text or a cursor's name, at most `TEXT_MAX` bytes; empty
+    /// for every other kind.
+    text: String,
 }
 
 impl Key {
-    /// A key within its kind's bound, its text cut to `TEXT_MAX`; None if
-    /// it cannot be asked.
-    pub fn new(kind: u32, state: u32, width: u32, height: u32, scale: u32, text: &str) -> Option<Key> {
+    /// A key within its kind's bound and states, with a positive scale, its
+    /// text cut to `TEXT_MAX` (and empty but for a title or a cursor); None
+    /// if it cannot be asked.
+    pub fn new(kind: u32, state: u32, width: u32, height: u32, scale: u32, appearance: Appearance, text: &str) -> Option<Key> {
         let (bw, bh) = bound(kind)?;
-        if width == 0 || height == 0 || width > bw || height > bh {
+        if width == 0 || height == 0 || width > bw || height > bh || scale == 0 || !state_ok(kind, state) {
             return None;
         }
-        Some(Key { kind, state, width, height, scale, appearance: 0, text: cut(text, TEXT_MAX).to_string() })
+        if !text.is_empty() && kind != TITLE && kind != CURSOR {
+            return None;
+        }
+        Some(Key { kind, state, width, height, scale, appearance, text: cut(text, TEXT_MAX).to_string() })
+    }
+
+    fn bytes(&self) -> usize {
+        self.width as usize * self.height as usize * 4
+    }
+
+    /// Whether a piece's two numbers suit its kind.
+    fn numbers_ok(&self, a: i32, b: i32) -> bool {
+        match self.kind {
+            SHADOW => (0..=(self.width.min(self.height) / 2) as i32).contains(&a) && (0..=a).contains(&b),
+            CURSOR => (0..self.width as i32).contains(&a) && (0..self.height as i32).contains(&b),
+            _ => a == 0 && b == 0,
+        }
+    }
+
+    /// Whether frames.rs reads this kind's pixels (kept as bytes, not as a
+    /// renderer's buffer).
+    fn kept_as_pixels(&self) -> bool {
+        self.kind == SHADOW || self.kind == CORNER_MASK
     }
 }
 
@@ -134,70 +202,108 @@ fn cut(s: &str, max: usize) -> &str {
     &s[..end]
 }
 
-/// A piece the compositor holds: its own copy.
+/// A string from the client as logged: escaped, then cut.
+fn logged(s: &str) -> String {
+    let e: String = s.escape_debug().collect();
+    cut(&e, LOGGED_MAX).to_string()
+}
+
+fn name_ok(s: &str) -> bool {
+    !s.is_empty() && s.len() <= SET_NAME_MAX && s.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+}
+
+/// A piece the compositor holds: its own copy, once.
 pub struct Piece {
-    pub buf: MemoryRenderBuffer,
-    /// Its pixels (premultiplied ARGB, as in memory), for what is cut or
-    /// multiplied from it (frames.rs).
-    pub px: Vec<u8>,
-    /// Which answer it was (the serial): a new piece has a new number.
-    pub number: u64,
-    /// The kind's two numbers (a shadow's inset, a cursor's hotspot).
+    /// For the kinds drawn as they are.
+    buf: Option<MemoryRenderBuffer>,
+    /// For the kinds frames.rs cuts or multiplies (shadow, corner mask):
+    /// premultiplied ARGB, as in memory.
+    px: Option<Vec<u8>>,
+    /// The kind's two numbers (a shadow's corner and reach, a cursor's hotspot).
     pub a: i32,
     pub b: i32,
+    /// Which answer it was: a new piece has a new number.
+    pub number: u64,
     bytes: usize,
     used: u64,
 }
 
+impl Piece {
+    pub fn px(&self) -> Option<&[u8]> {
+        self.px.as_deref()
+    }
+}
+
 struct Set {
     name: String,
-    /// The painter it comes from, while connected.
-    link: Option<ObjectId>,
     pieces: HashMap<Key, Piece>,
-    failed: HashSet<Key>,
 }
 
 impl Set {
-    fn new(name: String, link: ObjectId) -> Set {
-        Set { name, link: Some(link), pieces: HashMap::new(), failed: HashSet::new() }
-    }
-    fn bytes(&self) -> usize {
-        self.pieces.values().map(|p| p.bytes).sum()
-    }
-    fn has(&self, k: &Key) -> bool {
-        self.pieces.contains_key(k) || self.failed.contains(k)
+    fn new(name: String) -> Set {
+        Set { name, pieces: HashMap::new() }
     }
 }
 
+/// The one painter.
 struct Link {
     res: RougePainterManagerV1,
+    client: ClientId,
     /// The shell process's index, for the log.
     proc_: Option<usize>,
-    outstanding: usize,
-    refusals: u32,
-    hellos: u32,
+    /// The set of its last hello: what it is asked for.
+    set: Option<String>,
+    hellos: VecDeque<Instant>,
 }
 
 struct Ask {
-    link: ObjectId,
     key: Key,
-    set: String,
     at: Instant,
 }
 
-/// The painter's global, its painters and the store.
+/// An error's name, as in the XML.
+fn code_name(e: Error) -> &'static str {
+    match e {
+        Error::AlreadyBound => "already_bound",
+        Error::Unasked => "unasked",
+        Error::BadSize => "bad_size",
+        Error::OverBound => "over_bound",
+        Error::BadFormat => "bad_format",
+        Error::NotShm => "not_shm",
+        Error::BadNumbers => "bad_numbers",
+        Error::BadSetName => "bad_set_name",
+        Error::TooManyHellos => "too_many_hellos",
+        Error::BadPool => "bad_pool",
+    }
+}
+
+/// A protocol error: its code and what the log says.
+#[derive(Clone, Copy, Debug)]
+struct Violation(Error, &'static str);
+
+/// The painter's global, the painter, and the store.
 pub struct Painter {
     _global: GlobalId,
-    links: HashMap<ObjectId, Link>,
+    link: Option<Link>,
     current: Option<Set>,
-    /// A new set, switched to when every piece in use has come.
+    /// A new set, switched to when every piece shown has come.
     coming: Option<Set>,
+    /// The open questions, by serial; all for the set the link paints.
     asks: HashMap<u32, Ask>,
-    serial: u32,
-    /// The pieces in use, oldest first.
+    /// The last serial given (a serial above it was never asked).
+    issued: u32,
+    timer: Option<RegistrationToken>,
+    pub ask_timeout: Duration,
+    /// The pieces shown at the last frame, and the ones being gathered for
+    /// the next.
     wanted: Vec<Key>,
+    seen: Vec<Key>,
+    /// Pieces of the shown set its painter could not paint: not asked
+    /// again while shown, or until another painter binds.
+    failed: HashSet<Key>,
     tick: u64,
     fallback: HashMap<Key, Option<MemoryRenderBuffer>>,
+    fallback_bytes: usize,
     /// Pieces shown by the check (`test_piece`), with where.
     pub test_shown: Vec<(Key, Rectangle<i32, Logical>)>,
     /// What the next frame draws: a buffer, its size in pixels, and its
@@ -215,34 +321,32 @@ impl Painter {
         let global = dh.create_global::<Comp, RougePainterManagerV1, _>(1, PainterGlobal);
         Painter {
             _global: global,
-            links: HashMap::new(),
+            link: None,
             current: None,
             coming: None,
             asks: HashMap::new(),
-            serial: 0,
+            issued: 0,
+            timer: None,
+            ask_timeout: ASK_TIMEOUT,
             wanted: Vec::new(),
+            seen: Vec::new(),
+            failed: HashSet::new(),
             tick: 0,
             fallback: HashMap::new(),
+            fallback_bytes: 0,
             test_shown: Vec::new(),
             ready: Vec::new(),
         }
     }
 
-    /// The piece for a key: the current set's, else the fallback made in
-    /// code (None: nothing is drawn).
-    pub fn piece(&mut self, key: &Key) -> Option<MemoryRenderBuffer> {
-        self.tick += 1;
-        if let Some(p) = self.current.as_mut().and_then(|s| s.pieces.get_mut(key)) {
-            p.used = self.tick;
-            return Some(p.buf.clone());
+    /// A piece is shown in the frame being built.
+    pub fn want(&mut self, key: &Key) {
+        if self.seen.len() < WANTED_MAX && !self.seen.contains(key) {
+            self.seen.push(key.clone());
         }
-        if self.fallback.len() > WANTED_MAX {
-            self.fallback.clear();
-        }
-        self.fallback.entry(key.clone()).or_insert_with(|| fallback(key)).clone()
     }
 
-    /// The current set's piece for a key, if it has one (no fallback).
+    /// The shown set's piece for a key, if it has one (no fallback).
     pub fn current(&mut self, key: &Key) -> Option<&Piece> {
         self.tick += 1;
         let p = self.current.as_mut()?.pieces.get_mut(key)?;
@@ -250,415 +354,423 @@ impl Painter {
         Some(p)
     }
 
-    /// What the next frame draws (called before each frame).
-    pub fn prepare(&mut self) {
-        let shown = std::mem::take(&mut self.test_shown);
-        self.ready.clear();
-        for (k, r) in &shown {
-            if let Some(b) = self.piece(k) {
-                self.ready.push((b, (k.width as i32, k.height as i32), *r));
-            }
+    /// The buffer to draw for a key: the shown set's, else the fallback
+    /// made in code (None: nothing is drawn).
+    fn drawn(&mut self, key: &Key) -> Option<MemoryRenderBuffer> {
+        if let Some(b) = self.current(key).and_then(|p| p.buf.clone()) {
+            return Some(b);
         }
-        self.test_shown = shown;
+        if let Some(b) = self.fallback.get(key) {
+            return b.clone();
+        }
+        let b = fallback(key);
+        let bytes = if b.is_some() { key.bytes() } else { 0 };
+        if self.fallback_bytes + bytes > FALLBACK_MAX {
+            self.fallback.clear();
+            self.fallback_bytes = 0;
+        }
+        self.fallback_bytes += bytes;
+        self.fallback.insert(key.clone(), b.clone());
+        b
     }
 
-    /// Close the open questions that `gone` says are no longer wanted
-    /// (their painter's count goes down with them).
-    fn drop_asks(&mut self, gone: impl Fn(&Ask) -> bool) {
-        let links = &mut self.links;
-        self.asks.retain(|_, a| {
-            if !gone(a) {
-                return true;
-            }
-            if let Some(l) = links.get_mut(&a.link) {
-                l.outstanding = l.outstanding.saturating_sub(1);
-            }
-            false
-        });
+    fn painting(&mut self) -> Option<&mut Set> {
+        let name = self.link.as_ref()?.set.clone()?;
+        if self.coming.is_some() {
+            return self.coming.as_mut().filter(|c| c.name == name);
+        }
+        self.current.as_mut().filter(|c| c.name == name)
     }
 
-    /// A piece is in use: ask for it if it is missing.
-    pub fn want(&mut self, key: Key) {
-        if let Some(i) = self.wanted.iter().position(|k| *k == key) {
-            let k = self.wanted.remove(i);
-            self.wanted.push(k);
-            return;
+    fn total(&self) -> usize {
+        [&self.current, &self.coming].iter().filter_map(|s| s.as_ref()).flat_map(|s| s.pieces.values()).map(|p| p.bytes).sum()
+    }
+
+    /// Make room for `bytes`: pieces not shown go first, oldest first, from
+    /// both sets. False if there is no room even so.
+    fn make_room(&mut self, bytes: usize) -> bool {
+        while self.total() + bytes > STORE_MAX {
+            let wanted = &self.wanted;
+            let victim = [&self.current, &self.coming]
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| s.as_ref().map(|s| (i, s)))
+                .flat_map(|(i, s)| s.pieces.iter().map(move |(k, p)| (i, k, p.used)))
+                .filter(|(_, k, _)| !wanted.contains(k))
+                .min_by_key(|(_, _, used)| *used)
+                .map(|(i, k, _)| (i, k.clone()));
+            let Some((i, k)) = victim else { return false };
+            let set = if i == 0 { self.current.as_mut() } else { self.coming.as_mut() };
+            if let Some(s) = set {
+                s.pieces.remove(&k);
+            }
         }
-        if self.wanted.len() >= WANTED_MAX {
-            self.wanted.remove(0);
-        }
-        self.wanted.push(key);
+        true
     }
 }
 
-/// Fallback pictures, made in code: a plain bar, a disc for a button,
+/// Fallback pictures, made in code: a plain bar, a disc for a button;
 /// nothing for a title, a shadow or a corner (square), and nothing for a
 /// cursor (the built-in arrow is drawn instead).
 fn fallback(key: &Key) -> Option<MemoryRenderBuffer> {
+    if !matches!(key.kind, BAR_START | BAR_MIDDLE | BAR_END | BUTTON) {
+        return None;
+    }
     let (w, h) = (key.width as usize, key.height as usize);
     let grey = [0x80u8, 0x80, 0x80, 0xff];
     let mut px = vec![0u8; w * h * 4];
-    match key.kind {
-        BAR_START | BAR_MIDDLE | BAR_END => {
-            for c in px.as_chunks_mut::<4>().0 {
-                c.copy_from_slice(&grey);
-            }
-        }
-        BUTTON => {
-            let (cx, cy, r) = (w as f32 / 2.0, h as f32 / 2.0, w.min(h) as f32 / 2.0);
-            for y in 0..h {
-                for x in 0..w {
-                    let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
-                    let a = (r - d + 0.5).clamp(0.0, 1.0);
-                    let i = (y * w + x) * 4;
-                    for (j, g) in grey.iter().enumerate() {
-                        px[i + j] = (*g as f32 * a).round() as u8;
-                    }
+    if key.kind == BUTTON {
+        let (cx, cy, r) = (w as f32 / 2.0, h as f32 / 2.0, w.min(h) as f32 / 2.0);
+        for y in 0..h {
+            for x in 0..w {
+                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+                let a = (r - d + 0.5).clamp(0.0, 1.0);
+                let i = (y * w + x) * 4;
+                for (j, g) in grey.iter().enumerate() {
+                    px[i + j] = (*g as f32 * a).round() as u8;
                 }
             }
         }
-        _ => return None,
+    } else {
+        for c in px.as_chunks_mut::<4>().0 {
+            c.copy_from_slice(&grey);
+        }
     }
     Some(MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (w as i32, h as i32), 1, Transform::Normal, None))
 }
 
 impl Comp {
-    fn painter_name(&self, link: &ObjectId) -> String {
-        match self.painter.links.get(link).and_then(|l| l.proc_) {
+    fn painter_who(&self) -> String {
+        match self.painter.link.as_ref().and_then(|l| l.proc_) {
             Some(i) => format!("shell process {i}"),
-            None => "a painter".into(),
+            None => "the painter".into(),
         }
     }
 
-    /// Log a refusal, within the painter's cap.
-    fn painter_refuse(&mut self, link: &ObjectId, serial: u32, why: &str) {
-        let who = self.painter_name(link);
-        let Some(l) = self.painter.links.get_mut(link) else { return };
-        l.refusals = l.refusals.saturating_add(1);
-        if l.refusals <= REFUSALS_LOGGED {
-            tracing::warn!("painter: piece refused from {who}, serial {serial}: {why}");
-        } else if l.refusals == REFUSALS_LOGGED + 1 {
-            tracing::warn!("painter: {who}: further refusals are not logged");
+    fn is_link(&self, res: &RougePainterManagerV1) -> bool {
+        self.painter.link.as_ref().is_some_and(|l| l.res == *res)
+    }
+
+    /// A protocol error: one line, and the client is gone.
+    fn painter_violation(&mut self, res: &RougePainterManagerV1, v: Violation) {
+        let who = self.painter_who();
+        tracing::warn!("painter: {who}: protocol error {}: {}", code_name(v.0), v.1);
+        res.post_error(v.0, v.1);
+        if self.is_link(res) {
+            self.painter_link_gone();
         }
     }
 
-    /// Ask the painters for what is in use and missing, within each one's cap.
-    pub fn painter_pump(&mut self) {
+    /// Before each frame: gather what is shown (the check's pieces, the
+    /// frames), then ask for what is missing.
+    pub fn painter_frame(&mut self) {
+        self.painter.seen.clear();
+        let shown = std::mem::take(&mut self.painter.test_shown);
+        self.painter.ready.clear();
+        for (k, r) in &shown {
+            self.painter.want(k);
+            if let Some(b) = self.painter.drawn(k) {
+                self.painter.ready.push((b, (k.width as i32, k.height as i32), *r));
+            }
+        }
+        self.painter.test_shown = shown;
+        self.frames_prepare();
         let p = &mut self.painter;
+        if p.seen != p.wanted {
+            p.wanted = std::mem::take(&mut p.seen);
+            let wanted = &p.wanted;
+            p.failed.retain(|k| wanted.contains(k));
+            self.painter_maybe_switch();
+            self.painter_pump();
+        }
+    }
+
+    /// Ask the painter for what is shown and missing from the set it paints.
+    fn painter_pump(&mut self) {
+        let p = &mut self.painter;
+        let Some(res) = p.link.as_ref().map(|l| l.res.clone()) else { return };
+        let is_current = p.coming.is_none();
+        let failed = if is_current { p.failed.clone() } else { HashSet::new() };
+        let wanted = p.wanted.clone();
+        let Some(set) = p.painting() else { return };
+        let missing: Vec<Key> = wanted.into_iter().filter(|k| !set.pieces.contains_key(k) && !failed.contains(k)).collect();
         let mut sent = false;
-        for which in [false, true] {
-            let Some(set) = (if which { p.coming.as_ref() } else { p.current.as_ref() }) else { continue };
-            let Some(link_id) = set.link.clone() else { continue };
-            let Some(link) = p.links.get_mut(&link_id) else { continue };
-            for k in &p.wanted {
-                if link.outstanding >= OUTSTANDING_MAX {
-                    break;
-                }
-                if set.has(k) || p.asks.values().any(|a| a.set == set.name && a.key == *k) {
-                    continue;
-                }
-                p.serial = p.serial.wrapping_add(1);
-                let serial = p.serial;
-                link.res.paint(
-                    serial,
-                    match Kind::try_from(k.kind) {
-                        Ok(kind) => kind,
-                        Err(_) => continue,
-                    },
-                    k.state,
-                    k.scale,
-                    if k.appearance == 1 {
-                        proto::rouge_painter_manager_v1::Appearance::Dark
-                    } else {
-                        proto::rouge_painter_manager_v1::Appearance::Light
-                    },
-                    k.width,
-                    k.height,
-                    k.text.clone(),
-                );
-                link.outstanding += 1;
-                p.asks.insert(serial, Ask { link: link_id.clone(), key: k.clone(), set: set.name.clone(), at: Instant::now() });
-                sent = true;
+        for k in missing {
+            if p.asks.len() >= OUTSTANDING_MAX {
+                break;
             }
+            if p.asks.values().any(|a| a.key == k) {
+                continue;
+            }
+            let Ok(kind) = Kind::try_from(k.kind) else { continue };
+            // Serials wrap after 2^32 questions: not handled.
+            p.issued = p.issued.wrapping_add(1);
+            let serial = p.issued;
+            let appearance = match k.appearance {
+                Appearance::Light => proto::rouge_painter_manager_v1::Appearance::Light,
+                Appearance::Dark => proto::rouge_painter_manager_v1::Appearance::Dark,
+            };
+            res.paint(serial, kind, k.state, k.scale, appearance, k.width, k.height, k.text.clone());
+            p.asks.insert(serial, Ask { key: k, at: Instant::now() });
+            sent = true;
         }
-        if sent {
-            let r = self.handle.insert_source(Timer::from_duration(ASK_TIMEOUT), |_, _, state| {
-                state.painter_expire();
-                TimeoutAction::Drop
-            });
-            if let Err(e) = r {
-                tracing::warn!("painter: the questions' timer could not be registered: {e}");
+        if sent && p.timer.is_none() {
+            let delay = p.ask_timeout;
+            match self.handle.insert_source(Timer::from_duration(delay), |_, _, state| state.painter_expire()) {
+                Ok(t) => self.painter.timer = Some(t),
+                Err(e) => tracing::warn!("painter: the questions' timer could not be registered: {e}"),
             }
         }
     }
 
-    /// Close the questions past their end. One left unanswered for a coming
-    /// set abandons it (the current set stays); for the current set, its
-    /// piece is drawn by the fallback.
-    fn painter_expire(&mut self) {
+    /// The one timer: close the questions past their end, then wait for
+    /// the oldest still open, or stop.
+    fn painter_expire(&mut self) -> TimeoutAction {
         let now = Instant::now();
-        let late: Vec<u32> =
-            self.painter.asks.iter().filter(|(_, a)| now.duration_since(a.at) >= ASK_TIMEOUT).map(|(s, _)| *s).collect();
-        if late.is_empty() {
-            return;
-        }
-        let mut abandon = false;
-        for s in &late {
-            let Some(a) = self.painter.asks.remove(s) else { continue };
-            if let Some(l) = self.painter.links.get_mut(&a.link) {
-                l.outstanding = l.outstanding.saturating_sub(1);
-            }
-            if self.painter.coming.as_ref().is_some_and(|c| c.name == a.set) {
-                abandon = true;
-            } else if let Some(c) = self.painter.current.as_mut().filter(|c| c.name == a.set) {
-                c.failed.insert(a.key);
+        let limit = self.painter.ask_timeout;
+        let late: Vec<u32> = self.painter.asks.iter().filter(|(_, a)| now.duration_since(a.at) >= limit).map(|(s, _)| *s).collect();
+        if !late.is_empty() {
+            if self.painter.coming.is_some() {
+                self.painter_abandon("a question was not answered in time");
+            } else {
+                for s in &late {
+                    if let Some(a) = self.painter.asks.remove(s) {
+                        self.painter.failed.insert(a.key);
+                    }
+                }
+                tracing::warn!("painter: {} questions were not answered in time; their fallback is drawn", late.len());
             }
         }
-        tracing::warn!("painter: {} questions were not answered within {} s", late.len(), ASK_TIMEOUT.as_secs());
-        if abandon && let Some(c) = self.painter.coming.take() {
-            self.painter_abandon(c, "it did not answer in time");
+        match self.painter.asks.values().map(|a| a.at).min() {
+            Some(oldest) => TimeoutAction::ToDuration((oldest + limit).saturating_duration_since(now) + Duration::from_millis(1)),
+            None => {
+                self.painter.timer = None;
+                TimeoutAction::Drop
+            }
         }
-        self.painter_pump();
     }
 
-    fn painter_abandon(&mut self, set: Set, why: &str) {
-        self.painter.drop_asks(|a| a.set == set.name);
+    /// Give up the coming set; the shown one stays.
+    fn painter_abandon(&mut self, why: &str) {
+        let Some(c) = self.painter.coming.take() else { return };
+        self.painter.asks.clear();
         let keep = self.painter.current.as_ref().map_or("the fallback".to_string(), |c| format!("set `{}`", c.name));
-        tracing::warn!("painter: set `{}` abandoned ({why}); keeping {keep}", set.name);
+        tracing::warn!("painter: set `{}` abandoned ({why}); keeping {keep}", c.name);
     }
 
-    /// Switch to the coming set if every piece in use has come.
+    /// Switch to the coming set if every piece shown has come as a picture.
     fn painter_maybe_switch(&mut self) {
         let p = &mut self.painter;
         let Some(c) = p.coming.as_ref() else { return };
-        if !p.wanted.iter().all(|k| c.has(k)) {
+        if !p.wanted.iter().all(|k| c.pieces.contains_key(k)) {
             return;
         }
         let c = p.coming.take().unwrap();
+        let (name, n) = (c.name.clone(), c.pieces.len());
         let old = p.current.replace(c);
-        let new = p.current.as_ref().unwrap();
+        p.failed.clear();
         tracing::info!(
-            "painter: switched to set `{}` ({} pieces, {} failed){}",
-            new.name,
-            new.pieces.len(),
-            new.failed.len(),
+            "painter: switched to set `{name}` ({n} pieces){}",
             old.map_or(String::new(), |o| format!("; set `{}` dropped", o.name))
         );
-        let name = new.name.clone();
-        p.drop_asks(|a| a.set != name);
         self.schedule_redraw();
+        self.painter_pump();
     }
 
-    fn painter_hello(&mut self, link: ObjectId, set: String) {
-        let who = self.painter_name(&link);
-        if set.is_empty() || set.len() > SET_NAME_MAX || set.chars().any(char::is_control) {
-            self.painter_refuse(&link, 0, "a set's name is 1 to 128 bytes, with no control characters");
+    fn painter_link_gone(&mut self) {
+        let who = self.painter_who();
+        self.painter.link = None;
+        self.painter.asks.clear();
+        self.painter.failed.clear();
+        if self.painter.coming.is_some() {
+            self.painter_abandon("its painter is gone");
+        }
+        if let Some(c) = &self.painter.current {
+            tracing::info!("painter: {who} is gone; set `{}` stays shown", c.name);
+        }
+    }
+
+    fn painter_bind(&mut self, client: &Client, res: RougePainterManagerV1) {
+        let proc_ = client.get_data::<ClientState>().and_then(|d| d.shell);
+        if self.painter.link.as_ref().is_some_and(|l| l.client == client.id()) {
+            self.painter_violation(&res, Violation(Error::AlreadyBound, "the global is bound once"));
             return;
         }
-        // A painter that names set after set costs a line each, to the cap.
-        let quiet = self.painter.links.get_mut(&link).is_some_and(|l| {
-            l.hellos = l.hellos.saturating_add(1);
-            l.hellos > REFUSALS_LOGGED
-        });
+        if self.painter.link.is_some() {
+            let old = self.painter_who();
+            self.painter_link_gone();
+            let new = proc_.map_or("another client".to_string(), |i| format!("shell process {i}"));
+            tracing::info!("painter: {new} replaces {old}");
+        }
+        self.painter.link = Some(Link { res, client: client.id(), proc_, set: None, hellos: VecDeque::new() });
+    }
+
+    fn painter_hello(&mut self, res: &RougePainterManagerV1, set: String) {
+        if !name_ok(&set) {
+            return self.painter_violation(res, Violation(Error::BadSetName, "a set's name is 1 to 64 letters, digits, '.', '_' or '-'"));
+        }
+        let now = Instant::now();
+        let Some(link) = self.painter.link.as_mut() else { return };
+        link.hellos.retain(|t| now.duration_since(*t) < HELLO_WINDOW);
+        link.hellos.push_back(now);
+        if link.hellos.len() > HELLOS_MAX {
+            return self.painter_violation(res, Violation(Error::TooManyHellos, "more than 4 hellos in 10 seconds"));
+        }
+        link.set = Some(set.clone());
+        let who = self.painter_who();
         let p = &mut self.painter;
+        p.asks.clear();
         if p.current.as_ref().is_some_and(|c| c.name == set) {
-            p.current.as_mut().unwrap().link = Some(link);
-            if !quiet {
-                tracing::info!("painter: {who} paints set `{}`, the one shown", set.escape_debug());
+            if let Some(c) = p.coming.take() {
+                tracing::info!("painter: set `{}` cancelled: {who} named the set shown, `{set}`", c.name);
+            } else {
+                tracing::info!("painter: {who} paints set `{set}`, the one shown");
             }
-            if p.coming.as_ref().is_some_and(|c| c.link.is_none()) {
-                p.coming = None;
-            }
-        } else if p.coming.as_ref().is_some_and(|c| c.name == set) {
-            p.coming.as_mut().unwrap().link = Some(link);
         } else {
-            if let Some(old) = p.coming.replace(Set::new(set.clone(), link)) {
-                if quiet {
-                    self.painter.drop_asks(|a| a.set == old.name);
-                } else {
-                    self.painter_abandon(old, "a newer set was named");
-                }
+            if let Some(c) = p.coming.replace(Set::new(set.clone())) {
+                tracing::info!("painter: set `{}` replaced by set `{set}`", c.name);
             }
-            if !quiet {
-                tracing::info!("painter: {who} names set `{}`: switching to it when its pieces have come", set.escape_debug());
-            }
-        }
-        self.painter_pump();
-        self.painter_maybe_switch();
-    }
-
-    fn painter_failed(&mut self, link: ObjectId, serial: u32, reason: &str) {
-        let Some(a) = self.painter_take(&link, serial) else { return };
-        let who = self.painter_name(&link);
-        tracing::warn!("painter: {who} could not paint serial {serial}: {}", cut(reason, REASON_MAX).escape_debug());
-        if let Some(s) = self.painter_set(&a.set) {
-            s.failed.insert(a.key);
+            tracing::info!("painter: {who} names set `{set}`: switching to it when its pieces have come");
         }
         self.painter_maybe_switch();
         self.painter_pump();
     }
 
-    fn painter_set(&mut self, name: &str) -> Option<&mut Set> {
-        let p = &mut self.painter;
-        if p.coming.as_ref().is_some_and(|c| c.name == name) {
-            return p.coming.as_mut();
-        }
-        p.current.as_mut().filter(|c| c.name == name)
-    }
-
-    /// The open question a reply answers, taken; None (refused and logged)
-    /// if it was not asked of this painter.
-    fn painter_take(&mut self, link: &ObjectId, serial: u32) -> Option<Ask> {
-        match self.painter.asks.get(&serial) {
-            None => {
-                self.painter_refuse(link, serial, "not asked");
-                None
-            }
-            Some(a) if a.link != *link => {
-                self.painter_refuse(link, serial, "asked of another painter");
-                None
-            }
-            Some(_) => {
-                let a = self.painter.asks.remove(&serial)?;
-                if let Some(l) = self.painter.links.get_mut(link) {
-                    l.outstanding = l.outstanding.saturating_sub(1);
-                }
-                Some(a)
-            }
+    /// The open question a reply answers, if it is one. A serial never
+    /// asked is a violation (Err); one already closed is dropped (None).
+    fn painter_ask(&mut self, serial: u32) -> Result<Option<Ask>, Violation> {
+        match self.painter.asks.remove(&serial) {
+            Some(a) => Ok(Some(a)),
+            None if serial == 0 || serial > self.painter.issued => Err(Violation(Error::Unasked, "a serial never asked")),
+            None => Ok(None),
         }
     }
 
-    fn painter_piece(&mut self, link: ObjectId, serial: u32, buffer: WlBuffer, a: i32, b: i32) {
-        let got = self.painter_take(&link, serial).map(|ask| {
-            let copied = copy(&buffer, &ask.key);
-            (ask, copied)
-        });
+    fn painter_failed(&mut self, res: &RougePainterManagerV1, serial: u32, reason: &str) {
+        let ask = match self.painter_ask(serial) {
+            Err(v) => return self.painter_violation(res, v),
+            Ok(None) => return,
+            Ok(Some(a)) => a,
+        };
+        let who = self.painter_who();
+        tracing::warn!("painter: {who} could not paint serial {serial}: {}", logged(reason));
+        if self.painter.coming.is_some() {
+            self.painter_abandon("its painter could not paint a piece");
+        } else {
+            self.painter.failed.insert(ask.key);
+        }
+    }
+
+    fn painter_piece(&mut self, res: &RougePainterManagerV1, serial: u32, buffer: WlBuffer, a: i32, b: i32) {
+        let r = self.painter_take_piece(serial, &buffer, a, b);
         // Released at once, whatever became of it.
         buffer.release();
-        let Some((ask, copied)) = got else { return };
-        let px = match copied {
-            Ok(px) => px,
-            Err(why) => {
-                self.painter_refuse(&link, serial, &why);
-                if let Some(s) = self.painter_set(&ask.set) {
-                    s.failed.insert(ask.key);
-                }
-                self.painter_maybe_switch();
-                self.painter_pump();
-                return;
-            }
-        };
-        // Room for it: pieces not in use go first, oldest first, from the
-        // set it is for; past that it is refused.
-        // Its pixels are kept twice: as they came, and in the renderer's buffer.
-        let bytes = px.len() * 2;
-        let wanted: HashSet<Key> = self.painter.wanted.iter().cloned().collect();
-        let total = |p: &Painter| p.current.as_ref().map_or(0, Set::bytes) + p.coming.as_ref().map_or(0, Set::bytes);
-        while total(&self.painter) + bytes > STORE_MAX {
-            let Some(s) = self.painter_set(&ask.set) else { break };
-            let victim = s.pieces.iter().filter(|(k, _)| !wanted.contains(k)).min_by_key(|(_, p)| p.used).map(|(k, _)| k.clone());
-            match victim {
-                Some(k) => {
-                    s.pieces.remove(&k);
-                }
-                None => break,
-            }
+        if let Err(v) = r {
+            self.painter_violation(res, v);
         }
-        if total(&self.painter) + bytes > STORE_MAX {
-            self.painter_refuse(&link, serial, "the store is full");
-            return;
+    }
+
+    fn painter_take_piece(&mut self, serial: u32, buffer: &WlBuffer, a: i32, b: i32) -> Result<(), Violation> {
+        let Some(ask) = self.painter_ask(serial)? else { return Ok(()) };
+        let key = ask.key;
+        if !key.numbers_ok(a, b) {
+            return Err(Violation(Error::BadNumbers, "a or b out of range for the piece's kind"));
         }
+        // Room first, then the memory, then the pool.
+        let bytes = key.bytes();
+        if !self.painter.make_room(bytes) {
+            if self.painter.coming.is_some() {
+                self.painter_abandon("the store cannot hold it");
+            } else {
+                self.painter.failed.insert(key);
+            }
+            return Ok(());
+        }
+        let mut px = vec![0u8; bytes];
+        copy(buffer, &key, &mut px)?;
         let tick = self.painter.tick;
-        let key = ask.key.clone();
-        let buf = MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (key.width as i32, key.height as i32), 1, Transform::Normal, None);
-        let is_current = self.painter.current.as_ref().is_some_and(|c| c.name == ask.set);
-        if let Some(s) = self.painter_set(&ask.set) {
-            s.failed.remove(&key);
-            s.pieces.insert(key, Piece { buf, px, number: u64::from(serial), a, b, bytes, used: tick });
+        let is_current = self.painter.coming.is_none();
+        let piece = if key.kept_as_pixels() {
+            Piece { buf: None, px: Some(px), a, b, number: u64::from(serial), bytes, used: tick }
+        } else {
+            let buf = MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (key.width as i32, key.height as i32), 1, Transform::Normal, None);
+            Piece { buf: Some(buf), px: None, a, b, number: u64::from(serial), bytes, used: tick }
+        };
+        if let Some(s) = self.painter.painting() {
+            s.pieces.insert(key, piece);
         }
         if is_current {
             self.schedule_redraw();
         }
         self.painter_maybe_switch();
         self.painter_pump();
-    }
-
-    fn painter_gone(&mut self, link: &ObjectId) {
-        let who = self.painter_name(link);
-        self.painter.links.remove(link);
-        self.painter.asks.retain(|_, a| a.link != *link);
-        if let Some(c) = self.painter.current.as_mut().filter(|c| c.link.as_ref() == Some(link)) {
-            c.link = None;
-            tracing::info!("painter: {who} is gone; set `{}` stays shown", c.name);
-        }
-        if self.painter.coming.as_ref().is_some_and(|c| c.link.as_ref() == Some(link))
-            && let Some(c) = self.painter.coming.take()
-        {
-            self.painter_abandon(c, "its painter is gone");
-        }
+        Ok(())
     }
 
     /// The check's `test_piece`: show a piece at a place (logical points).
     pub fn painter_test_show(&mut self, key: Key, at: Rectangle<i32, Logical>) {
-        self.painter.want(key.clone());
         self.painter.test_shown.push((key, at));
-        self.painter_pump();
         self.schedule_redraw();
     }
 }
 
-/// The piece's pixels, copied (premultiplied ARGB, little-endian as in
-/// memory), after every check; or why it is refused.
-fn copy(buffer: &WlBuffer, key: &Key) -> Result<Vec<u8>, String> {
-    let r = with_buffer_contents(buffer, |ptr, len, d| {
-        let (bw, bh) = bound(key.kind).ok_or("an unknown kind")?;
+/// Copy a piece's pixels into `dst` (allocated by the caller, of the size
+/// asked), after every check. Inside the pool's access nothing is allocated
+/// and nothing with a destructor is made: only integer checks and raw
+/// copies, never a slice over memory the other process can write.
+fn copy(buffer: &WlBuffer, key: &Key, dst: &mut [u8]) -> Result<(), Violation> {
+    let (bw, bh) = bound(key.kind).ok_or(Violation(Error::OverBound, "an unknown kind"))?;
+    let (kw, kh) = (key.width as usize, key.height as usize);
+    debug_assert_eq!(dst.len(), kw * kh * 4);
+    let out = dst.as_mut_ptr();
+    let r = with_buffer_contents(buffer, |ptr, len, d| -> Result<bool, Violation> {
         if d.width <= 0 || d.height <= 0 || d.width as u32 > bw || d.height as u32 > bh {
-            return Err(format!("{}x{} is over the bound of its kind ({bw}x{bh})", d.width, d.height));
+            return Err(Violation(Error::OverBound, "a piece over its kind's bound"));
         }
-        if (d.width as u32, d.height as u32) != (key.width, key.height) {
-            return Err(format!("wrong size: {}x{}, asked {}x{}", d.width, d.height, key.width, key.height));
+        if (d.width as usize, d.height as usize) != (kw, kh) {
+            return Err(Violation(Error::BadSize, "a piece not of the size asked"));
         }
         let opaque = match d.format {
             wl_shm::Format::Argb8888 => false,
             wl_shm::Format::Xrgb8888 => true,
-            f => return Err(format!("format {f:?}: argb8888 or xrgb8888 only")),
+            _ => return Err(Violation(Error::BadFormat, "argb8888 or xrgb8888 only")),
         };
-        let (w, h) = (d.width as usize, d.height as usize);
-        let row = w * 4;
-        let stride = usize::try_from(d.stride).map_err(|_| "a negative stride")?;
-        let offset = usize::try_from(d.offset).map_err(|_| "a negative offset")?;
+        let row = kw * 4;
+        let (Ok(stride), Ok(offset)) = (usize::try_from(d.stride), usize::try_from(d.offset)) else {
+            return Err(Violation(Error::BadFormat, "a negative stride or offset"));
+        };
         if stride < row {
-            return Err("a stride shorter than a row".into());
+            return Err(Violation(Error::BadFormat, "a stride shorter than a row"));
         }
-        let end = stride.checked_mul(h - 1).and_then(|v| v.checked_add(row)).and_then(|v| v.checked_add(offset));
+        let end = stride.checked_mul(kh - 1).and_then(|v| v.checked_add(row)).and_then(|v| v.checked_add(offset));
         if end.is_none_or(|e| e > len) {
-            return Err("the buffer runs past its pool".into());
+            return Err(Violation(Error::BadPool, "the buffer runs past its pool"));
         }
-        let mut px = vec![0u8; row * h];
-        for y in 0..h {
-            // SAFETY: offset + stride * y + row <= len, checked above, and
-            // the pool maps len bytes (Smithay catches a pool shrunk under us).
-            let src = unsafe { std::slice::from_raw_parts(ptr.add(offset + stride * y), row) };
-            px[y * row..(y + 1) * row].copy_from_slice(src);
+        for y in 0..kh {
+            // SAFETY: offset + stride * y + row <= len (checked above), the
+            // pool maps len bytes (Smithay maps zeroes over a part the
+            // client cut away), and dst holds kh rows of `row` bytes.
+            unsafe { std::ptr::copy_nonoverlapping(ptr.add(offset + stride * y), out.add(y * row), row) };
         }
-        if opaque {
-            for c in px.as_chunks_mut::<4>().0 {
-                c[3] = 0xff;
-            }
-        }
-        Ok(px)
+        Ok(opaque)
     });
-    match r {
-        Ok(r) => r.map_err(|e: String| e),
-        Err(e) => Err(format!("not a shared-memory buffer ({e:?})")),
+    let opaque = match r {
+        Ok(r) => r?,
+        Err(BufferAccessError::BadMap) => return Err(Violation(Error::BadPool, "its pool could not be read (made smaller)")),
+        Err(_) => return Err(Violation(Error::NotShm, "not a wl_shm buffer")),
+    };
+    if opaque {
+        for c in dst.as_chunks_mut::<4>().0 {
+            c[3] = 0xff;
+        }
     }
+    Ok(())
 }
 
 impl GlobalDispatch2<RougePainterManagerV1, Comp> for PainterGlobal {
     fn bind(&self, state: &mut Comp, _: &DisplayHandle, client: &Client, res: New<RougePainterManagerV1>, init: &mut DataInit<'_, Comp>) {
         let res = init.init(res, PainterData);
-        let proc_ = client.get_data::<ClientState>().and_then(|d| d.shell);
-        state.painter.links.insert(res.id(), Link { res, proc_, outstanding: 0, refusals: 0, hellos: 0 });
+        state.painter_bind(client, res);
     }
 
     /// The shell's processes only.
@@ -669,20 +781,25 @@ impl GlobalDispatch2<RougePainterManagerV1, Comp> for PainterGlobal {
 
 impl Dispatch2<RougePainterManagerV1, Comp> for PainterData {
     fn request(&self, state: &mut Comp, _: &Client, res: &RougePainterManagerV1, req: Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
-        let link = res.id();
-        if !state.painter.links.contains_key(&link) {
+        // A painter replaced by another is ignored (its buffers released).
+        if !state.is_link(res) {
+            if let Request::Piece { buffer, .. } = req {
+                buffer.release();
+            }
             return;
         }
         match req {
             Request::Destroy => {}
-            Request::Hello { set } => state.painter_hello(link, set),
-            Request::Piece { serial, buffer, a, b } => state.painter_piece(link, serial, buffer, a, b),
-            Request::Failed { serial, reason } => state.painter_failed(link, serial, &reason),
+            Request::Hello { set } => state.painter_hello(res, set),
+            Request::Piece { serial, buffer, a, b } => state.painter_piece(res, serial, buffer, a, b),
+            Request::Failed { serial, reason } => state.painter_failed(res, serial, &reason),
         }
     }
 
     fn destroyed(&self, state: &mut Comp, _: ClientId, res: &RougePainterManagerV1) {
-        state.painter_gone(&res.id());
+        if state.is_link(res) {
+            state.painter_link_gone();
+        }
     }
 }
 
@@ -692,13 +809,36 @@ mod tests {
 
     #[test]
     fn keys_are_bounded() {
-        assert!(Key::new(TITLE, 0, 2048, 256, 120, "t").is_some());
-        assert!(Key::new(TITLE, 0, 2049, 256, 120, "t").is_none());
-        assert!(Key::new(SHADOW, 0, 512, 513, 120, "").is_none());
-        assert!(Key::new(99, 0, 1, 1, 120, "").is_none());
-        assert!(Key::new(BUTTON, 0, 0, 1, 120, "").is_none());
+        let l = Appearance::Light;
+        assert!(Key::new(TITLE, 0, 2048, 128, 120, l, "t").is_some());
+        assert!(Key::new(TITLE, 0, 2049, 128, 120, l, "t").is_none());
+        assert!(Key::new(TITLE, 2, 10, 10, 120, l, "t").is_none());
+        assert!(Key::new(SHADOW, 3, 512, 513, 120, l, "").is_none());
+        assert!(Key::new(SHADOW, 1, 100, 100, 120, l, "").is_none(), "radius 0");
+        assert!(Key::new(SHADOW, 3, 100, 100, 120, l, "x").is_none(), "text on a shadow");
+        assert!(Key::new(99, 0, 1, 1, 120, l, "").is_none());
+        assert!(Key::new(BUTTON, 0, 0, 1, 120, l, "").is_none());
+        assert!(Key::new(BUTTON, 0, 1, 1, 0, l, "").is_none(), "scale 0");
         let long = "é".repeat(400);
-        let k = Key::new(TITLE, 0, 10, 10, 120, &long).unwrap();
+        let k = Key::new(TITLE, 0, 10, 10, 120, l, &long).unwrap();
         assert!(k.text.len() <= TEXT_MAX && long.starts_with(&k.text));
+    }
+
+    #[test]
+    fn numbers_by_kind() {
+        let l = Appearance::Light;
+        let s = Key::new(SHADOW, 3, 100, 100, 120, l, "").unwrap();
+        assert!(s.numbers_ok(50, 50) && s.numbers_ok(0, 0) && !s.numbers_ok(51, 0) && !s.numbers_ok(10, 11) && !s.numbers_ok(-1, 0));
+        let c = Key::new(CURSOR, 0, 32, 32, 120, l, "default").unwrap();
+        assert!(c.numbers_ok(31, 0) && !c.numbers_ok(32, 0));
+        let b = Key::new(BAR_MIDDLE, 0, 10, 10, 120, l, "").unwrap();
+        assert!(b.numbers_ok(0, 0) && !b.numbers_ok(1, 0));
+    }
+
+    #[test]
+    fn names_and_logs() {
+        assert!(name_ok("rouge-1.2_a") && !name_ok("") && !name_ok("a b") && !name_ok("a\n") && !name_ok(&"a".repeat(65)));
+        assert_eq!(logged("a\nb"), "a\\nb");
+        assert!(logged(&"\n".repeat(400)).len() <= LOGGED_MAX);
     }
 }

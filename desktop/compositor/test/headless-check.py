@@ -1254,7 +1254,9 @@ def stage1(renderer, target, work):
 
 def painter(renderer, target, work):
     """T120 stage 2 (i): rouge_painter_v1 and the piece store, with the test
-    painter (examples/test-painter.rs). Each check names its point."""
+    painter (examples/test-painter.rs), after the outside reviews' smaller
+    model: one painter, a violation is a protocol error, only pictures
+    complete a set. Each check names its point (README, the table)."""
     rt = os.path.join(work, renderer + "-painter")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -1270,82 +1272,147 @@ def painter(renderer, target, work):
 
     def show(ctl):
         for kind, state, w, h, x, y in shown:
-            ask(ctl, {"cmd": "test_piece", "kind": kind, "state": state, "width": w, "height": h, "text": "Title",
-                      "x": x, "y": y})
+            r = ask(ctl, {"cmd": "test_piece", "kind": kind, "state": state, "width": w, "height": h,
+                          "text": "Title" if kind == 6 else "", "x": x, "y": y})
+            assert r.get("ok"), r
 
     def colours(ctl):
         _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
-        return [pixel(rows, x + w // 2, y + h // 2) for _, _, w, h, x, y in shown], rows
+        return [pixel(rows, x + w // 2, y + h // 2) for _, _, w, h, x, y in shown]
 
-    def log_of(name):
-        return open(os.path.join(rt, name + ".log"), errors="replace").read().splitlines()
+    def all_of(ctl, c):
+        return all(close(x, c) for x in colours(ctl))
 
-    # --- 1: pieces placed where asked; an ordinary client cannot bind; the
-    # painter killed with every picture unchanged.
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-paint1", env, ("--no-shell-folders", "--shell", f"{tp} --set a --color 3366cc"))
+    def lines(name, *words):
+        text = open(os.path.join(rt, name + ".log"), errors="replace").read().splitlines()
+        return [l for l in text if all(w in l for w in words)]
+
+    def comp_with(name, *painters, extra_env=None):
+        args = ["--no-shell-folders"]
+        for pa in painters:
+            args += ["--shell", f"{tp} {pa}"]
+        return start(renderer, target, rt, name, dict(env, **(extra_env or {})), tuple(args))
+
+    # --- One painter, nothing shown at its hello; then placed; then killed.
+    comp, ctl, cenv, log = comp_with("wayland-paint1", "--set a --color 3366cc")
     p = Probe(target, cenv)
     try:
         check(p("has rouge_painter_manager_v1").endswith("no"), f"{renderer}: an ordinary client is not offered the painter's global (painter)")
+        ok = wait_for(lambda: lines("wayland-paint1", "switched to set `a` (0 pieces"), 3)
+        check(ok, f"{renderer}: a hello with nothing shown switches to the set at once (A3, empty)")
         show(ctl)
-        placed = wait_for(lambda: all(close(c, BLUE) for c in colours(ctl)[0]), 5)
-        got = colours(ctl)[0]
-        check(placed, f"{renderer}: the painter's pieces are placed where asked: {got} (painter)")
+        placed = wait_for(lambda: all_of(ctl, BLUE), 5)
+        check(placed, f"{renderer}: the painter's pieces are placed where asked: {colours(ctl)} (painter)")
         before = ask(ctl, {"cmd": "picture"})["png"]
-        pid = int(re.search(r"started \(pid (\d+)\)", "\n".join(log_of("wayland-paint1"))).group(1))
+        pid = int(re.search(r"started \(pid (\d+)\)", "\n".join(lines("wayland-paint1", "started (pid"))).group(1))
         os.kill(pid, signal.SIGKILL)
         time.sleep(0.05)
         during = ask(ctl, {"cmd": "picture"})["png"]
-        wait_for(lambda: sum("started (pid" in l for l in log_of("wayland-paint1")) >= 2, 3)
+        wait_for(lambda: len(lines("wayland-paint1", "started (pid")) >= 2, 3)
         time.sleep(0.5)
         after = ask(ctl, {"cmd": "picture"})["png"]
         check(before == during == after, f"{renderer}: the painter killed and started again: every picture unchanged (painter)")
+        # Wanted means on screen: with nothing shown, a new set needs nothing.
+        ask(ctl, {"cmd": "test_piece_clear"})
     finally:
         p.close()
         stop(comp, log)
 
-    # --- 2: refusals, each in one log line: wrong size, over the bound, a
-    # serial never asked, a serial asked of another painter.
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-paint2", env,
-                                 ("--no-shell-folders", "--shell", f"{tp} --set a --mode hostile", "--shell", f"{tp} --mode steal --wait 1000"))
+    # --- Each violation: a protocol error, one log line, the painter gone,
+    # the compositor fine.
+    for mode, code in (("wrong-size", "bad_size"), ("over-bound", "over_bound"), ("unasked", "unasked"),
+                       ("bad-numbers", "bad_numbers"), ("bad-name", "bad_set_name"), ("hello-flood", "too_many_hellos"),
+                       ("bind-twice", "already_bound")):
+        name = "wayland-v-" + mode
+        comp, ctl, cenv, log = comp_with(name, f"--set v --mode {mode}")
+        try:
+            show(ctl)
+            got = wait_for(lambda: lines(name, "painter:", "protocol error"), 3) or []
+            time.sleep(0.3)
+            errs = lines(name, "painter:", "protocol error")
+            starts = len(lines(name, "started (pid"))
+            check(got and all(code in l for l in errs) and len(errs) <= starts and starts >= 2
+                  and ask(ctl, {"cmd": "info"}).get("ok") is True,
+                  f"{renderer}: {mode}: a protocol error `{code}`, one line a time, the painter gone and started again "
+                  f"({len(errs)} lines, {starts} starts) (A2)")
+        finally:
+            stop(comp, log)
+
+    # --- A pool made empty under the piece: refused, and nothing kept, over
+    # many tries (24 painters, each started up to four times).
+    name = "wayland-v-truncate"
+    comp, ctl, cenv, log = comp_with(name, *[f"--set t --mode truncate --wait {150 * i}" for i in range(24)])
     try:
-        show(ctl)
-        time.sleep(1.5)
-        text = log_of("wayland-paint2")
-        hostile = [l for l in text if "painter: piece refused from shell process 0," in l]
-        steal = [l for l in text if "painter: piece refused from shell process 1," in l]
-        for why in ("wrong size", "over the bound", "not asked"):
-            n = sum(why in l for l in hostile)
-            check(n == 1, f"{renderer}: a piece {why} is refused, in one log line: {n} (painter)")
-        n = sum("asked of another painter" in l for l in steal)
-        check(n >= 1, f"{renderer}: a piece for a serial asked of another painter is refused: {n} (painter)")
-        check(len(steal) <= 8 and any("process 1: further refusals are not logged" in l for l in text),
-              f"{renderer}: a flood of 40 refusals costs 8 log lines and one more: {len(steal)} (painter)")
-        check(ask(ctl, {"cmd": "info"}).get("ok") is True, f"{renderer}: and the compositor answers (painter)")
+        r = ask(ctl, {"cmd": "test_piece", "kind": 6, "state": 0, "width": 2048, "height": 128, "text": "T", "x": 0, "y": 0})
+        wait_for(lambda: lines(name, "protocol error"), 5)
+
+        def rss():
+            with open(f"/proc/{comp.pid}/status") as f:
+                return int(next(l for l in f if l.startswith("VmRSS:")).split()[1]) // 1024
+        r0 = rss()
+        wait_for(lambda: len(lines(name, "left stopped")) >= 24, 40, 0.5)
+        errs = lines(name, "protocol error")
+        grew = rss() - r0
+        check(r.get("ok") and len(errs) >= 50 and all("bad_pool" in l for l in errs) and grew < 24
+              and ask(ctl, {"cmd": "info"}).get("ok") is True,
+              f"{renderer}: a pool made empty under its piece: {len(errs)} protocol errors `bad_pool`, the compositor grew {grew} MiB (B6)")
     finally:
         stop(comp, log)
 
-    # --- 3: a second set replaces the first all at once; before any piece,
-    # the fallback.
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-paint3", env,
-                                 ("--no-shell-folders", "--shell", f"{tp} --set a --color 3366cc --wait 1000",
-                                  "--shell", f"{tp} --set b --color cc3333 --wait 3000 --slow 700"))
+    # --- A second painter replaces the first: the first's late answers are
+    # ignored; the new set comes all at once; the fallback before it.
+    name = "wayland-paint-replace"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc --slow 1500", "--set b --color cc3333 --wait 800 --slow 300")
     try:
         show(ctl)
-        wait_for(lambda: all(close(c, f) for c, f in zip(colours(ctl)[0], FALLBACK)), 1)
-        got = colours(ctl)[0]
+        wait_for(lambda: all(close(c, f) for c, f in zip(colours(ctl), FALLBACK)), 1)
+        got = colours(ctl)
         check(all(close(c, f) for c, f in zip(got, FALLBACK)), f"{renderer}: before the first piece, the fallback made in code: {got} (painter)")
-        check(wait_for(lambda: all(close(c, BLUE) for c in colours(ctl)[0]), 5), f"{renderer}: then the first set (painter)")
-        wait_for(lambda: any("set `b`" in l and "switching" in l for l in log_of("wayland-paint3")), 5)
+        wait_for(lambda: lines(name, "replaces shell process 0"), 3)
         mixed = []
         end = time.monotonic() + 4
-        while time.monotonic() < end and not any("switched to set `b`" in l for l in log_of("wayland-paint3")):
-            cs = colours(ctl)[0]
-            if not (all(close(c, BLUE) for c in cs) or all(close(c, RED) for c in cs)):
+        while time.monotonic() < end and not lines(name, "switched to set `b`"):
+            cs = colours(ctl)
+            if not (all(close(c, f) for c, f in zip(cs, FALLBACK)) or all(close(c, RED) for c in cs)):
                 mixed.append(cs)
             time.sleep(0.1)
-        cs = colours(ctl)[0]
-        check(not mixed and all(close(c, RED) for c in cs),
-              f"{renderer}: a second set replaces the first all at once: mixed pictures {len(mixed)}, last {cs} (painter)")
+        time.sleep(2.5)
+        cs = colours(ctl)
+        check(not mixed and all(close(c, RED) for c in cs) and not lines(name, "protocol error"),
+              f"{renderer}: a new painter replaces the old, whose late answers are ignored, and its set comes all at once: "
+              f"mixed {len(mixed)}, last {cs} (A1, painter)")
+    finally:
+        stop(comp, log)
+
+    # --- What abandons a coming set and keeps the one shown: a failed, a
+    # question left unanswered (late answers dropped, no error), a hello
+    # of the set shown.
+    for mode, extra, why in (("fail", "", "failed"), ("normal", " --slow 1200", "in time"), ("back", " --back a", "cancelled")):
+        name = "wayland-abandon-" + mode
+        comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", f"--set b --color cc3333 --wait 1000 --mode {mode}{extra}",
+                                         extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "500"})
+        try:
+            show(ctl)
+            wait_for(lambda: all_of(ctl, BLUE), 5)
+            wait_for(lambda: lines(name, "set `b`", "abandoned") or lines(name, "set `b`", "cancelled"), 5)
+            time.sleep(2.0)
+            said = lines(name, "set `b`", "abandoned") + lines(name, "set `b`", "cancelled")
+            escaped = mode != "fail" or any("on purpose\\nwith" in l for l in lines(name, "could not paint"))
+            check(said and all_of(ctl, BLUE) and not lines(name, "protocol error") and not lines(name, "switched to set `b`") and escaped,
+                  f"{renderer}: {mode}: the coming set is given up ({why}) and the one shown stays: {said[:1]} (A3, A4)")
+        finally:
+            stop(comp, log)
+
+    # --- Wanted means on screen: with nothing shown, a new painter's set
+    # needs nothing.
+    name = "wayland-wanted"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", "--set b --wait 1200")
+    try:
+        show(ctl)
+        wait_for(lambda: all_of(ctl, BLUE), 5)
+        ask(ctl, {"cmd": "test_piece_clear"})
+        ok = wait_for(lambda: lines(name, "switched to set `b` (0 pieces"), 4)
+        check(ok, f"{renderer}: once nothing is shown, a new set asks for nothing and switches at once (A5)")
     finally:
         stop(comp, log)
 

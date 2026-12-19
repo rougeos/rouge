@@ -321,18 +321,21 @@ What a client can and cannot do today:
   one would misplace a window, not end the session.
 - The control socket (above) reads the screen and is off unless asked for.
 - The painter's global, `rouge_painter_manager_v1`, is offered on the shell's connections only,
-  as layer-shell is. The compositor treats a painter as hostile all the same: a piece for a serial
-  it never asked, or asked of another painter, is refused and changes nothing; a piece's size is
-  checked against its kind's bound (a title at most 2048x256 pixels, a shadow 512x512, a bar's
-  middle 1024x256, others 256x256), then against the size asked, then its format, stride and
-  offset against the pool's real length, all before a byte is read, and the buffer is released
-  at once. A painter has at most 32 questions open, each closed after 5 s; the store holds at
-  most 64 MiB and 256 pieces in use, pieces not in use dropped first, oldest first, and a piece
-  that still does not fit refused. A coming set whose painter does not answer in time is
-  abandoned and the shown one kept. A set's name is at most 128 bytes with no control
-  characters, a title at most 512 bytes (cut at a character), a failure's reason is logged cut
-  to 256 bytes; none is used as anything but text. Refusals and set changes are logged, 8 lines
-  a painter at most, then one line saying the rest are not.
+  as layer-shell is, and the compositor treats the painter as hostile all the same. There is one
+  painter: a client binds the global once, and a bind by another client replaces the painter,
+  whose questions are dropped and whose requests are ignored from then on. Anything a painter
+  sends that it was not asked, or not as asked, is a protocol error (codes in the XML), one log
+  line, and the client is gone; the shell's restart rule (three in 60 s, then left stopped) bounds
+  a painter that keeps doing it. That covers a serial never asked, a piece of the wrong size, over
+  its kind's bound (a shadow 512x512 pixels, a title 2048x128, a bar's middle 1024x128, others
+  smaller), in another format, not shared memory, with numbers out of range for its kind, or whose
+  pool was made smaller; a bad set name (1 to 64 letters, digits, `.`, `_`, `-`); more than 4
+  hellos in 10 s; a second bind. Sizes are checked before a byte is read; the copy goes into
+  memory allocated before the pool is touched, by raw copies, and the buffer is released at once.
+  The painter has at most 32 questions open, closed after 5 s by one timer. The store holds at
+  most 96 MiB (its worst case: two sets of 48 pieces of 1 MiB; a desktop uses a few MiB), pieces
+  not shown dropped first; a coming set it cannot hold is abandoned. Strings from the painter are
+  logged escaped, then cut to 256 bytes; a title is at most 512 bytes and only ever drawn as text.
 
 ## Not in it yet
 
@@ -486,13 +489,18 @@ un-maximizes and moves it (`windows` reports `maximized`).
 
 Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
 shell process that hands over plain coloured pieces made in code and can be told to misbehave),
-each check naming its point: an ordinary client is not offered the painter's global; the pieces
-shown with `test_piece` (test input only) are placed where asked; the painter killed and started
-again leaves every picture unchanged (three pictures compared byte for byte); a piece one pixel
-too wide, one over its kind's bound, and one for a serial never asked are each refused in one log
-line; pieces for serials asked of another painter are refused, and a flood of 40 costs 8 log
-lines and one more; before any piece the fallback is drawn; and a second set replaces the first
-all at once (pictures taken every 100 ms while it comes in show no mix).
+each check naming its point: an ordinary client is not offered the painter's global; a hello with
+nothing shown switches at once; the pieces shown with `test_piece` (test input only) are placed
+where asked; the painter killed and started again leaves every picture unchanged (three pictures
+compared byte for byte); each violation (a piece of the wrong size, over its bound, for a serial
+never asked, with bad numbers; a bad set name; a flood of hellos; a second bind) is a protocol
+error with its code, one log line a time, and the painter is started again; a pool made empty
+under its piece, 96 times by 24 painters, is a protocol error each time and the compositor's
+memory does not grow; before any piece the fallback is drawn; a new painter replaces the old one,
+whose late answers are ignored, and its set comes all at once (pictures every 100 ms show no mix);
+a `failed`, a question left unanswered (its late answer dropped without an error), and a hello of
+the set shown each give up a coming set and keep the one shown; and once nothing is shown a new
+set asks for nothing.
 
 Then shadows and corners (task T120, stage 2 (ii)), by picture, with the test painter's pieces
 (a band reaching 24 points when active, 12 when inactive; a 12-point corner): a window with no
