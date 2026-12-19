@@ -522,7 +522,7 @@ def t_install():
         v.run(f"printf 'label: gpt\\nsize=2G\\nsize=2G\\nsize=2G\\n' | sfdisk -q /dev/{d1} && udevadm settle && "
               f"mkfs.btrfs -q -f /dev/{d1}p1 && sync", check=True)
         before = {p: file_hash(p) for p in (t1, t2, t3)}
-        _, mounts0 = v.run("wc -l < /proc/self/mountinfo")
+        _, mounts0 = v.run("findmnt -rn -o TARGET | sort -u")
         F = f"--follow {follow}"
         cases = [
             ("the disk it runs from", f"rouge-install {F} --from-self /dev/vda", 1, "the disk this system runs from"),
@@ -564,9 +564,11 @@ def t_install():
         V.note("I1", "offline install", offline and rc == 0 and "Installed on" in out,
                f"--- network card cut at the VM (registry unreachable: {offline}); install of the installer's own image onto {d2} "
                f"(24 GiB), typed: status {rc}, {time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
-        _, mounts1 = v.run("wc -l < /proc/self/mountinfo; ls -d /run/rouge-install.* 2>/dev/null | wc -l")
-        V.note("I1", "nothing left", mounts1.split()[:1] == mounts0.split()[:1] and mounts1.split()[-1:] == ["0"],
-               f"mounts before {mounts0.strip()}, after and folders left: {mounts1.split()}")
+        _, mounts1 = v.run("findmnt -rn -o TARGET | sort -u")
+        _, left = v.run(f"ls -d /run/rouge-install.* 2>/dev/null | wc -l; findmnt -rn -o SOURCE | grep -c -E '{d1}|{d2}|{d3}' || true")
+        new = sorted(set(mounts1.split()) - set(mounts0.split()))
+        V.note("I1", "nothing left", not new and left.split()[:2] == ["0", "0"],
+               f"mount points added on the installer: {new or 'none'}; folders left, mounts of the targets: {left.split()}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         V.note("I1", "harness", False, f"harness error: {e!r}")
@@ -619,7 +621,9 @@ def t_install():
     try:
         v, mm, d_ours = started("I2", t1, True, "ours")
         try:
-            _, cred = v.run("mkdir -p /run/e && mount -o ro /dev/vda1 /run/e && cat /run/e/loader/credentials/rouge.dev.authorized_keys.cred; umount /run/e")
+            # The ESP is mounted on /boot (or found and mounted read-only).
+            _, cred = v.run("e=$(findmnt -n -o TARGET -S /dev/vda1 | head -1); [ -n \"$e\" ] || { mkdir -p /run/e && mount -o ro /dev/vda1 /run/e && e=/run/e; }; "
+                            "cat \"$e/loader/credentials/rouge.dev.authorized_keys.cred\"")
             V.note("I2", "key file", cred.strip().splitlines()[-1:] == [pub], f"the ESP's key file: {cred.strip()}")
             r = subprocess.run(["ssh", "-i", key, "-p", str(SSH_PORT), "-o", "StrictHostKeyChecking=no", "-o",
                                 "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",

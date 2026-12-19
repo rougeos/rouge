@@ -471,9 +471,14 @@ def check_image(o, arch):
     return f"{ref} (digest {json.loads(r.stdout).get('Digest')})"
 
 
-def confirm(t):
+def on_terminal():
     if not (os.isatty(0) and os.isatty(1)):
         raise Refuse("not on a terminal, so the disk's name cannot be typed back")
+
+
+def confirm(t):
+    on_terminal()
+    sys.stdout.flush()
     try:
         answer = input(f"Type the disk's name ({t['name']}) to erase it, anything else to stop: ")
     except EOFError:
@@ -697,6 +702,7 @@ def main(argv):
         if not ok:
             raise Refuse(why)
         image = check_image(o, arch)
+        on_terminal()
         show(t, image, o["follow"], keys)
         confirm(t)
     except (Refuse, OSError) as e:
