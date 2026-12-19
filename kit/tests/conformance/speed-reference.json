@@ -1,0 +1,5 @@
+{
+  "_": "Each architecture's runners at a fixed workload (tests/lib/speed.mjs), when canvas.switch's slowest entry renders as it did on the morning of 2026-12-19 (tests/conformance/speed.py). Empty until measured: without a figure the checks are judged as before.",
+  "arm64": {},
+  "x86_64": {}
+}

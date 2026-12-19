@@ -75,6 +75,38 @@ The four test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`
 reference. x86_64 (`ubuntu-24.04`) runs the same jobs and reports, but its failures do not fail
 the run until it is proven.
 
+## Unjudged by speed
+
+A check that counts frames (`canvas.switch`; its assistive variant is a REPORT line already)
+cannot tell slow code from a slow machine. On 2026-12-19 the same code's React render of the
+canvas's slowest entry (Panning) took 25 to 27 ms on the morning's runners and 31 to 53 ms on
+later ones, `others_cores` (the load guard) read 0.01 throughout, and one conformance job in four
+failed `canvas.switch` on code that had not changed in that respect (T252). So the conformance job
+first times a fixed workload of ours (`tests/lib/speed.mjs`: a JavaScript loop and one React render
+of a fixed tree, each the median of seven) and prints it as `REPORT runner.speed`, with `ratio`:
+its React render time over the figure stored for that architecture's runners in
+`tests/conformance/speed-reference.json`. Every frame-count check prints the ratio beside its
+figures (`speed_ratio`), and when the ratio is over 1.3 (`tests/conformance/speed.py`) it prints
+`UNJUDGED` with the ratio instead of a verdict.
+
+- **UNJUDGED is not a pass.** The figures were measured and are in the line; nobody judged them.
+  The limit is never scaled by the ratio: a scaled limit would hide what a slow machine did.
+- **A change that touches the canvas's switching or an entry's first frames**, landing on a run
+  where these checks were unjudged by speed, is judged on the remote machine before it lands
+  (`kit/tests/tools/remote`: `tests/conformance/run.py --only switch` in a session, or the A/B of
+  `tests/bench/images_ab.py`, as T252 did), and the numbers go in the task's log.
+- **The margin** comes from the day's runs replayed with Panning's own render as the gauge (the
+  morning's job on each architecture as 1.0): judged and passing at 1.00 (worst switch 4.06 and
+  3.87), 1.24 (4.72) and 1.26 (4.02); at 1.41 to 2.11 the same code passed (4.61 to 5.55) and
+  failed (6.15, 6.56). With the rule, the two red jobs and five green ones of that day would have
+  been UNJUDGED, and the four at 1.26 or under judged as they were.
+- **The reference figures** are each architecture's runners at the fixed workload on a normal
+  day. Without a figure for an architecture, `ratio` is null and the checks are judged as before.
+  `KIT_SLOW_RATIO` and `KIT_SPEED_REFERENCE` change the margin and the file, for testing.
+- `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
+  show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
+  is not under this rule yet.
+
 ## What runs where
 
 | Run | arm64 | macOS | x86_64 |
