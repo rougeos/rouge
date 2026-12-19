@@ -112,6 +112,27 @@ Windows, no Wayland display) and when the first surface is refused otherwise.
 On macOS, the pieces are developed and reviewed in the canvas, as the desktop's prototypes are;
 there is no development mode that shows them on the Mac.
 
+## How the compositor starts it
+
+Our compositor starts the desktop's pieces from small files in root's folders
+(`/usr/share/rouge/shell.d/`, then `/etc/rouge/shell.d/`; desktop/compositor/README.md, "The
+shell's pieces from folders"). The element that installs a shell app writes its file at build
+time with the CLI, from the app's own declaration, so that the piece is defined in one place:
+
+```
+cd apps/shell-background
+kit-react shell-piece --name background --installed /usr/lib/rouge/apps/background --order 10 \
+  --out "$DESTDIR/usr/share/rouge/shell.d/background.shell"
+```
+
+`--name` is the piece's name, by convention the `ShellSurface`'s `name`; `--installed` is where the
+app (its package.json and bundle) is installed; `--bundle` (default `dist/app.mjs`, relative to
+it), `--launcher` (default `/usr/bin/kit-react`) and `--order` (0 to 999, default 500) are
+optional. The file's command is `<launcher> start --app <installed> --bundle <bundle>`, run with
+no shell: every path must be absolute and hold no blank, and an app with a window gets no piece;
+the command refuses otherwise, with the reason, and exits 1. `start --app DIR` starts the app
+installed in DIR from anywhere (the compositor gives its pieces no working folder).
+
 ## The app's id
 
 Declared once, in the `kit` section of the app's `package.json`:

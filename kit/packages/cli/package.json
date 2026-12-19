@@ -12,7 +12,8 @@
     "./launch": "./node/launch.mjs",
     "./build": "./node/build.mjs",
     "./fonts": "./node/fonts.mjs",
-    "./declaration": "./node/declaration.mjs"
+    "./declaration": "./node/declaration.mjs",
+    "./piece": "./node/piece.mjs"
   },
   "bin": {
     "kit-react": "./node/cli.mjs"
