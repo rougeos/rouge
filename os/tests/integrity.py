@@ -2292,9 +2292,12 @@ def t_session_ours():
     try:
         v.start()
         v.login(300)
-        if v.run(f"command -v rouge-session && test -x {ours}")[0] != 0:
+        # G6 runs on the TEST disk only (integrity.yml's graphics group),
+        # which must carry both: their absence is a failure, not a record.
+        rc, out = v.run(f"command -v rouge-session && ls -l {ours}")
+        if rc != 0:
             v.poweroff()
-            record("G6", title, crit, "recorded", "this image has no rouge-session or no rouge-compositor")
+            record("G6", title, crit, False, f"the TEST image lacks rouge-session or {ours}:\n{out}")
             return
         v.run("mkdir -p /run/g6 && chmod 755 /run/g6", check=True)
         for u in users:
