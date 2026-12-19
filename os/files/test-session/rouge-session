@@ -4,6 +4,7 @@
 # lab), until a sign-in screen does it.
 #
 #   rouge-session start USER [--software | --hardware] [--scale S]
+#                     [--compositor anvil | rouge]
 #                     the user must be signed in (rouge-accounts signin);
 #                     opens the user's logind session on seat0, virtual
 #                     terminal 8, and starts the compositor as the user
@@ -11,7 +12,15 @@
 #                     rouge-compositor.service). Software rendering is
 #                     chosen when the screen's card has no GL (virtio-gpu
 #                     without virgl, a plain framebuffer); --software or
-#                     --hardware overrides the choice
+#                     --hardware overrides the choice. --compositor rouge
+#                     runs the desktop's compositor (rouge/compositor.bst,
+#                     with its control socket) in place of the TEST one, for
+#                     this user and this session only: the choice is
+#                     /run/rouge-session/USER, which the leader reads and
+#                     turns into a drop-in of the user's own runtime units
+#                     (and removes when the session ends); it chooses its
+#                     renderer itself, so --software and --hardware are
+#                     refused with it. Without the option: anvil
 #   rouge-session status USER
 #                     the session as logind shows it, the compositor's unit,
 #                     process, cgroup and socket
@@ -76,21 +85,44 @@ screen_driver() {
   done
 }
 
+OURS=/usr/libexec/rouge-compositor
+
 cmd_start() {
-  soft=auto; scale=""
+  soft=auto; scale=""; comp=anvil
   while [ $# -gt 0 ]; do
     case "$1" in
       --software) soft=1; shift ;;
       --hardware) soft=""; shift ;;
       --scale) scale=$2; shift 2 ;;
+      --compositor) comp=${2:-}; shift 2 ;;
       *) die "start: unknown option $1" ;;
     esac
   done
+  case "$comp" in
+    anvil) ;;
+    rouge)
+      [ "$soft" = auto ] || die "start: --compositor rouge chooses its renderer itself: no --software or --hardware"
+      [ -x "$OURS" ] || die "start: no $OURS in this image" ;;
+    *) die "start: --compositor anvil or rouge" ;;
+  esac
   mountpoint -q "/home/$user" || die "$user is not signed in (rouge-accounts signin $user)"
   systemctl -q is-active "$unit" && die "$user's session is already running"
+  # The per-user choice (TEST image only): read by the leader, as the user,
+  # before it starts the compositor. Written by root, so the user cannot
+  # choose a program; removed first, so a start without the option is anvil.
+  mkdir -p /run/rouge-session && chmod 755 /run/rouge-session
+  rm -f "/run/rouge-session/$user"
+  if [ "$comp" = rouge ]; then
+    printf 'compositor=rouge\nscale=%s\n' "$scale" > "/run/rouge-session/$user"
+    chmod 644 "/run/rouge-session/$user"
+    echo "rouge-session: the desktop's compositor ($OURS), for $user's session"
+    soft=""
+  fi
   # anvil renders on the GPU unless the screen's card has no GL of its own:
   # a virtual card without 3D, or a plain framebuffer.
-  if [ "$soft" = auto ]; then
+  if [ "$comp" = rouge ]; then
+    :
+  elif [ "$soft" = auto ]; then
     set -- $(screen_driver)
     case "${2:-}" in
       virtio_gpu-virgl | simple-framebuffer | simpledrm | efi-framebuffer | bochs* | qxl | cirrus* | vkms | ast | mgag200)
@@ -129,6 +161,9 @@ cmd_start() {
 cmd_stop() {
   systemctl stop "$unit"
   systemctl reset-failed "$unit" 2>/dev/null
+  # The choice of compositor lasts one session (the leader has removed its
+  # drop-in by now).
+  rm -f "/run/rouge-session/$user"
   echo "session unit: $(systemctl show -P ActiveState "$unit"); virtual terminal $(cat /sys/class/tty/tty0/active 2>/dev/null)"
 }
 
