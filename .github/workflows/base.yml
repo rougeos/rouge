@@ -638,7 +638,7 @@ jobs:
             # the udev rule and its program, and the program's logic run in
             # the image itself against a fake /proc (no Nvidia card needed).
             sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -l /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes && udevadm verify --resolve-names=never /usr/lib/udev/rules.d/60-rouge-nvidia.rules' | tee -a out/image-${{ matrix.arch }}.txt
-            sudo podman run --rm -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} sh /t/nvidia-device-nodes.sh /usr/libexec/rouge/nvidia-device-nodes | tee -a out/image-${{ matrix.arch }}.txt
+            sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} sh /t/nvidia-device-nodes.sh /usr/libexec/rouge/nvidia-device-nodes | tee -a out/image-${{ matrix.arch }}.txt
           done
         fi
         if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes 2>/dev/null' | grep .; then

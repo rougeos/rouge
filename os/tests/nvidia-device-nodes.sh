@@ -1,9 +1,11 @@
 #!/bin/sh
 # The logic of nvidia-device-nodes (os/files/nvidia/; task T234), with no
 # Nvidia card: a fake /proc in a scratch folder, nodes made in its dev/.
-# Run as root (mknod, chown), in the image itself by base.yml's lint step:
+# Run as root with CAP_MKNOD (podman leaves it out by default), in the
+# image itself, by base.yml's lint step:
 #
-#   podman run --rm -v os/tests:/t:ro IMAGE sh /t/nvidia-device-nodes.sh \
+#   podman run --rm --cap-add=MKNOD -v os/tests:/t:ro IMAGE \
+#     sh /t/nvidia-device-nodes.sh \
 #     /usr/libexec/rouge/nvidia-device-nodes
 #
 # Prints one line per check and exits non-zero at the first that fails.
