@@ -3,12 +3,15 @@
 # graphical session from a root shell (the serial console in CI, SSH in the
 # lab), until a sign-in screen does it.
 #
-#   rouge-session start USER [--software] [--scale S]
+#   rouge-session start USER [--software | --hardware] [--scale S]
 #                     the user must be signed in (rouge-accounts signin);
 #                     opens the user's logind session on seat0, virtual
 #                     terminal 8, and starts the compositor as the user
 #                     (rouge-session@USER.service, then the user unit
-#                     rouge-compositor.service); --software for a VM
+#                     rouge-compositor.service). Software rendering is
+#                     chosen when the screen's card has no GL (virtio-gpu
+#                     without virgl, a plain framebuffer); --software or
+#                     --hardware overrides the choice
 #   rouge-session status USER
 #                     the session as logind shows it, the compositor's unit,
 #                     process, cgroup and socket
@@ -42,6 +45,11 @@ cmd_status() {
   fi
   [ -d "/run/user/$uid" ] || return 0
   echo "compositor unit: $(as_user systemctl --user show -P ActiveState rouge-compositor.service 2>&1)"
+  # `systemctl -M USER@ --user cat` is refused ("Cannot remotely cat
+  # units": cat reads files and works on the local transport only); as the
+  # user it works: rouge-session status prints where the files are.
+  echo "compositor unit files: $(as_user systemctl --user show -P FragmentPath -P DropInPaths rouge-compositor.service 2>&1 | tr '\n' ' ')"
+  echo "graphical-session.target drop-ins: $(as_user systemctl --user show -P DropInPaths graphical-session.target 2>&1)"
   pid=$(as_user systemctl --user show -P MainPID rouge-compositor.service 2>/dev/null)
   if [ -n "$pid" ] && [ "$pid" != 0 ]; then
     for p in $(pgrep -P "$pid") "$pid"; do
@@ -51,17 +59,47 @@ cmd_status() {
   echo "manager's WAYLAND_DISPLAY: $(as_user systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')"
 }
 
+# The driver of the screen's card (the first card with a connected
+# connector), as "virtio_gpu+virgl" or "virtio_gpu-virgl" for virtio-gpu
+# (feature bit 0 of the virtio device, VIRTIO_GPU_F_VIRGL, from sysfs).
+screen_driver() {
+  for k in /sys/class/drm/card[0-9]*-*; do
+    [ "$(cat "$k/status" 2>/dev/null)" = connected ] || continue
+    c=/sys/class/drm/$(basename "$k" | cut -d- -f1)
+    for v in "$c"/device/virtio[0-9]*; do
+      [ "$(basename "$(readlink "$v/driver" 2>/dev/null)")" = virtio_gpu ] || continue
+      [ "$(cut -c1 "$v/features")" = 1 ] && echo "$(basename "$c") virtio_gpu+virgl" || echo "$(basename "$c") virtio_gpu-virgl"
+      return
+    done
+    echo "$(basename "$c") $(basename "$(readlink "$c/device/driver" 2>/dev/null)")"
+    return
+  done
+}
+
 cmd_start() {
-  soft=""; scale=""
+  soft=auto; scale=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --software) soft=1; shift ;;
+      --hardware) soft=""; shift ;;
       --scale) scale=$2; shift 2 ;;
       *) die "start: unknown option $1" ;;
     esac
   done
   mountpoint -q "/home/$user" || die "$user is not signed in (rouge-accounts signin $user)"
   systemctl -q is-active "$unit" && die "$user's session is already running"
+  # anvil renders on the GPU unless the screen's card has no GL of its own:
+  # a virtual card without 3D, or a plain framebuffer.
+  if [ "$soft" = auto ]; then
+    set -- $(screen_driver)
+    case "${2:-}" in
+      virtio_gpu-virgl | simple-framebuffer | simpledrm | efi-framebuffer | bochs* | qxl | cirrus* | vkms | ast | mgag200)
+        soft=1; echo "rouge-session: software rendering: the screen's card ($1) is driven by $2, which has no GL" ;;
+      *) soft=""; echo "rouge-session: hardware rendering: the screen's card (${1:-none found}) is driven by ${2:-unknown}" ;;
+    esac
+  else
+    [ -n "$soft" ] && echo "rouge-session: software rendering, as asked" || echo "rouge-session: hardware rendering, as asked"
+  fi
   mkdir -p /run/rouge-test-session
   {
     [ -n "$soft" ] && echo ROUGE_SESSION_SOFTWARE=1
