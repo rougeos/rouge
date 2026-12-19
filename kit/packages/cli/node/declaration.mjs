@@ -3,8 +3,8 @@
 //
 //   "kit": { "id": "io.rouge.Dock", "name": "Dock", "hasWindow": false }
 //
-// - `id`: reverse-DNS, checked against Flatpak's rules for an application id. It is the window's
-//   Wayland app id and the first part of its shell surfaces' names; dev mode appends `.Devel`.
+// - `id`: reverse-DNS, checked against Flatpak's rules for an application id. It is what the
+//   display server knows the app's windows by, and the first part of its shell surfaces' names; dev mode appends `.Devel`.
 // - `name`: the app's name as people read it; the window's title unless KIT_TITLE says otherwise.
 // - `hasWindow`: false for a piece of the desktop that draws shell surfaces instead of a window.
 import { readFileSync, existsSync } from "node:fs";

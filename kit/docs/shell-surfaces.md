@@ -54,7 +54,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `name` | a string, unique in the app | What the surface is (`background`, `menu-bar`): for the compositor's rules, the inspect interface and the tests. The display server knows it as the app's id and this name (`io.rouge.Dock.dock`). |
 | `level` | `background`, `belowWindows`, `aboveWindows`, `aboveAll` | What it sits between: under everything; above the background and under the windows; above the windows and under a full-screen window; above everything. |
 | `edge` | `top`, `bottom`, `left`, `right`; none | The edge it is attached to. None: it fills the display. |
-| `align` | `stretch` (default), `start`, `center`, `end` | Along its edge: the edge's whole length, or its content's length at the start, centre or end. |
+| `align` | `stretch` (default), `start`, `center`, `end` | Along its edge: the edge's whole length, or its content's length at the start, center or end. |
 | `offset` | points, default 0 | Between it and its edge. |
 | `isSpaceReserved` | default false | Windows are kept out of its size across its edge plus its offset. |
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
@@ -72,7 +72,7 @@ with the same fields.
 
 - **Sizes.** No size is written. The display decides the axes the surface stretches along: both
   for a surface with no edge, the edge's length for `align="stretch"`. The surface's content
-  decides the others, laid out as any element is: a bar is as tall as its content, a centred dock
+  decides the others, laid out as any element is: a bar is as tall as its content, a centerd dock
   as wide and as tall as its box. The surface's element fills it on the display's axes, so `w-full`
   and percentages inside it work as in a window.
 - **Reserved space** is worked out from layout: the surface's size across its edge plus its

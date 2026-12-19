@@ -1,0 +1,164 @@
+# Adding a hardware variant
+
+A hardware variant is our image for one family of machines: its own kernel, modules, firmware and boot pieces, everything else shared ([spec 28](../../specs/28-hardware-profiles.md), [D176](../../decisions/D176-one-aarch64-image-4k-disk-formats.md)). This page is for the coordinator of a project that brings one, first the Mac hardware project. It says where your files go, how the variant is chosen in the build, what it may and may not change, how to build it, how to start it, and what it must pass.
+
+The worked example is the variant `pages16k`: our own kernel's recipe with 16 KiB pages, aarch64 only. It needs nobody's sources, so it is always buildable, and it is the stand-in for a 16 KiB machine family. Copy it.
+
+This is stage one of task T243. What is not built yet is listed at the end.
+
+## Where your files go
+
+| Folder | What | Who changes it |
+| --- | --- | --- |
+| `os/elements/variants/<name>/` | Your BuildStream elements: `kernel.bst` (if you bring a kernel), `relink-kit.bst` (with it), `stack.bst` (everything else you add) | You |
+| `os/files/variants/<name>/` | Small files your elements install, and `allowed-paths`, the list of where your elements may install files | You |
+| `os/project.conf`, `os/elements/rouge/system.bst`, `rouge/firmware.bst`, `rouge/seal-tools.bst`, `oci/stack.bst`, `oci/image.bst`, `oci/test/image.bst` | One conditional line each that names your variant | The OS coordinator, with you |
+| Everything else under `os/` | The shared image | The OS coordinator |
+
+Your sources (kernel patches, your tools' source code) stay in your own repository. An element here fetches them by a pinned ref, the way every element fetches its upstream. They must be public: this repository and its CI are public, and a published kernel comes with its sources.
+
+## The option `variant`
+
+The build has one option for it, `variant`, declared in `os/project.conf` between the markers `# >>> variant` and `# <<< variant`. Its default is `generic`, the image for every machine of the architecture. Each variant adds its name to the list of values.
+
+Where your name appears:
+
+- `rouge/system.bst` and `rouge/firmware.bst`: if you bring a kernel, add your name to the list in `variant not in [...]` on the two lines that take our kernel, and add a conditional `variant == "<name>"` that takes `variants/<name>/kernel.bst`. The firmware element keeps, from linux-firmware, what your kernel's drivers can ask for; it reads your kernel for that.
+- `rouge/seal-tools.bst`: the same for the relink kit (your `relink-kit.bst`), so that sealing can sign your kernel.
+- `oci/stack.bst`: a conditional `variant == "<name>"` that adds `variants/<name>/stack.bst`.
+- `oci/image.bst` and `oci/test/image.bst`: your `variant-id` and `variant-name` (they go into `os-release`).
+
+Why an option and not an image element of your own: the kernel sits under `rouge/system.bst`, and the initramfs and the firmware are built from it. An image element can add to the image, but it cannot take our kernel out.
+
+What it costs: nothing for anyone else. With the option and `pages16k`'s conditionals in place, no cache key of the generic build moved: 0 of 790 elements on aarch64, 0 of 801 on x86_64 (measured with `bst show`, T243). A variant build reuses every artifact of ours and of freedesktop-sdk's, and builds only its own elements and the few that sit on the kernel: `rouge/system.bst`, `rouge/initial-scripts.bst`, `rouge/initramfs.bst`, `rouge/firmware.bst`, `rouge/seal-tools.bst`, and the `oci/` stacks and images. Check it for your change: run `bst show --deps all --format '%{name} %{full-key}'` on the images before and after, without `--option variant`, and compare.
+
+The workflow names its GitHub cache entries after a hash of parts of the tree (`os/tools/ci-keys`). The `variant` block of `project.conf` is left out of those hashes, so adding a value moves no entry. Keep your option change between the markers.
+
+## Your kernel
+
+Build it our way, so that our sealing step signs it with our key and nothing changes there:
+
+- modules unsigned, no key at build time;
+- an empty slot for one certificate (`SYSTEM_EXTRA_CERTIFICATE`, 4096 bytes) and `MODULE_SIG_FORCE`;
+- the relink kit recorded and checked (`os/files/kernel/relink-kit`), installed in split domain `devel`, and a `relink-kit.bst` filter for it;
+- a release string of its own (`pages16k` gives `7.3.8-pages16k`), so that its modules never share a folder with ours.
+
+A kernel that signs its own modules with a key made during its build cannot be reproduced bit for bit, and that key is gone after the build. Our sealing needs the empty slot and the kit.
+
+The simplest way is `pages16k`'s: include our kernel's element whole and change it with list composition. `variants/pages16k/kernel.bst` does:
+
+```yaml
+kind: manual
+
+(@):
+- elements/kernel/linux.bst
+
+config:
+  install-commands:
+    (<):
+    - <one command that edits arch/arm64/configs/defconfig before `make defconfig`>
+    (>):
+    - <one command that checks the result>
+```
+
+Including the element file leaves `kernel/linux.bst` and its cache key untouched (measured). A kernel from another tree can do the same with its own `sources:` (they replace ours) and its configuration lines first. If your kernel needs another toolchain, say so to the OS coordinator: freedesktop-sdk has GCC, LLVM with Clang and lld, Rust, bindgen and the Rust sources, and our kernel already builds its Rust parts with them.
+
+Your kernel must give our user space what it needs: the list is `os/tools/kernel-required-options`, the check is `os/tools/kernel-check CONFIG` ([another-kernel.md](another-kernel.md) explains each option). Run it on your configuration before your first build; the variant job runs it on every build.
+
+## Two traps in the YAML
+
+- **A conditional between the keys of a `variables:` block** makes BuildStream 2.8 stop with "Severely malformed YAML". Put the `(?)` block last in `variables:`.
+- **A kernel condition written as `variant == "generic"`** takes our kernel out of every other variant, the ones that bring none included. Write it as "unless this variant brings its own": `kernel == "rouge" and variant not in ["pages16k", "<name>"]`.
+
+## What a variant may provide
+
+Each needs its own element in your folder, installing under the paths below, named after your variant where the path says `<name>`. `os/tools/variant-check` holds the outer bound (`BOUND`); your `allowed-paths` narrows it to what you use.
+
+| Part | Where |
+| --- | --- |
+| Kernel, modules, device trees | `/usr/lib/modules/<your release>/` (the kernel installs them there; device trees under `dtbs/`). Our signed kernel image (UKI) carries no device tree |
+| Relink kit (never in the image) | `/usr/src/rouge-kernel-relink/<your release>/` |
+| Firmware from linux-firmware | Nothing to do: `rouge/firmware.bst` keeps what your kernel's drivers ask for |
+| Modprobe settings | `/usr/lib/modprobe.d/NN-rouge-<name>.conf` |
+| udev rules and hardware database | `/usr/lib/udev/rules.d/NN-rouge-<name>.rules`, `/usr/lib/udev/hwdb.d/NN-rouge-<name>.hwdb` |
+| Kernel command line, additions only | `/usr/lib/bootc/kargs.d/NN-rouge-<name>.toml` |
+| Drivers the initramfs must carry | `/usr/lib/dracut/dracut.conf.d/NN-rouge-<name>.conf` |
+| Services of your own | `/usr/lib/systemd/system/rouge-<name>-*`, presets `NN-rouge-<name>.preset`, programs under `/usr/libexec/rouge/variants/<name>/` |
+| Data | `/usr/lib/rouge/variants/<name>/`, `/usr/share/rouge/variants/<name>/` |
+| Licences | `/usr/share/licenses/<thing>/` |
+
+An element of yours carries no integration command other than `depmod`: what integration commands write belongs to no element, so the check cannot see it.
+
+## What a variant may not touch
+
+- Any file of the generic image: not removed, not replaced, not changed. The only exceptions are the kernel's files and what is built from the kernel (the initramfs, the firmware list).
+- The disk formats of D176: 4 KiB blocks in btrfs, erofs and fs-verity, so that one disk serves 4 KiB and 16 KiB kernels.
+- The root's layout and its composefs setup (`/usr/lib/composefs/`, `/usr/lib/bootc/` other than your `kargs.d` file, our dracut modules).
+- The sealing chain: `os/tools/seal-image`, the sealing tools, systemd-boot, the UKI's sections.
+- Our kernel arguments: you may add, not remove (sealing refuses a command line that makes verity optional).
+- The account service, the machine area, sign-in and its PAM configuration, the session (spec 34), users and groups, presets of units that are not yours.
+
+Two things a machine family may need cross this line and wait for a seam of ours, not a file of yours: a key backend for the machine area other than the TPM ([sealing.md](sealing.md) section 5), and a sign-in method such as a fingerprint reader in PAM. Boot pieces that must be copied to the EFI partition at install and update also wait for one. Talk to the OS coordinator.
+
+## The check: `os/tools/variant-check`
+
+```sh
+os/tools/variant-check <name> owners-generic.json owners-<name>.json
+```
+
+It reads the owners maps of the TEST image built without and with your variant (`oci/test/owners.bst`; each lists every file the image's elements install, the element that installed it and its digest) and fails on:
+
+- a file of the generic image missing from yours, unless it was the kernel's or built from it;
+- a file in both with other content, unless it is one of the named files built from the kernel;
+- a file only in yours that your elements installed outside `BOUND` or outside your `allowed-paths`, or that an element not yours installed.
+
+`pages16k`'s `allowed-paths` names only its kernel's two folders.
+
+## Building it
+
+There is no build on push yet. A build is started by hand, on `main` or on a branch that has your change:
+
+```sh
+gh workflow run base.yml -R rougeos/rouge --ref <branch> -f variant=<name> -f integrity=false -f accounts=false
+```
+
+That run builds the generic images as usual and, beside them, one more aarch64 job, `variant <name> (aarch64)`. It:
+
+1. restores the caches (your kernel has an entry of its own in GitHub's cache, `own-aarch64-vkernel-<name>-...`, keyed on your folders and what your kernel shares with ours);
+2. builds the generic TEST image's owners map, then your TEST image, its owners map and the sealing tools;
+3. saves your kernel to the cache (the first build of a kernel takes about an hour);
+4. checks: `variant-check`, `kernel-check` on the kernel in your image, `bootc container lint`, and the initramfs guard (`os/tools/initramfs-check` with `os/files/bootc/initramfs-required-aarch64`);
+5. seals your TEST image with throwaway TEST keys through the unchanged `seal-image`: the module certificate written into your kernel, every module signed, the initramfs made again, the UKI built and signed, the composefs digest checked;
+6. uploads `image-<name>-aarch64`: the unsealed TEST image and the sealing tools, the same two files as the generic `image-aarch64`; and `report-variant-<name>-aarch64` with every check's output and the two owners maps.
+
+Nothing is published to a registry.
+
+Wait for a run with `os/tools/ci-wait wait RUN_ID` ([ci.md](ci.md)), never `gh run watch`.
+
+## Starting it
+
+On an Apple Silicon Mac, under QEMU with Apple's hypervisor (a real 16 KiB page granule):
+
+```sh
+os/tools/mac-vm make RUN_ID --artifact image-<name>-aarch64
+os/tools/mac-vm start
+os/tools/mac-vm ssh 'getconf PAGESIZE; systemctl --failed'
+```
+
+`make` seals the image again with throwaway keys made for the disk, installs it, and puts your SSH key on the disk ([mac-vm.md](mac-vm.md), [dev-image.md](dev-image.md)). The virtual machine is QEMU's `virt` machine, so your kernel also needs the virtio drivers there (listed as wanted in `kernel-required-options`).
+
+On your own hardware, with your boot chain: the UKI is a normal EFI program for a UEFI loader. For a start without firmware, take the kernel and initramfs out of it and give the command line yourself ([another-kernel.md](another-kernel.md), "How the root is found").
+
+## What it must pass
+
+In our CI, on every build: its kernel element's own checks (for `pages16k`: 16 KiB pages and the release, as built); `kernel-check`; `variant-check`; `bootc container lint`; the initramfs guard; sealing with its digest check.
+
+Not in CI: starting it. The hosted arm64 runners have no KVM, and a start of our aarch64 image under emulation there did not finish in 35 minutes ([spec 36](../../specs/36-page-sizes.md)). So a start under the Mac's hypervisor, by you or by us, and your own tests on your hardware, are part of every change you bring. Say in your task what you started, and what it showed: the page size, no failed unit, the machine area open (needs a TPM: `mac-vm` gives the VM a software one), composefs with verity on.
+
+## Not built yet
+
+- Builds on push, and the variant in every run on `main`.
+- Publishing a variant image (no image is published to a registry yet).
+- A driver list for the initramfs of your own: sealing reads `os/files/bootc/initramfs-required-<arch>` today.
+- A key backend without a TPM, the machine ID without a TPM, boot pieces on the EFI partition, a replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
+- The Nvidia image in this form (it is still `oci/nvidia/`, an image element of its own, which works because Nvidia adds and replaces nothing).

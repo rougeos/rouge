@@ -31,7 +31,7 @@ pub struct WindowSpec {
     pub platform: PlatformBehavior,
     /// Whether the window keeps the platform's title bar or the app draws its own bar there.
     pub title_bar: TitleBar,
-    /// The app's id (reverse-DNS, `io.rouge.Tasks`): the window's Wayland app id, and the first
+    /// The app's id (reverse-DNS, `io.rouge.Tasks`): what the display server knows the app's windows by, and the first
     /// part of its shell surfaces' names. None: the platform's default.
     pub app_id: Option<String>,
     /// The app has no window: its tree's top-level `shell_surface` elements are surfaces attached

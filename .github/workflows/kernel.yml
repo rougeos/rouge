@@ -51,8 +51,8 @@ jobs:
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
-        echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
+        # Its name as before (os/tools/ci-keys, KERNEL_YML_KEY).
+        os/tools/ci-keys ${{ matrix.arch }} | sed -n 's/^KERNEL_YML_KEY=/KERNEL_KEY=/p' >> "$GITHUB_ENV"
         os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out

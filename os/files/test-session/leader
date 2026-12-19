@@ -8,6 +8,10 @@
 # stopped, the compositor is stopped first. A compositor that dies and is
 # restarted by its unit (Restart=on-failure) keeps the session: the leader
 # does not use `systemctl start --wait`, which returns at the first death.
+#
+# The leader is the one place that prepares the user's manager before the
+# compositor starts: anything a session adds to it (variables today) is
+# added here, and taken out in ended().
 set -u
 : "${XDG_RUNTIME_DIR:?no runtime folder: PAM opened no logind session}"
 : "${XDG_SESSION_ID:?no logind session}"
@@ -40,7 +44,17 @@ systemctl --user import-environment $VARS || { log "cannot set the session's var
 log "session $XDG_SESSION_ID (seat ${XDG_SEAT:-none}, virtual terminal ${XDG_VTNR:-none}): starting the compositor"
 # A compositor left failed by an earlier session (start limit) may start again.
 systemctl --user reset-failed rouge-compositor.service 2>/dev/null
-systemctl --user start rouge-compositor.service || { log "the compositor did not start"; ended; exit 1; }
+# A compositor that fails before it is ready on its first start: the session
+# ends, and the unit must not go on restarting it in a logind session that
+# no longer exists (T237): stopped (which cancels a restart to come), then
+# reset.
+if ! systemctl --user start rouge-compositor.service; then
+  log "the compositor did not start: session $XDG_SESSION_ID ends"
+  systemctl --user stop rouge-compositor.service
+  systemctl --user reset-failed rouge-compositor.service 2>/dev/null
+  ended
+  exit 1
+fi
 # Once a second: the unit's state. inactive/dead and failed/failed are
 # final; activating/auto-restart (and the brief *-before-auto-restart
 # states) are not. A manager that no longer answers (sign-out) ends it too.
@@ -51,6 +65,8 @@ while :; do
     "inactive dead "|"failed failed "|gone|"") break ;;
   esac
 done
+# Past its start limit the unit is failed and restarts nothing; it is left
+# failed for whoever looks (the next session's leader resets it).
 log "the compositor ended (${st% }): session $XDG_SESSION_ID ends"
 ended
 case "$st" in "inactive dead ") exit 0 ;; *) exit 1 ;; esac

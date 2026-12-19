@@ -214,7 +214,7 @@ Module options, quirks, power and sleep tuning, udev rules, mixer settings and s
 
 Kernel command-line options are avoided per machine: the command line is signed into the UKI and is the same for every machine running an image. Where a module option or a sysfs setting does the same job, it is used instead. If a machine ever needs an early boot option that cannot be set otherwise, the choices are a signed UKI add-on or a change for everyone. That is an open question.
 
-On aarch64, device trees for laptops go into the one UKI, chosen by systemd-stub (`.dtbauto`).
+On aarch64, device trees for laptops whose firmware supplies none go into the one UKI, chosen by systemd-stub (`.dtbauto`). A machine family whose own boot loader hands the kernel its device tree carries none in the UKI: Apple Silicon is such a family by the account of the project that supports it (not tested by us), and our UKI carries no device tree today.
 
 ### 8.7 CI: building and testing both
 
@@ -445,3 +445,15 @@ What did not work, on Nvidia's driver only, and neither is in the compositor's p
 Not tested: input devices, more than one screen, variable refresh and HDR, sleep and wake with a compositor running, load and frame timing, video decoding, XWayland, the desktop's own compositor (the next step, D167 and task T074), and any of this on the integrated Intel graphics or on aarch64.
 
 In a VM without a graphics card the same tools run on Mesa's software drivers (llvmpipe and lavapipe), and that run is a test in every build since 2026-12-18 (G1, with the driver switch as G2, in the integrity suite's group "graphics"; first green on run 50189100761).
+
+## 11. Hardware variants that replace the kernel (D177, T243)
+
+Sections 6 to 8 describe a variant that only adds files, as Nvidia's does. A machine family that brings its own kernel is built in another form, decided in [D177](../decisions/D177-hardware-variants-in-our-tree.md):
+
+- a value of the build option `variant` (default `generic`), which chooses the kernel under `rouge/system.bst`, `rouge/firmware.bst` and the sealing tools, and adds the variant's own stack;
+- its element files in `os/elements/variants/<name>/` and `os/files/variants/<name>/`, its sources in its own project by pinned ref;
+- built by our workflow in a job of its own (started by hand today), checked by `os/tools/variant-check` against the generic image's map of files and owners, checked by `os/tools/kernel-check` against what our user space needs from a kernel, and sealed by the unchanged `os/tools/seal-image`.
+
+The worked example is `pages16k`: our kernel's recipe with 16 KiB pages. It was built, checked, sealed and started under a Mac's hypervisor on 2026-12-19 (kernel `7.3.8-pages16k`, page size 16384, no failed unit, the machine area open, the root with verity required, lockdown and module signatures enforced). The guide for a project that brings a variant is [os/docs/hardware-variant.md](../os/docs/hardware-variant.md), which also lists what is not built yet: builds on push, publishing, a variant's own initramfs driver list, and the seams a machine without a TPM or without UEFI Secure Boot needs.
+
+**Open:** the seven questions of D177 that are the owner's; the Nvidia image in this form.

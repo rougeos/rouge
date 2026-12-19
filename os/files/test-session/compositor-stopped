@@ -1,0 +1,20 @@
+#!/bin/sh
+# ExecStopPost of rouge-compositor.service (spec 34 section 3; T237), as the
+# user, after every stop of the compositor, restarts included. A compositor
+# removes its own socket on a clean exit; one that was killed cannot, so
+# this removes the socket that the manager's WAYLAND_DISPLAY names, and its
+# lock, unless the lock is held by a live process (a compositor still
+# listening there), then takes WAYLAND_DISPLAY out of the manager's
+# environment so that nothing is pointed at a dead socket.
+set -u
+d=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')
+systemctl --user unset-environment WAYLAND_DISPLAY
+case "$d" in "" | */* | .*) exit 0 ;; esac
+s="${XDG_RUNTIME_DIR:?}/$d"
+if [ -e "$s.lock" ] && ! flock -n "$s.lock" true; then
+  echo "rouge-compositor: $s is held by a live process: left as it is"
+  exit 0
+fi
+[ -e "$s" ] || [ -e "$s.lock" ] || exit 0
+rm -f "$s" "$s.lock"
+echo "rouge-compositor: removed the dead socket $s and its lock"
