@@ -38,6 +38,11 @@ if __name__ == "__main__":
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()
+    # The runner's speed at a fixed workload, before anything else runs (speed.py): the timing
+    # checks print it beside their figures and are not judged when it is too slow.
+    from speed import runner_speed
+    from verdicts import report
+    report("runner.speed", runner_speed())
     for name in args.only.split(","):
         try:
             TESTS[name]()

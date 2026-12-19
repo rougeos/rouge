@@ -388,6 +388,9 @@ export interface ShellSurfaceElementProps extends BaseProps {
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
  *  its bytes already replaced by their number. */
+/** Why a picture cannot be drawn (docs/images.md). */
+export type ImageErrorKind = "notFound" | "unreadable" | "unsupported" | "corrupt" | "tooLarge";
+
 export interface ImageElementProps extends BaseProps {
   image: {
     source: { path: string } | { bytes: Uint8Array };
@@ -395,7 +398,7 @@ export interface ImageElementProps extends BaseProps {
     align?: string;
   };
   onLoad?: (e: { width: number; height: number }) => void;
-  onLoadFailed?: (e: { reason: string }) => void;
+  onLoadFailed?: (e: { kind: ImageErrorKind; detail: string }) => void;
 }
 
 /** A text element. A text element inside another is a run of the same paragraph, not a box

@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T11:43Z
+updated: 2026-12-19T13:08Z
 blocked: Stages one and 1b are on main. What is left waits on the owner's seven questions asked in this task (public sources from day one and who owns and merges a variant's folder block the Mac project's CI-built variant; the replaced Mesa is now material for its M5 graphics), and on the seams of T260 and T261
 waiting: the owner
 ---
@@ -60,3 +60,4 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 - 2026-12-19T11:40Z Run 50480635604 (base/variants-2 at 97048086, variant=pages16k): green in 24.3 min, variant job 23.3 min. It restored main's vkernel entry by the prefix, so the kernel was not rebuilt. variant-check passed (190869 files the same, 5230 replaced, 5226 the variant's own). kernel-check: 0 missing. bootc lint: 17 passed. The initramfs guard and sealing both used os/files/variants/pages16k/initramfs-required: 57 storage modules present (58 on the generic list). Sealed, with lockdown and sig_enforce kept on the command line. Entries saved: vkernel 0.13 GB, kernel 0.13 and 0.11 GB, own elements 1.07 and 0.92 GB, fdsdk-x86_64 run entry 2.98 GB. All six deleted after the run because main saves them again at the merge; the branch now holds 0 entries. Stage 1b is done on the branch and ready for review.
 - 2026-12-19T11:41Z Coordinator: stage 1b read (the diff: the workflow's Node restore in the variant job, the floor of modules as a variable, sealing's choice of the variant's own driver list from VARIANT_ID, the new paths in variant-check with D-Bus and polkit action files only when named exactly) and merged into main as 9ff26148 after run 50480635604 (24.3 min, variant job 23.3). The branch, which held no cache entry, is deleted with its worktree. The full run on main tests the generic images with the changed sealing tool; a dispatch with variant=pages16k on main follows, so that main's own entries exist
 - 2026-12-19T11:43Z blocked: Stages one and 1b are on main. What is left waits on the owner's seven questions asked in this task (public sources from day one and who owns and merges a variant's folder block the Mac project's CI-built variant; the replaced Mesa is now material for its M5 graphics), and on the seams of T260 and T261
+- 2026-12-19T13:08Z Coordinator: on main after the merge: the full run 50482986656 green in 44.4 min (the changed sealing tool under every test), and the variant build started by hand, run 50482997250, green with every test job: the variant job took 17.3 min with Node and the variant kernel restored, against 84 min that morning when it compiled Node cold. (Its 86 min in all include 44 min waiting behind the push run at the same commit.)
