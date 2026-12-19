@@ -14,13 +14,13 @@ on:
   # its own name here, on that branch only.
   push:
     branches: [main]
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml]
   workflow_dispatch:
     inputs:
       kernel:
