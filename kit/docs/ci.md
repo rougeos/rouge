@@ -101,7 +101,11 @@ figures (`speed_ratio`), and when the ratio is over 1.3 (`tests/conformance/spee
   failed (6.15, 6.56). With the rule, the two red jobs and five green ones of that day would have
   been UNJUDGED, and the four at 1.26 or under judged as they were.
 - **The reference figures** are each architecture's runners at the fixed workload on a normal
-  day. Without a figure for an architecture, `ratio` is null and the checks are judged as before.
+  day: 12.2 ms on arm64 and 10.2 ms on x86_64, derived from run 50484093883 (its workload figures,
+  19.89 and 13.36 ms, scaled by Panning's render that morning over its render in that run: 27.09
+  against 44.09 ms, 25.02 against 32.74 ms). One run each, so they are refined at the weekly
+  performance review. Without a figure for an architecture, `ratio` is null and the checks are
+  judged as before.
   `KIT_SLOW_RATIO` and `KIT_SPEED_REFERENCE` change the margin and the file, for testing.
 - `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
