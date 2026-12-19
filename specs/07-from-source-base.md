@@ -468,3 +468,15 @@ Added by the orchestrator on 2026-12-10, after the switch (D18). The desktop wor
 | AccountsService, efibootmgr | **No.** |
 
 On aarch64, Mesa's Vulkan drivers do not include the virtio (Venus) driver that the x86_64 build has, so Vulkan inside an aarch64 VM would fall back to lavapipe.
+
+## 12. What counts as a source: published JavaScript packages (decided, D179)
+
+**Decided (2026-12-19, [D179](../decisions/D179-published-javascript-packages-as-sources.md)).** A package published on the npm registry by its own project may be a source of an element when all three hold:
+
+- it is pinned by the hash in our lock file, and the element's list is generated from that lock file, with a check that fails when the two disagree;
+- it holds JavaScript text only: no native module, no executable, no WebAssembly. The element's build fails when a package holds any of these;
+- its licence is recorded, and shipped when any of its content reaches the image.
+
+Machine code that a package would bring is built from its own source instead (the bundler from Go, the style compiler's parser from Rust). A prebuilt binary inside an element stays refused, as for Node (T231), and so does a bundle made outside the image build and taken in as a file.
+
+**Open.** Nothing here says how many such packages are acceptable; the list is six today.
