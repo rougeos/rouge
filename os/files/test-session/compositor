@@ -38,7 +38,12 @@ fi
 rm -f "$XDG_RUNTIME_DIR"/wayland-*
 "$B/anvil" --tty-udev &
 pid=$!
-trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
+# Asked to stop: anvil is given SIGTERM, on which it dies by the signal
+# (status 143). The contract says a compositor exits 0 on SIGTERM, so a
+# stop asked for ends the unit "inactive", not "failed"; a signal from
+# anyone else is passed on as it is.
+asked=""
+trap 'asked=1; kill -TERM "$pid" 2>/dev/null' TERM INT
 while kill -0 "$pid" 2>/dev/null; do
   sock=$(sockets | head -1)
   if [ -n "$sock" ]; then
@@ -53,4 +58,8 @@ wait "$pid"
 rc=$?
 # wait returns early when the trap ran: wait for anvil itself.
 while kill -0 "$pid" 2>/dev/null; do wait "$pid"; rc=$?; done
+if [ -n "$asked" ] && [ "$rc" = 143 ]; then
+  echo "rouge-compositor: anvil ended on the SIGTERM it was sent: exit 0"
+  rc=0
+fi
 exit "$rc"
