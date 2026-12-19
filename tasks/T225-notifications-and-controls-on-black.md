@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T00:35Z
+updated: 2026-12-19T00:50Z
 parent: T203
 ---
 
@@ -30,3 +30,4 @@ The coordinator's reading: on the rounded-desktop variant with the black menu ba
 - 2026-12-19T00:32Z Workflow run started on kit/t225 (run 50418777838); a section 11 for this direction is in kit/design/notifications.md.
 - 2026-12-19T00:35Z Remote quick run: the behaviour check passes all ten parts (opens focused, roles and names, clock expanded, Escape back to the clock, clear one, not moved, no press under the black, a press where the window shows, clear all, a press on the background closes). Pictures of the eight entries read in light and dark. The narrow entry now shows Files alone (the picture checks stopped on Messages reaching past a 1280 screen).
 - 2026-12-19T00:35Z checked: A live entry in the canvas under Prototypes / Desktop, on the desktop with the black menu bar and the rounded area under it: the control center and the notification center sit on black to the right, shown by cropping the rounded area from its right edge; windows, wallpaper and dock do not move, they are cropped
+- 2026-12-19T00:50Z Run on the previous commit: the picture checks measured Messages' close button covered by Files (the checks cannot see a window over another); Messages now in front, as on the other desktop entries, and still the window cut by the crop. New run started by the push.

@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-19T00:27Z
+updated: 2026-12-19T00:51Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ The owner, 2026-12-17: "we'll need a command system similar to what was built fo
 - 2026-12-19T00:04Z Coordinator: report read (branch kit/t094 at ef0671e2, run 50412739152 green on arm64 and the macOS compile). The TSX example read. Asked before landing: alternates optional in defineShortcuts; a command's input required and typed in its handler; the trigger's spread props named in the open choices as inherited from the menus (one of T161's open points); main merged (four prototypes, textInput's claimed keys, the core's line scale) and the launcher's and app grid's key handling run against the narrower key claim; one run on the merged head. The owner's three choices (what a developer writes, two handlers at one depth in a release, the ids' form) go to the inbox when it is on main and the canvas page can be read.
 - 2026-12-19T00:07Z Coordinator's three points: alternates are an optional third argument (omitted in the example); a command with an input runs only with it, typed and required in its handler (table entry must be "none", item() and useCommand().invoke() require the input, command buttons take only commands without one; a missing-input error at run time for anything that gets around the types); the menus' spread trigger named in the doc as inherited, waiting on T161. Merged origin/main (1a60fcd9; one conflict in components' index, one in the desktop's imports). The launcher claimed Enter and the arrows and read Command from them; with the narrower claim it now names Mod+Enter, Mod+ArrowDown and Mod+ArrowUp. Workflow run with the macOS job started.
 - 2026-12-19T00:27Z Run 50415614538 on the merged head 1a60fcd9 (with the macOS job) passed on arm64: unit-pictures, conformance, behaviour-1 and -2 (929 PASS, 0 FAIL, including launcher 17, app-grid 14, lock 13, notify 12, desktop menus, files.commands 3), macOS compile; x86_64 behaviour and conformance passed, unit-pictures still running when read. Ready for review.
+- 2026-12-19T00:51Z Merged origin/main again (46075454, no conflicts). The combined launcher claims LAUNCHER_KEYS with text (its Command chords now named) and LAUNCHER_KEYS plus the grid keys while empty, reading no modifier there: no change needed. Added launcher.mod-arrows-move-by-section, launcher.mod-return-reveals, combined.mod-arrows-move-by-section, combined.mod-return-reveals. Run 50418366757: all passed but combined.mod-return-reveals, which pressed Command-Return on an app (an app always opens, by design); the check now reveals a file row (d26a5c84). New run with the macOS job started.
