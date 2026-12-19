@@ -78,12 +78,12 @@ fn light(uv: vec2f, t: f32, aspect: f32) -> f32 {
     let rel = p - src;
     let along = dot(rel, dir);
     let across = rel.x * dir.y - rel.y * dir.x;
-    let width = 0.035 + 0.06 * max(along, 0.0) * max(along, 0.0);
+    let width = 0.022 + 0.045 * max(along, 0.0) * max(along, 0.0);
     let shaft = exp(-across * across / width) * smoothstep(-0.05, 0.35, along) * exp(-along * 0.8);
     let pc = vec2f(0.32 * aspect + 0.04 * sin(t * 0.037 + 2.0), 0.34);
     let d = p - pc;
     let pool = exp(-dot(d, d) * 3.2);
-    return shaft + pool * 0.45;
+    return shaft + pool * 0.28;
 }
 
 struct Grain {
@@ -137,7 +137,7 @@ fn vs_dust(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
 
     // It glints as it turns, is lit more inside the shaft, and fades with distance.
     let glint = 0.62 + 0.38 * sin(t * (0.5 + 1.7 * rnd(ii, 5u)) + TAU * rnd(ii, 6u));
-    let lit = 0.035 + 2.6 * light(center / u.size, t, aspect);
+    let lit = 0.015 + 3.0 * light(center / u.size, t, aspect);
     let fog = exp(-p.z * 0.11);
     let inside = select(0.0, 1.0, ndc.x > -1.3 && ndc.x < 1.3 && ndc.y > -1.3 && ndc.y < 1.3);
     let energy = u.look.x * 1.7 * (0.35 + 0.65 * rnd(ii, 7u)) * glint * lit * fog * seam * inside;
