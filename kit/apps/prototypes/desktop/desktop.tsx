@@ -19,15 +19,10 @@
 // fill-2; the in-window menu row 28 pt. The menus' rows are the library's one menu size (24 pt).
 import { createContext, useContext, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-<<<<<<< HEAD
-import { batteryFull, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
+import { batteryFull, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
 import { CommandMenuBar, Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
 import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { FILES_KEYMAP, FILES_MENUS } from "../files/commands.ts";
-=======
-import { batteryFull, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
-import { Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
->>>>>>> origin/main
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
