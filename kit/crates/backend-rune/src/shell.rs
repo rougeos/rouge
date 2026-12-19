@@ -137,7 +137,7 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
     OverlaySpec::new(name, (1.0, 1.0), crate::view::view)
         .poll(crate::view::poll)
         .on_key(crate::view::on_key)
-        .compositor(crate::scene::Scenes::default())
+        .compositor(rune::compose::StatelessCompositor::new(crate::scene::Scenes::default()))
         // A layer surface, never an ordinary window in its place: `WaylandSurface::LayerOnly`
         // once the renderer's pin carries it (patches/rune/proposed/overlay-layer-only.patch).
         .wayland(WaylandSurface::Layer)
