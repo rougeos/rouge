@@ -135,7 +135,7 @@ def run(check, known_or_check, tool, kit):
         lift = phases(fx, (4, 8))[-1]
         corner = name.startswith("free-corner")
         axes = (0, 1) if corner else (0,)
-        at_lift = at(s, lift)[1:]
+        at_lift = [v for v in s if v[0] < lift][-1][1:]  # the last frame drawn before the lift
         crossed = [next((v[0] for v in s if v[0] >= lift and v[1 + a] > 0), None) for a in axes]
         end = s[-1][1:]
         ok = (all(at_lift[a] < -1 for a in axes) and all(c is not None and c - lift <= 0.1 for c in crossed)
