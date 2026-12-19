@@ -54,7 +54,9 @@ def settled(a, timeout=30):
 
 
 def main():
-    a = App(bundle=BUNDLE, size="800x640", painter="cpu", n=0, env={"IMAGES_DIR": PICTURES, "KIT_IMAGE_TRACE": "1"})
+    events = os.path.join(RUN, "images-events.txt")
+    open(events, "w").close()
+    a = App(bundle=BUNDLE, size="800x640", painter="cpu", n=0, env={"IMAGES_DIR": PICTURES, "KIT_IMAGE_TRACE": "1", "IMAGES_EVENTS": events})
     try:
         a.wait_first_frame(60)
         a.wait_sockets()
@@ -69,7 +71,7 @@ def main():
             i = (Y * w + X) * 3
             return tuple(px[i:i + 3])
 
-        log = open(a.err_path, errors="replace").read()
+        log = open(a.err_path, errors="replace").read() + "\n" + open(events, errors="replace").read()
         cover = [at("im-cover", 10, 70), at("im-cover", 70, 70), at("im-cover", 130, 70)]
         check("images.cover-crops-the-sides", near(cover[0], RED) and near(cover[1], YELLOW) and near(cover[2], BLUE), {"left_middle_right": cover})
         contain = [at("im-contain", 70, 10), at("im-contain", 10, 70), at("im-contain", 130, 70), at("im-contain", 70, 130)]

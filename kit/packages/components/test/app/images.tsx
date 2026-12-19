@@ -2,10 +2,11 @@
 // in an ordinary window, each with a testID. The card (tests/data/pictures/card.png) is 400 by 200:
 // its left half red, its right half blue, a yellow square of 80 in its middle. Every box is 140 by
 // 140 and light gray (#d8d8d8) where no picture is drawn. A failure is printed on standard error
-// as "image-error: ID KIND DETAIL", a load as "image-load: ID W H". `im-grow` (a button of no size)
+// as "image-error: ID KIND DETAIL", a load as "image-load: ID W H", one line each in the file
+// IMAGES_EVENTS (not on standard error, where a write of the backend's could split one). `im-grow` (a button of no size)
 // widens `im-resize` by 4 points a press, for the check that a box resized many times is decoded
 // for again once, after it stops.
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { useState, type FC } from "react";
 import { Image, render } from "@rouge-kit/react";
@@ -78,8 +79,9 @@ const Box = tiwi(Image)`
 // Component.
 //
 
-const loaded = (id: string, s: { readonly width: number; readonly height: number }) => console.error(`image-load: ${id} ${s.width} ${s.height}`);
-const failed = (id: string, e: { readonly kind: string; readonly detail: string }) => console.error(`image-error: ${id} ${e.kind} ${e.detail}`);
+const EVENTS = process.env.IMAGES_EVENTS ?? "/dev/stderr";
+const loaded = (id: string, s: { readonly width: number; readonly height: number }) => appendFileSync(EVENTS, `image-load: ${id} ${s.width} ${s.height}\n`);
+const failed = (id: string, e: { readonly kind: string; readonly detail: string }) => appendFileSync(EVENTS, `image-error: ${id} ${e.kind} ${e.detail}\n`);
 
 const App: FC = () => {
   const [steps, setSteps] = useState(0);
