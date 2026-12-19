@@ -7,6 +7,7 @@ mod control;
 mod cursor;
 mod grabs;
 mod render;
+mod pieces;
 mod session;
 mod shell;
 mod state;
@@ -37,6 +38,8 @@ struct Args {
     socket: Option<String>,
     control: bool,
     shell: Vec<String>,
+    /// None: the default folders of shell pieces; Some(empty): none.
+    shell_folders: Option<Vec<PathBuf>>,
     control_path: Option<PathBuf>,
     device: Option<PathBuf>,
 }
@@ -45,6 +48,7 @@ fn usage() -> ! {
     eprintln!(
         "usage: rouge-compositor [--headless [--size WxH]] [--scale F] [--renderer auto|gles|pixman]\n\
          \x20                       [--socket NAME] [--control [--control-path PATH]] [--shell CMD]...\n\
+         \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
@@ -69,6 +73,7 @@ fn parse_args() -> Args {
         socket: None,
         control: false,
         shell: Vec::new(),
+        shell_folders: None,
         control_path: None,
         device: None,
     };
@@ -103,6 +108,8 @@ fn parse_args() -> Args {
             "--socket" => a.socket = Some(val()),
             "--control" => a.control = true,
             "--shell" => a.shell.push(val()),
+            "--no-shell-folders" => a.shell_folders = Some(Vec::new()),
+            "--shell-folders" => a.shell_folders = Some(val().split(':').filter(|d| !d.is_empty()).map(PathBuf::from).collect()),
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
             _ => usage(),
@@ -251,7 +258,12 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
-    state.shell = args.shell.iter().cloned().map(shell::ShellProc::new).collect();
+    // The shell's pieces: the folders' first (in their order), then --shell.
+    state.shell = match &args.shell_folders {
+        None => pieces::read(&pieces::DEFAULT_FOLDERS.map(PathBuf::from), true),
+        Some(dirs) => pieces::read(dirs, false),
+    };
+    state.shell.extend(args.shell.iter().cloned().map(shell::ShellProc::new));
     // Test input for the check: headless only, never on the screen.
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();

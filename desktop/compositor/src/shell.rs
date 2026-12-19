@@ -63,9 +63,26 @@ pub fn is_shell(client: &Client) -> bool {
     client.get_data::<ClientState>().is_some_and(|d| d.shell.is_some())
 }
 
+pub enum Launch {
+    Sh(String),
+    Argv(Vec<String>),
+}
+
+impl Launch {
+    fn describe(&self) -> String {
+        match self {
+            Launch::Sh(c) => c.clone(),
+            Launch::Argv(a) => a.join(" "),
+        }
+    }
+}
+
 pub struct ShellProc {
-    /// The command line, run by `/bin/sh -c 'exec ...'`.
-    cmd: String,
+    /// The name in the logs: the piece's (its file's), or the command line
+    /// given with `--shell`.
+    name: String,
+    /// What to run.
+    launch: Launch,
     child: Option<Child>,
     /// Which start this is: a source of an earlier start does nothing.
     generation: u64,
@@ -85,9 +102,20 @@ pub struct ShellProc {
 }
 
 impl ShellProc {
+    /// A `--shell` command line, run by `/bin/sh -c 'exec ...'`.
     pub fn new(cmd: String) -> Self {
+        Self::with(cmd.clone(), Launch::Sh(cmd))
+    }
+
+    /// A piece from a folder: a program and its arguments, run with no shell.
+    pub fn piece(name: String, argv: Vec<String>) -> Self {
+        Self::with(name, Launch::Argv(argv))
+    }
+
+    fn with(name: String, launch: Launch) -> Self {
         Self {
-            cmd,
+            name,
+            launch,
             child: None,
             generation: 0,
             watch: None,
@@ -110,7 +138,7 @@ pub fn start_all(state: &mut Comp) {
 
 fn spawn(state: &mut Comp, i: usize) {
     if let Err(e) = try_spawn(state, i) {
-        tracing::warn!("shell process `{}`: {e}", state.shell[i].cmd);
+        tracing::warn!("shell process `{}`: {e}", state.shell[i].name);
         // Counted as an end, so a command that cannot start is given up on.
         died(state, i, None);
     }
@@ -121,8 +149,18 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     // the child only, after fork, so no other process we start gets it.
     let (ours, theirs) = UnixStream::pair()?;
     let fd = theirs.as_raw_fd();
-    let mut cmd = Command::new("/bin/sh");
-    cmd.arg("-c").arg(format!("exec {}", state.shell[i].cmd));
+    let mut cmd = match &state.shell[i].launch {
+        Launch::Sh(c) => {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.arg("-c").arg(format!("exec {c}"));
+            cmd
+        }
+        Launch::Argv(a) => {
+            let mut cmd = Command::new(&a[0]);
+            cmd.args(&a[1..]);
+            cmd
+        }
+    };
     cmd.env("WAYLAND_SOCKET", fd.to_string()).env("WAYLAND_DISPLAY", &state.socket_name);
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
@@ -194,10 +232,10 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
             })
             .ok()
     } else {
-        tracing::warn!("shell process `{}`: no pidfd ({}); it will not be restarted", state.shell[i].cmd, std::io::Error::last_os_error());
+        tracing::warn!("shell process `{}`: no pidfd ({}); it will not be restarted", state.shell[i].name, std::io::Error::last_os_error());
         None
     };
-    tracing::info!("shell process `{}` started (pid {pid})", state.shell[i].cmd);
+    tracing::info!("shell process `{}` started (pid {pid}): {}", state.shell[i].name, state.shell[i].launch.describe());
     let p = &mut state.shell[i];
     p.child = Some(child);
     p.watch = watch;
@@ -226,7 +264,7 @@ fn read_stderr(state: &mut Comp, i: usize) -> bool {
                 while let Some(nl) = p.partial.iter().position(|b| *b == b'\n') {
                     let line: Vec<u8> = p.partial.drain(..=nl).collect();
                     let line = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
-                    tracing::info!("shell process `{}`: {line}", p.cmd);
+                    tracing::info!("shell process `{}`: {line}", p.name);
                     p.last_line = line;
                 }
                 if p.partial.len() > MAX_LINE {
@@ -261,7 +299,7 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
     let how = status.map_or("did not start".into(), |s| s.to_string());
     if status.and_then(|s| s.code()) == Some(EXIT_DO_NOT_RESTART) {
         p.stopped = true;
-        tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.cmd, p.last_line);
+        tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.name, p.last_line);
         state.release_held_zones(i);
         return;
     }
@@ -274,7 +312,7 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
         p.stopped = true;
         tracing::warn!(
             "shell process `{}` ended ({how}) {} times in {} s: left stopped (last line: {})",
-            p.cmd,
+            p.name,
             p.deaths.len(),
             WINDOW.as_secs(),
             p.last_line
@@ -282,7 +320,7 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
         state.release_held_zones(i);
         return;
     }
-    tracing::info!("shell process `{}` ended ({how}); starting it again", p.cmd);
+    tracing::info!("shell process `{}` ended ({how}); starting it again", p.name);
     let _ = state.handle.insert_source(Timer::from_duration(RESTART_DELAY), move |_, _, state| {
         if !state.shell[i].stopped && state.shell[i].child.is_none() {
             spawn(state, i);

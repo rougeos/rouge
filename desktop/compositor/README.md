@@ -80,20 +80,22 @@ shares no build with the renderer.
     its process destroys on purpose takes its zone with it at once.
   - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s.
 - **The shell's pieces from folders** (task T253; spec 02, "How the compositor learns its shell
-  pieces"). Which shell processes to start is declared one file a piece, in three folders read
-  at start, lowest first:
+  pieces"). Which shell processes to start is declared one file a piece, in two folders read at
+  start, lowest first, both root's:
 
   | Folder | Whose | Written by |
   | --- | --- | --- |
   | `/usr/share/rouge/shell.d/` | the image's | the element that installs the piece (made at build time by kit's CLI from the app's `package.json`) |
   | `/etc/rouge/shell.d/` | the machine's | the machine's administrator |
-  | `$XDG_CONFIG_HOME/rouge/shell.d/` (else `~/.config/rouge/shell.d/`) | the user's | the user |
+
+  Nothing under the user's control is read: a user replacing a piece of the desktop is a later
+  feature, through a setting the system mediates, not a folder.
 
   - A piece is a file `NAME.shell`. `NAME` is the piece's name: letters, digits and `-`, at most
     64, and by convention the shell surface's name (kit's `ShellSurface` `name`, the layer
     surface's namespace: `background`, `menu-bar`, `dock`), so that the logs name one thing one
     way. Files with another ending are not read.
-  - A file in a later folder replaces the file of the same name in an earlier one. A file that
+  - A file in the machine's folder replaces the image's file of the same name. A file that
     is empty (nothing but blanks) removes the piece of that name.
   - The format: one `key = value` a line; blank lines and lines starting with `#` are ignored;
     UTF-8, at most 4 KiB. Two keys:
@@ -120,19 +122,16 @@ shares no build with the renderer.
   - `--shell CMD` stays and adds to the list, after the pieces (for tests). `--no-shell-folders`
     reads no folder (the headless checks, which must not start a machine's pieces);
     `--shell-folders DIR[:DIR...]` reads those folders instead, lowest first (the checks).
-  - **Security reading.** The files are read by the compositor, which runs as the user. A piece
-    is a program started with shell rights (layer-shell, and later privileged protocols) in the
-    user's own session. The image's and the machine's folders are writable by root only; the
-    user's folder is writable by the user, and a file there can only make the user's own
-    compositor start a program of the user's choice with shell rights in the user's own session:
-    something the user could do anyway by starting a compositor of their own with `--shell`. So
-    the user's folder gives nothing the user did not have. What would change that: a folder that
-    another user (or a less trusted process of this user, such as a sandboxed app) can write.
-    So the compositor reads no other folder, and a sandboxed app must never be given write
-    access to `~/.config/rouge/` (for our Flatpak-style sandboxes, that folder stays outside
-    every app's view). The compositor does not check the folders' owners or modes today;
-    proposed for a later stage: skip a folder, and a file, that is writable by anyone but root
-    and the user.
+  - **Security reading.** The files are read by the compositor, which runs as the user, and a
+    piece is a program started with shell rights (layer-shell, and later privileged protocols:
+    surfaces over everything, the keyboard while shown) in the user's session. So only root may
+    say what they are. A folder in the user's home would turn "an app with access to the home
+    folder" into "a program with shell rights" at the next sign-in, a way around the rule that no
+    app can take over the desktop (spec 15); so there is none. In the two default folders, a
+    folder or a file that is not owned by root, or that anyone but root can write (group or
+    others' write bit), is logged in one line and skipped (the whole folder if it is the
+    folder). This does not apply to `--shell-folders` (the checks' temporary folders) or to
+    `--shell`: both come from the compositor's own command line, which is the unit's.
 - **Layer surfaces** (shell processes only): anchors, margins and sizes as asked; the four
   layers in order (background and bottom under the windows, top and overlay over them); an
   exclusive zone takes its strip from where windows go: a new window is placed, and a maximized
@@ -386,6 +385,15 @@ nothing moves when the bar is back) and released when the process is left stoppe
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
 
-`.github/workflows/desktop.yml` runs the `checked` build, `cargo clippy -D warnings` and this check on
+Then the shell's pieces from folders (task T253), in two folders of the check's own
+(`--shell-folders`): the pieces start in their order; the later folder's file replaces the
+earlier's of the same name; an empty file removes a piece; a file with no command, an unknown
+key or a missing program is logged in one line and skipped while the others start; a file not
+ending in `.shell` is not read; and with the default folders, a piece in the user's config
+folder is not started. Every other step runs with `--no-shell-folders`.
+
+`.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
+checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
+warnings` and this check on
 arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s.
