@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T04:45Z
+updated: 2026-12-19T04:52Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ Brick 3, next stage. The desktop's own pieces (background, menu bar, dock, overl
 
 - 2026-12-19T04:45Z started
 - 2026-12-19T04:45Z Started by the compositor's agent on kit/t241 with the coordinator's design (in spec 02): shell processes are started by the compositor on connections it hands over; layer-shell only there; restart with a limit.
+- 2026-12-19T04:52Z Branch kit/t241 from main (d29227e7 line). Committed and pushed 074e7fe4 (shell processes on handed-over socket pairs, layer-shell filtered to them, --layer-shell removed; layer layout: exclusive zones, keyboard interactivity), 33402966 (probe as a shell process, headless checks), 0d5ed50b (README). Headless check, both renderers, checked build: 167 steps pass, 0 fail; clippy -D warnings clean.
