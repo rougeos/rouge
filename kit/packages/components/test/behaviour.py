@@ -6,7 +6,7 @@ headless session, read back through our inspect interface (test/app/main.tsx is 
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import json, math, os, subprocess, sys, tempfile, time
+import json, math, os, re, subprocess, sys, tempfile, time
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -252,7 +252,9 @@ def caret_checks(a):
         subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "type", text], check=True, timeout=10)
         return t0, time.monotonic()
 
-    slack, line = 0.1, 18  # seconds allowed around each picture; the field's line box at scale 1
+    # Seconds allowed around each picture; the regular field's line box (scale.ts `line`).
+    slack = 0.1
+    line = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.join(KIT, "packages", "components", "src", "scale.ts")).read()).group(1))
     # The caret's height: (`font`) Inter's ascender and descender at 13 pt, each rounded to a
     # whole point (13 + 3; its place against the baseline is caret_height.py's); else a share of
     # the line box, or (`1.21em`) of the 13 pt text, never more.

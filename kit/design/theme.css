@@ -96,14 +96,15 @@
      typing and for fade-in + on (650 ms) after any key, click or caret move; then fading out in
      four held steps, hidden, fading in, solid, once a second. Plain properties the core reads
      (theme::caret), not classes; a field changes only its colour (`caret-*`). The ink is the
-     accent, as macOS draws it (the owner's choice). A field's selection highlight is as tall as
-     the caret, at its place, on every line, and joined between lines (the owner, 2026-12-18:
-     "They should be the same size"; kit/docs/caret.md, "Selection"). */
+     accent, as macOS draws it (the owner's choice). The caret and a line's selection highlight
+     are the line box, as AppKit draws both; a field's line is the font's own (scale.ts
+     `line`, macOS's, D98), so caret, highlight and line are one height (the owner, 2026-12-18: "revert
+     the carret/selection changes, so that they again match line height"; kit/docs/caret.md). */
   --caret-width: 2px;
   --caret-radius: 1px;
-  --caret-extent: font;       /* the font's ascender to descender, from the baseline, as AppKit
-                                 draws it; 1.21em or a plain number (a share of the line box)
-                                 centre it on the line box instead */
+  --caret-extent: 1;          /* the whole line box (T207); a smaller number is a share of it,
+                                 centred; 1.21em a height in em, centred; `font` hangs it from the
+                                 baseline, the font's ascender to descender (T048 to T207) */
   --caret-on: 500ms;          /* solid */
   --caret-fade-out: 150ms;
   --caret-off: 200ms;         /* hidden */

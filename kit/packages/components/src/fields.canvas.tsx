@@ -9,6 +9,7 @@ import { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Preview } from "./preview.tsx";
+import { CONTROL_SIZES, SCALE } from "./scale.ts";
 
 
 //
@@ -39,6 +40,8 @@ const FORMS: Record<string, Pick<ShortcutProps, "form" | "platform">> = {
 
 const GROWN = ["Two lines,", "the second after Shift+Return."].join("\n");
 const FULL = ["One", "Two", "Three", "Four", "Five", "Six, past the fifth: it scrolls inside"].join("\n");
+// Four lines, the third blank, for a selection over several lines.
+const COMPARED = ["Click, then Command-A:", "a selection over lines", "", "and a last line"].join("\n");
 
 //
 // Style.
@@ -133,6 +136,34 @@ const GrowRow = tiwi.view`
 
 const GrowCell = tiwi(Column)`
   w-[220px]
+  gap-2
+`;
+
+// The text area as it was before T207, for the comparison only: the same look, on the control's
+// line (13 pt text on 18) instead of a field's (13 on 16). Its size comes from the entry.
+const AreaBefore = tiwi.input`
+  w-full
+  min-w-0
+  corner-continuous
+  border
+
+  bg-surface-2
+  border-line-0
+  text-primary-solid
+  focus:ring-2
+  ring-focus-ring
+  selection:bg-selection
+`;
+
+const CompareRow = tiwi.view`
+  flex
+  flex-row
+  items-start
+  gap-4
+`;
+
+const CompareCell = tiwi(Column)`
+  w-[240px]
   gap-2
 `;
 
@@ -245,6 +276,30 @@ export const TextAreaGrowing = entry("Text area: growing", () => (
         </GrowCell>
       ))}
     </GrowRow>
+    </GrowStack>
+  </Preview>
+), { group: "Components/Text area", size: "content" });
+
+export const TextAreaLine = entry("Text area: line height, before and now", () => (
+  <Preview>
+    <GrowStack>
+      <GrowNote>A text field's line is now the font's own (12 pt text on 15, 13 on 16, 14 on 17), as on macOS at the same text size. The caret and each line's selection highlight are the line box, on both sides here, as macOS draws them, so the caret, the highlight and the line are one height. On the left, the line as it was (12 on 16, 13 on 18, 14 on 20). Click a field and press Command-A to see a selection over several lines: an entry cannot start with text selected (the renderer draws a field's selection only while the field has focus).</GrowNote>
+      {CONTROL_SIZES.map((s) => {
+        const m = SCALE.sizes[s];
+        const name = `${s[0].toUpperCase()}${s.slice(1)}`;
+        return (
+          <CompareRow key={s}>
+            <CompareCell>
+              <Text $tone="secondary">{`${name}, Before: ${m.text} on ${m.line}`}</Text>
+              <AreaBefore multiline role="textbox" aria-label="Before" defaultValue={COMPARED} style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, pt: 6, pb: 6, min_h: 4 * m.line + 14, max_h: 4 * m.line + 14 }} />
+            </CompareCell>
+            <CompareCell>
+              <Text $tone="secondary">{`${name}, Now: ${m.text} on ${m.line}`}</Text>
+              <TextArea size={s} label="Now" defaultValue={COMPARED} minLines={4} maxLines={4} />
+            </CompareCell>
+          </CompareRow>
+        );
+      })}
     </GrowStack>
   </Preview>
 ), { group: "Components/Text area", size: "content" });

@@ -80,6 +80,9 @@ interface LauncherResultsProps {
   readonly seq: number;
   readonly sections: readonly Section[];
   readonly selectedId: string | undefined;
+  /** A fixed height, the list scrolling past it; otherwise the design's (T219: the combined
+   *  launcher's results fill the room of its grid, so that the panel does not change size). */
+  readonly height?: number;
   readonly testID: string;
   readonly onPress: (id: string) => void;
 }
@@ -290,7 +293,7 @@ const Detail = tiwi.text`
 //
 
 export const LauncherResults: FC<LauncherResultsProps> = props => {
-  const { design, label, seq, sections, selectedId, testID, onPress } = props;
+  const { design, label, seq, sections, selectedId, height, testID, onPress } = props;
   const m = METRICS[design];
   // The template's press handler is made once: it calls the newest handler through this.
   const press = useRef(onPress);
@@ -329,7 +332,7 @@ export const LauncherResults: FC<LauncherResultsProps> = props => {
   // The list's height follows its rows, up to the design's most; past it the list scrolls.
   const rows = sections.reduce((n, s) => n + s.items.length, 0);
   const content = INSET * 2 + rows * m.row + (m.header > 0 ? sections.length * m.header : 0);
-  const h = design === "center" ? m.max : Math.min(m.max, content);
+  const h = height ?? (design === "center" ? m.max : Math.min(m.max, content));
 
   // A new answer shows its start; a moved selection is brought into view by the smallest move.
   const sent = useRef({ seq, selectedId });

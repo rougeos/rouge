@@ -82,12 +82,14 @@ export function computedSection(query: string): Section | undefined {
   return { id: "computed", title: c.kind === "calculation" ? "Calculator" : "Conversion", items: [row], total: 1 };
 }
 
-export function appSection(query: string): Section | undefined {
+/** The apps that match, ranked; `apps` is the launcher's catalog unless a host searches its own
+ *  (the combined launcher searches the app grid's set, T219). */
+export function appSection(query: string, apps: readonly LauncherApp[] = APPS): Section | undefined {
   const q = query.trim().toLowerCase();
   if (q === "") {
     return undefined;
   }
-  const found = APPS
+  const found = apps
     .map((a) => ({ a, s: score(a.title, q, a.keywords) }))
     .filter((x): x is { a: LauncherApp; s: number } => x.s !== undefined)
     .sort((x, y) => x.s - y.s || y.a.launches - x.a.launches || x.a.title.localeCompare(y.a.title));
