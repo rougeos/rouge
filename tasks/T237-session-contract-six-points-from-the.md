@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T03:05Z
+updated: 2026-12-19T04:48Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The session contract (spec 34) and its units are right on the six points the des
 - 2026-12-19T02:51Z started
 - 2026-12-19T02:51Z started
 - 2026-12-19T03:05Z Four more points from the desktop's own compositor under the session, passed to the agent: (a) a compositor that fails before ready on its first start leaves the unit restarting in a session the leader has already ended: taken as a fault, with a test; (b) which lines of the unit are the contract and which the TEST wrapper's; (c) root cannot read a user's unit with systemctl -M user@ --user cat on the image; (d) Smithay's failed restore of the display state at stop, a note for spec 35
+- 2026-12-19T04:48Z Coordinator: the stall watch fired (no entry from the agent in 100 minutes). Asked the agent for what it has measured and where it stands; told it not to push before main's arm64 cache entry is back (T228), and to keep to the VM loop meanwhile

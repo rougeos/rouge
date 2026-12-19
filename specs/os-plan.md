@@ -57,7 +57,7 @@ Bricks 1, 2 and 2b do not depend on each other and run side by side; 2's tool an
 - **Builds an hour slower since a plugin was declared (T228).** The key of one cache family moved; fixed on 2026-12-19, to confirm on the next run on `main`.
 - **On Nvidia a user's session cannot start (T234).** Nvidia's device nodes are not made at start and a user cannot make them; found on the lab desktop on 2026-12-19, fixed next: it blocks the desktop on that hardware.
 - **The lab's update tool cut the power of a running machine (T235).** It took a changed SSH host key for a machine that does not answer.
-- **A second sign-in refused (T227).** Seen once on 2026-12-18 on a 1 TB partition: the account service refused a sign-in for 1 MiB "not set aside". A user who cannot sign in cannot reach their files, so the cause is being found now, with the evidence kept; the fix goes to an outside review.
+- **A second sign-in refused (T227): fixed.** Seen once on 2026-12-18: the account service refused a sign-in for 1 MiB "not set aside". It was a race in the check, not missing space: a superblock copy still waiting to be written back was counted as a hole. No lock-out: a retry signed in. The check now tells holes from pending bytes and writes back before it decides; read by two outside harnesses, twice. Left for later, neither from this change: a redundant walk of the image before the mount, and a snapshot or reflink copy of an open image, which is only warned about.
 
 ## Beside the plan, asked by the owner as not on the critical path
 
