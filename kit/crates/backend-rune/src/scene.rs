@@ -309,6 +309,9 @@ impl EffectCompositor for Scenes {
         let mut kept = Vec::with_capacity(slots.len());
         for (handle, rect, scale) in slots {
             let Some(p) = params_of(handle) else { continue };
+            if std::env::var_os("KIT_SCENE_LOG").is_some() {
+                eprintln!("kit scene: prepare handle {handle} rect {rect:?} scale {scale} target {:?} {:?}", f.size, f.format);
+            }
             let size = [rect[2].round().clamp(1.0, 8192.0) as u32, rect[3].round().clamp(1.0, 8192.0) as u32];
             kept.push(handle);
             if self.slots.get(&handle).is_none_or(|s| s.size != size) {
@@ -372,6 +375,9 @@ impl EffectCompositor for Scenes {
             let y1 = (y + r[3]).min((sy + sh) as f32).min(site.size[1] as f32).ceil();
             if x1 <= x0 || y1 <= y0 {
                 return;
+            }
+            if std::env::var_os("KIT_SCENE_LOG").is_some() {
+                eprintln!("kit scene: draw handle {} rect {:?} origin {:?} size {:?} scissor {:?} format {:?} in_layer {} slot {:?} u0 {:?}", site.data[0], r, site.origin, site.size, site.scissor, site.format, site.in_layer, slot.size, &slot.uniform[..4]);
             }
             let mut u = slot.uniform;
             // Write encoded values into a target that holds them (8-bit, gamma-blended), linear
