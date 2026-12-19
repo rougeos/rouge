@@ -1,0 +1,682 @@
+//! The compositor's state and its Wayland protocol handlers.
+//!
+//! The protocol wiring follows Smithay's `smallvil` and `anvil` examples
+//! (MIT, Copyright (c) 2017 Victor Berger and Smithay contributors), as the
+//! earlier proof (spec 02 section 10.1) did, reduced to what one window of
+//! ours needs.
+
+use std::{cell::RefCell, path::PathBuf, time::Instant};
+
+use smithay::{
+    backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
+    delegate_dispatch2,
+    desktop::{
+        LayerSurface, PopupKind, PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface,
+        get_popup_toplevel_coords, layer_map_for_output,
+    },
+    input::{
+        Seat, SeatHandler, SeatState,
+        dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
+        keyboard::XkbConfig,
+        pointer::{CursorImageStatus, Focus},
+        tablet::TabletSeatHandler,
+    },
+    output::Output,
+    reexports::{
+        calloop::{LoopHandle, LoopSignal, RegistrationToken},
+        wayland_protocols::xdg::{
+            decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode,
+            shell::server::xdg_toplevel,
+        },
+        wayland_server::{
+            Client, DisplayHandle, Resource,
+            backend::{ClientData, ClientId, DisconnectReason},
+            protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
+        },
+    },
+    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial},
+    wayland::{
+        buffer::BufferHandler,
+        compositor::{
+            CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface, with_states,
+        },
+        cursor_shape::CursorShapeManagerState,
+        dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
+        fractional_scale::{FractionalScaleHandler, FractionalScaleManagerState, with_fractional_scale},
+        output::{OutputHandler, OutputManagerState},
+        presentation::PresentationState,
+        selection::{
+            SelectionHandler,
+            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
+            primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
+        },
+        shell::{
+            wlr_layer::{Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler, WlrLayerShellState},
+            xdg::{
+                PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
+                decoration::{XdgDecorationHandler, XdgDecorationState},
+            },
+        },
+        shm::{ShmHandler, ShmState},
+        viewporter::ViewporterState,
+    },
+};
+
+use crate::{
+    backend::Backend,
+    grabs::{self, MoveGrab, ResizeGrab},
+    render::FrameLog,
+};
+
+/// What the compositor keeps per window (in the window's user data).
+pub struct WinData {
+    pub id: u64,
+    /// Placed and shown (its first commit with content has arrived).
+    pub mapped: bool,
+}
+
+// Some protocol states are only held so their globals live.
+#[allow(dead_code)]
+pub struct Comp {
+    pub start: Instant,
+    pub clock: Clock<Monotonic>,
+    pub socket_name: String,
+    pub dh: DisplayHandle,
+    pub handle: LoopHandle<'static, Comp>,
+    pub loop_signal: LoopSignal,
+
+    pub space: Space<Window>,
+    pub popups: PopupManager,
+    pub output: Output,
+    /// Toplevels that have not shown anything yet: placed on their first
+    /// commit with content.
+    pub unmapped: Vec<Window>,
+
+    pub compositor_state: CompositorState,
+    pub xdg_shell_state: XdgShellState,
+    pub layer_shell_state: WlrLayerShellState,
+    pub xdg_decoration_state: XdgDecorationState,
+    pub shm_state: ShmState,
+    pub dmabuf_state: DmabufState,
+    pub dmabuf_global: Option<DmabufGlobal>,
+    pub output_manager_state: OutputManagerState,
+    pub seat_state: SeatState<Comp>,
+    pub data_device_state: DataDeviceState,
+    pub primary_selection_state: PrimarySelectionState,
+    pub fractional_scale_state: FractionalScaleManagerState,
+    pub viewporter_state: ViewporterState,
+    pub presentation_state: PresentationState,
+    pub cursor_shape_state: CursorShapeManagerState,
+    pub seat: Seat<Comp>,
+
+    pub cursor_status: CursorImageStatus,
+    pub cursor_arrow: MemoryRenderBuffer,
+    pub backend: Backend,
+    pub frames: FrameLog,
+    pub control_path: PathBuf,
+
+    pub next_window_id: u64,
+    pub windows_placed: u32,
+    /// Something changed on screen since the last frame.
+    pub dirty: bool,
+    /// A render is queued as an idle callback or a timer.
+    pub render_queued: bool,
+    /// Frame callbacks owed after a frame that drew nothing (sent one frame
+    /// later, so a client that commits without damage cannot spin us).
+    pub callbacks_timer: Option<RegistrationToken>,
+}
+
+impl Comp {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        dh: DisplayHandle,
+        handle: LoopHandle<'static, Comp>,
+        loop_signal: LoopSignal,
+        socket_name: String,
+        output: Output,
+        backend: Backend,
+        control_path: PathBuf,
+        start: Instant,
+    ) -> Self {
+        let clock = Clock::<Monotonic>::new();
+        let compositor_state = CompositorState::new::<Self>(&dh);
+        let xdg_shell_state = XdgShellState::new::<Self>(&dh);
+        let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
+        let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
+        let shm_state = ShmState::new::<Self>(&dh, vec![]);
+        let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
+        let data_device_state = DataDeviceState::new::<Self>(&dh);
+        let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
+        let fractional_scale_state = FractionalScaleManagerState::new::<Self>(&dh);
+        let viewporter_state = ViewporterState::new::<Self>(&dh);
+        let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
+        let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
+
+        let mut seat_state = SeatState::new();
+        let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
+        // Repeat is the client's job; the seat tells it the delay and rate.
+        seat.add_keyboard(XkbConfig::default(), 600, 25).expect("keyboard");
+        seat.add_pointer();
+
+        let _output_global = output.create_global::<Self>(&dh);
+        let mut space = Space::default();
+        space.map_output(&output, (0, 0));
+
+        // linux-dmabuf, v4 with default feedback naming the render node,
+        // only on a real GPU. On software paths shared memory only: Mesa's
+        // llvmpipe accepts dmabufs it cannot map and then crashes sampling
+        // them (seen in the proof's GPU VM).
+        let mut dmabuf_state = DmabufState::new();
+        let dmabuf_global = backend.dmabuf_offer().and_then(|(node, formats)| {
+            let fb = DmabufFeedbackBuilder::new(node.dev_id(), formats).build().ok()?;
+            Some(dmabuf_state.create_global_with_default_feedback::<Self>(&dh, &fb))
+        });
+        let scale = output.current_scale().fractional_scale().ceil() as i32;
+
+        Comp {
+            start,
+            clock,
+            socket_name,
+            dh,
+            handle,
+            loop_signal,
+            space,
+            popups: PopupManager::default(),
+            output,
+            unmapped: Vec::new(),
+            compositor_state,
+            xdg_shell_state,
+            layer_shell_state,
+            xdg_decoration_state,
+            shm_state,
+            dmabuf_state,
+            dmabuf_global,
+            output_manager_state,
+            seat_state,
+            data_device_state,
+            primary_selection_state,
+            fractional_scale_state,
+            viewporter_state,
+            presentation_state,
+            cursor_shape_state,
+            seat,
+            cursor_status: CursorImageStatus::default_named(),
+            cursor_arrow: crate::cursor::arrow(scale),
+            backend,
+            frames: FrameLog::default(),
+            control_path,
+            next_window_id: 1,
+            windows_placed: 0,
+            dirty: true,
+            render_queued: false,
+            callbacks_timer: None,
+        }
+    }
+
+    pub fn ms_since_start(&self) -> f64 {
+        self.start.elapsed().as_secs_f64() * 1000.0
+    }
+
+    pub fn output_rect(&self) -> Rectangle<i32, Logical> {
+        self.space.output_geometry(&self.output).unwrap_or_default()
+    }
+
+    pub fn window_for_surface(&self, surface: &WlSurface) -> Option<Window> {
+        self.space
+            .elements()
+            .chain(self.unmapped.iter())
+            .find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface))
+            .cloned()
+    }
+
+    /// The surface under a point, front to back: overlay and top layers,
+    /// windows, bottom and background layers.
+    pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
+        let map = layer_map_for_output(&self.output);
+        let layer_hit = |layer: Layer| {
+            let l = map.layer_under(layer, pos)?;
+            let geo = map.layer_geometry(l)?;
+            l.surface_under(pos - geo.loc.to_f64(), WindowSurfaceType::ALL)
+                .map(|(s, p)| (s, (p + geo.loc).to_f64()))
+        };
+        layer_hit(Layer::Overlay)
+            .or_else(|| layer_hit(Layer::Top))
+            .or_else(|| {
+                self.space.element_under(pos).and_then(|(window, loc)| {
+                    window
+                        .surface_under(pos - loc.to_f64(), WindowSurfaceType::ALL)
+                        .map(|(s, p)| (s, (p + loc).to_f64()))
+                })
+            })
+            .or_else(|| layer_hit(Layer::Bottom))
+            .or_else(|| layer_hit(Layer::Background))
+    }
+
+    /// Raise a window and give it the keyboard.
+    pub fn focus_window(&mut self, window: &Window) {
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        self.space.raise_element(window, true);
+        let surface = window.toplevel().unwrap().wl_surface().clone();
+        let kb = self.seat.get_keyboard().unwrap();
+        kb.set_focus(self, Some(surface), serial);
+        for w in self.space.elements() {
+            w.toplevel().unwrap().send_pending_configure();
+        }
+        self.schedule_redraw();
+    }
+
+    /// Where a new window goes: centred on the output, never past its top
+    /// or left edge; later windows cascade from there.
+    fn place(&mut self, window: &Window) -> Point<i32, Logical> {
+        let out = self.output_rect();
+        let size = window.geometry().size;
+        let n = (self.windows_placed % 8) as i32;
+        self.windows_placed += 1;
+        let x = out.loc.x + ((out.size.w - size.w) / 2).max(0) + 32 * n;
+        let y = out.loc.y + ((out.size.h - size.h) / 2).max(0) + 32 * n;
+        (x, y).into()
+    }
+
+    fn unconstrain_popup(&self, popup: &PopupSurface) {
+        let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
+        let out = self.output_rect();
+        let mut target = out;
+        if let Some(window) = self.window_for_surface(&root)
+            && let Some(geo) = self.space.element_geometry(&window)
+        {
+            target.loc -= get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()));
+            target.loc -= geo.loc;
+        } else {
+            let map = layer_map_for_output(&self.output);
+            if let Some(l) = map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
+                && let Some(geo) = map.layer_geometry(l)
+            {
+                target.loc -= get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone()));
+                target.loc -= geo.loc;
+            }
+        }
+        popup.with_pending_state(|state| {
+            state.geometry = state.positioner.get_unconstrained_geometry(target);
+        });
+    }
+}
+
+pub fn win_id(w: &Window) -> u64 {
+    w.user_data().get::<RefCell<WinData>>().map(|d| d.borrow().id).unwrap_or(0)
+}
+
+/// Data kept per Wayland client.
+#[derive(Default)]
+pub struct ClientState {
+    pub compositor_state: CompositorClientState,
+}
+
+impl ClientData for ClientState {
+    fn initialized(&self, _client_id: ClientId) {}
+    fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+}
+
+// ---------------------------------------------------------------------------
+// Surfaces and buffers
+
+impl CompositorHandler for Comp {
+    fn compositor_state(&mut self) -> &mut CompositorState {
+        &mut self.compositor_state
+    }
+
+    fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+        &client.get_data::<ClientState>().unwrap().compositor_state
+    }
+
+    fn commit(&mut self, surface: &WlSurface) {
+        smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        if !is_sync_subsurface(surface) {
+            let mut root = surface.clone();
+            while let Some(parent) = get_parent(&root) {
+                root = parent;
+            }
+            if let Some(window) = self.window_for_surface(&root) {
+                window.on_commit();
+                if root == *surface {
+                    self.map_if_ready(&window);
+                }
+            }
+        }
+        self.popups.commit(surface);
+        ensure_initial_configure(self, surface);
+        grabs::resize_commit(self, surface);
+        self.schedule_redraw();
+    }
+}
+
+impl Comp {
+    /// A toplevel's first commit with content: place it, show it, focus it.
+    fn map_if_ready(&mut self, window: &Window) {
+        let Some(idx) = self.unmapped.iter().position(|w| w == window) else { return };
+        if window.geometry().size.w <= 0 {
+            return;
+        }
+        self.unmapped.remove(idx);
+        let loc = self.place(window);
+        if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+            d.borrow_mut().mapped = true;
+        }
+        self.space.map_element(window.clone(), loc, true);
+        if self.frames.first_window_ms.is_none() {
+            self.frames.first_window_ms = Some(self.ms_since_start());
+        }
+        self.focus_window(window);
+    }
+}
+
+fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
+    if let Some(window) = state.window_for_surface(surface) {
+        let toplevel = window.toplevel().unwrap();
+        let sent = with_states(surface, |states| {
+            states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
+        });
+        if !sent {
+            toplevel.send_configure();
+        }
+        return;
+    }
+    if let Some(PopupKind::Xdg(xdg)) = state.popups.find_popup(surface) {
+        if !xdg.is_initial_configure_sent() {
+            let _ = xdg.send_configure();
+        }
+        return;
+    }
+    let output = state.output.clone();
+    let mut map = layer_map_for_output(&output);
+    if map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some() {
+        let sent = with_states(surface, |states| {
+            states.data_map.get::<LayerSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
+        });
+        map.arrange();
+        if !sent && let Some(l) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL) {
+            l.layer_surface().send_configure();
+        }
+    }
+}
+
+impl BufferHandler for Comp {
+    fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
+}
+
+impl ShmHandler for Comp {
+    fn shm_state(&self) -> &ShmState {
+        &self.shm_state
+    }
+}
+
+impl DmabufHandler for Comp {
+    fn dmabuf_state(&mut self) -> &mut DmabufState {
+        &mut self.dmabuf_state
+    }
+
+    fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
+        if self.backend.import_dmabuf(&dmabuf) {
+            let _ = notifier.successful::<Comp>();
+        } else {
+            notifier.failed();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Shells
+
+impl XdgShellHandler for Comp {
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.xdg_shell_state
+    }
+
+    fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
+        // that a client choosing its own size stays on the output.
+        let bounds = self.output_rect().size;
+        surface.with_pending_state(|s| {
+            s.bounds = Some(bounds);
+            s.decoration_mode = Some(DecorationMode::ClientSide);
+        });
+        let window = Window::new_wayland_window(surface);
+        let id = self.next_window_id;
+        self.next_window_id += 1;
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false }));
+        self.unmapped.push(window);
+    }
+
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
+        let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
+        self.space.unmap_elem(&window);
+        if let Some(next) = self.space.elements().last().cloned() {
+            self.focus_window(&next);
+        } else {
+            let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+            let kb = self.seat.get_keyboard().unwrap();
+            kb.set_focus(self, Option::<WlSurface>::None, serial);
+        }
+        self.schedule_redraw();
+    }
+
+    fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
+        self.unconstrain_popup(&surface);
+        let _ = self.popups.track_popup(PopupKind::Xdg(surface));
+    }
+
+    fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
+        surface.with_pending_state(|state| {
+            state.geometry = positioner.get_geometry();
+            state.positioner = positioner;
+        });
+        self.unconstrain_popup(&surface);
+        surface.send_repositioned(token);
+    }
+
+    fn grab(&mut self, surface: PopupSurface, seat: WlSeat, serial: Serial) {
+        // As anvil: keyboard and pointer go to the popup; a click outside
+        // its client's surfaces dismisses it (popup_done).
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
+        let kind = PopupKind::Xdg(surface);
+        let Ok(root) = find_popup_root_surface(&kind) else { return };
+        let known = self.window_for_surface(&root).is_some()
+            || layer_map_for_output(&self.output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some();
+        if !known {
+            return;
+        }
+        let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
+        if let Some(keyboard) = seat.get_keyboard() {
+            if keyboard.is_grabbed()
+                && !(keyboard.has_grab(serial) || keyboard.has_grab(grab.previous_serial().unwrap_or(serial)))
+            {
+                grab.ungrab(PopupUngrabStrategy::All);
+                return;
+            }
+            keyboard.set_focus(self, grab.current_grab(), serial);
+            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
+        }
+        if let Some(pointer) = seat.get_pointer() {
+            if pointer.is_grabbed()
+                && !(pointer.has_grab(serial) || pointer.has_grab(grab.previous_serial().unwrap_or_else(|| grab.serial())))
+            {
+                grab.ungrab(PopupUngrabStrategy::All);
+                return;
+            }
+            pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+        }
+    }
+
+    fn move_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial) {
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
+        let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
+        let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
+        let Some(initial) = self.space.element_location(&window) else { return };
+        let pointer = seat.get_pointer().unwrap();
+        pointer.set_grab(self, MoveGrab { start_data, window, initial }, serial, Focus::Clear);
+    }
+
+    fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, edges: xdg_toplevel::ResizeEdge) {
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
+        let Some(start_data) = grabs::check_grab(&seat, surface.wl_surface(), serial) else { return };
+        let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
+        let Some(loc) = self.space.element_location(&window) else { return };
+        let rect = Rectangle::new(loc, window.geometry().size);
+        let grab = ResizeGrab::start(start_data, window, edges, rect);
+        let pointer = seat.get_pointer().unwrap();
+        pointer.set_grab(self, grab, serial, Focus::Clear);
+    }
+
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        let out = self.output_rect();
+        if let Some(w) = self.window_for_surface(surface.wl_surface())
+            && self.space.element_location(&w).is_some()
+        {
+            self.space.map_element(w, out.loc, true);
+        }
+        surface.with_pending_state(|s| {
+            s.size = Some(out.size);
+            s.states.set(xdg_toplevel::State::Maximized);
+        });
+        if surface.is_initial_configure_sent() {
+            surface.send_pending_configure();
+        }
+    }
+
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        surface.with_pending_state(|s| {
+            s.size = None;
+            s.states.unset(xdg_toplevel::State::Maximized);
+        });
+        if surface.is_initial_configure_sent() {
+            surface.send_pending_configure();
+        }
+    }
+
+    fn title_changed(&mut self, _surface: ToplevelSurface) {}
+}
+
+impl WlrLayerShellHandler for Comp {
+    fn shell_state(&mut self) -> &mut WlrLayerShellState {
+        &mut self.layer_shell_state
+    }
+
+    fn new_layer_surface(&mut self, surface: WlrLayerSurface, wl_output: Option<WlOutput>, _layer: Layer, namespace: String) {
+        let output = wl_output.as_ref().and_then(Output::from_resource).unwrap_or_else(|| self.output.clone());
+        let mut map = layer_map_for_output(&output);
+        if let Err(e) = map.map_layer(&LayerSurface::new(surface, namespace)) {
+            tracing::warn!("layer surface: {e}");
+        }
+    }
+
+    fn new_popup(&mut self, _parent: WlrLayerSurface, popup: PopupSurface) {
+        self.unconstrain_popup(&popup);
+    }
+
+    fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
+        let mut map = layer_map_for_output(&self.output);
+        let layer = map.layers().find(|l| l.layer_surface() == &surface).cloned();
+        if let Some(layer) = layer {
+            map.unmap_layer(&layer);
+        }
+        drop(map);
+        self.schedule_redraw();
+    }
+}
+
+impl XdgDecorationHandler for Comp {
+    // Our apps draw their own chrome: always client-side.
+    fn new_decoration(&mut self, toplevel: ToplevelSurface) {
+        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+    }
+
+    fn request_mode(&mut self, toplevel: ToplevelSurface, _mode: DecorationMode) {
+        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+        if toplevel.is_initial_configure_sent() {
+            toplevel.send_pending_configure();
+        }
+    }
+
+    fn unset_mode(&mut self, toplevel: ToplevelSurface) {
+        self.request_mode(toplevel, DecorationMode::ClientSide);
+    }
+
+    fn decoration_destroyed(&mut self, _toplevel: ToplevelSurface) {}
+}
+
+impl FractionalScaleHandler for Comp {
+    fn new_fractional_scale(&mut self, surface: WlSurface) {
+        let scale = self.output.current_scale().fractional_scale();
+        with_states(&surface, |states| {
+            with_fractional_scale(states, |fs| fs.set_preferred_scale(scale));
+        });
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Seat and selections
+
+impl SeatHandler for Comp {
+    type KeyboardFocus = WlSurface;
+    type PointerFocus = WlSurface;
+    type TouchFocus = WlSurface;
+
+    fn seat_state(&mut self) -> &mut SeatState<Comp> {
+        &mut self.seat_state
+    }
+
+    fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
+        self.cursor_status = image;
+        self.schedule_redraw();
+    }
+
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+        let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
+        set_data_device_focus(&self.dh, seat, client.clone());
+        set_primary_focus(&self.dh, seat, client);
+    }
+}
+
+impl TabletSeatHandler for Comp {
+    type ToolFocus = WlSurface;
+}
+
+impl SelectionHandler for Comp {
+    type SelectionUserData = ();
+}
+
+impl DataDeviceHandler for Comp {
+    fn data_device_state(&mut self) -> &mut DataDeviceState {
+        &mut self.data_device_state
+    }
+}
+
+impl PrimarySelectionHandler for Comp {
+    fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
+        &mut self.primary_selection_state
+    }
+}
+
+impl DndGrabHandler for Comp {}
+impl WaylandDndGrabHandler for Comp {
+    fn dnd_requested<S: Source>(&mut self, source: S, _icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
+        match type_ {
+            GrabType::Pointer => {
+                let ptr = seat.get_pointer().unwrap();
+                let Some(start_data) = ptr.grab_start_data() else {
+                    source.cancel();
+                    return;
+                };
+                let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);
+                ptr.set_grab(self, grab, serial, Focus::Keep);
+            }
+            GrabType::Touch => source.cancel(),
+        }
+    }
+}
+
+impl OutputHandler for Comp {}
+impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
+
+delegate_dispatch2!(Comp);

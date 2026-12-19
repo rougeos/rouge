@@ -1,0 +1,549 @@
+//! The screen: one DRM device, its first connected connector at its
+//! preferred mode, frames driven by page flips; the seat from logind
+//! through libseat; input from libinput.
+//!
+//! Follows the shape of Smithay's `anvil` example (`anvil/src/udev.rs`, MIT,
+//! Copyright (c) 2017 Victor Berger and Smithay contributors) and of the
+//! earlier proof, reduced to one output: no hot-plug, no second GPU.
+//!
+//! The hand-over from the start-up picture (spec 35 section 3): the device
+//! is opened without resetting its connectors (`DrmDevice::new(fd, false)`),
+//! and nothing is committed before the first frame, which is drawn in full.
+
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+use smithay::{
+    backend::{
+        allocator::{
+            Fourcc, Modifier,
+            format::FormatSet,
+            gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
+        },
+        drm::{
+            DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime, DrmNode,
+            NodeType,
+            compositor::FrameFlags,
+            exporter::gbm::GbmFramebufferExporter,
+            output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
+        },
+        egl::{EGLContext, EGLDevice, EGLDisplay},
+        input::{
+            AbsolutePositionEvent, Axis, ButtonState, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
+            PointerButtonEvent, PointerMotionEvent,
+        },
+        libinput::{LibinputInputBackend, LibinputSessionInterface},
+        renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
+        session::{Event as SessionEvent, Session, libseat::LibSeatSession},
+        udev::{all_gpus, primary_gpu},
+    },
+    desktop::utils::OutputPresentationFeedback,
+    input::{
+        keyboard::{FilterResult, keysyms},
+        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+    },
+    output::Mode,
+    reexports::{
+        calloop::LoopHandle,
+        drm::control::{Device as _, ModeTypeFlags, connector, crtc},
+        input::Libinput,
+        rustix::fs::OFlags,
+        wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
+    },
+    utils::{DeviceFd, Logical, Physical, Point, SERIAL_COUNTER, Size},
+    wayland::presentation::Refresh,
+};
+
+use crate::{
+    backend::{Backend, RendererChoice},
+    render::{BG, OutElem, scene},
+    scene_input,
+    state::Comp,
+};
+
+type Alloc = GbmAllocator<DrmDeviceFd>;
+type Exporter = GbmFramebufferExporter<DrmDeviceFd>;
+pub type Out = DrmOutput<Alloc, Exporter, Option<OutputPresentationFeedback>, DrmDeviceFd>;
+type Manager = DrmOutputManager<Alloc, Exporter, Option<OutputPresentationFeedback>, DrmDeviceFd>;
+
+pub enum ScreenRenderer {
+    Gles(GlesRenderer),
+    Pixman(PixmanRenderer),
+}
+
+pub struct Udev {
+    pub session: LibSeatSession,
+    pub manager: Manager,
+    pub output: Out,
+    pub renderer: ScreenRenderer,
+    pub libinput: Libinput,
+    /// The DRM render node of a hardware GPU; none on a software path.
+    pub render_node: Option<DrmNode>,
+    pub renderer_desc: String,
+    pub device_path: String,
+    pub connector_name: String,
+    pub mode_size: Size<i32, Physical>,
+    /// A frame is queued and its page flip has not completed.
+    pub flip_pending: bool,
+    /// The session is active: we hold the screen.
+    pub active: bool,
+}
+
+/// What `open` finds before the compositor's state exists.
+pub struct UdevOpen {
+    session: LibSeatSession,
+    session_notifier: smithay::backend::session::libseat::LibSeatSessionNotifier,
+    drm: DrmDevice,
+    drm_notifier: smithay::backend::drm::DrmDeviceNotifier,
+    gbm: GbmDevice<DrmDeviceFd>,
+    renderer: ScreenRenderer,
+    render_node: Option<DrmNode>,
+    renderer_desc: String,
+    device_path: String,
+    crtc: crtc::Handle,
+    connector: connector::Handle,
+    drm_mode: smithay::reexports::drm::control::Mode,
+    pub mode: Mode,
+    pub connector_name: String,
+}
+
+/// GL_RENDERER of a GLES renderer ("llvmpipe (LLVM ...)", a GPU's name).
+pub fn gl_name(renderer: &mut GlesRenderer) -> String {
+    use smithay::backend::renderer::gles::ffi;
+    renderer.with_context(|gl| unsafe {
+        let p = gl.GetString(ffi::RENDERER);
+        if p.is_null() { "unknown".to_string() } else { std::ffi::CStr::from_ptr(p as *const _).to_string_lossy().into_owned() }
+    })
+    .unwrap_or_default()
+}
+
+/// The first card with a connected connector, read from sysfs.
+fn card_with_screen(cards: &[PathBuf]) -> Option<PathBuf> {
+    cards
+        .iter()
+        .find(|card| {
+            let Some(name) = card.file_name().and_then(|n| n.to_str()) else { return false };
+            std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten().any(|e| {
+                let f = e.file_name();
+                let f = f.to_string_lossy();
+                f.starts_with(&format!("{name}-"))
+                    && std::fs::read_to_string(e.path().join("status")).is_ok_and(|s| s.trim() == "connected")
+            })
+        })
+        .cloned()
+}
+
+/// Take the seat from logind, open the screen's card and pick its first
+/// connected connector at its preferred mode.
+pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, String> {
+    let (mut session, session_notifier) = LibSeatSession::new().map_err(|e| format!("libseat session: {e}"))?;
+    let seat = session.seat();
+    let path = match device {
+        Some(p) => p.to_path_buf(),
+        None => {
+            let cards = all_gpus(&seat).unwrap_or_default();
+            card_with_screen(&cards)
+                .or_else(|| primary_gpu(&seat).ok().flatten())
+                .or_else(|| cards.first().cloned())
+                .ok_or("no DRM card found by udev")?
+        }
+    };
+    tracing::info!(?path, seat, "taking the screen's card through the seat");
+    let fd = session
+        .open(&path, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK)
+        .map_err(|e| format!("open {}: {e}", path.display()))?;
+    let fd = DrmDeviceFd::new(DeviceFd::from(fd));
+    // false: do not reset the connectors and CRTCs (that blanks the screen);
+    // start from the state the kernel has.
+    let (drm, drm_notifier) = DrmDevice::new(fd.clone(), false).map_err(|e| format!("DRM device: {e}"))?;
+    let gbm = GbmDevice::new(fd).map_err(|e| format!("GBM device: {e}"))?;
+
+    let gles = || -> Result<(GlesRenderer, Option<DrmNode>, String), String> {
+        let display = unsafe { EGLDisplay::new(gbm.clone()) }.map_err(|e| format!("EGL display on GBM: {e}"))?;
+        let device = EGLDevice::device_for_display(&display).map_err(|e| format!("EGL device: {e}"))?;
+        let software = device.is_software();
+        let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
+        let mut renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES renderer: {e}"))?;
+        let name = gl_name(&mut renderer);
+        // A software EGL device (llvmpipe) is allowed on purpose: a VM has
+        // no other. It has no render node, so dmabuf is not offered.
+        let node = if software {
+            None
+        } else {
+            device
+                .try_get_render_node()
+                .ok()
+                .flatten()
+                .or_else(|| DrmNode::from_path(&path).ok().and_then(|n| n.node_with_type(NodeType::Render)?.ok()))
+        };
+        let kind = if software { "software EGL device" } else { "GPU" };
+        Ok((renderer, node, format!("OpenGL ES on {name} ({kind})")))
+    };
+    let (renderer, render_node, renderer_desc) = match choice {
+        RendererChoice::Pixman => (ScreenRenderer::Pixman(pixman()?), None, "pixman".to_string()),
+        RendererChoice::Gles => {
+            let (r, n, d) = gles()?;
+            (ScreenRenderer::Gles(r), n, d)
+        }
+        RendererChoice::Auto => match gles() {
+            Ok((r, n, d)) => (ScreenRenderer::Gles(r), n, d),
+            Err(e) => {
+                tracing::warn!("OpenGL ES unavailable ({e}); drawing with pixman");
+                (ScreenRenderer::Pixman(pixman()?), None, "pixman".to_string())
+            }
+        },
+    };
+
+    let res = drm.resource_handles().map_err(|e| format!("DRM resources: {e}"))?;
+    let mut found = None;
+    for &conn in res.connectors() {
+        let Ok(info) = drm.get_connector(conn, false) else { continue };
+        if info.state() != connector::State::Connected || info.modes().is_empty() {
+            continue;
+        }
+        // The CRTC already driving this connector if there is one (keeps
+        // the picture), else the first its encoders allow.
+        let current = info.current_encoder().and_then(|e| drm.get_encoder(e).ok()).and_then(|e| e.crtc());
+        let crtc = current.or_else(|| {
+            info.encoders()
+                .iter()
+                .filter_map(|&e| drm.get_encoder(e).ok())
+                .flat_map(|e| res.filter_crtcs(e.possible_crtcs()))
+                .next()
+        });
+        if let Some(crtc) = crtc {
+            found = Some((info, crtc));
+            break;
+        }
+    }
+    let (info, crtc) = found.ok_or("no connected connector with a usable CRTC")?;
+    let drm_mode =
+        info.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)).copied().unwrap_or(info.modes()[0]);
+    let connector_name = format!("{}-{}", info.interface().as_str(), info.interface_id());
+    tracing::info!(connector = %connector_name, mode = ?drm_mode, renderer = %renderer_desc, "the screen");
+
+    Ok(UdevOpen {
+        session,
+        session_notifier,
+        drm,
+        drm_notifier,
+        gbm,
+        renderer,
+        render_node,
+        renderer_desc,
+        device_path: path.display().to_string(),
+        crtc,
+        connector: info.handle(),
+        drm_mode,
+        mode: Mode::from(drm_mode),
+        connector_name,
+    })
+}
+
+fn pixman() -> Result<PixmanRenderer, String> {
+    PixmanRenderer::new().map_err(|e| format!("pixman: {e}"))
+}
+
+impl UdevOpen {
+    /// Set up the DRM output and the event sources (page flips, the
+    /// session, libinput).
+    pub fn start(self, output: &smithay::output::Output, handle: &LoopHandle<'static, Comp>) -> Result<Udev, String> {
+        let UdevOpen {
+            session,
+            session_notifier,
+            drm,
+            drm_notifier,
+            gbm,
+            mut renderer,
+            render_node,
+            renderer_desc,
+            device_path,
+            crtc,
+            connector,
+            drm_mode,
+            connector_name,
+            ..
+        } = self;
+        let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
+        let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node.into());
+        // What the renderer can draw into. Without a hardware render node,
+        // linear buffers only: a software renderer maps them.
+        let render_formats: FormatSet = match &renderer {
+            ScreenRenderer::Gles(r) => r.egl_context().dmabuf_render_formats().iter().copied().collect(),
+            ScreenRenderer::Pixman(r) => r.dmabuf_formats().iter().copied().collect(),
+        };
+        let render_formats: FormatSet = render_formats
+            .iter()
+            .filter(|f| render_node.is_some() || f.modifier == Modifier::Linear)
+            .copied()
+            .collect();
+        let mut manager: Manager = DrmOutputManager::new(
+            drm,
+            allocator,
+            exporter,
+            Some(gbm),
+            // Opaque first: nothing is behind the primary plane.
+            [Fourcc::Xrgb8888, Fourcc::Xbgr8888, Fourcc::Argb8888, Fourcc::Abgr8888],
+            render_formats,
+        );
+        let out = match &mut renderer {
+            ScreenRenderer::Gles(r) => manager.lock().initialize_output::<_, OutElem<GlesRenderer>>(
+                crtc,
+                drm_mode,
+                &[connector],
+                output,
+                None,
+                r,
+                &DrmOutputRenderElements::default(),
+            )
+            .map_err(|e| format!("{e:?}")),
+            ScreenRenderer::Pixman(r) => manager.lock().initialize_output::<_, OutElem<PixmanRenderer>>(
+                crtc,
+                drm_mode,
+                &[connector],
+                output,
+                None,
+                r,
+                &DrmOutputRenderElements::default(),
+            )
+            .map_err(|e| format!("{e:?}")),
+        }
+        .map_err(|e| format!("DRM output: {e}"))?;
+
+        handle
+            .insert_source(drm_notifier, |event, meta, state| match event {
+                DrmEvent::VBlank(_) => state.on_vblank(meta),
+                DrmEvent::Error(e) => tracing::error!("DRM: {e:?}"),
+            })
+            .map_err(|e| format!("DRM events: {e}"))?;
+
+        let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
+        libinput.udev_assign_seat(&session.seat()).map_err(|_| "libinput: cannot assign the seat".to_string())?;
+        handle
+            .insert_source(LibinputInputBackend::new(libinput.clone()), |event, _, state| state.on_input(event))
+            .map_err(|e| format!("libinput events: {e}"))?;
+        handle
+            .insert_source(session_notifier, |event, _, state| state.on_session(event))
+            .map_err(|e| format!("session events: {e}"))?;
+
+        let mode_size = Size::from((drm_mode.size().0 as i32, drm_mode.size().1 as i32));
+        Ok(Udev {
+            session,
+            manager,
+            output: out,
+            renderer,
+            libinput,
+            render_node,
+            renderer_desc,
+            device_path,
+            connector_name,
+            mode_size,
+            flip_pending: false,
+            active: true,
+        })
+    }
+}
+
+impl Comp {
+    pub fn render_udev(&mut self) {
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Udev(u) = &mut self.backend else { return };
+        if !u.active || u.flip_pending {
+            // The page flip, or the session's return, draws it.
+            return;
+        }
+        self.dirty = false;
+        let t = Instant::now();
+        let result = match &mut u.renderer {
+            ScreenRenderer::Gles(r) => {
+                let elems = scene(r, &input);
+                u.output
+                    .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
+                    .map(|f| (!f.is_empty, f.states))
+                    .map_err(|e| format!("{e:?}"))
+            }
+            ScreenRenderer::Pixman(r) => {
+                let elems = scene(r, &input);
+                u.output
+                    .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
+                    .map(|f| (!f.is_empty, f.states))
+                    .map_err(|e| format!("{e:?}"))
+            }
+        };
+        let (drawn, states) = match result {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::error!("frame: {e:?}");
+                return;
+            }
+        };
+        let mut drawn = drawn;
+        if drawn {
+            let feedback = self.take_feedback(&states);
+            let Backend::Udev(u) = &mut self.backend else { return };
+            match u.output.queue_frame(Some(feedback)) {
+                Ok(()) => u.flip_pending = true,
+                Err(e) => {
+                    tracing::error!("queue frame: {e:?}");
+                    drawn = false;
+                }
+            }
+        }
+        if drawn {
+            let (ms, hw) = (self.ms_since_start(), self.has_window());
+            self.frames.drawn(ms, t.elapsed(), hw);
+        } else {
+            self.frames.empty += 1;
+        }
+        self.after_frame(&states, drawn);
+    }
+
+    fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {
+        let frame = self.frame_duration();
+        let now = self.clock.now();
+        let Backend::Udev(u) = &mut self.backend else { return };
+        let (time, flags) = match meta.as_ref().map(|m| m.time) {
+            Some(DrmEventTime::Monotonic(tp)) if !tp.is_zero() => (
+                tp.into(),
+                wp_presentation_feedback::Kind::Vsync
+                    | wp_presentation_feedback::Kind::HwClock
+                    | wp_presentation_feedback::Kind::HwCompletion,
+            ),
+            _ => (now, wp_presentation_feedback::Kind::Vsync),
+        };
+        let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
+        match u.output.frame_submitted() {
+            Ok(Some(Some(mut fb))) => fb.presented(time, Refresh::fixed(frame), seq, flags),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("frame submitted: {e:?}"),
+        }
+        u.flip_pending = false;
+        self.frames.flips += 1;
+        if self.frames.first_flip_ms.is_none() {
+            self.frames.first_flip_ms = Some(self.ms_since_start());
+        }
+        if self.dirty {
+            self.render();
+        }
+    }
+
+    fn on_session(&mut self, event: SessionEvent) {
+        let Backend::Udev(u) = &mut self.backend else { return };
+        match event {
+            SessionEvent::PauseSession => {
+                tracing::info!("session paused: the screen and input are given back");
+                u.active = false;
+                u.libinput.suspend();
+                u.manager.pause();
+            }
+            SessionEvent::ActivateSession => {
+                tracing::info!("session active again");
+                if u.libinput.resume().is_err() {
+                    tracing::warn!("libinput resume failed");
+                }
+                if let Err(e) = u.manager.lock().activate(false) {
+                    tracing::warn!("DRM activate: {e}");
+                }
+                u.output.reset_buffers();
+                u.active = true;
+                u.flip_pending = false;
+                self.schedule_redraw();
+            }
+        }
+    }
+
+    fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
+        match event {
+            InputEvent::Keyboard { event } => {
+                let kb = self.seat.get_keyboard().unwrap();
+                // Ctrl+Alt+F1..F12 switch virtual terminals through logind;
+                // everything else goes to the focused client.
+                let vt = kb.input::<i32, _>(
+                    self,
+                    event.key_code(),
+                    event.state(),
+                    SERIAL_COUNTER.next_serial(),
+                    event.time(),
+                    |_, _, keysym| {
+                        let sym = keysym.modified_sym().raw();
+                        if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym)
+                            && event.state() == smithay::backend::input::KeyState::Pressed
+                        {
+                            FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)
+                        } else {
+                            FilterResult::Forward
+                        }
+                    },
+                );
+                if let Some(vt) = vt
+                    && let Backend::Udev(u) = &mut self.backend
+                    && let Err(e) = u.session.change_vt(vt)
+                {
+                    tracing::warn!("switch to VT {vt}: {e}");
+                }
+            }
+            InputEvent::PointerMotion { event } => {
+                let out = self.output_rect();
+                let pointer = self.seat.get_pointer().unwrap();
+                let mut pos = pointer.current_location() + event.delta();
+                pos.x = pos.x.clamp(0.0, (out.size.w - 1) as f64);
+                pos.y = pos.y.clamp(0.0, (out.size.h - 1) as f64);
+                self.pointer_to(pos, event.time());
+            }
+            InputEvent::PointerMotionAbsolute { event } => {
+                let out = self.output_rect();
+                let pos = event.position_transformed(out.size) + out.loc.to_f64();
+                self.pointer_to(pos, event.time());
+            }
+            InputEvent::PointerButton { event } => {
+                let pointer = self.seat.get_pointer().unwrap();
+                let state = event.state();
+                if state == ButtonState::Pressed && !pointer.is_grabbed() {
+                    let pos = pointer.current_location();
+                    if let Some(w) = self.space.element_under(pos).map(|(w, _)| w.clone()) {
+                        self.focus_window(&w);
+                    }
+                }
+                pointer.button(
+                    self,
+                    &ButtonEvent {
+                        button: event.button_code(),
+                        state,
+                        serial: SERIAL_COUNTER.next_serial(),
+                        time: event.time(),
+                    },
+                );
+                pointer.frame(self);
+            }
+            InputEvent::PointerAxis { event } => {
+                let mut frame = AxisFrame::new(event.time()).source(event.source());
+                for axis in [Axis::Horizontal, Axis::Vertical] {
+                    if let Some(v) = event.amount(axis) {
+                        frame = frame.value(axis, v);
+                        if let Some(d) = event.amount_v120(axis) {
+                            frame = frame.v120(axis, d as i32);
+                        }
+                    } else if let Some(d) = event.amount_v120(axis) {
+                        frame = frame.value(axis, d * 15.0 / 120.0).v120(axis, d as i32);
+                    }
+                }
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.axis(self, frame);
+                pointer.frame(self);
+            }
+            _ => {}
+        }
+    }
+
+    fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
+        let under = self.surface_under(pos);
+        let pointer = self.seat.get_pointer().unwrap();
+        pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
+        pointer.frame(self);
+        // The pointer is drawn by us: it moved, so the output changed.
+        self.schedule_redraw();
+    }
+}
