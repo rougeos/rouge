@@ -1,13 +1,11 @@
 ---
 id: T223
 title: Lock screen: an animated background drawn by real GPU code, at the quality of a console's
-status: in-progress
+status: done
 owner: lock screen agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T01:20Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-19T01:34Z
 parent: T205
 ---
 
@@ -24,6 +22,10 @@ The dust is in your canvas (restarted a moment ago): Prototypes / Desktop, 'Lock
 1. Yes, this is the direction: keep tuning it (I will say what)
 2. Closer, but not there: I will describe what is missing
 3. No: try a real 3D engine after all
+
+## Answer
+
+- 2026-12-19T01:33Z option 1: Yes, this is the direction: keep tuning it (I will say what); Given in conversation with the coordinator, 2026-12-18: "Dust animation is MUCH better than first try. Let's keep this one around and let's try another" (the other is T-next: gold, the clock inside the scene, moving rays, a zoom through the grains at sign-in).
 
 ## Done when
 
@@ -43,3 +45,9 @@ The dust is in your canvas (restarted a moment ago): Prototypes / Desktop, 'Lock
 - 2026-12-19T01:15Z Run 50421000386 on 4922a38b (origin/main merged) passed: build, macOS compile, conformance, unit and pictures, both behaviour shards (arm64). Ready for the coordinator to read and land. On the VM, the live-window path (shots and processor time) hangs, probably behind its locked screen, so processor time on a GPU is not measured; frame times and GPU pictures were taken through the recording and the offscreen snapshot host. Not done: the lock screen's own rules for battery and reduced motion still need the OS (the scene takes them as 'time').
 - 2026-12-19T01:20Z Landed on main as e7b0d3e8 (branch run 50421000386 read by the agent: arm64 jobs and the macOS compile green; clean merge onto main with the new renderer pin; merged tree type-checked, structure and style tests 10/10; the core and the packages name nothing of the renderer). Mac module rebuilt (133 s), the owner's canvas and Tasks app reopened (healthy, 225 entries; recording rec-60). Every entry rendered on the Mac before and after: 439 of 446 pictures identical; what differs is the lock screen's live entry and its backgrounds grid (the dust added, first in the switch), the motion loops, and the overlay entry 'every change in C' whose picture is unsteady on its own. The coordinator looked at the dust on the Mac's GPU, off screen: the four moments (a shaft of light at the top left, grains of several sizes with out-of-focus discs) and the live entry in layout A (clock, three people and the field legible over it). The motion is the owner's to judge. Question in the inbox.
 - 2026-12-19T01:20Z asked: The dust is in your canvas (restarted a moment ago): Prototypes / Desktop, 'Lock screen (compare)', Background: Dust, now first in the switch; the knobs set depth of field, brightness, density, speed and color. It is drawn by our own GPU code on the renderer's device, at the display's rate: thousands of grains placed between pixels by a function of time, a wind and a swirl, a drifting camera with depth of field, a shaft of light, tone-mapped and dithered against banding. Two more entries show stills (four moments; depth of field and density). No 3D engine was needed and none was added. Is this the quality you meant? (1: Yes, this is the direction: keep tuning it (I will say what); 2: Closer, but not there: I will describe what is missing; 3: No: try a real 3D engine after all)
+- 2026-12-19T01:33Z answered: option 1 (Yes, this is the direction: keep tuning it (I will say what)); Given in conversation with the coordinator, 2026-12-18: "Dust animation is MUCH better than first try. Let's keep this one around and let's try another" (the other is T-next: gold, the clock inside the scene, moving rays, a zoom through the grains at sign-in).
+- 2026-12-19T01:34Z done
+
+## Result
+
+The scene element kind and the dust are on main (e7b0d3e8) and in the owner's canvas; the owner keeps the dust ("MUCH better than first try") and asked for a second scene, which is T232.

@@ -21,7 +21,9 @@ import { createContext, useContext, useRef, useState, type FC, type ReactNode, t
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryFull, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
-import { Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
+import { CommandMenuBar, Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
+import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
+import { FILES_KEYMAP, FILES_MENUS } from "../files/commands.ts";
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
@@ -58,6 +60,9 @@ interface MenuTitleProps {
 interface MenuTitlesProps {
   readonly app: AppId;
   readonly menus: AppMenu[];
+  /** The app's commands, when it declares its menus with them (Files): its menu bar is drawn
+   *  from them, as the shell will draw an app's published menus (D80). */
+  readonly commands: CommandRegistry | undefined;
   readonly testID: string;
   readonly defaultOpen?: string;
   readonly onAction: (action: string) => void;
@@ -470,7 +475,10 @@ const MenuTitle: FC<MenuTitleProps> = props => {
 /** An app's menus as a row of titles, each opening its menu; while one is open, the pointer or
  *  Left and Right move to another (MenuBar). */
 const MenuTitles: FC<MenuTitlesProps> = props => {
-  const { app, menus, testID, defaultOpen, onAction } = props;
+  const { app, menus, commands, testID, defaultOpen, onAction } = props;
+  if (commands) {
+    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m, t) => <MenuTitle label={m.title} t={t} />} />;
+  }
   return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m, t) => <MenuTitle label={m.title} t={t} />} />;
 };
 
@@ -522,12 +530,15 @@ export const Desktop: FC<DesktopProps> = props => {
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
-  const handlers = useRef<Record<AppId, { current: ((action: string) => void) | null }>>({ files: { current: null }, messages: { current: null } });
+  // Files' commands: its window registers their handlers, and the menu bar is drawn from them.
+  const filesCommands = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
+  const commandsOf = (app: AppId) => (app === "files" ? filesCommands : undefined);
   const focus = (app: AppId | null) => {
     setFocused(app);
     if (app) setOrder((o) => [...o.filter((a) => a !== app), app]);
   };
-  const act = (app: AppId) => (action: string) => handlers.current[app].current?.(action);
+  // Messages' items are all disabled: nothing to run until it moves onto commands.
+  const act = (_app: AppId) => (_action: string) => {};
   const hasBar = layout === "bar-and-dock";
 
   const windowOf = (app: AppId): ReactNode => {
@@ -535,11 +546,11 @@ export const Desktop: FC<DesktopProps> = props => {
     const controls = hasBar ? "start" : "end";
     const menuBar = hasBar ? undefined : (
       <WindowMenus role="group" aria-label={strings.menuBar}>
-        <MenuTitles app={app} menus={MENUS[app].menus} onAction={act(app)} testID={`${testID}-window`} />
+        <MenuTitles app={app} menus={MENUS[app].menus} commands={commandsOf(app)} onAction={act(app)} testID={`${testID}-window`} />
       </WindowMenus>
     );
     const win = app === "files"
-      ? <Files width={880} height={540} isActive={isActive} controls={controls} menuBar={menuBar} menuRef={handlers.current.files} testID={`${testID}-files`} />
+      ? <Files width={880} height={540} isActive={isActive} controls={controls} menuBar={menuBar} registry={filesCommands} testID={`${testID}-files`} />
       : <Messages start={4} width={780} height={520} isActive={isActive} controls={controls} menuBar={menuBar} replyAfterMs={1500} testID={`${testID}-messages`} />;
     return (
       <Place key={app} $at={showsFocusedOnly && layout === "bar-and-dock" ? `${app}-alone` : `${app}-${layout}`} role="none">
@@ -578,7 +589,7 @@ export const Desktop: FC<DesktopProps> = props => {
           {focused ? (
             <>
               <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{MENUS[focused].name}</Text></AppName>
-              <MenuTitles app={focused} menus={MENUS[focused].menus} onAction={act(focused)} testID={`${testID}-bar`} defaultOpen={openMenu} />
+              <MenuTitles app={focused} menus={MENUS[focused].menus} commands={commandsOf(focused)} onAction={act(focused)} testID={`${testID}-bar`} defaultOpen={openMenu} />
             </>
           ) : null}
           <Spacer role="none" />

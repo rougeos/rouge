@@ -26,7 +26,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
 | `tools/` | Scripts that build, export, seal, install and inspect images, and run CI's cache and measurements. |
-| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates. |
+| `docs/` | Working notes: [ci.md](docs/ci.md), how to get, wait for and read a CI run, and what GitHub's cache holds; [cargo-source.md](docs/cargo-source.md), how an element gets Rust crates. [sealing.md](docs/sealing.md), what the image binds to the machine's TPM today, for whoever adds a second backend. |
 
 ### `os/tools/`
 

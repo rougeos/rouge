@@ -73,8 +73,10 @@ export interface Launcher {
 // Constants.
 //
 
-/** The keys the field gives to the launcher; everything else is the field's editing. */
-export const LAUNCHER_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab"];
+/** The keys the field gives to the launcher; everything else is the field's editing. A field
+ *  claims only the chords it names (docs/commands.md, "Keys"): Command-Return reveals, Command-Down
+ *  and Command-Up move by section. */
+export const LAUNCHER_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab", "Mod+Enter", "Mod+ArrowDown", "Mod+ArrowUp"];
 
 //
 // Helpers.
