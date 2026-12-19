@@ -567,15 +567,200 @@ def faults(renderer, target, work):
         stop(comp, log)
 
 
-def layer_shell(renderer, target, work):
-    """Security 2: layer-shell is offered only under --layer-shell."""
-    for args, want in (((), "no"), (("--layer-shell",), "yes")):
-        comp, ctl, cenv, log = start(renderer, target, work, "wayland-ls", extra_args=args)
-        p = Probe(target, cenv)
-        got = p("has zwlr_layer_shell_v1")
-        p.close()
+class ShellProbe:
+    """examples/probe-client started by the compositor as a shell process
+    (--shell): it connects to our socket and takes its commands there."""
+
+    def __init__(self, listener, timeout=10):
+        listener.settimeout(timeout)
+        self.s, _ = listener.accept()
+        self.buf = b""
+
+    def __call__(self, line, timeout=10):
+        try:
+            self.s.sendall((line + "\n").encode())
+        except OSError:
+            return "(probe gone)"
+        end = time.monotonic() + timeout
+        while b"\n" not in self.buf:
+            left = end - time.monotonic()
+            r, _, _ = select.select([self.s], [], [], max(left, 0))
+            if not r:
+                return "(no answer)"
+            chunk = self.s.recv(4096)
+            if not chunk:
+                return "(probe gone)"
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return line.decode().strip()
+
+    def close(self):
+        self.s.close()
+
+
+def shell(renderer, target, work):
+    """T241: the shell's processes, on connections the compositor makes;
+    layer-shell there only; layer surfaces laid out; restarts."""
+    rt = os.path.join(work, renderer + "-shell")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-shell", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", f"{probe} --connect {sock}"))
+    ordinary = []
+    sh = None
+    try:
+        sh = ShellProbe(listener)
+        o = Probe(target, cenv)
+        ordinary.append(o)
+        check(o("has zwlr_layer_shell_v1") == "no", f"{renderer}: an ordinary client is not offered layer-shell (T241)")
+        check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the shell process is offered layer-shell (T241)")
+
+        def picture():
+            r = ask(ctl, {"cmd": "picture"})
+            return png_rgba(r["png"])[2]
+
+        def win(probe_id):
+            return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == probe_id)
+
+        def newest():
+            return max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+
+        focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+
+        # Background under a window, overlay over it.
+        r = sh("layer bg background 0 0 202020 anchor=tblr")
+        check(r == f"configured {SIZE[0]} {SIZE[1]}", f"{renderer}: a background anchored to four edges is given the output's size: {r} (T241)")
+        o("toplevel 300 200 3355aa")
+        a = newest()
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, a["x"] + 20, a["y"] + 20), (0x33, 0x55, 0xAA)), f"{renderer}: the window is drawn over the background (T241)")
+        check(close(pixel(rows, 5, SIZE[1] - 5), (0x20, 0x20, 0x20)), f"{renderer}: the background is drawn where no window is: {pixel(rows, 5, SIZE[1] - 5)} (T241)")
+        m = max(a["x"], a["y"]) + 10
+        sh(f"layer ov overlay 60 60 ff00ff anchor=tl margin={m}")
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, m + 10, m + 10), (0xFF, 0x00, 0xFF)), f"{renderer}: an overlay is drawn over the window: {pixel(rows, m + 10, m + 10)} (T241)")
+        sh("layer-destroy ov")
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, m + 10, m + 10), (0x33, 0x55, 0xAA)), f"{renderer}: a destroyed overlay is gone from the screen (T241)")
+
+        # A bar with an exclusive zone: new and maximized windows avoid it.
+        r = sh("layer bar top 0 30 cc0000 anchor=tlr exclusive=30")
+        check(r == f"configured {SIZE[0]} 30", f"{renderer}: a top bar is as wide as the output: {r} (T241)")
+        o2 = Probe(target, cenv)
+        ordinary.append(o2)
+        o2("toplevel 200 100 aa5533 maximized")
+        mx = newest()
+        want = {"x": 0, "y": 30, "width": SIZE[0], "height": SIZE[1] - 30}
+        check({k: mx[k] for k in want} == want, f"{renderer}: a maximized window fills the output less the bar: {mx} (T241)")
+        o3 = Probe(target, cenv)
+        ordinary.append(o3)
+        o3("toplevel 100 500 5533aa")
+        c = newest()
+        check(c["y"] >= 30, f"{renderer}: a new window is placed below the bar: y {c['y']} (T241)")
+        sh("layer-destroy bar")
+        o2("frame 500")
+        mx2 = win(mx["id"])
+        check((mx2["y"], mx2["height"]) == (0, SIZE[1]), f"{renderer}: with the bar gone, the maximized window is given the whole output: {mx2} (T241)")
+
+        # An exclusive-keyboard overlay takes the keys and gives them back.
+        check(focused() == [c["id"]], f"{renderer}: the newest window has the keyboard: {focused()} (T241)")
+        k0, s0 = o3("keys"), sh("keys")
+        sh("layer kb overlay 100 100 00ff00 keyboard=exclusive")
+        check(focused() == [], f"{renderer}: an exclusive overlay takes the keyboard from the window: {focused()} (T241)")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k1, s1 = o3("keys"), sh("keys")
+        check(k1 == k0 and s1.split()[1] == str(int(s0.split()[1]) + 1), f"{renderer}: the key goes to the overlay, not the window: {k0}->{k1}, {s0}->{s1} (T241)")
+        ask(ctl, {"cmd": "test_click", "x": c["x"] + 10, "y": c["y"] + c["height"] - 10})
+        check(focused() == [], f"{renderer}: a click on a window does not take the keyboard from it: {focused()} (T241)")
+        sh("layer-destroy kb")
+        check(focused() == [c["id"]], f"{renderer}: the keyboard goes back to the window when the overlay goes: {focused()} (T241)")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k2 = o3("keys")
+        check(k2.split()[1] == str(int(k1.split()[1]) + 1), f"{renderer}: the window gets the keys again: {k1}->{k2} (T241)")
+
+        # A killed shell process is started again, three times in a minute;
+        # the fourth death is final. The rest of the desktop goes on. Its
+        # bar's space is held while it is away: a window maximized in the
+        # gap still goes below where the bar was, and nothing moves when
+        # the bar comes back; when the process is left stopped, the space
+        # is released.
+        r = sh("layer menu-bar top 0 30 cc0000 anchor=tlr exclusive=30")
+        o2("frame 500")
+        check(win(mx["id"])["y"] == 30, f"{renderer}: the maximized window moves below a new bar: {win(mx['id'])} (T241)")
+        o5 = None
+        for n in range(1, 5):
+            pid = int(sh("pid").split()[1])
+            os.kill(pid, signal.SIGKILL)
+            sh.close()
+            try:
+                sh = ShellProbe(listener, timeout=3 if n == 4 else 10)
+                back = True
+            except OSError:
+                sh, back = None, False
+            check(back == (n < 4), f"{renderer}: shell process killed ({n} in a minute): started again {back} (T241)")
+            check(ask(ctl, {"cmd": "frames"}).get("ok"), f"{renderer}: the compositor answers after shell death {n} (T241)")
+            # The top window (one covered by another gets no frame callbacks).
+            top = o5 or o3
+            check(top("frame 1000") == "done 1", f"{renderer}: a window keeps its frames after shell death {n} (T241)")
+            if n == 1:
+                o5 = Probe(target, cenv)
+                ordinary.append(o5)
+                o5("toplevel 150 150 33aa55 maximized")
+                g = newest()
+                check((g["y"], g["height"]) == (30, SIZE[1] - 30), f"{renderer}: a window maximized while the bar's process is away goes below where the bar was: {g} (T241)")
+                r = sh("layer menu-bar top 0 30 cc0000 anchor=tlr exclusive=30")
+                o5("frame 500")
+                g2 = win(g["id"])
+                check((g2["y"], g2["height"]) == (30, SIZE[1] - 30), f"{renderer}: nothing moves when the bar comes back: {g2} (T241)")
+            if 1 < n < 4:
+                o2("frame 500")
+                check(win(mx["id"])["y"] == 30, f"{renderer}: the bar's space is held after shell death {n}: {win(mx['id'])} (T241)")
+            if sh is not None:
+                check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the restarted shell process is offered layer-shell (T241)")
+        o2("frame 500")
+        final = win(mx["id"])
+        check((final["y"], final["height"]) == (0, SIZE[1]), f"{renderer}: when the process is left stopped, the bar's space is released: {final} (T241)")
+        check(len(ask(ctl, {"cmd": "windows"})["windows"]) == 4, f"{renderer}: the windows are all still there (T241)")
+    finally:
+        for p in ordinary:
+            p.close()
+        if sh is not None:
+            sh.close()
         stop(comp, log)
-        check(got == want, f"{renderer}: layer-shell offered with {list(args)}: {got} (security 2)")
+
+    # Exit status 69 asks not to be started again (its last line is
+    # logged); and on the compositor's clean exit, its shell processes end.
+    name = "wayland-shell2"
+    cmdline = f"{probe} --connect {sock}"
+    comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", cmdline, "--shell", cmdline))
+    try:
+        quitter, stayer = ShellProbe(listener), ShellProbe(listener)
+        quitter("exit 69 no shell surface can be had here")
+        try:
+            listener.settimeout(3)
+            again = listener.accept()[0]
+            again.close()
+            restarted = True
+        except OSError:
+            restarted = False
+        check(not restarted, f"{renderer}: a shell process that exits 69 is not started again (T241)")
+        pid = int(stayer("pid").split()[1])
+    finally:
+        stop(comp, log)
+        listener.close()
+    text = open(os.path.join(rt, name + ".log")).read()
+    check("no shell surface can be had here" in text, f"{renderer}: its last line is in the compositor's log (T241)")
+    gone = wait_for(lambda: not os.path.exists(f"/proc/{pid}") or open(f"/proc/{pid}/stat").read().split(") ")[1][0] == "Z", 3)
+    check(gone and comp.returncode == 0, f"{renderer}: on a clean exit (status {comp.returncode}) the shell process is ended (T241)")
+    quitter.close()
+    stayer.close()
 
 
 def main():
@@ -589,7 +774,7 @@ def main():
             run(r, a.target, work)
             protocol(r, a.target, work)
             popup_grabs(r, a.target, work)
-            layer_shell(r, a.target, work)
+            shell(r, a.target, work)
             faults(r, a.target, work)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)

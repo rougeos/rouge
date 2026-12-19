@@ -8,6 +8,7 @@ mod cursor;
 mod grabs;
 mod render;
 mod session;
+mod shell;
 mod state;
 mod udev;
 
@@ -35,7 +36,7 @@ struct Args {
     renderer: RendererChoice,
     socket: Option<String>,
     control: bool,
-    layer_shell: bool,
+    shell: Vec<String>,
     control_path: Option<PathBuf>,
     device: Option<PathBuf>,
 }
@@ -43,11 +44,12 @@ struct Args {
 fn usage() -> ! {
     eprintln!(
         "usage: rouge-compositor [--headless [--size WxH]] [--scale F] [--renderer auto|gles|pixman]\n\
-         \x20                       [--socket NAME] [--control [--control-path PATH]] [--layer-shell]\n\
+         \x20                       [--socket NAME] [--control [--control-path PATH]] [--shell CMD]...\n\
          \x20                       [--drm-device /dev/dri/cardN]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
-         user manager's environment and then READY=1 is sent."
+         user manager's environment and then READY=1 is sent. Each --shell command is\n\
+         started as one of the shell's processes, on a connection of its own."
     );
     std::process::exit(2)
 }
@@ -66,7 +68,7 @@ fn parse_args() -> Args {
         },
         socket: None,
         control: false,
-        layer_shell: false,
+        shell: Vec::new(),
         control_path: None,
         device: None,
     };
@@ -100,7 +102,7 @@ fn parse_args() -> Args {
             }
             "--socket" => a.socket = Some(val()),
             "--control" => a.control = true,
-            "--layer-shell" => a.layer_shell = true,
+            "--shell" => a.shell.push(val()),
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
             _ => usage(),
@@ -248,7 +250,8 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         (None, None)
     };
 
-    let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), args.layer_shell, start)?;
+    let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    state.shell = args.shell.iter().cloned().map(shell::ShellProc::new).collect();
     // Test input for the check: headless only, never on the screen.
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
@@ -273,6 +276,9 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         state.ms_since_start()
     );
 
+    // The shell's processes, each on a connection of its own.
+    shell::start_all(&mut state);
+
     // The first frame: drawn in full before anything is committed.
     state.schedule_redraw();
     event_loop
@@ -284,6 +290,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // Leaving: clients are disconnected when the display goes, the seat is
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
+    shell::stop_all(&mut state);
     drop(state);
     drop(event_loop);
     Ok(())
