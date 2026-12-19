@@ -94,8 +94,7 @@ Points are the stage's (origin at the frame's top left); device pixels are point
 `style`: the resolved style with readable names (`padding` and `borderWidth` as
 `[top, right, bottom, left]`, `radius`, `cornerCurve`, `fill`, `color`, `shadows`, …). `font`:
 `size`, `weight`, `lineHeight`, `letterSpacing`, `mono`, `italic`. `text`: for each text element
-at or under the target, `baseline` (points; and `baselineDevice`, `baselineOnPixelGrid`; laid out, the box's top unrounded),
-`drawnBaseline` (where the renderer draws it: the box's top rounded to the device pixel, half up), `capTop`
+at or under the target, `baseline` (points; and `baselineDevice`, `baselineOnPixelGrid`), `capTop`
 and `xTop` (the baseline minus the font's cap height and x-height, read from the font file). `ink`:
 from the pixels, everything that differs from the target's background (the most common colour
 on its edge) by more than `threshold` (24, as the sum of the three channels' differences): `box`, `offsets` (from each edge of

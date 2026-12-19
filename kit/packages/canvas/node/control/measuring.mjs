@@ -49,9 +49,6 @@ export function measuring(cx) {
         baseline: r3(x.baseline - t.frame[1]),
         baselineDevice: r2((x.baseline - t.frame[1]) * s),
         baselineOnPixelGrid: onGrid(x.baseline - t.frame[1], s),
-        // Where the renderer draws it: the text's box top rounded to the device pixel (half up),
-        // the baseline's offset in the line already rounded in the layout's number (T212).
-        drawnBaseline: x.rect ? r3(x.baseline - x.rect[1] + Math.floor(x.rect[1] * s + 0.5) / s - t.frame[1]) : null,
         capTop: x.capTop == null ? null : r3(x.capTop - t.frame[1]),
         xTop: x.xTop == null ? null : r3(x.xTop - t.frame[1]),
         font: x.font,
