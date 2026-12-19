@@ -8,7 +8,10 @@ use crate::{refuse, Kind, Refused, Sandbox};
 /// The cgroup v2 path in `/proc/PID/cgroup` (the `0::` line).
 pub fn cgroup_path(text: &[u8]) -> Option<&str> {
     let text = std::str::from_utf8(text).ok()?;
-    let path = text.lines().find_map(|l| l.strip_prefix("0::"))?.trim_end();
+    // One line: the text up to its newline, nothing else taken off (a group's
+    // name may end in a space; the inode check would refuse it, but the
+    // path should be the kernel's).
+    let path = text.split('\n').find_map(|l| l.strip_prefix("0::"))?;
     let ok = path.starts_with('/')
         && path.len() < crate::CGROUP_MAX
         && !path.split('/').any(|s| s == "." || s == "..")
@@ -24,12 +27,38 @@ pub fn valid_app_id(id: &str) -> bool {
         && id.split('.').all(|e| !e.is_empty() && e.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
 }
 
-/// The app of a Flatpak scope, `app-flatpak-<id>-<n>.scope` (Flatpak does
-/// not escape the id, which may hold '-': everything up to the last '-').
+/// The app of a Flatpak scope, `app-flatpak-<id>-<n>.scope`. Flatpak
+/// escapes the id as a unit name: a '-' in it is written `\x2d` (seen on our
+/// image, T213: `app-flatpak-org.rouge.Test.Hy\x2dPhen-1208778736.scope`), so
+/// the id ends at the last '-'. Escapes are decoded (two lower-case hex
+/// digits, as systemd writes them); the decoded id must be a valid one.
 fn flatpak_app(seg: &str) -> Option<String> {
     let body = seg.strip_prefix("app-flatpak-")?.strip_suffix(".scope")?;
     let (id, n) = body.rsplit_once('-')?;
-    (!n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) && valid_app_id(id)).then(|| id.to_string())
+    let id = unescape(id)?;
+    (!n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) && valid_app_id(&id)).then_some(id)
+}
+
+/// A unit name's `\xHH` escapes decoded; None for a malformed one.
+fn unescape(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' {
+            let hex = b.get(i + 1..i + 4)?;
+            let lower = |c: u8| c.is_ascii_digit() || (b'a'..=b'f').contains(&c);
+            if hex[0] != b'x' || !lower(hex[1]) || !lower(hex[2]) {
+                return None;
+            }
+            out.push(u8::from_str_radix(std::str::from_utf8(&hex[1..]).ok()?, 16).ok()?);
+            i += 4;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 fn slice_uid(seg: &str) -> Option<u32> {

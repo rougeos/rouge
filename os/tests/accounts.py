@@ -13,7 +13,7 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV8, os/tests/service-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+service skeleton rouge-example: SV1 to SV11, os/tests/service-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1272,59 +1272,109 @@ def part_p(kind, name):
 SG = os.path.join(HERE, "service-guest.py")
 
 
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10"]
+SV_AFTER = ["SV8", "SV11"]
+SV_TITLES = {
+    "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
+            "syscall filter; systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
+    "SV2": ("Answers the callers it should", "each reply whole and exact: a user's process counts 'user' n then n+1, a "
+            "second user counts 1 apart, root counts, Reset empties every counter (the user and the second user at 1 "
+            "again)"),
+    "SV3": ("Refuses the callers it should", "a system unit as nobody, the user asking for root's call, and a process in a "
+            "Flatpak-named scope get NotAllowed, each with the service's own log line naming its class (system, user, "
+            "sandbox of that app); fails if SV2, the control, failed"),
+    "SV4": ("A forged control group gains nothing", "a user's process that moved itself into session.slice and into a scope "
+            "named after a system app (the move seen to succeed) is still 'user' and still refused root's call (logged "
+            "twice); fails if SV2 failed"),
+    "SV5": ("The per-user half keeps its state and secret in the user's folder", "rouge-example-user succeeds; "
+            "~/config/xdg/state/rouge-example and its secret and reply, 0700 and 0600, the user's; the reply whole, both "
+            "MACs recomputed and equal; the folder's root unchanged; the unit has LimitCORE=0, no privileged or resource "
+            "call allowed, no After= on the system socket"),
+    "SV6": ("A restart and a kill keep the state and the secret", "each command succeeds, each gives a new main PID, the "
+            "count goes on by one each time, the secret's SHA-256 is the same"),
+    "SV7": ("Stopped, it leaves nothing", "stop succeeds; inactive; no control group, no credentials folder, no process of "
+            "user 850; the socket's folder holds exactly the socket, which stays active and starts it again"),
+    "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
+            "by the host across the reboot, is the same; owner and modes kept; the socket active"),
+    "SV9": ("A real Flatpak sandbox", "an app whose id holds a '-' (its scope's name has \\x2d): by default it sees no "
+            "socket; given the socket's folder, or the whole host, it reaches it and the service logs it as a sandbox of "
+            "that app"),
+    "SV10": ("A person whose folder is not mounted gets nothing written", "signed out (the mount point root's, 0700, empty) "
+             "and never signed in: their manager started by root runs the per-user half, which fails with 238 "
+             "(STATE_DIRECTORY) and writes nothing; a person's manager gets exactly the four XDG folders and none of "
+             "the session's other variables, root's and a user above UID_MAX none; user units are read from "
+             "~/config/xdg/config; fails if SV5 failed"),
+    "SV11": ("No machine area, no service", "with the area's service active but nothing mounted, failing, and masked: a "
+             "call starts nothing and /var/lib/rouge/area (in memory) stays empty; SV8 is the control"),
+}
+
+
+def sv_take(out, want, phase):
+    """The phase's results: exactly the ids wanted, each once, each a
+    boolean."""
+    j = last_json(out)
+    res = j.get("results")
+    if not isinstance(res, list) or not all(isinstance(r, list) and len(r) == 3 for r in res):
+        raise ValueError(f"{phase}: no results list")
+    ids = [r[0] for r in res]
+    if ids != want:
+        raise ValueError(f"{phase}: results {ids}, wanted {want}")
+    if not all(isinstance(r[1], bool) for r in res):
+        raise ValueError(f"{phase}: a result that is not a boolean: {[r[1] for r in res]}")
+    return res, j.get("carry", {})
+
+
 def part_sv():
-    """SV1 to SV8: the skeleton of a service (os/docs/service.md, task
-    T213), as a service of another team's must be tested. Two users signed
-    in with their service managers running; os/tests/service-guest.py does
-    the checks (each with its positive control in the same run), then the
-    machine starts again and the state is checked once more."""
+    """SV1 to SV11: the skeleton of a service (os/docs/service.md, task
+    T213), as a service of another team's must be tested. Four people: two
+    signed in with their service managers running, one signed in once and
+    out again, one never; os/tests/service-guest.py does the checks (each
+    result passes only when all its checks ran and held, and with its
+    control), then the machine starts again and the state is checked once
+    more, and last the machine area is taken away. Every setup step's
+    status is checked; a harness error is recorded against its phase."""
     t0 = time.time()
     b = Box("SV")
-    b.boot()
-    b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
-    b.push(SG, "/run/sv/sg.py")
-    b.run("chmod 644 /run/sv/sg.py", check=True)
-    b.ag("setup", "u1", "u2")
-    for u in ("u1", "u2"):
-        b.ag("prep", u, "in")
-    rc, out = b.run("for u in u1 u2; do loginctl enable-linger $u; done; "
-                    "for u in u1 u2; do echo \"$u: $(timeout 60 systemctl -M $u@ --user is-system-running --wait 2>&1)\"; done",
-                    timeout=150)
-    results = []
+    phase = "SV-setup"
     try:
-        rc, out2 = b.run("python3 -I /run/sv/sg.py before u1 u2 2>/run/sv/sg.err", timeout=600)
-        results += last_json(out2)["results"]
+        b.boot()
+        b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
+        b.push(SG, "/run/sv/sg.py")
+        b.push(FG_REPO, "/run/sv/flatpak-repo.sh")
+        b.run("chmod 644 /run/sv/sg.py /run/sv/flatpak-repo.sh", check=True)
+        made = b.ag("setup", "u1", "u2", "u3", "u4").get("result", {})
+        if not all(isinstance(made.get(u), dict) and made[u].get("uid") for u in ("u1", "u2", "u3", "u4")):
+            raise RuntimeError(f"setup: {made}")
+        for u, how in (("u1", "in"), ("u2", "in"), ("u3", "in"), ("u3", "out")):
+            r = b.ag("prep", u, how).get("result", {})
+            if r.get("ok") is not True:
+                raise RuntimeError(f"prep {u} {how}: {r}")
+        b.run("for u in u1 u2; do loginctl enable-linger $u; done; "
+              "for u in u1 u2; do timeout 60 systemctl -M $u@ --user is-system-running --wait; done", timeout=150, check=True)
+        phase = "SV-before"
+        rc, out = b.run("python3 -I /run/sv/sg.py before u1 u2 u3 u4 2>/run/sv/sg.err", timeout=900)
+        res, carry = sv_take(out, SV_BEFORE, phase)
+        for tid, passed, evidence in res:
+            record(tid, *SV_TITLES[tid], passed, evidence)
+        if not (isinstance(carry.get("secret"), str) and len(carry["secret"]) == 64 and isinstance(carry.get("next"), int)):
+            raise ValueError(f"{phase}: nothing to carry across the reboot: {carry}")
+        phase = "SV-after"
         b.poweroff()
         b.boot()
         b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
         b.push(SG, "/run/sv/sg.py")
         b.run("chmod 644 /run/sv/sg.py", check=True)
-        rc, out3 = b.run("python3 -I /run/sv/sg.py after u1 2>/run/sv/sg.err", timeout=300)
-        results += last_json(out3)["results"]
+        rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=300)
+        res, _ = sv_take(out, SV_AFTER, phase)
+        for tid, passed, evidence in res:
+            record(tid, *SV_TITLES[tid], passed, evidence)
     except Exception:  # noqa: BLE001
         err = ""
         if b.v:
             _, err = b.run("tail -c 3000 /run/sv/sg.err", timeout=60)
-        record("SV1", "Service skeleton (harness error)", "-", "error", traceback.format_exc() + "\n" + out + "\n" + err)
+        record(phase, f"Service skeleton, {phase[3:]} (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
         b.poweroff()
         return
-    titles = {
-        "SV1": ("Starts hardened", "runs as its fixed user 850 with no capability, no new privileges and a syscall filter; "
-                "systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
-        "SV2": ("Answers the callers it should", "a user's process counts as 'user', a second user counts apart, root counts and resets"),
-        "SV3": ("Refuses the callers it should", "a system unit as nobody, the user asking for root's call, and a process in a "
-                "Flatpak-named scope get NotAllowed (SV2 is the control)"),
-        "SV4": ("A forged control group gains nothing", "a user's process that moved itself into session.slice and into a scope "
-                "named after a system app (the move seen to succeed) is still 'user' and still refused root's call"),
-        "SV5": ("The per-user half keeps its state and secret in the user's folder", "rouge-example-user succeeds; "
-                "~/config/xdg/state/rouge-example and its secret and reply, 0700 and 0600, the user's; the folder's root unchanged"),
-        "SV6": ("A restart and a kill keep the state and the secret", "the count goes on by one each time; the secret is the same"),
-        "SV7": ("Stopped, it leaves nothing", "no process, no runtime folder, no credentials; the socket stays and starts it again"),
-        "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; owner and modes kept"),
-    }
-    for tid, passed, evidence in results:
-        title, crit = titles.get(tid, (tid, "-"))
-        record(tid, title, crit, bool(passed), evidence)
     record("SV-time", "Part SV's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
     b.poweroff()
 
@@ -1752,7 +1802,7 @@ def main():
             PARTS[part]()
         except Exception:
             record(f"S-{part}" if part not in ("O", "FP", "F4", "SV") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4") else None
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

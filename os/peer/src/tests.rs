@@ -80,18 +80,39 @@ fn a_users_process_is_the_user() {
 // the cgroup read by number is that process's.
 #[test]
 fn row1_a_reused_number_is_refused() {
-    let mut k = Fake::new(vec![info(4242, 1000, 10)], APP);
+    // Only the cgroup read by number differs: the pidfd still answers, and
+    // the second answer would match the first.
+    let mut k = Fake::new(vec![info(4242, 1000, 10), info(4242, 1000, 10)], APP);
     k.cgroup = Ok(format!("0::{OTHER}\n").into_bytes());
     let r = decide(&k, cred(1000), Ok(()));
-    assert!(r.is_err(), "{r:?}");
+    assert_eq!(r.unwrap_err().reason(), "the caller's control group changed while it was read");
 }
 
 // Row 1, the second guard alone: the group read is the right one, but the
 // process ended in between (its pidfd says so).
 #[test]
 fn row1_a_caller_that_ended_during_the_check_is_refused() {
-    let k = Fake::new(vec![info(4242, 1000, 10)], APP);
-    assert!(decide(&k, cred(1000), Ok(())).is_err());
+    let k = Fake::new(vec![info(4242, 1000, 10), Err(e(libc::ESRCH))], APP);
+    let r = decide(&k, cred(1000), Ok(())).unwrap_err();
+    assert!(r.reason().starts_with("could not repeat the caller check"), "{r}");
+}
+
+// Astra C9: the second query's own error is kept, not replaced by a guess.
+#[test]
+fn the_second_querys_error_is_kept() {
+    let k = Fake::new(vec![info(4242, 1000, 10), Err(e(libc::ENOTTY))], APP);
+    let r = decide(&k, cred(1000), Ok(())).unwrap_err();
+    assert!(r.reason().contains(&e(libc::ENOTTY).to_string()), "{r}");
+}
+
+// Neon D3: the kernel's "no user" is never a user, even in a slice of
+// that number.
+#[test]
+fn the_overflow_uid_is_refused() {
+    let p = "/user.slice/user-4294967295.slice/user@4294967295.service/app.slice/x.scope";
+    let mut k = Fake::new(vec![info(4242, u32::MAX, 20), info(4242, u32::MAX, 20)], p);
+    k.ids.insert(p.into(), 20);
+    assert_eq!(decide(&k, cred(u32::MAX), Ok(())).unwrap_err().reason(), "the peer has no user ID");
 }
 
 // Row 2. A check that fell back to the process number (T113, Gemini): when
@@ -119,8 +140,9 @@ fn row3_nothing_is_read_before_the_check_nor_under_the_callers_root() {
     k.ids.insert(fp.into(), 13);
     let c = decide(&k, cred(1000), Ok(())).unwrap();
     assert!(c.kind() == &Kind::User { sandbox: Sandbox::Flatpak { app_id: "org.example.Editor".into() } });
-    let calls = k.calls.borrow();
-    assert!(calls.iter().all(|c| c == "info" || c == "read /proc/4242/cgroup" || c.starts_with("id /")), "{calls:?}");
+    // The whole sequence, in order: what the fake sees is every call the
+    // check makes to the kernel (it cannot see a call made around it).
+    assert_eq!(*k.calls.borrow(), vec!["info".to_string(), "read /proc/4242/cgroup".into(), format!("id {fp}"), "info".into()]);
 }
 
 // Row 4. Unbounded reads (T113 and T144, Gemini).
@@ -201,6 +223,25 @@ fn row6_slots_are_per_checked_caller_and_capped() {
     assert!(s.take(&u).is_some());
 }
 
+fn caller_of(uid: u32) -> Caller {
+    Caller { uid, kind: if uid == 0 { Kind::Root } else { Kind::User { sandbox: Sandbox::None } } }
+}
+
+// Row 6, the total: users together hold at most `total`; root is not
+// counted in it and is held to `per_uid` of its own.
+#[test]
+fn row6_the_total_and_root() {
+    let s = Slots::new(4, 3);
+    let held: Vec<_> = [1000, 1001, 1002].iter().map(|u| s.take(&caller_of(*u)).unwrap()).collect();
+    assert!(s.take(&caller_of(1003)).is_none(), "a fourth user over the total");
+    assert!(s.take(&caller_of(1000)).is_none(), "a user with room of its own, over the total");
+    let roots: Vec<_> = (0..4).map(|_| s.take(&caller_of(0)).expect("root is not counted in the total")).collect();
+    assert!(s.take(&caller_of(0)).is_none(), "root is held to per_uid");
+    drop(held);
+    assert!(s.take(&caller_of(1003)).is_some(), "root's slots do not count against users");
+    drop(roots);
+}
+
 // Row 7. A suffix match where an exact app id was meant (T144, Gemini).
 #[test]
 fn row7_app_ids_are_compared_whole() {
@@ -259,7 +300,13 @@ fn other_places_and_mismatches() {
 }
 
 // The real kernel, on a socket pair in this process: a pidfd, our own
-// group, and the answer is about us.
+// group, and the answer is about us. Outside a systemd machine the check
+// ends in exactly one known refusal, after every call before it answered;
+// any other refusal means a call is broken, and fails the test (Neon C8):
+// - BuildStream's sandbox has no /sys/fs/cgroup: credentials, pidfd,
+//   PIDFD_GET_INFO and /proc answer, and the group's lookup does not;
+// - a Linux machine without systemd's groups (a build machine): every call
+//   answers, twice for PIDFD_GET_INFO, and no rule knows the group.
 #[test]
 fn the_real_kernel_answers_for_this_process() {
     use std::os::fd::AsFd;
@@ -268,8 +315,368 @@ fn the_real_kernel_answers_for_this_process() {
     let uid = unsafe { libc::geteuid() };
     match r {
         Ok(c) => assert_eq!(c.uid(), uid),
-        // Outside a systemd machine (a build sandbox), the group may be one
-        // no rule knows: still a refusal, never an answer.
-        Err(e) => eprintln!("real kernel: {e}"),
+        Err(e) if !std::path::Path::new("/sys/fs/cgroup").exists() => {
+            assert!(e.reason().starts_with("the caller's control group could not be looked up"), "real kernel, no /sys/fs/cgroup: {e}")
+        }
+        Err(e) => assert_eq!(e.reason(), "a control group no rule knows", "real kernel: {e}"),
+    }
+}
+
+// Neon C2, seen on our image: Flatpak escapes '-' in the id as \x2d.
+#[test]
+fn a_flatpak_id_with_a_hyphen_as_flatpak_writes_it() {
+    let p = r"/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-org.rouge.Test.Hy\x2dPhen-1208778736.scope";
+    let Kind::User { sandbox } = classify(p, 1000).unwrap() else { panic!() };
+    assert!(sandbox.is_app("org.rouge.Test.Hy-Phen"), "{sandbox:?}");
+    // A malformed escape, or one that decodes to what no id may hold, is a
+    // refusal (never "not a sandbox").
+    for bad in [r"Hy\x2Dphen", r"Hy\x2", r"Hy\x2fPhen", r"Hy\y2dPhen"] {
+        let p = format!("/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-org.rouge.{bad}-1.scope");
+        assert!(classify(&p, 1000).is_err(), "{p}");
+    }
+}
+
+// Astra and Neon: one newline is the end of the line; nothing else is
+// taken off.
+#[test]
+fn the_cgroup_line_loses_its_newline_only() {
+    assert_eq!(cgroup_path(b"0::/a/b.scope \n"), Some("/a/b.scope "));
+    assert_eq!(cgroup_path(b"0::/a/b.scope\n"), Some("/a/b.scope"));
+    assert_eq!(cgroup_path(b"0::/a/b.scope"), Some("/a/b.scope"));
+}
+
+// Framing, both directions, at the edges.
+#[test]
+fn framing_edges() {
+    let (mut a, mut b) = UnixStream::pair().unwrap();
+    write_message(&mut a, b"", Duration::from_secs(1)).unwrap();
+    assert_eq!(read_message(&mut b, 4, Duration::from_secs(1)).unwrap(), b"");
+    write_message(&mut a, b"abcd", Duration::from_secs(1)).unwrap();
+    assert_eq!(read_message(&mut b, 4, Duration::from_secs(1)).unwrap(), b"abcd", "exactly max");
+    write_message(&mut a, b"abcde", Duration::from_secs(1)).unwrap();
+    assert_eq!(read_message(&mut b, 4, Duration::from_secs(1)), Err(ReadError::TooLong), "max + 1");
+    drop(b);
+    let (mut a, mut b) = UnixStream::pair().unwrap();
+    a.write_all(b"abc").unwrap();
+    drop(a);
+    assert_eq!(read_message(&mut b, 64, Duration::from_secs(1)), Err(ReadError::Closed));
+    // The bytes written are the message and one NUL.
+    let (mut a, mut b) = UnixStream::pair().unwrap();
+    write_message(&mut a, b"xy", Duration::from_secs(1)).unwrap();
+    drop(a);
+    let mut got = Vec::new();
+    std::io::Read::read_to_end(&mut b, &mut got).unwrap();
+    assert_eq!(got, b"xy\0");
+}
+
+// Neon C5: no overflow on extreme bounds or times.
+#[test]
+fn extreme_bounds_and_times_do_not_overflow() {
+    let (mut a, mut b) = UnixStream::pair().unwrap();
+    a.write_all(b"ab\0cd\0").unwrap();
+    assert_eq!(read_message(&mut b, usize::MAX, Duration::from_secs(1)).unwrap(), b"ab");
+    let (mut a, mut b) = UnixStream::pair().unwrap();
+    a.write_all(b"ab\0").unwrap();
+    assert_eq!(read_message(&mut b, 64, Duration::MAX).unwrap(), b"ab");
+    write_message(&mut a, b"z", Duration::MAX).unwrap();
+}
+
+// Neon S2: a reader that takes a little at a time does not hold a write
+// past its time.
+#[test]
+fn a_slow_reader_times_out_the_write_as_a_whole() {
+    let (mut a, mut b) = UnixStream::pair().unwrap();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let st = stop.clone();
+    let reader = std::thread::spawn(move || {
+        // A little at a time, each before a per-write timeout would expire:
+        // a timeout per write never fires, one for the message does.
+        let mut some = vec![0u8; 64 << 10];
+        while !st.load(std::sync::atomic::Ordering::Relaxed) {
+            if std::io::Read::read(&mut b, &mut some).unwrap_or(0) == 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    });
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let t = Instant::now();
+        let r = write_message(&mut a, &vec![b'a'; 4 << 20], Duration::from_millis(300));
+        let _ = tx.send((r.map_err(|e| e.kind()), t.elapsed()));
+    });
+    let got = rx.recv_timeout(Duration::from_secs(5));
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let (r, took) = got.expect("the write was still going after 5 s");
+    assert_eq!(r, Err(std::io::ErrorKind::TimedOut));
+    assert!(took < Duration::from_millis(1500), "{took:?}");
+    // The writer has returned and closed its end: the reader ends too.
+    reader.join().unwrap();
+}
+
+// The accept path (os/docs/service.md, "Who is calling"; Neon S1, S6 and
+// the notes on the activated socket).
+mod accept {
+    use super::*;
+    use crate::serve::{on_accept_error, serve_with, take_activated, Counts, Next};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::net::UnixListener;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{mpsc, Arc, Mutex};
+
+    fn listener() -> (UnixListener, std::path::PathBuf) {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let p = std::env::temp_dir().join(format!("rouge-peer-test-{}-{}.sock", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_file(&p);
+        (UnixListener::bind(&p).unwrap(), p)
+    }
+
+    /// Runs the loop on its own thread; the check answers with the next
+    /// user ID of `uids` (0 is root, None refuses).
+    fn run(uids: Vec<Option<u32>>, slots: Slots, refusal: Vec<u8>, handle: impl Fn(UnixStream, Caller) + Send + Sync + 'static) -> (std::path::PathBuf, Arc<Counts>, Arc<Mutex<Vec<std::thread::ThreadId>>>) {
+        let (l, p) = listener();
+        let counts = Arc::new(Counts::default());
+        let checked_on = Arc::new(Mutex::new(Vec::new()));
+        let (c2, k2) = (counts.clone(), checked_on.clone());
+        std::thread::spawn(move || {
+            let q = Mutex::new(std::collections::VecDeque::from(uids));
+            let check = |_: std::os::fd::BorrowedFd<'_>| {
+                k2.lock().unwrap().push(std::thread::current().id());
+                match q.lock().unwrap().pop_front().flatten() {
+                    Some(u) => Ok(caller_of(u)),
+                    None => Err(crate::refuse("test")),
+                }
+            };
+            serve_with(&l, &slots, refusal, check, handle, &c2)
+        });
+        (p, counts, checked_on)
+    }
+
+    // S1: fifty connections of one user, held open, then root. The check
+    // and the slot come first, on the accepting thread: the user gets
+    // per_uid threads, the rest are closed at once, and root is served.
+    #[test]
+    fn a_flood_of_one_user_does_not_lock_root_out() {
+        let mut uids = vec![Some(1000); 50];
+        uids.push(Some(0));
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let handler_threads = Arc::new(Mutex::new(Vec::new()));
+        let ht = handler_threads.clone();
+        let (p, counts, checked_on) = run(uids, Slots::new(4, 32), b"no".to_vec(), move |mut s, c| {
+            ht.lock().unwrap().push(std::thread::current().id());
+            if c.uid() == 0 {
+                tx.lock().unwrap().send(()).unwrap();
+                return;
+            }
+            // Held until the client closes.
+            let mut sink = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut s, &mut sink);
+        });
+        let mut held = Vec::new();
+        let mut closed_at_once = 0;
+        for _ in 0..50 {
+            let mut c = UnixStream::connect(&p).unwrap();
+            c.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+            let mut one = [0u8; 1];
+            match std::io::Read::read(&mut c, &mut one) {
+                Ok(0) => closed_at_once += 1,
+                _ => held.push(c),
+            }
+        }
+        let _root = UnixStream::connect(&p).unwrap();
+        rx.recv_timeout(Duration::from_secs(2)).expect("root was not served");
+        assert_eq!((held.len(), closed_at_once), (4, 46));
+        assert_eq!(counts.spawned.load(Ordering::Relaxed), 5, "a thread for each slot, none for the others");
+        // Every check ran on one thread, and no handler ran on it.
+        let checked = checked_on.lock().unwrap();
+        assert_eq!(checked.len(), 51);
+        assert!(checked.iter().all(|t| *t == checked[0]), "a check ran off the accepting thread");
+        assert!(handler_threads.lock().unwrap().iter().all(|t| *t != checked[0]));
+        drop(held);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    // A refusal is sent without waiting: a refused caller that never reads
+    // does not hold the loop.
+    #[test]
+    fn a_refusal_never_waits_on_the_caller() {
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let (p, _, _) = run(vec![None, Some(1000)], Slots::new(4, 32), vec![b'n'; 8 << 20], move |_, _| {
+            tx.lock().unwrap().send(Instant::now()).unwrap();
+        });
+        let t = Instant::now();
+        let _refused = UnixStream::connect(&p).unwrap();
+        let _next = UnixStream::connect(&p).unwrap();
+        let served = rx.recv_timeout(Duration::from_secs(5)).expect("the next caller was not served");
+        assert!(served - t < Duration::from_millis(500), "{:?}", served - t);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    // S6: an accept that fails for good ends the loop, which returns the
+    // error, instead of trying again for ever.
+    #[test]
+    fn a_failing_accept_ends_the_loop() {
+        // A socket that is bound but not listening: accept says EINVAL.
+        let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM, 0) };
+        assert!(fd >= 0);
+        let l = unsafe { <UnixListener as std::os::fd::FromRawFd>::from_raw_fd(fd) };
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let e = serve_with(&l, &Slots::new(1, 1), Vec::new(), |_| Err(crate::refuse("x")), |_, _| {}, &Counts::default());
+            let _ = tx.send(e.raw_os_error());
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).expect("the loop went on"), Some(libc::EINVAL));
+    }
+
+    #[test]
+    fn accept_errors_wait_or_stop() {
+        let k = |c| on_accept_error(&e(c));
+        assert_eq!(k(libc::EMFILE), Next::Wait);
+        assert_eq!(k(libc::ENFILE), Next::Wait);
+        assert_eq!(k(libc::ENOMEM), Next::Wait);
+        assert_eq!(k(libc::ENOBUFS), Next::Wait);
+        assert_eq!(k(libc::EAGAIN), Next::Wait);
+        assert_eq!(k(libc::ECONNABORTED), Next::Again);
+        assert_eq!(k(libc::EINTR), Next::Again);
+        assert_eq!(k(libc::EBADF), Next::Stop);
+        assert_eq!(k(libc::EINVAL), Next::Stop);
+    }
+
+    // The socket from systemd: close-on-exec, and the variables gone. (The
+    // only test that touches LISTEN_*.)
+    #[test]
+    fn the_activated_socket_is_close_on_exec_and_the_variables_go() {
+        let (l, p) = listener();
+        let fd = l.as_raw_fd();
+        unsafe { libc::fcntl(fd, libc::F_SETFD, 0) };
+        std::mem::forget(l);
+        std::env::set_var("LISTEN_PID", std::process::id().to_string());
+        std::env::set_var("LISTEN_FDS", "1");
+        std::env::set_var("LISTEN_FDNAMES", "x");
+        let l = take_activated(fd).unwrap();
+        assert_ne!(unsafe { libc::fcntl(l.as_raw_fd(), libc::F_GETFD) } & libc::FD_CLOEXEC, 0);
+        for v in ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"] {
+            assert!(std::env::var_os(v).is_none(), "{v}");
+        }
+        // Without the variables, or for a descriptor that is not a
+        // listening socket, it refuses.
+        assert!(take_activated(fd).is_err());
+        let (a, _b) = UnixStream::pair().unwrap();
+        std::env::set_var("LISTEN_PID", std::process::id().to_string());
+        std::env::set_var("LISTEN_FDS", "1");
+        assert!(take_activated(a.as_raw_fd()).is_err());
+        let _ = std::fs::remove_file(&p);
+    }
+}
+
+// The state helpers (os/docs/service.md, "State and secrets"; Astra C1,
+// C2, C4, C10; Neon C3).
+mod state {
+    use super::*;
+    use crate::state::*;
+    use std::path::PathBuf;
+
+    fn dir() -> PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let d = std::env::temp_dir().join(format!("rouge-peer-state-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir(&d).unwrap();
+        d
+    }
+
+    fn names(d: &std::path::Path) -> Vec<String> {
+        let mut v: Vec<_> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        v.sort();
+        v
+    }
+
+    // C2 / Neon C3: making the secret fails part way (here, getting the
+    // random bytes): nothing takes the secret's name, and the next start
+    // makes it.
+    #[test]
+    fn an_interrupted_secret_is_made_again() {
+        let d = dir();
+        let r = crate::state::secret_with(&d, "secret", 32, |_| Err(e(libc::EIO)));
+        assert!(r.is_err());
+        assert!(!d.join("secret").exists(), "{:?}", names(&d));
+        let k = secret(&d, "secret", 32).unwrap();
+        assert_eq!(k.len(), 32);
+        assert_eq!(secret(&d, "secret", 32).unwrap(), k, "read back the same");
+        assert_eq!(names(&d), vec!["secret"], "no temporary file left");
+        // One already there of the wrong length is refused, not replaced.
+        std::fs::write(d.join("short"), b"abc").unwrap();
+        assert!(secret(&d, "short", 32).is_err());
+        assert_eq!(std::fs::read(d.join("short")).unwrap(), b"abc");
+    }
+
+    // Two starts at once: both end with the same secret.
+    #[test]
+    fn two_starts_at_once_share_one_secret() {
+        for _ in 0..20 {
+            let d = dir();
+            let b = std::sync::Arc::new(std::sync::Barrier::new(4));
+            let ts: Vec<_> = (0..4).map(|_| {
+                let (d, b) = (d.clone(), b.clone());
+                std::thread::spawn(move || { b.wait(); secret(&d, "secret", 32) })
+            }).collect();
+            let ks: Vec<_> = ts.into_iter().map(|t| t.join().unwrap().unwrap()).collect();
+            assert!(ks.iter().all(|k| *k == ks[0]));
+        }
+    }
+
+    // Two writers at once never share a temporary file.
+    #[test]
+    fn saves_at_once_do_not_collide() {
+        let d = dir();
+        let ts: Vec<_> = (0..4).map(|i| {
+            let d = d.clone();
+            std::thread::spawn(move || (0..100).map(|_| save(&d, "f", format!("{i}").as_bytes(), 16).map_err(|e| e.to_string())).collect::<Result<Vec<_>, _>>())
+        }).collect();
+        for t in ts {
+            t.join().unwrap().unwrap();
+        }
+        assert_eq!(names(&d), vec!["f"]);
+    }
+
+    // C1: a failure after the new file took the name says so (Unsure), and
+    // the file holds the new contents; a failure before leaves the old.
+    #[test]
+    fn a_save_says_whether_it_failed_before_or_after_the_rename() {
+        let d = dir();
+        save(&d, "f", b"old", 16).unwrap();
+        let r = crate::state::save_with(&d, "f", b"new", 16, |_| Err(e(libc::EIO)));
+        assert!(matches!(r, Err(SaveError::Unsure(_))), "{r:?}");
+        assert_eq!(std::fs::read(d.join("f")).unwrap(), b"new");
+        let r = save(&d.join("missing"), "f", b"x", 16);
+        assert!(matches!(r, Err(SaveError::NotSaved(_))), "{r:?}");
+    }
+
+    // C4: one limit for the writer and the reader.
+    #[test]
+    fn the_writer_and_the_reader_share_one_limit() {
+        let d = dir();
+        save(&d, "f", b"0123456789", 10).unwrap();
+        assert_eq!(load(&d, "f", 10).unwrap().unwrap(), b"0123456789");
+        let r = save(&d, "f", b"0123456789a", 10);
+        assert!(matches!(r, Err(SaveError::NotSaved(_))), "{r:?}");
+        assert_eq!(std::fs::read(d.join("f")).unwrap(), b"0123456789", "nothing written");
+        std::fs::write(d.join("g"), b"0123456789a").unwrap();
+        assert_eq!(load(&d, "g", 10).unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+        assert!(load(&d, "none", 10).unwrap().is_none());
+        std::os::unix::fs::symlink(d.join("f"), d.join("link")).unwrap();
+        assert!(load(&d, "link", 10).is_err(), "no link followed");
+    }
+
+    // C10: one folder, absolute.
+    #[test]
+    fn the_state_folder_is_one_absolute_path() {
+        use crate::state::state_dir_from as f;
+        assert_eq!(f(Some("/var/lib/x".into())).unwrap(), PathBuf::from("/var/lib/x"));
+        for bad in [None, Some(""), Some("var/lib/x"), Some("/var/lib/a:/var/lib/b")] {
+            assert!(f(bad.map(Into::into)).is_err(), "{bad:?}");
+        }
     }
 }

@@ -416,15 +416,22 @@ jobs:
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
-        # Each service's elements (os/elements/services/NAME/) against what a
-        # service may install (os/tools/service-check; T213).
+        # Each service's elements (os/elements/services/NAME/ and the folders
+        # below it) against what the service rouge-NAME may install, and
+        # against the element the registry names for it
+        # (os/tools/service-check; T213).
         for d in os/elements/services/*/; do
           name=$(basename "$d")
-          for e in "$d"*.bst; do
-            el=services/$name/$(basename "$e")
+          found=$(cd os/elements && find "services/$name" -name '*.bst' -type f | sort)
+          want=$(awk -v n="rouge-$name" '{sub(/#.*/, "")} $1 == n {print $3}' os/files/services/users)
+          if [ -z "$want" ] || ! grep -qxF "$want" <<<"$found"; then
+            echo "service rouge-$name: the registry names '${want:-nothing}', not one of: $found" >&2; exit 1
+          fi
+          for el in $found; do
             sudo rm -rf os/.svc-check
             sudo -E $BST artifact checkout --deps none --directory /src/.svc-check "$el"
-            os/tools/service-check paths "rouge-$name" os/.svc-check | tee -a out/archives-svc.txt
+            # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
+            os/tools/service-check paths "rouge-$name" os/.svc-check "$el" | tee -a out/archives-svc.txt
             sudo rm -rf os/.svc-check
           done
         done
@@ -726,6 +733,12 @@ jobs:
       actions: read
     steps: &lint-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    # The services checker against its planted faults (T213), as a user
+    # (an unreadable folder) and as root (a device node, a file capability).
+    - name: Self-test of the services checker
+      run: |
+        python3 -I os/tools/service-check-test
+        sudo python3 -I os/tools/service-check-test
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -850,13 +863,24 @@ jobs:
         # Services (task T213, os/docs/service.md): the skeleton is in the
         # TEST/dev image only; every image's service users have their fixed
         # numbers (os/files/services/users) and nothing else takes the range.
+        # The checker reads the registry and the elements from /os (its own
+        # folder's repository), mounted read-only.
         for v in $products rouge-test; do
+          # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
           sudo podman run --rm -v "$PWD/os:/os:ro" localhost/$v:${{ matrix.arch }} python3 -I /os/tools/service-check users / | tee -a out/image-${{ matrix.arch }}.txt
         done
+        # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
         sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.socket' | tee -a out/image-${{ matrix.arch }}.txt
+        # Absence is read only from a container that is seen to have run: its
+        # first line is the marker, and a failed launch fails the step.
         for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.* 2>/dev/null' | grep .; then
-            echo "the product image $v carries the service skeleton rouge-example (T213)" >&2; exit 1
+          listing=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'echo inspected; ls -d /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.* /usr/lib/systemd/system/*.wants/rouge-example.* /usr/lib/systemd/user/rouge-example-* /usr/lib/sysusers.d/rouge-example.conf /usr/share/licenses/rouge-example 2>/dev/null; true')
+          if [ "$(head -n 1 <<<"$listing")" != inspected ]; then
+            echo "the product image $v could not be inspected for rouge-example (T213)" >&2; exit 1
+          fi
+          if [ -n "$(tail -n +2 <<<"$listing")" ]; then
+            echo "the product image $v carries the service skeleton rouge-example (T213):" >&2
+            tail -n +2 <<<"$listing" >&2; exit 1
           fi
           echo "rouge_example_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done

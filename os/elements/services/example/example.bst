@@ -54,7 +54,10 @@ variables:
 config:
   build-commands:
   - cargo build --release --frozen --offline --manifest-path services/example/Cargo.toml --jobs "${MAXJOBS}"
+  # The crate's tests and the skeleton's own (the real-kernel test asserts
+  # the one refusal this sandbox gives: every kernel call answered).
   - cargo test --release --frozen --offline --manifest-path peer/Cargo.toml --jobs "${MAXJOBS}"
+  - cargo test --release --frozen --offline --manifest-path services/example/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/example/target/release/rouge-example services/example/target/release/rouge-example-user
   - install -Dm644 -t "%{install-root}%{unitdir}" services/example/units/rouge-example.service services/example/units/rouge-example.socket
@@ -64,15 +67,22 @@ config:
   - ln -s ../rouge-example.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-example.socket"
   - install -Dm644 services/example/sysusers.conf "%{install-root}%{indep-libdir}/sysusers.d/rouge-example.conf"
   # The licence of every crate in the binaries: ours and each vendored one.
+  # A crate needs a licence text (LICENSE, LICENCE, COPYING, any case); a
+  # NOTICE is installed beside it but is not one.
   - install -Dm644 services/example/LICENSE "%{install-root}%{licensedir}/LICENSE"
   - |
     for d in .cargo-home/vendor/*/; do
       c=$(basename "$d")
-      found=
-      for f in "$d"LICENSE* "$d"LICENCE* "$d"COPYING* "$d"NOTICE*; do
+      texts=0
+      for f in "$d"*; do
         [ -f "$f" ] || continue
-        install -Dm644 "$f" "%{install-root}%{licensedir}/crates/$c/$(basename "$f")"
-        found=1
+        b=$(basename "$f")
+        case "$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')" in
+          license*|licence*|copying*) texts=$((texts + 1)) ;;
+          notice*) ;;
+          *) continue ;;
+        esac
+        install -Dm644 "$f" "%{install-root}%{licensedir}/crates/$c/$b"
       done
-      [ -n "$found" ] || { echo "no licence text in the crate $c" >&2; exit 1; }
+      [ "$texts" -gt 0 ] || { echo "no licence text in the crate $c (a NOTICE alone is not one)" >&2; exit 1; }
     done

@@ -4,7 +4,9 @@
 # on graphical-session.target, spec 34) and is linked by its element.
 [Unit]
 Description=Rouge example (per-user half)
-After=rouge-example.socket
+# No After= on the system half's socket: a user unit cannot be ordered on
+# a system unit (the user manager does not see them). The client finds the
+# socket there or fails, and says so.
 
 [Service]
 Type=oneshot
@@ -30,6 +32,9 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
+# It holds the person's secret: no core file.
+LimitCORE=0
 MemoryMax=64M
 TasksMax=16

@@ -41,6 +41,9 @@ pub fn peer_cred(sock: BorrowedFd<'_>) -> io::Result<Cred> {
     if r != 0 {
         return Err(io::Error::last_os_error());
     }
+    if len as usize != std::mem::size_of::<libc::ucred>() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "SO_PEERCRED gave a short answer"));
+    }
     Ok(Cred { uid: c.uid, pid: c.pid })
 }
 
@@ -51,6 +54,9 @@ pub fn peer_pidfd(sock: BorrowedFd<'_>) -> io::Result<OwnedFd> {
     let r = unsafe { libc::getsockopt(sock.as_raw_fd(), libc::SOL_SOCKET, SO_PEERPIDFD, (&mut fd as *mut libc::c_int).cast(), &mut len) };
     if r != 0 {
         return Err(io::Error::last_os_error());
+    }
+    if len as usize != std::mem::size_of::<libc::c_int>() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "SO_PEERPIDFD gave a short answer"));
     }
     if fd < 0 {
         return Err(io::Error::from_raw_os_error(libc::EBADF));
@@ -91,8 +97,11 @@ impl Kernel for Real {
 
     fn cgroup_id(&self, path: &str) -> io::Result<u64> {
         use std::os::unix::fs::MetadataExt;
+        let root = std::fs::symlink_metadata("/sys/fs/cgroup")?;
         let m = std::fs::symlink_metadata(format!("/sys/fs/cgroup{path}"))?;
-        if !m.is_dir() {
+        // A group of the one cgroup2 tree: a directory on the root's own
+        // filesystem (an inode number is only an ID within its device).
+        if !m.is_dir() || m.dev() != root.dev() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "not a control group"));
         }
         Ok(m.ino())

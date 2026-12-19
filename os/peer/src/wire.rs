@@ -3,7 +3,8 @@
 
 use crate::Caller;
 use std::collections::HashMap;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -22,19 +23,20 @@ pub enum ReadError {
 }
 
 /// Read one message ended by a NUL byte, without it: at most `max` bytes,
-/// within `time` in all. Bytes after the NUL in the same read are dropped
-/// (one call per connection is the pattern of the skeleton).
+/// within `time` in all.
+///
+/// One call per connection: bytes that arrive after the NUL in the same
+/// read are dropped. A connection that carries several calls (Varlink's
+/// `more`, or a client that sends its next call before the reply) needs a
+/// reader that keeps those bytes for the next message; this crate has none.
 pub fn read_message(s: &mut UnixStream, max: usize, time: Duration) -> Result<Vec<u8>, ReadError> {
-    let end = Instant::now() + time;
+    let deadline = Deadline::new(time);
     let mut msg = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
-        let left = end.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(ReadError::Timeout);
-        }
+        let left = deadline.left().ok_or(ReadError::Timeout)?;
         s.set_read_timeout(Some(left)).map_err(|e| ReadError::Io(e.kind()))?;
-        let room = (max + 1 - msg.len()).min(chunk.len());
+        let room = max.saturating_add(1).saturating_sub(msg.len()).min(chunk.len());
         let n = match s.read(&mut chunk[..room]) {
             Ok(0) => return Err(ReadError::Closed),
             Ok(n) => n,
@@ -53,11 +55,66 @@ pub fn read_message(s: &mut UnixStream, max: usize, time: Duration) -> Result<Ve
     }
 }
 
-/// Write one message and its NUL within `time`.
+/// Write one message and its NUL within `time` in all (not per write: a
+/// caller that reads a little at a time does not hold the connection for
+/// ever). A message not written in time is an error of kind `TimedOut`.
+///
+/// It waits with poll() and sends without blocking: a blocking write() on a
+/// Unix socket waits up to its send timeout for each buffer it fills, so a
+/// slow reader keeps one write() going however long (seen in T213's test).
 pub fn write_message(s: &mut UnixStream, msg: &[u8], time: Duration) -> io::Result<()> {
-    s.set_write_timeout(Some(time))?;
-    s.write_all(msg)?;
-    s.write_all(&[0])
+    let deadline = Deadline::new(time);
+    let mut buf = Vec::with_capacity(msg.len() + 1);
+    buf.extend_from_slice(msg);
+    buf.push(0);
+    let fd = s.as_raw_fd();
+    let mut done = 0;
+    while done < buf.len() {
+        let left = deadline.left().ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut))?;
+        let ms = left.as_millis().clamp(1, libc::c_int::MAX as u128) as libc::c_int;
+        let mut p = libc::pollfd { fd, events: libc::POLLOUT, revents: 0 };
+        // SAFETY: one pollfd of ours.
+        let r = unsafe { libc::poll(&mut p, 1, ms) };
+        if r < 0 {
+            let e = io::Error::last_os_error();
+            if e.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(e);
+        }
+        if r == 0 {
+            continue; // the deadline is checked at the top
+        }
+        // SAFETY: a send of our own buffer, without waiting.
+        let n = unsafe { libc::send(fd, buf[done..].as_ptr().cast(), buf.len() - done, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) };
+        if n < 0 {
+            let e = io::Error::last_os_error();
+            if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) {
+                continue;
+            }
+            return Err(e);
+        }
+        done += n as usize;
+    }
+    Ok(())
+}
+
+/// A point in time `time` from now; a time too long to add means no end.
+struct Deadline(Option<Instant>);
+
+impl Deadline {
+    fn new(time: Duration) -> Deadline {
+        Deadline(Instant::now().checked_add(time))
+    }
+
+    /// What is left, or None once it has passed (never zero: a zero
+    /// timeout means "none" to the socket calls).
+    fn left(&self) -> Option<Duration> {
+        match self.0 {
+            None => Some(Duration::from_secs(u32::MAX as u64)),
+            Some(end) => Some(end.saturating_duration_since(Instant::now())).filter(|d| !d.is_zero()),
+        }
+    }
 }
 
 /// Connections held at once, per user ID and in all. Root's are counted

@@ -1,56 +1,84 @@
 #!/usr/bin/env python3
 """What a service may install, and its user's number, checked (task T213;
-os/docs/service.md, "What the build checks").
+os/docs/service.md, "What the build checks"; its self-test is
+os/tools/service-check-test).
 
-    os/tools/service-check paths NAME DIR
-        DIR holds the files of the service NAME's elements (a checkout of
-        each element under os/elements/services/NAME/, --deps none). Every
-        file must be inside the outer bound below, which is ours, AND in
+    os/tools/service-check paths rouge-NAME DIR ELEMENT
+        DIR holds the files of ELEMENT (a path under os/elements, in
+        services/NAME/ or a folder below it), checked out with --deps none.
+        The service rouge-NAME must be in the registry, whose element must
+        exist and be in services/NAME/ too. DIR must exist and hold files;
+        each must be a regular file, a folder or a symbolic link, with no
+        set-uid or set-gid bit and no file capability; each must be inside
+        the outer bound below, which is ours, AND in
         os/files/services/NAME/allowed-paths, which the service keeps as
-        narrow as it can. Its sysusers.d file, if any, must name only users
-        of os/files/services/users, each with its number there.
+        narrow as it can. A tmpfiles.d file or a D-Bus policy must be listed
+        there exactly. A link must stay in the checkout and point at a path
+        the service may install; a link in a .wants/ folder is exactly
+        ../UNIT, UNIT its own name. The sysusers.d file holds only the
+        service's own u and g lines, with its registered number.
     os/tools/service-check users [ROOT]
-        The registry os/files/services/users on its own: names and numbers
-        used once, numbers in the range. With ROOT (an image's root, `/`
-        inside it): every sysusers.d file named rouge-*.conf names only
-        users of the registry, with their numbers; no other sysusers.d
-        file uses a number of the range; and each registered user that the
-        image has (its /etc/passwd) has its number there.
+        The registry os/files/services/users on its own: names rouge-NAME,
+        none another's name with more after a dash; names and numbers used
+        once, numbers in the range; each element exists, in
+        services/NAME/. With ROOT (an image's root, `/` inside it): every
+        sysusers.d file named rouge-*.conf follows the rules above for the
+        user of its name; no other sysusers.d file uses a number of the
+        range; in /etc/passwd and /etc/group no name outside the registry
+        has a number of the range, and each registered name has its number.
 
 Patterns: `*` is any run of characters but `/`, `**` any run at all,
 `{name}` the service's name. Exit status 0 when everything passes, 1
 otherwise, 2 on a usage error.
 """
+import errno
 import glob
 import os
 import re
+import shlex
+import stat
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+ELEMENTS = os.path.join(REPO, "os", "elements")
 REGISTRY = os.path.join(REPO, "os", "files", "services", "users")
 LOW, HIGH = 850, 899
+NAME = re.compile(r"rouge-([a-z0-9]+(?:-[a-z0-9]+)*)\Z")
 
 # Where a service's elements may install files: ours. A service's own list
-# narrows it, never widens it.
+# narrows it, never widens it. `{name}` is followed by `.` or `-`, never by
+# `*`, so that rouge-net cannot install rouge-network's units.
 BOUND = [
     "usr/libexec/{name}/**",
     "usr/lib/systemd/system/{name}.service",
     "usr/lib/systemd/system/{name}.socket",
+    "usr/lib/systemd/system/{name}.timer",
     "usr/lib/systemd/system/{name}-*.service",
     "usr/lib/systemd/system/{name}-*.socket",
     "usr/lib/systemd/system/{name}-*.timer",
-    "usr/lib/systemd/system/sockets.target.wants/{name}*.socket",
-    "usr/lib/systemd/system/timers.target.wants/{name}*.timer",
-    "usr/lib/systemd/user/{name}*.service",
-    "usr/lib/systemd/user/{name}*.socket",
-    "usr/lib/systemd/user/*.target.wants/{name}*",
+    "usr/lib/systemd/system/sockets.target.wants/{name}.socket",
+    "usr/lib/systemd/system/sockets.target.wants/{name}-*.socket",
+    "usr/lib/systemd/system/timers.target.wants/{name}.timer",
+    "usr/lib/systemd/system/timers.target.wants/{name}-*.timer",
+    "usr/lib/systemd/user/{name}.service",
+    "usr/lib/systemd/user/{name}.socket",
+    "usr/lib/systemd/user/{name}-*.service",
+    "usr/lib/systemd/user/{name}-*.socket",
+    "usr/lib/systemd/user/*.target.wants/{name}.*",
+    "usr/lib/systemd/user/*.target.wants/{name}-*",
     "usr/lib/sysusers.d/{name}.conf",
-    "usr/lib/tmpfiles.d/{name}.conf",
     "usr/share/{name}/**",
     "usr/share/licenses/{name}/**",
+]
+# Allowed only when the service's own list names them exactly, line for
+# line: what they do reaches beyond the service's own files.
+EXACT = [
+    "usr/lib/tmpfiles.d/{name}.conf",
     "usr/share/dbus-1/system.d/{name}.conf",
 ]
+# These must be regular files: their content is read (or would be).
+CONFIG_DIRS = ("usr/lib/sysusers.d/", "usr/lib/tmpfiles.d/", "usr/share/dbus-1/")
 
 
 def pattern(p, name):
@@ -71,77 +99,331 @@ def matcher(patterns, name):
     return lambda path: any(r.match(path) for r in rs)
 
 
+def in_range(text):
+    return text.isdigit() and LOW <= int(text) <= HIGH
+
+
+# The registry.
+
 def registry(bad):
-    users = {}
-    seen = {}
-    for n, line in enumerate(open(REGISTRY), 1):
-        line = line.split("#", 1)[0].strip()
-        if not line:
+    """{name: (number, element)}, every fault of the file in bad."""
+    users, seen = {}, {}
+    try:
+        lines = open(REGISTRY).read().splitlines()
+    except OSError as e:
+        bad.append(f"{REGISTRY}: {e}")
+        return users
+    for n, line in enumerate(lines, 1):
+        f = line.split("#", 1)[0].split()
+        if not f:
             continue
-        f = line.split()
+        where = f"os/files/services/users:{n}"
         if len(f) != 3 or not f[1].isdigit():
-            bad.append(f"{REGISTRY}:{n}: not 'name number element'")
+            bad.append(f"{where}: not 'name number element'")
             continue
-        name, num = f[0], int(f[1])
+        name, num, element = f[0], int(f[1]), f[2]
+        if not NAME.match(name):
+            bad.append(f"{where}: {name} is not of the form rouge-<name>")
         if not LOW <= num <= HIGH:
-            bad.append(f"{REGISTRY}:{n}: {name} has {num}, outside {LOW} to {HIGH}")
+            bad.append(f"{where}: {name} has {num}, outside {LOW} to {HIGH}")
         if name in users:
-            bad.append(f"{REGISTRY}:{n}: {name} is listed twice")
+            bad.append(f"{where}: {name} is listed twice")
         if num in seen:
-            bad.append(f"{REGISTRY}:{n}: {num} is {seen[num]}'s already")
-        users[name] = num
+            bad.append(f"{where}: {num} is {seen[num]}'s already")
+        check_element(name, element, where, bad)
+        users[name] = (num, element)
         seen[num] = name
+    for a in users:
+        for b in users:
+            if b.startswith(a + "-"):
+                bad.append(f"os/files/services/users: {b} is {a}'s name with more after a dash; "
+                           f"{a}'s units and folders would cover {b}'s")
     return users
 
 
-def sysusers_lines(path):
-    """(kind, name, id) of each u/g line of a sysusers.d file."""
+def folder(name):
+    m = NAME.match(name)
+    return m.group(1) if m else None
+
+
+def check_element(name, element, where, bad):
+    """ELEMENT is a .bst file of the service's own folder, and exists."""
+    d = folder(name)
+    parts = element.split("/")
+    if d is None or parts[:2] != ["services", d] or len(parts) < 3 or ".." in parts \
+            or "" in parts or "." in parts or not element.endswith(".bst"):
+        bad.append(f"{where}: {element} is not an element in services/{d or '<name>'}/ (for {name})")
+    elif not os.path.isfile(os.path.join(ELEMENTS, element)):
+        bad.append(f"{where}: {element} does not exist under os/elements")
+
+
+# sysusers.d files.
+
+def sysusers_lines(path, bad):
+    """(line number, fields) of each line that is not blank or a comment."""
     out = []
-    for line in open(path, errors="replace"):
-        f = line.split("#", 1)[0].split()
-        if len(f) >= 3 and f[0] in ("u", "g", "u!"):
-            out.append((f[0], f[1], f[2]))
+    try:
+        text = open(path, errors="replace").read()
+    except OSError as e:
+        bad.append(f"{path}: {e}")
+        return out
+    for n, line in enumerate(text.splitlines(), 1):
+        try:
+            f = shlex.split(line, comments=True)
+        except ValueError as e:
+            bad.append(f"{path}:{n}: cannot be read ({e})")
+            continue
+        if f:
+            out.append((n, f))
     return out
 
 
-def check_file(path, users, bad):
-    for kind, name, ident in sysusers_lines(path):
-        want = users.get(name)
-        if want is None:
-            bad.append(f"{path}: {name} has no entry in os/files/services/users")
-        elif ident.split(":")[0] != str(want):
-            bad.append(f"{path}: {name} is {ident}, the registry says {want}")
+def check_service_sysusers(path, owner, users, bad):
+    """A service's own sysusers file: only u and g lines for OWNER, with its
+    registered number (for a u line, as its group's number too, if given)."""
+    want = users.get(owner, (None,))[0]
+    if want is None:
+        bad.append(f"{path}: {owner} has no entry in os/files/services/users")
+        return
+    for n, f in sysusers_lines(path, bad):
+        kind, name, ident = f[0], f[1] if len(f) > 1 else "", f[2] if len(f) > 2 else ""
+        where = f"{path}:{n}"
+        if kind not in ("u", "u!", "g"):
+            bad.append(f"{where}: a '{kind}' line; a service's sysusers file holds only u and g lines")
+        elif name != owner:
+            bad.append(f"{where}: names {name or 'nobody'}; this file is {owner}'s alone")
+        elif not ident:
+            bad.append(f"{where}: {name} has no number; it must be {want}, from os/files/services/users")
+        else:
+            uid, _, gid = ident.partition(":")
+            if uid != str(want) or (":" in ident and (kind == "g" or gid != str(want))):
+                bad.append(f"{where}: {name} is {ident}, the registry says {want}")
 
 
-def cmd_paths(name, top):
+def check_other_sysusers(path, bad):
+    """Any other sysusers file: no number, and no range, in ours."""
+    for n, f in sysusers_lines(path, bad):
+        if len(f) < 3:
+            continue
+        kind, name, ident = f[0], f[1], f[2]
+        if kind in ("u", "u!", "g"):
+            taken = any(in_range(x) for x in ident.split(":", 1))
+        elif kind == "r":
+            lo, _, hi = ident.partition("-")
+            hi = hi or lo
+            taken = lo.isdigit() and hi.isdigit() and int(lo) <= HIGH and int(hi) >= LOW
+        else:
+            continue
+        if taken:
+            bad.append(f"{path}:{n}: {name} takes {ident}, in the range reserved for services")
+
+
+# paths.
+
+class Notes:
+    """Things said once, not faults."""
+
+    def __init__(self):
+        self.said = set()
+
+    def say(self, text):
+        if text not in self.said:
+            self.said.add(text)
+            print(f"service-check: note: {text}")
+
+
+def has_capability(full, notes):
+    if not hasattr(os, "listxattr"):
+        notes.say("this system reads no extended attributes, so file capabilities were not checked")
+        return False
+    try:
+        return "security.capability" in os.listxattr(full, follow_symlinks=False)
+    except OSError as e:
+        if e.errno in (errno.ENOTSUP, errno.EOPNOTSUPP):
+            notes.say("the checkout's file system keeps no extended attributes, so no file in it can carry a capability")
+            return False
+        raise
+
+
+def check_mode(p, full, notes, bad):
+    """A regular file, a folder or a link; no set-uid, set-gid or capability."""
+    st = os.lstat(full)
+    m = st.st_mode
+    if stat.S_ISLNK(m):
+        return
+    if not (stat.S_ISREG(m) or stat.S_ISDIR(m)):
+        kind = ("a device node" if stat.S_ISCHR(m) or stat.S_ISBLK(m) else
+                "a fifo" if stat.S_ISFIFO(m) else "a socket" if stat.S_ISSOCK(m) else "of an unknown type")
+        bad.append(f"{p}: is {kind}; a service installs only files, folders and links")
+    if m & stat.S_ISUID:
+        bad.append(f"{p}: is set-uid")
+    if m & stat.S_ISGID:
+        bad.append(f"{p}: is set-gid")
+    if has_capability(full, notes):
+        bad.append(f"{p}: carries a file capability (security.capability)")
+
+
+class Rules:
+    """What the service NAME may install."""
+
+    def __init__(self, name, own):
+        self.name = name
+        self.own = own
+        self.in_bound = matcher(BOUND, name)
+        self.in_own = matcher(own, name)
+        self.exact = {e.replace("{name}", name) for e in EXACT}
+
+    def fault(self, p, own_list):
+        """Why P may not be installed, or None."""
+        if p in self.exact:
+            if p not in self.own:
+                return f"{p}: may be installed only when {own_list} lists it exactly, with no wildcard"
+            return None
+        if not self.in_bound(p):
+            return f"{p}: outside the paths a service may use (os/tools/service-check, BOUND)"
+        if not self.in_own(p):
+            return f"{p}: not in {own_list}"
+        return None
+
+
+def check_link(p, full, rules, own_list, bad):
+    t = os.readlink(full)
+    parts = t.split("/")
+    lead = 0
+    while lead < len(parts) and parts[lead] == "..":
+        lead += 1
+    if t.startswith("/"):
+        bad.append(f"{p}: a link to the absolute path {t}; links are relative")
+        return
+    if not t or ".." in parts[lead:]:
+        bad.append(f"{p}: a link to {t!r}; '..' may only lead the target")
+        return
+    here = os.path.dirname(p)
+    if os.path.basename(here).endswith(".wants"):
+        if t != "../" + os.path.basename(p):
+            bad.append(f"{p}: a link in {os.path.basename(here)}/ to {t}; it must be ../{os.path.basename(p)}")
+        return
+    target = os.path.normpath(os.path.join(here, t))
+    if target == "." or target.startswith("../") or target == "..":
+        bad.append(f"{p}: a link to {t}, which goes up out of the checkout")
+        return
+    why = rules.fault(target, own_list)
+    if why:
+        bad.append(f"{p}: a link to {t}, and {why}")
+
+
+def check_entry(p, full, rules, own_list, users, notes, bad):
+    try:
+        check_mode(p, full, notes, bad)
+    except OSError as e:
+        bad.append(f"{p}: {e}")
+        return
+    is_link = os.path.islink(full)
+    if os.path.isdir(full) and not is_link:
+        return
+    # Debugging information split from a program (BuildStream's debug
+    # domain, never in an image): judged as the program it belongs to.
+    if p.startswith("usr/lib/debug/") and p.endswith(".debug"):
+        p = p[len("usr/lib/debug/"):-len(".debug")]
+    why = rules.fault(p, own_list)
+    if why:
+        bad.append(why)
+    if p.startswith(CONFIG_DIRS) and is_link:
+        bad.append(f"{p}: is a link; it must be a regular file")
+    elif is_link:
+        check_link(p, full, rules, own_list, bad)
+    elif p.startswith("usr/lib/sysusers.d/"):
+        check_service_sysusers(full, rules.name, users, bad)
+
+
+def read_own(path, bad):
+    try:
+        lines = open(path).read().splitlines()
+    except OSError as e:
+        bad.append(f"{os.path.relpath(path, REPO)}: {e}")
+        return []
+    return [l.strip() for l in lines if l.strip() and not l.strip().startswith("#")]
+
+
+def walk(top, bad):
+    """(relative path, full path) of everything under TOP; a folder that
+    cannot be read is a fault, not an empty folder."""
+    def fail(e):
+        raise e
+    out = []
+    try:
+        for root, dirs, files in os.walk(top, onerror=fail):
+            for f in dirs + files:
+                full = os.path.join(root, f)
+                out.append((os.path.relpath(full, top), full))
+    except OSError as e:
+        bad.append(f"{top}: cannot be read ({e.strerror}: {e.filename})")
+    return out
+
+
+def cmd_paths(name, top, element):
     bad = []
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
-        print(f"service-check: {name!r} is not a service name", file=sys.stderr)
-        return 2
-    own_list = os.path.join(REPO, "os", "files", "services", name.removeprefix("rouge-"), "allowed-paths")
-    if not os.path.exists(own_list):
-        print(f"service-check: {own_list} is missing", file=sys.stderr)
-        return 2
-    own = [l.strip() for l in open(own_list) if l.strip() and not l.startswith("#")]
-    in_bound, in_own = matcher(BOUND, name), matcher(own, name)
+    notes = Notes()
     users = registry(bad)
+    d = folder(name)
+    if d is None:
+        bad.append(f"{name}: not a service name; a service is named rouge-<name>, its folder <name>")
+        return report(bad)
+    if name not in users:
+        bad.append(f"{name}: has no entry in os/files/services/users")
+    check_element(name, element, f"{element} (checked as {name}'s)", bad)
+    own_list = f"os/files/services/{d}/allowed-paths"
+    rules = Rules(name, read_own(os.path.join(REPO, own_list), bad))
+    if not os.path.isdir(top) or os.path.islink(top):
+        bad.append(f"{top}: the checkout is not there (not a folder)")
+        entries = []
+    else:
+        entries = walk(top, bad)
     n = 0
-    for root, dirs, files in os.walk(top):
-        for f in files + [d for d in dirs if os.path.islink(os.path.join(root, d))]:
-            p = os.path.relpath(os.path.join(root, f), top)
-            n += 1
-            # Debugging information split from a program (BuildStream's debug
-            # domain, never in an image): judged as the program it belongs to.
-            if p.startswith("usr/lib/debug/") and p.endswith(".debug"):
-                p = p[len("usr/lib/debug/"):-len(".debug")]
-            if not in_bound(p):
-                bad.append(f"{p}: outside the paths a service may use (os/tools/service-check, BOUND)")
-            elif not in_own(p):
-                bad.append(f"{p}: not in {os.path.relpath(own_list, REPO)}")
-            if p.startswith("usr/lib/sysusers.d/"):
-                check_file(os.path.join(root, f), users, bad)
-    print(f"service-check paths {name}: {n} files")
+    for p, full in entries:
+        n += not os.path.isdir(full) or os.path.islink(full)
+        check_entry(p, full, rules, own_list, users, notes, bad)
+    if n == 0 and os.path.isdir(top):
+        bad.append(f"{top}: the checkout is empty; {element} installs nothing")
+    print(f"service-check paths {name} ({element}): {n} files")
     return report(bad)
+
+
+# users.
+
+def account_file(root, rel, bad):
+    """{name: fields} of an /etc/passwd or /etc/group."""
+    out = {}
+    try:
+        for line in open(os.path.join(root, rel)):
+            f = line.rstrip("\n").split(":")
+            if len(f) >= 3 and f[0]:
+                out[f[0]] = f
+    except OSError as e:
+        bad.append(f"{rel}: {e}")
+    return out
+
+
+def check_accounts(root, users, bad):
+    passwd = account_file(root, "etc/passwd", bad)
+    group = account_file(root, "etc/group", bad)
+    for name, f in passwd.items():
+        nums = f[2:4]
+        if name in users:
+            want = str(users[name][0])
+            if nums != [want, want]:
+                bad.append(f"etc/passwd: {name} is {':'.join(nums)}, the registry says {want}:{want}")
+        elif any(in_range(x) for x in nums):
+            bad.append(f"etc/passwd: {name} is {':'.join(nums)}, in the range reserved for services, and not in the registry")
+    for name, f in group.items():
+        if name in users:
+            if f[2] != str(users[name][0]):
+                bad.append(f"etc/group: {name} is {f[2]}, the registry says {users[name][0]}")
+        elif in_range(f[2]):
+            bad.append(f"etc/group: {name} is {f[2]}, in the range reserved for services, and not in the registry")
+    for name, (num, _) in users.items():
+        uid = passwd.get(name, [None] * 4)
+        print(f"  {name}: registry {num}, image {':'.join(uid[2:4]) if uid[0] else 'absent'}")
 
 
 def cmd_users(root):
@@ -150,25 +432,12 @@ def cmd_users(root):
     print(f"service-check users: {len(users)} in the registry")
     if root is not None:
         for path in sorted(glob.glob(os.path.join(root, "usr/lib/sysusers.d/*.conf"))):
-            if os.path.basename(path).startswith("rouge-"):
-                check_file(path, users, bad)
+            base = os.path.basename(path)
+            if base.startswith("rouge-"):
+                check_service_sysusers(path, base[:-len(".conf")], users, bad)
             else:
-                for kind, name, ident in sysusers_lines(path):
-                    num = ident.split(":")[0]
-                    if num.isdigit() and LOW <= int(num) <= HIGH:
-                        bad.append(f"{path}: {name} takes {num}, in the range reserved for services")
-        passwd = {}
-        try:
-            for line in open(os.path.join(root, "etc/passwd")):
-                f = line.split(":")
-                if len(f) > 3:
-                    passwd[f[0]] = f[2]
-        except OSError as e:
-            bad.append(f"etc/passwd: {e}")
-        for name, num in users.items():
-            if name in passwd and passwd[name] != str(num):
-                bad.append(f"etc/passwd: {name} is {passwd[name]}, the registry says {num}")
-            print(f"  {name}: registry {num}, image {passwd.get(name, 'absent')}")
+                check_other_sysusers(path, bad)
+        check_accounts(root, users, bad)
     return report(bad)
 
 
@@ -183,9 +452,9 @@ def report(bad):
 
 
 def main(argv):
-    if len(argv) >= 2 and argv[1] == "paths" and len(argv) == 4:
-        return cmd_paths(argv[2], argv[3])
-    if len(argv) >= 2 and argv[1] == "users" and len(argv) <= 3:
+    if len(argv) == 5 and argv[1] == "paths":
+        return cmd_paths(argv[2], argv[3], argv[4])
+    if len(argv) in (2, 3) and argv[1] == "users":
         return cmd_users(argv[2] if len(argv) == 3 else None)
     print(__doc__.split("\n\n")[1], file=sys.stderr)
     return 2

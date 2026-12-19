@@ -2,17 +2,21 @@
 //! (os/docs/service.md, "Who is calling").
 //!
 //! ```no_run
-//! # use std::os::fd::AsFd;
-//! let listener = std::os::unix::net::UnixListener::bind("/run/example/socket").unwrap();
-//! for conn in listener.incoming() {
-//!     let Ok(conn) = conn else { continue };
-//!     // The check comes first, before anything is read from the caller.
-//!     match rouge_peer::caller(conn.as_fd()) {
-//!         Ok(c) => { /* serve c */ }
-//!         Err(refused) => { eprintln!("{refused}"); continue } // dropped: closed at once
-//!     }
-//! }
+//! // A socket-activated service: the check, then a slot, then a thread.
+//! let listener = rouge_peer::listen_activated().unwrap();
+//! let slots = rouge_peer::Slots::new(4, 32);
+//! let refusal = br#"{"error":"org.example.NotAllowed","parameters":{}}"#.to_vec();
+//! let e = rouge_peer::serve(&listener, &slots, refusal, |mut conn, caller| {
+//!     // Only a checked caller holding a slot gets here, on its own thread.
+//!     let _ = rouge_peer::read_message(&mut conn, 4096, std::time::Duration::from_secs(10));
+//!     let _ = caller;
+//! });
+//! eprintln!("accepting failed: {e}"); // then exit, and let systemd restart
 //! ```
+//!
+//! Or the check alone, for a loop of a service's own:
+//! `rouge_peer::caller(conn.as_fd())`, first, before anything is read from
+//! the connection or a thread is made for it.
 //!
 //! # What it tells
 //!
@@ -45,6 +49,19 @@
 //! - Anything about root: root can be anywhere and claim anything.
 //! - A process that `flatpak-spawn --host` started outside its sandbox runs
 //!   as the user's own, and is one.
+//! - **A sandbox is known only from its scope's name.** Flatpak puts an app
+//!   in its scope through the user's service manager; when it cannot reach
+//!   that manager, it says "Failed to run in transient scope" and runs the
+//!   app in the control group of whoever started it (seen on our image on
+//!   2026-12-19, T213). Such an app is then [`Sandbox::None`]: the person's
+//!   own. Only the person, or what runs as them unsandboxed, starts `flatpak
+//!   run`, so this gives nothing they did not have; it is one more reason
+//!   that a sandbox may only take rights away.
+//! - A person's rootless container into which a service's socket is shared
+//!   runs as that person (its user namespace maps them to themselves) and
+//!   is [`Sandbox::None`]; a process of a subordinate ID is refused (no slice
+//!   of its own). Rootless containers live under the user's own manager,
+//!   not `machine.slice`.
 //!
 //! # The failure rule
 //!
@@ -53,9 +70,13 @@
 //! another process by the time it is used.
 
 mod rule;
+mod serve;
 mod sys;
 mod wire;
 
+pub mod state;
+
+pub use serve::{listen_activated, serve};
 pub use wire::{read_message, write_message, ReadError, Slot, Slots};
 
 use std::fmt;
@@ -197,6 +218,10 @@ pub(crate) trait Kernel {
 
 pub(crate) fn decide<K: Kernel>(k: &K, cred: io::Result<Cred>, pidfd: io::Result<K::Pidfd>) -> Result<Caller, Refused> {
     let cred = cred.map_err(|e| refuse(format!("no peer credentials ({e})")))?;
+    // The kernel's "no user" (overflow, or not recorded): never a user.
+    if cred.uid == u32::MAX {
+        return Err(refuse("the peer has no user ID"));
+    }
     // No pidfd, no answer: a process number alone may name another process.
     let pidfd = pidfd.map_err(|e| refuse(format!("the kernel gave no pidfd for the peer ({e})")))?;
     let a = k.info(&pidfd).map_err(|e| refuse(format!("the caller has ended or cannot be seen ({e})")))?;
@@ -214,7 +239,7 @@ pub(crate) fn decide<K: Kernel>(k: &K, cred: io::Result<Cred>, pidfd: io::Result
         return Err(refuse("the caller's control group changed while it was read"));
     }
     // ...and that process must still be the same, in the same group.
-    let b = k.info(&pidfd).map_err(|_| refuse("the caller ended while it was checked"))?;
+    let b = k.info(&pidfd).map_err(|e| refuse(format!("could not repeat the caller check ({e})")))?;
     if b != a {
         return Err(refuse("the caller changed while it was checked"));
     }

@@ -35,6 +35,13 @@ config:
   # PAM, and for the user's systemd manager (before Flatpak's 60-flatpak).
   - install -Dm644 own/rouge-session-env.conf "%{install-root}%{indep-libdir}/rouge/session-env.conf"
   - install -Dm755 own/50-rouge-session "%{install-root}%{indep-libdir}/systemd/user-environment-generators/50-rouge-session"
+  # The four folders of those variables, alone, for the user's service
+  # manager itself (the PAM lines in the initial script below; T213): taken
+  # from the same file, so there is one list.
+  - |
+    grep -E '^XDG_(CONFIG|DATA|STATE|CACHE)_HOME[[:space:]]' own/rouge-session-env.conf > manager-env.conf
+    [ "$(wc -l < manager-env.conf)" -eq 4 ]
+    install -Dm644 manager-env.conf "%{install-root}%{indep-libdir}/rouge/manager-env.conf"
   # Tells the mount generator (os/files/bootc/rouge-data-mounts) to keep the
   # images off /home and mount /home in memory (spec 26 section 2).
   - install -Dm644 /dev/null "%{install-root}%{indep-libdir}/rouge/accounts-own"
@@ -63,19 +70,30 @@ public:
           if grep -q pam_systemd_home "${p}"; then exit 1; fi
         fi
       done
-      # The session's variables for the user's service manager itself
-      # (task T213, os/docs/service.md): without them it puts a user unit's
+      # The four XDG folders for the user's service manager itself (task
+      # T213, os/docs/service.md): without them it puts a user unit's
       # StateDirectory=, ConfigurationDirectory= and CacheDirectory= under
       # ~/.local and ~/.config, which the folder's root does not allow (D25),
-      # and the unit fails (238/STATE_DIRECTORY). The units' own variables
-      # (50-rouge-session) are the same values, so they do not change.
-      # Regular users only: root's manager keeps its own. freedesktop-sdk's
-      # file, left as it is, is copied with the two lines added.
+      # and the unit fails (238/STATE_DIRECTORY). It also reads user units
+      # from ~/config/xdg/config/systemd/user and ~/config/xdg/data/systemd/user
+      # (where `systemctl --user` in the session writes them) instead of
+      # ~/.config/systemd/user and ~/.local/share/systemd/user, which cannot
+      # exist. The units' own variables (50-rouge-session) are the same values,
+      # so they do not change. People only (UID_MIN to UID_MAX of login.defs):
+      # root's manager and nobody's keep their own. freedesktop-sdk's file is
+      # copied as it is, with the two lines added at its end: so it must end
+      # in a newline, and no session line before them may end the stack
+      # (sufficient, or done or die in brackets). Either is checked.
       src="${sysroot}/usr/lib/pam.d/systemd-user"
       dst="${sysroot}/etc/pam.d/systemd-user"
-      if [ ! -f "${src}" ] || [ -e "${dst}" ]; then exit 1; fi
+      env="${sysroot}/usr/lib/rouge/manager-env.conf"
+      if [ ! -f "${src}" ] || [ -e "${dst}" ] || [ ! -f "${env}" ]; then exit 1; fi
+      if [ -n "$(tail -c 1 "${src}")" ]; then echo "systemd-user: no final newline" >&2; exit 1; fi
+      if grep -Eq '^[[:space:]]*-?session[[:space:]]+(sufficient|\[[^]]*=(done|die))' "${src}"; then
+        echo "systemd-user: a session line that ends the stack" >&2; exit 1
+      fi
       {
         cat "${src}"
-        echo "session  [success=ignore default=1] pam_succeed_if.so quiet uid >= 1000"
-        echo "session  required   pam_env.so readenv=0 user_readenv=0 conffile=/usr/lib/rouge/session-env.conf"
+        echo "session  [success=ignore default=1] pam_succeed_if.so quiet uid >= 1000 uid <= 60000"
+        echo "session  required   pam_env.so readenv=0 user_readenv=0 conffile=/usr/lib/rouge/manager-env.conf"
       } > "${dst}"

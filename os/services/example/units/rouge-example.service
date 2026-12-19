@@ -5,9 +5,14 @@
 Description=Rouge example service
 Requires=rouge-example.socket
 After=rouge-example.socket
-# Its state is in the machine area: no area (no TPM), no service.
+# Its state is in the machine area: no area (no TPM), no service. The
+# dependency alone is not enough: the area's service can be active with
+# nothing mounted (seen in T213), and the state folder and a new secret
+# would then go to /var, which is in memory. The assert stops the start
+# before systemd makes any folder.
 Requires=rouge-machine-area.service
 After=rouge-machine-area.service
+AssertPathIsMountPoint=/var/lib/rouge/area
 
 [Service]
 ExecStart=/usr/libexec/rouge-example/rouge-example
