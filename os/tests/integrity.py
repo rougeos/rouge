@@ -2194,6 +2194,11 @@ DEV_USER_CHECK = ("for i in $(seq 120); do s=$(systemctl show -P ActiveState rou
                   "echo \"unit $(systemctl show -P ActiveState rouge-dev-user.service) $(systemctl show -P Result rouge-dev-user.service)\"; "
                   "echo \"folder $(mountpoint -q /home/dev && echo open || echo closed)\"; "
                   "u=$(id -u dev 2>/dev/null); echo \"uid ${u:-none}\"; "
+                  # The manager is "activating" until its own start-up jobs are done, a few
+                  # seconds after the unit that signs the account in: wait for it (seen as a
+                  # failure of start 1 in base run 50458811150, 13 s after the VM started).
+                  "for i in $(seq 60); do m=$(systemctl show -P ActiveState user@${u:-0}.service); "
+                  "[ \"$m\" = active ] || [ \"$m\" = failed ] && break; sleep 1; done; echo \"manager-wait $i\"; "
                   "echo \"manager $(systemctl show -P ActiveState user@${u:-0}.service)\"; "
                   "echo \"as-user $(systemd-run -M dev@ --user --wait -P -q sh -c 'id -un; echo $HOME' 2>&1 | tr '\\n' ' ')\"; "
                   "echo \"linger $(ls /var/lib/systemd/linger 2>&1 | tr '\\n' ' ')\"; "
