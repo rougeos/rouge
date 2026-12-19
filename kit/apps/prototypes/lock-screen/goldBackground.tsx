@@ -51,6 +51,8 @@ interface GoldBackgroundProps {
   /** The move's length in seconds, and how far the camera travels (1 designed). */
   readonly enterLength?: number;
   readonly travel?: number;
+  /** The move held at this point of it, 0 to 1 (previews). */
+  readonly enterAt?: number;
 }
 
 //
@@ -66,11 +68,12 @@ const Layout = tiwi.view`
 //
 
 export const GoldBackground: FC<GoldBackgroundProps> = props => {
-  const { w, h, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1 } = props;
+  const { w, h, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt } = props;
   const params: Record<string, number> = { density: DENSITY[density], speed, focus, brightness, rays, shine, enterLength, travel };
   if (isFrozen || speed === 0) params.time = time ?? STILL;
   if (shapeOf) params.layer = layer === "front" ? 2 : 1;
   if (isEntering) params.enter = 1;
+  if (enterAt !== undefined) params.enterAt = enterAt;
 
   return (
     <Layout role="none" testID={layer === "front" ? "lock-background-front" : "lock-background"} style={{ abs: [0, 0], w, h }}>

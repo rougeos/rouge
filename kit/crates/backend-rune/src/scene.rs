@@ -75,6 +75,8 @@ struct Params {
     enter: Option<f32>,
     enter_length: f32,
     travel: f32,
+    /// The move held at this point of it, 0 to 1 (previews and the "hold at" knob).
+    enter_at: Option<f32>,
 }
 
 fn linear(c: f32) -> f32 {
@@ -106,6 +108,7 @@ impl Params {
             enter: p.and_then(|m| m.get("enter")).copied().filter(|v| v.is_finite() && *v >= 0.5),
             enter_length: get("enterLength", 0.7).clamp(0.1, 4.0),
             travel: get("travel", 1.0).clamp(0.0, 4.0),
+            enter_at: p.and_then(|m| m.get("enterAt")).copied().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
         }
     }
 

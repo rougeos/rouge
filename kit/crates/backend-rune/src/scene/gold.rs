@@ -234,6 +234,9 @@ impl Slot {
 
     /// How far the sign-in move has gone, 0 to 1, from the first frame that asked for it.
     pub fn enter(&mut self, p: &Params, clock: f64) -> Option<f32> {
+        if let Some(at) = p.enter_at {
+            return Some(at);
+        }
         if p.enter.is_none() {
             self.enter_start = None;
             return None;

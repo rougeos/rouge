@@ -39,6 +39,16 @@ import { strings } from "./strings.ts";
 
 export type LockDesign = "a" | "b" | "c";
 
+/** The lock screen leaving at sign-in (T232): it fades out over `length` seconds while, over the
+ *  gold, the camera moves forward through the flakes (`travel`). `at` holds the move at that point
+ *  of it, 0 to 1 (previews); `isReduced`, reduced motion: the fade alone. */
+export interface LockLeaving {
+  readonly length: number;
+  readonly travel: number;
+  readonly at?: number;
+  readonly isReduced?: boolean;
+}
+
 //
 // Constants.
 //
@@ -81,6 +91,10 @@ interface LockScreenProps {
   readonly isInitiallyAtRest?: boolean;
   readonly initialText?: string;
   readonly initialCheck?: SecretCheck;
+  /** Called when the password is accepted; without it, the screen shows that it is unlocked. */
+  readonly onUnlock?: () => void;
+  /** Set once signing in: the screen leaves (LockLeaving). */
+  readonly leaving?: LockLeaving;
   readonly testID?: string;
 }
 
@@ -133,7 +147,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, hasGlows, focus, brightness, rays, shine, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, hasGlows, focus, brightness, rays, shine, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -152,7 +166,8 @@ export const LockScreen: FC<LockScreenProps> = props => {
     }
     const t = setTimeout(() => {
       if (submitted === PASSWORD) {
-        setIsUnlocked(true);
+        if (onUnlock) onUnlock();
+        else setIsUnlocked(true);
         setCheck("idle");
         setAttempts(0);
       } else {
@@ -240,22 +255,29 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const isFieldHidden = isAtRest || isUnlocked;
   // The gold is drawn around the clock's time: its far part under it, its near part over it.
   const isGold = background === "gold";
+  // Leaving: the move runs in the scene from the moment it is asked for, the fade on the
+  // renderer's own curve; held, both stand at that point.
+  const moves = !!leaving && !leaving.isReduced;
+  const isEntering = moves && leaving.at === undefined;
+  const enterAt = moves ? leaving.at : undefined;
+  const leaveStyle = leaving ? { opacity: 1 - (leaving.at ?? 1) } : {};
 
   return (
     <Layout
       role="group"
       aria-label={strings.lockScreen}
       testID={testID}
-      style={{ w, h }}
+      spring={leaving && leaving.at === undefined ? [leaving.length, 0] : undefined}
+      style={{ w, h, ...leaveStyle }}
     >
-      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf={isGold ? "lock-time" : undefined} />
+      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf={isGold ? "lock-time" : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
       {showsClock ? (
         <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : design === "c" ? 0.1 : 0.1)), 0, null] }}>
           <LockClock isLarge={design === "b"} />
         </Across>
       ) : null}
       {isGold && showsClock ? (
-        <GoldBackground w={w} h={h} speed={speed} density={density} isFrozen={isFrozen} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf="lock-time" layer="front" />
+        <GoldBackground w={w} h={h} speed={speed} density={density} isFrozen={isFrozen} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf="lock-time" layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} />
       ) : null}
       {design === "b" && isAtRest ? (
         <>

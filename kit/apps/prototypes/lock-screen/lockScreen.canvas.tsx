@@ -7,10 +7,10 @@
 // people, the field's states and the people's tiles, the controls, and the rounded screen. The last
 // is the backgrounds alone, for measuring what they cost (tests/bench/lock_frames.mjs). The people
 // and the values are made up. Research and numbers: kit/design/lock-screen.md.
-import { useState, type FC, type ReactNode } from "react";
+import { useEffect, useState, type FC, type ReactNode } from "react";
 import { entry, isSnapshot, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Row, SegmentedControl } from "@rouge-kit/components";
+import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { LockScreen, type LockDesign } from "./lockScreen.tsx";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import { DustBackground } from "./dustBackground.tsx";
@@ -20,6 +20,7 @@ import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
 import { LockControls } from "./lockControls.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
+import { Desktop } from "../desktop/desktop.tsx";
 import { USERS, usersOf, type LockUser } from "./users.ts";
 
 //
@@ -64,6 +65,15 @@ const LIVE_BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [{ valu
 const RAYS: Record<string, number> = { none: 0, soft: 0.5, designed: 1, strong: 1.6 };
 const SHINE: Record<string, number> = { matte: 0, soft: 0.5, designed: 1, glittering: 2 };
 
+/** Signing in (T232): the move's length, the camera's travel through the flakes, the scale the
+ *  desktop starts from (it settles to 1), and a moment to hold the move at, for looking at it. */
+const SIGN_IN_LENGTH: Record<string, number> = { "0.5 s": 0.5, "0.7 s": 0.7, "1 s": 1 };
+const TRAVEL: Record<string, number> = { short: 0.5, designed: 1, long: 1.6 };
+const DESKTOP_FROM: Record<string, number> = { smaller: 0.94, larger: 1.06, none: 1 };
+const HOLD_AT: Record<string, number | undefined> = { off: undefined, "0": 0, "0.25": 0.25, "0.5": 0.5, "0.75": 0.75, "1": 1 };
+
+type Phase = "locked" | "leaving" | "in";
+
 const PEOPLE: { value: People; label: string }[] = [
   { value: "1", label: "One" },
   { value: "3", label: "Three" },
@@ -86,7 +96,7 @@ const MOMENTS = [0, 20, 40, 75];
 const NOTES = [
   "For the owner to choose (T205): the screen shown when the machine is locked or nobody is signed in. Three layouts, over the person's own wallpaper or an animated background. Try it: type anything and Return (refused; five refusals close the field for a minute), or \"letmein\" (accepted). Left and Right choose the person while the field is empty, Escape clears and then goes back, and every person is also a button. The knobs (in the canvas's knob panel) set the background's color, speed and density, the screen's corners and caps lock.",
   "The dust (T223), drawn by our own GPU code on the renderer's device: tens of thousands of grains in depth on a slow wind and a smooth swirl, placed between pixels and moved by time; depth of field (an out-of-focus grain is a larger, fainter disc of the same light); a soft shaft of light; a tone curve and dither against banding. Knobs: depth of field, brightness, density, speed, color. Without a GPU, a still picture.",
-  "The gold (T232): flakes that tumble and flare as a face turns to the light, in a river across the middle; a fan of rays that wander and shimmer. Knobs: rays, shine. The clock inside the scene and the sign-in move are coming.",
+  "The gold (T232): flakes that tumble and flare as a face turns to the light, in a river across the middle; a fan of rays that wander and shimmer. The flakes pass behind and in front of the time, part around it and catch its light; its shadow falls in the rays. Signing in (\"letmein\"): the camera moves through the flakes as the screen fades and the desktop scales in. Knobs: rays, shine, sign-in length, travel, the desktop's start, hold at, reduce motion.",
   "A, the row (macOS's login window, the consoles): the clock 96 pt at the top tenth, the people in a row at 40% of the height, the field 248 pt wide under the chosen one. Up to five at 96 pt, ten at 72 or 56, beyond that the row follows the chosen person with a \"+n\" tile at each end. B, clock first (Windows, GNOME, iPadOS): the clock 128 pt alone; any key or a press brings the chosen person at 128 pt with the field, the key typed already in it, and the others at 32 pt at the bottom. C, one person first: the clock and the last person's field at once, the others small under it; nothing to press before typing.",
   "The light bands (T205): crests of light, threads, glows (the glows knob) and particles drifting over 29 to 59 s. Dunes: ridges of hills in parallax, a moon, stars. Speed \"still\" is the static picture, for reduced motion and battery.",
   "Nothing of a session behind the screen is shown: only that one is open (\"Signed in\"). Power (sleep, restart, shut down), accessibility and the keyboard layout sit at the bottom end in every state; the network and the battery at the top end. The controls are on the popup material, so they follow light and dark; the clock and the names are white in both, over a veil of black at 30% at the top and the bottom.",
@@ -164,6 +174,16 @@ const Cell = tiwi(Column)`
 const Caption = tiwi.text`
   text-xs
   text-secondary
+`;
+
+const Stage = tiwi.view`
+  relative
+  overflow-hidden
+  bg-black
+`;
+
+const Behind = tiwi.view`
+  absolute
 `;
 
 const Box = tiwi.view`
@@ -247,8 +267,32 @@ const Live: FC = () => {
     shine: knob<string>("designed", Object.keys(SHINE)),
     corners: knob<number>(0, [0, 16, 22]),
     capsLock: knob<boolean>(false),
+    signIn: knob<string>("0.7 s", Object.keys(SIGN_IN_LENGTH)),
+    travel: knob<string>("designed", Object.keys(TRAVEL)),
+    desktopFrom: knob<string>("smaller", Object.keys(DESKTOP_FROM)),
+    holdAt: knob<string>("off", Object.keys(HOLD_AT)),
+    reduceMotion: knob<boolean>(false),
   });
   const speed = SPEEDS[k.speed] ?? 1;
+  // Signing in: the desktop is mounted at its start scale, then (the next commit) set to 1 on the
+  // move's own curve; the lock screen fades on it and is removed when it has. Held, both stand
+  // at that point of the move. Reduced motion: the fade alone.
+  const [phase, setPhase] = useState<Phase>("locked");
+  const [hasArrived, setHasArrived] = useState(false);
+  const length = SIGN_IN_LENGTH[k.signIn] ?? 0.7;
+  const holdAt = HOLD_AT[k.holdAt];
+  useEffect(() => {
+    if (phase !== "leaving" || holdAt !== undefined) return;
+    setHasArrived(true);
+    const t = setTimeout(() => setPhase("in"), length * 1000 + 150);
+    return () => clearTimeout(t);
+  }, [phase, holdAt, length]);
+  const lockAgain = () => {
+    setPhase("locked");
+    setHasArrived(false);
+  };
+  const from = k.reduceMotion ? 1 : DESKTOP_FROM[k.desktopFrom] ?? 1;
+  const desktopScale = holdAt !== undefined ? from + (1 - from) * holdAt : hasArrived ? 1 : from;
   const screen = (
     <LockScreen
       key={`${design}-${people}`}
@@ -270,12 +314,24 @@ const Live: FC = () => {
       isCapsLockOn={k.capsLock}
       initialChosen={0}
       isInitiallyAtRest={design === "b"}
+      onUnlock={() => setPhase("leaving")}
+      leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, at: holdAt, isReduced: k.reduceMotion } : undefined}
     />
+  );
+  const stage = (
+    <Stage style={{ w: W, h: H }}>
+      {phase === "locked" ? null : (
+        <Behind role="none" spring={[length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale }}>
+          <Desktop layout="bar-and-dock" testID="lock-desktop" />
+        </Behind>
+      )}
+      {phase === "in" ? null : screen}
+    </Stage>
   );
 
   return (
     <Layout>
-      {k.corners === 0 ? screen : <ScreenMask corner={k.corners === 16 ? "r16" : "r22"} w={W} h={H}>{screen}</ScreenMask>}
+      {k.corners === 0 ? stage : <ScreenMask corner={k.corners === 16 ? "r16" : "r22"} w={W} h={H}>{stage}</ScreenMask>}
       <Side>
         <Control>
           <ControlLabel>Design</ControlLabel>
@@ -289,6 +345,7 @@ const Live: FC = () => {
           <ControlLabel>People</ControlLabel>
           <SegmentedControl label="People" options={PEOPLE} value={people} size="small" testID="lock-people" onChange={setPeople} />
         </Control>
+        {phase === "locked" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
         {NOTES.map(n => <Note key={n}>{n}</Note>)}
       </Side>
     </Layout>
