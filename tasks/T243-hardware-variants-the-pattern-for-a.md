@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T06:26Z
+updated: 2026-12-19T07:38Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -41,3 +41,4 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 - 2026-12-19T05:57Z Merged origin/main (18737cfb); bst show against main's tree: 0 of 790 (aarch64) and 0 of 801 (x86_64) keys moved; cache names unchanged. Pushed base/variants; dispatched base run 50451585681 (variant=pages16k, integrity and accounts off).
 - 2026-12-19T06:06Z Run 50451585681: the arm64 image job restored freedesktop-sdk's missing artifacts in 31 s (a hit) and started Build at 06:02; the variant job is building its kernel cold.
 - 2026-12-19T06:26Z Run 50451585681: the generic arm64 image job built in 7.6 min (06:02-06:10) and x86_64 in 11.6 min; both lints green. The variant job is building its kernel cold; waiting with ci-wait (ends at 160 min).
+- 2026-12-19T07:38Z Run 50451585681 green (96.7 min): variant job built the 16 KiB kernel cold in 84 min, saved its cache entry (0.13 GB); variant-check pass (193,639 generic files, 188,408 identical, 5,230 kernel files replaced, 5,226 the variant's own); kernel-check 0 missing; bootc lint 17 passed; initramfs guard passed (58 storage modules); sealed (composefs digest df876acb..., cmdline keeps lockdown and sig_enforce). On the real maps doctored: a planted file, a shared file changed by the variant's element and the same file changed in place each fail. Fault found: load-image consumes its archive, so the artifact lacked the TEST image; fixed (upload before the checks) and dispatched again: run 50460861972.
