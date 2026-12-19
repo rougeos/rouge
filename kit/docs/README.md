@@ -67,6 +67,7 @@ reference; the parts dated in their text are records.
 | [proposals/inline-text.md](proposals/inline-text.md) | Runs inside a text element: styled words, links and inline icons in one paragraph; what the renderer offers, the styles a run may carry, the core's paragraph and its arrangements for localization (T169, 2026-12-18) |
 | [proposals/developer-experience-notes.md](proposals/developer-experience-notes.md) | Where writing an app is awkward today, in TSX and in Rust, found while writing the canvas's code examples; and the choices spec 13 leaves open for the Rust interface (T148, 2026-12-18) |
 | [proposals/window-animations.md](proposals/window-animations.md) | Which opening and closing animation windows get (T146): the reference (the phone's app launch), other desktops' numbers, the readings tried on the canvas page, the 3D style properties and what they cost. |
+| [proposals/shell-surfaces.md](proposals/shell-surfaces.md) | Surfaces that are not windows (the background, bars, a dock, overlays, the launcher's panel) and an app's declared id: what a developer writes in TSX and Rust, the model, sizes, other platforms, what the renderer has and lacks, the checks (T242, 2026-12-19) |
 | [proposals/controls-inventory.md](proposals/controls-inventory.md) | Which controls to build next: SwiftUI's standard controls and its fancier pieces (the animated number, symbol effects, gauges) against the library and the renderer, in six groups for the owner to choose from (T177, 2026-12-18) |
 
 ## The design language
