@@ -7,11 +7,13 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import json, math, os, sys, time
+import json, math, os, re, sys, time
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+# A regular text field's line (packages/components/src/scale.ts, `fieldLine`).
+FIELD_LINE = float(re.search(r"regular: \{[^}]*fieldLine: ([\d.]+)", open(os.path.join(KIT, "packages", "components", "src", "scale.ts")).read()).group(1))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, find, centre, pointer, window_rect  # noqa: E402
@@ -400,9 +402,9 @@ def messages_checks(a):
     shrink = drawn_during(lambda: key("BackSpace"))
     # At one line the field is as tall as a text input of its size (regular, 24 pt: scale.ts; the
     # search field beside it is large since T158, so it is no longer the reference), then a line
-    # (18 pt) taller.
+    # (a field's line, scale.ts `fieldLine`: 16 pt since T207) taller.
     hs = 24
-    check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - 18) < 0.5, [h0, h1, hs])
+    check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - FIELD_LINE) < 0.5, [h0, h1, hs])
     check("messages.end-in-view-as-field-grows", same(gaps(grow), g0) and round(h1) in heights(grow),
           {"before": g0, "gaps": gaps(grow)[:8], "heights": heights(grow), "frames": len(grow)})
     check("messages.end-in-view-as-field-shrinks", same(gaps(shrink), g0) and round(h0) in heights(shrink),
@@ -446,7 +448,7 @@ def messages_checks(a):
     key("shift+Return")
     typed("and a third")
     h2 = bounds(a, "messages-field")[3]
-    check("messages.field-grows-again", abs(h2 - h1 - 18) < 0.5, [h1, h2])
+    check("messages.field-grows-again", abs(h2 - h1 - FIELD_LINE) < 0.5, [h1, h2])
     key("Return")
     rows = thread()
     last = rows[-1] if rows else {}
@@ -482,7 +484,7 @@ def messages_checks(a):
         # The box: five lines tall, wherever the text inside it has scrolled.
         if abs(v[3] - h5) > 0.5 or c[1] < v[1] - 0.5 or c[1] + c[3] > v[1] + v[3] + 0.5:
             outside.append({"caret": [round(x, 1) for x in c], "visible": [round(x, 1) for x in v], "field": [round(x, 1) for x in r]})
-    check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * 18) < 0.5 and overflowing > 0 and past and not outside,
+    check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * FIELD_LINE) < 0.5 and overflowing > 0 and past and not outside,
           {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
     key("Return")
     header_checks(a)

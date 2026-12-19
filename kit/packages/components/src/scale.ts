@@ -21,6 +21,14 @@ export interface ControlMetrics {
   /** Text size and line height (pt). */
   text: number;
   line: number;
+  /**
+   * A text field's line (pt): text inputs, text areas and the search field. The font's own line,
+   * the height its caret already has (round(ascender) above the baseline, round(descender) below:
+   * Inter 12 + 3, 13 + 3, 14 + 3), so that caret, a line's selection highlight and the line itself
+   * are one height, as AppKit draws them (T207; kit/docs/caret.md, "Selection"). Every other
+   * control keeps `line`.
+   */
+  fieldLine: number;
   /** Padding at each side of a text control (pt). */
   pad: number;
   /** Icon size (pt), stroke 1.75. */
@@ -60,9 +68,10 @@ export const SCALE: Scale = {
   sizes: {
     // Small at 12 pt (the owner, 2026-12-16): a 16 pt line, 2 pt above and below in 20, a
     // 12 pt icon to match the smaller text, and the label lowered half a point (`lower`).
-    small: { height: 20, radius: 7, text: 12, line: 16, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.5 },
-    regular: { height: 24, radius: 9, text: 13, line: 18, pad: 8, icon: 14, gap: 6, box: 14 },
-    large: { height: 28, radius: 10, text: 14, line: 20, pad: 10, icon: 16, gap: 6, box: 16 },
+    // A field's line is the font's own (`fieldLine`; the owner, 2026-12-18, T207).
+    small: { height: 20, radius: 7, text: 12, line: 16, fieldLine: 15, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.5 },
+    regular: { height: 24, radius: 9, text: 13, line: 18, fieldLine: 16, pad: 8, icon: 14, gap: 6, box: 14 },
+    large: { height: 28, radius: 10, text: 14, line: 20, fieldLine: 17, pad: 10, icon: 16, gap: 6, box: 16 },
   },
 };
 
@@ -132,6 +141,21 @@ export function controlStyle(m: ControlMetrics, opts: { pill?: boolean; pad?: bo
   if (opts.pad !== false) { s.pl = m.pad; s.pr = m.pad; }
   if (opts.gap !== false) s.gap = m.gap;
   return s;
+}
+
+/**
+ * The padding above and below a single-line field's text (a text input, a growing text area at
+ * one line), inside its 1 pt border: its line (`fieldLine`) centred in the control, lowered where
+ * the scale says (`lower`). Centred, the baseline is where the control's line would put it. A
+ * 17 pt line in a 28 pt control starts on a half point, which the renderer rounds down a device
+ * pixel at scale 1 (the text's box to the pixel, half up): the text then stood a pixel lower than
+ * on the 20 pt line it had (T207, measured). An eighth of a point higher, it rounds to the pixel it
+ * had, at scales 1 and 2; the caret and the highlight, the line box, move with it.
+ */
+export function fieldInset(m: ControlMetrics): { pt: number; pb: number } {
+  const pad = (m.height - 2 - m.fieldLine) / 2, lower = m.lower ?? 0;
+  const nudge = (pad + lower) % 1 === 0.5 ? 0.125 : 0;
+  return { pt: pad + lower - nudge, pb: pad - lower + nudge };
 }
 
 /** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred (raised, where `lower` is below zero: grown at the bottom). */
