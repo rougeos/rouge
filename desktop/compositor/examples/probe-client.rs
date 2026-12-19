@@ -240,7 +240,7 @@ fn main() {
             }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
-                format!("{}", if found { "yes" } else { "no" })
+                (if found { "yes" } else { "no" }).to_string()
             }
             ["quit"] => break,
             _ => format!("unknown command: {line}"),

@@ -17,7 +17,7 @@ the control socket only:
      client is dropped;
   7. SIGTERM: the compositor exits 0 and removes its sockets.
 
-Usage (from desktop/compositor, after `cargo build --release --examples`):
+Usage (from desktop/compositor, after `cargo build --profile checked --bins --examples`):
 
     python3 -I test/headless-check.py [--renderer pixman|gles|all] [--target DIR]
 
@@ -554,7 +554,7 @@ def layer_shell(renderer, target, work):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
-    ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/release")
+    ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     a = ap.parse_args()
     bad_options(a.target)
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
