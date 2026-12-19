@@ -1,0 +1,221 @@
+"""Shell surfaces (T242, docs/shell-surfaces.md) under the headless session's compositor (sway,
+which offers layer surfaces to every client): an app with no window draws a surface attached to the
+display, and an ordinary window sits among them. Each surface runs in its own process (one per
+process for now), from test/app/shell.tsx:
+
+- a background under a window: the display shows it where the window is not, the window where it is;
+- a top bar that reserves its height: a tiled window starts below it, and when the bar's layout
+  makes it taller, the window moves down with it;
+- a surface over everything with pointer="none": a press on it reaches the window under it;
+- a panel with keyboard="whileShown": typed keys go to it, and once it is unmounted they go to the
+  window again;
+- the window's app id (KIT_APP_ID) read back from the compositor;
+- the inspect interface's `tree` of a shell app: a surface with its name, level and size.
+
+Linux, in the headless session:
+
+    python3 packages/components/test/shell.py     # after building test/app/shell.tsx
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, HERE)
+from kitapp import App, RUN, find, pointer, window_rect  # noqa: E402
+from behaviour import check, failures, typed  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
+APP_ID = "io.rouge.ShellTestWindow"
+
+
+def sway(*args):
+    return subprocess.run(["swaymsg", *args], capture_output=True, text=True, timeout=5).stdout
+
+
+def output_size():
+    o = json.loads(sway("-t", "get_outputs", "-r"))[0]
+    return o["rect"]["width"], o["rect"]["height"]
+
+
+def pixels(rect=None):
+    """The display as the compositor shows it (grim, PPM), as (width, height, bytes)."""
+    path = os.path.join(RUN, "shell.ppm")
+    cmd = ["grim", "-t", "ppm"] + (["-g", "%d,%d %dx%d" % rect] if rect else []) + [path]
+    subprocess.run(cmd, check=True, timeout=10)
+    data = open(path, "rb").read()
+    # P6\n W H\n 255\n, then RGB.
+    parts = data.split(b"\n", 3)
+    w, h = map(int, parts[1].split())
+    return w, h, parts[3]
+
+
+def colour_at(x, y):
+    w, h, px = pixels((x, y, 1, 1))
+    return tuple(px[0:3])
+
+
+def near(c, want, tol=24):
+    return all(abs(a - b) <= tol for a, b in zip(c, want))
+
+
+def window(env=None):
+    a = App(bundle=BUNDLE, size="400x300", painter="shipped", n=0,
+            env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": APP_ID, **(env or {})})
+    a.wait_first_frame(60)
+    a.wait_sockets()
+    return a
+
+
+def shell(mode, n, env=None):
+    a = App(bundle=BUNDLE, painter="shipped", n=n, env={"SHELL_TEST_MODE": mode, "KIT_SHELL": "1", **(env or {})})
+    a.wait_sockets(30)
+    return a
+
+
+def shown_surface(a, timeout=30):
+    """The shell app's first surface as the inspect interface gives it, once it is shown with a size."""
+    end = time.time() + timeout
+    last = None
+    while time.time() < end:
+        if a.p.poll() is not None:
+            raise RuntimeError("shell app exited %s: %s" % (a.p.returncode, open(a.err_path).read()[-2000:]))
+        try:
+            last = a.tree()
+            s = (last.get("children") or [None])[0]
+            if s and "shown" in (s.get("states") or []) and s["bounds"][2] > 0 and s["bounds"][3] > 0:
+                time.sleep(0.5)  # its first frame reaches the compositor
+                return s
+        except Exception as e:  # not serving yet
+            last = str(e)
+        time.sleep(0.1)
+    raise RuntimeError("no surface shown: %s; log: %s" % (last, open(a.err_path).read()[-2000:]))
+
+
+def app_id_check(w):
+    t = json.loads(sway("-t", "get_tree", "-r"))
+    ids = []
+    stack = [t]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == w.p.pid:
+            ids.append(n.get("app_id"))
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    check("shell.app-id", APP_ID in ids, {"app_ids": ids})
+
+
+def background_check(w):
+    s = shell("background", 1)
+    try:
+        surf = shown_surface(s)
+        ow, oh = output_size()
+        check("shell.inspect-tree", surf.get("role") == "shellSurface" and surf.get("label") == "background"
+              and surf.get("value") == "background" and surf["bounds"][2:] == [ow, oh],
+              {"surface": surf, "output": [ow, oh]})
+        r = window_rect(w.p.pid)
+        # Outside the window: the background; inside it: the window's white page.
+        outside = colour_at(r["x"] // 2, r["y"] // 2)
+        inside = colour_at(r["x"] + r["width"] - 20, r["y"] + r["height"] - 20)
+        check("shell.background-under-window", near(outside, (0x20, 0xc0, 0x40)) and near(inside, (255, 255, 255)),
+              {"outside": outside, "inside": inside, "window": r})
+    finally:
+        s.stop()
+
+
+def bar_check(w):
+    state = os.path.join(RUN, "shell-bar.json")
+    with open(state, "w") as f:
+        f.write('{"barHeight": 28}')
+    s = shell("bar", 2, {"SHELL_TEST_STATE": state})
+    try:
+        shown_surface(s)
+        # The window tiled: it fills what the bar leaves.
+        sway("[pid=%d]" % w.p.pid, "floating", "disable")
+        time.sleep(0.5)
+        r1 = window_rect(w.p.pid)
+        with open(state, "w") as f:
+            f.write('{"barHeight": 44}')
+        end = time.time() + 10
+        r2 = r1
+        while time.time() < end:
+            time.sleep(0.2)
+            r2 = window_rect(w.p.pid)
+            if r2["y"] != r1["y"]:
+                break
+        surf = s.tree()["children"][0]
+        check("shell.bar-reserves-its-height", r1["y"] == 28, {"window": r1})
+        check("shell.bar-reserve-follows-layout", r2["y"] == 44 and surf["bounds"][3] == 44, {"window": r2, "surface": surf})
+    finally:
+        sway("[pid=%d]" % w.p.pid, "floating", "enable")
+        s.stop()
+        time.sleep(0.3)
+
+
+def overlay_check(w):
+    s = shell("overlay", 3)
+    try:
+        shown_surface(s)
+        ow, oh = output_size()
+        # A point on both the overlay's square (200 by 200 at the display's centre) and the button.
+        r = window_rect(w.p.pid)
+        b = find(w.tree(), "sh-press")["bounds"]
+        bx0, by0 = r["x"] + b[0], r["y"] + b[1]
+        x0, y0 = max(bx0, (ow - 200) // 2) + 4, max(by0, (oh - 200) // 2) + 4
+        on_square = near(colour_at(int(x0), int(y0)), (0x20, 0x40, 0xc0))
+        before = find(w.tree(), "sh-press").get("label")
+        pointer("move", int(x0), int(y0))
+        pointer("click", int(x0), int(y0))
+        time.sleep(0.5)
+        after = find(w.tree(), "sh-press").get("label")
+        check("shell.overlay-pointer-none-passes-presses", on_square and before == "pressed 0" and after == "pressed 1",
+              {"at": [x0, y0], "on_square": on_square, "before": before, "after": after})
+    finally:
+        s.stop()
+
+
+def panel_check(w):
+    state = os.path.join(RUN, "shell-panel.json")
+    with open(state, "w") as f:
+        f.write('{"panel": true}')
+    s = shell("panel", 4, {"SHELL_TEST_STATE": state})
+    try:
+        shown_surface(s)
+        typed("abc")
+        time.sleep(0.5)
+        log = open(s.err_path).read()
+        took = "shell-typed: abc" in log
+        field_before = find(w.tree(), "sh-field").get("value") or ""
+        with open(state, "w") as f:
+            f.write('{"panel": false}')
+        time.sleep(1.0)
+        # The window takes the keyboard back when it is focused again (the panel gave it up).
+        sway("[pid=%d]" % w.p.pid, "focus")
+        w.action("sh-field", "focus")
+        time.sleep(0.3)
+        typed("xyz")
+        time.sleep(0.5)
+        field_after = find(w.tree(), "sh-field").get("value") or ""
+        log = open(s.err_path).read()
+        check("shell.panel-takes-keys-while-shown", took and "abc" not in field_before, {"panel_log": took, "field": field_before})
+        check("shell.panel-gives-keys-back", "xyz" in field_after and "shell-typed: abcx" not in log, {"field": field_after})
+    finally:
+        s.stop()
+
+
+def main():
+    w = window()
+    try:
+        app_id_check(w)
+        for f in (background_check, bar_check, overlay_check, panel_check):
+            try:
+                f(w)
+            except Exception as e:
+                check("shell." + f.__name__.replace("_check", "").replace("_", "-"), False, {"error": str(e)[:800]})
+    finally:
+        w.stop()
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
