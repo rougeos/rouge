@@ -113,6 +113,8 @@ interface SceneProps {
   readonly hasCorners: boolean;
   readonly width: number;
   readonly isOpen: boolean;
+  /** Files alone (a narrow screen, where Messages would reach past the screen's edge). */
+  readonly isFilesAlone: boolean;
   readonly edge: Edge;
   readonly motion: Motion;
   readonly isDockRecentered: boolean;
@@ -241,7 +243,7 @@ const Caption = tiwi.text`
 /** The screen: the desktop cropped (or not) with the column on its black, and the banners. */
 const Scene: FC<SceneProps> = props => {
   const {
-    screenW, screenH, hasCorners, width, isOpen, edge, motion, isDockRecentered, isControlsFirst, bannerPlace, banners,
+    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, motion, isDockRecentered, isControlsFirst, bannerPlace, banners,
     notices, openSources, isDoNotDisturb, clockRef, panelRef, testID,
     onToggle, onClose, onOpenNotice, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction,
   } = props;
@@ -274,6 +276,7 @@ const Scene: FC<SceneProps> = props => {
       <Desktop
         layout="bar-and-dock"
         initialFocus="files"
+        showsFocusedOnly={isFilesAlone}
         barFrame={frame}
         clock={{ isOpen, isDoNotDisturb, focusRef: clockRef, onPress: onToggle }}
         crop={{
@@ -397,6 +400,7 @@ const Compare: FC = () => {
           hasCorners={corners === "on"}
           width={Number(width)}
           isOpen={isOpen}
+          isFilesAlone={false}
           edge={edge}
           motion={motion}
           isDockRecentered={dock === "centers"}
@@ -457,6 +461,7 @@ const Case: FC<CaseProps> = props => {
         hasCorners={hasCorners}
         width={width}
         isOpen={isOpen}
+        isFilesAlone={screenW < 1440}
         edge="same"
         motion="none"
         isDockRecentered={false}
@@ -505,7 +510,7 @@ export const OnBlackQuiet = entry("Desktop: notifications and controls on black,
 ), OPTIONS);
 
 export const OnBlackNarrow = entry("Desktop: notifications and controls on black, a 1280 by 800 screen (compare)", () => (
-  <Case caption="A 1280 by 800 screen with a 400 pt panel, nearly a third of the width: the area keeps 880 pt; Messages is mostly under the crop." screenW={1280} screenH={800} width={400} isOpen />
+  <Case caption="A 1280 by 800 screen with a 400 pt panel, nearly a third of the width: the area keeps 880 pt; Files alone, its end under the crop." screenW={1280} screenH={800} width={400} isOpen />
 ), { ...OPTIONS, size: [1328, 880] });
 
 export const OnBlackSquare = entry("Desktop: notifications and controls on black, square screen corners (compare)", () => (

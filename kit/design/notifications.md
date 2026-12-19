@@ -308,7 +308,7 @@ And against T203: **this direction or the side panel over the desktop (A)?** If 
 ### Not checked
 
 - The slide was not watched running: the canvas pictures are still, and no frame-by-frame capture was made. That the windows do not move during it follows from how it is built (the contents hold the screen's width), not from a recording.
-- On a 1280 screen the column keeps its width, so the area keeps 880 pt (with 400) and Messages is mostly hidden; whether the column should be narrower there is open.
+- On a 1280 screen the column keeps its width, so the area keeps 880 pt (with 400) and a window placed for 1440 is partly hidden (the entry shows Files alone: Messages, placed for 1440, would reach past a 1280 screen); whether the column should be narrower there is open.
 - The desktop key (Super+N) is a button in the live entry, as in T203.
 
 ## Sources
