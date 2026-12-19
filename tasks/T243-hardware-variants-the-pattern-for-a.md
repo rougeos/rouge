@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T05:16Z
+updated: 2026-12-19T06:26Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -38,3 +38,6 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 - 2026-12-19T05:11Z Stage 1, local: option 'variant' (generic, pages16k) and its conditionals in rouge/system, rouge/firmware, rouge/seal-tools, oci/stack and the two image elements; variants/pages16k/ kernel (includes kernel/linux.bst whole, one command first sets 16 KiB pages and the release -pages16k in the arm64 defconfig, one last checks them), relink kit and an empty stack. bst show on the final tree: 0 of 790 (aarch64) and 0 of 801 (x86_64) keys moved for the generic build; the variant build differs in 18 elements, and kernel/linux.bst is not in it. os/tools/ci-keys computes the cache-entry names with the variant block and the plugin block cut: FDSDK d80a511ccf6fdd8594ed and KERNEL 3e4c9befaf8f796816eb unchanged on both architectures (Mac and Linux). The 16 KiB configuration was tried on Linux 7.3.8 with freedesktop-sdk's scripts: no expected option missing, release 7.3.8-pages16k, kernel-check 0 missing.
 - 2026-12-19T05:16Z Commit 7d189795 on base/variants (not pushed): the option and conditionals, variants/pages16k (kernel, relink kit, stack), os/tools/ci-keys (cache-entry names unchanged: FDSDK d80a511ccf6fdd8594ed, KERNEL 3e4c9befaf8f796816eb, kernel.yml's 96623e5842632739eba9 kept as it was, since kernel.yml never hashed os/files/kernel and so never shared base.yml's entry by name), os/tools/variant-check (passes, and fails on a planted, a changed and a removed file, on synthetic maps), base.yml's dispatch-only variant job, mac-vm make --artifact, os/docs/hardware-variant.md. bst show on the committed tree: 0 of 790 and 0 of 801 generic keys moved. Waiting for the coordinator's word that main's arm64 cache entry is back before pushing.
 - 2026-12-19T05:16Z Waiting on main's arm64 cache entry (T228; main's arm64 build running since 03:50 UTC), at the coordinator's request, before pushing and dispatching.
+- 2026-12-19T05:57Z Merged origin/main (18737cfb); bst show against main's tree: 0 of 790 (aarch64) and 0 of 801 (x86_64) keys moved; cache names unchanged. Pushed base/variants; dispatched base run 50451585681 (variant=pages16k, integrity and accounts off).
+- 2026-12-19T06:06Z Run 50451585681: the arm64 image job restored freedesktop-sdk's missing artifacts in 31 s (a hit) and started Build at 06:02; the variant job is building its kernel cold.
+- 2026-12-19T06:26Z Run 50451585681: the generic arm64 image job built in 7.6 min (06:02-06:10) and x86_64 in 11.6 min; both lints green. The variant job is building its kernel cold; waiting with ci-wait (ends at 160 min).
