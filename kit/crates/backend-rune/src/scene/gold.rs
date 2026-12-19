@@ -168,7 +168,7 @@ pub struct Slot {
 }
 
 /// The box around the instances carrying `SHAPE_MARK` (window device pixels), and a signature
-/// of what they draw (where each glyph is and which glyph it is).
+/// of their shape (where each glyph is and which glyph it is).
 fn marked(f: &PaintFrame<'_>) -> Option<([f32; 4], u64)> {
     let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -179,7 +179,8 @@ fn marked(f: &PaintFrame<'_>) -> Option<([f32; 4], u64)> {
         }
         any = true;
         b = [b[0].min(i.rect[0]), b[1].min(i.rect[1]), b[2].max(i.rect[0] + i.rect[2]), b[3].max(i.rect[1] + i.rect[3])];
-        for v in i.rect.iter().chain(&i.uv).chain(&i.fill) {
+        // The place and the glyph only: a fade or a color change leaves the shape as it is.
+        for v in i.rect.iter().chain(&i.uv) {
             v.to_bits().hash(&mut h);
         }
     }
