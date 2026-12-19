@@ -1,5 +1,5 @@
 //! A small Wayland client for the compositor's check: one xdg-shell window
-//! of a given size, filled with one colour from shared memory, drawn once.
+//! of a given size, filled with one color from shared memory, drawn once.
 //! It then only answers the compositor (pings, configures) until it is
 //! killed or closed, so an idle desktop with it open must draw nothing.
 //! With `animate`, it commits again at every frame callback and prints

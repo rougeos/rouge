@@ -12,6 +12,9 @@
 //!   remap                                        map it again (initial commit, configure, buffer)
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
+//!   decoration server                            the same, set_mode(server_side)
+//!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
+//!                                                "configures N modes M"
 //!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
 //!                                                grab: answers "ok done D" (D: popup_done seen)
 //!   popup-destroy                                destroy it
@@ -90,6 +93,7 @@ struct State {
     popup_configured: bool,
     popup_pending: bool,
     decorations: u32,
+    kde_modes: u32,
     enters: u32,
     buttons: u32,
     pings: u32,
@@ -117,6 +121,7 @@ struct Win {
     h: i32,
     rgb: u32,
     decoration: Option<ZxdgToplevelDecorationV1>,
+    kde: Option<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration>,
 }
 
 struct Popup {
@@ -176,7 +181,7 @@ fn main() {
                 if flags.contains(&"maximized") {
                     toplevel.set_maximized();
                 }
-                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None };
+                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, kde: None };
                 if flags.contains(&"nobuffer") {
                     cx.state.configured = false;
                     wn.surface.commit();
@@ -207,7 +212,7 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
             }
-            ["decoration"] => {
+            ["decoration", mode @ ..] => {
                 let wn = win.as_mut().unwrap();
                 if wn.decoration.is_none() {
                     let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
@@ -215,10 +220,27 @@ fn main() {
                     cx.roundtrip();
                 }
                 let (before, dbefore) = (cx.state.configures, cx.state.decorations);
-                wn.decoration.as_ref().unwrap().set_mode(zxdg_toplevel_decoration_v1::Mode::ClientSide);
+                let mode = if mode == ["server"] { zxdg_toplevel_decoration_v1::Mode::ServerSide } else { zxdg_toplevel_decoration_v1::Mode::ClientSide };
+                wn.decoration.as_ref().unwrap().set_mode(mode);
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {} decorations {}", cx.state.configures - before, cx.state.decorations - dbefore)
+            }
+            ["kde-decoration", mode] => {
+                use wayland_protocols_misc::server_decoration::client::{
+                    org_kde_kwin_server_decoration::Mode as KdeMode, org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager,
+                };
+                let wn = win.as_mut().unwrap();
+                if wn.kde.is_none() {
+                    let m: OrgKdeKwinServerDecorationManager = cx.globals.bind(&cx.qh, 1..=1, ()).expect("kde decoration manager");
+                    wn.kde = Some(m.create(&wn.surface, &cx.qh, ()));
+                    cx.roundtrip();
+                }
+                let (before, mbefore) = (cx.state.configures, cx.state.kde_modes);
+                wn.kde.as_ref().unwrap().request_mode(if *mode == "server" { KdeMode::Server } else { KdeMode::Client });
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {} modes {}", cx.state.configures - before, cx.state.kde_modes - mbefore)
             }
             ["popup", w, h, rgb, grab @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
@@ -637,6 +659,21 @@ impl Dispatch<XdgPopup, ()> for State {
             xdg_popup::Event::PopupDone => st.popup_done += 1,
             _ => {}
         }
+    }
+}
+
+delegate_noop!(State: ignore wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);
+
+impl Dispatch<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration, ()> for State {
+    fn event(
+        st: &mut Self,
+        _: &wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration,
+        _: wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        st.kde_modes += 1;
     }
 }
 

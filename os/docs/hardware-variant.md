@@ -63,6 +63,15 @@ config:
 
 Including the element file leaves `kernel/linux.bst` and its cache key untouched (measured). A kernel from another tree can do the same with its own `sources:` (they replace ours) and its configuration lines first. If your kernel needs another toolchain, say so to the OS coordinator: freedesktop-sdk has GCC, LLVM with Clang and lld, Rust, bindgen and the Rust sources, and our kernel already builds its Rust parts with them.
 
+The recipe refuses a build with 1000 modules or fewer, a guard for our broad kernel. A slim kernel with a few hundred modules sets its own floor in its `kernel.bst`, beside the include:
+
+```yaml
+variables:
+  min-modules: '200'
+```
+
+Tried with `bst show`: the variant's resolved command then reads `-gt 200`, and our kernel's own key does not move.
+
 Your kernel must give our user space what it needs: the list is `os/tools/kernel-required-options`, the check is `os/tools/kernel-check CONFIG` ([another-kernel.md](another-kernel.md) explains each option). Run it on your configuration before your first build; the variant job runs it on every build.
 
 ## Two traps in the YAML
@@ -82,7 +91,12 @@ Each needs its own element in your folder, installing under the paths below, nam
 | Modprobe settings | `/usr/lib/modprobe.d/NN-rouge-<name>.conf` |
 | udev rules and hardware database | `/usr/lib/udev/rules.d/NN-rouge-<name>.rules`, `/usr/lib/udev/hwdb.d/NN-rouge-<name>.hwdb` |
 | Kernel command line, additions only | `/usr/lib/bootc/kargs.d/NN-rouge-<name>.toml` |
-| Drivers the initramfs must carry | `/usr/lib/dracut/dracut.conf.d/NN-rouge-<name>.conf` |
+| Drivers the initramfs must carry | `/usr/lib/dracut/dracut.conf.d/NN-rouge-<name>.conf` puts them in; `os/files/variants/<name>/initramfs-required` (not in the image) is the list the guard checks (below) |
+| Files and folders made at start | `/usr/lib/tmpfiles.d/NN-rouge-<name>.conf` |
+| PipeWire and WirePlumber settings | `/usr/share/pipewire/<part>.conf.d/NN-rouge-<name>.conf`, `/usr/share/wireplumber/wireplumber.conf.d/NN-rouge-<name>.conf` |
+| ALSA use-case files | `/usr/share/alsa/ucm2/<vendor>/**`, with the vendor folder named in your `allowed-paths` (for example `usr/share/alsa/ucm2/Apple/**`). Our images carry no `ucm2` today (freedesktop-sdk 26.08.6 has no alsa-ucm-conf element), so you add; you never replace |
+| D-Bus system services | `/usr/share/dbus-1/system.d/<bus name>.conf` and `/usr/share/dbus-1/system-services/<bus name>.service`. They are named after the bus name, not your variant, so your `allowed-paths` lists each one by its exact path, no wildcard |
+| polkit | Actions `/usr/share/polkit-1/actions/<action>.policy`, each by its exact path in `allowed-paths` as for D-Bus; rules `/usr/share/polkit-1/rules.d/NN-rouge-<name>.rules` |
 | Services of your own | `/usr/lib/systemd/system/rouge-<name>-*`, presets `NN-rouge-<name>.preset`, programs under `/usr/libexec/rouge/variants/<name>/` |
 | Data | `/usr/lib/rouge/variants/<name>/`, `/usr/share/rouge/variants/<name>/` |
 | Licences | `/usr/share/licenses/<thing>/` |
@@ -110,9 +124,14 @@ It reads the owners maps of the TEST image built without and with your variant (
 
 - a file of the generic image missing from yours, unless it was the kernel's or built from it;
 - a file in both with other content, unless it is one of the named files built from the kernel;
-- a file only in yours that your elements installed outside `BOUND` or outside your `allowed-paths`, or that an element not yours installed.
+- a file only in yours that your elements installed outside `BOUND` or outside your `allowed-paths`, or that an element not yours installed;
+- a D-Bus or polkit action file that your `allowed-paths` does not name exactly (a wildcard there is not enough).
 
 `pages16k`'s `allowed-paths` names only its kernel's two folders.
+
+## Your initramfs's driver list
+
+The guard of spec 24 section 12.12 checks that every driver for a disk or its controller, and every module's dependencies, are in the initramfs; otherwise nothing is sealed. Its list is `os/files/bootc/initramfs-required-<arch>`. A variant whose machines boot from other controllers ships its own, `os/files/variants/<name>/initramfs-required`, in the same format: one module a line, `#` comments. Sealing (`os/tools/seal-image`) and the variant's job use it in place of the architecture's list when the image's `os-release` says `VARIANT_ID=<name>` or `test-<name>` (your image elements set that). Start from the aarch64 list and change what your machines need; `pages16k`'s is that list less one line, to show the mechanism. The drivers themselves get into the initramfs through your dracut drop-in.
 
 ## Building it
 
@@ -159,6 +178,5 @@ Not in CI: starting it. The hosted arm64 runners have no KVM, and a start of our
 
 - Builds on push, and the variant in every run on `main`.
 - Publishing a variant image (no image is published to a registry yet).
-- A driver list for the initramfs of your own: sealing reads `os/files/bootc/initramfs-required-<arch>` today.
-- A key backend without a TPM, the machine ID without a TPM, boot pieces on the EFI partition, a replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
+- A key backend without a TPM, boot pieces on the EFI partition, a replaced Mesa, a sign-in method in PAM: seams of ours, each to be designed with you.
 - The Nvidia image in this form (it is still `oci/nvidia/`, an image element of its own, which works because Nvidia adds and replaces nothing).

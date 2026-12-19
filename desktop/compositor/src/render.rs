@@ -17,15 +17,15 @@ use smithay::{
             Bind, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture,
             damage::OutputDamageTracker,
             element::{
-                Kind, RenderElementStates,
+                AsRenderElements, Kind, RenderElementStates,
+                utils::CropRenderElement,
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
             },
         },
     },
     desktop::{
-        Space, Window, layer_map_for_output,
-        space::SpaceRenderElements,
+        LayerSurface, PopupManager, Space, Window, layer_map_for_output,
         utils::{
             OutputPresentationFeedback, surface_presentation_feedback_flags_from_states,
             surface_primary_scanout_output, update_surface_primary_scanout_output, with_surfaces_surface_tree,
@@ -34,7 +34,8 @@ use smithay::{
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
     output::Output,
     reexports::calloop::timer::{TimeoutAction, Timer},
-    utils::{Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Size, Transform},
+    utils::{Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    wayland::shell::wlr_layer::Layer,
     wayland::compositor::with_states,
 };
 
@@ -45,14 +46,17 @@ use crate::state::Comp;
 pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
 
 smithay::backend::renderer::element::render_elements! {
-    pub OutElems<R, E> where R: ImportAll + ImportMem;
-    Space=SpaceRenderElements<R, E>,
-    Cursor=MemoryRenderBufferRenderElement<R>,
-    CursorSurface=WaylandSurfaceRenderElement<R>,
+    pub OutElems<R> where R: ImportAll + ImportMem;
+    /// The cursor's arrow, the painter's pieces, frames' shadows and corners.
+    Memory=MemoryRenderBufferRenderElement<R>,
+    /// Clients' surfaces: windows, layers, popups, a cursor surface.
+    Surface=WaylandSurfaceRenderElement<R>,
+    /// A framed window's surfaces, cut to its body (frames.rs).
+    Crop=CropRenderElement<WaylandSurfaceRenderElement<R>>,
 }
 
 /// The scene's elements for a renderer.
-pub type OutElem<R> = OutElems<R, WaylandSurfaceRenderElement<R>>;
+pub type OutElem<R> = OutElems<R>;
 
 /// What a scene is built from (fields of `Comp`, borrowed apart from the
 /// backend that holds the renderer).
@@ -62,21 +66,28 @@ pub struct SceneInput<'a> {
     pub pointer: Option<Point<f64, Logical>>,
     pub cursor: &'a CursorImageStatus,
     pub arrow: &'a MemoryRenderBuffer,
+    /// The painter's pieces to draw, with where (painter.rs).
+    pub pieces: &'a [crate::painter::Ready],
+    /// Framed windows' shadows and corners, by window id (frames.rs).
+    pub frames: &'a crate::frames::Draws,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
 /// the renderer) can be borrowed mutably beside it.
 #[macro_export]
 macro_rules! scene_input {
-    ($c:expr, $pointer:expr) => {
+    ($c:expr, $pointer:expr) => {{
+        $c.painter_frame();
         $crate::render::SceneInput {
             space: &$c.space,
             output: &$c.output,
             pointer: $pointer,
             cursor: &$c.cursor_status,
             arrow: &$c.cursor_arrow,
+            pieces: &$c.painter.ready,
+            frames: &$c.frame_draws,
         }
-    };
+    }};
 }
 
 /// The scene, front to back: the pointer, then the output's windows and
@@ -107,13 +118,13 @@ where
             CursorImageStatus::Surface(surface) if !cursor_surface_ok(surface) => {
                 let loc = pos.to_physical(scale);
                 if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, loc, s.arrow, None, None, None, Kind::Cursor) {
-                    out.push(OutElems::Cursor(e));
+                    out.push(OutElems::Memory(e));
                 }
             }
             CursorImageStatus::Named(_) => {
                 let loc = pos.to_physical(scale);
                 match MemoryRenderBufferRenderElement::from_buffer(r, loc, s.arrow, None, None, None, Kind::Cursor) {
-                    Ok(e) => out.push(OutElems::Cursor(e)),
+                    Ok(e) => out.push(OutElems::Memory(e)),
                     Err(e) => tracing::warn!("cursor: {e:?}"),
                 }
             }
@@ -125,16 +136,102 @@ where
                 out.extend(
                     render_elements_from_surface_tree(r, surface, loc, scale, 1.0, Kind::Cursor)
                         .into_iter()
-                        .map(OutElems::CursorSurface),
+                        .map(OutElems::Surface),
                 );
             }
         }
     }
-    match smithay::desktop::space::space_render_elements(r, [s.space], s.output, 1.0) {
-        Ok(e) => out.extend(e.into_iter().map(OutElems::Space)),
-        Err(e) => tracing::warn!("scene: {e:?}"),
+    for (buf, (pw, ph), at) in s.pieces {
+        let loc = at.loc.to_f64().to_physical(scale);
+        // The piece's own size as the source, stretched to its place.
+        let src = Rectangle::from_size((*pw as f64, *ph as f64).into());
+        match MemoryRenderBufferRenderElement::from_buffer(r, loc, buf, None, Some(src), Some(at.size), Kind::Unspecified) {
+            Ok(e) => out.push(OutElems::Memory(e)),
+            Err(e) => tracing::warn!("piece: {e:?}"),
+        }
+    }
+    // As Smithay's space draws it (space_render_elements), with frames:
+    // the layers above windows, the windows from the top, the layers below.
+    let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
+    let map = layer_map_for_output(s.output);
+    let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
+        map.layers().rev().partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
+    let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
+        if let Some(geo) = map.layer_geometry(l) {
+            let loc = geo.loc.to_physical_precise_round(scale);
+            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
+        }
+    };
+    for l in upper {
+        layer(r, &mut out, l);
+    }
+    for w in s.space.elements().rev() {
+        let Some(loc) = s.space.element_location(w) else { continue };
+        let bbox = Rectangle::new(loc - w.geometry().loc + w.bbox().loc, w.bbox().size);
+        let frame = s.frames.get(&crate::state::win_id(w));
+        let reach = frame.map(|f| f.shadow.iter().chain(&f.bar).fold(bbox, |b, (_, _, at)| b.merge(*at))).unwrap_or(bbox);
+        if !out_geo.overlaps(reach) {
+            continue;
+        }
+        let render_loc = (loc - w.geometry().loc - out_geo.loc).to_physical_precise_round(scale);
+        match frame.filter(|f| !f.body.is_empty() || !f.shadow.is_empty() || !f.bar.is_empty()) {
+            None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
+            Some(f) => window_framed(r, &mut out, w, f, render_loc, out_geo.loc, scale),
+        }
+    }
+    for l in lower {
+        layer(r, &mut out, l);
     }
     out
+}
+
+/// A framed window, front to back: its popups, its bar, its corners, its surfaces
+/// cut to its body (or whole), its shadow.
+fn window_framed<R>(
+    r: &mut R,
+    out: &mut Vec<OutElem<R>>,
+    w: &Window,
+    f: &crate::frames::Frame,
+    render_loc: Point<i32, Physical>,
+    origin: Point<i32, Logical>,
+    scale: f64,
+) where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let Some(tl) = w.toplevel() else { return };
+    let surface = tl.wl_surface();
+    for (popup, offset) in PopupManager::popups_for_surface(surface) {
+        let at = render_loc + (w.geometry().loc + offset - popup.geometry().loc).to_physical_precise_round(scale);
+        out.extend(
+            render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
+        );
+    }
+    let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {
+        for (buf, src, at) in slices {
+            let loc = (at.loc - origin).to_f64().to_physical(scale);
+            match MemoryRenderBufferRenderElement::from_buffer(r, loc, buf, None, Some(*src), Some(at.size), Kind::Unspecified) {
+                Ok(e) => out.push(OutElems::Memory(e)),
+                Err(e) => tracing::warn!("frame: {e:?}"),
+            }
+        }
+    };
+    memory(r, out, &f.bar);
+    memory(r, out, &f.corners);
+    let tree = |r: &mut R| -> Vec<WaylandSurfaceRenderElement<R>> {
+        render_elements_from_surface_tree(r, surface, render_loc, scale, 1.0, Kind::Unspecified)
+    };
+    if f.body.is_empty() {
+        out.extend(tree(r).into_iter().map(OutElems::Surface));
+    } else {
+        // The elements are not Clone: the tree is taken once a rectangle
+        // (each element only refers to its surface's texture).
+        for b in &f.body {
+            let rect = Rectangle::new(b.loc - origin, b.size).to_physical_precise_round(scale);
+            out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(OutElems::Crop));
+        }
+    }
+    memory(r, out, &f.shadow);
 }
 
 /// What the control socket reports as the frame log.

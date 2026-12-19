@@ -10,7 +10,7 @@ publish = false
 
 [workspace.dependencies]
 kit-core = { path = "crates/core" }
-kit-backend-rune = { path = "crates/backend-rune" }
+kit-backend-rune = { path = "crates/backend-rune", default-features = false }
 kit-style-resolve = { path = "crates/style-resolve" }
 kit-macros = { path = "crates/kit-macros" }
 kit-web = { path = "crates/web" }
@@ -21,10 +21,52 @@ serde_json = "1"
 # crates/backend-rune depends on it. It comes from our own fork, branch `patched`: upstream at a
 # pinned commit plus the patches we carry, each described in patches/rune/README.md.
 #
-# The source is one URL and one revision, repeated on the nine lines of this block and the
-# next (Cargo has no variables). To move the pin, replace the revision on all nine and run
+# The source is one URL and one revision, repeated on the twelve lines of this block and the
+# next (Cargo has no variables). To move the pin, replace the revision on all twelve and run
 # `cargo update -p rune`; nothing else in the tree names them.
-rune = { git = "https://github.com/rougeos/rune", rev = "ec0203aa0dca83eb6ac94ba7f421dfc1ee45e42a", features = ["tooling"] }
+# Its default features, written out, all but `hunspell` (spell checking through `spellbook`,
+# MPL-2.0), which crates/backend-rune turns on with a `hunspell` feature of ours, on by default:
+# the image's build turns it off until the owner rules on the licence (T257, Q71). When the pin
+# moves, compare this list with the renderer's `default` (crates/rune/Cargo.toml). Its entries of
+# the form `rune-render/default` cannot be written in a dependency's features: they are the three
+# crates below, taken with their defaults (rune-render's own default covers rune-core, rune-gpu,
+# rune-image, rune-media and rune-text).
+rune = { git = "https://github.com/rougeos/rune", rev = "ec0203aa0dca83eb6ac94ba7f421dfc1ee45e42a", default-features = false, features = [
+    "tooling",
+    "accessibility",
+    "bmp",
+    "cpu-boot",
+    "dbus",
+    "devtools",
+    "embedded-fonts",
+    "gif",
+    "gles",
+    "icc",
+    "ico",
+    "jpeg",
+    "json",
+    "jspi",
+    "macos-media",
+    "media",
+    "metal-backend",
+    "metal-ray-query",
+    "metal-wgsl-compiler",
+    "pdf-preview",
+    "png",
+    "svg",
+    "svg-raster",
+    "wayland-csd-frame",
+    "wayland-csd-title",
+    "web-browser",
+    "web-video",
+    "webp",
+    "wgpu-metal-fallback",
+    "windows-media",
+    "x11",
+] }
+rune-render = { git = "https://github.com/rougeos/rune", rev = "ec0203aa0dca83eb6ac94ba7f421dfc1ee45e42a" }
+rune-edit = { git = "https://github.com/rougeos/rune", rev = "ec0203aa0dca83eb6ac94ba7f421dfc1ee45e42a" }
+rune-transfer = { git = "https://github.com/rougeos/rune", rev = "ec0203aa0dca83eb6ac94ba7f421dfc1ee45e42a" }
 # Its scroll bar component (the overlay scroll bar, set to our theme's tokens); none of the rest.
 rune-kit-core = { git = "https://github.com/rougeos/rune", rev = "ec0203aa0dca83eb6ac94ba7f421dfc1ee45e42a", default-features = false }
 

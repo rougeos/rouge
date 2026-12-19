@@ -1,5 +1,5 @@
 [Unit]
-Description=Machine ID derived from the TPM
+Description=Machine ID (derived from the TPM, or kept on @machine)
 DefaultDependencies=no
 ConditionPathExists=/etc/initrd-release
 # After bootc has mounted the OS at /sysroot with its in-memory /etc.

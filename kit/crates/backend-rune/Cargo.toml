@@ -9,10 +9,18 @@ publish.workspace = true
 [dependencies]
 kit-core.workspace = true
 rune.workspace = true
+# The renderer's default features that the workspace's `rune` line cannot name (kit/Cargo.toml).
+rune-render.workspace = true
+rune-edit.workspace = true
+rune-transfer.workspace = true
 rune-kit-core.workspace = true
 serde_json.workspace = true
 
 [features]
+default = ["hunspell"]
+# The renderer's spell checking on Linux (`spellbook`, MPL-2.0). On by default; the image's
+# element builds without it until the owner rules on the licence (T257, Q71).
+hunspell = ["rune/hunspell"]
 # Per-frame timings by stage (wall and CPU), written as JSON lines to the file named by
 # RUNE_FRAME_LOG: for measurements only (tests/bench/switch.py).
 frame-profile = ["rune/frame-profile"]

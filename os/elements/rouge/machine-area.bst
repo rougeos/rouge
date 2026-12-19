@@ -24,6 +24,9 @@ variables:
 config:
   install-commands:
   - install -Dm755 rouge-machine-area "%{install-root}%{libexecdir}/rouge/machine-area"
+  # Whether to wait for a TPM; the initramfs's machine ID module
+  # (rouge/bootc-config.bst) takes it from here too.
+  - install -Dm755 tpm-expected "%{install-root}%{libexecdir}/rouge/tpm-expected"
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-machine-area.service
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-machine-area.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-machine-area.service"
