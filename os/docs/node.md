@@ -30,7 +30,26 @@ Nothing of freedesktop-sdk's is patched. To share another library, check that fr
 
 ## What it costs
 
-MEASUREMENTS
+Measured on GitHub's standard runners (4 cores, 16 GB), base run 50442933119, 2026-12-19, Node built alone:
+
+| | x86_64 | aarch64 |
+| --- | --- | --- |
+| Parallel jobs (from memory, see the element) | 3 | 3 |
+| MemAvailable when the compile starts | 14.0 GB | 14.5 GB |
+| Least MemAvailable during the compile | 8.2 GB | 7.7 GB |
+| Compile (ninja) | 81 min (4861 s) | 92 min (5522 s) |
+| The step "Build Node alone", cold | 82 min | 93 min |
+| Artifact in GitHub's cache (`own-ARCH-node-...`) | 139 MB on disk, 0.04 GB stored | 181 MB on disk, 0.04 GB stored |
+
+The largest compile units are V8's, up to 2.7 GB each with GCC 16 (`maglev-graph-builder.cc`, `compiler/pipeline.cc`, `maglev-compiler.cc`; measured on aarch64 in a build machine). The `node` binary is 82 MB on x86_64 (the official build is 153 MB: its ICU data alone is about 30 MB), and starts and exits (`node -e 0`) in 58 ms in the TEST VM under QEMU. The headers are 1.7 MB and stay out of the image.
+
+Two earlier runs (50427159621, 50442031757) were stopped by the kernel's memory killer a few minutes into the compile: `MAXJOBS` is not set in BuildStream's sandbox for an element that does not set it itself, so ninja ran without a bound. The element takes the cores from `nproc` and refuses an empty job count.
+
+With the entry restored, the step takes seconds: 29 s on x86_64 and 30 s on aarch64 in base run 50458811150, whose image jobs took 18 and 17 minutes in all.
+
+What it adds to the TEST image, Node and the Noto fonts together (against main's base run 50457118931): 290 MB on x86_64 (124 MB compressed) and 285 MB on aarch64 (121 MB compressed). The fonts are about 210 MB of that: `/usr/share/fonts/noto` (Noto and Noto CJK) is 197 MB and `noto-emoji` 11 MB. The product images are unchanged, byte for byte.
+
+One known cost of the cache key: it hashes `rouge/nodejs.bst` as a file, so an edit that leaves BuildStream's key alone (a comment) still saves the same artifact again under a new key, about 0.04 GB per architecture; the older entry is pruned.
 
 ## How it is cached
 
