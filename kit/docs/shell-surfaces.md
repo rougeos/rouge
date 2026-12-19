@@ -85,7 +85,8 @@ with the same fields.
   background, the menu bar, the dock, the notifications and the launcher are five processes.
 - **The inspect interface** of a shell app answers `tree` with a `shell` root and one
   `shellSurface` node per surface: its id and label the surface's name, its value its level, its
-  bounds its laid-out size, and the state `shown` while it is shown.
+  bounds its laid-out size, and among its states `shown` while it is shown and, while shown,
+  `available`, `unavailable` or `pending` (whether the display server has made it yet).
 
 ## Where no shell surface can be had
 
