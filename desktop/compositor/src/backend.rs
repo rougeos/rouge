@@ -1,0 +1,251 @@
+//! The two backends behind one type, and the headless one: an output with
+//! no screen, drawn into a buffer of our own, for checks.
+
+use std::time::Instant;
+
+use smithay::{
+    backend::{
+        allocator::{Fourcc, dmabuf::Dmabuf, format::FormatSet},
+        drm::DrmNode,
+        egl::{EGLContext, EGLDevice, EGLDisplay, native::EGLSurfacelessDisplay},
+        renderer::{
+            Bind, ImportDma, Offscreen,
+            damage::OutputDamageTracker,
+            gles::{GlesRenderbuffer, GlesRenderer},
+            pixman::PixmanRenderer,
+        },
+    },
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        pixman,
+        wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
+    },
+    utils::{Physical, Size, Transform},
+    wayland::presentation::Refresh,
+};
+
+use crate::{
+    scene_input,
+    render::{BG, read_back, scene, snapshot},
+    state::Comp,
+    udev::{ScreenRenderer, Udev},
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RendererChoice {
+    /// OpenGL ES through EGL (a GPU, or a software device such as
+    /// llvmpipe), else pixman.
+    Auto,
+    Gles,
+    Pixman,
+}
+
+pub enum Backend {
+    Headless(Headless),
+    Udev(Udev),
+}
+
+impl Backend {
+    /// linux-dmabuf is offered only with a hardware render node.
+    pub fn dmabuf_offer(&self) -> Option<(DrmNode, FormatSet)> {
+        match self {
+            Backend::Headless(_) => None,
+            Backend::Udev(u) => {
+                let node = u.render_node?;
+                let ScreenRenderer::Gles(r) = &u.renderer else { return None };
+                Some((node, r.dmabuf_formats()))
+            }
+        }
+    }
+
+    pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => renderer.import_dmabuf(dmabuf, None).is_ok(),
+                HeadlessGfx::Pixman { renderer, .. } => renderer.import_dmabuf(dmabuf, None).is_ok(),
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => r.import_dmabuf(dmabuf, None).is_ok(),
+                ScreenRenderer::Pixman(r) => r.import_dmabuf(dmabuf, None).is_ok(),
+            },
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        match self {
+            Backend::Headless(h) => format!("headless, {}", h.desc),
+            Backend::Udev(u) => format!("{} on {}, {}", u.connector_name, u.device_path, u.renderer_desc),
+        }
+    }
+}
+
+// One value for the life of the process: boxing a variant buys nothing.
+#[allow(clippy::large_enum_variant)]
+pub enum HeadlessGfx {
+    Gles { renderer: GlesRenderer, fb: GlesRenderbuffer },
+    Pixman { renderer: PixmanRenderer, fb: pixman::Image<'static, 'static> },
+}
+
+pub struct Headless {
+    pub gfx: HeadlessGfx,
+    pub desc: String,
+    pub size: Size<i32, Physical>,
+    damage: OutputDamageTracker,
+    age: usize,
+    last_frame: Option<Instant>,
+    seq: u64,
+}
+
+impl Headless {
+    pub fn new(choice: RendererChoice, size: Size<i32, Physical>, scale: f64) -> Result<Headless, String> {
+        let gfx = match choice {
+            RendererChoice::Pixman => pixman_gfx(size)?,
+            RendererChoice::Gles => gles_gfx(size)?,
+            RendererChoice::Auto => gles_gfx(size).or_else(|e| {
+                tracing::warn!("OpenGL ES unavailable ({e}); drawing with pixman");
+                pixman_gfx(size)
+            })?,
+        };
+        let mut gfx = gfx;
+        let desc = match &mut gfx {
+            HeadlessGfx::Gles { renderer, .. } => format!("OpenGL ES on {}", crate::udev::gl_name(renderer)),
+            HeadlessGfx::Pixman { .. } => "pixman".to_string(),
+        };
+        Ok(Headless {
+            gfx,
+            desc,
+            size,
+            damage: OutputDamageTracker::new(size, scale, Transform::Normal),
+            age: 0,
+            last_frame: None,
+            seq: 0,
+        })
+    }
+}
+
+fn gles_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
+    // Any EGL device (a GPU's render node, or Mesa's software device);
+    // else the surfaceless platform, which picks llvmpipe with no GPU.
+    let devices: Vec<EGLDevice> = EGLDevice::enumerate().map_err(|e| format!("EGL devices: {e}"))?.collect();
+    let display = match devices.into_iter().find(|d| !d.is_software()).or_else(|| {
+        EGLDevice::enumerate().ok().and_then(|mut it| it.find(|d| d.is_software()))
+    }) {
+        Some(dev) => unsafe { EGLDisplay::new(dev) }.map_err(|e| format!("EGL display: {e}"))?,
+        None => unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.map_err(|e| format!("EGL surfaceless: {e}"))?,
+    };
+    let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
+    let mut renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES: {e}"))?;
+    let fb = Offscreen::<GlesRenderbuffer>::create_buffer(&mut renderer, Fourcc::Abgr8888, (size.w, size.h).into())
+        .map_err(|e| format!("offscreen buffer: {e}"))?;
+    Ok(HeadlessGfx::Gles { renderer, fb })
+}
+
+fn pixman_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
+    let mut renderer = PixmanRenderer::new().map_err(|e| format!("pixman: {e}"))?;
+    let fb = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(&mut renderer, Fourcc::Abgr8888, (size.w, size.h).into())
+        .map_err(|e| format!("pixman buffer: {e}"))?;
+    Ok(HeadlessGfx::Pixman { renderer, fb })
+}
+
+impl Comp {
+    pub fn render_headless(&mut self) {
+        let frame = self.frame_duration();
+        let Backend::Headless(h) = &mut self.backend else { return };
+        // Paced at the output's refresh, as a screen would be.
+        if let Some(last) = h.last_frame
+            && last.elapsed() < frame
+        {
+            let wait = frame - last.elapsed();
+            self.render_queued = true;
+            let _ = self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
+                state.render_queued = false;
+                if state.dirty {
+                    state.render();
+                }
+                TimeoutAction::Drop
+            });
+            return;
+        }
+        self.dirty = false;
+        let t = Instant::now();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Headless(h) = &mut self.backend else { return };
+        let age = h.age;
+        let result = match &mut h.gfx {
+            HeadlessGfx::Gles { renderer, fb } => {
+                let elems = scene(renderer, &input);
+                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
+                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
+                    h.damage.render_output(renderer, target, age, &elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
+                })
+            }
+            HeadlessGfx::Pixman { renderer, fb } => {
+                let elems = scene(renderer, &input);
+                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
+                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
+                    h.damage.render_output(renderer, target, age, &elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
+                })
+            }
+        };
+        h.age = 1;
+        h.last_frame = Some(Instant::now());
+        if matches!(result, Ok((true, _))) {
+            h.seq += 1;
+        }
+        let seq = h.seq;
+        match result {
+            Ok((drawn, states)) => {
+                if drawn {
+                    let mut fb = self.take_feedback(&states);
+                    fb.presented(self.clock.now(), Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
+                    let (ms, hw) = (self.ms_since_start(), self.has_window());
+                    self.frames.drawn(ms, t.elapsed(), hw);
+                } else {
+                    self.frames.empty += 1;
+                }
+                self.after_frame(&states, drawn);
+            }
+            Err(e) => tracing::error!("headless frame: {e}"),
+        }
+    }
+
+    /// The output as RGBA8 rows from the top: what was composed last
+    /// (headless), or the scene drawn again in full with the screen's
+    /// renderer (on a screen, whose buffers belong to KMS).
+    pub fn picture(&mut self) -> Result<(u32, u32, Vec<u8>), String> {
+        let scale = self.output.current_scale().fractional_scale();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        match &mut self.backend {
+            Backend::Headless(h) => {
+                let size = h.size;
+                let data = match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, fb } => {
+                        let target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                        read_back(renderer, &target, size)?
+                    }
+                    HeadlessGfx::Pixman { renderer, fb } => {
+                        let target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                        read_back(renderer, &target, size)?
+                    }
+                };
+                Ok((size.w as u32, size.h as u32, data))
+            }
+            Backend::Udev(u) => {
+                let size = u.mode_size;
+                let data = match &mut u.renderer {
+                    ScreenRenderer::Gles(r) => {
+                        let elems = scene(r, &input);
+                        snapshot::<_, GlesRenderbuffer>(r, size, scale, &elems)?
+                    }
+                    ScreenRenderer::Pixman(r) => {
+                        let elems = scene(r, &input);
+                        snapshot::<_, pixman::Image<'static, 'static>>(r, size, scale, &elems)?
+                    }
+                };
+                Ok((size.w as u32, size.h as u32, data))
+            }
+        }
+    }
+}

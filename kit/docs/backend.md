@@ -90,6 +90,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | Request | Answer |
 | --- | --- |
 | `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `value`, `bounds` `[x, y, w, h]` in window points, `states` and `children`. |
+| `{"op":"commands"}` | The window's commands as its registry last published them ([commands.md](commands.md)): the platform, each command with its `id`, `title`, `shortcuts`, `isEnabled`, `isClaimed`, `isChecked`, `handlers` and `hasConflict`, the menus as drawn, and the last errors. `null` for an app that has no command registry. |
 | `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id. |
 | `{"op":"snapshot","path":P}` | Write a PNG of the window as the backend drew it. |
 | `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending, or the timeout. |

@@ -1,0 +1,27 @@
+---
+id: T234
+title: Nvidia: the device nodes a user's session needs are missing at start
+status: in-progress
+owner: agent
+area: os
+created: 2026-12-19
+updated: 2026-12-19T03:39Z
+---
+
+## Goal
+
+A signed-in user's compositor starts on Nvidia hardware with nothing done by hand: Nvidia's device nodes exist with the right access before a session starts
+
+## Done when
+
+- [ ] The Nvidia image creates /dev/nvidiactl, /dev/nvidia0, /dev/nvidia-modeset and the uvm nodes when the driver loads (a udev rule or a unit of ours, the way distributions do it, with the access a session's user needs and no more), from our own files and with Nvidia's files unmodified
+- [ ] Checked by the coordinator on the lab desktop from main: after a fresh start, rouge-session start dev brings anvil up on the Nvidia card as the user, and clients draw
+
+## Log
+
+- 2026-12-19T02:25Z started
+- 2026-12-19T02:25Z started
+- 2026-12-19T02:29Z Read: no element installs nvidia-modprobe (nvidia/userspace.bst ships only nvidia-smi and libnvidia-ml from Nvidia's tools), so nothing in the image can make the nodes for a user. How the modules load today: nothing at boot by list (no modules-load.d, nothing in the initramfs, no kernel argument); udev loads nvidia by the card's PCI alias when it handles the boot devices, and modprobe's 'softdep nvidia post: nvidia_drm nvidia_uvm' (50-rouge-nvidia.conf) loads nvidia_drm (which pulls nvidia_modeset) and nvidia_uvm right after it. The test image's driver switch (nouveau/none) writes 'install nvidia* /bin/false' in /run/modprobe.d before udev starts, so no Nvidia module loads then.
+- 2026-12-19T02:29Z Mechanism chosen: a udev rule of ours (60-rouge-nvidia.rules) on the add event of the modules nvidia, nvidia_modeset, nvidia_uvm, on a card's bind to nvidia and on the add of its DRM nodes, running a short program of ours (/usr/libexec/rouge/nvidia-device-nodes) that makes the nodes from /proc/devices and /proc/driver/nvidia the way nvidia-modprobe does (same numbers, owner, mode, NVreg_DeviceFile* settings honoured). Checked locally: udevadm verify (systemd 259) passes; a test with a fake /proc (os/tests/nvidia-device-nodes.sh, 8 checks incl. a uvm major change and 8 runs at once) passes as root in the build machine.
+- 2026-12-19T02:30Z Commit 056f0e7c on base/nvidia-nodes (rule, program, settings.bst installs them, lint checks in base.yml, the fake-/proc test). Base run 50431993322 started. Access kept at the driver's default, root:root 0666 (NVreg_DeviceFile* honoured): udev's uaccess ACLs only apply to nodes udev knows, and these are not udev devices, so a seat-based choice is not available this way; a group was not shown to work for the compositor, a Flatpak app and a container. Known width.
+- 2026-12-19T03:39Z Run 50431993322: images, integrity (graphics included), accounts and updates all green; lint failed at the new test: podman leaves CAP_MKNOD out by default, so mknod was refused in the container (the rule and program were present and udevadm verify passed in the image). Reproduced in the build machine with our aarch64 TEST image: fails by default, all 8 checks pass with --cap-add=MKNOD. Fix pushed; the run's last job (aarch64 image) is cancelled by the push.

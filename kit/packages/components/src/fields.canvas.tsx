@@ -280,21 +280,25 @@ export const TextAreaGrowing = entry("Text area: growing", () => (
   </Preview>
 ), { group: "Components/Text area", size: "content" });
 
+// The lines a text area had before T207 and D98, for the comparison below.
+const EARLIER_LINE: Record<(typeof CONTROL_SIZES)[number], number> = { small: 16, regular: 18, large: 20 };
+
 export const TextAreaLine = entry("Text area: line height, before and now", () => (
   <Preview>
     <GrowStack>
       <GrowNote>A text field's line is now the font's own (12 pt text on 15, 13 on 16, 14 on 17), as on macOS at the same text size. The caret and each line's selection highlight are the line box, on both sides here, as macOS draws them, so the caret, the highlight and the line are one height. On the left, the line as it was (12 on 16, 13 on 18, 14 on 20). Click a field and press Command-A to see a selection over several lines: an entry cannot start with text selected (the renderer draws a field's selection only while the field has focus).</GrowNote>
       {CONTROL_SIZES.map((s) => {
         const m = SCALE.sizes[s];
+        const before = EARLIER_LINE[s];
         const name = `${s[0].toUpperCase()}${s.slice(1)}`;
         return (
           <CompareRow key={s}>
             <CompareCell>
-              <Text $tone="secondary">{`${name}, Before: ${m.text} on ${m.line}`}</Text>
-              <AreaBefore multiline role="textbox" aria-label="Before" defaultValue={COMPARED} style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, pt: 6, pb: 6, min_h: 4 * m.line + 14, max_h: 4 * m.line + 14 }} />
+              <Text $tone="secondary">{`${name}, Before: ${m.text} on ${before}`}</Text>
+              <AreaBefore multiline role="textbox" aria-label="Before" defaultValue={COMPARED} style={{ radius: m.radius, size: m.text, lh: before, pl: m.pad, pr: m.pad, pt: 6, pb: 6, min_h: 4 * before + 14, max_h: 4 * before + 14 }} />
             </CompareCell>
             <CompareCell>
-              <Text $tone="secondary">{`${name}, Now: ${m.text} on ${m.fieldLine}`}</Text>
+              <Text $tone="secondary">{`${name}, Now: ${m.text} on ${m.line}`}</Text>
               <TextArea size={s} label="Now" defaultValue={COMPARED} minLines={4} maxLines={4} />
             </CompareCell>
           </CompareRow>

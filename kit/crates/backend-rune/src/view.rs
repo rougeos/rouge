@@ -78,6 +78,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A surface's popup, cursor and caret are element properties its producer changes
         // outside the tree; any such change invalidates what was built (they are rare).
         ver = mix(ver, crate::surface::revision());
+        // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
+        ver = mix(ver, crate::scene::revision());
         ver = mix(ver, row_root as u64);
         // An element beside groups starts as their forced press says (a preview's pressed
         // neighbour), which its own version does not see.
@@ -474,7 +476,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let Some(key) = key_name(&k.key) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl;
-            if !keys.iter().any(|x| *x == key || (x == "*" && typed)) {
+            // A chord the element does not name goes on to the window (`claims_key`).
+            if !kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed) {
                 return false;
             }
             emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
@@ -647,12 +650,12 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height, lines: h.lines };
+    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height };
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     crate::window::before_build(cx);
-    let inh = Inherited { lines: env.lines, ..Inherited::default() };
+    let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render.

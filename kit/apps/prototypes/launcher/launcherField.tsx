@@ -81,7 +81,7 @@ const Input = tiwi.input`
     design: {
       center: `
         text-[22px]
-        leading-7
+        leading-[26px]
       `,
       menu: `
         text-base

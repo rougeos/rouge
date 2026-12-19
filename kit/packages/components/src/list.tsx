@@ -347,7 +347,7 @@ const Subtitle = tiwi.text`
   truncate
   text-secondary
   text-[12px]
-  leading-4
+  leading-[15px]
 
   ${{
     ink: {
@@ -384,7 +384,7 @@ const Accessory = tiwi.text`
     // At the end of the title's line, in the subtitle's size.
     onTitle: `
       text-[12px]
-      leading-4
+      leading-[15px]
     `,
   }}
 `;
@@ -422,7 +422,7 @@ const Initials = tiwi.text`
   text-secondary
   font-semibold
   text-[12px]
-  leading-4
+  leading-[15px]
 
   ${{
     ink: {
@@ -461,7 +461,7 @@ const LineSubtitle = tiwi.text`
   truncate
   text-secondary
   text-[12px]
-  leading-4
+  leading-[15px]
 
   ${{
     ink: {
@@ -506,7 +506,7 @@ const BadgeText = tiwi.text`
   text-on-accent
   font-semibold
   text-[11px]
-  leading-4
+  leading-[14px]
 
   ${{
     ink: {
