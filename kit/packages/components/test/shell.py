@@ -61,7 +61,7 @@ def near(c, want, tol=24):
 
 
 def window(env=None):
-    a = App(bundle=BUNDLE, size="400x300", painter="shipped", n=0,
+    a = App(bundle=BUNDLE, size="400x300", painter="cpu", n=0,
             env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": APP_ID, **(env or {})})
     a.wait_first_frame(60)
     a.wait_sockets()
@@ -237,6 +237,9 @@ def main():
         pointer("click", int(x0), int(y0))
         time.sleep(0.5)
         print("shell: a press at the start: %s" % find(w.tree(), "sh-press").get("label"), flush=True)
+        w.action("sh-press")
+        time.sleep(0.5)
+        print("shell: a press through inspect: %s; window %s; button %s" % (find(w.tree(), "sh-press").get("label"), window_rect(w.p.pid), find(w.tree(), "sh-press")["bounds"]), flush=True)
         for f in (background_check, bar_check, overlay_check, panel_check):
             try:
                 f(w)
