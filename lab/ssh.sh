@@ -78,6 +78,8 @@ ssh_cmd() {
 probe() {  # prints one word; returns 0, 3, 4 or 5 (see above)
   local err rc
   err=$(ssh_cmd true 2>&1 >/dev/null </dev/null) && { echo ok; return 0; } || rc=$?
+  # ssh ends its own messages with CR LF.
+  err=${err//$'\r'/}
   if [ "$rc" = 255 ]; then
     if printf '%s\n' "$err" | grep -qx 'Host key verification failed\.'; then echo host-key-changed; return 3; fi
     if printf '%s\n' "$err" | grep -Eqx '([^ ]+: )?Permission denied \(.*\)\.'; then echo key-refused; return 4; fi
