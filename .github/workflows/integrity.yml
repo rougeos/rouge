@@ -205,17 +205,21 @@ jobs:
         fi
         echo "seal_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         sudo chown -R "$(id -u)" out
-        # Task T218: credentials imported from outside the signed image. On
-        # the signed command line, by position (the last occurrence wins): a
-        # product image's systemd.import_credentials= values are exactly
-        # "no"; the TEST image's are "no" then "yes", "yes" last.
+        # Task T218: credentials imported from outside the signed image.
+        # uki-cmdline.txt is the .cmdline section that seal-image reads back
+        # from the signed UKI file after ukify has built and signed it (not
+        # its inputs); os/tools/kargs.py judges it the way PID 1 reads
+        # systemd.import_credentials=. A product image imports nothing; the
+        # TEST image imports. A variant this job sealed (its seal log is
+        # here) without that file fails the job.
         for v in test product nvidia; do
+          [ -f out/seal-$v.log ] || continue
           f=out/seal-$v/uki-cmdline.txt
-          [ -f "$f" ] || continue
-          vals=$(tr ' ' '\n' < "$f" | sed -n 's/^systemd\.import_credentials=//p' | tr '\n' ' ' | sed 's/ $//')
-          want="no"; [ "$v" = test ] && want="no yes"
-          echo "$v: systemd.import_credentials= on the signed command line, in order: [${vals}] (want [${want}])" | tee -a out/credentials-switch.txt
-          [ "$vals" = "$want" ] || { echo "the $v image's signed command line has the wrong credential import switch" | tee -a out/credentials-switch.txt; exit 1; }
+          [ -s "$f" ] || { echo "$v: sealed, but no command line read back from its signed UKI ($f)" | tee -a out/credentials-switch.txt; exit 1; }
+          got=$(python3 -I os/tools/kargs.py cmdline "$f" | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print(j["import"], " ".join(j["switch"]) or "-")')
+          want="off"; [ "$v" = test ] && want="on"
+          echo "$v: credential import on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
+          case "$got" in "$want "*) ;; *) echo "the $v image's signed command line does not have credential import $want" | tee -a out/credentials-switch.txt; exit 1 ;; esac
         done
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |

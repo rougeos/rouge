@@ -614,21 +614,43 @@ jobs:
           [ "$(sudo podman run --rm localhost/$v:${{ matrix.arch }} readlink /etc/systemd/system-generators/systemd-ssh-generator)" = /dev/null ] || { echo "$v: systemd's SSH generator is not masked" >&2; exit 1; }
         done
         for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/lib/systemd/system/rouge-dev-* /usr/lib/systemd/system/sshd.service.d /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/sshd*.socket /etc/systemd/system/*.wants/rouge-dev-* 2>/dev/null; grep -rls "rouge.dev.authorized_keys" /usr/lib/systemd /etc/systemd /usr/libexec 2>/dev/null' | grep .; then
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/lib/systemd/system/rouge-dev-* /usr/lib/systemd/system/sshd.service.d /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/sshd*.socket /etc/systemd/system/*.wants/rouge-dev-* /usr/lib/bootc/kargs.d/90-rouge-test-credentials.toml 2>/dev/null; grep -rls "rouge.dev.authorized_keys" /usr/lib/systemd /etc/systemd /usr/libexec 2>/dev/null' | grep .; then
             echo "the product image $v carries the development door (SSH on, dev units or the test account)" >&2; exit 1
           fi
           echo "dev_door_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
-        # Credentials from outside the signed image (task T218): the values of
-        # systemd.import_credentials= in the kargs.d files, in the order bootc
-        # puts them on the command line (by file name; the last wins): exactly
-        # "no" in a product image, "no" then "yes" in the TEST image. The
-        # sealed command line is checked again in integrity.yml.
+        # Credentials from outside the signed image (task T218): the kernel
+        # arguments bootc puts on the command line, read from each image's
+        # kargs.d by os/tools/kargs.py the way bootc joins them (TOML, file
+        # names in byte order, match-architectures) and judged the way PID 1
+        # reads systemd.import_credentials= (unit tests: os/tests/test_kargs.py).
+        # A product image imports nothing; the TEST image imports (its dev
+        # door). No bootc install configuration may carry the switch. The
+        # sealed command line, read back from the signed UKI, is checked
+        # again in integrity.yml.
+        (cd os/tests && python3 -I -m unittest test_kargs 2>&1) | tail -3
         for v in $products rouge-test; do
-          vals=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'for f in $(ls /usr/lib/bootc/kargs.d/*.toml | sort); do grep -o "systemd\.import_credentials=[a-z]*" "$f" || true; done' | sed 's/^systemd\.import_credentials=//' | tr '\n' ' ' | sed 's/ $//')
-          want="no"; [ "$v" = rouge-test ] && want="no yes"
-          echo "import_credentials_$v=[$vals]" | tee -a out/image-${{ matrix.arch }}.txt
-          [ "$vals" = "$want" ] || { echo "$v: systemd.import_credentials= in kargs.d is [$vals], not [$want]" >&2; exit 1; }
+          r=$(mktemp -d)
+          cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)
+          for p in usr/lib/bootc usr/local/lib/bootc etc/bootc run/bootc; do
+            mkdir -p "$r/$(dirname $p)"
+            sudo podman cp "$cid:/$p" "$r/$(dirname $p)/" 2>/dev/null || true
+          done
+          sudo podman rm -f "$cid" >/dev/null
+          j=$(sudo python3 -I os/tools/kargs.py image "$r" --arch ${{ matrix.arch }})
+          sudo rm -rf "$r"
+          got=$(echo "$j" | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print(j["import"], " ".join(j["switch"]) or "-", "install:", json.dumps(j["install_switch"]))')
+          want="off"; [ "$v" = rouge-test ] && want="on"
+          echo "import_credentials_$v=$got" | tee -a out/image-${{ matrix.arch }}.txt
+          case "$got" in "$want "*" install: {}") ;; *) echo "$v: credential import is not $want, or an install configuration names the switch: $got" >&2; exit 1 ;; esac
+        done
+        # System and configuration extensions (task T218, spec 21 section
+        # 2.7): in every image the three units masked and the policy drop-ins
+        # that refuse unsigned images in place.
+        for v in $products rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'for u in systemd-sysext.service systemd-confext.service systemd-sysext.socket; do [ "$(readlink /etc/systemd/system/$u)" = /dev/null ] || { echo "$u not masked"; exit 1; }; done; grep -qx "ImagePolicy=root=signed+absent:usr=signed+absent" /usr/lib/systemd/sysext.conf.d/50-rouge-signed-only.conf || { echo "no sysext policy"; exit 1; }; grep -qx "ImagePolicy=root=signed+absent" /usr/lib/systemd/confext.conf.d/50-rouge-signed-only.conf || { echo "no confext policy"; exit 1; }' \
+            || { echo "$v: extensions not shut" >&2; exit 1; }
+          echo "extensions_shut_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
         # Nvidia's files (spec 28): in rouge-nvidia and in the x86_64 TEST
         # image with our kernel, always beside Nvidia's licence (D156); never
@@ -732,6 +754,11 @@ jobs:
             --modules-dep /tmp/modules.dep --list out/initramfs-files-$v-$arch.txt /tmp/initramfs.img \
             | tee out/initramfs-$v-$arch.txt | tee -a out/image-$arch.txt
           rm -f /tmp/initramfs.img /tmp/modules.dep
+          # No systemd-sysext in the initrd (task T218): it would merge the
+          # unsigned extension images systemd-stub packs from the ESP.
+          if grep -E 'systemd-(sysext|confext)' out/initramfs-files-$v-$arch.txt; then
+            echo "$v: the initramfs carries systemd-sysext" >&2; exit 1
+          fi
         done
     - name: Record time and disk
       if: always()

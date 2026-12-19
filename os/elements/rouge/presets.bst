@@ -26,6 +26,16 @@
 # ours uses it: the TEST/dev image runs sshd.service on its own terms
 # (test/dev.bst). Integrity test PD checks that the product takes no SSH.
 #
+# And system and configuration extensions shut (task T218, spec 21 section
+# 2.7): systemd-sysext.service, systemd-confext.service and
+# systemd-sysext.socket masked, and drop-ins that make systemd-sysext and
+# systemd-confext refuse any image that is not signed, if anything still
+# calls them (ImagePolicy=, read from sysext.conf.d and confext.conf.d by
+# systemd 261.5; the kernel argument systemd.image_policy= is not read by
+# them). systemd-stub packs unsigned *.sysext.raw and *.confext.raw from the
+# ESP into the initrd; the initrd has no systemd-sysext (dracut-rouge.conf),
+# and nothing copies them past it. Integrity test PE plants both.
+#
 # And a setting of PID 1: a higher limit on how often it reads the mount
 # table, which held the ESP's mount back for about a second at every boot
 # (T096, spec 24 section 12.11).
@@ -52,4 +62,11 @@ config:
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
   - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
+  - |
+    install -d "%{install-root}%{sysconfdir}/systemd/system"
+    for u in systemd-sysext.service systemd-confext.service systemd-sysext.socket; do
+      ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system/$u"
+    done
+  - install -Dm644 50-rouge-sysext-signed-only.conf "%{install-root}%{indep-libdir}/systemd/sysext.conf.d/50-rouge-signed-only.conf"
+  - install -Dm644 50-rouge-confext-signed-only.conf "%{install-root}%{indep-libdir}/systemd/confext.conf.d/50-rouge-signed-only.conf"
   - install -Dm644 50-rouge-mount-rate-limit.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-mount-rate-limit.conf"

@@ -34,7 +34,7 @@ GROUPS = {
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
     "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
     "graphics": ["G1", "G3"],                                # anvil and the test clients on a virtual screen (G1, G2); a user's session (G3, G4, G5)
-    "memory": ["M1", "D1", "PC"],                             # one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image; PC: two of TEST, two of the product
+    "memory": ["M1", "D1", "PC"],                             # one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image; PC (records PC, PA, PE): five starts of TEST, eight of the product
 }
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
