@@ -12,14 +12,16 @@ predominant-axis scrolling off, and what it drew. The same events go through our
 - pan.edge.reverse: fingers pull past the left edge and turn back without lifting: the stretch
   shrinks as soon as they turn (no travel kept beyond the edge: AppKit's stretch and ours stay
   within 2.5 pt at every frame, AppKit's drawing lag allowed for), and the grid then follows the
-  fingers into the content and rests where they stop, as AppKit's.
+  fingers exactly into the content and rests where they stop, as AppKit's.
 - pan.edge.catch: a pull past the edge, lifted, and fingers that touch again during the return:
   the stretch holds where they caught it while they rest, and returns when they lift.
 - pan.edge.flick-in, pan.corner.flick-in: fingers pulled past the edge flick back towards the
-  content and lift while still past it: the grid crosses its edge within 0.1 s and glides on into
-  the content (at least 150 pt), as AppKit's does (1,094 and 733 pt there; AppKit's own glide
-  from scripted events is not ours to match, kit/docs/scrolling.md). The return alone (what the
-  renderer did before) stopped 55 to 71 pt past the edge.
+  content and lift while still past it (scripted events, the ones posted to AppKit; what AppKit
+  received was coalesced by the system and no longer lifts past the edge): the grid crosses its
+  edge within 0.1 s and glides on into the content (at least 150 pt), as AppKit's does (1,094 and
+  733 pt there; AppKit's own glide from scripted events is not ours to match,
+  kit/docs/scrolling.md). The return alone (what the renderer did before) stopped 55 to 71 pt
+  past the edge.
 """
 import glob
 import json
@@ -58,19 +60,18 @@ def at(s, t):
     return next((v for v in s if v[0] >= t), s[-1])
 
 
-def against(s, ak, axis, t0, t1):
-    """The worst difference on `axis` between AppKit's frames in [t0, t1] and ours, AppKit's
-    drawing lag allowed for (the best of 0 to 40 ms), and AppKit's whole points (ours floored
-    towards zero as AppKit draws)."""
+def stretch_against(s, ak, axis, t0, t1):
+    """The worst difference between AppKit's stretch past the start edge on `axis` (its frames in
+    [t0, t1]) and ours, AppKit's drawing lag allowed for (the best of 0 to 40 ms), and AppKit's
+    whole points (ours floored towards zero as AppKit draws)."""
     best = None
     for lag in (0.0, 0.01, 0.02, 0.03, 0.04):
         worst = 0.0
         for f in ak:
             if not t0 <= f[0] <= t1:
                 continue
-            o = at(s, f[0] - lag)[1 + axis]
-            o = float(int(o))  # towards zero
-            worst = max(worst, abs(o - f[1 + axis]))
+            o = min(0.0, float(int(at(s, f[0] - lag)[1 + axis])))  # towards zero
+            worst = max(worst, abs(o - min(0, f[1 + axis])))
         best = worst if best is None else min(best, worst)
     return round(best or 0.0, 2)
 
@@ -106,10 +107,15 @@ def run(check, known_or_check, tool, kit):
     fx = fxs["free-edge-reverse"]
     s, ak = trace(tool, fx), fx["appkit"]
     lift = phases(fx, (4, 8))[-1]
-    worst = against(s, ak, 0, 0.0, lift)
+    worst = stretch_against(s, ak, 0, 0.0, lift)
+    # Once back in range, x follows the fingers.
+    back = [v for v in s if v[0] <= lift and v[1] > 0.5]
+    off = max([abs(v[1] - fingers(fx, v[0])[0]) for v in back] or [99.0])
     end = s[-1][1:]
-    ok = worst <= 2.5 and all(abs(a - b) <= 1 for a, b in zip(end, ak[-1][1:])) and min(v[1] for v in s) < -5
-    verdict("pan.edge.reverse", ok, {"worst_x_against_appkit": worst, "end": [round(v, 2) for v in end], "appkit_end": ak[-1][1:]})
+    ok = (worst <= 2.5 and off <= 0.5 and all(abs(a - b) <= 1 for a, b in zip(end, ak[-1][1:]))
+          and min(v[1] for v in s) < -5)
+    verdict("pan.edge.reverse", ok, {"worst_stretch_against_appkit": worst, "in_range_off_fingers": round(off, 2),
+                                     "end": [round(v, 2) for v in end], "appkit_end": ak[-1][1:]})
 
     fx = fxs["free-edge-catch"]
     s = trace(tool, fx)
