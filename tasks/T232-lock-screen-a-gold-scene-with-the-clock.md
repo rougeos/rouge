@@ -5,7 +5,9 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T04:38Z
+updated: 2026-12-19T04:41Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T223
 ---
 
@@ -14,6 +16,14 @@ parent: T223
 The owner, 2026-12-18, on seeing the dust (T223): "Dust animation is MUCH better than first try. Let's keep this one around and let's try another with: More of a gold look. More shinny particles. Integrate the time in the 3D scene so that it reacts to the particles and they're in front and behind. The rays of light should also animate. Look at this for reference: https://www.youtube.com/watch?v=32WxbXS1YQI. When logging in, we should slightly zoom through the particles as it fades out and the desktop zooms in."
 
 The sign-in motion is asked for by the owner, so it is a named exception to "no entrance animation by default".
+
+## Choice
+
+The second lock screen scene is in your canvas: Prototypes / Desktop, 'Lock screen (compare)' now opens on the gold (the dust you asked to keep is unchanged, one click away in the Background switch). What you asked for: a gold look with shinier flakes that flare as they turn; the time inside the scene (flakes near the clock's depth part around the digits and catch their light, some pass in front, the rays take the digits' shadow; the time stays real text); rays of light that wander and shimmer; and at sign-in the camera moves forward through the flakes while the lock screen fades and the desktop scales in from 94% (press a key or click, then sign in; knobs for its length, how far it travels and where the desktop starts). Four more entries: the gold around the clock, at four moments, its rays/shine/density, and the sign-in held at four moments. Tell me what to change in a note, or pick.
+
+1. Good: the gold is the lock screen's background, keep the dust as an alternative
+2. Right direction: changes in a note
+3. Prefer the dust: keep the gold as the alternative
 
 ## Done when
 
@@ -39,3 +49,5 @@ The sign-in motion is asked for by the owner, so it is a named exception to "no 
 - 2026-12-19T04:16Z Found and fixed the first-frame failure: in the held sign-in entry the desktop under the lock screen showed Messages, whose thread settles its scroll after it opens (the unsettled elements were all in lock-desktop-0-messages-thread). The held entry now shows the Files window alone (as the launcher's entries do); the held moment itself was already the initial state with no transition. Reproduced on the remote with the first-frame check on that entry (failed at t=354 ms), then passed three times after the fix. Merged origin/main (no conflict) and pushed 069ddcdc at 04:16Z for one run with the macOS job.
 - 2026-12-19T04:19Z The push of 069ddcdc started no run (the merge and an empty commit touch nothing under kit/ against the branch's last push); started one by hand with the macOS job at 04:19Z. VM comparison at 069ddcdc against main: every lock screen entry the owner has seen is still identical (0 pixels), the live entry differs by design.
 - 2026-12-19T04:38Z Workflow run 50442597289 on 069ddcdc (main merged) passed: build, macOS, unit-pictures, conformance (first-frame included), both behaviour shards. Finished for review; the coordinator lands it.
+- 2026-12-19T04:41Z Landed on main as e9e865ac (branch run 50442597289 read: every job green with macOS, first-frame included; the held sign-in entry's failure was the Messages thread under the lock screen settling its scroll, and the entry now shows the Files window alone). Merged tree type-checked, structure and style tests 10/10; nothing outside the backend names the renderer. Mac module rebuilt (55 s), the owner's canvas and Tasks app reopened (healthy, 233 entries; recording rec-64); 454 of 458 pictures equal the set from before: the motion loops, and the live lock screen entry, which now opens on the gold with the dust in its switch. The coordinator read 'the gold around the clock' and 'signing in held at four moments' drawn on the Mac's GPU. The agent's comparison on the macOS test VM's GPU: every lock screen entry the owner had seen is identical, the dust included. Frame cost there: median interval 16.5 ms, encode 0.40 ms (the dust 0.27 ms). The owner is asked in the inbox.
+- 2026-12-19T04:41Z asked: The second lock screen scene is in your canvas: Prototypes / Desktop, 'Lock screen (compare)' now opens on the gold (the dust you asked to keep is unchanged, one click away in the Background switch). What you asked for: a gold look with shinier flakes that flare as they turn; the time inside the scene (flakes near the clock's depth part around the digits and catch their light, some pass in front, the rays take the digits' shadow; the time stays real text); rays of light that wander and shimmer; and at sign-in the camera moves forward through the flakes while the lock screen fades and the desktop scales in from 94% (press a key or click, then sign in; knobs for its length, how far it travels and where the desktop starts). Four more entries: the gold around the clock, at four moments, its rays/shine/density, and the sign-in held at four moments. Tell me what to change in a note, or pick. (1: Good: the gold is the lock screen's background, keep the dust as an alternative; 2: Right direction: changes in a note; 3: Prefer the dust: keep the gold as the alternative)
