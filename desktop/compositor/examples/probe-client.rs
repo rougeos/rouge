@@ -367,6 +367,17 @@ fn main() {
                 format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
             }
             ["pid"] => format!("pid {}", std::process::id()),
+            // T253: what a shell piece is given.
+            ["env", name] => format!("env {name} {}", std::env::var(name).unwrap_or_else(|_| "-".into())),
+            ["stdin"] => format!("stdin {}", std::fs::read_link("/proc/self/fd/0").map_or("-".into(), |p| p.display().to_string())),
+            ["spew", n] => {
+                // One line of N bytes to standard error.
+                let line = format!("{}\n", "Q".repeat(n.parse().unwrap()));
+                match std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes()) {
+                    Ok(()) => "spewed".into(),
+                    Err(e) => format!("spewed ({e})"),
+                }
+            }
             ["exit", code, reason @ ..] => {
                 eprintln!("{}", reason.join(" "));
                 std::process::exit(code.parse().unwrap());
