@@ -203,7 +203,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .child(list)
         }
         Kind::Surface => crate::surface::element(p.source.as_deref().unwrap_or("")),
-        Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref()),
+        Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
         // never built on their own.
@@ -294,6 +294,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
     };
     e = e.key(n.key.clone());
+    // An element a scene takes the shape of: its instances carry a mark the scene finds.
+    if crate::scene::is_shape(&n.key) {
+        e = e.mark(crate::scene::SHAPE_MARK);
+    }
     if p.id.is_some() {
         e = e.test_id(n.key.clone())
     }

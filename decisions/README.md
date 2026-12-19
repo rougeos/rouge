@@ -256,3 +256,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D173](D173-how-the-guarantees-are-kept-eight-choices.md) | How the guarantees D84 to D88 are kept: eight choices (devices by permission, automatic restart of a stalled desktop, a dialog when memory runs out, and five more) | decided | 2026-12-18 |
 | [D174](D174-quick-launcher-with-fast-search.md) | A quick launcher with very fast search: apps first, then files through an index service, with arithmetic and unit conversion | decided | 2026-12-18 |
 | [D175](D175-file-search-names-first.md) | File search in the quick launcher: names first, contents later, and a result never changes under the user's hand | decided | 2026-12-18 |
+| [D176](D176-one-aarch64-image-4k-disk-formats.md) | One aarch64 image for 4 KiB and 16 KiB page kernels; disk formats use 4 KiB blocks everywhere | decided | 2026-12-19 |

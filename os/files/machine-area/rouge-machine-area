@@ -79,7 +79,8 @@ create() {
     cryptsetup luksFormat --type luks2 -q --batch-mode --key-file "${key}" --key-slot 0 \
         --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --label rouge-machine "${new}"
     open_area "${new}"
-    mkfs.btrfs -q -L rouge-machine "/dev/mapper/${name}"
+    # 4 KiB sectors: readable by 4 KiB and 16 KiB page kernels alike (spec 36).
+    mkfs.btrfs -q --sectorsize 4096 -L rouge-machine "/dev/mapper/${name}"
     mkdir -p "${area}"
     mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
     mkdir -p "${area}/shared"

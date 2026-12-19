@@ -1,0 +1,51 @@
+[package]
+name = "rouge-compositor"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Rouge's Wayland compositor (first stage: one output, one window of ours)"
+
+# Its own workspace and lock file: not a member of kit's workspace, so that it
+# neither pulls in nor is pulled into the renderer's build.
+[workspace]
+
+[[bin]]
+name = "rouge-compositor"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# The check's small client only (examples/test-client.rs): not in the
+# compositor's binary.
+[dev-dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+# Smithay at the commit the base system pins for the TEST image's anvil
+# (os/include/graphics-test-sources.yml). Built without libdisplay-info (that
+# is smithay-drm-extras, which we do not use).
+[dependencies.smithay]
+git = "https://github.com/Smithay/smithay.git"
+rev = "82b88fd40dfe0c15bf2823d20964082911909d1c"
+default-features = false
+features = [
+    "wayland_frontend", "desktop", "renderer_gl", "renderer_pixman", "backend_egl", "backend_drm",
+    "backend_session_libseat", "backend_udev", "backend_libinput", "backend_gbm",
+]
+
+[profile.release]
+debug = "line-tables-only"
+
+# The headless check's build: as release, but an arithmetic overflow panics instead of
+# wrapping, so that one a client can cause fails the check.
+[profile.checked]
+inherits = "release"
+overflow-checks = true

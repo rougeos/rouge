@@ -1,0 +1,334 @@
+# rouge-compositor
+
+Rouge's Wayland compositor, on [Smithay](https://github.com/Smithay/smithay). This is its first
+stage (task T236): one output and the windows of our own apps, run as the session's one
+compositor unit, `rouge-compositor.service` ([spec 34](../../specs/34-session.md) section 3).
+The plan it follows is section 4 of [kit/docs/on-our-image.md](../../kit/docs/on-our-image.md);
+the earlier proof it reuses is spec 02 section 10.1 (branches `spike/compositor` and
+`spike/compositor-gpu`).
+
+It is its own Cargo workspace with its own lock file. It is not a member of `kit/`'s workspace and
+shares no build with the renderer.
+
+## What it does
+
+- **Two backends.**
+  - The screen (the default) takes the seat from logind through libseat's logind backend (it sets
+    `LIBSEAT_BACKEND=logind` itself when nothing else is set; there is no seatd). It finds the seat
+    by the session's `XDG_SESSION_ID`, and opens no device itself.
+  - It drives the first card with a connected connector, and the first connected connector on
+    that card at its preferred mode.
+  - Frames are driven by page flips. A frame is drawn only when something changed (a commit, the
+    pointer, a window moved), so an idle desktop draws nothing and does not wake.
+  - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
+    seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
+    terminals through logind.
+  - `--headless` is an output with no screen, drawn into a buffer of its own, paced at 60 Hz. It
+    is for checks.
+- **Drawing.** OpenGL ES through EGL on a GPU. When the only EGL device is a software one (a VM),
+  or there is none, it draws with pixman (see "Software rendering" below); that is its own
+  decision, from the device it is given, and the session passes no flag for it. On the screen,
+  OpenGL ES draws into GBM buffers and pixman into dumb buffers (linear by definition: a plane
+  that names no modifiers, as virtio-gpu's, makes GBM allocate with an implicit one, which pixman
+  cannot map). linux-dmabuf (version 4, with default feedback naming the render node) is offered
+  only on a GPU with a render node; on software paths clients get shared memory only, because the
+  proof found Mesa crashing when dmabuf is offered on llvmpipe.
+- **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
+  section 3). The DRM device is opened without resetting its connectors
+  (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
+  committed before the first frame, which is drawn in full: today, the background colour. The
+  pixel-identical first frame and the fade are a later stage.
+- **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
+  seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
+  presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
+  shell's processes only (below, and "Security notes").
+  - xdg-decoration always answers client-side: our apps draw their own chrome.
+  - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
+    headless output it reports the time the frame was drawn.
+  - A popup's grab is given only for the client's own recent key press or click, on a popup
+    whose root is shown; a refused grab dismisses the popup (`popup_done`).
+- **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
+  notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
+  of them can take the compositor down. The compositor starts each one itself: `--shell
+  <command line>`, repeatable, run by `/bin/sh -c 'exec <command line>'`.
+  - Each gets a connection the compositor makes (a socket pair): the compositor keeps one end as
+    that client's connection, marked as the shell's, and hands the other to the child as
+    `WAYLAND_SOCKET`. The descriptor is made inheritable in that child only, after the fork, so
+    no other process the compositor starts gets it. There is no path another process could open,
+    and no pid, executable or name is checked: a client is the shell's because of how it
+    connected.
+  - The child gets the compositor's environment (the session's), plus `WAYLAND_SOCKET`, and
+    `WAYLAND_DISPLAY` for anything it starts that is an ordinary client. Its signal mask is the
+    default, and it gets SIGTERM if the compositor dies without its clean exit.
+  - Its own children do not get the mark: the Wayland client library takes `WAYLAND_SOCKET` out
+    of the environment and makes the descriptor close-on-exec when it connects. A shell process
+    that starts something before it connects, or that makes the descriptor inheritable again,
+    hands that child its connection; that cannot be prevented from the compositor's side, and is
+    the shell process's responsibility.
+  - A shell process that exits or is killed is started again after 100 ms, at most three times in
+    60 seconds; the fourth end in a minute leaves it stopped, with one log line. Exit status 69
+    (`EX_UNAVAILABLE`, as ours for "the seat cannot be taken") means "do not start me again" (a
+    kit app that asked for a shell surface where none can be had): it is left stopped at once.
+    Its standard error goes to the compositor's log a line at a time, and the log line that says
+    it stopped carries its last line. The windows and the other shell processes are not touched
+    at any step.
+  - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
+    keep out of where its bar was, a window maximized in the gap fills only what is left, and
+    nothing moves when it comes back. A held zone is released when a surface of the same
+    namespace (kit's `ShellSurface` name: "menu-bar", "dock", ...) is back with an exclusive
+    zone, or when the process is left stopped (then windows are laid out again, once). A surface
+    its process destroys on purpose takes its zone with it at once.
+  - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s.
+- **Layer surfaces** (shell processes only): anchors, margins and sizes as asked; the four
+  layers in order (background and bottom under the windows, top and overlay over them); an
+  exclusive zone takes its strip from where windows go: a new window is placed, and a maximized
+  window fills, what is left, and maximized windows follow when a zone comes or goes. Keyboard
+  interactivity: `none` never gets the keyboard; `on_demand` gets it on a click; `exclusive` (on
+  the top and overlay layers) takes it while it is there, a click on a window does not take it
+  back, and when it goes the keyboard returns to the window that had it. One output: a layer
+  surface asking for another output gets this one.
+- **Windows.** A new window is placed on its first commit with a buffer. It is centred in the
+  output less the layer surfaces' exclusive zones, and later windows cascade from there; one
+  opened maximized fills that area. It is told that area's size as its bounds, gets the keyboard (unless a menu
+  or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
+  its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
+  resize, from a press on its own title bar or edge). Maximize fills that area, without raising
+  or activating a window in the background.
+- **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
+  never comes (watched for a second) do not leave the output waiting: the frame is dropped,
+  clients get their frame callbacks, and the next frame is tried again later, after a pause that
+  doubles with each failure up to a second. A frame with nothing to draw is paced at the output's
+  rate, so a client that commits without damage cannot make the compositor spin.
+- **The pointer.** A plain built-in arrow (`src/cursor.rs`), drawn for every shape a client names
+  through cursor-shape. A client's own cursor surface is drawn instead when it sets one, if it is
+  no larger than 256 logical pixels a side and still alive; otherwise the arrow is drawn. The
+  image has no cursor theme; the vector cursors are task T106.
+- **The session's side.**
+  - When `NOTIFY_SOCKET` is set (a `Type=notify` unit) to an absolute path or an abstract name,
+    the compositor first listens on its socket. Then it runs `systemctl --user set-environment
+    WAYLAND_DISPLAY=wayland-N`, which has 5 s to answer. Then it sends `READY=1`.
+  - On SIGTERM (or SIGINT) it leaves its loop and exits 0, so `rouge-session stop` leaves the unit
+    inactive, not failed; a crash or a kill still shows as a failure. Clients are disconnected,
+    the seat is released, and the Wayland socket, its lock and the control socket are removed.
+  - After a kill, `wayland-N` and its lock stay behind. At start the compositor says so in its log
+    and takes the same name back, since no one holds the lock.
+  - The unit's `ExecStopPost=` takes `WAYLAND_DISPLAY` out again; spec 34 (section 3, item 3)
+    gives that to the unit, not to the compositor, so that it happens after a crash too.
+  - It leaves, exiting 0 with its sockets removed, when logind removes its session or starts
+    closing it (spec 34 section 3). The session is `XDG_SESSION_ID`, else the user's display
+    session (letters, digits, `-` and `_` only); the compositor watches logind's record of it in `/run/systemd/sessions` with inotify,
+    as `sd_login_monitor` does.
+  - When it cannot take the seat at start (no logind session, or libseat refused), it exits with
+    status 69 (`EX_UNAVAILABLE`, shown by systemd as `UNAVAILABLE`) and says why. Any other failure
+    exits 1, a bad command line 2.
+- **The control socket** is a development and test tool, off unless `--control` is given. It is
+  `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control`, made with mode 0600 (a `--control-path` outside
+  `XDG_RUNTIME_DIR` is refused), and its start is logged as a warning:
+  while it is on, any process of the user can read the screen without the user seeing it, which
+  a guarantee of the product forbids ([spec 15](../../specs/15-desktop-guarantees.md)). It will
+  not be on in the product in this form: reading the screen there needs a broker that asks the
+  user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
+  stage injects input or changes the desktop (the check's `test_click` and `test_key` answer only
+  on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`).
+
+  | Request | Answer |
+  | --- | --- |
+  | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused |
+  | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
+  | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, and the last 64 frames as [ms since start, µs to draw] |
+
+  On the screen, the picture is the scene drawn again in full with the screen's renderer into a
+  buffer of its own. The screen's buffers belong to KMS. Headless, it is the buffer the frames
+  are drawn into.
+
+  A client of it cannot stop or hold the desktop: nothing is written with the socket blocking. An
+  answer is queued and sent as the client reads it, one request is answered a turn of the event
+  loop, and the next waits until the last answer is sent. At most four connections are open; a
+  connection is closed after 30 s without a request, or when an answer is not all read within
+  5 s. One picture is made at a time for all connections together (the others are told `busy`),
+  and none while the session is paused.
+
+## Security notes
+
+What a client can and cannot do today:
+
+- Every client that can open the Wayland socket gets every global. Nothing privileged is
+  exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
+  injection, no output management, no session lock.
+- layer-shell, with which a client can put a surface above or below every window and take the
+  keyboard while it is there, is offered only on the shell's connections: those the compositor
+  made itself for the processes it started (`--shell`). An ordinary client, connected through
+  the Wayland socket, is not offered the global at all. Any later privileged global gets the
+  same filter (`shell::is_shell`). The command lines come from the compositor's own command line
+  (the session's unit), never from a client.
+- Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
+  is focused when it maps, so that a window the user just opened comes to the front. Asking with
+  xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
+  menu or a move holds the input, and a maximize does not raise or activate a window in the
+  background.
+- A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
+  button event that this client was sent, among the last 16 and since the keyboard last came to
+  it (a client's serials are forgotten when the keyboard focus moves to another client), and the
+  client must have the keyboard or the pointer at that moment. The popup's root must be shown,
+  and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
+  holding the grab is allowed). A refused grab dismisses the popup.
+- The keyboard goes to the focused window only, and the pointer to the surface under it. A click
+  focuses the window the hit surface belongs to. A client sees another's windows only through
+  what the data device carries (the clipboard and drag and drop, which any client can read once
+  it has the focus).
+- A client's cursor surface is drawn only up to 256 logical pixels a side.
+- Floods. A client that does not read its socket is disconnected: wayland-backend (0.3.17)
+  queues at most 4 KiB of events for a client beyond what the kernel's socket buffer holds, and
+  drops the client when a message does not fit. Commits to surfaces that are not shown draw
+  nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
+  the number of objects a client creates (surfaces, buffers, popups) and the memory they hold;
+  per-client quotas are a later stage. Each commit walks the windows' list and the popups' list,
+  so a client with thousands of windows makes every commit slower (not measured).
+- No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
+  the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
+  the product binary is the release build, where such an overflow wraps, so a client that caused
+  one would misplace a window, not end the session.
+- The control socket (above) reads the screen and is off unless asked for.
+
+## Not in it yet
+
+A background scene; panels; effects (shadows, corners, animations); several outputs; hot-plug;
+Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
+the reserved action of T107; compositor-drawn frames of T120; the start-up picture as the first
+frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
+BuildStream element.
+
+## Build
+
+On Linux, with Rust 1.99.1 (`rust-toolchain.toml`) or newer and the development files of libseat, libinput, systemd
+(libudev), libdrm, Mesa's GBM and EGL, libxkbcommon, pixman and wayland:
+
+```sh
+cd desktop/compositor
+cargo build --release              # target/release/rouge-compositor
+cargo build --release --examples   # and the check's clients, target/release/examples/
+cargo build --profile checked --bins --examples   # the same with overflow checks, for the check
+```
+
+The binary links `libgbm`, `libseat`, `libudev`, `libinput`, `libpixman-1`, `libxkbcommon` and
+glibc. It loads EGL and OpenGL ES at run time.
+
+For our image, before there is an element, build on a machine whose libraries are no newer than
+the image's: for aarch64, a Fedora 44 build machine (glibc 2.43; the image has 2.44). The newest
+glibc symbol the binary uses is 2.39, and its newest libinput symbol is 1.19. Strip it before
+copying it in (about 55 MB with line tables, 6 MB stripped).
+
+## Run
+
+In the session, as the unit's program (spec 34): no options. By hand on a VT, with a logind
+session: `rouge-compositor`. Options:
+
+```
+--headless [--size WxH]           no screen (default 1280x800; 1 to 16384 a side)
+--scale F                         the output's scale (default 1; 0.25 to 8)
+--renderer auto|gles|pixman       default auto: EGL on a GPU, else pixman
+--socket NAME                     the Wayland socket's name (default: the first free wayland-N)
+--control                         turn the control socket on (development and tests only)
+--control-path PATH               where, inside XDG_RUNTIME_DIR (default $WAYLAND_DISPLAY.control)
+--shell CMD                       start CMD as one of the shell's processes (repeatable)
+--drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
+```
+
+Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
+`warn,rouge_compositor=info`. `ROUGE_COMPOSITOR_RENDERER=gles|pixman` overrides the renderer's
+choice; it is for tests only (a drop-in's `Environment=`), and the session never sets it.
+
+On the dev image, until the element exists (as root; `dev` is signed in):
+
+```sh
+# copy the stripped binary to /home/dev/user/rouge-compositor, then:
+mkdir -p /run/systemd/user/rouge-compositor.service.d
+cat > /run/systemd/user/rouge-compositor.service.d/50-ours.conf <<'EOF'
+[Service]
+NotifyAccess=main
+EnvironmentFile=
+ExecStart=
+ExecStart=/home/dev/user/rouge-compositor --control
+EOF
+systemctl -M dev@ --user daemon-reload
+rouge-session start dev
+```
+
+## Software rendering
+
+With only a software EGL device the compositor draws with pixman, not OpenGL ES on llvmpipe.
+Measured on the dev image in a VM (aarch64, virtio-gpu, 1280x800 at 75 Hz, the kit canvas app as
+the client, drawing on the CPU; 120 wheel clicks 30 ms apart over its long list):
+
+| | llvmpipe | pixman |
+| --- | --- | --- |
+| start to `READY=1` | 583 ms (213 ms on a restart) | 199 ms |
+| start to first frame | 698 ms (the frame takes 115 ms) | 202 ms (3 ms) |
+| memory (RSS) with the canvas | 160 MB | 51 MB |
+| idle, 10 s | 0 frames, 0.0 % CPU | 0 frames, 0.0 % CPU |
+| scrolling, 4.5 s | 148 frames, 12.9 % CPU, median 1.75 ms a frame | 142 frames, 2.4 % CPU, median 0.28 ms a frame |
+
+The choice is made from the EGL device before any EGL context exists: a context on llvmpipe
+holds about 70 MB that stay after it is dropped (measured: 121 MB with the canvas when the
+context was made and dropped, 51 MB without it).
+
+The scene of this stage (windows and a cursor, no effects) is copies of shared-memory buffers,
+which pixman does directly, while llvmpipe runs a GL pipeline on the CPU for the same copies.
+This is to be measured again when the compositor draws effects (shadows, blur), where pixman
+may no longer be enough.
+
+## Check
+
+Without a screen, on any Linux build machine with Mesa (for llvmpipe):
+
+```sh
+cargo build --profile checked --bins --examples
+python3 -I test/headless-check.py --target target/checked   # both renderers; --renderer pixman|gles for one
+```
+
+`checked` is the release profile with overflow checks on, so that arithmetic that would wrap in
+the product panics in the check instead.
+
+It starts the headless backend in a runtime folder of its own for each renderer. Then, through the
+control socket only, it checks:
+
+1. An idle compositor draws its first frame and then none for a second.
+2. A small client's window is listed with its title, app id and size, and has the keyboard.
+3. The picture holds the window's colour where the window is listed, and the background around
+   it.
+4. With the window open and idle, no frame is drawn.
+5. The window goes with its client.
+6. A control client that asks for pictures and reads nothing does not stop the desktop: another
+   control client gets `frames` answered within half a second, an animated window keeps getting
+   its frame callbacks, and the stalled client is dropped.
+7. SIGTERM exits 0 and removes both sockets.
+
+Then, with a scripted client (`examples/probe-client.rs`, one command a line on its stdin), the
+findings of the review before the compositor entered an image (task T239), each step named after
+its finding: windows unmapped and mapped again, configures answered, popups and their grabs
+(a client with no input of its own cannot take a grab, and the focused client keeps the
+keyboard), presentation feedback on a window's first frame, the pointer's focus on a window
+opened under it, frame callbacks through injected render failures
+(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honoured by the headless backend only), a grab refused
+for a serial from before the user moved to another client (clicks and keys sent through the
+control socket's `test_click` and `test_key`, which answer only when the headless backend is
+started with `ROUGE_COMPOSITOR_TEST_INPUT=1`), the control
+socket's limits, and options out of range refused.
+
+Then the shell's processes (task T241): the probe started by the compositor as a shell process
+(`--shell '<probe> --connect <socket>'`, which takes its commands on a socket of the check's,
+since its standard streams are the compositor's). An ordinary client is not offered layer-shell
+and the shell process is; a background under a window and an overlay over it, in the picture;
+a top bar's exclusive zone keeps a maximized and a new window below it, and the maximized window
+grows back when the bar goes; an exclusive-keyboard overlay takes the keys, keeps them through a
+click on a window, and gives them back when it goes; a shell process killed is started again
+three times, not the fourth, while the compositor answers and a window keeps its frames; a
+menu bar's space is held through the restarts (a window maximized in the gap goes below it, and
+nothing moves when the bar is back) and released when the process is left stopped; a shell
+process that exits 69 is not started again and its last line is in the log; and on the
+compositor's clean exit its shell process ends.
+
+`.github/workflows/desktop.yml` runs the `checked` build, `cargo clippy -D warnings` and this check on
+arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is
+`rust-toolchain.toml`'s, the same as `kit/`'s.

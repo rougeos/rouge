@@ -19,12 +19,17 @@
 //! adapter of the first frame the renderer draws on a GPU (`DRAWN`); until then they are plain.
 //!
 //! Scenes: `dust` (scene/dust.wgsl), `liquid` (scene/liquid.rs and liquid.wgsl: drawn in one
-//! pass with transparency, no target of its own).
+//! pass with transparency, no target of its own) and `gold` (scene/gold.rs, scene/gold.wgsl). A scene may take
+//! the shape of another element (`shape`, its id): that element's instances are marked
+//! ([`SHAPE_MARK`]) so the compositor finds them in the frame, and the gold repaints it alone into
+//! a mask of its own (gold.rs).
 
+mod gold;
 mod liquid;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::NodeId;
 use rune::compose::{DeviceKey, EffectCompositor, PaintFrame};
@@ -34,12 +39,25 @@ use rune::{El, el, wgpu};
 /// The effect mark of scene slots; `data[0]` carries the element's handle.
 const MARK: u32 = 0x6b5c_0001;
 
+/// The mark of an element whose shape a scene takes: its instances carry it in the frame.
+pub const SHAPE_MARK: u32 = 0x6b5c_0002;
+
 /// Grains at density 0 and 1.
 const GRAINS: [f32; 2] = [3000.0, 26000.0];
+/// The gold scene's flakes at density 0 and 1.
+const FLAKES: [f32; 2] = [6000.0, 30000.0];
+
+/// Which scene an element draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Kind {
+    Dust,
+    Gold,
+}
 
 /// A scene's numbers, as the element gives them (`params`), with the defaults the doc lists.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Params {
+    kind: Kind,
     /// Linear RGB of the color.
     color: [f32; 3],
     dark: bool,
@@ -50,6 +68,20 @@ struct Params {
     /// Drawn still at this time, in seconds; `None`: moving.
     still: Option<f32>,
     seed: f32,
+    /// Gold only: the rays' strength and the flakes' shine.
+    rays: f32,
+    shine: f32,
+    /// Gold only: 0 the whole scene, 1 what lies behind the shape's depth, 2 what lies in front.
+    layer: u8,
+    /// Gold only: the depth of the shape (the clock) in the scene.
+    depth: f32,
+    /// Gold only: the sign-in move (`enter` set: it runs from the first frame that sees it; the
+    /// compositor keeps that moment), its length in seconds and how far the camera travels.
+    enter: Option<f32>,
+    enter_length: f32,
+    travel: f32,
+    /// The move held at this point of it, 0 to 1 (previews and the "hold at" knob).
+    enter_at: Option<f32>,
 }
 
 fn linear(c: f32) -> f32 {
@@ -57,23 +89,40 @@ fn linear(c: f32) -> f32 {
 }
 
 impl Params {
-    fn read(p: Option<&std::collections::BTreeMap<String, f32>>) -> Params {
+    fn read(kind: Kind, p: Option<&std::collections::BTreeMap<String, f32>>) -> Params {
         let get = |k: &str, d: f32| p.and_then(|m| m.get(k)).copied().filter(|v| v.is_finite()).unwrap_or(d);
         let density = get("density", 0.5).clamp(0.0, 1.0);
+        let (rgb, range) = match kind {
+            Kind::Dust => ([0.36, 0.42, 0.78], GRAINS),
+            Kind::Gold => ([0.86, 0.67, 0.38], FLAKES),
+        };
         Params {
-            color: [linear(get("red", 0.36).clamp(0.0, 1.0)), linear(get("green", 0.42).clamp(0.0, 1.0)), linear(get("blue", 0.78).clamp(0.0, 1.0))],
+            kind,
+            color: [linear(get("red", rgb[0]).clamp(0.0, 1.0)), linear(get("green", rgb[1]).clamp(0.0, 1.0)), linear(get("blue", rgb[2]).clamp(0.0, 1.0))],
             dark: get("dark", 1.0) >= 0.5,
-            count: (GRAINS[0] + (GRAINS[1] - GRAINS[0]) * density).round() as u32,
+            count: (range[0] + (range[1] - range[0]) * density).round() as u32,
             speed: get("speed", 1.0).clamp(0.0, 8.0),
             focus: get("focus", 1.0).clamp(0.0, 3.0),
             brightness: get("brightness", 1.0).clamp(0.0, 4.0),
             still: p.and_then(|m| m.get("time")).copied().filter(|v| v.is_finite() && *v >= 0.0),
             seed: get("seed", 0.0).abs().min(1.0e6),
+            rays: get("rays", 1.0).clamp(0.0, 3.0),
+            shine: get("shine", 1.0).clamp(0.0, 3.0),
+            layer: get("layer", 0.0).round().clamp(0.0, 2.0) as u8,
+            depth: get("depth", 2.6).clamp(1.0, 9.0),
+            enter: p.and_then(|m| m.get("enter")).copied().filter(|v| v.is_finite() && *v >= 0.5),
+            enter_length: get("enterLength", 0.7).clamp(0.1, 4.0),
+            travel: get("travel", 1.0).clamp(0.0, 4.0),
+            enter_at: p.and_then(|m| m.get("enterAt")).copied().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
         }
     }
 
     /// The flat color the CPU painter fills the slot with: the scene's own mid-tone.
     fn fallback(&self) -> rune::Color {
+        if self.layer == 2 {
+            // The front layer is only light added over the interface: without a GPU, nothing.
+            return rune::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+        }
         let [r, g, b] = self.color;
         let lift = if self.dark { 1.0 } else { 1.9 };
         let px = |c: f32, k: f32| ((c * 0.035 + k) * lift).clamp(0.0, 1.0);
@@ -86,10 +135,16 @@ impl Params {
 struct Registry {
     handles: HashMap<NodeId, u32>,
     params: HashMap<u32, Params>,
+    /// The id of the element whose shape each scene takes.
+    shapes: HashMap<u32, String>,
+    /// Every id a scene has named, so that element is marked when it is built.
+    shape_keys: HashSet<String>,
     next: u32,
 }
 
 static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
+/// Whether any scene has named a shape: elements are only looked up once one has.
+static ANY_SHAPE: AtomicBool = AtomicBool::new(false);
 
 /// Whether scenes are drawn, for the process: 0 not known yet (no frame drawn on a GPU), 1 yes (an
 /// adapter that is not a software one), 2 no. It only ever leaves 0, once.
@@ -115,26 +170,34 @@ fn learn(f: &PaintFrame<'_>) {
 }
 
 /// A scene's plain form, where scenes are not drawn: `dust`, a flat color near its own; `liquid`,
-/// its pill at rest while shown (scene/liquid.rs); another, the flat color.
+/// its pill at rest while shown (scene/liquid.rs); `gold`, its ground's color, and its front layer
+/// (over a shape) nothing, so the shape (the clock) is as it always is; another, the flat color.
+/// A sign-in move has no plain form: what moves is the fade of the screen around it.
 fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
     match scene {
         Some("liquid") => liquid::plain(params),
-        _ => el().fill(Params::read(params).fallback()),
+        Some("gold") => el().fill(Params::read(Kind::Gold, params).fallback()),
+        _ => el().fill(Params::read(Kind::Dust, params).fallback()),
     }
 }
 
 /// The element of a scene node: an effect slot the compositor draws, with the scene's numbers
 /// kept where the compositor reads them. An unknown scene draws its fallback only.
-pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
+pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>, shape: Option<&str>) -> El {
     if DRAWN.load(std::sync::atomic::Ordering::Relaxed) != 1 {
         return plain(scene, params);
     }
     if scene == Some("liquid") {
         return liquid::element(id, params);
     }
-    let p = Params::read(params);
+    let kind = match scene {
+        Some("dust") => Some(Kind::Dust),
+        Some("gold") => Some(Kind::Gold),
+        _ => None,
+    };
+    let p = Params::read(kind.unwrap_or(Kind::Dust), params);
     let e = el().effect_fallback(p.fallback());
-    if scene != Some("dust") {
+    if kind.is_none() {
         if let Some(name) = scene {
             eprintln!("kit: no scene is named {name:?}; the element draws a flat color (docs/scenes.md)");
         }
@@ -146,12 +209,27 @@ pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections
     let handle = *r.handles.entry(id).or_insert(next + 1);
     r.next = r.next.max(handle);
     r.params.insert(handle, p);
+    match shape {
+        Some(key) if !key.is_empty() => {
+            r.shapes.insert(handle, key.to_string());
+            r.shape_keys.insert(key.to_string());
+            ANY_SHAPE.store(true, Ordering::Relaxed);
+        }
+        _ => {
+            r.shapes.remove(&handle);
+        }
+    }
     // The handle is a small whole number, exact as an f32.
     e.effect(MARK).effect_data([handle as f32, 0.0, 0.0, 0.0])
 }
 
-fn params_of(handle: u32) -> Option<Params> {
-    REGISTRY.lock().unwrap().as_ref().and_then(|r| r.params.get(&handle).copied())
+/// Whether the element with this id is a shape some scene takes (it is then marked).
+pub fn is_shape(key: &str) -> bool {
+    ANY_SHAPE.load(Ordering::Relaxed) && REGISTRY.lock().unwrap().as_ref().is_some_and(|r| r.shape_keys.contains(key))
+}
+
+fn params_of(handle: u32) -> Option<(Params, Option<String>)> {
+    REGISTRY.lock().unwrap().as_ref().and_then(|r| r.params.get(&handle).map(|p| (*p, r.shapes.get(&handle).cloned())))
 }
 
 /// Whether an adapter draws in software (the GL of a VM or a build machine without a GPU).
@@ -173,19 +251,27 @@ struct Pipes {
     grains: wgpu::RenderPipeline,
     compose: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     software: bool,
+    gold: gold::Pipes,
+}
+
+/// A slot's own part, by scene.
+enum Own {
+    Dust { grains_group: wgpu::BindGroup, compose_group: wgpu::BindGroup },
+    Gold(Box<gold::Slot>),
 }
 
 struct Slot {
+    kind: Kind,
     size: [u32; 2],
     view: wgpu::TextureView,
     grains_uniform: wgpu::Buffer,
     compose_uniform: wgpu::Buffer,
-    grains_group: wgpu::BindGroup,
-    compose_group: wgpu::BindGroup,
-    /// What the target holds, for a still: the numbers and the time it was drawn with.
-    drawn: Option<(Params, f32)>,
-    /// The uniforms of the last frame, for the compose pass.
-    uniform: [f32; 32],
+    own: Own,
+    /// What the target holds, for a still: the numbers, the time it was drawn with, and the
+    /// generation of its shape.
+    drawn: Option<(Params, f32, u32, f32)>,
+    /// The uniforms of the last frame, for the compose pass (the dust reads the first half).
+    uniform: [f32; 64],
 }
 
 /// The compositor that draws every scene element.
@@ -203,6 +289,65 @@ pub struct Scenes {
 
 fn bytes(v: &[f32]) -> Vec<u8> {
     v.iter().flat_map(|f| f.to_ne_bytes()).collect()
+}
+
+fn pipeline(device: &wgpu::Device, label: &str, layout: &wgpu::BindGroupLayout, module: &wgpu::ShaderModule, vs: &str, fs: &str, format: wgpu::TextureFormat, blend: Option<wgpu::BlendState>) -> wgpu::RenderPipeline {
+    let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some(label), bind_group_layouts: &[Some(layout)], immediate_size: 0 });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(&pl),
+        vertex: wgpu::VertexState { module, entry_point: Some(vs), compilation_options: Default::default(), buffers: &[] },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(fs),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn texture(d: &wgpu::Device, label: &str, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::TextureView {
+    d.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    })
+    .create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+/// A pass into `target`, cleared first.
+fn pass<'e>(encoder: &'e mut wgpu::CommandEncoder, label: &str, target: &wgpu::TextureView) -> wgpu::RenderPass<'e> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    })
+}
+
+/// One pass of a fullscreen triangle into `target`.
+fn full_pass(encoder: &mut wgpu::CommandEncoder, label: &str, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, group: &wgpu::BindGroup) {
+    let mut p = pass(encoder, label, target);
+    p.set_pipeline(pipe);
+    p.set_bind_group(0, group, &[]);
+    p.draw(0..3, 0..1);
 }
 
 impl Pipes {
@@ -223,84 +368,50 @@ impl Pipes {
         };
         let layout_grains = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("kit scene grains"), entries: &[uniform] });
         let layout_compose = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("kit scene compose"), entries: &[uniform, texture] });
-        let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("kit scene grains"), bind_group_layouts: &[Some(&layout_grains)], immediate_size: 0 });
         let add = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
-        let grains = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("kit scene grains"),
-            layout: Some(&pl),
-            vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_dust"), compilation_options: Default::default(), buffers: &[] },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs_dust"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format: GRAIN_FORMAT, blend: Some(wgpu::BlendState { color: add, alpha: add }), write_mask: wgpu::ColorWrites::ALL })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let grains = pipeline(&device, "kit scene grains", &layout_grains, &module, "vs_dust", "fs_dust", GRAIN_FORMAT, Some(wgpu::BlendState { color: add, alpha: add }));
         let software = f.adapter().is_some_and(|a| software(&a.get_info()));
-        Pipes { key: f.device_key(), device, queue: f.queue.clone(), module, layout_grains, layout_compose, grains, compose: HashMap::new(), software }
+        let gold = gold::Pipes::new(&device);
+        Pipes { key: f.device_key(), device, queue: f.queue.clone(), module, layout_grains, layout_compose, grains, compose: HashMap::new(), software, gold }
     }
 
-    fn compose(&mut self, format: wgpu::TextureFormat) -> &wgpu::RenderPipeline {
+    fn compose(&mut self, kind: Kind, front: bool, format: wgpu::TextureFormat) -> &wgpu::RenderPipeline {
+        if kind == Kind::Gold {
+            return self.gold.compose(&self.device, front, format);
+        }
         let (device, module, layout) = (&self.device, &self.module, &self.layout_compose);
-        self.compose.entry(format).or_insert_with(|| {
-            let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("kit scene compose"), bind_group_layouts: &[Some(layout)], immediate_size: 0 });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("kit scene compose"),
-                layout: Some(&pl),
-                vertex: wgpu::VertexState { module, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
-                fragment: Some(wgpu::FragmentState {
-                    module,
-                    entry_point: Some("fs_compose"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
-            })
-        })
+        self.compose.entry(format).or_insert_with(|| pipeline(device, "kit scene compose", layout, module, "vs_full", "fs_compose", format, None))
     }
 
-    fn slot(&self, size: [u32; 2]) -> Slot {
+    fn slot(&self, kind: Kind, size: [u32; 2]) -> Slot {
         let d = &self.device;
-        let tex = d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("kit scene grains"),
-            size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: GRAIN_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
-        let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-        let buffer = |label| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: UNIFORM_BYTES, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let view = texture(d, "kit scene grains", size, GRAIN_FORMAT);
+        let bytes = if kind == Kind::Gold { gold::UNIFORM_BYTES } else { UNIFORM_BYTES };
+        let buffer = |label| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: bytes, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let grains_uniform = buffer("kit scene grains");
         let compose_uniform = buffer("kit scene compose");
-        let grains_group = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("kit scene grains"),
-            layout: &self.layout_grains,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: grains_uniform.as_entire_binding() }],
-        });
-        let compose_group = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("kit scene compose"),
-            layout: &self.layout_compose,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: compose_uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) }],
-        });
-        Slot { size, view, grains_uniform, compose_uniform, grains_group, compose_group, drawn: None, uniform: [0.0; 32] }
+        let own = match kind {
+            Kind::Dust => Own::Dust {
+                grains_group: d.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("kit scene grains"),
+                    layout: &self.layout_grains,
+                    entries: &[wgpu::BindGroupEntry { binding: 0, resource: grains_uniform.as_entire_binding() }],
+                }),
+                compose_group: d.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("kit scene compose"),
+                    layout: &self.layout_compose,
+                    entries: &[wgpu::BindGroupEntry { binding: 0, resource: compose_uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) }],
+                }),
+            },
+            Kind::Gold => Own::Gold(Box::new(self.gold.slot(d, size, &view, &grains_uniform, &compose_uniform, None))),
+        };
+        Slot { kind, size, view, grains_uniform, compose_uniform, own, drawn: None, uniform: [0.0; 64] }
     }
 }
 
-/// The uniforms (dust.wgsl's `U`), the compose part left for `draw`.
-fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f32; 32] {
-    let mut u = [0.0; 32];
+/// The uniforms (dust.wgsl's and gold.wgsl's `U`), the compose part left for `draw`.
+fn uniform(p: &Params, size: [u32; 2], time: f32, scale: f32, frame: u32) -> [f32; 64] {
+    let mut u = [0.0; 64];
     u[0] = size[0] as f32;
     u[1] = size[1] as f32;
     u[2] = time;
@@ -326,7 +437,7 @@ impl EffectCompositor for Scenes {
         self.liquid.prepare(f);
         let slots: Vec<(u32, [f32; 4], f32)> = f.effect_slots().filter(|s| s.mark == MARK).map(|s| (s.data[0] as u32, s.rect, s.scale)).collect();
         if slots.is_empty() {
-            // No dust in this frame, and nothing of it kept on the GPU.
+            // No dust or gold in this frame, and nothing of them kept on the GPU.
             self.slots.clear();
             self.animating = false;
             self.start = None;
@@ -349,17 +460,17 @@ impl EffectCompositor for Scenes {
             self.slots.clear();
             self.pipes = Some(Pipes::new(f));
         }
-        let pipes = self.pipes.as_ref().unwrap();
         let clock = f.clock();
         let mut moving = false;
         self.frame = self.frame.wrapping_add(1);
         let mut kept = Vec::with_capacity(slots.len());
         for (handle, rect, scale) in slots {
-            let Some(p) = params_of(handle) else { continue };
+            let Some((p, shape)) = params_of(handle) else { continue };
             let size = [rect[2].round().clamp(1.0, 8192.0) as u32, rect[3].round().clamp(1.0, 8192.0) as u32];
             kept.push(handle);
-            if self.slots.get(&handle).is_none_or(|s| s.size != size) {
-                self.slots.insert(handle, pipes.slot(size));
+            let pipes = self.pipes.as_ref().unwrap();
+            if self.slots.get(&handle).is_none_or(|s| s.size != size || s.kind != p.kind) {
+                self.slots.insert(handle, pipes.slot(p.kind, size));
             }
             let slot = self.slots.get_mut(&handle).unwrap();
             // A still: the time asked for, or, on a software adapter, a moment chosen to look
@@ -373,31 +484,40 @@ impl EffectCompositor for Scenes {
                     ((clock - start) * p.speed as f64) as f32 + 40.0
                 }
             };
-            if still.is_some() && slot.drawn == Some((p, time)) {
+            // The gold's shape (the clock) is looked up every frame and repainted when it moved
+            // or once a second; the sign-in move runs on the window's clock.
+            let generation = match &mut slot.own {
+                Own::Gold(g) => g.refresh_shape(f, pipes, shape.as_deref(), rect, clock, &slot.view, &slot.grains_uniform, &slot.compose_uniform),
+                Own::Dust { .. } => 0,
+            };
+            let progress = match &mut slot.own {
+                Own::Gold(g) => g.enter(&p, clock),
+                Own::Dust { .. } => None,
+            };
+            if progress.is_some_and(|e| e < 1.0) {
+                moving = true;
+            }
+            let drawn = (p, time, generation, progress.unwrap_or(0.0));
+            if still.is_some() && slot.drawn == Some(drawn) {
                 continue;
             }
             let frame = if still.is_some() { 0 } else { self.frame };
             slot.uniform = uniform(&p, size, time, scale, frame);
-            f.queue.write_buffer(&slot.grains_uniform, 0, &bytes(&slot.uniform));
-            {
-                let mut pass = f.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("kit scene grains"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &slot.view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&pipes.grains);
-                pass.set_bind_group(0, &slot.grains_group, &[]);
-                pass.draw(0..6, 0..p.count);
+            match &mut slot.own {
+                Own::Dust { grains_group, .. } => {
+                    f.queue.write_buffer(&slot.grains_uniform, 0, &bytes(&slot.uniform[..32]));
+                    let mut pass = pass(f.encoder, "kit scene grains", &slot.view);
+                    pass.set_pipeline(&pipes.grains);
+                    pass.set_bind_group(0, &*grains_group, &[]);
+                    pass.draw(0..6, 0..p.count);
+                }
+                Own::Gold(g) => {
+                    g.fill_uniform(&mut slot.uniform, &p, progress);
+                    f.queue.write_buffer(&slot.grains_uniform, 0, &bytes(&slot.uniform));
+                    g.draw(f.encoder, &pipes.gold, &slot.view, p.count);
+                }
             }
-            slot.drawn = Some((p, time));
+            slot.drawn = Some(drawn);
         }
         self.slots.retain(|h, _| kept.contains(h));
         self.animating = moving;
@@ -431,10 +551,21 @@ impl EffectCompositor for Scenes {
             u[16..20].copy_from_slice(&[x0, y0, x1, y1]);
             u[20] = x;
             u[21] = y;
-            pipes.queue.write_buffer(&slot.compose_uniform, 0, &bytes(&u));
+            let (group, front) = match &slot.own {
+                Own::Dust { compose_group, .. } => {
+                    pipes.queue.write_buffer(&slot.compose_uniform, 0, &bytes(&u[..32]));
+                    (compose_group, false)
+                }
+                Own::Gold(g) => {
+                    // The opacity of a fading ancestor (the lock screen leaving at sign-in).
+                    u[42] = site.opacity;
+                    pipes.queue.write_buffer(&slot.compose_uniform, 0, &bytes(&u));
+                    (&g.compose_group, u[40] > 1.5)
+                }
+            };
             pass.set_scissor_rect(x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32);
-            pass.set_pipeline(pipes.compose(site.format));
-            pass.set_bind_group(0, &slot.compose_group, &[]);
+            pass.set_pipeline(pipes.compose(slot.kind, front, site.format));
+            pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         });
     }
@@ -459,5 +590,43 @@ impl EffectCompositor for Scenes {
         // A frame without a scene is the renderer's own pass and may redraw only what changed;
         // one with a scene redraws it whole.
         self.slots.is_empty() && !self.liquid.any()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(pairs: &[(&str, f32)]) -> std::collections::BTreeMap<String, f32> {
+        pairs.iter().map(|(k, v)| (k.to_string(), *v)).collect()
+    }
+
+    #[test]
+    fn gold_defaults_and_clamps() {
+        let p = Params::read(Kind::Gold, None);
+        assert_eq!((p.rays, p.shine, p.layer, p.depth), (1.0, 1.0, 0, 2.6));
+        assert_eq!(p.count, 18000);
+        assert!(p.enter.is_none() && p.enter_at.is_none());
+        let p = Params::read(Kind::Gold, Some(&map(&[("rays", 9.0), ("shine", -1.0), ("layer", 7.0), ("enterAt", 3.0), ("enter", 1.0)])));
+        assert_eq!((p.rays, p.shine, p.layer, p.enter_at), (3.0, 0.0, 2, Some(1.0)));
+        assert!(p.enter.is_some());
+    }
+
+    #[test]
+    fn plain_forms() {
+        // Without a GPU: the back layer and the whole scene are the ground's color, the front
+        // layer nothing.
+        let back = Params::read(Kind::Gold, Some(&map(&[("layer", 1.0)])));
+        let front = Params::read(Kind::Gold, Some(&map(&[("layer", 2.0)])));
+        assert_eq!(back.fallback().a, 1.0);
+        assert_eq!(front.fallback().a, 0.0);
+    }
+
+    #[test]
+    fn dust_is_unchanged_by_the_gold_numbers() {
+        let a = Params::read(Kind::Dust, None);
+        let b = Params::read(Kind::Dust, Some(&map(&[("rays", 2.0), ("shine", 2.0)])));
+        assert_eq!(uniform(&a, [100, 100], 40.0, 2.0, 0)[..32], uniform(&b, [100, 100], 40.0, 2.0, 0)[..32]);
+        assert_eq!(a.count, 14500);
     }
 }

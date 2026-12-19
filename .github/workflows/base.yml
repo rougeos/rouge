@@ -389,9 +389,13 @@ jobs:
         # Cumulative (each holds all before it, or all this build used):
         # the newest is enough. On main this deletes the entry a resave
         # superseded, unless it is under two hours old (then the next run's
-        # prune or the housekeeping job does).
-        os/tools/gh-cache prune "fdsdk-$a-" 1
-        os/tools/gh-cache prune "fdsdk-all-$a-" 1
+        # prune or the housekeeping job does). Pruned within this build's
+        # own freedesktop-sdk key only: an entry under another key is left
+        # to GitHub (deleted after 7 days unused). Pruning across keys once
+        # deleted main's good entry when a key moved by mistake and moved
+        # back, and every aarch64 build then rebuilt 71 elements (T228).
+        os/tools/gh-cache prune "$FDSDK_KEY-" 1
+        os/tools/gh-cache prune "$FDSDK_ALL_KEY-" 1
     - name: Record the cache's use
       if: always()
       continue-on-error: true
@@ -634,9 +638,14 @@ jobs:
                 if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
                 echo "$l: all needed libraries found"
               done' | tee -a out/image-${{ matrix.arch }}.txt
+            # The driver's device nodes for a user's session (task T234):
+            # the udev rule and its program, and the program's logic run in
+            # the image itself against a fake /proc (no Nvidia card needed).
+            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -l /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes && udevadm verify --resolve-names=never /usr/lib/udev/rules.d/60-rouge-nvidia.rules' | tee -a out/image-${{ matrix.arch }}.txt
+            sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} sh /t/nvidia-device-nodes.sh /usr/libexec/rouge/nvidia-device-nodes | tee -a out/image-${{ matrix.arch }}.txt
           done
         fi
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi 2>/dev/null' | grep .; then
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes 2>/dev/null' | grep .; then
           echo "the product image carries Nvidia's files" >&2; exit 1
         fi
         # The graphics test tools (task T069): in the TEST image, never in the
@@ -645,6 +654,15 @@ jobs:
         if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/bin/rouge-test-graphics /usr/lib/systemd/system/rouge-test-gpu-driver.service /usr/lib/systemd/system/sysinit.target.wants/rouge-test-gpu-driver.service 2>/dev/null' | grep .; then
           echo "the product image carries the graphics test tools" >&2; exit 1
         fi
+        # Our own compositor (task T240, stage one): in the TEST/dev image,
+        # never in a product image until that is a deliberate change.
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-compositor /usr/share/licenses/rouge-compositor' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $products; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-compositor 2>/dev/null' | grep .; then
+            echo "the product image $v carries rouge-compositor (T240)" >&2; exit 1
+          fi
+          echo "rouge_compositor_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
         # logind is the only owner of seats and devices, and gamemode's daemon
         # is not shipped (T140): neither seatd (program, unit, preset, socket
         # library) nor gamemoded (program, units, settings, polkit helpers) in

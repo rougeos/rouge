@@ -12,6 +12,10 @@ depends:
 - test/memory-tests.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).
 - test/graphics.bst
+# Our own compositor, rouge-compositor (task T240, stage one): in the
+# TEST/dev image only, started by nothing; never in a product image (the
+# lint job checks).
+- rouge/compositor.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the
