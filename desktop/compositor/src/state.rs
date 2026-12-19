@@ -90,6 +90,8 @@ pub struct WinData {
     pub id: u64,
     /// Placed and shown (its first commit with content has arrived).
     pub mapped: bool,
+    /// Its step in the cascade from the centre, while it is shown there.
+    pub step: Option<i32>,
 }
 
 // Some protocol states are only held so their globals live.
@@ -133,7 +135,6 @@ pub struct Comp {
     pub control_path: Option<PathBuf>,
 
     pub next_window_id: u64,
-    pub windows_placed: u32,
     /// Something changed on screen since the last frame.
     pub dirty: bool,
     /// A render is queued as an idle callback or a timer.
@@ -160,6 +161,8 @@ pub struct Comp {
     /// The check's test input (`ROUGE_COMPOSITOR_TEST_INPUT=1`, headless
     /// only): clicks and keys through the control socket.
     pub test_input: bool,
+    /// A test-only fault in starting a shell process (shell.rs, `fault`).
+    pub test_fault: Option<String>,
     /// The window to give the keyboard back to when a layer surface that
     /// took it lets it go.
     pub focus_return: Option<WlSurface>,
@@ -255,7 +258,6 @@ impl Comp {
             frames: FrameLog::default(),
             control_path,
             next_window_id: 1,
-            windows_placed: 0,
             dirty: true,
             render_queued: false,
             render_failures: 0,
@@ -266,6 +268,7 @@ impl Comp {
             control_conns: 0,
             control_picture_busy: false,
             test_input: false,
+            test_fault: None,
             focus_return: None,
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),
@@ -493,12 +496,21 @@ impl Comp {
     }
 
     /// Where a new window goes: centred on the output, never past its top
-    /// or left edge; later windows cascade from there.
+    /// or left edge; it cascades from there by the first step that no
+    /// shown window holds (a window that closes frees its step).
     fn place(&mut self, window: &Window) -> Point<i32, Logical> {
+        const STEPS: i32 = 8;
         let out = self.usable_rect();
         let size = window.geometry().size;
-        let n = (self.windows_placed % 8) as i32;
-        self.windows_placed += 1;
+        let taken: Vec<i32> = self
+            .space
+            .elements()
+            .filter_map(|w| w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step))
+            .collect();
+        let n = (0..STEPS).find(|s| !taken.contains(s)).unwrap_or((taken.len() as i32) % STEPS);
+        if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+            d.borrow_mut().step = Some(n);
+        }
         let x = out.loc.x + (out.size.w.saturating_sub(size.w) / 2).max(0) + 32 * n;
         let y = out.loc.y + (out.size.h.saturating_sub(size.h) / 2).max(0) + 32 * n;
         (x, y).into()
@@ -788,7 +800,9 @@ impl Comp {
         }
         self.space.unmap_elem(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
-            d.borrow_mut().mapped = false;
+            let mut d = d.borrow_mut();
+            d.mapped = false;
+            d.step = None;
         }
         self.unmapped.push(window.clone());
         self.focus_after_loss(window);
@@ -947,7 +961,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None }));
         self.unmapped.push(window);
     }
 

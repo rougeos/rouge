@@ -442,7 +442,30 @@ software painter.
   EGLError`, `Failed to destroy old mode property blob`, the cursor theme; all seen in the OS side's
   own runs too.
 
+### Third run: the desktop's background under our compositor (2026-12-19, T242)
+
+Base run 50457118931's TEST image (our compositor at `/usr/libexec/rouge-compositor`), the same VM
+method, a payload of the native module (the workflow's `kit-bin-ARM64`), `kit/` with `npm ci`, and
+Node's binary in `/home/dev/user/t242`. The compositor was started by hand with a drop-in to its
+unit: `ExecStart=/usr/libexec/rouge-compositor --control --shell "<payload>/run.sh background"`,
+where `run.sh background` runs `kit-react start` in `apps/shell-background`. Then
+`rouge-session start dev`, and the canvas as a window (`systemd-run -M dev@ --user`, `--size 960x600`).
+
+- The compositor: ready in 295 ms, pixman (software EGL device), 1280x800 at 75 Hz; the shell
+  process started 2 ms after ready.
+- The background: shown 829 ms after the compositor's ready (show asked +95 ms, the surface made
+  +311 ms, its first frame presented +829 ms); drawn with Vulkan on llvmpipe, not the CPU painter;
+  291 MB resident (peak 318 MB); idle for 10 s, 20 ms of CPU and no frame drawn by the compositor.
+- Killed (`SIGKILL`): the compositor logged the end and started it again 100 ms later; shown again
+  271 ms after the kill; the canvas's window kept its id and its place.
+- `rouge-session stop dev`: 293 ms; no compositor, shell process or Node left; no Wayland socket, lock
+  or control socket in the runtime folder; the compositor's unit inactive with result success. The
+  canvas ended with status 1 on the lost connection, as before. The background runs in the
+  compositor's unit's cgroup, so the unit's memory peak (412.8 MB) includes it.
+- Pictures (under `build/t242/shots/` of the main checkout): the background alone, the canvas over
+  it, and the screen after the kill.
+
 ### What is not done
 
-Our own compositor (section 4); the canvas at scale 2 or 1.5; the Tasks app; delay from input to
+The canvas at scale 2 or 1.5; the Tasks app; delay from input to
 frame (the `drags` record holds none for a window moved this way); a run on real hardware with a GPU.

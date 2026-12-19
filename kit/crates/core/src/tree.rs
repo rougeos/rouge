@@ -182,6 +182,12 @@ impl Tree {
                 if kind == Kind::TList {
                     self.set_template(id, &raw);
                 }
+                if kind == Kind::ShellSurface && props.shell.is_none() {
+                    self.warnings.push(format!("shell surface {id}: no `shell` prop (its name and level)"));
+                }
+                if kind == Kind::Image {
+                    self.warnings.extend(crate::image::warnings(id, &props));
+                }
                 if let Some(place) = props.scroll_start.clone() {
                     self.effects.push(Effect::Show(key.clone(), id, place));
                 } else if props.follow_end {
@@ -257,6 +263,9 @@ impl Tree {
                 }
                 if parent != ROOT && !self.nodes.contains_key(&parent) {
                     return Err(format!("insert: unknown parent {parent}"));
+                }
+                if parent != ROOT && self.nodes[&child].kind == Kind::ShellSurface {
+                    return Err(format!("insert: shell surface {child} inside node {parent}: a shell surface is only at the top of the tree"));
                 }
                 if self.is_attached(child) {
                     self.detach(child)
@@ -346,6 +355,19 @@ impl Tree {
     }
 
     /// Problems found since the last call (props that could not be decoded).
+    /// The shell surfaces at the top of the tree, in order, with their place on the display
+    /// (`docs/shell-surfaces.md`). One without a `shell` prop is left out (it was warned of).
+    pub fn shell_surfaces(&self) -> Vec<(NodeId, &crate::shell::ShellSurface)> {
+        self.root
+            .iter()
+            .filter_map(|id| {
+                let n = self.nodes.get(id)?;
+                (n.kind == Kind::ShellSurface).then_some(())?;
+                Some((*id, n.props.shell.as_ref()?))
+            })
+            .collect()
+    }
+
     pub fn take_warnings(&mut self) -> Vec<String> {
         std::mem::take(&mut self.warnings)
     }

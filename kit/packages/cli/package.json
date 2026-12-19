@@ -5,10 +5,15 @@
   "type": "module",
   "license": "MIT",
   "description": "The kit-react command: starts an app in one Node process (the launcher), dev mode with Vite and React Fast Refresh, production bundles, and the design language's fonts",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
   "exports": {
     "./launch": "./node/launch.mjs",
     "./build": "./node/build.mjs",
-    "./fonts": "./node/fonts.mjs"
+    "./fonts": "./node/fonts.mjs",
+    "./declaration": "./node/declaration.mjs",
+    "./piece": "./node/piece.mjs"
   },
   "bin": {
     "kit-react": "./node/cli.mjs"

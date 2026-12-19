@@ -21,7 +21,7 @@
 //!   pointer                                      "enter E buttons B" seen so far
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N] [keyboard=none|ondemand|exclusive]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N|T,R,B,L] [keyboard=none|ondemand|exclusive]
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"
 //!   layer-destroy NAME                           destroy it
@@ -324,8 +324,12 @@ fn main() {
                         }
                         Some(("exclusive", n)) => ls.set_exclusive_zone(n.parse().unwrap()),
                         Some(("margin", n)) => {
-                            let n = n.parse().unwrap();
-                            ls.set_margin(n, n, n, n);
+                            // N, or TOP,RIGHT,BOTTOM,LEFT
+                            let m: Vec<i32> = n.split(',').map(|v| v.parse().unwrap()).collect();
+                            match m.as_slice() {
+                                [t, r, b, l] => ls.set_margin(*t, *r, *b, *l),
+                                _ => ls.set_margin(m[0], m[0], m[0], m[0]),
+                            }
                         }
                         Some(("keyboard", k)) => ls.set_keyboard_interactivity(match k {
                             "exclusive" => K::Exclusive,
@@ -363,6 +367,17 @@ fn main() {
                 format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
             }
             ["pid"] => format!("pid {}", std::process::id()),
+            // T253: what a shell piece is given.
+            ["env", name] => format!("env {name} {}", std::env::var(name).unwrap_or_else(|_| "-".into())),
+            ["stdin"] => format!("stdin {}", std::fs::read_link("/proc/self/fd/0").map_or("-".into(), |p| p.display().to_string())),
+            ["spew", n] => {
+                // One line of N bytes to standard error.
+                let line = format!("{}\n", "Q".repeat(n.parse().unwrap()));
+                match std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes()) {
+                    Ok(()) => "spewed".into(),
+                    Err(e) => format!("spewed ({e})"),
+                }
+            }
             ["exit", code, reason @ ..] => {
                 eprintln!("{}", reason.join(" "));
                 std::process::exit(code.parse().unwrap());

@@ -31,6 +31,13 @@ pub struct WindowSpec {
     pub platform: PlatformBehavior,
     /// Whether the window keeps the platform's title bar or the app draws its own bar there.
     pub title_bar: TitleBar,
+    /// The app's id (reverse-DNS, `io.rouge.Tasks`): what the display server knows the app's windows by, and the first
+    /// part of its shell surfaces' names. None: the platform's default.
+    pub app_id: Option<String>,
+    /// The app has no window: its tree's top-level `shell_surface` elements are surfaces attached
+    /// to the display ([`crate::shell`]). Where none can be had, the process exits with
+    /// [`crate::shell::UNAVAILABLE_EXIT`].
+    pub shell: bool,
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").

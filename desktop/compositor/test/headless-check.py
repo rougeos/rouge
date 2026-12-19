@@ -27,6 +27,8 @@ import argparse
 import select
 import json
 import os
+import re
+import shutil
 import signal
 import socket
 import struct
@@ -321,7 +323,7 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=()):
     log = open(os.path.join(rt, name + ".log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", name, "--control", *extra_args],
+         "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",))],
         env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
@@ -650,6 +652,43 @@ def shell(renderer, target, work):
         rows = picture()
         check(close(pixel(rows, m + 10, m + 10), (0x33, 0x55, 0xAA)), f"{renderer}: a destroyed overlay is gone from the screen (T241)")
 
+        # The two middle layers: a bottom-layer surface over the background
+        # and under the window; a top-layer surface over the window and
+        # under an overlay. Each straddles the window's top-left corner.
+        corner = f"margin={a['y'] - 30},0,0,{a['x'] - 30}"
+        sh(f"layer bot bottom 60 60 00aa00 anchor=tl {corner}")
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, a["x"] - 20, a["y"] - 20), (0x00, 0xAA, 0x00)), f"{renderer}: a bottom-layer surface is drawn over the background: {pixel(rows, a['x'] - 20, a['y'] - 20)} (T241)")
+        check(close(pixel(rows, a["x"] + 20, a["y"] + 20), (0x33, 0x55, 0xAA)), f"{renderer}: a bottom-layer surface is drawn under the window: {pixel(rows, a['x'] + 20, a['y'] + 20)} (T241)")
+        sh("layer-destroy bot")
+        sh(f"layer tp top 60 60 aaaa00 anchor=tl {corner}")
+        sh(f"layer ov2 overlay 10 10 ff00ff anchor=tl margin={a['y'] + 5},0,0,{a['x'] + 5}")
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, a["x"] + 25, a["y"] + 25), (0xAA, 0xAA, 0x00)), f"{renderer}: a top-layer surface is drawn over the window: {pixel(rows, a['x'] + 25, a['y'] + 25)} (T241)")
+        check(close(pixel(rows, a["x"] + 10, a["y"] + 10), (0xFF, 0x00, 0xFF)), f"{renderer}: a top-layer surface is drawn under an overlay: {pixel(rows, a['x'] + 10, a['y'] + 10)} (T241)")
+        sh("layer-destroy ov2")
+        sh("layer-destroy tp")
+
+        # On-demand keyboard: a press on the surface gives it the keys, a
+        # press on a window gives them back.
+        od = (SIZE[0] - 50, SIZE[1] - 50)
+        sh(f"layer od top 40 40 00aaaa anchor=tl margin={od[1] - 20},0,0,{od[0] - 20} keyboard=ondemand")
+        check(focused() == [a["id"]], f"{renderer}: an on-demand surface does not take the keyboard by mapping: {focused()} (T241)")
+        s0, k0 = sh("keys"), o("keys")
+        ask(ctl, {"cmd": "test_click", "x": od[0], "y": od[1]})
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s1, k1 = sh("keys"), o("keys")
+        check(focused() == [] and s1.split()[1] == str(int(s0.split()[1]) + 1) and k1.split()[1] == k0.split()[1],
+              f"{renderer}: a press on an on-demand surface gives it the keys: {focused()}, {s0}->{s1}, {k0}->{k1} (T241)")
+        ask(ctl, {"cmd": "test_click", "x": a["x"] + 50, "y": a["y"] + 50})
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s2, k2 = sh("keys"), o("keys")
+        check(focused() == [a["id"]] and k2.split()[1] == str(int(k1.split()[1]) + 1) and s2.split()[1] == s1.split()[1],
+              f"{renderer}: a press on a window takes the keys back: {focused()}, {s1}->{s2}, {k1}->{k2} (T241)")
+        sh("layer-destroy od")
+
         # A bar with an exclusive zone: new and maximized windows avoid it.
         r = sh("layer bar top 0 30 cc0000 anchor=tlr exclusive=30")
         check(r == f"configured {SIZE[0]} 30", f"{renderer}: a top bar is as wide as the output: {r} (T241)")
@@ -763,6 +802,334 @@ def shell(renderer, target, work):
     stayer.close()
 
 
+def cascade(renderer, target, work):
+    """New windows cascade from the centre by the first step no open
+    window holds: a closed window frees its step."""
+    rt = os.path.join(work, renderer + "-cascade")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-cascade")
+    probes = []
+    try:
+        centre = ((SIZE[0] - 100) // 2, (SIZE[1] - 100) // 2)
+        newest = lambda: max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+        at = lambda: (newest()["x"], newest()["y"])
+
+        def open_one():
+            p = Probe(target, cenv)
+            probes.append(p)
+            p("toplevel 100 100 3355aa")
+            return p
+
+        def close_one(p):
+            p.close()
+            probes.remove(p)
+            wait_for(lambda: len(ask(ctl, {"cmd": "windows"})["windows"]) == len(probes), 3)
+
+        for _ in range(3):
+            open_one()
+        for p in list(probes):
+            close_one(p)
+        open_one()
+        check(at() == centre, f"{renderer}: with no window open, a new window is at the centre: {at()} (cascade)")
+        close_one(probes[0])
+        first = open_one()
+        open_one()
+        check(at() == (centre[0] + 32, centre[1] + 32), f"{renderer}: the second window takes the first step: {at()} (cascade)")
+        close_one(first)
+        open_one()
+        check(at() == centre, f"{renderer}: a new window takes the step a closed window freed: {at()} (cascade)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def pieces(renderer, target, work):
+    """T253: the shell's pieces from folders (README, "The shell's pieces
+    from folders"). Each piece is the probe, which connects to our socket;
+    which pieces started, and in which order, is read from the log. The
+    folders are the check's own (--shell-folders, lowest first), which the
+    rule on owners and modes does not cover (its unit test does)."""
+    rt = os.path.join(work, renderer + "-pieces")
+    os.mkdir(rt, 0o700)
+    img, mach = (os.path.join(rt, d) for d in ("image", "machine"))
+    for d in (img, mach):
+        os.mkdir(d)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(16)
+    # A piece's program must be an absolute path (the workflow gives a relative --target).
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+
+    def piece(folder, name, text):
+        with open(os.path.join(folder, name + ".shell"), "w") as f:
+            f.write(text)
+
+    def cmd(tag):
+        return f"command = {probe} --connect {sock} {tag}\n"
+
+    piece(img, "background", cmd("from-image") + "order = 10\n")
+    piece(mach, "background", "# the machine's own\n" + cmd("from-machine") + "order = 10\n")
+    piece(img, "dock", cmd("dock") + "order = 30\n")
+    piece(img, "menu-bar", cmd("menu-bar") + "order = 20\n")
+    piece(img, "launcher", cmd("launcher"))
+    piece(mach, "launcher", "\n")
+    piece(img, "no-command", "order = 5\n")
+    piece(mach, "missing-program", "command = /nonexistent/program --x\n")
+    piece(img, "typo", cmd("typo") + "ordr = 3\n")
+    with open(os.path.join(img, "notes.txt"), "w") as f:
+        f.write(cmd("not-a-piece"))
+
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-pieces", None, ("--shell-folders", f"{img}:{mach}"))
+    got = []
+    try:
+        listener.settimeout(5)
+        try:
+            while len(got) < 3:
+                got.append(listener.accept()[0])
+        except OSError:
+            pass
+        time.sleep(0.5)
+    finally:
+        stop(comp, log)
+        for c in got:
+            c.close()
+    text = open(os.path.join(rt, "wayland-pieces.log")).read()
+    started = [l for l in text.splitlines() if "started (pid" in l]
+    names = [m.group(1) for m in (re.search(r"shell process `([^`]*)`", l) for l in started) if m]
+    check(names == ["background", "menu-bar", "dock"] and len(got) == 3, f"{renderer}: the folders' pieces start, in order: {names}, {len(got)} connected (T253)")
+    check(any("from-machine" in l for l in started) and not any("from-image" in l for l in started),
+          f"{renderer}: the machine's file replaces the image's of the same name (T253)")
+    check("launcher" not in names, f"{renderer}: an empty file in the later folder removes the piece (T253)")
+    for bad in ("no-command", "missing-program", "typo"):
+        lines = [l for l in text.splitlines() if bad in l and "skipped" in l]
+        check(len(lines) == 1, f"{renderer}: a bad file ({bad}) is logged in one line and skipped: {lines} (T253)")
+    check("not-a-piece" not in text, f"{renderer}: a file that does not end in .shell is not read (T253)")
+
+    # Nothing under the user's control is read: a piece in the user's
+    # config folder does not start, with the default folders.
+    cfg = os.path.join(rt, "config")
+    os.makedirs(os.path.join(cfg, "rouge", "shell.d"))
+    piece(os.path.join(cfg, "rouge", "shell.d"), "background", cmd("user-folder"))
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-pieces2", {"XDG_CONFIG_HOME": cfg}, ("--socket", "wayland-pieces2"))
+    try:
+        listener.settimeout(3)
+        try:
+            listener.accept()[0].close()
+            came = True
+        except OSError:
+            came = False
+    finally:
+        stop(comp, log)
+    check(not came, f"{renderer}: a piece in the user's config folder is not started (T253)")
+    listener.close()
+
+
+def pieces_review(renderer, target, work):
+    """T253, the outside reviews' points on the reader and on starting a
+    piece (README, "The shell's pieces from folders"). Each check names its
+    point (A1 to A5, B6 to B8, B10); B9 and the owner rules are unit tests."""
+    rt = os.path.join(work, renderer + "-review")
+    os.mkdir(rt, 0o700)
+    img, mach, real = (os.path.join(rt, d) for d in ("image", "machine", "real"))
+    for d in (img, mach, real):
+        os.mkdir(d)
+    linked = os.path.join(rt, "linked")
+    os.symlink(real, linked)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(16)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+
+    def piece(folder, name, text, mode="w"):
+        with open(os.path.join(folder, name + ".shell") if isinstance(name, str) else os.path.join(folder.encode(), name), mode) as f:
+            f.write(text)
+
+    def cmd(tag, program=probe):
+        return f"command = {program} --connect {sock} {tag}\n"
+
+    def accept_all(n, timeout):
+        got = []
+        listener.settimeout(timeout)
+        try:
+            while len(got) < n:
+                got.append(ShellProbe.__new__(ShellProbe))
+                got[-1].s, _ = listener.accept()
+                got[-1].buf = b""
+        except OSError:
+            got.pop()
+        return got
+
+    def lines_of(name):
+        return open(os.path.join(rt, name + ".log"), errors="replace").read().splitlines()
+
+    # --- The reader (one start, two folders, and a folder given as a link).
+    piece(img, "keep", cmd("keep-image"))
+    piece(mach, "keep", cmd("keep-machine") + "ordr = 1\n")                 # A1: bad, the image's stays
+    piece(img, "comments", cmd("comments-image"))
+    piece(mach, "comments", "# only a comment\n")                           # A4: bad, does not remove
+    piece(real, "target", cmd("via-link"))
+    os.symlink(os.path.join(real, "target.shell"), os.path.join(mach, "link.shell"))  # A2: a link is bad
+    os.mkfifo(os.path.join(img, "fifo.shell"))                               # A2: a pipe, no hang
+    piece(img, "big", cmd("big") + "#" * 5000 + "\n")                       # A2: over 4 KiB
+    piece(img, "nbsp", cmd("nbsp").replace(" --connect", "\u00a0--connect"))  # A4: blanks are space and tab
+    piece(img, "plus", cmd("plus") + "order = +10\n")                      # A4: order is digits only
+    piece(img, b"bad\xffname.shell", cmd("not-utf8").encode(), "wb")         # A5: a name not UTF-8
+    piece(img, "nothing", "")                                                # A5: removes nothing: no line
+    piece(img, "gone", cmd("gone"))
+    piece(mach, "gone", "\n")                                               # removes: one line
+    if os.geteuid() != 0:
+        noexec = os.path.join(rt, "probe-noexec")
+        shutil.copy(probe, noexec)
+        os.chmod(noexec, 0o070)                                              # A3: not executable by us
+        piece(img, "noexec", cmd("noexec", noexec))
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-review", None,
+                                 ("--shell-folders", f"{img}:{mach}:{linked}"))
+    try:
+        got = accept_all(3, 5)
+    finally:
+        stop(comp, log)
+        for g in got:
+            g.s.close()
+    text = lines_of("wayland-review")
+    started = [l for l in text if "started (pid" in l]
+    check(len(got) == 2 and any("keep-image" in l for l in started),
+          f"{renderer}: A1: a bad file in the later folder leaves the earlier good one: {len(got)} connected, {[l.split(': ', 1)[-1][-40:] for l in started]}")
+    check(any("comments-image" in l for l in started) and any("machine/comments.shell: no `command`" in l for l in text),
+          f"{renderer}: A4: a file of comments only is bad (no `command`) and does not remove")
+    for name, why in (("link", "symbolic link"), ("fifo", "not a regular file"), ("big", "larger than"),
+                      ("nbsp", "cannot be run"), ("plus", "`order`")):
+        bad = [l for l in text if f"/{name}.shell" in l and "skipped" in l]
+        check(len(bad) == 1 and why in bad[0], f"{renderer}: A2/A4: {name}.shell is bad ({why}), in one line: {bad}")
+    check(any("linked" in l and "folder" in l and "skipped" in l for l in text) and not any("via-link" in l for l in started),
+          f"{renderer}: A2: a folder given as a symbolic link is skipped")
+    check(any("not UTF-8" in l and "skipped" in l for l in text), f"{renderer}: A5: a .shell name that is not UTF-8 is logged")
+    check(not any("`nothing`" in l for l in text) and sum("`gone` removed" in l for l in text) == 1,
+          f"{renderer}: A5: \"removed\" is logged only when there was a piece to remove")
+    if os.geteuid() != 0:
+        bad = [l for l in text if "/noexec.shell" in l and "skipped" in l]
+        check(len(bad) == 1 and "not executable by this user" in bad[0], f"{renderer}: A3: a program this user cannot execute is a bad file: {bad}")
+    else:
+        print(f"UNJUDGED {renderer}: A3: running as root, which may execute any file with an execute bit")
+
+    # --- B6, B7, B10 (the long line): a folder piece and a --shell one, with
+    # variables planted in the compositor's environment.
+    one = os.path.join(rt, "one")
+    os.mkdir(one)
+    piece(one, "envp", cmd("envp"))
+    planted = {"NODE_OPTIONS": "--require=/nonexistent-t253.js", "LD_PRELOAD": "/nonexistent-t253.so", "KIT_T253": "1",
+               "XDG_CONFIG_HOME": rt + "/cfg", "XDG_CACHE_HOME": rt + "/cache", "XDG_DATA_HOME": rt + "/data",
+               "XDG_STATE_HOME": rt + "/state", "XDG_DATA_DIRS": rt + "/dirs"}
+    bases = ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-env", planted,
+                                 ("--shell-folders", one, "--shell", f"{probe} --connect {sock} shell"))
+    try:
+        got = accept_all(2, 10)
+        answers = {}
+        for g in got:
+            who = "shell" if g("env KIT_T253") == "env KIT_T253 1" else "piece"
+            answers[who] = {v: (lambda a: a.split(" ", 2)[2] if a.startswith("env ") else a)(g(f"env {v}")) for v in ("NODE_OPTIONS", "LD_PRELOAD", "XDG_RUNTIME_DIR", "PATH", "WAYLAND_DISPLAY", "XDG_DATA_DIRS", *bases)}
+            answers[who]["stdin"] = g("stdin").removeprefix("stdin ")
+            if who == "shell":
+                answers[who]["spew"] = g("spew 10000")
+        time.sleep(0.3)
+    finally:
+        stop(comp, log)
+        for g in got:
+            g.s.close()
+    pa, sa = answers.get("piece", {}), answers.get("shell", {})
+    check(pa.get("NODE_OPTIONS") == "-" and pa.get("LD_PRELOAD") == "-" and pa.get("XDG_RUNTIME_DIR") == rt
+          and pa.get("PATH") == "/usr/bin" and pa.get("WAYLAND_DISPLAY") == "wayland-env",
+          f"{renderer}: B6: a folder piece gets a clean environment: {pa}")
+    check(all(pa.get(v) == planted[v] for v in bases) and pa.get("XDG_DATA_DIRS") == "-",
+          f"{renderer}: B6: a folder piece sees the user's four base folders, not XDG_DATA_DIRS: {[pa.get(v) for v in (*bases, 'XDG_DATA_DIRS')]}")
+    check(sa.get("NODE_OPTIONS") == planted["NODE_OPTIONS"], f"{renderer}: B6: a --shell line keeps the compositor's environment: {sa.get('NODE_OPTIONS')}")
+    check(pa.get("stdin") == "/dev/null" and sa.get("stdin") == "/dev/null", f"{renderer}: B7: standard input is /dev/null: {pa.get('stdin')}, {sa.get('stdin')}")
+    text = lines_of("wayland-env")
+    check(any("Q" * 4000 in l and "(cut)" in l for l in text), f"{renderer}: B10: an over-long line of standard error is logged, cut")
+
+    # --- B8: a child that started is never abandoned (test-only faults).
+    def faulty(fault, name, then):
+        folder = os.path.join(rt, "fault-" + fault)
+        os.mkdir(folder)
+        piece(folder, name, cmd(name))
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FAULT": fault}
+        comp, ctl, cenv, log = start(renderer, target, rt, "wayland-" + fault, env, ("--shell-folders", folder))
+        try:
+            result = then()
+        finally:
+            stop(comp, log)
+        return result, lines_of("wayland-" + fault)
+
+    def ours_alive():
+        found = []
+        for pid in os.listdir("/proc"):
+            if pid.isdigit():
+                try:
+                    if sock.encode() in open(f"/proc/{pid}/cmdline", "rb").read():
+                        found.append(pid)
+                except OSError:
+                    pass
+        return found
+
+    def after_watch():
+        time.sleep(2.0)
+        for g in accept_all(8, 0.2):
+            g.s.close()
+        return ours_alive()
+
+    alive, text = faulty("watch", "watched", after_watch)
+    check(sum("could not watch" in l for l in text) == 4 and any("left stopped" in l for l in text) and alive == [],
+          f"{renderer}: B8: a child whose watch cannot be set up is killed, reaped and counted: {sum('could not watch' in l for l in text)} failed starts, alive {alive}")
+
+    def after_timer():
+        g = accept_all(1, 10)
+        if g:
+            g[0]("exit 1 timer-test")
+            g[0].s.close()
+        time.sleep(1.0)
+        return len(accept_all(1, 1))
+
+    again, text = faulty("timer", "timed", after_timer)
+    check(again == 0 and any("restart timer" in l and "left stopped" in l for l in text),
+          f"{renderer}: B8: a restart that cannot be scheduled leaves the piece stopped, said in the log ({again} restarts)")
+
+    def after_stderr():
+        g = accept_all(1, 10)
+        if not g:
+            return "no connection"
+        answer = g[0]("spew 300000", timeout=5)
+        g[0].s.close()
+        return answer
+
+    answer, text = faulty("stderr", "noisy", after_stderr)
+    check(answer is not None and answer.startswith("spewed") and any("standard error" in l and "not read" in l for l in text),
+          f"{renderer}: B8: when its error output cannot be read, the child is not blocked on it: {answer!r}")
+
+    # --- B10: a failed start never reports the previous run's last line.
+    copy = os.path.join(rt, "probe-copy")
+    shutil.copy(probe, copy)
+    folder = os.path.join(rt, "lastline")
+    os.mkdir(folder)
+    piece(folder, "lastline", cmd("lastline", copy))
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-lastline", None, ("--shell-folders", folder))
+    try:
+        g = accept_all(1, 10)
+        os.remove(copy)
+        if g:
+            g[0]("exit 1 first-run-line")
+            g[0].s.close()
+        time.sleep(1.5)
+    finally:
+        stop(comp, log)
+    text = lines_of("wayland-lastline")
+    stopped = [l for l in text if "left stopped" in l]
+    check(len(stopped) == 1 and "first-run-line" not in stopped[0], f"{renderer}: B10: a failed start does not report the previous run's line: {stopped}")
+    listener.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
@@ -775,6 +1142,9 @@ def main():
             protocol(r, a.target, work)
             popup_grabs(r, a.target, work)
             shell(r, a.target, work)
+            cascade(r, a.target, work)
+            pieces(r, a.target, work)
+            pieces_review(r, a.target, work)
             faults(r, a.target, work)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)

@@ -79,6 +79,100 @@ shares no build with the renderer.
     zone, or when the process is left stopped (then windows are laid out again, once). A surface
     its process destroys on purpose takes its zone with it at once.
   - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s.
+- **The shell's pieces from folders** (task T253; spec 02, "How the compositor learns its shell
+  pieces"). Which shell processes to start is declared one file a piece, in two folders read at
+  start, lowest first, both root's:
+
+  | Folder | Whose | Written by |
+  | --- | --- | --- |
+  | `/usr/share/rouge/shell.d/` | the image's | the element that installs the piece (made at build time by kit's CLI from the app's `package.json`) |
+  | `/etc/rouge/shell.d/` | the machine's | the machine's administrator |
+
+  Nothing under the user's control is read: a user replacing a piece of the desktop is a later
+  feature, through a setting the system mediates, not a folder.
+
+  - A piece is a file `NAME.shell`. `NAME` is the piece's name: letters, digits and `-`, at most
+    64, and by convention the shell surface's name (kit's `ShellSurface` `name`, the layer
+    surface's namespace: `background`, `menu-bar`, `dock`), so that the logs name one thing one
+    way. Files with another ending are not read.
+  - A good file in the machine's folder replaces the image's file of the same name. A file that
+    is empty (nothing but spaces, tabs and line ends) removes the piece of that name; the log
+    says so when there was one. A bad file changes nothing: the image's good file of that name
+    stays. A file of comments only is bad ("no `command`"): it does not remove.
+  - The format: one `key = value` a line; blank lines and lines starting with `#` are ignored;
+    UTF-8, at most 4 KiB. Blanks are spaces and tabs only, in splitting and trimming (no other
+    Unicode space). Two keys:
+
+    ```
+    # /usr/share/rouge/shell.d/background.shell
+    command = /usr/lib/rouge/apps/background/bin/background --shell
+    order = 10
+    ```
+
+    - `command` (required): the program and its arguments, split on spaces and tabs, run as is
+      (no shell: no quoting, no variables, no `~`). The program is an absolute path; it is
+      resolved (links followed), and the resolved file must be a regular file that this user can
+      execute (`access(X_OK)`: a root program of mode 0700 is a bad file, not three failed
+      starts), and, in the two default folders, root's and writable by nobody else. The resolved
+      path is what runs. The arguments are not checked: on our image the apps live under
+      `/usr`, which is read-only and signed, so a path an argument names is as trusted as the
+      program.
+    - `order` (optional, digits only, 0 to 999, default 500; `+10` is bad): pieces start in
+      increasing order, and by name when two are equal.
+    - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
+      program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
+      anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
+      or not a valid name) makes the file bad: it is logged in one line, naming the file and
+      why, and skipped; the other pieces start. A folder that is a symbolic link, or whose
+      listing fails part way, is said so in one line.
+  - How it is read: the folder is opened with `O_DIRECTORY | O_NOFOLLOW` and checked with
+    `fstat`; each file is opened from it with `openat(O_NOFOLLOW | O_NONBLOCK)`, checked with
+    `fstat` on that descriptor and read from it, at most 4 KiB + 1 bytes. So no symbolic link is
+    followed, there is no window between the check and the read, and a pipe or a file that lies
+    about its size cannot hang the compositor or fill its memory. Under `--shell-folders` the
+    owner rule is off; the rest is the same code.
+  - A piece is started with the same rules as `--shell`: its own connection, layer-shell, at
+    most three restarts in 60 s, exit status 69 to stay stopped, its space held while it is away.
+    Unlike a `--shell` line, it gets a clean environment: `HOME`, `USER`, `LOGNAME`,
+    `XDG_RUNTIME_DIR`, `XDG_SESSION_ID`, `XDG_SEAT`, the user's four base folders
+    (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`), `LANG`, `LANGUAGE`,
+    every `LC_*`, `TZ` and `DBUS_SESSION_BUS_ADDRESS` from the compositor's, `PATH=/usr/bin`, and
+    the two Wayland variables; nothing else (no `NODE_*`, `LD_*`, `KIT_*`, `XDG_DATA_DIRS` or
+    `XDG_CONFIG_DIRS`), so that a variable planted in the session's environment cannot run code
+    in a process with shell rights. The four base folders are passed because on our image the
+    person's folders are not at the defaults (the session sets them; the home itself is
+    read-only), so a piece without them cannot find its cache or settings; and they give a
+    foreign process nothing it did not have, since they only name folders of the person's that
+    it could already write. The list grows on request. Every shell process, pieces and
+    `--shell` lines alike, has standard input from `/dev/null`; standard output is the
+    compositor's (the journal), standard error is read into the log a line at a time (a line
+    over 4 KiB is logged cut).
+  - A child that started is never abandoned: if its watch, or its connection, cannot be set up,
+    it is killed and reaped and the start counts as failed; if its error output cannot be read,
+    our end is closed so it cannot block on it; if its restart cannot be scheduled, it is left
+    stopped, its held space released, and the log says so. The end of the socket pair handed to
+    it is moved above descriptor 2 if it landed on 0 to 2.
+    The folders are read once, at start: a change takes effect at the next start of the
+    compositor.
+  - `--shell CMD` stays and adds to the list, after the pieces (for tests). `--no-shell-folders`
+    reads no folder (the headless checks, which must not start a machine's pieces);
+    `--shell-folders DIR[:DIR...]` reads those folders instead, lowest first (the checks).
+  - **Security reading.** The files are read by the compositor, which runs as the user, and a
+    piece is a program started with shell rights (layer-shell, and later privileged protocols:
+    surfaces over everything, the keyboard while shown) in the user's session. So only root may
+    say what they are. A folder in the user's home would turn "an app with access to the home
+    folder" into "a program with shell rights" at the next sign-in, a way around the rule that no
+    app can take over the desktop (spec 15); so there is none. In the two default folders, a
+    folder or a file that is not owned by root, or that anyone but root can write (group or
+    others' write bit), is logged in one line and skipped (the whole folder if it is the
+    folder). This does not apply to `--shell-folders` (the checks' temporary folders) or to
+    `--shell`: both come from the compositor's own command line, which is the unit's.
+  - **What the trust rests on.** The two folders and their parents are root's on our image, and
+    `/usr` is read-only and signed. On our image `/etc` is rebuilt from the image at every start,
+    so a file in the machine's folder lasts until the next restart; the image's folder is the one
+    lasting place. What this code does not defend: whoever can change the compositor's own unit
+    or its command line (`--shell`, `--shell-folders`) has the shell's rights already; that is
+    the session's matter (spec 34), not the compositor's.
 - **Layer surfaces** (shell processes only): anchors, margins and sizes as asked; the four
   layers in order (background and bottom under the windows, top and overlay over them); an
   exclusive zone takes its strip from where windows go: a new window is placed, and a maximized
@@ -88,7 +182,8 @@ shares no build with the renderer.
   back, and when it goes the keyboard returns to the window that had it. One output: a layer
   surface asking for another output gets this one.
 - **Windows.** A new window is placed on its first commit with a buffer. It is centred in the
-  output less the layer surfaces' exclusive zones, and later windows cascade from there; one
+  output less the layer surfaces' exclusive zones, and later windows cascade from there by the
+  first step no shown window holds (a closed window frees its step); one
   opened maximized fills that area. It is told that area's size as its bounds, gets the keyboard (unless a menu
   or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
@@ -231,7 +326,9 @@ session: `rouge-compositor`. Options:
 --socket NAME                     the Wayland socket's name (default: the first free wayland-N)
 --control                         turn the control socket on (development and tests only)
 --control-path PATH               where, inside XDG_RUNTIME_DIR (default $WAYLAND_DISPLAY.control)
---shell CMD                       start CMD as one of the shell's processes (repeatable)
+--shell CMD                       start CMD as one of the shell's processes (repeatable; after the folders')
+--no-shell-folders                read no folder of shell pieces
+--shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
 ```
 
@@ -329,6 +426,29 @@ nothing moves when the bar is back) and released when the process is left stoppe
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
 
-`.github/workflows/desktop.yml` runs the `checked` build, `cargo clippy -D warnings` and this check on
+Then the shell's pieces from folders (task T253), in two folders of the check's own
+(`--shell-folders`): the pieces start in their order; the later folder's file replaces the
+earlier's of the same name; an empty file removes a piece; a file with no command, an unknown
+key or a missing program is logged in one line and skipped while the others start; a file not
+ending in `.shell` is not read; and with the default folders, a piece in the user's config
+folder is not started. Every other step runs with `--no-shell-folders`. Then the outside
+reviews' points, each a check named after its point: a bad file in the later folder leaves the
+earlier good one (A1); a symbolic link, a pipe, a file over 4 KiB and a folder given as a link
+are bad (A2); a program this user cannot execute is bad (A3, judged when not run as root); a
+non-breaking space does not split, `order = +10` and a file of comments only are bad (A4); a name
+not UTF-8 is logged, and "removed" only when there was a piece (A5); a piece from a folder does
+not see `NODE_OPTIONS` or `LD_PRELOAD` planted in the compositor's environment and sees
+`XDG_RUNTIME_DIR`, `PATH=/usr/bin` and the four base folders but not `XDG_DATA_DIRS`, while a
+`--shell` line keeps them (B6); standard input is
+`/dev/null` (B7); with test-only faults (`ROUGE_COMPOSITOR_TEST_FAULT`, headless and
+`ROUGE_COMPOSITOR_TEST_INPUT=1` only), a child whose watch fails is killed, reaped and counted, a
+restart that cannot be scheduled leaves the piece stopped, and a child whose error output is not
+read is not blocked on it (B8); an over-long error line is logged cut, and a failed start does
+not report the previous run's line (B10). The unit tests hold the owner rule, the program's
+verdict (A3), the parsing (A4) and the move of a descriptor above 2 (B9, in a forked child).
+
+`.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
+checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
+warnings` and this check on
 arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s.

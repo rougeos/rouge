@@ -9,7 +9,7 @@ import type { ScrollPlace } from "./elements.ts";
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", image: "image" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -160,6 +160,10 @@ function flush(force = false) {
   const tEncoded = performance.now();
   notifyNext = false;
   host.apply(batch);
+  if (bytesToDrop.length) {
+    for (const id of bytesToDrop) host.dropBytes?.(id);
+    bytesToDrop = [];
+  }
   const dt = performance.now() - t0;
   if (traced?.event) {
     const e = traced.event, start = traced.commitStart ?? performance.timeOrigin + t0, s = seq;
@@ -197,6 +201,7 @@ const EV: [string, number][] = [
   ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
+  ["onLoad", 32768], ["onLoadFailed", 65536],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -266,7 +271,8 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "scene", "params", "shape", "cursor"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
+  if (p.image) w.image = wireImage(p.image);
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
@@ -498,6 +504,8 @@ function handle(m: any, traced = false) {
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "dismiss": p.onDismiss?.(); break;
+      case "load": p.onLoad?.({ width: m.width, height: m.height }); break;
+      case "loadfailed": p.onLoadFailed?.({ reason: m.reason }); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
@@ -544,8 +552,47 @@ function handle(m: any, traced = false) {
 
 // ------------------------------------------------------------------ host config
 
+// ------------------------------------------------------------------ an image's bytes
+
+// An image's bytes cross to the native module once, beside the batches (`putBytes`), and are
+// named by a number in its `image` prop; they are dropped once no element uses them, after the
+// batch that stopped using them (docs/images.md).
+const bytesHeld = new WeakMap<Uint8Array, { id: number; refs: number }>();
+let nextBytes = 1;
+let bytesToDrop: number[] = [];
+
+function bytesOf(p: Props): Uint8Array | undefined {
+  const b = p.image?.source?.bytes;
+  return b instanceof Uint8Array ? b : undefined;
+}
+
+function holdBytes(b: Uint8Array | undefined) {
+  if (!b) return;
+  let e = bytesHeld.get(b);
+  if (!e) {
+    e = { id: nextBytes++, refs: 0 };
+    bytesHeld.set(b, e);
+    host.putBytes?.(e.id, b);
+  }
+  e.refs++;
+}
+
+function releaseBytes(b: Uint8Array | undefined) {
+  const e = b && bytesHeld.get(b);
+  if (!e || --e.refs > 0) return;
+  bytesHeld.delete(b);
+  bytesToDrop.push(e.id);
+}
+
+function wireImage(image: Props): Props {
+  const b = image.source?.bytes;
+  if (!(b instanceof Uint8Array)) return image;
+  return { ...image, source: { bytes: bytesHeld.get(b)?.id ?? 0 } };
+}
+
 function create(type: string, props: Props): HostNode {
   const kind = KINDS[type];
+  if (type === "image") holdBytes(bytesOf(props));
   if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(nextId++, type, props);
   nodes.set(node.id, node);
@@ -643,21 +690,26 @@ const hostConfig: any = {
     forget(child);
     ops.push(["d", 0, child.id]);
   },
-  detachDeletedInstance: () => {},
+  detachDeletedInstance(node: Instance) {
+    if (node instanceof HostNode && node.type === "image") releaseBytes(bytesOf(node.props));
+  },
   resetTextContent: () => {},
   commitTextUpdate(node: HostText, _old: string, text: string) {
     node.text = text;
     ops.push(["t", node.id, text]);
   },
   commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
+    if (type === "image") holdBytes(bytesOf(next));
     const wire = toWire(type, next, true);
     const patch = diffWire(node.wire, wire);
     node.wire = wire;
     const prevItems = node.props.items;
+    const prevImage = node.props.image;
     node.props = next;
     if (patch) ops.push(["u", node.id, patch]);
     if (type === "tlist") syncRecords(node, prevItems ?? [], next.items ?? []);
     if (type === "input") syncInput(node, next.value);
+    if (type === "image") releaseBytes(bytesOf({ image: prevImage }));
   },
   hideInstance(node: HostNode) {
     ops.push(["u", node.id, { style: { ...(node.wire.style ?? {}), hidden: true } }]);

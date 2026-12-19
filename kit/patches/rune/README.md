@@ -673,6 +673,28 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Upstream**: ours; builds on our free pan.
 - **In the pin since** 2026-12-18: on the fork it is `ecae9f02` (tag `pin-2026-12-18e`), on `752c5e70`.
 
+### Overlays: a layer surface or nothing
+
+- **What**: a new value of `WaylandSurface`, `LayerOnly`, chosen with `OverlaySpec::wayland`. It
+  is a layer-shell surface as `Layer` is, except that it never falls back: where the compositor
+  offers no layer-shell to this client, and off Wayland (macOS, Windows, X11), the overlay fails
+  with `Availability::Unavailable` and a reason in `OverlayHandle::failure`, as a session-lock
+  surface already does, instead of becoming an XWayland window, a toplevel or a macOS panel. Three
+  places in `crates/rune/src/overlay/lifetime.rs` (the off-Wayland check and the fallback branch of
+  `prepare`, and the Windows CPU path of `show` that must not take it), the variant and its
+  documentation in `overlay/options.rs` and `overlay/configured.rs`, and a changelog fragment.
+  `Layer`, the default, is unchanged; the enum is `#[non_exhaustive]` and every existing use
+  compares with `SessionLock`, so nothing else changes.
+- **Why**: the desktop's own pieces (`ShellSurface`, kit/docs/shell-surfaces.md) must never be shown
+  as an ordinary window: a wallpaper in a window is a wrong picture, not a degraded one. The
+  framework exits 69 with a reason when it gets this failure.
+- **Tested**: applied to the fork's `patched` branch at `ecae9f022a149af592e8c3e94bc44e996630c4ce`
+  (checked with `patch --dry-run -p1` against a clone at that commit; the paths are the fork's).
+  Type-checked and proved through the framework's checks once it is on the fork: a shell surface
+  under our compositor started as an ordinary client (no layer-shell offered) exits 69 with the
+  reason; under sway (layer-shell offered) it is shown. The renderer's own tests are not run.
+- **In the pin** since 2026-12-19: ec0203aa (tag pin-2026-12-19a). Who uses it: `kit-backend-rune`'s `shell.rs` (T242).
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.

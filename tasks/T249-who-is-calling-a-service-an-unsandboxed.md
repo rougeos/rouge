@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T08:15Z
+updated: 2026-12-19T10:14Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -31,3 +31,4 @@ Lean: 1
 ## Log
 
 - 2026-12-19T08:15Z asked: When a service decides whether to answer a caller, may it trust an app's identity to grant something (for example: only the Settings app may change this), or only to restrict (a sandboxed app gets less than the person's own programs)? Tested on our image: any program a person runs outside a sandbox can pass for any app of theirs, so a grant by app name is only as strong as the weakest unsandboxed program. My lean: restrict only, for now. It costs nothing today (every app is to be a sandboxed Flatpak and dev tools run in containers, so the only unsandboxed programs of a person are the desktop's own), and rules like 'only Settings may ask' come later through a launcher the OS controls. The services brick does not wait for this answer: it is built on the restrict-only rule. (1: Restrict only: an unsandboxed program is the person; an app's name can only take rights away; 2: Also grant by app: design now a way for the OS to vouch for which app is calling (more work before services can ship); 3: Let us discuss it)
+- 2026-12-19T10:14Z Related, from T255's measurement: what an unsandboxed program of a person can do to that person's next session today, tried on our image: plant a D-Bus activation file that replaces the image's portal, a PipeWire configuration that runs a command at every session start, a unit drop-in in the runtime folder, and a per-user Flatpak override that widens any app. Under the restrict-only rule these are accepted (such a program is the person); if the answer is that the OS must tell such programs apart, each of these is a place to close
