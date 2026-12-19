@@ -234,13 +234,14 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
 
     // Off unless asked for: it lets any process of the user read the screen
     // (README, "Security notes").
-    let control_path = if args.control {
+    // Its file goes with this guard, on every way out of `run`.
+    let (control_path, _control_file) = if args.control {
         let path = args.control_path.clone().unwrap_or_else(|| runtime.join(format!("{socket_name}.control")));
-        control::listen(&path, &handle).map_err(|e| format!("control socket {}: {e}", path.display()))?;
+        let file = control::listen(&path, &runtime, &handle).map_err(|e| format!("control socket {}: {e}", path.display()))?;
         tracing::warn!("control socket on at {}: this build can be read by any process of the user", path.display());
-        Some(path)
+        (Some(path), Some(file))
     } else {
-        None
+        (None, None)
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
@@ -277,9 +278,6 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // Leaving: clients are disconnected when the display goes, the seat is
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
-    if let Some(p) = &control_path {
-        let _ = std::fs::remove_file(p);
-    }
     drop(state);
     drop(event_loop);
     Ok(())

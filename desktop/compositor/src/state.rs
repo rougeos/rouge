@@ -136,6 +136,10 @@ pub struct Comp {
     pub recent_input: VecDeque<(Serial, ClientId)>,
     /// Keys whose press switched the VT: their release is not forwarded.
     pub vt_keys: std::collections::HashSet<smithay::input::keyboard::Keycode>,
+    /// The control socket's open connections, and whether a picture is
+    /// being sent on one of them.
+    pub control_conns: usize,
+    pub control_picture_busy: bool,
 }
 
 impl Comp {
@@ -226,6 +230,8 @@ impl Comp {
             callbacks_timer: None,
             recent_input: VecDeque::new(),
             vt_keys: Default::default(),
+            control_conns: 0,
+            control_picture_busy: false,
         })
     }
 

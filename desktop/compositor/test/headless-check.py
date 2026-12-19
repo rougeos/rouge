@@ -265,12 +265,14 @@ def stalled_reader(renderer, ctl, target, cenv):
             time.sleep(0.1)
         got = len(lines) - start
         check(slow < 0.5, f"{renderer}: with a stalled reader, frames answered within {slow * 1000:.0f} ms")
+        r = ask(ctl, {"cmd": "picture"}, timeout=2)
+        check(not r.get("ok") and "busy" in r.get("error", ""), f"{renderer}: a second picture while one is being sent is refused: {r.get('error')} (security 5)")
         check(got >= 20, f"{renderer}: with a stalled reader, the animated window got {got} frame callbacks in about 1 s")
 
-        # The stalled client is dropped once it has read nothing for 2 s;
-        # then its socket ends after what was already in flight.
-        time.sleep(3.0)
-        hog.settimeout(2)
+        # The stalled client is dropped once its answer is not all read
+        # within 5 s; then its socket ends after what was in flight.
+        time.sleep(5.0)
+        hog.settimeout(3)
         try:
             while hog.recv(1 << 20):
                 pass
@@ -382,6 +384,27 @@ def protocol(renderer, target, work):
                 buf = b""
             check(buf.endswith(b"\n"), f"{renderer}: answered after the client closed its writing half (finding 14)")
 
+        # Security 5: at most four control connections at once.
+        held = []
+        for _ in range(4):
+            c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            c.connect(ctl)
+            held.append(c)
+        time.sleep(0.2)
+        fifth = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        fifth.settimeout(2)
+        fifth.connect(ctl)
+        try:
+            fifth.sendall(b'{"cmd":"frames"}\n')
+            got = fifth.recv(1 << 16)
+        except OSError:
+            got = b""
+        check(got == b"", f"{renderer}: a fifth control connection is closed (security 5)")
+        for c in held + [fifth]:
+            c.close()
+        time.sleep(0.2)
+        check(ask(ctl, {"cmd": "frames"}, timeout=2).get("ok"), f"{renderer}: connections closed, the socket answers again (security 5)")
+
         # 11. A window mapped under the pointer gets the pointer without a motion.
         a = Probe(target, cenv)
         probes.append(a)
@@ -482,7 +505,14 @@ def popup_grabs(renderer, target, work):
 
 
 def bad_options(target):
-    """Security 18: options that would break the output are refused (exit 2)."""
+    """Security 18: options that would break the output are refused (exit 2);
+    security 11: a control socket outside XDG_RUNTIME_DIR is refused."""
+    with tempfile.TemporaryDirectory() as rt, tempfile.TemporaryDirectory() as other:
+        os.chmod(rt, 0o700)
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt)
+        r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", "--control", "--control-path",
+                            os.path.join(other, "c")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        check(r.returncode == 1 and not os.listdir(other), f"a control socket outside XDG_RUNTIME_DIR is refused: exit {r.returncode} (security 11)")
     for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"]):
         r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", *opts],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)

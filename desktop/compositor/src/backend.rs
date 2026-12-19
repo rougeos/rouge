@@ -70,6 +70,14 @@ impl Backend {
         }
     }
 
+    /// Whether the screen is ours (always, headless).
+    pub fn is_active(&self) -> bool {
+        match self {
+            Backend::Headless(_) => true,
+            Backend::Udev(u) => u.active,
+        }
+    }
+
     pub fn describe(&self) -> String {
         match self {
             Backend::Headless(h) => format!("headless, {}", h.desc),
