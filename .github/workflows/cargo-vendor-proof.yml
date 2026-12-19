@@ -1,0 +1,38 @@
+# Throwaway (T221): the cargo-vendor source fetched on GitHub's runners, to
+# show that the same refs give the same vendored trees on other machines.
+# Removed from the branch after one run.
+name: cargo-vendor-proof
+
+on:
+  push:
+    branches: [base/cargo-source]
+    paths: [.github/workflows/cargo-vendor-proof.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-24.04
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Unit tests
+      run: |
+        image=$(sed -n 's/^BST_IMAGE="\${BST_IMAGE:-\(.*\)}"$/\1/p' os/tools/bst)
+        podman run --rm --privileged --device /dev/fuse -v "$PWD/os:/src" -w /src "$image" \
+          python3 -B -m unittest -v tests/cargo_vendor.py
+    - name: Fetch (fails unless each vendored tree matches its ref)
+      run: |
+        export BST_CACHE=$RUNNER_TEMP/bst-cache
+        os/tools/bst --option arch ${{ matrix.arch }} source fetch test/cargo-vendor.bst test/rune-vendor-proof.bst
+        sudo ls "$BST_CACHE/buildstream/sources/cargo-vendor/trees"
+        sudo du -sh "$BST_CACHE/buildstream/sources/cargo-vendor/trees"/*
