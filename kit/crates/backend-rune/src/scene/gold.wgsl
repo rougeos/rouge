@@ -3,7 +3,13 @@
 // light, and the brightest bloom. Seen through a camera with depth of field; a tone curve and a
 // dither when it is composed into the interface.
 //
-// Passes (scene.rs):
+// Layers: drawn whole (layer 0), or in two elements around a shape the interface draws (the
+// clock): layer 1 what lies deeper than `depth`, under the shape; layer 2 what lies nearer, added
+// over it, held off the shape's own pixels so the text stays legible. The shape also comes as a
+// soft field (a blurred mask): the flakes part around it and pick up light near it, and the
+// rays take its shadow.
+//
+// Passes (scene.rs, gold.rs):
 // 1. `vs_gold`/`fs_gold`: one instanced quad per flake, additive, into a float target the size of
 //    the element. As in the dust, a flake's place, turn and light are pure functions of its seed
 //    and the time: nothing is kept between frames, and places are never rounded to a pixel.
@@ -32,11 +38,26 @@ struct U {
     bloom: vec4f,
     // Unused for now.
     extra: vec4f,
+    // The shape's mask in the element, in device pixels (x, y, width, height).
+    shape: vec4f,
+    // x: the field's reach around the mask in pixels; yz: its size in its own pixels (a quarter);
+    // w: 1 when there is a shape.
+    field: vec4f,
+    // x: the layer (0 whole, 1 behind, 2 in front); y: the shape's depth; z: the opacity.
+    layer: vec4f,
+    // x: the sign-in move's progress, 0 to 1; y: how far the camera travels.
+    enter: vec4f,
+    pad0: vec4f,
+    pad1: vec4f,
+    pad2: vec4f,
+    pad3: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var src: texture_2d<f32>;
 @group(0) @binding(2) var glow: texture_2d<f32>;
+@group(0) @binding(3) var field: texture_2d<f32>;
+@group(0) @binding(4) var mask: texture_2d<f32>;
 
 const TAU: f32 = 6.2831853;
 
@@ -96,6 +117,37 @@ fn rays(uv: vec2f, t: f32, aspect: f32) -> f32 {
     return sum * smoothstep(0.15, 0.7, d) * exp(-max(d - 0.7, 0.0) * 0.75);
 }
 
+// The shape's coverage at a place in the element (device pixels), 0 outside it.
+fn mask_at(px: vec2f) -> f32 {
+    if (u.field.w < 0.5) {
+        return 0.0;
+    }
+    let q = px - u.shape.xy;
+    if (q.x < 0.0 || q.y < 0.0 || q.x >= u.shape.z || q.y >= u.shape.w) {
+        return 0.0;
+    }
+    return textureLoad(mask, vec2i(q), 0).a;
+}
+
+// The shape's soft field at a place in the element: bilinear in the blurred quarter-size mask.
+fn field_at(px: vec2f) -> f32 {
+    if (u.field.w < 0.5) {
+        return 0.0;
+    }
+    let q = (px - u.shape.xy + u.field.x) / 4.0 - 0.5;
+    let lim = vec2i(u.field.yz) - vec2i(1);
+    if (q.x < -1.0 || q.y < -1.0 || q.x > f32(lim.x) + 1.0 || q.y > f32(lim.y) + 1.0) {
+        return 0.0;
+    }
+    let i = vec2i(floor(q));
+    let f = q - floor(q);
+    let a = textureLoad(field, clamp(i, vec2i(0), lim), 0).r;
+    let b = textureLoad(field, clamp(i + vec2i(1, 0), vec2i(0), lim), 0).r;
+    let c = textureLoad(field, clamp(i + vec2i(0, 1), vec2i(0), lim), 0).r;
+    let d = textureLoad(field, clamp(i + vec2i(1, 1), vec2i(0), lim), 0).r;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
 struct Flake {
     @builtin(position) pos: vec4f,
     @location(0) local: vec2f,
@@ -129,11 +181,44 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let seam = (1.0 - smoothstep(0.86, 1.0, abs(x) / halfw)) * (1.0 - smoothstep(0.86, 1.0, abs(y) / halfh));
     var p = vec3f(x, y, z0) + curl(vec3f(x, y, z0) * 0.40, t * 0.07) * 0.21;
     p -= vec3f(0.20 * sin(t * 0.027), 0.09 * sin(t * 0.019 + 1.0), 0.0);
-    p.z = max(p.z, 0.25);
+    // Which side of the shape's depth the flake is on, before any sign-in move: each layer
+    // draws its own side.
+    let zs = p.z;
+    let depth = u.layer.y;
+    var keep = 1.0;
+    if ((u.layer.x > 0.5 && u.layer.x < 1.5 && zs < depth) || (u.layer.x > 1.5 && zs >= depth)) {
+        keep = 0.0;
+    }
+    // Signing in, the camera moves forward through the flakes (eased in and out): the near
+    // ones grow, blur and pass by the edges; those it reaches are gone.
+    let e = u.enter.x;
+    let ease = e * e * (3.0 - 2.0 * e);
+    p.z -= u.enter.y * 1.8 * ease;
+    if (p.z < 0.3) {
+        keep = 0.0;
+    }
+    p.z = max(p.z, 0.3);
 
     let ppu = u.size.y * 0.5 / (p.z * th);
     let ndc = vec2f(p.x / (p.z * th * aspect), p.y / (p.z * th));
-    let center = (ndc * vec2f(0.5, -0.5) + 0.5) * u.size;
+    var center = (ndc * vec2f(0.5, -0.5) + 0.5) * u.size;
+
+    // Near the shape's depth the flakes part around it (pushed down the field's slope) and
+    // catch its light.
+    var pickup = 0.0;
+    if (u.field.w > 0.5) {
+        let near = exp(-pow((zs - depth) / 0.9, 2.0));
+        let dx = 6.0 * u.look.z;
+        let gx = field_at(center + vec2f(dx, 0.0)) - field_at(center - vec2f(dx, 0.0));
+        let gy = field_at(center + vec2f(0.0, dx)) - field_at(center - vec2f(0.0, dx));
+        var push = -vec2f(gx, gy) / (2.0 * dx) * 1600.0 * u.look.z * near;
+        let most = 70.0 * u.look.z;
+        if (length(push) > most) {
+            push = push * (most / length(push));
+        }
+        center += push;
+        pickup = field_at(center) * near;
+    }
 
     let grain = mix(0.0024, 0.0095, pow(rnd(ii, 4u), 3.0));
     let r0 = grain * ppu;
@@ -153,13 +238,13 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let flare = pow(facing, 40.0) * 34.0 * u.bloom.z;
 
     let beam = rays(center / u.size, t, aspect) * u.place.w;
-    let lit = 0.020 + 2.2 * beam;
+    let lit = 0.020 + 2.2 * beam + 1.4 * pickup;
     let fog = exp(-p.z * 0.10);
     let inside = select(0.0, 1.0, ndc.x > -1.3 && ndc.x < 1.3 && ndc.y > -1.3 && ndc.y < 1.3);
     // Diffuse light of the face as it turns, and the flare, which needs a beam to be seen.
     let diffuse = (0.35 + 0.65 * facing) * lit;
     let glint = flare * (0.10 + beam);
-    let strength = u.look.x * 1.5 * (0.30 + 0.70 * rnd(ii, 7u)) * fog * seam * inside;
+    let strength = u.look.x * 1.5 * (0.30 + 0.70 * rnd(ii, 7u)) * fog * seam * inside * keep;
     let gold = u.color.rgb;
     // The face's own color is gold, deeper or paler from flake to flake; a flare is the light's
     // own color off the metal, near white.
@@ -172,14 +257,20 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
 
     var corners = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0), vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0));
     let half = r * 1.12 + 1.0;
-    let at = center + corners[vi] * half;
+    // Signing in, a flake streaks away from the middle as the camera passes it: its disc is
+    // drawn stretched along that line, its light spread over the longer shape.
+    let away = center - u.size * 0.5;
+    let dir = select(vec2f(1.0, 0.0), normalize(away), length(away) > 1.0);
+    let stretch = 1.0 + 14.0 * ease * (1.0 - ease) * u.enter.y / p.z;
+    let c = corners[vi];
+    let at = center + dir * (c.x * half * stretch) + vec2f(-dir.y, dir.x) * (c.y * half);
     o.pos = vec4f(at / u.size * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.0, 1.0);
     if (energy <= 0.0) {
         o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
     }
-    o.local = corners[vi] * half;
+    o.local = c * half;
     o.radius = r;
-    o.light = tint * strength * total / (r * r);
+    o.light = tint * strength * total / (r * r * stretch);
     return o;
 }
 
@@ -215,8 +306,35 @@ fn fs_down(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     return vec4f(c * smoothstep(0.015, 0.12, m), 0.0);
 }
 
-fn blur(fc: vec4f, dir: vec2i) -> vec4f {
-    let lim = vec2i(u.bloom.xy) - vec2i(1);
+// The field's first step: each of its pixels the mean coverage of the 4 by 4 mask pixels it
+// covers, the mask standing `field.x` pixels in from its corner.
+@fragment
+fn fs_field_down(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+    let base = vec2i(fc.xy) * 4 - vec2i(i32(u.field.x));
+    let size = vec2i(u.shape.zw);
+    var a = 0.0;
+    for (var j = 0; j < 4; j++) {
+        for (var i = 0; i < 4; i++) {
+            let q = base + vec2i(i, j);
+            if (q.x >= 0 && q.y >= 0 && q.x < size.x && q.y < size.y) {
+                a += textureLoad(mask, q, 0).a;
+            }
+        }
+    }
+    return vec4f(a / 16.0, 0.0, 0.0, 0.0);
+}
+
+@fragment
+fn fs_field_h(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+    return blur(fc, vec2i(1, 0), vec2i(u.field.yz) - vec2i(1));
+}
+
+@fragment
+fn fs_field_v(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+    return blur(fc, vec2i(0, 1), vec2i(u.field.yz) - vec2i(1));
+}
+
+fn blur(fc: vec4f, dir: vec2i, lim: vec2i) -> vec4f {
     let at = vec2i(fc.xy);
     var c = vec3f(0.0);
     var total = 0.0;
@@ -230,12 +348,12 @@ fn blur(fc: vec4f, dir: vec2i) -> vec4f {
 
 @fragment
 fn fs_blur_h(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    return blur(fc, vec2i(1, 0));
+    return blur(fc, vec2i(1, 0), vec2i(u.bloom.xy) - vec2i(1));
 }
 
 @fragment
 fn fs_blur_v(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    return blur(fc, vec2i(0, 1));
+    return blur(fc, vec2i(0, 1), vec2i(u.bloom.xy) - vec2i(1));
 }
 
 fn encode(c: vec3f) -> vec3f {
@@ -286,7 +404,17 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     c *= mix(1.8, 1.0, dark);
     // The rays, as volumes of light in the air.
     let cream = mix(gold, vec3f(1.0, 0.93, 0.82), 0.62);
-    c += cream * rays(uv, t, aspect) * 0.085 * u.place.w * u.look.x;
+    // The shape's shadow down the rays: how much of it stands between here and the light.
+    var shadow = 0.0;
+    if (u.field.w > 0.5) {
+        let source = vec2f(-0.1 / aspect, -0.45) * u.size;
+        let toward = normalize(source - local);
+        for (var k = 1; k <= 10; k++) {
+            shadow += field_at(local + toward * f32(k) * 14.0 * u.look.z) * (1.0 - f32(k) / 11.0);
+        }
+        shadow = clamp(shadow * 0.45, 0.0, 0.85);
+    }
+    c += cream * rays(uv, t, aspect) * 0.085 * u.place.w * u.look.x * (1.0 - shadow);
     // The flakes and their bloom, held back down the middle where the text sits.
     let calm = exp(-pow((uv.x - 0.5) / 0.19, 2.0)) * smoothstep(0.98, 0.7, uv.y);
     let texel = vec2i(clamp(local, vec2f(0.0), u.size - vec2f(1.0)));
@@ -298,5 +426,30 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     let n = ign(fc.xy + u.cam.z * 5.588) + ign(fc.yx * 1.31 + u.cam.z * 3.17 + 17.0) - 1.0;
     let e = clamp(encode(c) + vec3f(n / 255.0), vec3f(0.0), vec3f(1.0));
     let out = select(decode(e), e, u.cam.w > 0.5);
-    return vec4f(out, 1.0);
+    // Premultiplied by the opacity of a fading ancestor: what is behind shows through.
+    let op = u.layer.z;
+    return vec4f(out * op, op);
+}
+
+// The front layer: only the flakes nearer than the shape, and their bloom, added over the
+// interface. Near the shape only, and held off its own pixels (at most a fifth of their light
+// over a letter), so the text under them stays legible.
+@fragment
+fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+    if (fc.x < u.clip.x || fc.y < u.clip.y || fc.x >= u.clip.z || fc.y >= u.clip.w) {
+        discard;
+    }
+    let local = fc.xy - u.place.xy;
+    let texel = vec2i(clamp(local, vec2f(0.0), u.size - vec2f(1.0)));
+    var c = textureLoad(src, texel, 0).rgb + bloom_at(local) * 1.1;
+    if (u.field.w > 0.5) {
+        let r = u.shape;
+        let q = clamp(local, r.xy, r.xy + r.zw);
+        let d = length(local - q);
+        c *= 1.0 - smoothstep(80.0 * u.look.z, 260.0 * u.look.z, d);
+        c *= 1.0 - 0.8 * clamp(field_at(local) * 2.5 + mask_at(local), 0.0, 1.0);
+    }
+    c = c / (1.0 + c * 0.85);
+    let out = select(c, encode(c), u.cam.w > 0.5) * u.layer.z;
+    return vec4f(out, 0.0);
 }

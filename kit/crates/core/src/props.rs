@@ -295,6 +295,9 @@ pub struct Props {
     /// A scene element's numbers, by name; a scene documents the ones it reads and their
     /// defaults, and ignores the others.
     pub params: Option<std::collections::BTreeMap<String, f32>>,
+    /// A scene element's shape: the id of another element whose shape the scene takes (the
+    /// clock it draws around; docs/scenes.md).
+    pub shape: Option<String>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;
     /// [`crate::paragraph`]).
     pub slot: Option<String>,

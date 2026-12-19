@@ -24,6 +24,7 @@ import { Button, Column, Text } from "@rouge-kit/components";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { LockClock } from "./lockClock.tsx";
+import { GoldBackground } from "./goldBackground.tsx";
 import { UserRow } from "./userRow.tsx";
 import { ChosenUser } from "./chosenUser.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
@@ -237,6 +238,8 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const showsPerson = !isRow && !(design === "b" && isAtRest);
   const showsRow = isRow || (showsPerson && users.length > 1);
   const isFieldHidden = isAtRest || isUnlocked;
+  // The gold is drawn around the clock's time: its far part under it, its near part over it.
+  const isGold = background === "gold";
 
   return (
     <Layout
@@ -245,11 +248,14 @@ export const LockScreen: FC<LockScreenProps> = props => {
       testID={testID}
       style={{ w, h }}
     >
-      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} shine={shine} />
+      <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf={isGold ? "lock-time" : undefined} />
       {showsClock ? (
         <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : design === "c" ? 0.1 : 0.1)), 0, null] }}>
           <LockClock isLarge={design === "b"} />
         </Across>
+      ) : null}
+      {isGold && showsClock ? (
+        <GoldBackground w={w} h={h} speed={speed} density={density} isFrozen={isFrozen} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf="lock-time" layer="front" />
       ) : null}
       {design === "b" && isAtRest ? (
         <>

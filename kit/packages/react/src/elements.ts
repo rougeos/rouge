@@ -365,6 +365,9 @@ export interface SurfaceProps extends BaseProps {
 export interface SceneProps extends BaseProps {
   scene: string;
   params?: Readonly<Record<string, number>>;
+  /** The id (`testID`) of another element whose shape the scene takes: the gold draws around it
+   *  (docs/scenes.md). */
+  shape?: string;
 }
 
 /** A text element. A text element inside another is a run of the same paragraph, not a box
