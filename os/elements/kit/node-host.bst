@@ -1,0 +1,160 @@
+# The framework's native module, kit_node_host.node (kit/crates/node-host),
+# with the renderer built in, and the design language's fonts (tasks T074,
+# T257; kit/docs/proposals/framework-on-the-image.md, stage 1). TEST and dev
+# images only (oci/test/stack.bst); the lint checks that no product image
+# carries it.
+#
+# Built WITHOUT the renderer's spell checking (`--no-default-features`
+# turns off kit's `hunspell` feature): it links `spellbook`, which is
+# MPL-2.0, and whether an MPL-2.0 crate may ship is the owner's open
+# question (Q71). Do not turn it on here until the owner has answered; the
+# licence step below fails the build if an MPL-2.0 (or GPL-family) crate is
+# compiled in. Text fields then do no spell checking on this image.
+#
+# Sources: our repository at a pinned commit (kit/ lives outside os/, which
+# is all that os/tools/bst sees), then the cargo-vendor source
+# (docs/cargo-source.md), which vendors every crate of kit/Cargo.lock, the
+# renderer's fork included, at fetch time and pins the tree by a digest.
+# Moving the commit: `os/tools/bst source track kit/node-host.bst`.
+#
+# The module links only libc, libm and libgcc_s; Wayland, xkbcommon, EGL,
+# Vulkan and fontconfig are loaded at run time (dlopen), so they are
+# run-time dependencies. Node is not needed to build it: Node-API's symbols
+# are resolved when Node loads it.
+kind: manual
+
+sources:
+- kind: git_repo
+  url: github:rougeos/rouge.git
+  track: main
+  ref: ea3148cfebe76f9be3faefec2af36e3368a6b47b
+- kind: cargo-vendor
+  manifest: kit/Cargo.toml
+  ref: 47f74a8767123409cb0f9a2a9da58d297776c7ca42549c68c4c406e69e783486
+- kind: local
+  path: files/kit
+  directory: os-files
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
+- freedesktop-sdk.bst:components/pkg-config.bst
+# Headers and .pc files that some -sys crates look for at build time even
+# though the libraries are loaded at run time.
+- freedesktop-sdk.bst:components/fontconfig.bst
+- freedesktop-sdk.bst:components/libxkbcommon.bst
+- freedesktop-sdk.bst:components/wayland.bst
+
+depends:
+- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+# Loaded at run time by the renderer (dlopen).
+- freedesktop-sdk.bst:components/fontconfig.bst
+- freedesktop-sdk.bst:components/libglvnd.bst
+- freedesktop-sdk.bst:components/libxkbcommon.bst
+- freedesktop-sdk.bst:components/vulkan-icd-loader.bst
+- freedesktop-sdk.bst:components/wayland.bst
+- freedesktop-sdk.bst:components/xorg-data-xkeyboard-config.bst
+
+variables:
+  kitdir: '%{prefix}/lib/rouge/kit'
+  licensedir: '%{datadir}/licenses/rouge-kit'
+  # Compile jobs; the measurement may set it lower (proposal section 1,
+  # the first lever).
+  kit-jobs: '${MAXJOBS}'
+
+environment:
+  MAXJOBS: '%{max-jobs}'
+  CARGO_HOME: '%{build-root}/.cargo-home'
+
+environment-nocache:
+- MAXJOBS
+
+config:
+  build-commands:
+  - |
+    cd kit
+    # rust-toolchain.toml names the version rustup would fetch; the element
+    # builds with freedesktop-sdk's Rust.
+    rm -f rust-toolchain.toml
+    {
+      echo "rustc=$(rustc --version)"; echo "cargo=$(cargo --version)"
+      echo "processors=$(nproc)"; echo "jobs=%{kit-jobs}"
+      echo "features=--no-default-features (no hunspell)"
+      echo "kit's release profile:"; while IFS= read -r l; do case "$l" in '[profile.release'*) p=1 ;; '') p= ;; esac; [ -n "${p:-}" ] && echo "$l"; done < Cargo.toml
+    } | tee ../kit-build-settings.txt
+    bash ../os-files/build-measured ../kit-build-memory.txt \
+      cargo build --release --frozen --offline -p kit-node-host --no-default-features --jobs "%{kit-jobs}"
+
+  install-commands:
+  - install -Dm755 kit/target/release/libkit_node_host.so "%{install-root}%{kitdir}/kit_node_host.node"
+  - install -Dm644 kit/fonts/files/InterVariable.ttf "%{install-root}%{kitdir}/fonts/InterVariable.ttf"
+  - install -Dm644 kit/fonts/files/InterVariable-Italic.ttf "%{install-root}%{kitdir}/fonts/InterVariable-Italic.ttf"
+  - install -Dm644 kit/fonts/files/FiraCode-VF.ttf "%{install-root}%{kitdir}/fonts/FiraCode-VF.ttf"
+  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
+  - install -Dm644 kit/fonts/files/FiraCode-LICENSE.txt "%{install-root}%{licensedir}/fonts/FiraCode-LICENSE.txt"
+  # How it was built and what it took (the measurement, T257).
+  - install -Dm644 kit-build-settings.txt "%{install-root}%{datadir}/rouge-kit/build/settings.txt"
+  - install -Dm644 kit-build-memory.txt "%{install-root}%{datadir}/rouge-kit/build/memory.txt"
+  # Licences. Vendoring follows the lock file, which also holds crates this
+  # build does not compile (spellbook among them: kit's own default has
+  # hunspell on), so the check is on the crates COMPILED: cargo tree for
+  # this build's package, features and platform. Each one's licence files
+  # are installed with an index; the build fails on a vendored folder count
+  # that differs from the lock file, on a compiled crate with neither a
+  # licence file nor a licence field, and on a compiled crate whose licence
+  # is MPL or GPL-family with no permissive alternative. The build sandbox
+  # has no sed or grep: plain shell.
+  - |
+    set -eu
+    v=.cargo-home/vendor
+    out="%{install-root}%{licensedir}/crates"
+    want=0; name=""; ver=""
+    while IFS= read -r line; do
+      case "$line" in
+        '[[package]]') name=""; ver="" ;;
+        'name = "'*) name=${line#name = \"}; name=${name%\"} ;;
+        'version = "'*) ver=${line#version = \"}; ver=${ver%\"} ;;
+        'source = '*)
+          want=$((want + 1))
+          [ -d "$v/$name-$ver" ] || { echo "licences: $name $ver is in the lock file but not vendored"; exit 1; } ;;
+      esac
+    done < kit/Cargo.lock
+    have=$(( $(ls "$v" | wc -l) ))
+    [ "$have" -eq "$want" ] || { echo "licences: $have vendored folders, $want packages in the lock file"; exit 1; }
+    (cd kit && cargo tree --frozen --offline -p kit-node-host --no-default-features -e normal,build \
+       --prefix none --format '{p}|{l}') | sort -u > compiled.txt
+    mkdir -p "$out"
+    printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
+    n=0; ours=0
+    while IFS='|' read -r p lic; do
+      lic=${lic% (\*)}
+      set -- $p
+      c="$1-${2#v}"
+      [ ! -e "$out/$c" ] || continue
+      case "$lic" in
+        *MPL*|*GPL*|*EUPL*|*EPL-*|*CDDL*|*OSL-*)
+          case "$lic" in
+            *MIT*|*Apache-2.0*) ;;
+            *) echo "licences: $c is compiled in and its licence is $lic, with no permissive alternative"; exit 1 ;;
+          esac ;;
+      esac
+      d="$v/$c"
+      if [ ! -d "$d" ]; then
+        # Our own workspace crates (path packages): the repository's LICENSE.
+        case "$p" in *"(/"*) ours=$((ours + 1)); mkdir -p "$out/$c"; continue ;; esac
+        echo "licences: $c is compiled but not vendored"; exit 1
+      fi
+      files=""
+      for f in "$d"/*; do
+        case "${f##*/}" in
+          [Ll][Ii][Cc][Ee][Nn][CcSs][Ee]* | [Cc][Oo][Pp][Yy][Ii][Nn][Gg]* | [Nn][Oo][Tt][Ii][Cc][Ee]* | [Uu][Nn][Ll][Ii][Cc][Ee][Nn][Ss][Ee]*)
+            files="$files ${f##*/}" ;;
+        esac
+      done
+      [ -n "$lic$files" ] || { echo "licences: $c has neither a licence file nor a licence field"; exit 1; }
+      mkdir -p "$out/$c"
+      for f in $files; do cp -R "$d/$f" "$out/$c/"; done
+      printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
+      n=$((n + 1))
+    done < compiled.txt
+    echo "licences: $have vendored crates ($want in the lock file); $n compiled crates with their licence files, $ours of our own"
