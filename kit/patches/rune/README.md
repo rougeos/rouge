@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
 
 ## Moving to a newer upstream
 
@@ -696,6 +696,24 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   under our compositor started as an ordinary client (no layer-shell offered) exits 69 with the
   reason; under sway (layer-shell offered) it is shown. The renderer's own tests are not run.
 - **In the pin** since 2026-12-19: ec0203aa (tag pin-2026-12-19a). Who uses it: `kit-backend-rune`'s `shell.rs` (T242).
+
+### Rendering: a view tree painted off screen on the CPU
+
+- **What**: one public method, `Runtime::paint_on_cpu(painter, size, pixels)`, in
+  `crates/rune/src/render/cpu_boot.rs` (37 lines; the file is `offscreen-cpu.patch` beside this
+  one). It turns the frame a windowless runtime (`App::headless_runtime`) last built into the CPU
+  painter's scene, fills the glyph masks it queued, and paints it into a premultiplied BGRA
+  buffer. A frame with anything only the GPU draws is refused with the first such thing
+  (`NeedsGpu`), never drawn without it.
+- **Why**: the framework's off-screen pictures (kit/docs/pictures.md, T258), which the
+  compositor's painter is built on, must render with no window, surface or GPU device. The CPU
+  painter and the windowless runtime were both public already; the step between them was private
+  to the renderer's headless tooling, so this is the smallest door.
+- **Tested**: type-checked with `kit-backend-rune` against a clone of the fork at ec0203aa with
+  the patch applied, then proved through the framework's `pictures` behaviour part. The
+  renderer's own tests are not run.
+- **In the pin** since 2026-12-19: e997ebc3 (tag pin-2026-12-19b). Who uses it:
+  `kit-backend-rune`'s `picture.rs` (T258).
 
 ## Open
 
