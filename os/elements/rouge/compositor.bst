@@ -4,6 +4,11 @@
 # runs anvil. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
+# The pin is after the outside review's fixes (d29227e7) and the shell's
+# processes (9772de71): layer-shell is offered to the shell's own processes,
+# which the compositor starts with `--shell <command>`; there is no
+# `--layer-shell` option any more.
+#
 # Sources: desktop/compositor/ lives outside os/, which is all that
 # os/tools/bst sees, so the element takes our repository at a pinned commit
 # of main, then the cargo-vendor source (docs/cargo-source.md), which
@@ -18,7 +23,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: a8b0d25489bb7797b4960e9c7f8ca28f4aabe770
+  ref: 6212ed31b59c18367849396f81754cf1aa267f88
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: f917fd48d54ac20446e8b00154274ac62b6156e72b61c4c4752f01f9cf65bd67
