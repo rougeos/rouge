@@ -6,6 +6,11 @@
 //! switched to the CPU painter before its first frame, and is painted with
 //! `Runtime::paint_on_cpu` (patches/rune/README.md, "a view tree painted off screen"). A tree that
 //! needs the GPU is refused with what it needs; it is never drawn without it.
+//!
+//! Each picture is made inside the renderer's scoped headless state, on this thread only: a
+//! windowless runtime made outside it would mark the whole process headless for good, and a
+//! window's app would lose its system credentials, dialogs, notifications and sound.
+
 
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
@@ -40,7 +45,7 @@ pub(crate) fn render(spec: Spec, batch: Batch, done: Done) {
                 for (spec, batch, done) in rx {
                     kit_core::picture::started(spec);
                     let t0 = Instant::now();
-                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| paint(spec, batch)))
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rune::credentials::scoped_headless(|| paint(spec, batch))))
                         .unwrap_or_else(|p| {
                             let why = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
                             Err(Failure::new(FailKind::Failed, format!("the renderer panicked: {why}")))
@@ -85,10 +90,20 @@ fn paint(spec: Spec, batch: Batch) -> Result<Picture, Failure> {
     rt.frame(0.0);
     rt.frame(0.0);
     let mut pixels = vec![0u8; w as usize * h as usize * 4];
-    let mut painter = CpuPainter::new(painter_threads());
-    rt.paint_on_cpu(&mut painter, (w, h), &mut pixels)
-        .map_err(|why| Failure::new(FailKind::NeedsGpu, format!("the tree uses {} (drawn only by a GPU)", why.name())))?;
+    // One painter for the thread (its worker threads are made once); it forgets the last
+    // picture, which was of another tree and maybe another size.
+    PAINTER.with(|p| {
+        let mut p = p.borrow_mut();
+        let painter = p.get_or_insert_with(|| CpuPainter::new(painter_threads()));
+        painter.forget();
+        rt.paint_on_cpu(painter, (w, h), &mut pixels)
+    })
+    .map_err(|why| Failure::new(FailKind::NeedsGpu, format!("the tree uses {} (drawn only by a GPU)", why.name())))?;
     Ok(Picture { width: w, height: h, pixels })
+}
+
+thread_local! {
+    static PAINTER: std::cell::RefCell<Option<CpuPainter>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Threads the painter may use: half the processors, at least one and at most four, so a

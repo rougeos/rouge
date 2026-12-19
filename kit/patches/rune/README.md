@@ -712,7 +712,25 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Tested**: type-checked with `kit-backend-rune` against a clone of the fork at ec0203aa with
   the patch applied, then proved through the framework's `pictures` behaviour part. The
   renderer's own tests are not run.
-- **In the pin** since 2026-12-19: e997ebc3 (tag pin-2026-12-19b). Who uses it:
+- **In the pin** since 2026-12-19: e997ebc3 (tag pin-2026-12-19b); now 51400f37 (tag
+  pin-2026-12-19c). Who uses it: `kit-backend-rune`'s `picture.rs` (T258).
+
+### Headless state: a scope for a windowless runtime
+
+- **What**: one public function, `rune::credentials::scoped_headless(f)`, in
+  `crates/rune/src/credentials.rs` (10 lines; the file is `scoped-headless.patch` beside this one).
+  It runs `f` under the guard the renderer's own scoped runs use (`HeadlessRuntimeGuard`), which
+  marks only the calling thread headless while `f` runs.
+- **Why**: `App::headless_runtime` marks the whole process headless for good (its system
+  credentials become the in-memory store; dialogs, notifications, printing, `open_path` and sound
+  go silent). Right for a scripted run, wrong for a window's app that renders an off-screen
+  picture (kit/docs/pictures.md, T258): a canvas that rendered a frame piece would have lost its
+  dialogs. The cost accepted: while a picture renders (1 to 10 ms), `open_path` and `reveal_path`
+  are suppressed on every thread, as in any scoped headless run.
+- **Tested**: type-checked with `kit-backend-rune` against a clone of the fork at e997ebc3 with the
+  patch applied, then proved through the `pictures` behaviour part. The renderer's own tests are
+  not run.
+- **In the pin** since 2026-12-19: 51400f37 (tag pin-2026-12-19c). Who uses it:
   `kit-backend-rune`'s `picture.rs` (T258).
 
 ## Open
