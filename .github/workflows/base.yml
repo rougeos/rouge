@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/node]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -134,6 +134,12 @@ jobs:
                  printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^- origin: junction$/{/^- origin: junction$/!d;}' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
         echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
         echo "FDSDK_ALL_KEY=fdsdk-all-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
+        # Node (rouge/nodejs.bst, task T231): keyed on what decides its
+        # build, which is its own file, the source aliases and the
+        # freedesktop-sdk key above (the junction, the plugin junctions,
+        # project.conf without our local plugins' block); not the kernel or
+        # accounts options, which it does not read, nor the rest of os/.
+        echo "NODE_KEY=own-${{ matrix.arch }}-node-$({ git ls-files -s os/elements/rouge/nodejs.bst os/include/aliases.yml; hf; } | sha256sum | cut -c1-20)" >> "$GITHUB_ENV"
         # The image job's peak use of disk is above what is free before the
         # cleanup, so the cleanup is needed; it runs while the caches are
         # restored and the build starts (task T084).
@@ -151,6 +157,17 @@ jobs:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
         restore-keys: own-${{ matrix.arch }}-kernel-
+    # Node, like the kernel: an hour or more to build, in an entry of its
+    # own so that a change elsewhere under os/ restores it. A branch's first
+    # run restores main's entry by the prefix.
+    - name: Restore Node from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: node-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
+        restore-keys: own-${{ matrix.arch }}-node-
     - name: Restore our other elements from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: own-cache
@@ -205,6 +222,7 @@ jobs:
       run: |
         t0=$(date +%s)
         sudo -E os/tools/own-cache import own-cache-kernel
+        sudo -E os/tools/own-cache import own-cache-node
         sudo -E os/tools/own-cache import own-cache
         sudo -E os/tools/own-cache import fdsdk-cache
         sudo -E os/tools/own-cache import fdsdk-all-cache
@@ -212,6 +230,7 @@ jobs:
         echo "fdsdk_cache_hit=${{ steps.fdsdk-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "fdsdk_all_cache_hit=${{ steps.fdsdk-all-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
     - name: Cache coverage
       run: |
@@ -270,8 +289,9 @@ jobs:
         if [ "${KERNEL}" = rouge ]; then
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kernel) -- --option kernel rouge | tail -3
         fi
-        sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
-        { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
+        sudo -E os/tools/own-cache export own-cache-node ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} node) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache own-cache-kernel own-cache-node 2>/dev/null || true
+        { du -sh own-cache own-cache-kernel own-cache-node 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-own
       if: env.OWN_CACHE_SAVE == 'true' && steps.own-cache.outputs.cache-hit != 'true' && hashFiles('own-cache/buildstream/artifacts/refs/**') != ''
@@ -287,6 +307,15 @@ jobs:
       with:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
+    # Node, with the kernel's guards: never an empty entry, and saved after
+    # a failed build when Node itself did build. Only artifacts BuildStream
+    # holds complete are exported, so a failed or cut compile saves nothing.
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-node
+      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-node/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-fdsdk
       if: env.OWN_CACHE_SAVE == 'true' && env.FDSDK_BUILT != '' && env.FDSDK_BUILT != '0' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
@@ -382,10 +411,12 @@ jobs:
         f=out/cache-${{ matrix.arch }}.txt; a=${{ matrix.arch }}
         if [ "${{ steps.save-own.outcome }}" = success ]; then os/tools/gh-cache check "$OWN_KEY" own_cache | tee -a $f; fi
         if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
+        if [ "${{ steps.save-node.outcome }}" = success ]; then os/tools/gh-cache check "$NODE_KEY" node_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
         os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
+        os/tools/gh-cache prune "own-$a-node-" 2
         # Cumulative (each holds all before it, or all this build used):
         # the newest is enough. On main this deletes the entry a resave
         # superseded, unless it is under two hours old (then the next run's

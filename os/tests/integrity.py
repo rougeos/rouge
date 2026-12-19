@@ -2395,6 +2395,45 @@ def t_product_dev_door():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+NODE_VERSION = "v26.15.0"   # rouge/nodejs.bst
+NODE_CHECKS = ("esm", "sqlite", "crypto", "zlib", "fs", "child_process", "intl", "addon", "worker_threads", "net")
+
+
+def t_node():
+    """N1 (task T231): Node in the TEST image, built from source
+    (rouge/nodejs.bst), runs what the desktop's shell and apps use; and
+    what the Noto fonts added beside it give fontconfig (recorded)."""
+    crit = (f"`node --version` is {NODE_VERSION}; a trivial script prints its result; check.mjs, an ES module run as "
+            "nobody, reports ok for " + ", ".join(NODE_CHECKS) + " (node:sqlite, node:crypto, node:zlib with Brotli and "
+            "zstd, node:fs, node:child_process, Intl in French, Japanese and Polish, a native module built against the "
+            "element's headers loaded through createRequire, node:worker_threads, node:net) and finishes; no npm, npx "
+            "or corepack and no Node headers in the image. The fonts are recorded, not judged")
+    d = overlay("N1")
+    ev, ok = [], True
+    with vm(d, "N1") as v:
+        v.login(300)
+        _, out = v.run("/usr/libexec/rouge-test/node/rouge-test-node", timeout=180)
+        k = kv(out)
+        checks = {c: k.get(c) for c in NODE_CHECKS}
+        n_ok = (k.get("node_version") == NODE_VERSION
+                and k.get("trivial") == "2,4,6"
+                and all(r == "ok" for r in checks.values())
+                and k.get("done") == "yes" and k.get("check_exit") == "0"
+                and k.get("headers_in_image") == "no" and not k.get("npm_in_image", "").strip())
+        ok &= n_ok
+        ev.append(f"-- node ({'ok' if n_ok else 'NOT OK'}): " + ", ".join(f"{c} {r}" for c, r in checks.items()) + f"\n{out}")
+        _, fonts = v.run("echo fc_list=$(fc-list | wc -l); echo fc_list_noto=$(fc-list | grep -ci noto); "
+                         "echo \"sans=$(fc-match sans)\"; echo \"serif=$(fc-match serif)\"; "
+                         "echo \"ja=$(fc-match sans:lang=ja)\"; echo \"zh=$(fc-match sans:lang=zh-cn)\"; "
+                         "echo \"ko=$(fc-match sans:lang=ko)\"; echo \"ar=$(fc-match sans:lang=ar)\"; "
+                         "echo \"he=$(fc-match sans:lang=he)\"; echo \"emoji=$(fc-match emoji)\"; "
+                         "echo \"emoji_char=$(fc-match ':charset=1f600')\"; du -sh /usr/share/fonts/* 2>/dev/null", timeout=120)
+        ev.append(f"-- fonts (recorded)\n{fonts}")
+        v.poweroff()
+    record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module",
+           crit, ok, "\n".join(ev))
+
+
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
@@ -2403,6 +2442,7 @@ TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 a
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["PD"] = t_product_dev_door  # the product refuses it
+TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
 
 
 def main():
