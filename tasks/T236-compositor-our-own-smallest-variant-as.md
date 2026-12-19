@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T02:36Z
+updated: 2026-12-19T02:37Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ This first stage is the smallest thing worth having: one output, the seat from l
 ## Log
 
 - 2026-12-19T02:36Z started
+- 2026-12-19T02:37Z Started: branch kit/t236 from origin/main; making own VM (build/mac-vm-comp, port 2292) from base run 50425448809 in the background; reading the proof's compositor code.
