@@ -92,6 +92,9 @@ pub struct MoveGrab {
     pub start_data: GrabStartData<Comp>,
     pub window: Window,
     pub initial: Point<i32, Logical>,
+    /// Started on a maximized window: it leaves that state on the first
+    /// motion of more than a few points.
+    pub zoomed: bool,
 }
 
 impl PointerGrab<Comp> for MoveGrab {
@@ -109,6 +112,13 @@ impl PointerGrab<Comp> for MoveGrab {
             return;
         }
         let delta = event.location - self.start_data.location;
+        if self.zoomed {
+            if delta.x.abs() + delta.y.abs() < 4.0 {
+                return;
+            }
+            self.zoomed = false;
+            self.initial = data.leave_zoom_for_move(&self.window, self.start_data.location);
+        }
         let loc = (self.initial.to_f64() + delta).to_i32_round();
         data.space.relocate_element(&self.window, loc);
         data.schedule_redraw();

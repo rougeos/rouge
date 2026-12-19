@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Where a picture comes from.
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -106,8 +106,93 @@ pub enum State {
     Loading,
     /// On screen: its own size in pixels.
     Shown { width: u32, height: u32 },
-    /// It cannot be drawn, and why; the element draws its style alone.
-    Failed(String),
+    /// It cannot be drawn: what kind of failure, and the text for a log. The element draws its
+    /// style alone.
+    Failed { kind: FailKind, detail: String },
+}
+
+/// Why a picture cannot be drawn, in words an app can branch on (`onError`'s `kind`).
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum FailKind {
+    /// No file at the path.
+    NotFound,
+    /// There is something at the path, but it cannot be read (permissions, not a regular file,
+    /// a read error).
+    Unreadable,
+    /// Not a format the framework decodes.
+    Unsupported,
+    /// A format the framework decodes, but the file or bytes are broken.
+    Corrupt,
+    /// Larger than the limits (a side over 8192 pixels, or more than 256 MiB).
+    TooLarge,
+}
+
+impl FailKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            FailKind::NotFound => "notFound",
+            FailKind::Unreadable => "unreadable",
+            FailKind::Unsupported => "unsupported",
+            FailKind::Corrupt => "corrupt",
+            FailKind::TooLarge => "tooLarge",
+        }
+    }
+}
+
+/// What the backend found out about a source that failed to decode, from the source itself and
+/// never from the decoder's text: the decoder says only whether a file was missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Found {
+    /// The decoder said the file is missing.
+    Missing,
+    /// The file could not be opened or read, or is not a regular file.
+    Unreadable,
+    /// The file is longer than a source may be.
+    TooLong,
+    /// Its header was read: `format` whether it is a raster format we decode (`None` when no
+    /// raster header was recognized at all), `within` whether its dimensions are within the
+    /// limits, and `signature` whether its first bytes are those of a format we decode (an SVG
+    /// included).
+    Header { format: Option<bool>, within: bool, signature: bool },
+}
+
+/// The kind of a failure from what was found ([`Found`]).
+pub fn fail_kind(found: Found) -> FailKind {
+    match found {
+        Found::Missing => FailKind::NotFound,
+        Found::Unreadable => FailKind::Unreadable,
+        Found::TooLong => FailKind::TooLarge,
+        // A raster header we recognized: a format we do not decode, too large, or broken after
+        // its header.
+        Found::Header { format: Some(false), .. } => FailKind::Unsupported,
+        Found::Header { format: Some(true), within: false, .. } => FailKind::TooLarge,
+        Found::Header { format: Some(true), within: true, .. } => FailKind::Corrupt,
+        // No header recognized: broken if it starts as one of ours does, otherwise not ours.
+        Found::Header { format: None, signature: true, .. } => FailKind::Corrupt,
+        Found::Header { format: None, signature: false, .. } => FailKind::Unsupported,
+    }
+}
+
+/// Whether `head` (a source's first bytes) starts as a format the framework decodes does: PNG,
+/// JPEG, GIF, WebP, BMP, ICO or CUR, or SVG (text that opens with `<svg` or an XML declaration,
+/// after a byte-order mark and white space).
+pub fn decoded_signature(head: &[u8]) -> bool {
+    let raster = head.starts_with(b"\x89PNG\r\n\x1a\n")
+        || head.starts_with(&[0xFF, 0xD8, 0xFF])
+        || head.starts_with(b"GIF87a")
+        || head.starts_with(b"GIF89a")
+        || (head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WEBP")
+        || head.starts_with(b"BM")
+        || head.starts_with(&[0, 0, 1, 0])
+        || head.starts_with(&[0, 0, 2, 0]);
+    if raster {
+        return true;
+    }
+    let text = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(head);
+    let start = text.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(text.len());
+    let text = &text[start..];
+    text.starts_with(b"<svg") || text.starts_with(b"<?xml") || text.starts_with(b"<!--") || text.starts_with(b"<!DOCTYPE svg")
 }
 
 impl State {
@@ -116,7 +201,7 @@ impl State {
         match self {
             State::Loading => "loading",
             State::Shown { .. } => "shown",
-            State::Failed(_) => "failed",
+            State::Failed { .. } => "failed",
         }
     }
 }
@@ -268,5 +353,34 @@ mod tests {
         assert_eq!(bytes(991).as_deref(), Some(&b"abc"[..]));
         drop_bytes(991);
         assert!(bytes(991).is_none());
+    }
+
+    #[test]
+    fn a_failure_has_a_kind_from_what_was_found() {
+        use super::{FailKind as K, Found::*, fail_kind};
+        assert_eq!(fail_kind(Missing), K::NotFound);
+        assert_eq!(fail_kind(Unreadable), K::Unreadable);
+        assert_eq!(fail_kind(TooLong), K::TooLarge);
+        assert_eq!(fail_kind(Header { format: Some(false), within: true, signature: false }), K::Unsupported);
+        assert_eq!(fail_kind(Header { format: Some(true), within: false, signature: true }), K::TooLarge);
+        assert_eq!(fail_kind(Header { format: Some(true), within: true, signature: true }), K::Corrupt);
+        assert_eq!(fail_kind(Header { format: None, within: true, signature: true }), K::Corrupt);
+        assert_eq!(fail_kind(Header { format: None, within: true, signature: false }), K::Unsupported);
+        assert_eq!(serde_json::to_string(&K::TooLarge).unwrap(), "\"tooLarge\"");
+    }
+
+    #[test]
+    fn signatures_of_the_formats_we_decode() {
+        use super::decoded_signature as sig;
+        assert!(sig(b"\x89PNG\r\n\x1a\ngarbage"));
+        assert!(sig(&[0xFF, 0xD8, 0xFF, 0xE0]));
+        assert!(sig(b"GIF89a.."));
+        assert!(sig(b"RIFF\0\0\0\0WEBPVP8 "));
+        assert!(sig(b"\xEF\xBB\xBF  \n<svg xmlns=..."));
+        assert!(sig(b"<?xml version=\"1.0\"?>"));
+        assert!(!sig(&[1, 2, 3, 4]));
+        assert!(!sig(b"RIFF\0\0\0\0WAVE"));
+        assert!(!sig(b"\0\0\0\x1cftypavif"));
+        assert!(!sig(b"hello"));
     }
 }

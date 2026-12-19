@@ -207,7 +207,7 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
             }
-            ["decoration"] => {
+            ["decoration", mode @ ..] => {
                 let wn = win.as_mut().unwrap();
                 if wn.decoration.is_none() {
                     let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
@@ -215,7 +215,8 @@ fn main() {
                     cx.roundtrip();
                 }
                 let (before, dbefore) = (cx.state.configures, cx.state.decorations);
-                wn.decoration.as_ref().unwrap().set_mode(zxdg_toplevel_decoration_v1::Mode::ClientSide);
+                let mode = if mode == ["server"] { zxdg_toplevel_decoration_v1::Mode::ServerSide } else { zxdg_toplevel_decoration_v1::Mode::ClientSide };
+                wn.decoration.as_ref().unwrap().set_mode(mode);
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {} decorations {}", cx.state.configures - before, cx.state.decorations - dbefore)

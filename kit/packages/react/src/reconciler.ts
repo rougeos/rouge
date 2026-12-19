@@ -505,7 +505,7 @@ function handle(m: any, traced = false) {
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "dismiss": p.onDismiss?.(); break;
       case "load": p.onLoad?.({ width: m.width, height: m.height }); break;
-      case "loadfailed": p.onLoadFailed?.({ reason: m.reason }); break;
+      case "loadfailed": p.onLoadFailed?.({ kind: m.kind, detail: m.detail }); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;

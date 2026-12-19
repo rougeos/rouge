@@ -202,6 +202,48 @@ def background_app_check(w):
         log_tail(s)
 
 
+def background_wallpaper_check(w):
+    """The desktop's background given a wallpaper on its command line (T252): a 5K picture
+    (tests/data/pictures/wallpaper-5k.png, a gradient from #1f5f6b at its left through #6b8f71 to
+    #e0a458 at its right) covering the display, cropped on the two sides the display's aspect
+    ratio leaves over, under the window."""
+    path = os.path.join(KIT, "tests", "data", "pictures", "wallpaper-5k.png")
+    s = App(bundle=os.path.join(BACKGROUND, "dist", "app.mjs"), painter="shipped", n=8, cwd=BACKGROUND,
+            env={"KIT_IMAGE_TRACE": "1"}, args=["--wallpaper", path])
+    try:
+        s.wait_sockets(30)
+        surf = shown_surface(s)
+        end = time.time() + 20
+        while time.time() < end and "kit: image trace wallpaper shown" not in open(s.err_path, errors="replace").read():
+            time.sleep(0.05)
+        ow, oh = output_size()
+        # Cover: the picture's height fills the display's; of its width, the middle share shows.
+        shown = min(1.0, (ow / oh) / (5120 / 2880))
+        stops = [(0x1F, 0x5F, 0x6B), (0x6B, 0x8F, 0x71), (0xE0, 0xA4, 0x58)]
+
+        def at(t):
+            a, b, k = (stops[0], stops[1], t * 2) if t < 0.5 else (stops[1], stops[2], t * 2 - 1)
+            return tuple(round(a[i] + (b[i] - a[i]) * k) for i in range(3))
+
+        def t_of(x):
+            return (1 - shown) / 2 + shown * x / ow
+        # A shell app has no window to wait idle on: wait (bounded) for the picture's frame on
+        # screen, then read once.
+        end = time.time() + 5
+        while time.time() < end and not near(colour_at(8, oh // 2), at(t_of(8))):
+            time.sleep(0.1)
+        left, right, middle = colour_at(8, oh // 2), colour_at(ow - 8, 8), colour_at(ow // 2, oh - 8)
+        r = window_rect(w.p.pid)
+        inside = colour_at(r["x"] + r["width"] - 20, r["y"] + r["height"] - 20)
+        want = [at(t_of(8)), at(t_of(ow - 8)), at(t_of(ow // 2))]
+        check("shell.background-wallpaper", surf["bounds"][2:] == [ow, oh] and near(left, want[0]) and near(right, want[1])
+              and near(middle, want[2]) and near(inside, (255, 255, 255)),
+              {"output": [ow, oh], "left_right_middle": [left, right, middle], "wanted": want, "inside_window": inside})
+    finally:
+        s.stop()
+        log_tail(s)
+
+
 def bar_check(w):
     state = os.path.join(RUN, "shell-bar.json")
     with open(state, "w") as f:
@@ -294,7 +336,7 @@ def main():
     w = window()
     try:
         app_id_check(w)
-        for f in (background_check, background_app_check, bar_check, overlay_check, panel_check, delayed_check):
+        for f in (background_check, background_app_check, background_wallpaper_check, bar_check, overlay_check, panel_check, delayed_check):
             try:
                 f(w)
             except Exception as e:
