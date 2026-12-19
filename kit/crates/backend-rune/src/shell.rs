@@ -168,6 +168,7 @@ pub(crate) fn after_batch(host: &mut Host) {
         let names: Vec<&str> = surfaces.iter().map(|(_, s)| s.name.as_str()).collect();
         eprintln!("kit: {} shell surfaces ({}): one per process for now; only {} is shown", names.len(), names.join(", "), names[0]);
     }
+    *DECLARED.lock().unwrap() = surfaces.iter().map(|(id, s)| (*id, s.name.clone(), s.level)).collect();
     let first = surfaces.first().map(|(id, s)| (*id, (*s).clone()));
     let mut applied = APPLIED.lock().unwrap();
     let Some(o) = OVERLAY.get() else {
@@ -284,29 +285,33 @@ pub(crate) fn element(id: kit_core::NodeId, s: Option<&ShellSurface>, is_row: bo
     })
 }
 
-/// What the inspect interface says of the surface: its name, level and size, in our words.
-pub(crate) fn describe(host: &Host) -> serde_json::Value {
+/// The surfaces the tree declared at its last batch: their node, name and level.
+static DECLARED: Mutex<Vec<(kit_core::NodeId, String, Level)>> = Mutex::new(Vec::new());
+
+/// What the inspect interface's `tree` says in an app of shell surfaces: a `shell` root with one
+/// `shellSurface` node per surface, its id and label the surface's name, its value its level,
+/// its bounds its laid-out size, and `shown` among its states while it is shown.
+pub(crate) fn inspect_tree() -> kit_core::inspect::InspectNode {
     let applied = APPLIED.lock().unwrap().clone();
+    let declared = DECLARED.lock().unwrap().clone();
     let live = crate::live::shared();
-    let rects = &live.rects;
-    let list: Vec<serde_json::Value> = host
-        .tree
-        .shell_surfaces()
-        .iter()
-        .map(|(id, s)| {
-            let shown = applied.as_ref().is_some_and(|a| a.shown && a.node == *id);
-            let rect = rects.get(id).map(|l| l.get());
-            let reserved = RESERVED.load(Ordering::Relaxed);
-            serde_json::json!({
-                "name": s.name,
-                "level": s.level.name(),
-                "shown": shown,
-                "size": rect.map(|r| [r[2], r[3]]),
-                "reserved": (shown && reserved != u32::MAX).then_some(reserved),
-            })
+    let children = declared
+        .into_iter()
+        .map(|(id, name, level)| {
+            let shown = applied.as_ref().is_some_and(|a| a.shown && a.node == id);
+            let r = live.rects.get(&id).map(|l| l.get()).unwrap_or([0.0; 4]);
+            kit_core::inspect::InspectNode {
+                id: Some(name.clone()),
+                role: "shellSurface".into(),
+                label: Some(name),
+                value: Some(level.name().into()),
+                bounds: [0.0, 0.0, r[2], r[3]],
+                states: if shown { vec!["shown".into()] } else { vec![] },
+                children: vec![],
+            }
         })
         .collect();
-    serde_json::json!(list)
+    kit_core::inspect::InspectNode { role: "shell".into(), children, ..Default::default() }
 }
 
 /// The tree, moved from the app's state into the overlay's: made and consumed on the drawing
