@@ -259,3 +259,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D176](D176-one-aarch64-image-4k-disk-formats.md) | One aarch64 image for 4 KiB and 16 KiB page kernels; disk formats use 4 KiB blocks everywhere | decided | 2026-12-19 |
 | [D177](D177-hardware-variants-in-our-tree.md) | A hardware variant is a build option of our image, with its element files in our tree and its sources in its own project | decided | 2026-12-19 |
 | [D178](D178-nothing-from-outside-the-signed-image.md) | Product images take no credentials, add-ons or extension images from outside the signed image | decided | 2026-12-19 |
+| [D179](D179-published-javascript-packages-as-sources.md) | A published JavaScript package may be a build input when it is text, pinned by hash, and holds no machine code | decided | 2026-12-19 |

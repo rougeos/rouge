@@ -26,13 +26,15 @@
 //!                                                answers "configured W H"
 //!   layer-destroy NAME                           destroy it
 //!   keys                                         "keys K enter E": key presses and keyboard enters seen
+//!   pings                                        "pings N closes C": pings and close requests seen
+//!   freeze / thaw                                stop reading the Wayland connection (a client that
+//!                                                has stopped answering) / read it again
 //!   pid                                          "pid N"
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
 //!   quit
 
 use std::{
-    io::BufRead,
     os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
     time::{Duration, Instant},
 };
@@ -90,6 +92,8 @@ struct State {
     decorations: u32,
     enters: u32,
     buttons: u32,
+    pings: u32,
+    closes: u32,
     presented: u32,
     discarded: u32,
     done: u32,
@@ -147,15 +151,19 @@ fn main() {
     let mut popup: Option<Popup> = None;
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
     let args: Vec<String> = std::env::args().collect();
-    let (input, mut output): (Box<dyn BufRead>, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
+    let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
         Some("--connect") => {
             let s = std::os::unix::net::UnixStream::connect(&args[2]).expect("connect to the check");
-            (Box::new(std::io::BufReader::new(s.try_clone().unwrap())), Box::new(s))
+            (OwnedFd::from(s.try_clone().unwrap()), Box::new(s))
         }
-        _ => (Box::new(std::io::stdin().lock()), Box::new(std::io::stdout())),
+        _ => (std::io::stdin().as_fd().try_clone_to_owned().unwrap(), Box::new(std::io::stdout())),
     };
-    for line in input.lines() {
-        let Ok(line) = line else { break };
+    let mut frozen = false;
+    loop {
+        if !frozen {
+            cx.wait_input(input_fd.as_raw_fd());
+        }
+        let Some(line) = read_line(input_fd.as_raw_fd()) else { break };
         let a: Vec<&str> = line.split_whitespace().collect();
         let answer = match a.as_slice() {
             ["toplevel", w, h, rgb, flags @ ..] => {
@@ -367,6 +375,16 @@ fn main() {
                 format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
             }
             ["pid"] => format!("pid {}", std::process::id()),
+            ["pings"] => format!("pings {} closes {}", cx.state.pings, cx.state.closes),
+            ["freeze"] => {
+                frozen = true;
+                "frozen".into()
+            }
+            ["thaw"] => {
+                frozen = false;
+                cx.dispatch_for(Duration::from_millis(50));
+                "thawed".into()
+            }
             // T253: what a shell piece is given.
             ["env", name] => format!("env {name} {}", std::env::var(name).unwrap_or_else(|_| "-".into())),
             ["stdin"] => format!("stdin {}", std::fs::read_link("/proc/self/fd/0").map_or("-".into(), |p| p.display().to_string())),
@@ -394,6 +412,34 @@ fn main() {
 impl Ctx {
     fn roundtrip(&mut self) {
         self.queue.roundtrip(&mut self.state).expect("roundtrip");
+    }
+
+    /// Read and dispatch the Wayland connection until the commands' input
+    /// has something to read (so a ping is answered between commands).
+    fn wait_input(&mut self, input: i32) {
+        loop {
+            self.queue.dispatch_pending(&mut self.state).expect("dispatch");
+            self.conn.flush().ok();
+            let Some(guard) = self.conn.prepare_read() else { continue };
+            let mut pfds = [
+                libc::pollfd { fd: input, events: libc::POLLIN, revents: 0 },
+                libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 },
+            ];
+            // SAFETY: two pollfds on the stack.
+            let n = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
+            if n > 0 && pfds[1].revents != 0 {
+                if guard.read().is_err() {
+                    return;
+                }
+            } else {
+                drop(guard);
+            }
+            if pfds[0].revents != 0 {
+                self.queue.dispatch_pending(&mut self.state).expect("dispatch");
+                self.conn.flush().ok();
+                return;
+            }
+        }
     }
 
     /// Dispatch whatever arrives for a while.
@@ -544,8 +590,9 @@ impl Dispatch<WpPresentationFeedback, ()> for State {
 }
 
 impl Dispatch<XdgWmBase, ()> for State {
-    fn event(_: &mut Self, wm: &XdgWmBase, ev: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(st: &mut Self, wm: &XdgWmBase, ev: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let xdg_wm_base::Event::Ping { serial } = ev {
+            st.pings += 1;
             wm.pong(serial);
         }
     }
@@ -575,8 +622,10 @@ impl State {
 
 impl Dispatch<XdgToplevel, ()> for State {
     fn event(st: &mut Self, _: &XdgToplevel, ev: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let xdg_toplevel::Event::Configure { width, height, .. } = ev {
-            st.size = (width, height);
+        match ev {
+            xdg_toplevel::Event::Configure { width, height, .. } => st.size = (width, height),
+            xdg_toplevel::Event::Close => st.closes += 1,
+            _ => {}
         }
     }
 }
@@ -595,6 +644,27 @@ impl Dispatch<ZxdgToplevelDecorationV1, ()> for State {
     fn event(st: &mut Self, _: &ZxdgToplevelDecorationV1, ev: zxdg_toplevel_decoration_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let zxdg_toplevel_decoration_v1::Event::Configure { .. } = ev {
             st.decorations += 1;
+        }
+    }
+}
+
+/// One line from a descriptor, read a byte at a time so that nothing is
+/// buffered beyond it (the next poll must see what is left).
+fn read_line(fd: i32) -> Option<String> {
+    let mut line = Vec::new();
+    loop {
+        let mut b = 0u8;
+        // SAFETY: one byte into a stack variable.
+        let n = unsafe { libc::read(fd, (&mut b as *mut u8).cast(), 1) };
+        if n == 1 {
+            if b == b'\n' {
+                return Some(String::from_utf8_lossy(&line).into_owned());
+            }
+            line.push(b);
+        } else if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+            continue;
+        } else {
+            return if line.is_empty() { None } else { Some(String::from_utf8_lossy(&line).into_owned()) };
         }
     }
 }

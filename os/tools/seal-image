@@ -226,8 +226,17 @@ echo "uki_cmdline=${cmdline}"
 # section 12.12: every driver for a disk or its controller in the list, and
 # every module's dependencies, are in the initramfs, or nothing is sealed.
 here="$(dirname "$(realpath "$0")")"
+# The list: the architecture's, or a hardware variant's own when the image
+# is that variant's (os/docs/hardware-variant.md): its os-release names it
+# as VARIANT_ID=<name> or, for its TEST image, test-<name>.
+required="${here}/../files/bootc/initramfs-required-$(uname -m)"
+vid=$(sed -n 's/^VARIANT_ID=//p' "${root}/usr/lib/os-release")
+if [ -n "${vid}" ] && [ -f "${here}/../files/variants/${vid#test-}/initramfs-required" ]; then
+  required="${here}/../files/variants/${vid#test-}/initramfs-required"
+fi
+echo "initramfs_required=${required#"${here}/../"}"
 python3 -I "${here}/initramfs-check" \
-  --required "${here}/../files/bootc/initramfs-required-$(uname -m)" \
+  --required "${required}" \
   --modules-dep "${root}/usr/lib/modules/${kver}/modules.dep" \
   "${work}/out/${kver}.efi" \
   || { echo "seal-image: the initramfs lacks a storage driver or a module's dependency" >&2; exit 1; }

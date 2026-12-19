@@ -268,6 +268,9 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     if state.test_input {
         state.test_fault = std::env::var("ROUGE_COMPOSITOR_TEST_FAULT").ok();
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PING_MS").ok().and_then(|v| v.parse().ok()) {
+            state.ping_delay = std::time::Duration::from_millis(ms);
+        }
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();

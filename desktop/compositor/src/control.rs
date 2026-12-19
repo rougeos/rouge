@@ -2,12 +2,16 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `test_click` and `test_key`, which answer only on the headless
-//! backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
+//! except `test_click`, `test_drag`, `test_key` and `close`, which answer
+//! only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`,
+//! for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
-//!   {"cmd":"windows"}   title, app id, geometry, focus of each window
+//!   {"cmd":"windows"}   title, app id, geometry, focus of each window, and
+//!                       whether its client answers its pings (`answering`)
+//!   {"cmd":"close","id":N}  the window's polite close (xdg_toplevel.close;
+//!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
@@ -63,7 +67,11 @@ enum Request {
     Frames,
     /// Test input, refused unless the check turned it on (headless only).
     TestClick { x: f64, y: f64 },
-    TestKey { code: u32 },
+    /// Press at (x, y), move to (to_x, to_y), release.
+    TestDrag { x: f64, y: f64, to_x: f64, to_y: f64 },
+    /// A key pressed and released, or only pressed or released (`state`).
+    TestKey { code: u32, state: Option<String> },
+    Close { id: u64 },
 }
 
 struct Conn {
@@ -389,7 +397,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
-        Request::TestClick { .. } | Request::TestKey { .. } if !state.test_input => {
+        Request::TestClick { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
         }
         Request::TestClick { x, y } => {
@@ -402,13 +410,47 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
-        Request::TestKey { code } => {
+        Request::TestDrag { x, y, to_x, to_y } => {
+            use smithay::backend::input::{ButtonState, InputTime};
+            const BTN_LEFT: u32 = 0x110;
+            let out = state.output_rect();
+            let clamp = |x: f64, y: f64| -> smithay::utils::Point<f64, smithay::utils::Logical> {
+                (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into()
+            };
+            state.pointer_to(clamp(x, y), InputTime::now());
+            state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
+            state.pointer_to(clamp(to_x, to_y), InputTime::now());
+            state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
+            json!({"ok": true})
+        }
+        Request::TestKey { code, state: which } => {
             use smithay::backend::input::{InputTime, KeyState};
             // An evdev code; XKB's are 8 more.
             let key = smithay::input::keyboard::Keycode::new(code.saturating_add(8));
-            state.key_input(key, KeyState::Pressed, InputTime::now());
-            state.key_input(key, KeyState::Released, InputTime::now());
+            let (press, release) = match which.as_deref() {
+                None => (true, true),
+                Some("press") => (true, false),
+                Some("release") => (false, true),
+                Some(_) => return (json!({"ok": false, "error": "state is press or release"}), None),
+            };
+            if press {
+                state.key_input(key, KeyState::Pressed, InputTime::now());
+            }
+            if release {
+                state.key_input(key, KeyState::Released, InputTime::now());
+            }
             json!({"ok": true})
+        }
+        Request::Close { id } => {
+            let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
+            match w {
+                Some(w) => {
+                    state.ping_window(&w);
+                    w.toplevel().unwrap().send_close();
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such window"}),
+            }
         }
         Request::Picture if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
         Request::Picture => {
@@ -446,6 +488,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
+                "answering": state.answering(w),
             })
         })
         .collect()
