@@ -170,6 +170,8 @@ apps/hello/
   section 5, on branch `kit/t242`): reverse-DNS, checked by the build against Flatpak's rules,
   given to the window as its Wayland app id, `.Devel` appended in dev mode. The namespace
   (`org.rougeos` here) is T242's open question 1. This proposal adds the rest to the same section.
+- **The namespace in every example here, `org.rougeos`, is a placeholder:** which namespace our
+  apps' ids take is the owner's open choice (T242, question 1).
 - **`version`** is npm's own field, semver. It becomes the Flatpak release in the metainfo file
   and the app's "About" version.
 - **`icon`**: one SVG. Packaging exports it as the scalable icon and at 16 to 512 px under the
@@ -341,25 +343,103 @@ Flatpak patch (D108), with `XDG_DATA_HOME` and the rest pointing into it; the pe
 folder `$XDG_RUNTIME_DIR/app/<id>` is shared with the host (spec 03, section 4), so the inspect
 socket goes there and agents and checks reach a sandboxed app as they reach one today.
 
-### (a) The framework as a Flatpak runtime of ours, every app a small Flatpak on top
+### (a) One shared copy of the framework, delivered and signed by us; every app a small Flatpak on top
 
-A runtime **`org.rougeos.Kit.Platform`** (name to follow T242's namespace), built by BuildStream
-in the manner of GNOME's and KDE's platforms: freedesktop-sdk's Platform plus our Node element
-(T231), the native module (the element T074 drafted), the launcher and the fonts. freedesktop-sdk
-builds its own Flatpak runtimes and extensions with BuildStream's `flatpak_image` kind (read:
-`elements/flatpak-images/platform.bst`, `platform-codecs-extra.bst` with `ExtensionOf`, in its
-source at our pin), so the pipeline is the one the image already uses. A matching
-`org.rougeos.Kit.Sdk` (the Freedesktop SDK plus Node with npm) lets an app build its bundle inside
-`flatpak-builder` with no network, which third parties will need.
+**Agreed with the base system's coordinator (2026-12-19):** one shared copy of the framework
+(Node, the native module, the launcher, the fonts), delivered and signed by us; not bundled in
+each app (b), not the image's copy (c). **Its form is open** and is the base system's to propose
+with numbers (task T245), as are its name, the remote it comes from (the base system leans
+towards an OCI remote on our registry) and how it is signed. The names below are placeholders.
 
-An app's manifest:
+**A constraint either way:** the shared piece's Node and the image's Node are the same element
+(the base system's T231), built once.
+
+Both forms are built with BuildStream: freedesktop-sdk builds its own Flatpak runtimes and their
+extensions with the `flatpak_image` element kind (read: `elements/flatpak-images/platform.bst`,
+and `platform-codecs-extra.bst`, an extension that names its runtime in `ExtensionOf`, in its
+source at our pin), so the pipeline is the one the image already uses.
+
+#### (a-i) A whole runtime of ours, built from our freedesktop-sdk pin
+
+The Freedesktop Platform's contents plus the framework, as one runtime, in the manner of GNOME's
+and KDE's platforms. A matching SDK (the same plus Node with npm) lets an app build its bundle in
+`flatpak-builder` with no network.
 
 ```yaml
-id: org.rougeos.Hello
-runtime: org.rougeos.Kit.Platform
-runtime-version: '1'
-sdk: org.rougeos.Kit.Sdk
+id: org.rougeos.Hello                  # placeholder namespace (T242)
+runtime: <our runtime>                 # name: the base system's (T245)
+runtime-version: '1'                   # the framework's interface MAJOR (section 5)
+sdk: <our SDK>
 command: kit-run
+```
+
+- **What Flatpak's documentation supports:** a runtime is named by the app (`runtime`,
+  `runtime-version`) and is installed with it; several branches of one runtime sit side by side;
+  `build-runtime`, `id-platform` and `metadata-platform` exist to build one. The documentation
+  also warns that "runtimes require regular maintenance, and application developers should
+  generally not consider creating their own" (dependencies page): that is exactly this option's
+  cost.
+- **For:** we control every byte and the timing of every change; the framework and the platform
+  under it are tested together; built from our pin, its files are the image's own builds.
+- **Against:** we carry security updates for the whole platform, and its graphics extensions
+  (Mesa's GL extension, Nvidia's per driver version, Q57) on every hardware variant, as long as
+  apps use it. Its runtime files are shared on disk with the stock Freedesktop Platform only if
+  they are byte-identical (assumed; OSTree stores identical files once), so a user who also has
+  Flathub apps may hold both platforms.
+
+#### (a-ii) The framework as a shared Flatpak extension over the stock Freedesktop Platform
+
+Apps run on `org.freedesktop.Platform` as published by freedesktop-sdk; the framework is one
+extension (about 195 MB, 45 to 68 MB to download; 40 to 61 MB with Node stripped, section 8)
+that every kit app mounts.
+
+```yaml
+id: org.rougeos.Hello                  # placeholder namespace (T242)
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+command: /app/lib/kit/bin/kit-run      # an extension cannot extend PATH (Flatpak's docs)
+add-extensions:
+  <our framework extension>:           # name: the base system's (T245)
+    directory: lib/kit
+    version: '1-26.08'                 # the framework's MAJOR and the platform it was built for
+    no-autodownload: false
+    autodelete: false
+```
+
+- **What Flatpak's documentation supports:** an application may declare its own extension point
+  (`add-extensions` with `directory`, `version` or `versions`, `add-ld-path`, `autodelete`,
+  `no-autodownload`); the extension's branch must match the runtime's version for ABI, and
+  derived platforms show the form (`org.kde.Platform//5.15-24.08` on Freedesktop 24.08). Points an
+  app declares do **not** download by default (`no-autodownload` defaults to true), so each app
+  sets it off. There is no extension property for `PATH`, so the launcher is named by its full
+  path. Using a point the runtime itself declares is the other route, but the Freedesktop Platform
+  declares no point for us, so it is the app's point.
+- **Assumed, to check:** that ten apps declaring the same extension at the same branch share one
+  installed copy of it (the extension is one ref in the installation); that `flatpak install` of
+  an app fetches it from our remote when the app sets `no-autodownload: false`; that removing one
+  app does not remove an extension another still uses (`autodelete: false` and `flatpak uninstall
+  --unused` afterwards); that the extension's `.so` and Node find the platform's libraries
+  (they are built against the same freedesktop-sdk, so the same ABI, as long as the branch names
+  the platform's version).
+- **For:** we publish 45 to 70 MB, and the base platform, its security updates and its graphics
+  extensions are freedesktop-sdk's work, shared with every Flathub app on the same version.
+- **Against:** the platform's cadence is someone else's; each new Freedesktop version (yearly)
+  needs a new branch of the extension built against it, and apps move to it by being rebuilt.
+
+#### What both forms share
+
+| | |
+| --- | --- |
+| Size, ten apps | The framework once, about 195 MB on disk (160 MB with Node stripped) and 45 to 68 MB to download, plus each app's 0.4 MB; plus the platform (the Freedesktop Platform 26.08 is about 724 MB installed on x86_64, spec 03; 824 to 855 MB with mpv in T091's F4), which in (a-ii) is shared with Flathub apps and in (a-i) only if byte-identical. Per user (D34) |
+| Start | Node, the module and the bundle as today, inside a sandbox; what `flatpak run` and bubblewrap add is **not measured** (section 8: bubblewrap could not run in the remote container). One file for every app should mean the Node binary's and the module's code pages are shared in memory between apps (assumed for hard-linked deployments, to check) |
+| Framework updates | On their own, independently of the image and of each app. A compatible change is a new commit on the same branch; an incompatible one is a new branch, installed beside the old until no app uses it |
+| App needs a newer framework than installed | Across branches: the app names its branch. Within a branch, Flatpak has no "at least this commit" (assumed, not found in the metadata keys read): `flatpak update` brings both, and the launcher checks the interface version at start (section 5) and says "this app needs a newer framework" rather than failing obscurely |
+| From the base system (T245) | The elements (Node from T231, the module, the fonts, the launcher) and a `flatpak_image` element; the remote, whose description is in the image (spec 03: remotes come from files in the image); signing; a CI pipeline per architecture |
+| D21, D34, D108 | Fits all three: an ordinary Flatpak in the user's installation, the data folder by the patch, the shared piece per user like any runtime or extension |
+
+Every app's manifest otherwise looks the same:
+
+```yaml
 finish-args:
   - --socket=wayland
   - --device=dri
@@ -377,24 +457,15 @@ modules:
         path: build/package/hello
 ```
 
-`kit-run` (the launcher, in the runtime) reads `/app/lib/<name>/app.json` and starts the bundle.
-
-| | |
-| --- | --- |
-| Size, one app | Runtime once: about 195 MB on disk, 45 to 68 MB to download, on top of the Freedesktop Platform 26.08 (about 724 MB installed on x86_64, spec 03; 824 to 855 MB with mpv in T091's F4), whose files our runtime shares if built from the same freedesktop-sdk (assumed: OSTree stores identical files once in a repository; to check by `du` in the experiment). The app: about 0.4 MB |
-| Ten apps | About 199 MB on disk and 46 to 72 MB downloaded, plus the Platform; per user (D34) |
-| Start | Node, the module and the bundle as today, inside a sandbox; what `flatpak run` and bubblewrap add is **not measured** (the experiment measures it). The same file for every app means the Node binary's and the module's code pages are shared in memory between apps (the kernel's page cache; assumed for hard-linked deployments, to check) |
-| Framework updates | On its own, through Flatpak, independently of the image and of each app. A compatible change is a new commit on branch `1`; an incompatible one is branch `2`, installed beside `1` until no app uses it (Flatpak keeps several branches of a runtime; `runtime-version` picks one) |
-| App needs a newer framework than installed | Across branches: Flatpak installs the branch the app names with the app. Within a branch, Flatpak has no "at least this commit" (assumed, not found in the metadata keys read): an update of the app brings the runtime's update in the same `flatpak update`, and the launcher checks the interface version at start (section 5) and says "this app needs a newer framework" rather than failing obscurely |
-| From the base system | The runtime's elements (Node T231, the module, fonts, launcher) and a `flatpak_image` element; **a Flatpak remote of ours** (our registry, D127, D144) whose `.flatpakrepo` is in the image (spec 03: remotes come from files in the image); **signing** (OSTree's GPG signatures for a repository remote, or signatures for an OCI remote: Q112 is the place); a build pipeline in CI per architecture |
-| D21, D34, D108 | Fits all three as they are: an ordinary Flatpak in the user's installation, data folder by the patch. The runtime is per user like every runtime (D34) |
+`kit-run` (the launcher, in the shared piece) reads `/app/lib/<name>/app.json` and starts the
+bundle.
 
 ### (a′) The same, as a BaseApp
 
 A Flatpak BaseApp (Flatpak's "dependencies" page; the Electron BaseApp is the known one) is a set
-of files copied into each app at build time (`base: org.rougeos.Kit.BaseApp`, `base-version`). It
-runs on the stock Freedesktop runtime, so an app needs no runtime of ours, which matters for an
-app on Flathub (assumed: Flathub hosts BaseApps and not other runtimes; to check if third-party
+of files copied into each app at build time (`base: <a base app>`, `base-version`). It runs on
+the stock Freedesktop runtime, so an app needs nothing of ours installed beside it, which matters
+for an app on Flathub (assumed: Flathub hosts BaseApps and not other runtimes; to check if third-party
 apps go there). Each app carries its copy: identical files are stored once in the user's
 installation when apps are on the same framework build, and not when they are not. The framework
 then updates only when each app is rebuilt. It is (b) with a shared build step, and costs between
@@ -456,46 +527,64 @@ ordinary host processes in their own systemd scope.
 | Fit | D21 covers what the user installs; these are not installed. The spec should say so explicitly |
 
 The cost: a system app's fix waits for an image release, and a system app is not sandboxed, so a
-fault in Files is a fault on the host as the user. A sandbox of our own around system apps (a
-systemd unit's protections) is possible and not proposed now.
+fault in Files is a fault on the host as the user. That is accepted only under three conditions,
+agreed with the base system's coordinator (2026-12-19), for every system app that is not
+sandboxed (Files, Settings, the store):
+
+1. **No privilege of its own.** It runs as the user. Anything privileged (installing an app,
+   changing a system setting, the shared configuration store) goes through a service that checks
+   its caller; living under `/usr` on the verified image is what lets such a service recognize a
+   system app, which an app in the user's folder could never claim.
+2. **Nothing that parses content the user did not write runs inside it.** Thumbnails, previews
+   (Quick Look, D168), archive listings and metadata readers run in a sandboxed helper process
+   (bubblewrap is in the image; the same helper serves the file index later), so a crafted file
+   attacks a process with no reach, not Files.
+3. **The unit protections that cost nothing are on by default:** no new privileges, a private
+   `/tmp`, no access to other users' areas.
+
+**Why the shell's pieces ship with the image, not on their own:** they are bound to the compositor
+and to the session contract they were tested with (spec 34; the connections the compositor hands
+over, T241), and an OS update is atomic and can be rolled back as a whole, which an update of the
+desktop alone could not be.
 
 ### Summary
 
-| | (a) runtime | (a′) BaseApp | (b) bundled | (c) host-provided | (d) in the image |
+| | (a) shared piece | (a′) BaseApp | (b) bundled | (c) host-provided | (d) in the image |
 | --- | --- | --- | --- | --- | --- |
 | Ten apps, disk per user | ~0.2 GB | 0.2 to 2 GB | 0.2 to 2 GB | ~0 (image) | ~0 (image) |
 | Ten apps, download | 46 to 72 MB | 46 to 680 MB | 46 to 680 MB | ~4 MB | image update |
 | Framework updated | on its own | per app release | per app release | with the image | with the image |
 | App independent of the OS | yes | yes | yes | **no** | no (by design) |
 | Sandbox | full | full | full | weakened (host `/usr`) | none (system app) |
-| New for the base system | runtime, remote, signing | remote, signing | remote, signing | an exception to the sandbox | elements only |
+| New for the base system | the shared piece (T245), remote, signing | remote, signing | remote, signing | an exception to the sandbox | elements only |
 
 ### Recommendation
 
-**(d) for the shell's pieces and the system apps; (a) for every other first-party app.**
+**(d) for the shell's pieces and the system apps; (a) for every other first-party app**, in the
+form the base system proposes (T245). The base system's coordinator agreed with this on
+2026-12-19.
 
 - The shell cannot be a Flatpak anyway: its processes take connections the compositor hands them
   (T241) and draw layer surfaces. Files keeps a cache with no window open (D91) and shows all of
   the user folder. They are part of the OS, and built with it.
 - The other first-party apps (Mail and Calendar, Messages, Photos, Notes, the video player,
   passwords; the browser when it comes) are ordinary installed apps (D21), updated on their own.
-  A runtime makes them small (a third of a megabyte each instead of 200 MB), lets a fix to Node
+  One shared copy makes them small (a third of a megabyte each instead of 200 MB), lets a fix to Node
   or the renderer reach all of them at once, and keeps one copy of the framework's code in memory
   across apps.
-- (a′) is kept for third-party apps on Flathub later, if Flathub does not take our runtime.
+- (a′) is kept for third-party apps on Flathub later, if Flathub does not carry our shared piece.
 - Which apps are "system" is the owner's (question 3).
 
 **The experiment that proves it** (a few days, after the owner's answers; in a VM of our image,
-`os/tools/mac-vm`, and on x86_64 in CI): build `org.rougeos.Kit.Platform//test` and the Tasks
-app as a Flatpak on it (by `flatpak-builder` from the runtime's files at first; the BuildStream
-`flatpak_image` element second), put both in a local signed repository as T091's F2 does,
+`os/tools/mac-vm`, and on x86_64 in CI; its shape is the base system's, T245): build the shared
+piece in the form chosen, at a test branch, and the Tasks app as a Flatpak on it, put both in a local signed repository as T091's F2 does,
 install as the `dev` user, and run Tasks under the session's compositor. Measure: download and
-disk of the runtime and the app (`du` of `config/flatpak` before and after, and whether the
+disk of the shared piece and the app (`du` of `config/flatpak` before and after, and whether the
 Platform's files are shared), start to first frame against the same app run unsandboxed (five
 runs each), memory of two kit apps open together (is the module's code shared), that the GPU
 painter and our fonts are used, that the data lands in `~/apps/<id>/data`, and that the inspect
-socket answers from the host. Then a second app on the same runtime, and a runtime update with
-the app untouched.
+socket answers from the host. Then a second app on the same shared piece, and an update of the
+shared piece with the app untouched.
 
 ### What is verified and what is assumed about Flatpak
 
@@ -528,9 +617,9 @@ what is installed:
 
 - **In the bundle, fixed when the app is built:** React, the reconciler, the component library,
   the icons, the style runtime, commands, live queries. An app's components look and behave as
-  they did when it was built, until it is rebuilt. Nothing in the runtime changes them.
-- **Installed (the runtime, or the image for system apps):** Node, the native module (the core
-  and the renderer), the launcher, the fonts. A runtime update changes what the core draws and
+  they did when it was built, until it is rebuilt. Nothing in the shared piece changes them.
+- **Installed (the shared piece of option (a), or the image for system apps):** Node, the native
+  module (the core and the renderer), the launcher, the fonts. An update of it changes what the core draws and
   decides itself: scrolling, text editing, the caret, the scroll bar, the core's theme tokens,
   the renderer.
 
@@ -558,14 +647,22 @@ So the interface between them is:
   MINOR is newer than its own, with one message that names both, and the launcher shows it as the
   app's error.
 - `kit.framework` in `package.json` is the MAJOR the app targets; the build fails if the packages
-  in the workspace are of another MAJOR. The Flatpak runtime's branch is the MAJOR (`1`), so an
-  app's `runtime-version` follows from its declaration.
+  in the workspace are of another MAJOR. The shared piece's branch carries the MAJOR (`1`, or
+  `1-26.08` for an extension), so the app's manifest follows from its declaration.
 - A check in kit's CI that the protocol's types did not change without the number moving (a
   snapshot of the protocol's schema, compared on every run).
 - Until the first app is released outside this repository, the number stays `0.x` and changes
   freely: apps and framework are built together here.
 
 ## 6. What the apps' coordinator gets on day one
+
+**Apps do not wait for packaging.** The shared framework piece (section 4, option (a); the base
+system's T245) is queued behind bricks in flight. Until it exists, apps run from the image's copy
+of the framework (T074's element, at `/usr/lib/kit`) in the dev image, unsandboxed, as ordinary
+processes of the `dev` user's session (`systemd-run -M dev@ --user`, as T074 ran the canvas), and
+on macOS and in the build machines as today. Packaging is added under them later; nothing in an
+app's code changes when it is (the data folder and the inspect socket are found through the
+environment either way).
 
 When this proposal's first build stage is done (T244's last item):
 
@@ -583,7 +680,8 @@ When this proposal's first build stage is done (T244's last item):
 
 **Still missing after that**, each to become a task once the owner has answered:
 
-- Packaging: the runtime, the remote, signing, `kit-app package`, the experiment of section 4.
+- Packaging: the shared piece, the remote and signing (the base system's, T245), `kit-app
+  package`, the experiment of section 4.
 - The system apps as image elements (with the base system's coordinator; T210 and T074's element).
 - An app on our own image from a development folder, in a VM (`kit-app dev --vm`, `--sandboxed`).
 - A data folder interface for apps (`appDataDir()` and the SQLite file in it) and portal clients
@@ -656,6 +754,6 @@ built:
 
 So stripping alone takes the framework from about 195 MB to about 160 MB on disk, and from 45 to
 68 MB to 40 to 61 MB to download, with no change to Node's start. A Node of ours that uses the
-image's (or the runtime's) ICU would take off more (ICU's data is about 30 MB of the binary,
+image's (or the platform's) ICU would take off more (ICU's data is about 30 MB of the binary,
 `on-our-image.md`); not measured. The figures in sections 4 and 7 use the official binary, so they
 are the upper end.
