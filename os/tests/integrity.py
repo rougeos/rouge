@@ -2637,37 +2637,131 @@ def t_dev():
                "Recorded: a credential sealed to the machine's TPM with no PCR policy (tmpfiles.extra), one with the "
                "null key (login.motd) and one in plain text under a stock name (vconsole.keymap), planted from the "
                "running system at start 1, as read at start 2", "recorded", d2)
-        # Start 3: no TPM at all, as under Apple's Virtualization framework
-        # with none attached (or a Mac): the same disk, only key A on its ESP.
-        v.extra_args = []
-        v.tpm_dir = None
-        ev3 = []
-        with v:
-            secs3, out3 = ssh_wait(v, ka, 300)
-            ev3.append(f"SSH with key A (ESP), no TPM: " + (f"answered after {secs3} s" if secs3 else f"NO ANSWER: {out3}\n{tail(v)}"))
-            hk3 = host_key()
-            ev3.append(f"host key the same as with the TPM: {bool(hk3) and hk3 == hk1}")
-            if secs3:
-                _, st3 = ssh_try(ka, "sleep 20; systemctl is-system-running; systemctl --failed --no-legend --plain; "
-                                 "for u in rouge-machine-area rouge-accounts rouge-dev-user sshd; do "
-                                 "echo \"$u $(systemctl show -P ActiveState $u.service) $(systemctl show -P Result $u.service)\"; done; "
-                                 "echo \"area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
-                                 "echo \"folder $(mountpoint -q /home/dev && echo open || echo closed)\"; "
-                                 "journalctl -b -o cat --no-pager -u rouge-machine-area.service -u rouge-dev-user.service "
-                                 "-u sshd.service 2>&1 | grep -v '^$' | tail -12; "
-                                 "journalctl -b -o cat --no-pager 2>&1 | grep -m2 'rouge-machine-id'", timeout=90)
-                ev3.append(st3)
-                ssh_try(ka, "systemctl poweroff", timeout=15)
-                for _ in range(120):
-                    if not v.alive():
-                        break
-                    time.sleep(1)
-        record("D3", "Dev image with no TPM at all (as under Apple's Virtualization framework): reachable over SSH",
-               "SSH with key A (on the ESP) answers within 300 s of QEMU's start with no TPM device; what the machine "
-               "area, the account service, the test account and the host key do is recorded", secs3 is not None,
-               "\n".join(ev3))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+# What a start of the dev image with no TPM shows about the machine ID and
+# the waits (D3). The wait of each unit is read from the journal: from its
+# "Starting" line to its first "Finished" or "Failed" line.
+NO_TPM_CHECK = (
+    "for i in $(seq 90); do s=$(systemctl show -P ActiveState rouge-machine-area.service); "
+    "[ \"$s\" = active ] || [ \"$s\" = failed ] && break; sleep 1; done; "
+    "echo \"tpm $(ls /dev/tpmrm* 2>/dev/null | tr '\\n' ' ')\"; "
+    "echo \"id $(cat /etc/machine-id)\"; "
+    "echo \"kept $(head -c 64 /var/lib/rouge/machine/machine-id 2>/dev/null | head -1)\"; "
+    "echo \"kept-stat $(stat -c '%a %u %F %s' /var/lib/rouge/machine/machine-id 2>&1)\"; "
+    "echo \"source $(cat /run/rouge/machine-id-source 2>&1)\"; "
+    "echo \"keep $(systemctl show -P ActiveState rouge-machine-id-keep.service) $(systemctl show -P Result rouge-machine-id-keep.service)\"; "
+    "echo \"journals $(ls /var/log/journal 2>/dev/null | grep -c -E '^[0-9a-f]{32}$')\"; "
+    "echo \"area $(systemctl show -P ActiveState rouge-machine-area.service) $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)\"; "
+    "for u in rouge-machine-id rouge-machine-area rouge-machine-id-keep; do echo \"== $u\"; "
+    "journalctl -b -o short-monotonic --no-pager -u $u.service 2>&1 | grep -v '^-- ' | tail -8; done")
+
+
+def unit_wait(out, unit):
+    """Seconds from a unit's "Starting" journal line to its first "Finished"
+    or "Failed" line, in NO_TPM_CHECK's output; None if not found."""
+    t0 = None
+    sec = out.split(f"== {unit}\n", 1)[-1].split("\n== ", 1)[0] if f"== {unit}\n" in out else ""
+    for line in sec.splitlines():
+        m = re.match(r"\[\s*([0-9.]+)\]", line)
+        if not m:
+            continue
+        if t0 is None and "Starting " in line:
+            t0 = float(m.group(1))
+        elif t0 is not None and re.search(r"Finished |Failed to start |Failed with result", line):
+            return round(float(m.group(1)) - t0, 2)
+    return None
+
+
+def t_no_tpm():
+    """D3: the dev image on a machine with no TPM at all (as under Apple's
+    Virtualization framework, or a PC without one; task T260). The machine
+    ID is made once and kept on @machine, the same at every start of the
+    disk and different on another disk; nothing waits for a TPM that the
+    firmware says is not there; a kept ID that is not valid is refused with
+    a message and left as it is, not replaced."""
+    title = "Dev image with no TPM at all: a stable machine ID kept on @machine, no wait for a TPM"
+    crit = ("Disk X, two starts with no TPM device: SSH with key A (ESP) answers within 300 s; /etc/machine-id is "
+            "the same at both starts and equals /var/lib/rouge/machine/machine-id (mode 600, owner root, a regular "
+            "file of 33 bytes); rouge-machine-id-keep.service succeeded; rouge-machine-id (initrd) and "
+            "rouge-machine-area each take under 2 s from start to end; the journal's machine folders on @machine "
+            "do not grow from start 1 to start 2. Disk Y (another copy of the same image), start 1 with no TPM: "
+            "another machine ID. Disk Y, start 2, after its kept ID was overwritten with text that is not an ID: "
+            "the machine still starts (SSH answers), rouge-machine-id-keep.service has failed, the file is left "
+            "as it was, and the ID of that start is not kept")
+    tmp = tempfile.mkdtemp(prefix="rouge-it-notpm-", dir=A.work)
+    ev, ok = [], True
+
+    def start(v, label):
+        nonlocal ok
+        with v:
+            secs, out = ssh_wait(v, ka, 300)
+            if not secs:
+                ok = False
+                ev.append(f"-- {label}: SSH did not answer in 300 s: {out}\n{tail(v)}")
+                return {}
+            _, st = ssh_try(ka, NO_TPM_CHECK, timeout=150)
+            ssh_try(ka, "systemctl poweroff", timeout=15)
+            for _ in range(120):
+                if not v.alive():
+                    break
+                time.sleep(1)
+        kv_ = dict(l.split(" ", 1) for l in st.splitlines() if " " in l and not l.startswith(("==", "[")))
+        kv_["wait-id"] = unit_wait(st, "rouge-machine-id")
+        kv_["wait-area"] = unit_wait(st, "rouge-machine-area")
+        ev.append(f"-- {label}: SSH after {secs} s\n{st}\nwaits: machine ID {kv_['wait-id']} s, area {kv_['wait-area']} s")
+        return kv_
+
+    def no_wait(r):
+        return all(r.get(k) is not None and r[k] < 2 for k in ("wait-id", "wait-area"))
+
+    try:
+        ka, pa = ssh_keypair(tmp, "a")
+        disks = []
+        for name in ("D3", "D3b"):
+            d = overlay(name)
+            with os_root(d) as (_top, _osroot, esp):
+                c = os.path.join(esp, "loader", "credentials")
+                os.makedirs(c, exist_ok=True)
+                with open(os.path.join(c, DEV_CRED + ".cred"), "w") as f:
+                    f.write(f"# the test's key A\n{pa}\n")
+            disks.append(d)
+        vx = vm(disks[0], "D3", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22")
+        vx.tpm_dir = None
+        x1 = start(vx, "disk X, start 1")
+        x2 = start(vx, "disk X, start 2")
+        good_id = re.compile(r"^[0-9a-f]{32}$")
+        same = bool(good_id.match(x1.get("id", ""))) and x1.get("id") == x2.get("id")
+        kept = x2.get("kept") == x2.get("id") and x2.get("kept-stat", "").startswith("600 0 regular file 33")
+        keep_ok = x1.get("keep") == "active success" and x2.get("keep") == "active success"
+        waits = no_wait(x1) and no_wait(x2)
+        journals = x1.get("journals") is not None and x1.get("journals") == x2.get("journals")
+        ev.append(f"disk X: same ID at both starts {same}; kept on @machine as root-only file {kept}; keep unit "
+                  f"succeeded {keep_ok}; no wait {waits}; journal folders {x1.get('journals')} then {x2.get('journals')}")
+        ok &= same and kept and keep_ok and waits and journals
+        vy = vm(disks[1], "D3b", netdev_opts=f",hostfwd=tcp:127.0.0.1:{DEV_PORT}-:22")
+        vy.tpm_dir = None
+        y1 = start(vy, "disk Y, start 1")
+        other = bool(good_id.match(y1.get("id", ""))) and y1.get("id") != x1.get("id") and y1.get("kept") == y1.get("id")
+        ev.append(f"disk Y: another ID, kept {other}")
+        ok &= other
+        bad = "not a machine ID\n"
+        with os_root(disks[1]) as (top, _osroot, _esp):
+            kf = os.path.join(top, "@machine", "machine-id")
+            if os.path.exists(kf):
+                with open(kf, "w") as f:
+                    f.write(bad)
+            ev.append(f"disk Y: {kf} overwritten with {bad!r}: {os.path.exists(kf)}")
+        y2 = start(vy, "disk Y, start 2 (kept ID not valid)")
+        refused = (bool(y2) and y2.get("keep", "").startswith("failed") and y2.get("kept") == bad.strip()
+                   and y2.get("id") != y1.get("id"))
+        ev.append(f"disk Y, start 2: started, keep unit failed, file left as it was, ID not kept: {refused}")
+        ok &= refused
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    record("D3", title, crit, ok, "\n".join(ev))
 
 
 def t_product_dev_door():
@@ -3252,6 +3346,7 @@ TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 a
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_ours  # the desktop's compositor in a user's session (task T240, spec 34)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
+TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
