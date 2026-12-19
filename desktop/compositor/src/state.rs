@@ -5,7 +5,19 @@
 //! earlier proof (spec 02 section 10.1) did, reduced to what one window of
 //! ours needs.
 
-use std::{cell::RefCell, collections::VecDeque, path::PathBuf, time::Instant};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, VecDeque},
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
+};
+
+use smithay::reexports::wayland_server::backend::ObjectId;
+use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
@@ -51,7 +63,10 @@ use smithay::{
             primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
         },
         shell::{
-            wlr_layer::{Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler, WlrLayerShellState},
+            wlr_layer::{
+                KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler,
+                WlrLayerShellState,
+            },
             xdg::{
                 PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
                 decoration::{XdgDecorationHandler, XdgDecorationState},
@@ -145,6 +160,17 @@ pub struct Comp {
     /// The check's test input (`ROUGE_COMPOSITOR_TEST_INPUT=1`, headless
     /// only): clicks and keys through the control socket.
     pub test_input: bool,
+    /// The window to give the keyboard back to when a layer surface that
+    /// took it lets it go.
+    pub focus_return: Option<WlSurface>,
+    /// The exclusive zones of the shell's mapped layer surfaces, as last
+    /// committed, by surface: what to hold if the surface goes with its
+    /// process.
+    pub layer_zones: HashMap<ObjectId, Zone>,
+    /// Zones held for shell processes that are away (shell.rs).
+    pub held_zones: Vec<Zone>,
+    /// The shell's processes (--shell).
+    pub shell: Vec<crate::shell::ShellProc>,
 }
 
 impl Comp {
@@ -157,20 +183,14 @@ impl Comp {
         output: Output,
         backend: Backend,
         control_path: Option<PathBuf>,
-        layer_shell: bool,
         start: Instant,
     ) -> Result<Self, String> {
         let clock = Clock::<Monotonic>::new();
         let compositor_state = CompositorState::new::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         // Layer-shell lets a client cover the screen and take the keyboard
-        // exclusively; until there is a way to say which clients may (the
-        // shell's own), it is offered only under --layer-shell, for
-        // development (README, "Security notes").
-        let layer_shell_state = WlrLayerShellState::new_with_filter::<Self, _>(&dh, move |_| layer_shell);
-        if layer_shell {
-            tracing::warn!("layer-shell offered to every client (--layer-shell): any client can cover the screen");
-        }
+        // for itself: offered to the shell's own processes only.
+        let layer_shell_state = WlrLayerShellState::new_with_filter::<Self, _>(&dh, crate::shell::is_shell);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
@@ -246,6 +266,10 @@ impl Comp {
             control_conns: 0,
             control_picture_busy: false,
             test_input: false,
+            focus_return: None,
+            layer_zones: HashMap::new(),
+            held_zones: Vec::new(),
+            shell: Vec::new(),
         })
     }
 
@@ -255,6 +279,167 @@ impl Comp {
 
     pub fn output_rect(&self) -> Rectangle<i32, Logical> {
         self.space.output_geometry(&self.output).unwrap_or_default()
+    }
+
+    /// The output less the layer surfaces' exclusive zones: where windows
+    /// are placed and maximized.
+    pub fn usable_rect(&self) -> Rectangle<i32, Logical> {
+        let out = self.output_rect();
+        let mut zone = layer_map_for_output(&self.output).non_exclusive_zone();
+        for h in &self.held_zones {
+            let n = h.amount;
+            match h.edge {
+                Edge::Top => {
+                    zone.loc.y = zone.loc.y.saturating_add(n);
+                    zone.size.h = zone.size.h.saturating_sub(n);
+                }
+                Edge::Bottom => zone.size.h = zone.size.h.saturating_sub(n),
+                Edge::Left => {
+                    zone.loc.x = zone.loc.x.saturating_add(n);
+                    zone.size.w = zone.size.w.saturating_sub(n);
+                }
+                Edge::Right => zone.size.w = zone.size.w.saturating_sub(n),
+            }
+        }
+        if zone.size.w <= 0 || zone.size.h <= 0 {
+            return out;
+        }
+        zone.loc += out.loc;
+        zone
+    }
+
+    /// The shell's mapped layer surfaces with an exclusive zone: remember
+    /// each zone, and release a held zone whose namespace is back.
+    fn note_layer_zones(&mut self) {
+        let map = layer_map_for_output(&self.output);
+        let mut back = Vec::new();
+        for l in map.layers() {
+            let Some(client) = l.wl_surface().client() else { continue };
+            let Some(data) = client.get_data::<ClientState>() else { continue };
+            let Some(proc_) = data.shell else { continue };
+            let st = l.cached_state();
+            let ExclusiveZone::Exclusive(n) = st.exclusive_zone else {
+                self.layer_zones.remove(&l.wl_surface().id());
+                continue;
+            };
+            let (t, b, le, r) = (Anchor::TOP, Anchor::BOTTOM, Anchor::LEFT, Anchor::RIGHT);
+            let a = st.anchor;
+            let edge = if a == t || a == t | le | r {
+                Some((Edge::Top, st.margin.top))
+            } else if a == b || a == b | le | r {
+                Some((Edge::Bottom, st.margin.bottom))
+            } else if a == le || a == le | t | b {
+                Some((Edge::Left, st.margin.left))
+            } else if a == r || a == r | t | b {
+                Some((Edge::Right, st.margin.right))
+            } else {
+                None
+            };
+            let Some((edge, margin)) = edge else { continue };
+            let amount = i32::try_from(n).unwrap_or(i32::MAX).saturating_add(margin.max(0));
+            let namespace = l.namespace().to_string();
+            back.push(namespace.clone());
+            self.layer_zones.insert(l.wl_surface().id(), Zone { namespace, edge, amount, proc_, gone: data.gone.clone() });
+        }
+        drop(map);
+        self.held_zones.retain(|h| !back.contains(&h.namespace));
+    }
+
+    /// A layer surface went: if it went with its process, its exclusive
+    /// zone is held until the process is back with the same namespace, or
+    /// is left stopped.
+    fn hold_layer_zone(&mut self, surface: &WlSurface) {
+        let Some(z) = self.layer_zones.remove(&surface.id()) else { return };
+        let stopped = self.shell.get(z.proc_).is_none_or(|p| p.stopped);
+        if z.gone.load(Ordering::Relaxed) && !stopped && !self.held_zones.iter().any(|h| h.namespace == z.namespace) {
+            tracing::info!("holding the space of the shell's `{}` while its process is away", z.namespace);
+            self.held_zones.push(z);
+        }
+    }
+
+    /// The shell process `i` is left stopped: the space held for it goes,
+    /// and windows are laid out again once.
+    pub fn release_held_zones(&mut self, i: usize) {
+        let before = self.held_zones.len();
+        self.held_zones.retain(|h| h.proc_ != i);
+        if self.held_zones.len() != before {
+            tracing::info!("released the space held for a shell process that is left stopped");
+            self.layers_changed();
+        }
+    }
+
+    /// The topmost mapped layer surface (overlay, then top) that asks for
+    /// the keyboard exclusively.
+    pub fn exclusive_layer(&self) -> Option<WlSurface> {
+        let map = layer_map_for_output(&self.output);
+        [Layer::Overlay, Layer::Top].into_iter().find_map(|layer| {
+            map.layers_on(layer)
+                .rev()
+                .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive)
+                .map(|l| l.wl_surface().clone())
+        })
+    }
+
+    /// Whether a surface is a mapped layer surface that takes the keyboard
+    /// (on demand or exclusively).
+    fn layer_takes_keyboard(&self, surface: &WlSurface) -> bool {
+        let map = layer_map_for_output(&self.output);
+        map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some_and(|l| l.can_receive_keyboard_focus())
+    }
+
+    /// Give the keyboard to a layer surface, remembering the window that had
+    /// it, so that it goes back there afterwards.
+    pub fn focus_layer(&mut self, surface: &WlSurface) {
+        let kb = self.seat.get_keyboard().unwrap();
+        if let Some(f) = kb.current_focus()
+            && self.window_for_surface(&f).is_some()
+        {
+            self.focus_return = Some(f);
+        }
+        if kb.current_focus().as_ref() != Some(surface) {
+            kb.set_focus(self, Some(surface.clone()), smithay::utils::SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    /// After a layer surface changed (committed, or went): the windows'
+    /// usable area, and who has the keyboard.
+    pub fn layers_changed(&mut self) {
+        self.note_layer_zones();
+        // Maximized windows fill what is left.
+        let usable = self.usable_rect();
+        let maximized: Vec<Window> = self
+            .space
+            .elements()
+            .filter(|w| w.toplevel().is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized))))
+            .cloned()
+            .collect();
+        for w in maximized {
+            let tl = w.toplevel().unwrap();
+            let size = tl.with_pending_state(|s| s.size);
+            if size != Some(usable.size) || self.space.element_location(&w) != Some(usable.loc) {
+                self.space.relocate_element(&w, usable.loc);
+                tl.with_pending_state(|s| s.size = Some(usable.size));
+                tl.send_pending_configure();
+            }
+        }
+        // The keyboard: an exclusive layer surface takes it; when the layer
+        // surface that has it can no longer take it, it goes back.
+        let kb = self.seat.get_keyboard().unwrap();
+        let focus = kb.current_focus();
+        if let Some(l) = self.exclusive_layer() {
+            self.focus_layer(&l);
+        } else if let Some(f) = focus
+            && self.window_for_surface(&f).is_none()
+            && !self.layer_takes_keyboard(&f)
+            && self.popups.find_popup(&f).is_none()
+        {
+            let back = self.focus_return.take().and_then(|s| self.window_for_surface(&s)).filter(|w| self.space.element_location(w).is_some());
+            match back.or_else(|| self.space.elements().last().cloned()) {
+                Some(w) => self.focus_window(&w),
+                None => kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial()),
+            }
+        }
+        self.schedule_redraw();
     }
 
     pub fn window_for_surface(&self, surface: &WlSurface) -> Option<Window> {
@@ -288,11 +473,17 @@ impl Comp {
             .or_else(|| layer_hit(Layer::Background))
     }
 
-    /// Raise a window and give it the keyboard.
+    /// Raise a window and give it the keyboard (or, while a layer surface
+    /// holds the keyboard exclusively, the keyboard once that ends).
     pub fn focus_window(&mut self, window: &Window) {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.space.raise_element(window, true);
         let surface = window.toplevel().unwrap().wl_surface().clone();
+        if self.exclusive_layer().is_some() {
+            self.focus_return = Some(surface);
+            self.schedule_redraw();
+            return;
+        }
         let kb = self.seat.get_keyboard().unwrap();
         kb.set_focus(self, Some(surface), serial);
         for w in self.space.elements() {
@@ -304,7 +495,7 @@ impl Comp {
     /// Where a new window goes: centred on the output, never past its top
     /// or left edge; later windows cascade from there.
     fn place(&mut self, window: &Window) -> Point<i32, Logical> {
-        let out = self.output_rect();
+        let out = self.usable_rect();
         let size = window.geometry().size;
         let n = (self.windows_placed % 8) as i32;
         self.windows_placed += 1;
@@ -416,8 +607,15 @@ impl Comp {
         let pointer = self.seat.get_pointer().unwrap();
         if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() {
             let pos = pointer.current_location();
-            if let Some(w) = self.surface_under(pos).and_then(|(s, _)| self.window_of(&s)) {
-                self.focus_window(&w);
+            if let Some((s, _)) = self.surface_under(pos) {
+                if let Some(w) = self.window_of(&s) {
+                    self.focus_window(&w);
+                } else if let Some(root) = self.layer_root(&s)
+                    && self.layer_takes_keyboard(&root)
+                    && self.exclusive_layer().is_none_or(|e| e == root)
+                {
+                    self.focus_layer(&root);
+                }
             }
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
@@ -453,15 +651,44 @@ pub fn win_id(w: &Window) -> u64 {
     w.user_data().get::<RefCell<WinData>>().map(|d| d.borrow().id).unwrap_or(0)
 }
 
+/// Which edge of the output an exclusive zone is taken from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// A shell layer surface's exclusive zone: its namespace, the edge and
+/// the strip it takes (zone and margin), and the process it is from.
+#[derive(Clone, Debug)]
+pub struct Zone {
+    pub namespace: String,
+    pub edge: Edge,
+    pub amount: i32,
+    pub proc_: usize,
+    pub gone: Arc<AtomicBool>,
+}
+
 /// Data kept per Wayland client.
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
+    /// One of the shell's processes (its index in `Comp::shell`): a
+    /// connection the compositor made and handed to a process it started
+    /// (shell.rs).
+    pub shell: Option<usize>,
+    /// Set when the client is disconnected, before its objects are
+    /// destroyed: a layer surface destroyed then went with its process.
+    pub gone: Arc<AtomicBool>,
 }
 
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
-    fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+    fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {
+        self.gone.store(true, Ordering::Relaxed);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -535,7 +762,7 @@ impl Comp {
         let maximized = window
             .toplevel()
             .is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized)));
-        let loc = if maximized { self.output_rect().loc } else { self.place(window) };
+        let loc = if maximized { self.usable_rect().loc } else { self.place(window) };
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = true;
         }
@@ -613,6 +840,15 @@ impl Comp {
         self.space.elements().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root)).cloned()
     }
 
+    /// The layer surface a surface belongs to (itself or a subsurface).
+    fn layer_root(&self, surface: &WlSurface) -> Option<WlSurface> {
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        layer_map_for_output(&self.output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).map(|_| root)
+    }
+
     /// Whether commits to this root surface can change what is on screen.
     fn is_visible_root(&self, root: &WlSurface) -> bool {
         if self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
@@ -663,6 +899,8 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         if !sent && let Some(l) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL) {
             l.layer_surface().send_configure();
         }
+        drop(map);
+        state.layers_changed();
     }
 }
 
@@ -701,7 +939,7 @@ impl XdgShellHandler for Comp {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output.
-        let bounds = self.output_rect().size;
+        let bounds = self.usable_rect().size;
         surface.with_pending_state(|s| {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);
@@ -791,9 +1029,10 @@ impl XdgShellHandler for Comp {
     }
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
-        // Moved to the output's corner, but neither raised nor activated:
-        // a window in the background may not come forward by asking.
-        let out = self.output_rect();
+        // Moved to the usable area's corner (the output less the layer
+        // surfaces' exclusive zones), but neither raised nor activated: a
+        // window in the background may not come forward by asking.
+        let out = self.usable_rect();
         if let Some(w) = self.window_for_surface(surface.wl_surface())
             && self.space.element_location(&w).is_some()
         {
@@ -849,7 +1088,8 @@ impl WlrLayerShellHandler for Comp {
             map.unmap_layer(&layer);
         }
         drop(map);
-        self.schedule_redraw();
+        self.hold_layer_zone(surface.wl_surface());
+        self.layers_changed();
     }
 }
 
