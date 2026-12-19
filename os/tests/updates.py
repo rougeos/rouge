@@ -11,7 +11,9 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                and the time; restart and check that the new image runs.
   F (failure)  for each TAG given with --fail: run lab/update.sh against the
                VM exactly as on the lab machine (SSH through a forwarded
-               port; the console typed on through LAB_TYPE; the power cut
+               port, the key given through SMBIOS as on a dev VM, the console
+               typed on through LAB_TYPE only as a fallback, which fails the
+               test; the power cut
                through LAB_POWER_CYCLE, which kills QEMU and starts it again
                on the same disk, firmware variables and TPM). The image at
                TAG does not boot. Pass: the script reports the failure and
@@ -89,8 +91,15 @@ class Machine:
     """One VM on one disk, with firmware variables and a TPM that outlive
     QEMU, so that it can lose power and start again like a real machine."""
 
-    def __init__(self, tid, disk):
+    def __init__(self, tid, disk, extra_args=()):
         self.tid, self.disk = tid, disk
+        self.extra_args = list(extra_args)
+        # Lines typed on its console through LAB_TYPE since its last power
+        # cycle, and before it (typing at a machine hung on a broken image
+        # is the script's fallback doing its job; after the cycle the dev
+        # image must answer with its own key).
+        self.typed = 0
+        self.typed_before_cycle = 0
         self.log = os.path.join(A.out, f"serial-{tid}.log")
         if os.path.exists(self.log):
             os.unlink(self.log)
@@ -105,7 +114,7 @@ class Machine:
         code, _ = vmtest.firmware_x86(True)
         self.vm = vmtest.VM(self.disk, self.log, vars_file=self.vars, code=code, secure_boot=True,
                             tpm_dir=self.tpm, memory=6144,
-                            netdev_opts=f",hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22")
+                            netdev_opts=f",hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22", extra_args=self.extra_args)
         self.vm.start()
         self.starts += 1
         return self.vm
@@ -299,6 +308,7 @@ def control(machine, ctl, stop):
             if name.startswith("type."):
                 line = open(p).read().rstrip("\n")
                 os.unlink(p)
+                machine.typed += 1
                 try:
                     machine.vm.send("\n" + line + "\n")
                 except OSError as e:
@@ -306,15 +316,29 @@ def control(machine, ctl, stop):
             elif name == "power":
                 print(f"[{machine.tid}] power cut and restore at {time.strftime('%H:%M:%S')}", flush=True)
                 machine.power_cycle()
+                machine.typed_before_cycle += machine.typed
+                machine.typed = 0
                 os.unlink(p)
         time.sleep(0.5)
 
 
 def t_fail(tag):
     tid = f"F-{tag}"
-    m = Machine(tid, overlay(tid))
-    ev, ok, extra = [], True, {}
     ctl = tempfile.mkdtemp(prefix="lab-ctl-", dir=A.work)
+    # The lab's SSH key, as the dev image takes it (task T216): a throwaway
+    # pair in this test's own folder, its public half given to the VM as
+    # systemd's ssh.authorized_keys.root through SMBIOS, so that update.sh
+    # reaches the machine after every start with nothing typed. The typing
+    # path (LAB_TYPE) stays as the fallback, and is counted.
+    keydir = tempfile.mkdtemp(prefix="lab-key-", dir=A.work)
+    key = os.path.join(keydir, "id_ed25519")
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "rouge-updates-test", "-f", key)
+    pub = open(key + ".pub").read().strip()
+    import base64
+    smbios = ["-smbios", "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root="
+              + base64.b64encode((pub + "\n").encode()).decode()]
+    m = Machine(tid, overlay(tid), extra_args=smbios)
+    ev, ok, extra = [], True, {}
     helpers = os.path.join(A.work, "helpers")
     os.makedirs(helpers, exist_ok=True)
     with open(os.path.join(helpers, "type"), "w") as f:
@@ -334,7 +358,8 @@ def t_fail(tag):
         th = threading.Thread(target=control, args=(m, ctl, stop), daemon=True)
         th.start()
         env = dict(os.environ, LAB_HOST="127.0.0.1", LAB_SSH_PORT=str(SSH_PORT),
-                   LAB_TYPE=os.path.join(helpers, "type"), LAB_POWER_CYCLE=os.path.join(helpers, "power"))
+                   LAB_TYPE=os.path.join(helpers, "type"), LAB_POWER_CYCLE=os.path.join(helpers, "power"),
+                   LAB_SSH_KEY=key, LAB_KNOWN_HOSTS=os.path.join(keydir, "known_hosts"))
         t0 = time.time()
         r = subprocess.run(["bash", os.path.join(ROOT, "lab", "update.sh"), f"{REGISTRY}/rouge-test:{tag}"],
                            env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=2400)
@@ -351,8 +376,11 @@ def t_fail(tag):
                          "bootctl status 2>/dev/null | grep -iE 'current entry|default entry|oneshot' ; systemctl is-system-running")
         ev.append(f"after: booted {b}\n{st}")
         power_cycled = m.starts > 1
-        extra = {"exit": r.returncode, "seconds": round(secs), "power_cycled": power_cycled, "booted_after": b, "a": a}
-        ok = (r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a)
+        extra = {"exit": r.returncode, "seconds": round(secs), "power_cycled": power_cycled, "booted_after": b, "a": a,
+                 "typed_lines": m.typed, "typed_before_power_cycle": m.typed_before_cycle}
+        ev.append(f"lines typed on the console through LAB_TYPE: {m.typed} on image A (the dev image takes the key "
+                  f"itself), {m.typed_before_cycle} at the machine hung on the new image, before the power cycle")
+        ok = (r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a and m.typed == 0)
         m.vm.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
@@ -360,9 +388,11 @@ def t_fail(tag):
     finally:
         stop.set()
         m.stop()
+    shutil.rmtree(keydir, ignore_errors=True)
     record(tid, f"lab/update.sh to an image that does not boot ({tag})",
            "The script reports the failure (exit 1, UPDATE FAILED) and the machine runs A again, "
-           "with no person involved", "pass" if ok else "fail", "\n".join(ev), **extra)
+           "with no person involved and nothing typed on its console while it runs A (the key given through SMBIOS, task T216)",
+           "pass" if ok else "fail", "\n".join(ev), **extra)
 
 
 def main():

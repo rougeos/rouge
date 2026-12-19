@@ -174,7 +174,8 @@ enable netavark-dhcp-proxy.socket
 #   (D134); the homed build option enables them in its own file.
 # - bootc-publish-rhsm-facts.service (Red Hat), ostree-remount.service (not
 #   an ostree boot), mdadm's RAID check timers (no RAID), sshd.service
-#   (off already; the lab starts it by hand).
+#   (off in the product; the TEST/dev image enables it in its own file,
+#   05-rouge-test.preset, task T216).
 # - The initrd's dracut-* units: dracut wires them inside the initramfs
 #   itself.
 # - seatd.service, in the TEST image only (libseat brings it with the

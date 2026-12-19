@@ -2,7 +2,9 @@
 """Our aarch64 TEST image in a virtual machine on an Apple Silicon Mac, with a
 screen (task T209; docs in os/docs/mac-vm.md).
 
-    os/tools/mac-vm make RUN_ID [--size 32G]   disk from a green base run's image-aarch64
+    os/tools/mac-vm make RUN_ID [--size 32G] [--key FILE.pub]
+                                                disk from a green base run's image-aarch64,
+                                                with the SSH public keys on its ESP
     os/tools/mac-vm start [--memory MB] [--cpus N] [--window]
     os/tools/mac-vm ssh [CMD...]                root shell in the VM
     os/tools/mac-vm shot FILE.png               the VM's screen, through QMP
@@ -25,10 +27,14 @@ screen, read with `shot`), swtpm, user networking with SSH forwarded to
 Unix sockets. --window shows the screen in a QEMU window instead (for a
 person at the Mac; agents never use it).
 
-The TEST image keeps /etc and /root in memory, so after every boot `start`
-types the commands that install build/mac-vm/ssh/id_ed25519.pub and start
-sshd on the serial console, where root is logged in automatically (the same
-line lab/ssh.sh types through the lab's KVM).
+The image is the TEST/dev image (task T216, os/docs/dev-image.md): `make`
+writes build/mac-vm/ssh/id_ed25519.pub (and the keys of --key FILE.pub) to
+the disk's ESP as loader/credentials/rouge.dev.authorized_keys.cred, from
+where every start takes them, so `start` only waits for SSH, and the test
+account dev is signed in. The host key is recorded in build/mac-vm/known_hosts
+at the first connection and checked after that. Only for an image without the
+dev door does `start` fall back to typing the key on the serial console, where
+root is logged in automatically, and it says so.
 
 Firmware: Homebrew QEMU's edk2, which has no Secure Boot: the image's
 signatures are not checked by the firmware in this VM.
@@ -69,6 +75,7 @@ SERIAL_LOG = os.path.join(D, "serial.log")
 PIDFILE = os.path.join(D, "qemu.pid")
 STATE = os.path.join(D, "state.json")
 KEY = os.path.join(D, "ssh", "id_ed25519")
+KNOWN = os.path.join(D, "known_hosts")
 SSH_PORT = int(os.environ.get("MAC_VM_SSH_PORT", "2290"))
 ORB = os.environ.get("MAC_VM_ORB_MACHINE", "rouge-base")
 
@@ -89,6 +96,15 @@ def cmd_make(args):
         die("make RUN_ID [--size 32G]")
     run = args[0]
     size = args[args.index("--size") + 1] if "--size" in args else "32G"
+    ensure_key()
+    keys = [open(KEY + ".pub").read().strip()]
+    if "--key" in args:
+        keys += [l.strip() for l in open(args[args.index("--key") + 1]) if l.strip() and not l.startswith("#")]
+    if any("PRIVATE KEY" in k for k in keys):
+        die("--key takes a public key file")
+    os.makedirs(D, exist_ok=True)
+    with open(os.path.join(D, "authorized_keys"), "w") as f:
+        f.write("\n".join(keys) + "\n")
     if running():
         die("the VM is running; stop it first")
     os.makedirs(D, exist_ok=True)
@@ -108,7 +124,7 @@ def cmd_make(args):
     # A new disk gets a new TPM and variable store: the machine area of the
     # new disk is sealed to the TPM it first starts with.
     shutil.rmtree(TPM, ignore_errors=True)
-    for f in (VARS, SERIAL_LOG):
+    for f in (VARS, SERIAL_LOG, KNOWN):
         if os.path.exists(f):
             os.unlink(f)
     shutil.rmtree(dl, ignore_errors=True)
@@ -138,6 +154,26 @@ def linux_make(dl, size, run):
         print(f"seal_seconds={time.time() - t:.0f}", flush=True)
         t = time.time()
         sh(f"{tools}/make-disk-subvol", f"{tag}:sealed", f"{work}/disk.raw", size, "1G")
+        # The SSH public keys on the ESP, where the dev image takes them at
+        # every start (os/docs/dev-image.md).
+        dev = subprocess.run(["losetup", "-P", "--show", "-f", f"{work}/disk.raw"], check=True,
+                             capture_output=True, text=True).stdout.strip()
+        mnt = f"{work}/esp"
+        os.makedirs(mnt)
+        try:
+            for _ in range(50):
+                if os.path.exists(dev + "p1"):
+                    break
+                time.sleep(0.1)
+            sh("mount", dev + "p1", mnt)
+            try:
+                c = os.path.join(mnt, "loader", "credentials")
+                os.makedirs(c, exist_ok=True)
+                shutil.copyfile(os.path.join(D, "authorized_keys"), os.path.join(c, "rouge.dev.authorized_keys.cred"))
+            finally:
+                sh("umount", mnt)
+        finally:
+            subprocess.run(["losetup", "-d", dev])
         # Written as qcow2: the raw file is sparse here, but copying it to the
         # Mac's folder through OrbStack's share does not keep it sparse.
         sh("qemu-img", "convert", "-O", "qcow2", f"{work}/disk.raw", DISK + ".new")
@@ -233,17 +269,23 @@ def cmd_start(args):
     if not wait_log(r"(automatic login)", mark, 300):
         die(f"no login on the serial console after 300 s (see {SERIAL_LOG})")
     login = time.time() - t0
-    log(f"console login after {login:.1f} s; installing the SSH key")
+    log(f"console login after {login:.1f} s; waiting for SSH (the key is on the disk's ESP)")
     ensure_key()
-    pub = open(KEY + ".pub").read().strip()
-    time.sleep(1)
-    serial_type(f"mkdir -p -m 700 /root/.ssh && echo '{pub}' > /root/.ssh/authorized_keys && systemctl start sshd")
-    for _ in range(60):
+    for _ in range(90):
         if ssh(["true"], capture=True).returncode == 0:
             break
         time.sleep(1)
     else:
-        die("SSH did not answer within 60 s")
+        # An image without the dev door, or a disk made before it.
+        log("no SSH after 90 s: typing the key on the serial console (an image without the dev door?)")
+        pub = open(KEY + ".pub").read().strip()
+        serial_type(f"mkdir -p -m 700 /root/.ssh && echo '{pub}' >> /root/.ssh/authorized_keys && systemctl start sshd")
+        for _ in range(60):
+            if ssh(["true"], capture=True).returncode == 0:
+                break
+            time.sleep(1)
+        else:
+            die("SSH did not answer within 60 s")
     st = json.load(open(STATE))
     st.update(login_seconds=round(login, 1), ssh_seconds=round(time.time() - t0, 1))
     json.dump(st, open(STATE, "w"))
@@ -279,8 +321,10 @@ def ensure_key():
 
 def ssh(cmd, capture=False):
     port = json.load(open(STATE))["ssh_port"] if os.path.exists(STATE) else SSH_PORT
-    args = ["ssh", "-p", str(port), "-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5",
+    # The host key is kept in the machine area (dev image): recorded at the
+    # first connection, checked after; `make` forgets it with the old disk.
+    args = ["ssh", "-p", str(port), "-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new",
+            "-o", f"UserKnownHostsFile={KNOWN}", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5",
             "root@127.0.0.1"] + cmd
     if capture:
         return subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL)

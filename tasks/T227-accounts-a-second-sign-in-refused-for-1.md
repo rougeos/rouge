@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T00:28Z
+updated: 2026-12-19T00:34Z
 ---
 
 ## Goal
@@ -21,3 +21,6 @@ A fault in a brick that stands, seen once on 2026-12-18 while testing page sizes
 ## Log
 
 - 2026-12-19T00:28Z started
+- 2026-12-19T00:30Z started
+- 2026-12-19T00:30Z Reading the evidence: the refusal is after_mount's final check (space.rs, the rule: every block of the mounted fs allocated), hole_bytes over [16 MiB, 16 MiB + 1037693 MiB) found a gap of at most 1 MiB, after the grow; the space lock is not held across after_mount.
+- 2026-12-19T00:34Z Hypothesis from the code (to test in a VM): the gap is not a real hole. The loop device is buffered, so what the inner btrfs writes sits dirty in the image's page cache until a flush; FIEMAP (no SYNC flag) reports a dirty range inside a preallocated extent as DELALLOC|UNKNOWN, which holes() counts as not allocated. Candidate writer: the superblock mirror copies (inner 64 MiB and 256 GiB), written by the grow's commit without FUA and possibly after the post-flush of the primary copy; the mirror at 256 GiB lands in freshly preallocated space. 4 KiB counted, printed as div_ceil = 1 MiB. Making the VM (run 50328970116) to check.
