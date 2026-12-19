@@ -46,6 +46,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `disk-sampler` | Records peak disk use during a job. |
 | `own-elements` | The one list of our own elements, read by `base.yml` (what it caches) and `repro.yml` (what it builds twice). A new element of ours is added here. |
 | `gh-cache` | Housekeeping of GitHub's cache: checks that a save was not refused, prunes older entries, sweeps the entries of merged and deleted branches. |
+| `lab-tag` | Moves the lab's moving tag `rouge-lab:lab` to the image a run of `main` pushed and tested, or says why not; run by `base.yml`'s last job once every test of the run has passed; `lab-tag self-test` checks its decisions (task T214). |
 | `ci-wait` | Reads or waits for a workflow run within the shared API budget: one call per pass, every two minutes at the soonest ([docs/ci.md](docs/ci.md)). |
 | `pack-oci`, `load-image` | Write an image as a reproducible compressed archive, and load one into podman, both streaming. |
 | `repro-compare`, `repro-manifest.py` | The bit-for-bit comparison of `repro.yml` ([08](../specs/08-base-build.md) section 11). |
