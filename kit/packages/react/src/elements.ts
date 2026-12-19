@@ -3,7 +3,7 @@
 // Names are lower-case like React Native's core components in spirit, but short, because they are
 // host primitives, not components: <view> (a box: a flex column unless a class says `flex`/`flex-row`),
 // <text>, <input>, <scroll>, and <vlist> (a virtualised list; use <VirtualList> rather than this).
-// There is no <image> yet (see README, gaps).
+// <image> draws a picture; use <Image> (image.tsx) rather than this.
 import type { Key, ReactNode, Ref } from "react";
 import type { HostNode } from "./reconciler.ts";
 
@@ -386,6 +386,18 @@ export interface ShellSurfaceElementProps extends BaseProps {
   };
 }
 
+/** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
+ *  its bytes already replaced by their number. */
+export interface ImageElementProps extends BaseProps {
+  image: {
+    source: { path: string } | { bytes: Uint8Array };
+    fit?: string;
+    align?: string;
+  };
+  onLoad?: (e: { width: number; height: number }) => void;
+  onLoadFailed?: (e: { reason: string }) => void;
+}
+
 /** A text element. A text element inside another is a run of the same paragraph, not a box
  *  (docs/proposals/inline-text.md): it may carry text styles and handlers, and `slot`. */
 export interface TextProps extends BaseProps {
@@ -398,6 +410,7 @@ export interface Intrinsics {
   surface: SurfaceProps;
   scene: SceneProps;
   shell_surface: ShellSurfaceElementProps;
+  image: ImageElementProps;
   view: BaseProps;
   text: TextProps;
   input: InputProps;

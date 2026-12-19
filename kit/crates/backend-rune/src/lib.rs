@@ -20,6 +20,7 @@ mod group_focus;
 mod group_press;
 mod host;
 mod icons;
+mod image;
 mod inspect;
 mod keys;
 mod live;

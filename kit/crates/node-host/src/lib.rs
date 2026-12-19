@@ -136,6 +136,20 @@ pub fn apply(batch: String) -> Result<u32> {
     Ok(n)
 }
 
+/// JavaScript thread: bytes an image element draws from (`kit_core::image`, `docs/images.md`),
+/// handed over once beside the batches and named by `id` in its `image` prop. Copied here, so
+/// the interface may let its buffer go.
+#[napi]
+pub fn put_bytes(id: f64, data: napi::bindgen_prelude::Uint8Array) {
+    kit_core::image::put_bytes(id as u64, std::sync::Arc::from(&data[..]));
+}
+
+/// JavaScript thread: no element uses the bytes under `id` any more.
+#[napi]
+pub fn drop_bytes(id: f64) {
+    kit_core::image::drop_bytes(id as u64);
+}
+
 /// Any thread, synchronous: values the drawing thread publishes (docs/protocol.md, requests).
 #[napi]
 pub fn request(json: String) -> Result<String> {

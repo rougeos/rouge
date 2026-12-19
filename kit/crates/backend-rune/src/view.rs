@@ -80,6 +80,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::surface::revision());
         // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
         ver = mix(ver, crate::scene::revision());
+        // A picture settled or was asked for again (image.rs).
+        ver = mix(ver, crate::image::revision());
         ver = mix(ver, row_root as u64);
         // An element beside groups starts as their forced press says (a preview's pressed
         // neighbour), which its own version does not see.
@@ -131,6 +133,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if st.dir == Some(Direction::Row) { row() } else { col() }
         }
         Kind::ShellSurface => crate::shell::element(id, p.shell.as_ref(), st.dir == Some(Direction::Row)),
+        Kind::Image => crate::image::element(id, &n.key, p.image.as_ref(), p.ev, st.dir == Some(Direction::Row), st.radius.unwrap_or(0.0)),
         Kind::Scroll => {
             let s = match (p.horizontal, p.vertical) {
                 // Both ways: a trackpad gesture moves its dominant axis, or with `panning="free"`
@@ -598,7 +601,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if group {
         e = crate::group_press::group(e, id);
     }
-    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface) {
+    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Image) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         if group {
             crate::group_press::enter(id, p.forced().press);

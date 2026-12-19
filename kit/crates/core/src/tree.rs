@@ -185,6 +185,9 @@ impl Tree {
                 if kind == Kind::ShellSurface && props.shell.is_none() {
                     self.warnings.push(format!("shell surface {id}: no `shell` prop (its name and level)"));
                 }
+                if kind == Kind::Image {
+                    self.warnings.extend(crate::image::warnings(id, &props));
+                }
                 if let Some(place) = props.scroll_start.clone() {
                     self.effects.push(Effect::Show(key.clone(), id, place));
                 } else if props.follow_end {

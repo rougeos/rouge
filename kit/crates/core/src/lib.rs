@@ -13,6 +13,7 @@ pub mod backend;
 pub mod bindings;
 pub mod describe;
 pub mod follow;
+pub mod image;
 pub mod inspect;
 pub mod liquid;
 pub mod motion;
