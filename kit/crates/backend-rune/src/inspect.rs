@@ -93,12 +93,17 @@ fn convert(v: &Value) -> InspectNode {
     }
     // A window frame an app draws (it has an id) keeps its role; the platform window is a group.
     let role = if raw.eq_ignore_ascii_case("window") && s("key").is_some() { "window".into() } else { our_role(&raw) };
+    // An image element: its picture's state (`loading`, `shown`, `failed`) and its fit (image.rs).
+    let image = s("key").as_deref().and_then(crate::image::inspect);
+    if let Some((state, _)) = image {
+        states.push(state.into());
+    }
     InspectNode {
         id: s("key"),
         role,
         label: s("name"),
         // A range control's value is its number when it has no text of its own.
-        value: s("value").or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
+        value: image.map(|(_, fit)| fit.to_string()).or_else(|| s("value")).or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
         bounds: [at(0), at(1), at(2), at(3)],
         states,
         children: v.get("children").and_then(Value::as_array).map(|a| a.iter().map(convert).collect()).unwrap_or_default(),
@@ -107,6 +112,10 @@ fn convert(v: &Value) -> InspectNode {
 
 impl Inspector for RuneInspector {
     fn tree(&self) -> Result<InspectNode, String> {
+        // An app of shell surfaces has no window for the renderer to describe (shell.rs).
+        if crate::shell::active() {
+            return Ok(crate::shell::inspect_tree());
+        }
         let r = self.call("tree", json!({}), Duration::from_secs(20))?;
         let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
         Ok(convert(acc))
@@ -186,7 +195,18 @@ impl Inspector for RuneInspector {
     }
 
     fn wait_idle(&self, timeout_s: f64) -> Result<(), String> {
+        // Idle includes pictures: none still loading (decoded off the frame's path, so the
+        // renderer's own idle does not see them), then the frames their arrival asked for.
+        let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
         self.call("wait", json!({"idle": true, "timeout": timeout_s}), Duration::from_secs_f64(timeout_s + 5.0))?;
+        if !crate::image::loading() {
+            return Ok(());
+        }
+        while crate::image::loading() && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let left = end.saturating_duration_since(std::time::Instant::now()).as_secs_f64().max(0.5);
+        self.call("wait", json!({"idle": true, "timeout": left}), Duration::from_secs_f64(left + 5.0))?;
         Ok(())
     }
 

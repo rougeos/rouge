@@ -1,11 +1,11 @@
 ---
 id: T231
 title: Node in the image, as an element built from source
-status: in-progress
+status: done
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T08:04Z
+updated: 2026-12-19T08:19Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ Node is in our image as an element of ours built from its pinned source, so that
 - [x] An element builds Node 26.15.0 (the version the desktop's checks pin) from source on x86_64 and aarch64 in CI, using the image's own libraries where Node supports it (ICU, OpenSSL, zlib, Brotli and the others freedesktop-sdk has), with the time, the peak memory and the installed size measured
 - [x] The TEST image carries it, and a test starts node, loads a native module built against it and reports the version and the module ABI
 - [x] The run's time with the element cached is unchanged, and the cold build's cost is written down with where it is cached
-- [ ] Read by the coordinator, merged, and the desktop's coordinator told
+- [x] Read by the coordinator, merged, and the desktop's coordinator told
 
 ## Log
 
@@ -42,3 +42,6 @@ Node is in our image as an element of ours built from its pinned source, so that
 - 2026-12-19T08:01Z checked: The run's time with the element cached is unchanged, and the cold build's cost is written down with where it is cached
 - 2026-12-19T08:01Z Correction to the last entry: the docs commit is 79f499e6 ([skip ci]), head of base/node.
 - 2026-12-19T08:04Z Coordinator: read the branch (14 files) and the two failures of run 50458811150 myself. D1: the test read the state of the test account's user manager once, 13 s after the VM started, while it was still 'activating' (a command run as the user already worked): a race in the test, present on main; fixed on main (13f78ef5: it waits up to 60 s). Product group: bootc's install of the Nvidia product image stopped at 'Finalizing filesystem root' with 'mount point is busy', 30 ms after the trim; that image is byte-identical to main's; first time seen in an install: noted, a task if it comes back. The two failed jobs are running again (attempt 2); merge on their result
+- 2026-12-19T08:19Z Coordinator: the two rerun jobs passed (D1 and the product install: neither fault repeated). Merged into main, with the conflicts against the variants merge resolved by me: Node's cache name is now computed in os/tools/ci-keys with the others (same value as before), own-elements takes both the node list and a variant. Known cost: the branch's Node entries cannot be read from main, so main's first run builds Node cold once (about 82 min on x86_64, 93 on arm64), and until that run has saved its entry a branch that merges main would build it cold too: agents and the desktop's coordinator told to hold off merging main for that time
+- 2026-12-19T08:19Z checked: Read by the coordinator, merged, and the desktop's coordinator told
+- 2026-12-19T08:19Z done

@@ -1,0 +1,185 @@
+# Shell surfaces, and an app's id
+
+The desktop's own pieces (the background, a bar, a dock, an overlay, the launcher's panel) are not
+windows: they are attached to the display, sit above or below the windows, may keep windows out of
+the space they cover, and take the keyboard on their own terms. An app on the framework draws one
+as a **shell surface**. This page says what a developer writes, how it behaves, what happens where
+no such surface can be had, how an app declares its id, and the limits of what is built today
+(T242). The proposal it was built from, with the options weighed, is in the history of
+`proposals/shell-surfaces.md`.
+
+Nothing a developer writes, nothing in the core and nothing in the inspect interface names the
+renderer or a windowing protocol. The words are ours: a surface's **level** says what it sits
+between, its **edge** what it is attached to.
+
+## What a developer writes
+
+An app declares that it has no window (`"hasWindow": false`, below). Its tree then holds
+`ShellSurface` elements at the top, from `@rouge-kit/react`. A surface mounted is shown; removed, it
+is gone; its props change it while it is shown. The app's entry is as for any app:
+`render(<Shell />)`.
+
+```tsx
+import { ShellSurface } from "@rouge-kit/react";
+
+// The desktop's background: fills the display, under every window, never takes the keyboard.
+export const Background: FC = () => (
+  <ShellSurface name="background" level="background">
+    <Picture />
+  </ShellSurface>
+);
+
+// A bar along the top: the display's width, its content's height, windows kept below it.
+export const TopBar: FC = () => (
+  <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved>
+    <BarLayout>…</BarLayout>
+  </ShellSurface>
+);
+
+// The launcher's panel: while it is shown it has the keyboard; unmounting it gives the keyboard
+// back.
+export const Launcher: FC<LauncherProps> = props => {
+  const { isOpen } = props;
+
+  return isOpen ? (
+    <ShellSurface name="launcher" level="aboveAll" edge="top" align="center" offset={120} keyboard="whileShown">
+      <Panel>…</Panel>
+    </ShellSurface>
+  ) : undefined;
+};
+```
+
+| Prop | Values | What it does |
+|---|---|---|
+| `name` | a string, unique in the app | What the surface is (`background`, `menu-bar`): for the compositor's rules, the inspect interface and the tests. The display server knows it as the app's id and this name (`io.rouge.Dock.dock`). |
+| `level` | `background`, `belowWindows`, `aboveWindows`, `aboveAll` | What it sits between: under everything; above the background and under the windows; above the windows and under a full-screen window; above everything. |
+| `edge` | `top`, `bottom`, `left`, `right`; none | The edge it is attached to. None: it fills the display. |
+| `align` | `stretch` (default), `start`, `center`, `end` | Along its edge: the edge's whole length, or its content's length at the start, center or end. |
+| `offset` | points, default 0 | Between it and its edge. |
+| `isSpaceReserved` | default false | Windows are kept out of its size across its edge plus its offset. |
+| `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
+| `pointer` | `all` (default), `none` | Whether presses stop at it or go through to what is under it. |
+| `display` | a display's name; none | The display it is on; none: the main display. |
+| `onClose` | a function | The display server closed a surface that was shown (its display went away). |
+
+A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
+
+The Rust interface is not written yet (`crates/kit`); the core's types it will build on are in
+`kit_core::shell`, and its declaration will be `[package.metadata.kit]` in the app's `Cargo.toml`
+with the same fields.
+
+## How it behaves
+
+- **Sizes.** No size is written. The display decides the axes the surface stretches along: both
+  for a surface with no edge, the edge's length for `align="stretch"`. The surface's content
+  decides the others, laid out as any element is: a bar is as tall as its content, a centerd dock
+  as wide and as tall as its box. The surface's element fills it on the display's axes, so `w-full`
+  and percentages inside it work as in a window.
+- **Reserved space** is worked out from layout: the surface's size across its edge plus its
+  offset, in whole points rounded up, set again whenever the layout changes it. A bar whose content
+  grows from 28 to 44 points keeps windows 44 points down from the next frame on.
+- **Mounted means shown.** Unmounting hides the surface (and gives back the keyboard and the
+  reserved space); mounting it again shows it.
+- **One process, one piece.** What a crash takes down is the process, and our compositor restarts
+  a shell process as a whole, so pieces that must not fail together are separate apps: the
+  background, the menu bar, the dock, the notifications and the launcher are five processes.
+- **The inspect interface** of a shell app answers `tree` with a `shell` root and one
+  `shellSurface` node per surface: its id and label the surface's name, its value its level, its
+  bounds its laid-out size, and among its states `opening` from the moment it is asked for, then
+  `shown` once its first frame is on screen (presented by the compositor; for a surface that
+  reserves space, a frame carrying the reservation too), and with either `available`,
+  `unavailable` or `pending` (whether the display server has made it yet). A check or a tool that
+  needs the surface on screen waits for `shown`, then reads once.
+
+## Where no shell surface can be had
+
+A shell surface is made only where the display server offers one to this process: our compositor
+to the shell processes it starts, or another compositor that offers layer surfaces to every client
+(sway, which the framework's checks run under). Everywhere else (an ordinary process under our
+compositor, GNOME, X11, macOS, Windows) an app declared without a window does not fall back to an
+ordinary window: a background in a window is a wrong picture, not a degraded one. It prints one
+line to standard error and exits with status **69** (`EX_UNAVAILABLE` of `sysexits.h`):
+
+```
+kit: no shell surface: <why>
+```
+
+The status and the line are part of the interface: our compositor does not restart a shell process
+that exits 69 (it would fail the same way), and a tool that starts a shell piece reads the reason
+from the line. The check is made before anything opens where the answer is known at start (macOS,
+Windows, no Wayland display) and when the first surface is refused otherwise.
+
+On macOS, the pieces are developed and reviewed in the canvas, as the desktop's prototypes are;
+there is no development mode that shows them on the Mac.
+
+## The app's id
+
+Declared once, in the `kit` section of the app's `package.json`:
+
+```json
+{
+  "name": "@rouge-apps/dock",
+  "kit": { "id": "io.rouge.Dock", "name": "Dock", "hasWindow": false }
+}
+```
+
+- **`id`**: reverse-DNS, as Flatpak requires of an application id and as a compositor matches a
+  window to its desktop file. `kit-react build` refuses an id Flatpak would refuse (at most 255
+  characters; at least three elements separated by dots; each of letters, digits, `_` and `-`, not
+  empty and not starting with a digit; `-` only in the last element). Our own apps' ids are under
+  one namespace, `io.rouge`, written in one place (`APP_ID_NAMESPACE` in
+  `packages/cli/node/declaration.mjs`); an id outside it is said in a warning, not refused.
+- **How it reaches the window**: `kit-react start` and `dev` read the declaration and give the id
+  to the native module (`KIT_APP_ID`), which gives it to the renderer before anything opens: it is
+  the window's Wayland app id, and the first part of its shell surfaces' names. Dev mode appends
+  `.Devel`, so that a development copy is never taken for the installed app.
+- **`name`**: the app's name as people read it, and the window's title unless `KIT_TITLE` says
+  otherwise.
+- **`hasWindow`**: `false` for a piece of the desktop; the default is `true`.
+- **On macOS** nothing is set: an app run by `node` has no bundle.
+
+## Limits today
+
+Each is a present limit of what is built, not a principle:
+
+- **An app with a window cannot open shell surfaces.** On our desktop such an app would not be
+  offered them anyway (only the shell's processes are), and no piece of the desktop needs both yet.
+- **One surface per process.** A second `ShellSurface` at the top of the tree is warned of on
+  standard error and not shown. Several would need either one renderer overlay per surface sharing
+  the tree (a renderer change) or one tree per surface.
+- **Fixed at the first mount**: the surface's `name`, and whether its `keyboard` is `onPress` (a
+  change to or from `onPress` takes effect when the process starts again; one between `never` and
+  `whileShown` takes effect at once). A warning says so.
+- **`display`** names no display yet: the main display is used, with a warning.
+- **The surface is drawn on the GPU** on Linux, as the renderer draws its surfaces; where the GPU
+  is a software one it is Vulkan on llvmpipe, not the renderer's CPU painter. Measured with the
+  desktop's background (`apps/shell-background`) on our image in a virtual machine (aarch64,
+  1280x800, our compositor on pixman; T242, 2026-12-19): shown 829 ms after the compositor's ready
+  (271 ms after a kill, when started again), 291 MB resident (peak 318 MB), idle 20 ms of CPU in
+  10 s and no frame. The memory is the cost to cut: a painter on the CPU for surfaces is the
+  candidate, measured against this.
+- **Popups from a surface** (a menu opened from a bar) are needed before the menu bar is a real
+  piece; not built.
+- **The exit with 69 is not checked in CI**: sway offers layer surfaces to every client, and our
+  compositor is not in the job yet. It was seen by hand against our compositor (an ordinary client
+  exits 69 with its reason line; a shell process is shown), and the path is a unit test of
+  `crates/backend-rune`. The renderer prints a line of its own before ours.
+- **No `first-frame` event** is printed for a shell app yet, and the app's own code cannot see
+  `shown`; a test waits on the inspect interface's `shown`.
+
+## Checks
+
+- `crates/core`: the element on the wire, its props and defaults, the space it reserves, its name,
+  and the tree's refusal of a surface below the top (`cargo test -p kit-core`).
+- `packages/cli/test/declaration.test.mjs`: the id's rules, the namespace, what the launcher sets.
+- `packages/components/test/shell.py`, the behaviour part `shell` (second shard), under headless
+  sway: a background under a window; a top bar that reserves its height, a tiled window starting
+  below it and moving when the bar grows; an overlay with `pointer="none"` that a press goes
+  through; a `whileShown` panel that takes typed keys and gives them back when unmounted; the
+  window's app id read back from `swaymsg -t get_tree`; the inspect tree of a shell app; and a
+  surface whose first frame is held back 1500 ms (`KIT_SHELL_TEST_SHOW_DELAY_MS`) is `opening`,
+  not `shown`, until it is on screen; and the desktop's background (`apps/shell-background`) as it
+  ships, from its own declaration: shown, the display's size, its wallpaper's colors at two corners
+  and a window over it. Each check waits for `shown`, bounded, and reads once.
+- Our compositor (`desktop/compositor`, T241) is not in this job yet: adding it is the next step,
+  its cost said first (its build is about a minute on an arm64 runner).

@@ -650,6 +650,43 @@ def shell(renderer, target, work):
         rows = picture()
         check(close(pixel(rows, m + 10, m + 10), (0x33, 0x55, 0xAA)), f"{renderer}: a destroyed overlay is gone from the screen (T241)")
 
+        # The two middle layers: a bottom-layer surface over the background
+        # and under the window; a top-layer surface over the window and
+        # under an overlay. Each straddles the window's top-left corner.
+        corner = f"margin={a['y'] - 30},0,0,{a['x'] - 30}"
+        sh(f"layer bot bottom 60 60 00aa00 anchor=tl {corner}")
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, a["x"] - 20, a["y"] - 20), (0x00, 0xAA, 0x00)), f"{renderer}: a bottom-layer surface is drawn over the background: {pixel(rows, a['x'] - 20, a['y'] - 20)} (T241)")
+        check(close(pixel(rows, a["x"] + 20, a["y"] + 20), (0x33, 0x55, 0xAA)), f"{renderer}: a bottom-layer surface is drawn under the window: {pixel(rows, a['x'] + 20, a['y'] + 20)} (T241)")
+        sh("layer-destroy bot")
+        sh(f"layer tp top 60 60 aaaa00 anchor=tl {corner}")
+        sh(f"layer ov2 overlay 10 10 ff00ff anchor=tl margin={a['y'] + 5},0,0,{a['x'] + 5}")
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, a["x"] + 25, a["y"] + 25), (0xAA, 0xAA, 0x00)), f"{renderer}: a top-layer surface is drawn over the window: {pixel(rows, a['x'] + 25, a['y'] + 25)} (T241)")
+        check(close(pixel(rows, a["x"] + 10, a["y"] + 10), (0xFF, 0x00, 0xFF)), f"{renderer}: a top-layer surface is drawn under an overlay: {pixel(rows, a['x'] + 10, a['y'] + 10)} (T241)")
+        sh("layer-destroy ov2")
+        sh("layer-destroy tp")
+
+        # On-demand keyboard: a press on the surface gives it the keys, a
+        # press on a window gives them back.
+        od = (SIZE[0] - 50, SIZE[1] - 50)
+        sh(f"layer od top 40 40 00aaaa anchor=tl margin={od[1] - 20},0,0,{od[0] - 20} keyboard=ondemand")
+        check(focused() == [a["id"]], f"{renderer}: an on-demand surface does not take the keyboard by mapping: {focused()} (T241)")
+        s0, k0 = sh("keys"), o("keys")
+        ask(ctl, {"cmd": "test_click", "x": od[0], "y": od[1]})
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s1, k1 = sh("keys"), o("keys")
+        check(focused() == [] and s1.split()[1] == str(int(s0.split()[1]) + 1) and k1.split()[1] == k0.split()[1],
+              f"{renderer}: a press on an on-demand surface gives it the keys: {focused()}, {s0}->{s1}, {k0}->{k1} (T241)")
+        ask(ctl, {"cmd": "test_click", "x": a["x"] + 50, "y": a["y"] + 50})
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s2, k2 = sh("keys"), o("keys")
+        check(focused() == [a["id"]] and k2.split()[1] == str(int(k1.split()[1]) + 1) and s2.split()[1] == s1.split()[1],
+              f"{renderer}: a press on a window takes the keys back: {focused()}, {s1}->{s2}, {k1}->{k2} (T241)")
+        sh("layer-destroy od")
+
         # A bar with an exclusive zone: new and maximized windows avoid it.
         r = sh("layer bar top 0 30 cc0000 anchor=tlr exclusive=30")
         check(r == f"configured {SIZE[0]} 30", f"{renderer}: a top bar is as wide as the output: {r} (T241)")
@@ -763,6 +800,48 @@ def shell(renderer, target, work):
     stayer.close()
 
 
+def cascade(renderer, target, work):
+    """New windows cascade from the centre by the first step no open
+    window holds: a closed window frees its step."""
+    rt = os.path.join(work, renderer + "-cascade")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-cascade")
+    probes = []
+    try:
+        centre = ((SIZE[0] - 100) // 2, (SIZE[1] - 100) // 2)
+        newest = lambda: max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+        at = lambda: (newest()["x"], newest()["y"])
+
+        def open_one():
+            p = Probe(target, cenv)
+            probes.append(p)
+            p("toplevel 100 100 3355aa")
+            return p
+
+        def close_one(p):
+            p.close()
+            probes.remove(p)
+            wait_for(lambda: len(ask(ctl, {"cmd": "windows"})["windows"]) == len(probes), 3)
+
+        for _ in range(3):
+            open_one()
+        for p in list(probes):
+            close_one(p)
+        open_one()
+        check(at() == centre, f"{renderer}: with no window open, a new window is at the centre: {at()} (cascade)")
+        close_one(probes[0])
+        first = open_one()
+        open_one()
+        check(at() == (centre[0] + 32, centre[1] + 32), f"{renderer}: the second window takes the first step: {at()} (cascade)")
+        close_one(first)
+        open_one()
+        check(at() == centre, f"{renderer}: a new window takes the step a closed window freed: {at()} (cascade)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
@@ -775,6 +854,7 @@ def main():
             protocol(r, a.target, work)
             popup_grabs(r, a.target, work)
             shell(r, a.target, work)
+            cascade(r, a.target, work)
             faults(r, a.target, work)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)

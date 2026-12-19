@@ -1,0 +1,24 @@
+{
+  "name": "@rouge-kit/shell-background",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The desktop's background: the first of the shell's processes, one surface under every window",
+  "kit": {
+    "id": "io.rouge.Background",
+    "name": "Background",
+    "hasWindow": false
+  },
+  "scripts": {
+    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
+    "start": "kit-react start --bundle dist/app.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "*"
+  }
+}

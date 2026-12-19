@@ -14,7 +14,9 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 
-# chvt (kbd); setpriv and mountpoint (util-linux); pgrep (procps).
+# chvt (kbd); setpriv and mountpoint (util-linux); pgrep (procps). The
+# desktop's compositor, for `rouge-session start USER --compositor rouge`
+# (T240).
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/kbd.bst
@@ -22,6 +24,7 @@ depends:
 - freedesktop-sdk.bst:components/systemd.bst
 - freedesktop-sdk.bst:components/util-linux-full.bst
 - test/anvil.bst
+- rouge/compositor.bst
 
 variables:
   strip-binaries: ''

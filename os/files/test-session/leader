@@ -10,8 +10,9 @@
 # does not use `systemctl start --wait`, which returns at the first death.
 #
 # The leader is the one place that prepares the user's manager before the
-# compositor starts: anything a session adds to it (variables today) is
-# added here, and taken out in ended().
+# compositor starts: anything a session adds to it (variables, and in the
+# TEST image the choice of compositor) is added here, and taken out in
+# ended().
 set -u
 : "${XDG_RUNTIME_DIR:?no runtime folder: PAM opened no logind session}"
 : "${XDG_SESSION_ID:?no logind session}"
@@ -27,8 +28,43 @@ until systemctl --user show-environment >/dev/null 2>&1; do
   sleep 0.1
 done
 
+# TEST IMAGE ONLY (T240): `rouge-session start USER --compositor rouge`
+# leaves root's /run/rouge-session/USER; the compositor unit then runs the
+# desktop's compositor for this session, through a drop-in in the user's
+# own runtime units (not /run/systemd/user, which is every user's). The
+# drop-in replaces only the unit's TEST lines (spec 34 section 3); the
+# contract's lines (Upholds=, Before=, ExecStopPost=) stay.
+dropin_dir="$XDG_RUNTIME_DIR/systemd/user/rouge-compositor.service.d"
+dropin="$dropin_dir/50-rouge-session.conf"
+choose_compositor() {
+  rm -f "$dropin"
+  choice="/run/rouge-session/$(id -un)"
+  if [ -f "$choice" ] && grep -qx 'compositor=rouge' "$choice"; then
+    scale=$(sed -n 's/^scale=//p' "$choice" | head -1)
+    case "$scale" in *[!0-9.]*) log "ignoring the scale '$scale'"; scale="" ;; esac
+    mkdir -p "$dropin_dir" || return 1
+    cat > "$dropin" <<EOF || return 1
+[Unit]
+Description=Compositor (TEST image: the desktop's, rouge-session --compositor rouge)
+
+[Service]
+NotifyAccess=main
+EnvironmentFile=
+ExecStart=
+ExecStart=/usr/libexec/rouge-compositor --control${scale:+ --scale $scale}
+EOF
+    log "the desktop's compositor for this session ($dropin)"
+  fi
+  systemctl --user daemon-reload
+}
+
 ended() {
   systemctl --user unset-environment $VARS WAYLAND_DISPLAY 2>/dev/null
+  if [ -e "$dropin" ]; then
+    rm -f "$dropin"
+    rmdir "$dropin_dir" 2>/dev/null
+    systemctl --user daemon-reload 2>/dev/null
+  fi
 }
 
 stop() {
@@ -41,6 +77,7 @@ trap stop TERM INT HUP
 
 # shellcheck disable=SC2086
 systemctl --user import-environment $VARS || { log "cannot set the session's variables"; exit 1; }
+choose_compositor || { log "cannot write the compositor's drop-in"; ended; exit 1; }
 log "session $XDG_SESSION_ID (seat ${XDG_SEAT:-none}, virtual terminal ${XDG_VTNR:-none}): starting the compositor"
 # A compositor left failed by an earlier session (start limit) may start again.
 systemctl --user reset-failed rouge-compositor.service 2>/dev/null

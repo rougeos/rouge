@@ -21,6 +21,8 @@ the backend, whatever the app.
 | `KIT_THREAD` | `packages/cli/node/launch.mjs` | Where a production bundle's JavaScript runs: `worker` (the default, D76) or `interface` (`docs/threads.md`). `kit-react start --interface`, `--worker` and `--single` choose the same way. Dev mode always uses a worker. |
 | `KIT_TITLE` | `launch.mjs` | The window's title. Default `kit`. |
 | `KIT_TITLE_BAR` | `crates/core/src/backend.rs` (`TitleBar::from_env`) | `hidden`: open the window without its title bar, the app drawing its own bar (docs/protocol.md, "The window's title bar"). Default `shown`. `kit-react start` and `dev` set it from `--title-bar`, `launch` from its `titleBar` option. |
+| `KIT_APP_ID` | `crates/node-host/src/lib.rs` | The app's id, the window's Wayland app id and the first part of its shell surfaces' names. `kit-react start` and `dev` set it from `kit.id` in the app's package.json, with `.Devel` in dev mode (docs/shell-surfaces.md). |
+| `KIT_SHELL` | `crates/node-host/src/lib.rs` | `1`: the app has no window and draws shell surfaces (docs/shell-surfaces.md); where none can be had it exits with status 69. Set from `"hasWindow": false` in the app's package.json. |
 | `KIT_INSPECT` | `crates/node-host` | Serve the inspect interface on this Unix socket path (`crates/core/src/inspect.rs`). Unset: no socket. |
 | `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` | `crates/core/src/backend.rs` (`Fonts::from_env`) | The interface and code fonts, each a list of font files separated by `:`. The launcher fills them from `fonts/files/` (committed; `fonts/README.md`) when unset. |
 | `KIT_PLATFORM_TEXT`, `KIT_PLATFORM_MENUS` | `crates/core/src/backend.rs` (`PlatformBehavior::from_env`) | `own` (the default: as on our OS) or `platform` (the host platform's glyph rasterization; its native menus). |
@@ -40,6 +42,9 @@ behavior for comparison.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_DEBUG` | `reconciler.ts` | Logs each commit (its number of operations and bytes). |
+| `KIT_SHELL_TRACE` | `crates/backend-rune/src/shell.rs` | Any value: a shell app prints its surface's painter and capabilities when it is first shown, each key the surface receives, and timed lines of its life (the show asked for, its first frame presented, shown). |
+| `KIT_IMAGE_TRACE` | `crates/backend-rune/src/image.rs` | Any value: one line per image element's picture as it settles (its key, its state, the renderer's picture it draws from, the size held), on standard error. |
+| `KIT_SHELL_TEST_SHOW_DELAY_MS` | `crates/backend-rune/src/shell.rs` | Tests only: holds a shell surface's show request back this many milliseconds, standing in for a slow first frame (`test/shell.py`). |
 | `KIT_DEBUG_DB` | `packages/live-query` | Logs each check of a watched database for writes by other processes. |
 | `KIT_TRACE` | `reconciler.ts` | Each batch carries a `trace` of what led to it, for the list measurements (`docs/lists.md`). |
 | `KIT_TRACE_NATIVE` | `reconciler.ts` | With `KIT_TRACE`, each traced switch's line also says what the backend spent once its frame was presented: `nativeApplyMs` (the batch applied to the tree), `viewMs` (the last view build) and `built` (the elements it built). Set by the conformance suite's switch check (T190). |

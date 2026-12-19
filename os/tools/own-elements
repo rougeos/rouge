@@ -4,12 +4,15 @@
 # cannot drift apart (task T084: layerkeep was missing from base.yml's list
 # and rebuilt in every run).
 #
-#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|repro] [VARIANT]
+#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|node|repro] [VARIANT]
 #
 #   cache   our elements kept in GitHub's cache between runs, without the
 #           kernel (kept apart) and the images (not cached); the default
 #   kernel  our kernel's elements (KERNEL=rouge only; nothing otherwise)
-#   repro   what repro.yml builds twice and compares: the kernel, the cache
+#   node    Node (rouge/nodejs.bst), kept apart like the kernel: an hour
+#           or more to build, and its key does not move with the rest of
+#           os/ (task T231)
+#   repro   what repro.yml builds twice and compares: the kernel, Node, the cache
 #           list without the sealing tools (compared through two sealings),
 #           and the images
 #
@@ -40,7 +43,7 @@ cache_elements() {
   printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst \
     rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
-    test/autologin.bst test/dev.bst test/sleep-evidence.bst test/memory-tests.bst
+    test/autologin.bst test/dev.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   # Our own compositor (task T240), TEST/dev image only for now.
@@ -51,11 +54,13 @@ cache_elements() {
 case "${what}" in
   cache) cache_elements ;;
   kernel) kernel_elements ;;
+  node) echo rouge/nodejs.bst ;;
   repro)
     kernel_elements
+    echo rouge/nodejs.bst
     cache_elements | grep -vx rouge/seal-tools.bst
     printf '%s\n' oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;
-  *) echo "own-elements: cache, kernel or repro" >&2; exit 1 ;;
+  *) echo "own-elements: cache, kernel, node or repro" >&2; exit 1 ;;
 esac

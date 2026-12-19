@@ -34,6 +34,10 @@ export interface NativeHost {
   pong?(seq: number): void;
   /** The backend's wall clock in milliseconds (absent from older modules). */
   now?(): number;
+  /** Bytes an image element draws from, named by `id` in its `image` prop (docs/images.md). */
+  putBytes?(id: number, data: Uint8Array): void;
+  /** No element uses the bytes under `id` any more. */
+  dropBytes?(id: number): void;
 }
 
 export function loadHost(): NativeHost {

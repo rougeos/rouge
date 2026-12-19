@@ -125,7 +125,7 @@ jobs:
         # Cache keys, computed once before anything writes under os/.
         h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
         echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-${ACCOUNTS_SERVICE}-$(h os)" >> "$GITHUB_ENV"
-        # KERNEL_KEY, FDSDK_KEY and FDSDK_ALL_KEY: os/tools/ci-keys, which
+        # KERNEL_KEY, FDSDK_KEY, FDSDK_ALL_KEY and NODE_KEY: os/tools/ci-keys, which
         # leaves out of project.conf what changes none of those artifacts
         # (the declaration of our local plugins, and the option `variant`;
         # T228, T243).
@@ -147,6 +147,17 @@ jobs:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
         restore-keys: own-${{ matrix.arch }}-kernel-
+    # Node, like the kernel: an hour or more to build, in an entry of its
+    # own so that a change elsewhere under os/ restores it. A branch's first
+    # run restores main's entry by the prefix.
+    - name: Restore Node from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: node-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
+        restore-keys: own-${{ matrix.arch }}-node-
     - name: Restore our other elements from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: own-cache
@@ -201,6 +212,7 @@ jobs:
       run: |
         t0=$(date +%s)
         sudo -E os/tools/own-cache import own-cache-kernel
+        sudo -E os/tools/own-cache import own-cache-node
         sudo -E os/tools/own-cache import own-cache
         sudo -E os/tools/own-cache import fdsdk-cache
         sudo -E os/tools/own-cache import fdsdk-all-cache
@@ -208,7 +220,37 @@ jobs:
         echo "fdsdk_cache_hit=${{ steps.fdsdk-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "fdsdk_all_cache_hit=${{ steps.fdsdk-all-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+    # Node first and alone (task T231): its compile needs most of the
+    # runner's memory, so nothing else of the image builds or is pulled
+    # beside it; restored from its own entry, this step takes seconds. Its
+    # entry is saved at once, so that a later failure in this job never
+    # costs a second compile. The element chooses its parallel jobs from
+    # the memory available when it starts (rouge/nodejs.bst).
+    - name: Build Node alone
+      id: node-build
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst-fetch-retry $BST build rouge/nodejs.bst
+        echo "node_build_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+    # With the kernel's guards: never an empty entry (only artifacts that
+    # BuildStream holds complete are exported, so a failed or cut compile
+    # leaves nothing), never from a cancelled run, and only when the
+    # restore missed its exact key.
+    - name: Export Node for GitHub's cache
+      if: (success() || steps.node-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-node ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} node) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache-node 2>/dev/null || true
+        { du -sh own-cache-node 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "node_entry_bytes=$(du -sb own-cache-node 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-node
+      if: (success() || steps.node-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-node/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
     - name: Cache coverage
       run: |
         sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tee out/coverage-summary-${{ matrix.arch }}.txt
@@ -378,10 +420,12 @@ jobs:
         f=out/cache-${{ matrix.arch }}.txt; a=${{ matrix.arch }}
         if [ "${{ steps.save-own.outcome }}" = success ]; then os/tools/gh-cache check "$OWN_KEY" own_cache | tee -a $f; fi
         if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
+        if [ "${{ steps.save-node.outcome }}" = success ]; then os/tools/gh-cache check "$NODE_KEY" node_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
         os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
+        os/tools/gh-cache prune "own-$a-node-" 2
         # Cumulative (each holds all before it, or all this build used):
         # the newest is enough. On main this deletes the entry a resave
         # superseded, unless it is under two hours old (then the next run's
@@ -790,10 +834,69 @@ jobs:
           [ "$(sudo podman run --rm localhost/$v:${{ matrix.arch }} readlink /etc/systemd/system-generators/systemd-ssh-generator)" = /dev/null ] || { echo "$v: systemd's SSH generator is not masked" >&2; exit 1; }
         done
         for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/lib/systemd/system/rouge-dev-* /usr/lib/systemd/system/sshd.service.d /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/sshd*.socket /etc/systemd/system/*.wants/rouge-dev-* 2>/dev/null; grep -rls "rouge.dev.authorized_keys" /usr/lib/systemd /etc/systemd /usr/libexec 2>/dev/null' | grep .; then
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/lib/systemd/system/rouge-dev-* /usr/lib/systemd/system/sshd.service.d /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/sshd*.socket /etc/systemd/system/*.wants/rouge-dev-* /usr/lib/bootc/kargs.d/90-rouge-test-credentials.toml 2>/dev/null; grep -rls "rouge.dev.authorized_keys" /usr/lib/systemd /etc/systemd /usr/libexec 2>/dev/null' | grep .; then
             echo "the product image $v carries the development door (SSH on, dev units or the test account)" >&2; exit 1
           fi
           echo "dev_door_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Credentials from outside the signed image (task T218): the kernel
+        # arguments bootc puts on the command line, read from each image's
+        # kargs.d by os/tools/kargs.py the way bootc 1.17.6 joins them (TOML,
+        # file names in byte order, match-architectures, one line) and judged
+        # the way PID 1 reads systemd.import_credentials= (unit tests:
+        # os/tests/test_kargs.py, run here first). Beyond the verdict, the
+        # switch's occurrences must be exactly the expected list, so that any
+        # odd spelling fails the build whatever a later systemd makes of it:
+        # a product image [systemd.import_credentials=no]; the TEST image
+        # [=no, =yes] (its dev door). No bootc install configuration may name
+        # the switch. The sealed command line, read back from the signed UKI,
+        # is checked again in integrity.yml.
+        python3 -I os/tests/test_kargs.py
+        for v in $products rouge-test; do
+          r=$(mktemp -d)
+          cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)
+          for p in usr/lib/bootc usr/local/lib/bootc etc/bootc run/bootc; do
+            mkdir -p "$r/$(dirname $p)"
+            # A folder the image does not have is fine; any other error fails.
+            if ! err=$(sudo podman cp "$cid:/$p" "$r/$(dirname $p)/" 2>&1); then
+              echo "$err" | grep -qi "no such file or directory" || { echo "$v: podman cp /$p: $err" >&2; exit 1; }
+            fi
+          done
+          sudo podman rm -f "$cid" >/dev/null
+          j=$(sudo python3 -I os/tools/kargs.py image "$r" --arch ${{ matrix.arch }})
+          sudo rm -rf "$r"
+          got=$(echo "$j" | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print(j["import"], json.dumps(j["switch"]), "install:", json.dumps(j["install_switch"]))')
+          want='off ["systemd.import_credentials=no"] install: {}'
+          [ "$v" = rouge-test ] && want='on ["systemd.import_credentials=no", "systemd.import_credentials=yes"] install: {}'
+          echo "import_credentials_$v=$got" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "$got" = "$want" ] || { echo "$v: credential switch is [$got], not [$want]" >&2; exit 1; }
+        done
+        # System and configuration extensions (task T218, spec 21 section
+        # 2.7), in every image: every unit whose name holds sysext or confext
+        # masked (so a unit a later systemd adds fails here); no unit file
+        # using ExtensionImages= or ExtensionDirectories=; our ImagePolicy=~
+        # drop-ins (no image at all) in place and no other sysext.conf* or
+        # confext.conf* file.
+        for v in $products rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '
+            set -e
+            units=$(ls /usr/lib/systemd/system /etc/systemd/system /usr/lib/systemd/user | grep -E "sysext|confext" | sort -u)
+            [ -n "$units" ] || { echo "no sysext or confext unit found: the check would see nothing"; exit 1; }
+            for u in $units; do
+              [ "$(readlink /etc/systemd/system/$u)" = /dev/null ] || { echo "$u not masked"; exit 1; }
+            done
+            echo "masked: $(echo $units)"
+            if grep -rlIE "^[[:space:]]*(ExtensionImages|ExtensionDirectories)=" /usr/lib/systemd/system /usr/lib/systemd/user /etc/systemd/system /etc/systemd/user 2>/dev/null; then echo "a unit uses extension images"; exit 1; fi
+            confs=$(find /usr /etc -path "*/systemd/sysext.conf*" -o -path "*/systemd/confext.conf*" | sort)
+            want="/usr/lib/systemd/confext.conf.d
+          /usr/lib/systemd/confext.conf.d/50-rouge-no-images.conf
+          /usr/lib/systemd/sysext.conf.d
+          /usr/lib/systemd/sysext.conf.d/50-rouge-no-images.conf"
+            [ "$confs" = "$(echo "$want" | sed "s/^ *//")" ] || { echo "sysext/confext configuration is: $confs"; exit 1; }
+            grep -qx "ImagePolicy=~" /usr/lib/systemd/sysext.conf.d/50-rouge-no-images.conf || { echo "no sysext policy"; exit 1; }
+            grep -qx "ImagePolicy=~" /usr/lib/systemd/confext.conf.d/50-rouge-no-images.conf || { echo "no confext policy"; exit 1; }' \
+            | tee -a out/image-${{ matrix.arch }}.txt || { echo "$v: extensions not shut" >&2; exit 1; }
+          echo "extensions_shut_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
         # Nvidia's files (spec 28): in rouge-nvidia and in the x86_64 TEST
         # image with our kernel, always beside Nvidia's licence (D156); never
@@ -897,6 +1000,15 @@ jobs:
             --modules-dep /tmp/modules.dep --list out/initramfs-files-$v-$arch.txt /tmp/initramfs.img \
             | tee out/initramfs-$v-$arch.txt | tee -a out/image-$arch.txt
           rm -f /tmp/initramfs.img /tmp/modules.dep
+          # No systemd-sysext in the initrd (task T218): it would merge the
+          # unsigned extension images systemd-stub packs from the ESP.
+          [ -s out/initramfs-files-$v-$arch.txt ] || { echo "$v: no initramfs file list to check" >&2; exit 1; }
+          rc=0; grep -E 'systemd-(sysext|confext)' out/initramfs-files-$v-$arch.txt || rc=$?
+          case $rc in
+            0) echo "$v: the initramfs carries systemd-sysext" >&2; exit 1 ;;
+            1) echo "initramfs_extensions_absent_$v=yes" | tee -a out/image-$arch.txt ;;
+            *) echo "$v: could not read the initramfs file list" >&2; exit 1 ;;
+          esac
         done
     - name: Record time and disk
       if: always()

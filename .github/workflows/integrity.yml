@@ -205,6 +205,27 @@ jobs:
         fi
         echo "seal_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         sudo chown -R "$(id -u)" out
+        # Task T218: credentials imported from outside the signed image.
+        # uki-cmdline.txt is the .cmdline section that seal-image reads back
+        # from the signed UKI file after ukify has built and signed it (not
+        # its inputs); os/tools/kargs.py reads it the way PID 1 does (it stops
+        # at the first NUL). The switch's occurrences must be exactly
+        # [systemd.import_credentials=no] in a product image and [=no, =yes]
+        # in the TEST image. The variants to check are the ones this step was
+        # asked to seal (the same conditions as above), not the files found.
+        sealed=""
+        [ "$TESTDISK" = true ] && sealed="$sealed test"
+        [[ " $NEEDS " == *" product "* ]] && sealed="$sealed product"
+        [ -n "${NVIDIA_IMAGE:-}" ] && sealed="$sealed nvidia"
+        for v in $sealed; do
+          f=out/seal-$v/uki-cmdline.txt
+          [ -s "$f" ] || { echo "$v: sealed, but no command line read back from its signed UKI ($f)" | tee -a out/credentials-switch.txt; exit 1; }
+          got=$(python3 -I os/tools/kargs.py cmdline "$f" | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print(j["import"], json.dumps(j["switch"]))')
+          want='off ["systemd.import_credentials=no"]'
+          [ "$v" = test ] && want='on ["systemd.import_credentials=no", "systemd.import_credentials=yes"]'
+          echo "$v: credential switch on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
+          [ "$got" = "$want" ] || { echo "the $v image's signed command line does not carry the expected switch" | tee -a out/credentials-switch.txt; exit 1; }
+        done
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |
         t0=$(date +%s)
