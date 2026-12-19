@@ -31,23 +31,6 @@ pub struct WindowSpec {
     pub platform: PlatformBehavior,
     /// Whether the window keeps the platform's title bar or the app draws its own bar there.
     pub title_bar: TitleBar,
-    /// Whether the window can draw scenes (`scene` elements, docs/scenes.md). Off by default:
-    /// a window that can draw them takes a path through the renderer that costs every frame a
-    /// little, scene or not. Without it, a scene draws its still color. `KIT_SCENES=on` turns it
-    /// on ([`scenes_from_env`]).
-    pub scenes: bool,
-}
-
-/// `KIT_SCENES`: `on` lets the window draw scenes; unset, empty or `off`, it does not.
-pub fn scenes_from_env() -> bool {
-    match std::env::var("KIT_SCENES").as_deref() {
-        Err(_) | Ok("") | Ok("off") => false,
-        Ok("on") => true,
-        Ok(v) => {
-            eprintln!("kit: KIT_SCENES={v}: expected `on` or `off`; using `off`");
-            false
-        }
-    }
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").

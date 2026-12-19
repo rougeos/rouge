@@ -45,7 +45,6 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         backend_args: args,
         platform: PlatformBehavior::from_env(),
         title_bar: TitleBar::from_env(),
-        scenes: kit_core::backend::scenes_from_env(),
     }
 }
 
