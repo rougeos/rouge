@@ -134,12 +134,9 @@ impl Comp {
     fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, scale: f64, s120: u32, frame: &mut Frame) {
         let Shape { radius, shadow: around, bottom_only } = shape;
         let Some(tl) = w.toplevel() else { return };
-        let (full, active) = tl.with_pending_state(|s| {
-            (
-                s.states.contains(xdg_toplevel::State::Maximized) || s.states.contains(xdg_toplevel::State::Fullscreen),
-                s.states.contains(xdg_toplevel::State::Activated),
-            )
-        });
+        let now = crate::decorations::current(tl);
+        let full = now.maximized || now.fullscreen;
+        let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         if full {
             return;
         }

@@ -24,7 +24,9 @@
 //!   request after it is gone is `gone`.
 //! - Bounds: a radius above `RADIUS_MAX` is `bad_radius`; a region of more
 //!   than `RECTS_MAX` rectangles is `too_complex` (Smithay at our pin gives
-//!   a region's rectangles only as a copy, so they are counted on it); a
+//!   a region's rectangles only as a copy, its count being private, so they
+//!   are counted on the copy: the client paid a request for each rectangle,
+//!   so the copy is linear in what it already made us store); a
 //!   second shape object is `already_shaped`. A window with the
 //!   compositor's server-side frame ignores its shape.
 
@@ -32,7 +34,6 @@ use std::cell::RefCell;
 
 use smithay::{
     desktop::Window,
-    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     reexports::wayland_server::{
         Client, DataInit, DisplayHandle, New, Resource,
         backend::{ClientId, GlobalId},
@@ -283,14 +284,6 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
     }
 }
 
-/// The window's current maximized and fullscreen states: the ones its
-/// client acknowledged and committed (what is drawn and hit follows them).
-pub fn committed_states(tl: &ToplevelSurface) -> (bool, bool) {
-    tl.with_committed_state(|s| {
-        s.map_or((false, false), |s| (s.states.contains(xdg_toplevel::State::Maximized), s.states.contains(xdg_toplevel::State::Fullscreen)))
-    })
-}
-
 /// A rectangle with every number brought into ±SANE (sizes into 0 to
 /// SANE), so that sums of a few of them fit in 32 bits.
 pub fn sane_rect(r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
@@ -321,16 +314,18 @@ impl Comp {
                 return false;
             }
             d.dirty = false;
-            let next = if d.dropped {
+            // Compared before anything is copied.
+            if d.dropped {
                 d.dropped = false;
-                None
-            } else {
-                Some(d.pending.clone())
-            };
-            if next == d.current {
+                if d.current.is_none() {
+                    return false;
+                }
+                d.current = None;
+            } else if d.current.as_ref() == Some(&d.pending) {
                 return false;
+            } else {
+                d.current = Some(d.pending.clone());
             }
-            d.current = next;
             d.recomputes += 1;
             true
         });
@@ -359,7 +354,8 @@ impl Comp {
     /// fullscreen; None without a shape.
     pub fn shape_radius(&self, w: &Window) -> Option<u32> {
         let r = self.with_shape(w, |s| s.radius)?;
-        let (max, full) = committed_states(w.toplevel()?);
+        let now = crate::decorations::current(w.toplevel()?);
+        let (max, full) = (now.maximized, now.fullscreen);
         let (gw, gh) = size_of(w);
         Some(if max || full { 0 } else { (r as i64).min(gw / 2).min(gh / 2).max(0) as u32 })
     }
@@ -369,7 +365,7 @@ impl Comp {
     /// fullscreen, or asked for none.
     pub fn controls_rect(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
         let (x, y) = self.with_shape(w, |s| s.controls)??;
-        if committed_states(w.toplevel()?).1 {
+        if crate::decorations::current(w.toplevel()?).fullscreen {
             return None;
         }
         let (gw, gh) = size_of(w);
@@ -387,7 +383,7 @@ impl Comp {
     /// it is fullscreen.
     pub fn in_drag_region(&self, w: &Window, pos: Point<f64, Logical>) -> bool {
         let Some(tl) = w.toplevel() else { return false };
-        if committed_states(tl).1 {
+        if crate::decorations::current(tl).fullscreen {
             return false;
         }
         let Some(loc) = self.space.element_location(w) else { return false };

@@ -2011,24 +2011,6 @@ def shapes(renderer, target, work):
         click(z["x"] + 10 + 3, z["y"] + 20)
         check(wait_for(lambda: p1("pings").split()[3] == "1", 3), f"{name}: the close button sends close (controls)")
 
-        # Fullscreen: no radius, no controls, the drag region inert.
-        p1("fullscreen on")
-        p1("frame 500")
-        time.sleep(0.3)
-        f = byid(id1)
-        rows = pic()
-        b2 = int(p1("pointer").split()[3])
-        drag(f["x"] + 150, f["y"] + 20, 30, 20)
-        f2 = byid(id1)
-        b3 = int(p1("pointer").split()[3])
-        # (Read above and left of the pointer's arrow, left at the close
-        # button's center by the click before.)
-        seen = (pixel(rows, f["x"] + 11, f["y"] + 15), pixel(rows, f["x"], f["y"]), (f2["x"] - f["x"], f2["y"] - f["y"]), b3 - b2)
-        check(close(seen[0], C1) and close(seen[1], C1) and seen[2] == (0, 0) and seen[3] > 0,
-              f"{name}: fullscreen, no controls, square, and a press in the drag region is the client's: {seen} (states)")
-        p1("fullscreen off")
-        p1("frame 500")
-
         # With a server frame the frame wins (no error).
         p1("decoration server")
         p1("frame 300")
@@ -2372,11 +2354,6 @@ def shape_review(renderer, target, work):
         pr("shape radius 10")
         pr("shape commit")
         check(shape(i).get("recomputes") == r0, f"{name}: a commit that changes nothing recomputes nothing: {r0} then {shape(i).get('recomputes')} (4)")
-        a1, a2 = pr("fullscreen on"), pr("fullscreen on")
-        pr("frame 300")
-        b1, b2 = pr("fullscreen off"), pr("fullscreen off")
-        check(a1 == "configures 1" and a2 == "configures 0" and b1 == "configures 1" and b2 == "configures 0",
-              f"{name}: a repeated fullscreen or unfullscreen request sends no configure: {a1}, {a2}, {b1}, {b2} (4)")
         close_all()
 
         fresh()
@@ -2401,65 +2378,71 @@ def shape_review(renderer, target, work):
         close_all()
 
         fresh()
-        # --- 6. Fullscreen.
-        pr, i = new()
+        # --- Second reading, A: the geometry is never larger than what the
+        # client has on screen.
+        pb, ib = new(700, 500, "885522")
+        pr, i = new(1, 1)
+        pr("input-empty")
         pr("shape controls 10 20")
+        pr("shape drag 0 0 4000 4000")
         pr("shape commit")
-        w = byid(i)
-        pr("noack on")
-        pr("fullscreen on")
-        time.sleep(0.3)
-        f = byid(i)
+        pr("geometry 0 0 4000 4000")
+        time.sleep(0.2)
+        w, b = byid(i), byid(ib)
         rows = pic()
-        check(f.get("fullscreen") is False and f.get("fullscreen_asked") is True and (f["x"], f["y"]) == (w["x"], w["y"])
-              and close(pixel(rows, w["x"] + 13, w["y"] + 20), BUTTON),
-              f"{name}: a client that never acknowledges fullscreen keeps its place and its buttons: {f.get('fullscreen')}, {(f['x'], f['y'])} (6)")
+        at = (w["x"] + 10 + 3, w["y"] + 20)
+        under = b["x"] <= at[0] < b["x"] + 700 and b["y"] <= at[1] < b["y"] + 500
+        n0 = presses(pb)
+        ask_click = ctl_ask({"cmd": "test_click", "x": at[0], "y": at[1]})
+        time.sleep(0.2)
+        check(under and (w["width"], w["height"]) == (1, 1) and shape(i).get("controls") is None
+              and not close(pixel(rows, at[0] - 2, at[1] - 4), BUTTON) and presses(pb) > n0 and pr("pings").split()[3] == "0",
+              f"{name}: a 1x1 surface, empty input, geometry 4000x4000: geometry {w['width']}x{w['height']}, no buttons, a press there reaches the window beneath (A)")
+        pr("decoration server")
+        pr("frame 300")
+        f = byid(i).get("frame") or {}
+        check(f.get("width") == 1, f"{name}: with our frame, the bar is as wide as the surface, not the geometry asked: {f} (A)")
         close_all()
 
-        pr, i = new()
+        # --- D: hitting the client's surface uses the true geometry origin
+        # (the clamp to ±65536 is for our own sums only).
+        pr, i = new(1, 1)
+        pr("subsurface 70000 0 300 200")
+        pr("geometry 70000 0 300 200")
+        time.sleep(0.2)
         w = byid(i)
-        pr("fullscreen on")
-        pr("frame 500")
-        f = byid(i)
-        pr("fullscreen off")
-        pr("frame 500")
+        n0 = presses(pr)
+        ctl_ask({"cmd": "test_click", "x": w["x"] + 20, "y": w["y"] + 20})
         time.sleep(0.2)
-        n = byid(i)
-        check(f.get("fullscreen") and (f["x"], f["y"]) == (0, 0) and not n.get("fullscreen") and (n["x"], n["y"], n["width"], n["height"]) == (w["x"], w["y"], 300, 200),
-              f"{name}: fullscreen and back: placed on the output when current, then back where and as large as it was (6)")
-        r = pr("fullscreen off")
-        check(r == "configures 0", f"{name}: an unfullscreen request when not fullscreen changes nothing: {r} (6)")
-        pr("maximize")
-        pr("frame 500")
-        pr("fullscreen on")
-        pr("frame 500")
-        pr("fullscreen off")
-        pr("frame 500")
+        check((w["width"], w["height"]) == (300, 200) and presses(pr) > n0,
+              f"{name}: a geometry starting at (70000, 0): a press on the window reaches its surface (D)")
+        close_all()
+
+        # --- B: decoration mode on the state the client committed.
+        pr, i = new()
+        pr("decoration server")
+        pr("frame 300")
+        d0 = byid(i)
+        pr("noack on")
+        pr("decoration")
         time.sleep(0.2)
-        m = byid(i)
-        pr("unmaximize")
-        pr("frame 500")
+        d1 = byid(i)
+        rows = pic()
+        check(d0.get("decorated") and d1.get("decorated") and d1.get("frame") is not None,
+              f"{name}: a server-framed client asking for its own frame and not committing keeps ours: {d1.get('decorated')} (B)")
+        pr("noack off")
+        close_all()
+        pr, i = new()
+        pr("noack on")
+        pr("decoration server")
         time.sleep(0.2)
-        u = byid(i)
-        # (A window framing itself chooses its size when unmaximized: the
-        # place is the saved rectangle's.)
-        check(m.get("maximized") and not m.get("fullscreen") and (m["x"], m["y"]) == (0, 0) and m["width"] == 800
-              and not u.get("maximized") and (u["x"], u["y"]) == (w["x"], w["y"]),
-              f"{name}: maximized, fullscreen, back: maximized, and its saved place intact: {(m['x'], m['y'])}, then {(u['x'], u['y'], u['width'], u['height'])} (6)")
-        # The person leaves a fullscreen window without the app: the modifier drag.
-        pr("fullscreen on")
-        pr("frame 500")
-        time.sleep(1.1)
-        pr("freeze")
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "press"})
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "press"})
-        drag(400, 300, 60, 50)
-        ctl_ask({"cmd": "test_key", "code": 125, "state": "release"})
-        ctl_ask({"cmd": "test_key", "code": 29, "state": "release"})
-        g = byid(i)
-        pr("thaw")
-        check(g.get("fullscreen_asked") is False and (g["x"], g["y"]) != (0, 0),
-              f"{name}: Control-Command-drag leaves fullscreen on a client that does not read: asked {g.get('fullscreen_asked')}, at {(g['x'], g['y'])} (6)")
+        d2 = byid(i)
+        check(not d2.get("decorated") and d2.get("frame") is None,
+              f"{name}: a client asking for our frame and not committing gets none yet: {d2.get('decorated')} (B)")
+        pr("noack off")
+        pr("decoration server")
+        pr("frame 300")
+        check(byid(i).get("decorated"), f"{name}: and gets it once it acknowledges and commits (B)")
     finally:
         close_all()
         if run.get("comp"):

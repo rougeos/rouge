@@ -566,11 +566,6 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "maximized": tl.with_pending_state(|s| {
                     s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Maximized)
                 }),
-                // Fullscreen as committed by its client, and as asked.
-                "fullscreen": crate::shape::committed_states(tl).1,
-                "fullscreen_asked": tl.with_pending_state(|s| {
-                    s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Fullscreen)
-                }),
             })
         })
         .collect()

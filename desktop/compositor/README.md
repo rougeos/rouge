@@ -282,12 +282,11 @@ shares no build with the renderer.
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
-- **Fullscreen** follows the state its client acknowledged and committed: asked only, the window
-  keeps its place, frame and buttons; it is moved onto the one output when the state becomes
-  current, and back to its saved place and size (or to maximized, if it was) when leaving it does.
-  A request for the state already asked sends nothing. A person can always leave it without the
-  app: Control-Command-drag (the modifier drag) leaves fullscreen on the first motion, as it leaves
-  zoom, also when the client does not answer.
+- **What is drawn and hit follows the state a client committed.** A server frame, the buttons, the
+  drag region and the radius read the decoration mode and the maximized and fullscreen states the
+  client acknowledged and committed (`decorations::current`), never the ones only asked for: a
+  client asked to change that does not commit keeps what it had. Fullscreen is answered with a
+  configure and nothing more for now (task T263).
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -615,7 +614,7 @@ press in the drag region moves the window with no press to the client, and one o
 client's; the resize band outside the geometry; a double press in the region zooms, the maximized
 window square with its buttons still drawn, and a drag there leaves the zoom; zoom and close at the
 place asked while the client does not read (close only logged), and close sent when it does;
-fullscreen with no buttons, square, and the region inert; a server-framed window ignoring its
+a server-framed window ignoring its
 shape; the shape destroyed, unshaped at the next commit; a region and a place outside the window
 clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
 region of 65 rectangles and a second shape object each a protocol error; and the frame time with
@@ -629,11 +628,12 @@ own commit shrinking the window and the buttons following; a geometry starting a
 buttons and the drag region placed from its origin; the right button, a press with another button
 held, a popup over the buttons and a popup's grab each left to the client; no radius while
 maximized, the radius bounded by half the smaller side, an explicit 0 square; a commit that changes
-nothing recomputing nothing and a repeated fullscreen request sending nothing; `gone` after the
-toplevel is destroyed and a new toplevel on the same surface starting clean; and fullscreen on
-the committed state: a client that never acknowledges keeps its place and buttons, fullscreen and
-back, unfullscreen when not fullscreen, maximized then fullscreen then back, and the modifier drag
-leaving fullscreen on a client that does not read.
+nothing recomputing nothing; `gone` after the toplevel is destroyed and a new toplevel on the same
+surface starting clean; subsurfaces at the limits of an int; a 1x1 surface with an empty input
+region and a geometry of 4000x4000 getting no buttons, a press there reaching the window beneath,
+and our bar as wide as the surface; a geometry starting at (70000, 0) still hit at its surface;
+and a client asking to switch between our frame and its own without committing keeping what it
+had.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own

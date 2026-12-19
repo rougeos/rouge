@@ -352,19 +352,25 @@ the drag region and the controls' block are taken against the geometry as it is 
 subsurface's commit may change it), and a window smaller than the block has no buttons; the drag
 region is the primary button's alone, never under a popup, with another button held or during a
 grab; the radius is bounded by half the smaller side and an explicit 0 is square; the shape belongs
-to the toplevel and is cleared with it; a commit that changes nothing recomputes nothing. Fullscreen
-follows the state the client committed, not the one asked, and the modifier drag leaves it on the
-first motion without the client.
+to the toplevel and is cleared with it; a commit that changes nothing recomputes nothing. After the
+second reading: what is drawn and hit (the frame, the buttons, the drag region, the radius) reads
+the decoration mode and states the client committed, never the pending ones; the window geometry
+is never larger than the surface tree's bounding box (Smithay intersects them), so nothing of the
+shape or the frame reaches past what the client has on screen; the client's surface is hit at its
+true origin, the clamp being for our own sums.
 
 ### Open points
 
 - **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
   compositor's and the client takes its size from its own theme, the numbers the painter draws
   with. A later version may tell it.
-- **A reserved key to leave fullscreen.** A person can always leave a fullscreen window without the
-  app's help (an app can never trap the user): today by the modifier drag, which leaves fullscreen
-  on its first motion whether the client answers or not. A reserved key for the same will come with
-  the shortcuts.
+- **Fullscreen is T263.** Today a fullscreen request is answered with a configure and nothing more.
+  T263 gives the compositor its own mode for a window (normal, maximized, fullscreen, one saved place
+  and size) as the truth for drawing, hit-testing and placement; the client's acknowledgement only
+  decides when its buffer's size follows, and a window the compositor took out of fullscreen is out
+  whatever the client does. A person can always leave a fullscreen window without the app's help
+  (an app can never trap the user): the modifier drag, and a reserved key that will come with the
+  shortcuts.
 
 - **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,

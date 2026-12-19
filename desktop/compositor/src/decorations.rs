@@ -129,19 +129,45 @@ pub struct BarCopies {
     slots: [Option<(Key, u64, u64, MemoryRenderBuffer)>; SLOTS],
 }
 
-/// Whether a toplevel has (asked for and got) a server frame.
+/// A window's state as its client acknowledged and committed it. Every
+/// decision on what is drawn and hit (a frame, buttons, a drag region, a
+/// radius) reads this, never a state that is only asked for: a client that
+/// is asked to change and does not commit keeps what it had.
+#[derive(Clone, Copy, Default)]
+pub struct Current {
+    pub server_frame: bool,
+    pub maximized: bool,
+    pub fullscreen: bool,
+}
+
+pub fn current(tl: &ToplevelSurface) -> Current {
+    tl.with_committed_state(|s| {
+        s.map_or(Current::default(), |s| Current {
+            server_frame: s.decoration_mode == Some(Mode::ServerSide),
+            maximized: s.states.contains(xdg_toplevel::State::Maximized),
+            fullscreen: s.states.contains(xdg_toplevel::State::Fullscreen),
+        })
+    })
+}
+
+/// Whether a toplevel has a server frame (current state).
 pub fn decorated(tl: &ToplevelSurface) -> bool {
+    current(tl).server_frame
+}
+
+/// Whether a toplevel is asked to have a server frame (pending state): for
+/// what the next configure carries (the size of a maximized window, which
+/// leaves room for the bar), not for what is drawn.
+pub fn frame_asked(tl: &ToplevelSurface) -> bool {
     tl.with_pending_state(|s| s.decoration_mode == Some(Mode::ServerSide))
 }
 
-/// Maximized and fullscreen as the client acknowledged and committed them:
-/// what is drawn and hit follows these, never a state only asked for.
 fn is_maximized(tl: &ToplevelSurface) -> bool {
-    crate::shape::committed_states(tl).0
+    current(tl).maximized
 }
 
 fn is_fullscreen(tl: &ToplevelSurface) -> bool {
-    crate::shape::committed_states(tl).1
+    current(tl).fullscreen
 }
 
 /// The bar's rectangle above a content rectangle.
@@ -247,7 +273,7 @@ impl Comp {
     /// bar if it has one.
     pub fn zoomed_rect(&self, tl: &ToplevelSurface) -> Rectangle<i32, Logical> {
         let mut r = self.usable_rect();
-        if decorated(tl) {
+        if frame_asked(tl) {
             r.loc.y += BAR;
             r.size.h = (r.size.h - BAR).max(1);
         }
@@ -261,7 +287,7 @@ impl Comp {
             return None;
         }
         // The buttons first: a server frame's, or a shaped window's controls.
-        if let Some(i) = self.buttons(w).iter().position(|r| inside(*r, pos)) {
+        if let Some(i) = self.buttons(w).iter().position(|r| r.is_some_and(|r| inside(r, pos))) {
             return Some(Part::Button(i as u32));
         }
         // A shaped window (shape.rs) asked us to be its frame: the resize
@@ -302,23 +328,24 @@ impl Comp {
     /// A window's three buttons, where they are (global): a server frame's
     /// in its bar (those that fit), or a shaped window's controls, clamped
     /// inside it; none when fullscreen.
-    pub fn buttons(&self, w: &Window) -> Vec<Rectangle<i32, Logical>> {
-        let Some(tl) = w.toplevel() else { return Vec::new() };
-        if is_fullscreen(tl) {
-            return Vec::new();
+    /// (Per pointer motion and per frame: allocates nothing.)
+    pub fn buttons(&self, w: &Window) -> [Option<Rectangle<i32, Logical>>; 3] {
+        let none = [None; 3];
+        let Some(tl) = w.toplevel() else { return none };
+        let now = current(tl);
+        if now.fullscreen {
+            return none;
         }
-        let Some(content) = self.content_rect(w) else { return Vec::new() };
-        if decorated(tl) {
+        let Some(content) = self.content_rect(w) else { return none };
+        if now.server_frame {
             let bar = bar_rect(content);
-            return (0..3).map(|i| button_rect(bar, i)).filter(|r| r.loc.x + r.size.w <= bar.loc.x + bar.size.w).collect();
+            return [0, 1, 2].map(|i| Some(button_rect(bar, i)).filter(|r| r.loc.x + r.size.w <= bar.loc.x + bar.size.w));
         }
         // The block is inside the window geometry (shape.rs clamps it, and
         // gives none for a window smaller than it), relative to its origin.
-        let Some(block) = self.controls_rect(w) else { return Vec::new() };
+        let Some(block) = self.controls_rect(w) else { return none };
         let origin = content.loc + block.loc;
-        (0..3)
-            .map(|i| Rectangle::new((origin.x + BUTTON_STEP * i, origin.y).into(), (BUTTON_SIDE, BUTTON_SIDE).into()))
-            .collect()
+        [0, 1, 2].map(|i| Some(Rectangle::new((origin.x + BUTTON_STEP * i, origin.y).into(), (BUTTON_SIDE, BUTTON_SIDE).into())))
     }
 
     /// What is under a point among the windows, front to back: a window's
@@ -326,14 +353,17 @@ impl Comp {
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
         for w in self.space.elements().rev() {
             let Some(loc) = self.space.element_location(w) else { continue };
-            let render_loc = (loc - crate::shape::geometry(w).loc).to_f64();
+            // Where the client's surface is: the true geometry origin, in
+            // f64 (the clamp in shape::geometry is for our own sums only).
+            let g = w.geometry().loc;
+            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64, loc.y as f64 - g.y as f64));
             // A popup of the window is above everything of it.
             if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
                 return WinHit::Surface(s, p.to_f64() + render_loc);
             }
             // The compositor's buttons are hit before the client's surface
             // at their place, whatever the client draws there.
-            if let Some(i) = self.buttons(w).iter().position(|r| inside(*r, pos)) {
+            if let Some(i) = self.buttons(w).iter().position(|r| r.is_some_and(|r| inside(r, pos))) {
                 return WinHit::Frame(w.clone(), Part::Button(i as u32));
             }
             if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL) {
@@ -416,7 +446,7 @@ impl Comp {
                 let r = self.zoomed_rect(tl);
                 self.space.relocate_element(&w, r.loc);
                 tl.with_pending_state(|s| s.size = Some(r.size));
-            } else if decorated(tl) && loc.y < self.usable_rect().loc.y + BAR {
+            } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
                 let y = self.usable_rect().loc.y + BAR;
                 self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
             }
@@ -435,10 +465,10 @@ impl Comp {
     /// frame): asks the painter for what it shows.
     pub fn bar_prepare(&mut self, w: &Window, data: &RefCell<WinData>, frame: &mut Frame) {
         let Some(tl) = w.toplevel() else { return };
-        let full = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen));
-        let deco = decorated(tl) && !full;
+        let now = current(tl);
+        let deco = now.server_frame && !now.fullscreen;
         let buttons = self.buttons(w);
-        let Some(content) = self.content_rect(w).filter(|_| deco || !buttons.is_empty()) else {
+        let Some(content) = self.content_rect(w).filter(|_| deco || buttons.iter().any(Option::is_some)) else {
             data.borrow_mut().frame.bar = BarCopies::default();
             return;
         };
@@ -460,7 +490,7 @@ impl Comp {
             let end = Rectangle::new((bar.loc.x + bar.size.w - cap, bar.loc.y).into(), (cap, BAR).into());
             pieces.push((2, BAR_END, state, (cap, BAR), end, String::new()));
         }
-        for (i, r) in (0u32..).zip(buttons.iter().copied()) {
+        for (i, r) in (0u32..).zip(buttons).filter_map(|(i, r)| Some((i, r?))) {
             let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(r, p));
             let look = if held {
                 PRESSED
@@ -481,7 +511,7 @@ impl Comp {
         // The bar's top corners, rounded through the corner mask (none
         // while maximized, or until the mask comes: square).
         let r = FRAME_RADIUS.min(bar.size.w.max(0) as u32 / 2);
-        let mask = if !deco || is_maximized(tl) || r == 0 {
+        let mask = if !deco || now.maximized || r == 0 {
             None
         } else {
             Key::new(CORNER_MASK, r, px(r as i32), px(r as i32), s120, Appearance::Light, "").and_then(|k| {

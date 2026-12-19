@@ -20,6 +20,7 @@
 //!   shape commit | second | destroy | flood N    commit the surface; a second shape object; destroy it;
 //!                                                N set_corner_radius(N % 33) without a commit
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
+//!   input-empty                                  an empty input region on the toplevel's surface
 //!   noack on|off                                 stop (or go on) acknowledging configures
 //!   geometry X Y W H                             set_window_geometry and commit; "ok" or "dead ..."
 //!   subsurface X Y W H / subsurface-size W H     a desynchronized child; its new size, its commit only
@@ -268,6 +269,9 @@ fn main() {
                 wn.decoration.as_ref().unwrap().set_mode(mode);
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
+                // As a client does: the acknowledged state applies at a commit.
+                wn.surface.commit();
+                cx.roundtrip();
                 format!("configures {} decorations {}", cx.state.configures - before, cx.state.decorations - dbefore)
             }
             ["fullscreen", on] => {
@@ -281,6 +285,15 @@ fn main() {
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
+            }
+            ["input-empty"] => {
+                let wn = win.as_ref().unwrap();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                wn.surface.set_input_region(Some(&r));
+                r.destroy();
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["noack", on] => {
                 cx.state.noack = *on == "on";
@@ -419,6 +432,8 @@ fn main() {
                 wn.kde.as_ref().unwrap().request_mode(if *mode == "server" { KdeMode::Server } else { KdeMode::Client });
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
+                wn.surface.commit();
+                cx.roundtrip();
                 format!("configures {} modes {}", cx.state.configures - before, cx.state.kde_modes - mbefore)
             }
             ["popup", w, h, rgb, grab @ ..] => {
