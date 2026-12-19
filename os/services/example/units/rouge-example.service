@@ -1,0 +1,63 @@
+# The skeleton of a system service on Rouge (os/docs/service.md, which
+# says what each line stops and what it breaks). Copy it, then take away
+# only what your service needs, each with a reason in a comment.
+[Unit]
+Description=Rouge example service
+Requires=rouge-example.socket
+After=rouge-example.socket
+# Its state is in the machine area: no area (no TPM), no service.
+Requires=rouge-machine-area.service
+After=rouge-machine-area.service
+
+[Service]
+ExecStart=/usr/libexec/rouge-example/rouge-example
+# Its own system user, with a fixed number (os/files/services/users).
+User=rouge-example
+Group=rouge-example
+# Persistent and encrypted at rest with the TPM: /var/lib/rouge/area is
+# the machine area. /var itself is in memory on Rouge.
+StateDirectory=rouge/area/services/rouge-example
+StateDirectoryMode=0700
+UMask=0077
+# No capability at all.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# The file system: read-only but for its state folder; no users' folders;
+# a /tmp of its own; no devices.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+# No network, no other IPC, no keyrings of others.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# The kernel's knobs, modules, logs, clock, host name, control groups.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Only processes in /proc. Not ProtectProc=invisible: the caller check reads
+# the caller's /proc/PID/cgroup, which that hides.
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Its numbers: a few MB in use; threads are bounded by the slots.
+MemoryMax=64M
+TasksMax=48
+Restart=on-failure
+RestartSec=1

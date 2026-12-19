@@ -12,7 +12,8 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
+service skeleton rouge-example: SV1 to SV8, os/tests/service-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1268,6 +1269,66 @@ def part_p(kind, name):
 
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
 
+SG = os.path.join(HERE, "service-guest.py")
+
+
+def part_sv():
+    """SV1 to SV8: the skeleton of a service (os/docs/service.md, task
+    T213), as a service of another team's must be tested. Two users signed
+    in with their service managers running; os/tests/service-guest.py does
+    the checks (each with its positive control in the same run), then the
+    machine starts again and the state is checked once more."""
+    t0 = time.time()
+    b = Box("SV")
+    b.boot()
+    b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
+    b.push(SG, "/run/sv/sg.py")
+    b.run("chmod 644 /run/sv/sg.py", check=True)
+    b.ag("setup", "u1", "u2")
+    for u in ("u1", "u2"):
+        b.ag("prep", u, "in")
+    rc, out = b.run("for u in u1 u2; do loginctl enable-linger $u; done; "
+                    "for u in u1 u2; do echo \"$u: $(timeout 60 systemctl -M $u@ --user is-system-running --wait 2>&1)\"; done",
+                    timeout=150)
+    results = []
+    try:
+        rc, out2 = b.run("python3 -I /run/sv/sg.py before u1 u2 2>/run/sv/sg.err", timeout=600)
+        results += last_json(out2)["results"]
+        b.poweroff()
+        b.boot()
+        b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
+        b.push(SG, "/run/sv/sg.py")
+        b.run("chmod 644 /run/sv/sg.py", check=True)
+        rc, out3 = b.run("python3 -I /run/sv/sg.py after u1 2>/run/sv/sg.err", timeout=300)
+        results += last_json(out3)["results"]
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/sv/sg.err", timeout=60)
+        record("SV1", "Service skeleton (harness error)", "-", "error", traceback.format_exc() + "\n" + out + "\n" + err)
+        b.poweroff()
+        return
+    titles = {
+        "SV1": ("Starts hardened", "runs as its fixed user 850 with no capability, no new privileges and a syscall filter; "
+                "systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
+        "SV2": ("Answers the callers it should", "a user's process counts as 'user', a second user counts apart, root counts and resets"),
+        "SV3": ("Refuses the callers it should", "a system unit as nobody, the user asking for root's call, and a process in a "
+                "Flatpak-named scope get NotAllowed (SV2 is the control)"),
+        "SV4": ("A forged control group gains nothing", "a user's process that moved itself into session.slice and into a scope "
+                "named after a system app (the move seen to succeed) is still 'user' and still refused root's call"),
+        "SV5": ("The per-user half keeps its state and secret in the user's folder", "rouge-example-user succeeds; "
+                "~/config/xdg/state/rouge-example and its secret and reply, 0700 and 0600, the user's; the folder's root unchanged"),
+        "SV6": ("A restart and a kill keep the state and the secret", "the count goes on by one each time; the secret is the same"),
+        "SV7": ("Stopped, it leaves nothing", "no process, no runtime folder, no credentials; the socket stays and starts it again"),
+        "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; owner and modes kept"),
+    }
+    for tid, passed, evidence in results:
+        title, crit = titles.get(tid, (tid, "-"))
+        record(tid, title, crit, bool(passed), evidence)
+    record("SV-time", "Part SV's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
+
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 
@@ -1644,7 +1705,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1690,7 +1751,7 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
             stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.

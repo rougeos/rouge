@@ -1,0 +1,100 @@
+//! The kernel calls behind the check. Every read is bounded; nothing is
+//! opened under the caller's own root or from a path the caller names.
+
+use crate::{Cred, Info, Kernel};
+use std::io::{self, Read};
+use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+
+const SO_PEERPIDFD: libc::c_int = 77;
+const PIDFD_INFO_PID: u64 = 1;
+const PIDFD_INFO_CREDS: u64 = 2;
+const PIDFD_INFO_CGROUPID: u64 = 4;
+
+/// `struct pidfd_info`, its first version (64 bytes, Linux 6.13).
+#[repr(C)]
+#[derive(Default)]
+struct PidfdInfo {
+    mask: u64,
+    cgroupid: u64,
+    pid: u32,
+    tgid: u32,
+    ppid: u32,
+    ruid: u32,
+    rgid: u32,
+    euid: u32,
+    egid: u32,
+    suid: u32,
+    sgid: u32,
+    fsuid: u32,
+    fsgid: u32,
+    exit_code: i32,
+}
+
+// _IOWR(0xFF, 11, 64 bytes)
+const PIDFD_GET_INFO: libc::c_ulong = (3 << 30) | (64 << 16) | (0xFF << 8) | 11;
+
+pub fn peer_cred(sock: BorrowedFd<'_>) -> io::Result<Cred> {
+    // SAFETY: getsockopt fills one ucred of the size given.
+    let mut c: libc::ucred = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let r = unsafe { libc::getsockopt(sock.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut c as *mut libc::ucred).cast(), &mut len) };
+    if r != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(Cred { uid: c.uid, pid: c.pid })
+}
+
+pub fn peer_pidfd(sock: BorrowedFd<'_>) -> io::Result<OwnedFd> {
+    let mut fd: libc::c_int = -1;
+    let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: getsockopt fills one int.
+    let r = unsafe { libc::getsockopt(sock.as_raw_fd(), libc::SOL_SOCKET, SO_PEERPIDFD, (&mut fd as *mut libc::c_int).cast(), &mut len) };
+    if r != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if fd < 0 {
+        return Err(io::Error::from_raw_os_error(libc::EBADF));
+    }
+    // SAFETY: a new descriptor that we own.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+pub struct Real;
+
+impl Kernel for Real {
+    type Pidfd = OwnedFd;
+
+    fn info(&self, pidfd: &OwnedFd) -> io::Result<Info> {
+        let mut i = PidfdInfo { mask: PIDFD_INFO_PID | PIDFD_INFO_CREDS | PIDFD_INFO_CGROUPID, ..Default::default() };
+        // SAFETY: the ioctl fills at most the 64 bytes of `i`.
+        let r = unsafe { libc::ioctl(pidfd.as_raw_fd(), PIDFD_GET_INFO as _, &mut i as *mut PidfdInfo) };
+        if r != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let want = PIDFD_INFO_PID | PIDFD_INFO_CREDS | PIDFD_INFO_CGROUPID;
+        if i.mask & want != want {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "the kernel did not give the process's control group"));
+        }
+        let pid = i32::try_from(i.pid).map_err(|_| io::Error::from_raw_os_error(libc::ERANGE))?;
+        Ok(Info { pid, euid: i.euid, cgroup_id: i.cgroupid })
+    }
+
+    fn read_cgroup(&self, pid: i32, max: usize) -> io::Result<Vec<u8>> {
+        let f = std::fs::File::open(format!("/proc/{pid}/cgroup"))?;
+        let mut buf = Vec::with_capacity(512);
+        f.take((max as u64).saturating_add(1)).read_to_end(&mut buf)?;
+        if buf.len() > max {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "longer than the bound"));
+        }
+        Ok(buf)
+    }
+
+    fn cgroup_id(&self, path: &str) -> io::Result<u64> {
+        use std::os::unix::fs::MetadataExt;
+        let m = std::fs::symlink_metadata(format!("/sys/fs/cgroup{path}"))?;
+        if !m.is_dir() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "not a control group"));
+        }
+        Ok(m.ino())
+    }
+}

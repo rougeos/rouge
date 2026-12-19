@@ -16,6 +16,9 @@ depends:
 # TEST/dev image only, started by nothing; never in a product image (the
 # lint job checks).
 - rouge/compositor.bst
+# The skeleton of a service (task T213, os/docs/service.md): in the
+# TEST/dev image only; never in a product image (the lint job checks).
+- services/example/example.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the

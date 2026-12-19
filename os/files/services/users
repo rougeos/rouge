@@ -1,0 +1,18 @@
+# The system users of services on Rouge, each with its fixed number (task
+# T213, os/docs/service.md, "Who it runs as"). A service's sysusers.d file
+# names its user with exactly this number, so that no user's number moves
+# at an update; os/tools/service-check fails a number used twice, a number
+# outside the range, and a service user (a sysusers.d file named rouge-*)
+# that is not here or carries another number.
+#
+# The range, 850 to 899: inside the system range of the image's login.defs
+# (SYS_UID_MIN 101 to SYS_UID_MAX 999), so every tool takes these users
+# for system users; below what systemd-sysusers hands out on its own, which
+# counts down from 999 (966 to 987 on the image of 2026-12-19, 22 users);
+# above freedesktop-sdk's fixed users (0, 5, 100) and far from systemd's
+# own ranges (60001 and up: homed, nspawn, DynamicUser; 65534 nobody).
+# Existing users of ours: none (the account service runs as root; people's
+# accounts are 1000 and up, from the service's records).
+#
+# name             number  service (its element)
+rouge-example      850     services/example/example.bst

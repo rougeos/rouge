@@ -1,0 +1,226 @@
+//! Who is on the other end of a Unix socket, for a service on Rouge
+//! (os/docs/service.md, "Who is calling").
+//!
+//! ```no_run
+//! # use std::os::fd::AsFd;
+//! let listener = std::os::unix::net::UnixListener::bind("/run/example/socket").unwrap();
+//! for conn in listener.incoming() {
+//!     let Ok(conn) = conn else { continue };
+//!     // The check comes first, before anything is read from the caller.
+//!     match rouge_peer::caller(conn.as_fd()) {
+//!         Ok(c) => { /* serve c */ }
+//!         Err(refused) => { eprintln!("{refused}"); continue } // dropped: closed at once
+//!     }
+//! }
+//! ```
+//!
+//! # What it tells
+//!
+//! - The caller's user ID, from the socket (`SO_PEERCRED`, the credentials
+//!   the kernel recorded when the caller connected).
+//! - Where the caller runs, from its control group, read through a pidfd
+//!   that the kernel gave for the peer (`SO_PEERPIDFD`): root, a system
+//!   unit, a user's own process, or a process of a Flatpak sandbox of that
+//!   user (and then the app's id).
+//!
+//! # What it cannot tell
+//!
+//! - **One unsandboxed process of a user from another of the same user.**
+//!   A user's processes outside a sandbox may move themselves into any
+//!   control group of their own service manager (the subtree is delegated to
+//!   the user): into `session.slice`, or into a scope named after any app.
+//!   Measured on our image on 2026-12-19 (T213). And without Yama they may
+//!   read and write each other's memory. So the desktop, a terminal, an
+//!   agent's unsandboxed process and an app run outside a sandbox are all
+//!   [`Kind::User`] with [`Sandbox::None`], and nothing here names them.
+//! - **So a sandbox is a restriction, never a grant.** A service may refuse a
+//!   Flatpak app what the user's own processes may do. It must never give an
+//!   app id something it refuses the user's unsandboxed processes: any of
+//!   them can make a scope with that app's name. This crate has no call that
+//!   would let it.
+//! - Where the caller was when it connected: the control group is read at
+//!   the check. A process in a sandbox cannot move; one outside can.
+//! - A connection handed to another process: the answer is about the
+//!   process that connected.
+//! - Anything about root: root can be anywhere and claim anything.
+//! - A process that `flatpak-spawn --host` started outside its sandbox runs
+//!   as the user's own, and is one.
+//!
+//! # The failure rule
+//!
+//! Every path that cannot tell returns [`Refused`]. There is no "nobody", no
+//! partial answer, and no process number in the result: a number can name
+//! another process by the time it is used.
+
+mod rule;
+mod sys;
+mod wire;
+
+pub use wire::{read_message, write_message, ReadError, Slot, Slots};
+
+use std::fmt;
+use std::io;
+use std::os::fd::BorrowedFd;
+
+/// The longest `/proc/PID/cgroup` read; a real one is a few hundred bytes.
+pub const CGROUP_MAX: usize = 4096;
+
+/// A checked caller. Made only by [`caller`]: a service cannot make one
+/// from a number it read somewhere else, so it cannot take a [`Slot`] for a
+/// connection it has not checked (review row 6, os/docs/service.md):
+///
+/// ```compile_fail
+/// let c = rouge_peer::Caller { uid: 1000, kind: rouge_peer::Kind::Root };
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    uid: u32,
+    kind: Kind,
+}
+
+impl Caller {
+    /// The user ID the caller connected with.
+    pub fn uid(&self) -> u32 {
+        self.uid
+    }
+
+    /// Where it runs.
+    pub fn kind(&self) -> &Kind {
+        &self.kind
+    }
+
+    /// A process of a user's own outside any sandbox: the user, for every
+    /// purpose (see "What it cannot tell").
+    pub fn is_user_unsandboxed(&self) -> bool {
+        matches!(self.kind, Kind::User { sandbox: Sandbox::None })
+    }
+
+    /// In a sandbox (a restriction only).
+    pub fn is_sandboxed(&self) -> bool {
+        matches!(self.kind, Kind::User { sandbox: Sandbox::Flatpak { .. } })
+    }
+
+    /// A short word for logs and replies: root, system, user or sandbox.
+    pub fn class(&self) -> &'static str {
+        match self.kind {
+            Kind::Root => "root",
+            Kind::System { .. } => "system",
+            Kind::User { sandbox: Sandbox::None } => "user",
+            Kind::User { .. } => "sandbox",
+        }
+    }
+}
+
+/// Where a caller runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kind {
+    /// User ID 0, in a system unit, in `init.scope` or in a login session.
+    Root,
+    /// A system unit that does not run as root; `unit` is its name.
+    System { unit: String },
+    /// A process in the slice of the user it runs as.
+    User { sandbox: Sandbox },
+}
+
+/// Whether a user's process runs in a sandbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Sandbox {
+    None,
+    /// A Flatpak app's scope (`app-flatpak-ID-N.scope`).
+    Flatpak { app_id: String },
+}
+
+impl Sandbox {
+    /// Whether this is exactly the app `id` (the whole id, compared as is).
+    pub fn is_app(&self, id: &str) -> bool {
+        matches!(self, Sandbox::Flatpak { app_id } if app_id == id)
+    }
+}
+
+/// The caller was refused. The reason is for the service's log; a reply to
+/// the caller says only that it was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused(String);
+
+impl Refused {
+    pub fn reason(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "caller refused: {}", self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+pub(crate) fn refuse(why: impl Into<String>) -> Refused {
+    Refused(why.into())
+}
+
+/// Check the peer of a connected Unix socket. Call it first on accept,
+/// before reading anything from the connection or taking a slot for it.
+pub fn caller(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
+    let k = sys::Real;
+    decide(&k, sys::peer_cred(sock), sys::peer_pidfd(sock))
+}
+
+/// What the kernel says about a process, through its pidfd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Info {
+    pub pid: i32,
+    pub euid: u32,
+    pub cgroup_id: u64,
+}
+
+/// The peer's credentials as `SO_PEERCRED` gives them. The PID is never
+/// used: it is here so that a test can show that it is not.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Cred {
+    pub uid: u32,
+    #[allow(dead_code)]
+    pub pid: i32,
+}
+
+/// The kernel, as the check uses it; a fake in the tests.
+pub(crate) trait Kernel {
+    type Pidfd;
+    /// `PIDFD_GET_INFO`: an error once the process has ended.
+    fn info(&self, pidfd: &Self::Pidfd) -> io::Result<Info>;
+    /// `/proc/PID/cgroup`, at most `max` bytes (an error if longer).
+    fn read_cgroup(&self, pid: i32, max: usize) -> io::Result<Vec<u8>>;
+    /// The ID of the control group at `path` (its inode in cgroupfs).
+    fn cgroup_id(&self, path: &str) -> io::Result<u64>;
+}
+
+pub(crate) fn decide<K: Kernel>(k: &K, cred: io::Result<Cred>, pidfd: io::Result<K::Pidfd>) -> Result<Caller, Refused> {
+    let cred = cred.map_err(|e| refuse(format!("no peer credentials ({e})")))?;
+    // No pidfd, no answer: a process number alone may name another process.
+    let pidfd = pidfd.map_err(|e| refuse(format!("the kernel gave no pidfd for the peer ({e})")))?;
+    let a = k.info(&pidfd).map_err(|e| refuse(format!("the caller has ended or cannot be seen ({e})")))?;
+    if a.pid <= 0 {
+        return Err(refuse("the caller is in another PID namespace"));
+    }
+    if a.euid != cred.uid {
+        return Err(refuse("the caller's user ID changed after it connected"));
+    }
+    let text = k.read_cgroup(a.pid, CGROUP_MAX).map_err(|e| refuse(format!("the caller's control group could not be read ({e})")))?;
+    let path = rule::cgroup_path(&text).ok_or_else(|| refuse("the caller's control group could not be parsed"))?;
+    // The path read by number must be the group the pidfd's process is in...
+    let id = k.cgroup_id(path).map_err(|e| refuse(format!("the caller's control group could not be looked up ({e})")))?;
+    if id != a.cgroup_id {
+        return Err(refuse("the caller's control group changed while it was read"));
+    }
+    // ...and that process must still be the same, in the same group.
+    let b = k.info(&pidfd).map_err(|_| refuse("the caller ended while it was checked"))?;
+    if b != a {
+        return Err(refuse("the caller changed while it was checked"));
+    }
+    let kind = rule::classify(path, cred.uid)?;
+    Ok(Caller { uid: cred.uid, kind })
+}
+
+#[cfg(test)]
+mod tests;

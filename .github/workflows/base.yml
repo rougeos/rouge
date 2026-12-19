@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/services]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -416,8 +416,21 @@ jobs:
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
+        # Each service's elements (os/elements/services/NAME/) against what a
+        # service may install (os/tools/service-check; T213).
+        for d in os/elements/services/*/; do
+          name=$(basename "$d")
+          for e in "$d"*.bst; do
+            el=services/$name/$(basename "$e")
+            sudo rm -rf os/.svc-check
+            sudo -E $BST artifact checkout --deps none --directory /src/.svc-check "$el"
+            os/tools/service-check paths "rouge-$name" os/.svc-check | tee -a out/archives-svc.txt
+            sudo rm -rf os/.svc-check
+          done
+        done
         for p in "${pids[@]}"; do wait "$p"; done
         cat out/archive-*.txt | tee out/archives-$a.txt
+        cat out/archives-svc.txt >> out/archives-$a.txt 2>/dev/null; rm -f out/archives-svc.txt
         rm out/archive-*.txt
         echo "seal_tools_zst_bytes=$(stat -c %s out/seal-tools-$a.tar.zst)" | tee -a out/archives-$a.txt
     - name: Record time and disk
@@ -833,6 +846,19 @@ jobs:
             echo "the product image $v carries rouge-compositor (T240)" >&2; exit 1
           fi
           echo "rouge_compositor_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Services (task T213, os/docs/service.md): the skeleton is in the
+        # TEST/dev image only; every image's service users have their fixed
+        # numbers (os/files/services/users) and nothing else takes the range.
+        for v in $products rouge-test; do
+          sudo podman run --rm -v "$PWD/os:/os:ro" localhost/$v:${{ matrix.arch }} python3 -I /os/tools/service-check users / | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.socket' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $products; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.* 2>/dev/null' | grep .; then
+            echo "the product image $v carries the service skeleton rouge-example (T213)" >&2; exit 1
+          fi
+          echo "rouge_example_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
         # logind is the only owner of seats and devices, and gamemode's daemon
         # is not shipped (T140): neither seatd (program, unit, preset, socket

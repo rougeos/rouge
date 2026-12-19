@@ -63,3 +63,19 @@ public:
           if grep -q pam_systemd_home "${p}"; then exit 1; fi
         fi
       done
+      # The session's variables for the user's service manager itself
+      # (task T213, os/docs/service.md): without them it puts a user unit's
+      # StateDirectory=, ConfigurationDirectory= and CacheDirectory= under
+      # ~/.local and ~/.config, which the folder's root does not allow (D25),
+      # and the unit fails (238/STATE_DIRECTORY). The units' own variables
+      # (50-rouge-session) are the same values, so they do not change.
+      # Regular users only: root's manager keeps its own. freedesktop-sdk's
+      # file, left as it is, is copied with the two lines added.
+      src="${sysroot}/usr/lib/pam.d/systemd-user"
+      dst="${sysroot}/etc/pam.d/systemd-user"
+      if [ ! -f "${src}" ] || [ -e "${dst}" ]; then exit 1; fi
+      {
+        cat "${src}"
+        echo "session  [success=ignore default=1] pam_succeed_if.so quiet uid >= 1000"
+        echo "session  required   pam_env.so readenv=0 user_readenv=0 conffile=/usr/lib/rouge/session-env.conf"
+      } > "${dst}"
