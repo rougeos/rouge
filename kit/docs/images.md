@@ -98,7 +98,7 @@ In Rust the constructor takes the name or says the picture is decorative
 ## Formats
 
 PNG (and APNG's first frame), JPEG, WebP and SVG, and also GIF, BMP and ICO: all decoded by what
-the renderer already links (no library was added for images). Colour profiles are converted to
+the renderer already links (no library was added for images). Color profiles are converted to
 sRGB and EXIF orientation is applied. Animated GIF and WebP show their **first frame only**. SVG
 `<text>` is not drawn (the text of an SVG would need the app's fonts). AVIF, JPEG XL and HEIF are
 not decoded. Sources up to 8192 pixels a side.
