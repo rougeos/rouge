@@ -135,7 +135,6 @@ impl Liquids {
                 moving = true;
             }
             slot.shape = if p.shown { Some(emerge(&p, t)) } else { retreat(&p, t) };
-            if std::env::var_os("KIT_LIQUID_DEBUG").is_some() { eprintln!("liquid prepare h={handle} t={t} shape={:?} clock={clock}", slot.shape.map(|s| s.top)); }
         }
         self.slots.retain(|h, _| handles.contains(h));
         self.animating = moving;
@@ -145,7 +144,6 @@ impl Liquids {
     pub fn draw(&mut self, pass: &mut wgpu::RenderPass<'_>, site: &EffectSite<'_>) {
         let Some(slot) = self.slots.get(&(site.data[0] as u32)) else { return };
         let Some(shape) = slot.shape else { return };
-        if std::env::var_os("KIT_LIQUID_DEBUG").is_some() { eprintln!("liquid draw h={} rect={:?} scissor={:?} layer={}", site.data[0], site.instance.rect, site.scissor, site.in_layer); }
         let Some(pipes) = self.pipes.as_mut() else { return };
         let r = site.instance.rect;
         let (x, y) = (r[0] - site.origin[0], r[1] - site.origin[1]);
