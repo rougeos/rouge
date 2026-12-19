@@ -5,7 +5,9 @@ status: in-progress
 owner: app icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T00:19Z
+updated: 2026-12-19T00:24Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -14,9 +16,18 @@ The owner, 2026-12-18: "Let's use Astra, or some other agent, to start building 
 
 These are the apps' own icons (dock, app grid, launcher, window switcher), not the line glyphs of the icon set (D68). Today the desktop prototype stands in for them with a glyph on a colored tile. Drawn by an outside drawing agent under the direction of one of ours, which looks at every result as a picture; all of it our own drawing, with no other system's icon copied or traced.
 
+## Choice
+
+App icons, stage 1: three style directions, each drawn for Files, Settings, Mail and Browser, are on the private page 'App icons: three directions' (link in the coordinator's message), at 256 down to 16 px, on light and dark, in a dock, with macOS's icons as the reference row. A: one glossy object per app on a lightly tinted tile. B: flat layers with a frosted glass sheet on a rich tile. C: a heavy white symbol with a visible side on a deep tile. The agent's pick is A (the richest, the most consistent family; its weak point is 16 px, to be fixed by larger subjects at small sizes). The chosen direction is then drawn for the whole first set. A note on what to change in the one you pick is welcome (tile color strength, how glossy, the subjects).
+
+1. A, the dimensional object on a light tinted tile
+2. A's objects on C's deep colored tiles
+3. B, paper and glass
+4. C, the bold symbol with depth
+
 ## Done when
 
-- [x] Three style directions, each drawn for the same four apps (Files, Settings, Mail, Browser), on one review page with every size from 16 to 256 in light and dark and in a dock; the owner picks one
+- [ ] Three style directions, each drawn for the same four apps (Files, Settings, Mail, Browser), on one review page with every size from 16 to 256 in light and dark and in a dock; the owner picks one
 - [ ] The chosen style written down as rules (the base shape and its grid, light, depth, color per app, what is allowed in the SVG so that our renderer and a build-time rasterizer both draw it) in kit/design
 - [ ] The first set in that style: Files, Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Software, Terminal, Agents, Tasks, Calculator; each an SVG of our own drawing, legible at 16 and 32
 - [ ] The icons in the repository with a rule for where they live and how an app names its icon; the desktop prototype's dock, app grid and launcher use them; looked at by the coordinator on main
@@ -33,3 +44,5 @@ These are the apps' own icons (dock, app grid, launcher, window switcher), not t
 - 2026-12-19T00:19Z Round 4 judged and stage 1 finished. (a) the papers now read; (c) the flap has its own tone and shows as a V down to 32 (faint at 16); (b) the browser is now a globe with a glass lens. The drawing agent missed the envelope's glow in (b) twice, so the agent directing it repaired that by hand (the letter left out of the blurred copy behind the glass), plus a light rim on (b)'s globe. Review page built (one self-contained page, about 760 KB: the three directions and the reference at every size from 256 to 16 on light and dark, a dock row each, a light and dark switch). Draft of the construction, the allowed SVG features and the three directions pushed as kit/design/app-icons.md on kit/t224. Recommendation: (a). Waiting for the owner's choice.
 - 2026-12-19T00:19Z checked: Three style directions, each drawn for the same four apps (Files, Settings, Mail, Browser), on one review page with every size from 16 to 256 in light and dark and in a dock; the owner picks one
 - 2026-12-19T00:19Z Correction: the first 'Done when' item was ticked too early by the directing agent; its last part (the owner picks one) is not yet true. The task tool has no untick; the coordinator should untick it until the owner has chosen.
+- 2026-12-19T00:24Z Stage 1 read by the coordinator: the three sheets (a dimensional object, b paper and glass, c bold symbol with depth) at every size on light and dark, and the review page's text and markup in full (it names nothing of ours). The page is with the owner as a private page titled 'App icons: three directions', with the macOS reference row the owner asked for. The first 'Done when' item was ticked early by the agent and is unticked: the owner has not chosen yet. Question in the inbox.
+- 2026-12-19T00:24Z asked: App icons, stage 1: three style directions, each drawn for Files, Settings, Mail and Browser, are on the private page 'App icons: three directions' (link in the coordinator's message), at 256 down to 16 px, on light and dark, in a dock, with macOS's icons as the reference row. A: one glossy object per app on a lightly tinted tile. B: flat layers with a frosted glass sheet on a rich tile. C: a heavy white symbol with a visible side on a deep tile. The agent's pick is A (the richest, the most consistent family; its weak point is 16 px, to be fixed by larger subjects at small sizes). The chosen direction is then drawn for the whole first set. A note on what to change in the one you pick is welcome (tile color strength, how glossy, the subjects). (1: A, the dimensional object on a light tinted tile; 2: A's objects on C's deep colored tiles; 3: B, paper and glass; 4: C, the bold symbol with depth)
