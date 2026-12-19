@@ -30,6 +30,8 @@ switch (cmd) {
   }
   case "build": {
     const { bundle } = await import("./build.mjs");
+    // An invalid declaration fails the build, not the start.
+    (await import("./declaration.mjs")).readDeclaration();
     await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
     break;
   }

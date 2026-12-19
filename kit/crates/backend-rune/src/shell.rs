@@ -149,10 +149,24 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
         .exclusive_zone(ExclusiveZone::Auto)
 }
 
+/// The surface has been shown at least once: losing it later is the display server closing it
+/// (a display unplugged), told to the app as `onClose`, not a reason to exit.
+static EVER_SHOWN: AtomicBool = AtomicBool::new(false);
+
 fn on_availability(_h: &mut Host, a: Availability, _tx: &mut Tx) {
-    if a == Availability::Unavailable {
-        let why = OVERLAY.get().and_then(|o| o.failure()).unwrap_or_else(|| "the display server refused the surface".into());
-        unavailable(&why);
+    match a {
+        Availability::Available => EVER_SHOWN.store(true, Ordering::Relaxed),
+        Availability::Unavailable if !EVER_SHOWN.load(Ordering::Relaxed) => {
+            let why = OVERLAY.get().and_then(|o| o.failure()).unwrap_or_else(|| "the display server refused the surface".into());
+            unavailable(&why);
+        }
+        Availability::Unavailable => {
+            let node = APPLIED.lock().unwrap().as_ref().map(|a| a.node);
+            if let Some(id) = node {
+                crate::emit(kit_core::protocol::Event::Dismiss { id });
+            }
+        }
+        _ => {}
     }
 }
 
