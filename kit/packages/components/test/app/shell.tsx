@@ -103,7 +103,7 @@ const WindowPage: FC = () => {
   return (
     <Page>
       <Field testID="sh-field" />
-      <Button testID="sh-press" role="button" label={`pressed ${count}`} onPress={() => setCount(c => c + 1)} />
+      <Button testID="sh-press" role="button" aria-label={`pressed ${count}`} onPress={() => setCount(c => c + 1)} />
     </Page>
   );
 };

@@ -69,7 +69,7 @@ def window(env=None):
 
 
 def shell(mode, n, env=None):
-    a = App(bundle=BUNDLE, painter="shipped", n=n, env={"SHELL_TEST_MODE": mode, "KIT_SHELL": "1", **(env or {})})
+    a = App(bundle=BUNDLE, painter="shipped", n=n, env={"SHELL_TEST_MODE": mode, "KIT_SHELL": "1", "KIT_SHELL_TRACE": "1", **(env or {})})
     a.wait_sockets(30)
     return a
 
@@ -84,7 +84,7 @@ def shown_surface(a, timeout=30):
         try:
             last = a.tree()
             s = (last.get("children") or [None])[0]
-            if s and "shown" in (s.get("states") or []) and s["bounds"][2] > 0 and s["bounds"][3] > 0:
+            if s and "available" in (s.get("states") or []) and s["bounds"][2] > 0 and s["bounds"][3] > 0:
                 time.sleep(0.5)  # its first frame reaches the compositor
                 return s
         except Exception as e:  # not serving yet
@@ -105,6 +105,14 @@ def app_id_check(w):
     check("shell.app-id", APP_ID in ids, {"app_ids": ids})
 
 
+def log_tail(a):
+    """The shell app's own lines on standard error, for a failure's report."""
+    try:
+        print("--- %s\n%s" % (a.err_path, open(a.err_path, errors="replace").read()[-1500:]), flush=True)
+    except OSError:
+        pass
+
+
 def background_check(w):
     s = shell("background", 1)
     try:
@@ -121,6 +129,7 @@ def background_check(w):
               {"outside": outside, "inside": inside, "window": r})
     finally:
         s.stop()
+        log_tail(s)
 
 
 def bar_check(w):
@@ -149,6 +158,7 @@ def bar_check(w):
     finally:
         sway("[pid=%d]" % w.p.pid, "floating", "enable")
         s.stop()
+        log_tail(s)
         time.sleep(0.3)
 
 
@@ -172,6 +182,7 @@ def overlay_check(w):
               {"at": [x0, y0], "on_square": on_square, "before": before, "after": after})
     finally:
         s.stop()
+        log_tail(s)
 
 
 def panel_check(w):
@@ -201,6 +212,7 @@ def panel_check(w):
         check("shell.panel-gives-keys-back", "xyz" in field_after and "shell-typed: abcx" not in log, {"field": field_after})
     finally:
         s.stop()
+        log_tail(s)
 
 
 def main():

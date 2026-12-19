@@ -134,7 +134,7 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
     let name: &'static str = Box::leak(s.namespace(app_id.as_deref()).into_boxed_str());
     let keys = if s.keyboard == Keyboard::OnPress { KeyPolicy::OnDemand } else { KeyPolicy::Exclusive };
     let options = OverlayOptions { placement: Some(placement(s)), display: display(s), keys, input: input(s.pointer), ..OverlayOptions::default() };
-    OverlaySpec::new(name, (1.0, 1.0), crate::view::view)
+    OverlaySpec::new(name, (0.0, 0.0), crate::view::view)
         .poll(crate::view::poll)
         .on_key(crate::view::on_key)
         .compositor(rune::compose::StatelessCompositor::new(crate::scene::Scenes::default()))
@@ -155,7 +155,12 @@ static EVER_SHOWN: AtomicBool = AtomicBool::new(false);
 
 fn on_availability(_h: &mut Host, a: Availability, _tx: &mut Tx) {
     match a {
-        Availability::Available => EVER_SHOWN.store(true, Ordering::Relaxed),
+        Availability::Available => {
+            if !EVER_SHOWN.swap(true, Ordering::Relaxed) && std::env::var_os("KIT_SHELL_TRACE").is_some() {
+                let d = OVERLAY.get().and_then(|o| o.surface_description()).unwrap_or_default();
+                eprintln!("kit: shell surface available: {d}");
+            }
+        }
         Availability::Unavailable if !EVER_SHOWN.load(Ordering::Relaxed) => {
             let why = OVERLAY.get().and_then(|o| o.failure()).unwrap_or_else(|| "the display server refused the surface".into());
             unavailable(&why);
@@ -268,7 +273,7 @@ pub(crate) fn laid_out(rect: [f32; 4]) {
 /// decides and as large as the surface's element on the others.
 pub(crate) fn root(h: &Host) -> rune::El {
     let first = h.tree.shell_surfaces().first().map(|(_, s)| s.display_sized());
-    let mut root = rune::col().key("kit-root").min_h(0.0);
+    let mut root = rune::col().key("kit-root");
     let d = first.unwrap_or(kit_core::shell::DisplaySized { width: true, height: true });
     if d.width {
         root = root.w_full();
@@ -283,7 +288,8 @@ pub(crate) fn root(h: &Host) -> rune::El {
 /// display decides. Its laid-out size is published (the inspect interface's `shell` answer) and
 /// sets the space it keeps windows out of.
 pub(crate) fn element(id: kit_core::NodeId, s: Option<&ShellSurface>, is_row: bool) -> rune::El {
-    let mut e = if is_row { rune::row() } else { rune::col() };
+    // Its own size on the content's axes: never shrunk below what its content needs.
+    let mut e = if is_row { rune::row() } else { rune::col() }.shrink_by(0.0);
     if let Some(d) = s.map(ShellSurface::display_sized) {
         if d.width {
             e = e.w_full();
@@ -320,7 +326,14 @@ pub(crate) fn inspect_tree() -> kit_core::inspect::InspectNode {
                 label: Some(name),
                 value: Some(level.name().into()),
                 bounds: [0.0, 0.0, r[2], r[3]],
-                states: if shown { vec!["shown".into()] } else { vec![] },
+                states: if shown { vec!["shown".into()] } else { vec![] }
+                    .into_iter()
+                    .chain(shown.then(|| match OVERLAY.get().map(|o| o.availability()) {
+                        Some(Availability::Available) => "available".to_string(),
+                        Some(Availability::Unavailable) => "unavailable".to_string(),
+                        _ => "pending".to_string(),
+                    }))
+                    .collect(),
                 children: vec![],
             }
         })
