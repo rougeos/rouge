@@ -117,7 +117,7 @@ const Badge = tiwi.view`
 
 const BadgeText = tiwi.text`
   text-[11px]
-  leading-[16px]
+  leading-[14px]
   font-medium
   text-primary-solid
 `;

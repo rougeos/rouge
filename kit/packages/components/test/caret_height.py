@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The caret, a line's selection highlight and the line box, in every text field size and in text
 areas: one height, at one place (T207; kit/docs/caret.md, "Height" and "Selection"). A text
-field's line is the font's own (scale.ts `fieldLine`: 15, 16, 17 pt at 12, 13, 14 pt), and the
+field's line is the font's own (scale.ts `line`: 15, 16, 17 pt at 12, 13, 14 pt), and the
 caret and each line's highlight are the line box, as AppKit draws both.
 
 For each field it clicks the field (the caret goes to the end of its text, "H "), takes a picture
@@ -60,11 +60,11 @@ AREAS = {"f-multi": ("regular", 4), "f-multi-small": ("small", 5), "f-multi-larg
 
 
 def scale_table():
-    """The control scale's sizes (src/scale.ts), as numbers: height, fieldLine, lower..."""
+    """The control scale's sizes (src/scale.ts), as numbers: height, line, lower..."""
     src = open(os.path.join(HERE, "..", "src", "scale.ts")).read()
     out = {}
     for name, body in re.findall(r"\b(small|regular|large): \{([^}]*)\}", src):
-        out[name] = {k: float(v) for k, v in re.findall(r"(\w+): ([\d.]+)", body)}
+        out[name] = {k: float(v) for k, v in re.findall(r"(\w+): (-?[\d.]+)", body)}
     return out
 
 
@@ -74,14 +74,10 @@ SIZES = scale_table()
 def line_boxes(size, lines, single, h_px, scale):
     """The field's line boxes, top and bottom in device pixels of its picture (`h_px` tall): the
     lines are centred in the field (the padding is the same above and below), a single-line field
-    placed as scale.ts `fieldInset` places it."""
+    placed as scale.ts `fieldInset` places it (moved by the size's `lower`)."""
     m = SIZES[size]
-    line = m.get("fieldLine", m["line"])  # before T207 a field had the control's line
+    line = m["line"]
     top = (h_px / scale - lines * line) / 2 + (m.get("lower", 0) if single else 0)
-    # A single-line field's line that would start on a half point starts an eighth higher
-    # (scale.ts `fieldInset`: its text keeps the pixel it had).
-    if single and top % 1 == 0.5:
-        top -= 0.125
     return [[round((top + i * line) * scale, 2), round((top + (i + 1) * line) * scale, 2)] for i in range(lines)]
 
 
@@ -320,7 +316,7 @@ def lines_check(a, fid, size, tall, tag, scale, shots):
     p = os.path.join(KIT, "tests", "results", "caret-height", f"{fid}.caret.png")
     _, h_px, _ = C.read_png(p)
     boxes = line_boxes(size, tall, False, h_px, scale)
-    out = {"line": SIZES[size].get("fieldLine", SIZES[size]["line"]), "scale": round(scale, 3), "lines": []}
+    out = {"line": SIZES[size]["line"], "scale": round(scale, 3), "lines": []}
     ok = all(carets) and len(carets) >= 3
     for i, c in enumerate(carets):
         if not c or i >= len(boxes):

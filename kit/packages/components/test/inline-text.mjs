@@ -3,7 +3,8 @@
 //   - wrapping: the same sentence at 320, 200 and 120 points is one paragraph that takes more
 //     lines as it narrows; cut to one line it is one line tall, clamped to two it is two;
 //   - the focus ring: a link focused from the keyboard draws the focus ring's ink around its
-//     words, one ring per line when it wraps (two bands of ring ink, one above the other), and
+//     words, one ring per line when it wraps (two rings, one above the other: on macOS's lines,
+//     D98, they touch where the lines meet, so rings are counted by their horizontal edges), and
 //     the same sentence unfocused draws none.
 //
 //   node test/inline-text.mjs <snapshot folder> [scale]
@@ -57,10 +58,19 @@ function ringRows(pic, box, appearance) {
   }
   return rows;
 }
-const bands = (rows) => {
+// Rings: in each band of rows with ring ink, the runs of rows where the ink runs across (a ring's
+// top or bottom edge, many pixels; a side edge gives a few a row). One ring has two such runs; two
+// rings that touch share the middle one, three runs; rings apart make bands of their own.
+const rings = (rows) => {
   const ys = [...rows.keys()].sort((a, b) => a - b);
-  let n = 0, last = -10;
-  for (const y of ys) { if (y - last > 1) n++; last = y; }
+  const groups = [];
+  for (const y of ys) { if (groups.length && y - groups.at(-1).at(-1) <= 1) groups.at(-1).push(y); else groups.push([y]); }
+  let n = 0;
+  for (const g of groups) {
+    let edges = 0, last = -10;
+    for (const y of g) { if (rows.get(y) >= 12 * scale) { if (y - last > 1) edges++; last = y; } }
+    n += Math.max(1, edges - 1);
+  }
   return n;
 };
 for (const appearance of ["light", "dark"]) {
@@ -70,10 +80,10 @@ for (const appearance of ["light", "dark"]) {
   const count = (m) => [...m.values()].reduce((a, b) => a + b, 0);
   check(`inline-text.${appearance}.focus-ring-drawn`, count(focused) > 20 * scale, `${count(focused)} ring pixels around the focused link`);
   check(`inline-text.${appearance}.no-ring-unfocused`, count(plain) === 0, `${count(plain)} ring pixels in the same sentence unfocused`);
-  // A ring is drawn around each line: the rows with ring ink are one band for a link on one line,
-  // two bands (with clear rows between) for a link wrapped across two.
+  // A ring is drawn around each line: one ring for a link on one line, two for a link wrapped
+  // across two.
   const wrapped = ringRows(pic, boxes["runs-focus-wrapped"], appearance);
-  check(`inline-text.${appearance}.focus-ring-per-line`, bands(focused) === 1 && bands(wrapped) === 2,
-    `${bands(wrapped)} bands of ring ink for the link on two lines, ${bands(focused)} for the link on one`);
+  check(`inline-text.${appearance}.focus-ring-per-line`, rings(focused) === 1 && rings(wrapped) === 2,
+    `${rings(wrapped)} rings for the link on two lines, ${rings(focused)} for the link on one`);
 }
 process.exit(failed);

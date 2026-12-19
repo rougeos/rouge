@@ -43,6 +43,7 @@
 // row lies over the trigger with its text in the same place (AppKit gives a pop-up button's menu
 // the button's font). The menu bar (MenuBar) opens one menu at a time and, while one is open,
 // moves to another title under the pointer or with Left and Right, as AppKit's does.
+import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
 import { native, type KeyDownEvent, type OverlaySpec } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -52,7 +53,6 @@ import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, 
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
-import { formatShortcut } from "./shortcut-notation.ts";
 
 //
 // Constants.
@@ -141,7 +141,7 @@ const Rows = tiwi.view`
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
 // its trigger's size), with its text size and line; inset 4 pt from the surface, 10 pt sides;
 // radius 8 (the surface's 12 less the 4 pt inset, so the corners are concentric). At 24 pt the
-// 18 pt line has 3 pt above and below.
+// 16 pt line has 4 pt above and below.
 const Row = tiwi.view`
   flex
   flex-row

@@ -45,7 +45,7 @@ export const Avatar: FC<AvatarProps> = props => {
 
   return (
     <Disc role="none" style={{ w: s.d, h: s.d, grad: { a: 180, s: [[0, color], [1, shade(color, 0.3)]] } }}>
-      <Initials role="none" style={{ size: s.text, lh: s.text * 1.2 }}>{initialsOf(name)}</Initials>
+      <Initials role="none" style={{ size: s.text, lh: s.line }}>{initialsOf(name)}</Initials>
     </Disc>
   );
 };

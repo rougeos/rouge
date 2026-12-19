@@ -1,10 +1,10 @@
 // A command's key binding (components.md, section 5): as text, in the platform's notation, or as
 // key caps. A shortcut is written portably: "Mod+Shift+K", "Ctrl+Alt+Delete", "Mod+K Mod+S" (two
-// strokes). Mod is Command on macOS and Ctrl elsewhere. The notation itself is in
-// shortcut-notation.ts.
+// strokes). Mod is Command on macOS and Ctrl elsewhere. The notation itself is the commands
+// package's (notation.ts), the one the shortcut table is written in.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { formatShortcut, shortcutKeys, currentPlatform, type Platform } from "./shortcut-notation.ts";
+import { currentPlatform, formatShortcut, shortcutKeys, type Platform } from "@rouge-kit/commands";
 
 //
 // Props.

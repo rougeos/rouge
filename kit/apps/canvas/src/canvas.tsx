@@ -12,7 +12,6 @@ import { Frame } from "./frame.tsx";
 import { frameSize } from "./frame-size.ts";
 import { noteSwitch } from "./recorder.ts";
 import { loadSettings, saveSettings, type Settings } from "./state.ts";
-import { LineScaleContext } from "@rouge-kit/components";
 import { useEntries } from "./use-entries.ts";
 import { useStageZoom } from "./use-stage-zoom.ts";
 
@@ -135,9 +134,6 @@ export const Canvas: FC<CanvasProps> = props => {
   }, []);
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => { request({ op: "appearance", dark: settings.dark }); }, [settings.dark]);
-  // The line scale, like the appearance: the core draws all text under it, and the controls that
-  // compute from their line take it from LineScaleContext (T212).
-  useEffect(() => { request({ op: "lines", scale: settings.lines }); }, [settings.lines]);
 
   const items = loaded.items;
   const shown = useMemo(() => filterItems(items, settings.filter, settings.showHidden), [items, settings.filter, settings.showHidden]);
@@ -191,7 +187,6 @@ export const Canvas: FC<CanvasProps> = props => {
   // The control API (kit-canvas … --live) reads and changes the stage through this.
   useControl({ loaded, version, settings, current, frameSize: size, set, zoomTo: onScale });
   return (
-    <LineScaleContext.Provider value={settings.lines}>
     <Shell>
       <CanvasSidebar items={items} shown={shown} loaded={loaded} isLoading={version === 0} settings={settings} set={set} />
       <SidebarLine />
@@ -228,6 +223,5 @@ export const Canvas: FC<CanvasProps> = props => {
         )}
       </Main>
     </Shell>
-    </LineScaleContext.Provider>
   );
 };

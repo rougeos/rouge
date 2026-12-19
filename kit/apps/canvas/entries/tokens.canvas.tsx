@@ -551,7 +551,7 @@ export const Specimen = entry("Specimen: Inter and Fira Code", () => (
       <Display>Sphinx of black quartz, judge my vow</Display>
       <Body>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789</Body>
       <Body>àéîõü ß Æ Ø Œ « » “ ” ‘ ’ – — … € £ ¥ ©</Body>
-      <Small>Il1| O0 rn m — 13 px, 18 px lines: the workhorse size of every control.</Small>
+      <Small>Il1| O0 rn m — 13 px, 16 px lines: the workhorse size of every control.</Small>
     </SpecimenBlock>
     <CodeBlock>
       <Caption>Code · Fira Code, ligatures off</Caption>

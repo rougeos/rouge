@@ -6,7 +6,7 @@ date: 2026-12-15
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D98]
 specs:
   - specs/13-app-framework.md
 ---
@@ -197,3 +197,6 @@ The owner, after asking why the 1 in a sidebar's counts looked different: "For n
 
 The cause is the font: Inter's tabular figures keep every digit's shape and center it in a wider cell, except the 1, which is a separate, wider glyph (about twice the ink of the normal 1). So figures are proportional by default, and tabular only in a true column of figures: a table's number cells, a code view's line numbers, a column of live values. Taken out the same day: the counts at the end of sidebar and list rows, the list's badge, the Tasks app's group counts, times, task numbers and list markers. What to do about the tabular 1 itself (another font feature, a drawing of our own, equal spacing done by the renderer) is not decided.
 
+## Refinement, 2026-12-18: line heights are macOS's (D98)
+
+The line heights this record's type scale carried (13 pt text on an 18 pt line, and the others in the same proportion, which the menu row above still names) are superseded by [D98](D098-text-lines-as-tall-as-macos.md): a line of text is as tall as macOS makes it for the same font and size (13 pt on 16, 12 on 15, 14 on 17). The sizes themselves, the rule that a line height is a whole number of points, and the heights of rows and controls (a menu row stays 24 pt) are unchanged. The owner tried the two scales side by side in the canvas and said: "Yeah the new line heights are good." Since 2026-12-18 they are the only ones in the framework (task T212).

@@ -1,0 +1,19 @@
+# TEST/dev IMAGE ONLY (task T216): root's SSH keys from the developer's key
+# list given to this machine (rouge-dev keys; os/docs/dev-image.md), before
+# the SSH server starts. After systemd-tmpfiles-setup, which writes root's
+# authorized_keys from systemd's own credential ssh.authorized_keys.root.
+[Unit]
+Description=TEST/dev IMAGE: root's SSH keys from the key list given to this machine
+DefaultDependencies=no
+After=systemd-tmpfiles-setup.service local-fs.target
+Before=sshd.service rouge-dev-user.service sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rouge-test/dev/rouge-dev keys
+StandardOutput=journal+console
+
+[Install]
+WantedBy=sysinit.target

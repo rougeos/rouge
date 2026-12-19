@@ -1,0 +1,45 @@
+# A signed-in user's graphical session (spec 34; task T208). The instance is
+# the user's name: `systemctl start rouge-session@NAME.service`, after the
+# account service has opened the user's folder (rouge-accounts signin).
+#
+# This unit is the session's leader. PAM (our rouge-signin service: its
+# account and session stacks; the password was already checked at sign-in)
+# opens a logind session for the user on seat0, on virtual terminal 8, of
+# type wayland and class user. The leader, running as the user in that
+# session, gives the session's variables to the user's systemd manager and
+# starts the user unit rouge-compositor.service, which runs as the user in
+# session.slice and takes the screen and the input devices from logind
+# (libseat, logind backend, finding the session by XDG_SESSION_ID). The
+# session ends when this unit stops, when the compositor ends, or at
+# sign-out (the account service ends every program of the user).
+#
+# Virtual terminal 8: above logind's automatic gettys (1 to 6) and the
+# graphics test tool's 7 (rouge-test-graphics).
+[Unit]
+Description=Graphical session of %i
+After=systemd-user-sessions.service rouge-accounts.service systemd-logind.service
+Conflicts=getty@tty8.service
+After=getty@tty8.service
+# The user's folder must be open: the account service mounts it at sign-in.
+AssertPathIsMountPoint=/home/%i
+
+[Service]
+Type=simple
+User=%i
+PAMName=rouge-signin
+TTYPath=/dev/tty8
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-force
+StandardOutput=journal
+StandardError=journal
+# Read by pam_systemd when it opens the logind session.
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge
+# The screen shows the session's terminal, so logind makes the session the
+# active one (root, before PAM; chvt from kbd).
+ExecStartPre=+/usr/bin/chvt 8
+ExecStart=/usr/libexec/rouge-test/session/leader
+# Back to the first console once the session has ended.
+ExecStopPost=+-/usr/bin/chvt 1
+TimeoutStopSec=20

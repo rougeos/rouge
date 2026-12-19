@@ -37,6 +37,7 @@ mod scroll_fade;
 mod scroll_record;
 pub mod surface;
 mod rows;
+mod scene;
 mod template;
 mod view;
 mod window;
@@ -56,8 +57,6 @@ use view::Host;
 
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
 pub(crate) static HANDLE: OnceLock<AppHandle<Host>> = OnceLock::new();
-/// The line scale last asked for (request `lines`), for reading it back off the app's thread.
-static LINES_MACOS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 enum Start {
     Waiting,
@@ -214,7 +213,9 @@ fn run_loop(w: WindowSpec) {
     // recorded with the scrolling (scroll_record.rs).
     // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
     // entrance or exit, ours or one the renderer builds for us, appears and leaves at once.
-    let app = App::new(spec).presence_opt_in(true);
+    // Scene elements are drawn by our own GPU code on the renderer's device (scene.rs); a frame
+    // without one is the renderer's own pass.
+    let app = App::new(spec).presence_opt_in(true).effect_compositor(scene::Scenes::default());
     let app = window::apply(platform::apply(app, w.platform), w.title_bar).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
@@ -359,25 +360,6 @@ impl Backend for RuneBackend {
                     })
                 }
                 json!(true)
-            }
-            Request::Lines { scale } => {
-                // Like the appearance: the view runs again and every text resolves its line
-                // height under the new scale (kit_core::style::LineScale); no JavaScript render.
-                if let Some(scale) = scale {
-                    LINES_MACOS.store(scale == kit_core::style::LineScale::MacOS, std::sync::atomic::Ordering::Relaxed);
-                }
-                if let (Some(scale), Some(h)) = (scale, HANDLE.get()) {
-                    h.update_if(move |s: &mut Host, tx: &mut Tx| {
-                        let changed = s.lines != scale;
-                        s.lines = scale;
-                        if changed {
-                            tx.instant();
-                        }
-                        changed
-                    })
-                }
-                let macos = LINES_MACOS.load(std::sync::atomic::Ordering::Relaxed);
-                json!(if macos { kit_core::style::LineScale::MacOS } else { kit_core::style::LineScale::Ours }.name())
             }
             Request::Drags => drags::report(),
             Request::Launch { launch } => {

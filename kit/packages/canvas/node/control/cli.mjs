@@ -59,7 +59,7 @@ function summary(cmd, r, extra) {
       for (const e of r.fileErrors) L.push(`! ${e.file}: ${e.message}`);
       break;
     case "open": L.push(`open: ${r.entry.group} / ${r.entry.title}, frame ${r.frameSize?.join("×") ?? "free"}`); if (r.error) L.push(`the entry failed: ${r.error}`); break;
-    case "stage": L.push(`stage: ${r.settings.dark ? "dark" : "light"}, lines ${r.settings.lines ?? "ours"}, size ${JSON.stringify(r.settings.size)}, background ${r.settings.background}, zoom ${r.settings.scale}, device scale ${r.scale}, frame ${r.frameSize?.join("×")}`); break;
+    case "stage": L.push(`stage: ${r.settings.dark ? "dark" : "light"}, size ${JSON.stringify(r.settings.size)}, background ${r.settings.background}, zoom ${r.settings.scale}, device scale ${r.scale}, frame ${r.frameSize?.join("×")}`); break;
     case "shot":
       L.push(r.path);
       L.push(`${r.size.join("×")} px, scale ${r.scale}${r.magnify > 1 ? `, magnified ×${r.magnify}` : ""}, ${r.appearance.join(" + ")}`);
@@ -156,7 +156,7 @@ export async function main(argv) {
         break;
       }
       case "open": r = await c.open(pos.join(" "), o.appearance || o.size || o.background || o.zoom || o.scale ? { appearance: o.appearance, size: o.size, background: o.background, zoom: num(o.zoom), scale: num(o.scale) } : undefined); break;
-      case "stage": r = await c.stage({ appearance: o.appearance ?? pos.find((p) => p === "light" || p === "dark"), lines: o.lines, size: o.size, background: o.background, zoom: num(o.zoom), scale: num(o.scale) }); break;
+      case "stage": r = await c.stage({ appearance: o.appearance ?? pos.find((p) => p === "light" || p === "dark"), size: o.size, background: o.background, zoom: num(o.zoom), scale: num(o.scale) }); break;
       case "knobs": r = await c.knobs(Object.fromEntries(pos.map((p) => { const [k, ...v] = p.split("="); let x = v.join("="); try { x = JSON.parse(x); } catch {} return [k, x]; }))); break;
       case "state": {
         // `none` clears every forced state; `-name` clears one.

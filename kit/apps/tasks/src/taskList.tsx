@@ -67,8 +67,8 @@ const SELS = ["rest", "fill", "accent"] as const;
 /** A task row's height, and a header's (the first header has no room above it). */
 const ROW_HEIGHT = 44;
 
-const TITLE_TEXT = { size: 13, lh: 18 } as const;
-const SMALL_TEXT = { size: 12, lh: 16 } as const;
+const TITLE_TEXT = { size: 13, lh: 16 } as const;
+const SMALL_TEXT = { size: 12, lh: 15 } as const;
 const MARK_ICON = { w: 14, h: 14, shrink: 0 } as const;
 
 //

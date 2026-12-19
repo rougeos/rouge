@@ -16,6 +16,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry overlay.tsx --cs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appGrid.tsx --css app.css --out dist/appGrid.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry launcher.tsx --css app.css --out dist/launcher.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notifications.tsx --css app.css --out dist/notifications.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notificationsOnBlack.tsx --css app.css --out dist/notificationsOnBlack.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lock.tsx --css app.css --out dist/lock.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry combined.tsx --css app.css --out dist/combined.mjs
 if [ "${1:-}" = "--build-only" ]; then exit 0; fi

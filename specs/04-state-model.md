@@ -171,6 +171,8 @@ Nothing else is shared config. One further system item sits in the machine area 
 
 **As built in week four** ([23-accounts-build.md](23-accounts-build.md) section 2.1): a 128 MiB LUKS2 image on the machine subvolume, opened at boot with a secret the TPM derives, holding homed's records. It is not yet bound to our signed boot policy, so today it protects against a removed disk and not against another system booted on the same machine.
 
+**What is built today, file by file** (2026-12-19): [os/docs/sealing.md](../os/docs/sealing.md). The design below is the target; the per-user key slots, the encrypted TPM session and the binding to the boot policy described in it are not built, and neither is the mode without a TPM.
+
 #### 3.6.1 The design in plain words
 
 - The machine gets one small encrypted area of its own, built like a user's folder and sitting beside the users' folders, so nothing is encrypted twice.
@@ -400,6 +402,8 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 - **BlueZ** stores devices as files under its state directory ([settings storage](https://nest-open-source.googlesource.com/manifest_repos/bluez/+/0f58a92c1832a19f4dde9157887990db88e7c7fd/doc/settings-storage.txt)), which lives in the machine area (section 3.3). Nothing to change upstream.
 
 ### 8.4 One TPM-resident key, several derived values
+
+**Not built in this form** (2026-12-19; what exists is in [os/docs/sealing.md](../os/docs/sealing.md)): today the key is made again at every boot from the TPM's seed, bound to no boot policy, and only the machine ID and the machine area's key are derived from it; without a TPM the machine ID is new at every boot. The list below is the design.
 
 - At first boot a keyed-hash key is created inside the TPM's non-volatile memory. It can be used only under our signed boot policy. It is firmware/TPM state, not a file.
 - Each boot, early services compute HMACs with it to produce: the machine ID; NetworkManager's `secret_key`; the seed of homed's signing key pair, written to `/var/lib/systemd/home/` in memory; and the machine area's TPM keyslot secret (section 3.6.2).

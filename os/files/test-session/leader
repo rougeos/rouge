@@ -1,0 +1,56 @@
+#!/bin/sh
+# The leader of a user's graphical session (rouge-session@.service; spec 34).
+# Runs as the user, inside the logind session PAM opened for it. It gives
+# the session's variables to the user's systemd manager, starts the
+# compositor (the user unit rouge-compositor.service), and lives as long as
+# the compositor does: when the compositor has ended for good (inactive, or
+# failed with no restart to come), the session ends; when the session is
+# stopped, the compositor is stopped first. A compositor that dies and is
+# restarted by its unit (Restart=on-failure) keeps the session: the leader
+# does not use `systemctl start --wait`, which returns at the first death.
+set -u
+: "${XDG_RUNTIME_DIR:?no runtime folder: PAM opened no logind session}"
+: "${XDG_SESSION_ID:?no logind session}"
+VARS="XDG_SESSION_ID XDG_SEAT XDG_VTNR XDG_SESSION_TYPE XDG_SESSION_CLASS XDG_SESSION_DESKTOP XDG_CURRENT_DESKTOP"
+
+log() { echo "rouge-session: $*"; }
+
+# pam_systemd starts the user's manager with the first session; wait for it.
+i=0
+until systemctl --user show-environment >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -le 100 ] || { log "the user's service manager did not answer"; exit 1; }
+  sleep 0.1
+done
+
+ended() {
+  systemctl --user unset-environment $VARS WAYLAND_DISPLAY 2>/dev/null
+}
+
+stop() {
+  log "session $XDG_SESSION_ID ending: stopping the compositor"
+  systemctl --user stop rouge-compositor.service
+  ended
+  exit 0
+}
+trap stop TERM INT HUP
+
+# shellcheck disable=SC2086
+systemctl --user import-environment $VARS || { log "cannot set the session's variables"; exit 1; }
+log "session $XDG_SESSION_ID (seat ${XDG_SEAT:-none}, virtual terminal ${XDG_VTNR:-none}): starting the compositor"
+# A compositor left failed by an earlier session (start limit) may start again.
+systemctl --user reset-failed rouge-compositor.service 2>/dev/null
+systemctl --user start rouge-compositor.service || { log "the compositor did not start"; ended; exit 1; }
+# Once a second: the unit's state. inactive/dead and failed/failed are
+# final; activating/auto-restart (and the brief *-before-auto-restart
+# states) are not. A manager that no longer answers (sign-out) ends it too.
+while :; do
+  sleep 1 & wait $!
+  st=$(systemctl --user show -P ActiveState -P SubState rouge-compositor.service 2>/dev/null | tr '\n' ' ') || st=gone
+  case "$st" in
+    "inactive dead "|"failed failed "|gone|"") break ;;
+  esac
+done
+log "the compositor ended (${st% }): session $XDG_SESSION_ID ends"
+ended
+case "$st" in "inactive dead ") exit 0 ;; *) exit 1 ;; esac

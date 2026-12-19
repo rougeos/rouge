@@ -27,24 +27,6 @@ export const strings = {
   /** A code view's copy button, and its label once the text is on the clipboard. */
   copy: "Copy",
   copied: "Copied",
-  /** Key names in shortcut hints, where the platform writes them as words. */
-  keys: {
-    Space: "Space",
-    Ctrl: "Ctrl",
-    Alt: "Alt",
-    Shift: "Shift",
-    Super: "Super",
-    Esc: "Esc",
-    Enter: "Enter",
-    Backspace: "Backspace",
-    Delete: "Delete",
-    Tab: "Tab",
-    Home: "Home",
-    End: "End",
-    PageUp: "Page Up",
-    PageDown: "Page Down",
-    Insert: "Insert",
-  } as Record<string, string>,
 };
 
 export type Strings = typeof strings;

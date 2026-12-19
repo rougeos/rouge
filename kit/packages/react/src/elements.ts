@@ -358,6 +358,15 @@ export interface SurfaceProps extends BaseProps {
   source: string;
 }
 
+/** A moving picture drawn on the GPU by one of the framework's built-in scenes (a lock screen's or
+ *  a wallpaper's background), chosen by name with numbers by name; each scene documents the
+ *  numbers it reads (docs/scenes.md). It takes no input; where there is no GPU it draws a still
+ *  picture of itself. */
+export interface SceneProps extends BaseProps {
+  scene: string;
+  params?: Readonly<Record<string, number>>;
+}
+
 /** A text element. A text element inside another is a run of the same paragraph, not a box
  *  (docs/proposals/inline-text.md): it may carry text styles and handlers, and `slot`. */
 export interface TextProps extends BaseProps {
@@ -368,6 +377,7 @@ export interface TextProps extends BaseProps {
 
 export interface Intrinsics {
   surface: SurfaceProps;
+  scene: SceneProps;
   view: BaseProps;
   text: TextProps;
   input: InputProps;

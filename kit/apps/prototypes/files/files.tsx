@@ -17,7 +17,12 @@
 // space is a constant; the Icons, Columns and Gallery views are not built (their segments are
 // disabled); a new folder is not put into renaming, as Finder does, since the table has no
 // editable cell yet.
-import { addKeyListener } from "@rouge-kit/react";
+//
+// Commands (T094; kit/docs/commands.md): what the window can do is declared once in commands.ts,
+// with its shortcuts and its menus; this window registers a handler for each command it can do
+// (FilesCommands), and its keys, the desktop's menu bar, the toolbar's buttons and the table's
+// context menu run them through the window's registry.
+import { CommandWindow, useCommand, useCommandHandler, useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -27,10 +32,11 @@ import {
   link, mail, messageCircle, monitor, music, share, type Icon as IconData,
 } from "@rouge-kit/icons";
 import {
-  Icon, IconButton, JoinedButtons, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame,
+  CommandContextMenu, CommandIconButton, Icon, IconButton, JoinedButtons, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame,
   type SidebarSection, type TableColumn, type TableSort, type WindowChromePreview, type WindowLayout,
 } from "@rouge-kit/components";
-import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
+import { useMemo, useRef, useState, type FC, type ReactNode } from "react";
+import { AsList, Back, EnclosingFolder, FILES_CONTEXT_MENU, FILES_KEYMAP, FILES_MENUS, Forward, GoToPlace, NewFolder, Open, type FilesPlace } from "./commands.ts";
 import { PLACES } from "./fixture.ts";
 import { containsPattern, formatCount, formatDate, formatSize, untitledName } from "./format.ts";
 import { strings } from "./strings.ts";
@@ -51,7 +57,7 @@ export interface FileItem {
 /** What shows at the window's bottom: nothing (Finder's default), the status bar, the path bar, or both. */
 export type FilesBars = "none" | "status" | "path" | "both";
 
-type Place = keyof typeof SIDEBAR_PLACES;
+type Place = FilesPlace;
 
 interface History {
   stack: number[];
@@ -64,7 +70,7 @@ interface History {
 // Constants.
 //
 
-const SIDEBAR_PLACES = {
+const SIDEBAR_PLACES: Record<FilesPlace, number> = {
   home: PLACES.home,
   desktop: PLACES.desktop,
   documents: PLACES.documents,
@@ -74,7 +80,7 @@ const SIDEBAR_PLACES = {
   applications: PLACES.applications,
   disk: PLACES.disk,
   backup: PLACES.backup,
-} as const;
+};
 
 const SECTIONS: SidebarSection[] = [
   {
@@ -125,7 +131,7 @@ const FREE: Record<number, string> = { [PLACES.backup]: "1.62 TB" };
 const FREE_DEFAULT = "182.4 GB";
 
 // 12 pt text sits high on its line: lowered half a point, as the small controls' labels (scale.ts `lower`).
-const SMALL_TEXT = { size: 12, lh: 16, pt: 1 } as const;
+const SMALL_TEXT = { size: 12, lh: 15, pt: 1 } as const;
 
 //
 // Props.
@@ -149,9 +155,26 @@ export interface FilesProps {
   readonly controls?: "start" | "end";
   /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
   readonly menuBar?: ReactNode;
-  /** Set to the window's handler of its menus' actions (the desktop prototype's menus.ts). */
-  readonly menuRef?: { current: ((action: string) => void) | null };
+  /** The window's commands, when the caller draws its menu bar (the desktop prototype); by
+   *  default the window makes its own. */
+  readonly registry?: CommandRegistry;
   readonly testID?: string;
+}
+
+interface FilesCommandsProps {
+  readonly canGoBack: boolean;
+  readonly canGoForward: boolean;
+  readonly hasEnclosingFolder: boolean;
+  readonly hasSelection: boolean;
+  readonly onNewFolder: () => void;
+  readonly onOpen: () => void;
+  readonly onStep: (by: -1 | 1) => void;
+  readonly onEnclosingFolder: () => void;
+  readonly onPlace: (place: FilesPlace) => void;
+}
+
+interface NavigationProps {
+  readonly testID: string;
 }
 
 //
@@ -263,11 +286,40 @@ const TablePane = tiwi.view`
 // Component.
 //
 
+/** What the window can do now: a handler for each of its commands (commands.ts). */
+const FilesCommands: FC<FilesCommandsProps> = props => {
+  const { canGoBack, canGoForward, hasEnclosingFolder, hasSelection, onNewFolder, onOpen, onStep, onEnclosingFolder, onPlace } = props;
+  useCommandHandler(NewFolder, onNewFolder);
+  useCommandHandler(Open, onOpen, { isEnabled: hasSelection });
+  useCommandHandler(Back, () => onStep(-1), { isEnabled: canGoBack });
+  useCommandHandler(Forward, () => onStep(1), { isEnabled: canGoForward });
+  useCommandHandler(EnclosingFolder, onEnclosingFolder, { isEnabled: hasEnclosingFolder });
+  useCommandHandler(GoToPlace, (to) => onPlace(to.place));
+  // The only view built: checked, and choosing it changes nothing.
+  useCommandHandler(AsList, () => {}, { isChecked: true });
+  return null;
+};
+
+/** Back and Forward joined in one shape, each a command's button. */
+const Navigation: FC<NavigationProps> = props => {
+  const { testID } = props;
+  const back = useCommand(Back);
+  const forward = useCommand(Forward);
+
+  return (
+    <JoinedButtons label={strings.navigation} testID={`${testID}-navigation`}>
+      <IconButton icon={chevronLeft} label={back.title} shortcut={back.shortcut} isDisabled={!back.isEnabled} onPress={() => back.invoke()} testID={`${testID}-back`} />
+      <IconButton icon={chevronRight} label={forward.title} shortcut={forward.shortcut} isDisabled={!forward.isEnabled} onPress={() => forward.invoke()} testID={`${testID}-forward`} />
+    </JoinedButtons>
+  );
+};
+
 export const Files: FC<FilesProps> = props => {
   const {
     start = PLACES.documents, bars = "none", width = 980, height = 600, isActive = true, initialSelection, initialSearch = "", layout = "unified",
-    chromePreview, controls, menuBar, menuRef, testID = "files",
+    chromePreview, controls, menuBar, registry, testID = "files",
   } = props;
+  const ownRegistry = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
   const db = useFakeDb();
   const now = useNow();
   const [history, setHistory] = useState<History>({ stack: [start], at: 0, kept: [undefined] });
@@ -354,32 +406,6 @@ export const Files: FC<FilesProps> = props => {
     setReveal(String(id));
   };
 
-  // Window shortcuts, whatever has the focus: back and forward, open, new folder.
-  const keys = useRef({ step, open, newFolder, enclosing });
-  keys.current = { step, open, newFolder, enclosing };
-  // The menus' actions (the same as the shortcuts and the toolbar's).
-  if (menuRef) {
-    menuRef.current = (action: string) => {
-      const k = keys.current;
-      if (action === "new-folder") k.newFolder();
-      else if (action === "open") k.open(state.current.selected);
-      else if (action === "back") k.step(-1);
-      else if (action === "forward") k.step(1);
-      else if (action === "enclosing") k.enclosing();
-      else if (action.startsWith("place:")) {
-        const to = SIDEBAR_PLACES[action.slice(6) as Place];
-        if (to != null) go(to);
-      }
-    };
-  }
-  useEffect(() => addKeyListener((e) => {
-    if (!isActive || !e.cmd) return;
-    if (e.key === "[" && !e.shift) keys.current.step(-1);
-    else if (e.key === "]" && !e.shift) keys.current.step(1);
-    else if (e.key === "o" && !e.shift) keys.current.open(state.current.selected);
-    else if (e.key === "n" && e.shift) keys.current.newFolder();
-  }), [isActive]);
-
   const place = (Object.keys(SIDEBAR_PLACES) as Place[]).find((p) => SIDEBAR_PLACES[p] === folder) ?? null;
   const total = rows.length;
   const shouldShowPath = bars === "path" || bars === "both";
@@ -387,10 +413,7 @@ export const Files: FC<FilesProps> = props => {
 
   const toolbar = (
     <Toolbar label={title} testID={`${testID}-toolbar`}>
-      <JoinedButtons label={strings.navigation} testID={`${testID}-navigation`}>
-        <IconButton icon={chevronLeft} label={strings.back} isDisabled={history.at === 0} onPress={() => step(-1)} testID={`${testID}-back`} />
-        <IconButton icon={chevronRight} label={strings.forward} isDisabled={history.at >= history.stack.length - 1} onPress={() => step(1)} testID={`${testID}-forward`} />
-      </JoinedButtons>
+      <Navigation testID={testID} />
       <ToolbarTitle title={title} subtitle={formatCount(total, shownSelected.length)} testID={`${testID}-title`} />
       <ToolbarSpace />
       <SegmentedControl
@@ -404,7 +427,7 @@ export const Files: FC<FilesProps> = props => {
         ]}
         testID={`${testID}-view`}
       />
-      <IconButton icon={folderPlus} label={strings.newFolder} onPress={newFolder} testID={`${testID}-new-folder`} />
+      <CommandIconButton command={NewFolder} icon={folderPlus} testID={`${testID}-new-folder`} />
       <Menu
         label={strings.shareTo}
         entries={[
@@ -422,66 +445,76 @@ export const Files: FC<FilesProps> = props => {
   );
 
   return (
-    <WindowFrame title={title} isActive={isActive} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
-      <Body role="none">
-        <SidePane role="none" $layout={layout}>
-          <Sidebar
-            label={strings.places}
-            sections={SECTIONS}
-            selected={place}
-            onSelect={(id) => { const to = SIDEBAR_PLACES[id as Place]; if (to != null) go(to); }}
-            testID={`${testID}-sidebar`}
-          />
-        </SidePane>
-        <WindowContent testID={`${testID}-content`}>
-          <TablePane role="none">
-            <Table
-              contentKey={`${folder}:${history.at}`}
-              label={title}
-              rows={rows}
-              rowKey={rowKey}
-              columns={columns}
-              selected={shownSelected}
-              onSelectionChange={setSelected}
-              sort={sort}
-              onSort={setSort}
-              onOpen={(k) => open(k)}
-              onKeyDown={(e) => {
-                if (e.cmd && e.key === "ArrowDown") { open(state.current.selected); return true; }
-                if (e.cmd && e.key === "ArrowUp") { enclosing(); return true; }
-                return false;
-              }}
-              reveal={reveal}
-              emptyText={search ? strings.noMatches : strings.emptyFolder}
-              testID={`${testID}-table`}
+    <CommandWindow registry={registry ?? ownRegistry} isActive={isActive}>
+      <FilesCommands
+        canGoBack={history.at > 0}
+        canGoForward={history.at < history.stack.length - 1}
+        hasEnclosingFolder={parent != null}
+        hasSelection={shownSelected.length > 0}
+        onNewFolder={newFolder}
+        onOpen={() => open(state.current.selected)}
+        onStep={step}
+        onEnclosingFolder={enclosing}
+        onPlace={(p) => go(SIDEBAR_PLACES[p])}
+      />
+      <WindowFrame title={title} isActive={isActive} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
+        <Body role="none">
+          <SidePane role="none" $layout={layout}>
+            <Sidebar
+              label={strings.places}
+              sections={SECTIONS}
+              selected={place}
+              onSelect={(id) => { const to = SIDEBAR_PLACES[id as Place]; if (to != null) { go(to); } }}
+              testID={`${testID}-sidebar`}
             />
-          </TablePane>
-          {shouldShowPath ? (
-            <Bar role="toolbar" aria-label={strings.pathBar} testID={`${testID}-path`}>
-              {path.map((p, i) => (
-                <CrumbGroup key={p.id} role="none">
-                  {i > 0 ? <Chevron role="none"><Icon icon={chevronRight} size={12} /></Chevron> : undefined}
-                  <Crumb
-                    role="button"
-                    aria-label={p.name}
-                    testID={`${testID}-path-${p.id}`}
-                    focusable={false}
-                    onPress={(e) => { if (e.count >= 2) go(p.id); }}
-                  >
-                    <Icon icon={i === 0 ? hardDrive : folderIcon} size={14} />
-                    <CrumbText style={SMALL_TEXT}>{p.name}</CrumbText>
-                  </Crumb>
-                </CrumbGroup>
-              ))}
-            </Bar>
-          ) : undefined}
-          {shouldShowStatus ? (
-            <Bar role="status" testID={`${testID}-status`}>
-              <StatusText style={SMALL_TEXT}>{`${formatCount(total, shownSelected.length)}, ${FREE[volume] ?? FREE_DEFAULT} ${strings.available}`}</StatusText>
-            </Bar>
-          ) : undefined}
-        </WindowContent>
-      </Body>
-    </WindowFrame>
+          </SidePane>
+          <WindowContent testID={`${testID}-content`}>
+            <TablePane role="none">
+              <CommandContextMenu label={title} items={FILES_CONTEXT_MENU} shouldFill testID={`${testID}-context`}>
+                <Table
+                  contentKey={`${folder}:${history.at}`}
+                  label={title}
+                  rows={rows}
+                  rowKey={rowKey}
+                  columns={columns}
+                  selected={shownSelected}
+                  onSelectionChange={setSelected}
+                  sort={sort}
+                  onSort={setSort}
+                  onOpen={(k) => open(k)}
+                  reveal={reveal}
+                  emptyText={search ? strings.noMatches : strings.emptyFolder}
+                  testID={`${testID}-table`}
+                />
+              </CommandContextMenu>
+            </TablePane>
+            {shouldShowPath ? (
+              <Bar role="toolbar" aria-label={strings.pathBar} testID={`${testID}-path`}>
+                {path.map((p, i) => (
+                  <CrumbGroup key={p.id} role="none">
+                    {i > 0 ? <Chevron role="none"><Icon icon={chevronRight} size={12} /></Chevron> : undefined}
+                    <Crumb
+                      role="button"
+                      aria-label={p.name}
+                      testID={`${testID}-path-${p.id}`}
+                      focusable={false}
+                      onPress={(e) => { if (e.count >= 2) go(p.id); }}
+                    >
+                      <Icon icon={i === 0 ? hardDrive : folderIcon} size={14} />
+                      <CrumbText style={SMALL_TEXT}>{p.name}</CrumbText>
+                    </Crumb>
+                  </CrumbGroup>
+                ))}
+              </Bar>
+            ) : undefined}
+            {shouldShowStatus ? (
+              <Bar role="status" testID={`${testID}-status`}>
+                <StatusText style={SMALL_TEXT}>{`${formatCount(total, shownSelected.length)}, ${FREE[volume] ?? FREE_DEFAULT} ${strings.available}`}</StatusText>
+              </Bar>
+            ) : undefined}
+          </WindowContent>
+        </Body>
+      </WindowFrame>
+    </CommandWindow>
   );
 };

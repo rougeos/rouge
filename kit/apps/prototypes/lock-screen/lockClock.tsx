@@ -33,12 +33,12 @@ const Time = tiwi.text`
     size: {
       large: `
         text-[128px]
-        leading-[136px]
+        leading-[155px]
         tracking-[-0.02em]
       `,
       medium: `
         text-[96px]
-        leading-[104px]
+        leading-[116px]
         tracking-[-0.02em]
       `,
     },
@@ -53,11 +53,11 @@ const Day = tiwi.text`
     size: {
       large: `
         text-[24px]
-        leading-[32px]
+        leading-[29px]
       `,
       medium: `
         text-[20px]
-        leading-[28px]
+        leading-[24px]
       `,
     },
   }}
