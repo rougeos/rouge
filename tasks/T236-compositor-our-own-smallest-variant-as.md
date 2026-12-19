@@ -1,11 +1,11 @@
 ---
 id: T236
 title: Compositor: our own, smallest variant, as the session's compositor unit on the dev image (brick 3)
-status: in-progress
+status: done
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T03:17Z
+updated: 2026-12-19T03:20Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ This first stage is the smallest thing worth having: one output, the seat from l
 - [x] On the dev image in a VM, started by 'rouge-session start dev' through a drop-in for rouge-compositor.service, it shows a kit app (the canvas or the Tasks app) as a window, with keyboard and pointer input; killed, it is restarted by its unit; 'rouge-session stop dev' ends it cleanly. Pictures of the output and the unit's log are read by the coordinator.
 - [x] A control socket lists the windows and gives a picture of the output, and a check that needs no screen (a headless run) holds the basics.
 - [x] The list of what the session contract (spec 34) and the early picture's hand-over (spec 35) leave open or get wrong, for the base system's coordinator; and a short doc of how it is built, run and checked.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -39,3 +39,9 @@ This first stage is the smallest thing worth having: one output, the seat from l
 - 2026-12-19T03:17Z checked: On the dev image in a VM, started by 'rouge-session start dev' through a drop-in for rouge-compositor.service, it shows a kit app (the canvas or the Tasks app) as a window, with keyboard and pointer input; killed, it is restarted by its unit; 'rouge-session stop dev' ends it cleanly. Pictures of the output and the unit's log are read by the coordinator.
 - 2026-12-19T03:17Z checked: A control socket lists the windows and gives a picture of the output, and a check that needs no screen (a headless run) holds the basics.
 - 2026-12-19T03:17Z checked: The list of what the session contract (spec 34) and the early picture's hand-over (spec 35) leave open or get wrong, for the base system's coordinator; and a short doc of how it is built, run and checked.
+- 2026-12-19T03:20Z checked: Checked by the coordinator and on main.
+- 2026-12-19T03:20Z done
+
+## Result
+
+Our own compositor's first stage is on main (9e975c82) in desktop/compositor/, checked by the workflow 'desktop' (run 50436689660 on main green). On the dev image in a VM it runs as the session's compositor unit, started by rouge-session through a drop-in, with the canvas as its window (keyboard, pointer, scroll, moving, a popup); a stop leaves the unit inactive with status 0, a kill is followed by a restart in 1.3 s, and it leaves when logind removes its session. pixman is its own choice on a software device (199 ms to ready, 51 MB with the canvas, no frame when idle). Results in spec 02 section 10.13; the points the session contract leaves open went to the base system's coordinator (their T237). Next stages are new tasks: an outside review, the element in the image, a background drawn by a kit app, the hand-over from the start-up picture.
