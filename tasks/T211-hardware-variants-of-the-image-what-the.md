@@ -5,7 +5,7 @@ status: in-progress
 owner: pages16k agent
 area: os
 created: 2026-12-18
-updated: 2026-12-19T04:59Z
+updated: 2026-12-19T05:18Z
 waiting: the owner
 ---
 
@@ -72,3 +72,4 @@ The plan (specs/os-plan.md) has a brick for the Mac hardware work: a written, wo
 - 2026-12-19T04:59Z checked: The owner has said which Mac hardware comes first and where that work lives
 - 2026-12-19T04:59Z checked: If Apple Silicon: the aarch64 image boots with a 16 KiB page kernel in a VM, or each thing that breaks is listed
 - 2026-12-19T04:59Z The guide to adding a variant (item 2) continues as its own task, T243, starting with a proposal for the coordinator to choose from; this task stays open until it lands
+- 2026-12-19T05:18Z From the Mac project's coordinator, run by itself with main's tools (319e9b28) on the arm64 dev image of run 50425448809, not rerun by us: its kernel rev 5d passes kernel-check with nothing missing (need or want), starts in our image with no failed unit, and both remaining gaps are closed: systemd's file-system restriction attaches and is enforced, and podman's default network works. So the swap tool, the check and the guide are usable without the OS coordinator, which was the point
