@@ -1,0 +1,420 @@
+//! A Wayland client driven line by line from stdin, for the compositor's
+//! protocol checks (test/headless-check.py). Each command answers one line on
+//! stdout. It holds at most one toplevel and one popup.
+//!
+//!   toplevel W H RRGGBB [maximized] [feedback] [nobuffer]
+//!                                                map a window (nobuffer: configure only; feedback: ask
+//!                                                presentation feedback for its first frame)
+//!   unmap                                        commit a null buffer
+//!   remap                                        map it again (initial commit, configure, buffer)
+//!   maximize                                     set_maximized; answers "configures N"
+//!   decoration                                   set_mode(client_side); answers "configures N decorations M"
+//!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
+//!                                                grab: answers "ok done D" (D: popup_done seen)
+//!   popup-destroy                                destroy it
+//!   feedback MS                                  wait for presentation feedback: "presented P discarded D"
+//!   frame MS                                     a frame callback on a new commit: "done N"
+//!   pointer                                      "enter E buttons B" seen so far
+//!   quit
+
+use std::{
+    io::BufRead,
+    os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+    time::{Duration, Instant},
+};
+
+use wayland_client::{
+    Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
+    globals::{GlobalList, GlobalListContents, registry_queue_init},
+    protocol::{
+        wl_buffer::WlBuffer,
+        wl_callback::{self, WlCallback},
+        wl_compositor::WlCompositor,
+        wl_pointer::{self, WlPointer},
+        wl_registry::WlRegistry,
+        wl_seat::{self, WlSeat},
+        wl_shm::{self, WlShm},
+        wl_shm_pool::WlShmPool,
+        wl_surface::WlSurface,
+    },
+};
+use wayland_protocols::{
+    wp::presentation_time::client::{
+        wp_presentation::WpPresentation,
+        wp_presentation_feedback::{self, WpPresentationFeedback},
+    },
+    xdg::{
+        decoration::zv1::client::{
+            zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
+            zxdg_toplevel_decoration_v1::{self, ZxdgToplevelDecorationV1},
+        },
+        shell::client::{
+            xdg_popup::{self, XdgPopup},
+            xdg_positioner::XdgPositioner,
+            xdg_surface::{self, XdgSurface},
+            xdg_toplevel::{self, XdgToplevel},
+            xdg_wm_base::{self, XdgWmBase},
+        },
+    },
+};
+
+#[derive(Default)]
+struct State {
+    /// Configure events of the toplevel's xdg_surface, and the last size.
+    configures: u32,
+    configured: bool,
+    size: (i32, i32),
+    popup_configured: bool,
+    popup_pending: bool,
+    decorations: u32,
+    enters: u32,
+    buttons: u32,
+    presented: u32,
+    discarded: u32,
+    done: u32,
+    popup_done: u32,
+    seat: Option<WlSeat>,
+    pointer: Option<WlPointer>,
+}
+
+struct Win {
+    surface: WlSurface,
+    xdg: XdgSurface,
+    toplevel: XdgToplevel,
+    w: i32,
+    h: i32,
+    rgb: u32,
+    decoration: Option<ZxdgToplevelDecorationV1>,
+}
+
+struct Popup {
+    surface: WlSurface,
+    xdg: XdgSurface,
+    popup: XdgPopup,
+}
+
+struct Ctx {
+    conn: Connection,
+    queue: EventQueue<State>,
+    qh: QueueHandle<State>,
+    globals: GlobalList,
+    compositor: WlCompositor,
+    wm: XdgWmBase,
+    shm: WlShm,
+    state: State,
+}
+
+fn main() {
+    let conn = Connection::connect_to_env().expect("connect to the compositor");
+    let (globals, queue) = registry_queue_init::<State>(&conn).expect("registry");
+    let qh = queue.handle();
+    let compositor: WlCompositor = globals.bind(&qh, 4..=6, ()).expect("wl_compositor");
+    let wm: XdgWmBase = globals.bind(&qh, 1..=6, ()).expect("xdg_wm_base");
+    let shm: WlShm = globals.bind(&qh, 1..=1, ()).expect("wl_shm");
+    let seat: WlSeat = globals.bind(&qh, 1..=7, ()).expect("wl_seat");
+    let mut cx = Ctx { conn, queue, qh, globals, compositor, wm, shm, state: State { seat: Some(seat), ..State::default() } };
+    cx.roundtrip();
+
+    let mut win: Option<Win> = None;
+    let mut popup: Option<Popup> = None;
+    for line in std::io::stdin().lock().lines() {
+        let Ok(line) = line else { break };
+        let a: Vec<&str> = line.split_whitespace().collect();
+        let answer = match a.as_slice() {
+            ["toplevel", w, h, rgb, flags @ ..] => {
+                let (w, h, rgb) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                let toplevel = xdg.get_toplevel(&cx.qh, ());
+                toplevel.set_title("probe".into());
+                toplevel.set_app_id("org.rouge.CompositorProbe".into());
+                if flags.contains(&"maximized") {
+                    toplevel.set_maximized();
+                }
+                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None };
+                if flags.contains(&"nobuffer") {
+                    cx.state.configured = false;
+                    wn.surface.commit();
+                    while !cx.state.configured {
+                        cx.dispatch_for(Duration::from_millis(50));
+                    }
+                } else {
+                    cx.map(&mut wn, flags.contains(&"feedback"));
+                }
+                win = Some(wn);
+                "ok".to_string()
+            }
+            ["unmap"] => {
+                let wn = win.as_ref().unwrap();
+                wn.surface.attach(None, 0, 0);
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["remap"] => {
+                cx.map(win.as_mut().unwrap(), false);
+                "ok".into()
+            }
+            ["maximize"] => {
+                let before = cx.state.configures;
+                win.as_ref().unwrap().toplevel.set_maximized();
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {}", cx.state.configures - before)
+            }
+            ["decoration"] => {
+                let wn = win.as_mut().unwrap();
+                if wn.decoration.is_none() {
+                    let m: ZxdgDecorationManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("decoration manager");
+                    wn.decoration = Some(m.get_toplevel_decoration(&wn.toplevel, &cx.qh, ()));
+                    cx.roundtrip();
+                }
+                let (before, dbefore) = (cx.state.configures, cx.state.decorations);
+                wn.decoration.as_ref().unwrap().set_mode(zxdg_toplevel_decoration_v1::Mode::ClientSide);
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                format!("configures {} decorations {}", cx.state.configures - before, cx.state.decorations - dbefore)
+            }
+            ["popup", w, h, rgb, grab @ ..] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let parent = &win.as_ref().unwrap().xdg;
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(w, h);
+                pos.set_anchor_rect(10, 10, 1, 1);
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                if let ["grab", serial] = grab {
+                    p.grab(cx.state.seat.as_ref().unwrap(), serial.parse().unwrap());
+                }
+                surface.commit();
+                cx.state.popup_configured = false;
+                while !cx.state.popup_configured {
+                    cx.dispatch_for(Duration::from_millis(50));
+                }
+                let buf = cx.buffer(w, h, rgb);
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                cx.roundtrip();
+                popup = Some(Popup { surface, xdg, popup: p });
+                if grab.is_empty() {
+                    "ok".into()
+                } else {
+                    let before = cx.state.popup_done;
+                    cx.dispatch_for(Duration::from_millis(300));
+                    format!("ok done {}", cx.state.popup_done - before)
+                }
+            }
+            ["popup-destroy"] => {
+                if let Some(p) = popup.take() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["feedback", ms] => {
+                let end = Instant::now() + Duration::from_millis(ms.parse().unwrap());
+                while cx.state.presented + cx.state.discarded == 0 && Instant::now() < end {
+                    cx.dispatch_for(Duration::from_millis(20));
+                }
+                format!("presented {} discarded {}", cx.state.presented, cx.state.discarded)
+            }
+            ["frame", ms] => {
+                let wn = win.as_ref().unwrap();
+                let before = cx.state.done;
+                wn.surface.frame(&cx.qh, ());
+                wn.surface.damage_buffer(0, 0, 1, 1);
+                wn.surface.commit();
+                let end = Instant::now() + Duration::from_millis(ms.parse().unwrap());
+                while cx.state.done == before && Instant::now() < end {
+                    cx.dispatch_for(Duration::from_millis(20));
+                }
+                format!("done {}", cx.state.done - before)
+            }
+            ["pointer"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("enter {} buttons {}", cx.state.enters, cx.state.buttons)
+            }
+            ["quit"] => break,
+            _ => format!("unknown command: {line}"),
+        };
+        println!("{answer}");
+    }
+}
+
+impl Ctx {
+    fn roundtrip(&mut self) {
+        self.queue.roundtrip(&mut self.state).expect("roundtrip");
+    }
+
+    /// Dispatch whatever arrives for a while.
+    fn dispatch_for(&mut self, d: Duration) {
+        let end = Instant::now() + d;
+        loop {
+            self.queue.dispatch_pending(&mut self.state).expect("dispatch");
+            self.conn.flush().ok();
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            let Some(guard) = self.conn.prepare_read() else { continue };
+            let mut pfd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: one pollfd on the stack.
+            let n = unsafe { libc::poll(&mut pfd, 1, left.as_millis() as i32) };
+            if n > 0 {
+                guard.read().ok();
+            }
+        }
+    }
+
+    fn buffer(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {
+        let stride = w * 4;
+        let len = (stride * h) as usize;
+        // SAFETY: memfd_create with a static name.
+        let fd = unsafe { libc::memfd_create(c"rouge-probe".as_ptr(), libc::MFD_CLOEXEC) };
+        assert!(fd >= 0, "memfd_create");
+        // SAFETY: a fresh fd we own.
+        let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        let mut data = Vec::with_capacity(len);
+        for _ in 0..(w * h) {
+            data.extend_from_slice(&(rgb | 0xff00_0000).to_le_bytes());
+        }
+        std::io::Write::write_all(&mut &file, &data).expect("fill");
+        let pool = self.shm.create_pool(file.as_fd(), len as i32, &self.qh, ());
+        pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &self.qh, ())
+    }
+
+    /// The initial commit, its configure, then a buffer of the configured
+    /// size (or the window's own).
+    fn map(&mut self, wn: &mut Win, feedback: bool) {
+        self.state.configured = false;
+        wn.surface.commit();
+        while !self.state.configured {
+            self.dispatch_for(Duration::from_millis(50));
+        }
+        let (cw, ch) = self.state.size;
+        if cw > 0 && ch > 0 {
+            (wn.w, wn.h) = (cw, ch);
+        }
+        let buf = self.buffer(wn.w, wn.h, wn.rgb);
+        wn.surface.attach(Some(&buf), 0, 0);
+        wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+        if feedback {
+            let p: WpPresentation = self.globals.bind(&self.qh, 1..=1, ()).expect("wp_presentation");
+            p.feedback(&wn.surface, &self.qh, ());
+        }
+        wn.surface.commit();
+        self.roundtrip();
+    }
+}
+
+impl Dispatch<WlRegistry, GlobalListContents> for State {
+    fn event(_: &mut Self, _: &WlRegistry, _: wayland_client::protocol::wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+delegate_noop!(State: WlCompositor);
+delegate_noop!(State: ignore WlSurface);
+delegate_noop!(State: ignore WlShm);
+delegate_noop!(State: WlShmPool);
+delegate_noop!(State: ignore WlBuffer);
+delegate_noop!(State: XdgPositioner);
+delegate_noop!(State: ignore WpPresentation);
+delegate_noop!(State: ZxdgDecorationManagerV1);
+
+impl Dispatch<WlSeat, ()> for State {
+    fn event(st: &mut Self, seat: &WlSeat, ev: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let wl_seat::Event::Capabilities { capabilities: WEnum::Value(c) } = ev
+            && c.contains(wl_seat::Capability::Pointer)
+            && st.pointer.is_none()
+        {
+            st.pointer = Some(seat.get_pointer(qh, ()));
+        }
+    }
+}
+
+impl Dispatch<WlPointer, ()> for State {
+    fn event(st: &mut Self, _: &WlPointer, ev: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            wl_pointer::Event::Enter { .. } => st.enters += 1,
+            wl_pointer::Event::Button { .. } => st.buttons += 1,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<WlCallback, ()> for State {
+    fn event(st: &mut Self, _: &WlCallback, ev: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_callback::Event::Done { .. } = ev {
+            st.done += 1;
+        }
+    }
+}
+
+impl Dispatch<WpPresentationFeedback, ()> for State {
+    fn event(st: &mut Self, _: &WpPresentationFeedback, ev: wp_presentation_feedback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            wp_presentation_feedback::Event::Presented { .. } => st.presented += 1,
+            wp_presentation_feedback::Event::Discarded => st.discarded += 1,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<XdgWmBase, ()> for State {
+    fn event(_: &mut Self, wm: &XdgWmBase, ev: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_wm_base::Event::Ping { serial } = ev {
+            wm.pong(serial);
+        }
+    }
+}
+
+impl Dispatch<XdgSurface, ()> for State {
+    fn event(st: &mut Self, s: &XdgSurface, ev: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_surface::Event::Configure { serial } = ev {
+            s.ack_configure(serial);
+            // Which surface: the popup's configure is told by its own event
+            // first (xdg_popup.configure), so count only when it was not.
+            if st.popup_configured_pending() {
+                st.popup_configured = true;
+            } else {
+                st.configured = true;
+                st.configures += 1;
+            }
+        }
+    }
+}
+
+impl State {
+    fn popup_configured_pending(&mut self) -> bool {
+        std::mem::take(&mut self.popup_pending)
+    }
+}
+
+impl Dispatch<XdgToplevel, ()> for State {
+    fn event(st: &mut Self, _: &XdgToplevel, ev: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_toplevel::Event::Configure { width, height, .. } = ev {
+            st.size = (width, height);
+        }
+    }
+}
+
+impl Dispatch<XdgPopup, ()> for State {
+    fn event(st: &mut Self, _: &XdgPopup, ev: xdg_popup::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            xdg_popup::Event::Configure { .. } => st.popup_pending = true,
+            xdg_popup::Event::PopupDone => st.popup_done += 1,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZxdgToplevelDecorationV1, ()> for State {
+    fn event(st: &mut Self, _: &ZxdgToplevelDecorationV1, ev: zxdg_toplevel_decoration_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let zxdg_toplevel_decoration_v1::Event::Configure { .. } = ev {
+            st.decorations += 1;
+        }
+    }
+}

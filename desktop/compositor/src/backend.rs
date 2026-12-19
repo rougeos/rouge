@@ -94,6 +94,9 @@ pub struct Headless {
     age: usize,
     last_frame: Option<Instant>,
     seq: u64,
+    /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
+    /// next N renders fail, for the check that frames still come after.
+    fail_renders: u32,
 }
 
 impl Headless {
@@ -119,6 +122,7 @@ impl Headless {
             age: 0,
             last_frame: None,
             seq: 0,
+            fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
         })
     }
 }
@@ -172,7 +176,9 @@ impl Comp {
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return };
         let age = h.age;
-        let result = match &mut h.gfx {
+        let injected = h.fail_renders > 0;
+        h.fail_renders = h.fail_renders.saturating_sub(1);
+        let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
                 let elems = scene(renderer, &input);
                 let mut target = renderer.bind(fb).map_err(|e| e.to_string());
@@ -187,7 +193,7 @@ impl Comp {
                     h.damage.render_output(renderer, target, age, &elems, BG).map(|r| (r.damage.is_some(), r.states)).map_err(|e| format!("{e:?}"))
                 })
             }
-        };
+        } };
         h.age = 1;
         h.last_frame = Some(Instant::now());
         if matches!(result, Ok((true, _))) {

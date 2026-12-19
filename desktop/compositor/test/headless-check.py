@@ -24,6 +24,7 @@ Usage (from desktop/compositor, after `cargo build --release --examples`):
 Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 """
 import argparse
+import select
 import json
 import os
 import signal
@@ -285,6 +286,219 @@ def stalled_reader(renderer, ctl, target, cenv):
         anim.wait(5)
 
 
+class Probe:
+    """examples/probe-client: one command a line, one answer a line."""
+
+    def __init__(self, target, cenv):
+        self.p = subprocess.Popen([os.path.join(target, "examples", "probe-client")], env=cenv,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+    def __call__(self, line, timeout=10):
+        try:
+            self.p.stdin.write(line + "\n")
+            self.p.stdin.flush()
+        except OSError:
+            return "(probe gone)"
+        r, _, _ = select.select([self.p.stdout], [], [], timeout)
+        return self.p.stdout.readline().strip() if r else "(no answer)"
+
+    def close(self):
+        try:
+            self.p.stdin.write("quit\n")
+            self.p.stdin.flush()
+            self.p.wait(5)
+        except Exception:
+            self.p.kill()
+            self.p.wait()
+
+
+def start(renderer, target, rt, name, extra_env=None):
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    log = open(os.path.join(rt, name + ".log"), "w")
+    comp = subprocess.Popen(
+        [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
+         "--renderer", renderer, "--socket", name, "--control"],
+        env=env, stdout=log, stderr=subprocess.STDOUT)
+    ctl = os.path.join(rt, name + ".control")
+    wait_for(lambda: os.path.exists(ctl))
+    return comp, ctl, dict(env, WAYLAND_DISPLAY=name), log
+
+
+def stop(comp, log):
+    comp.send_signal(signal.SIGTERM)
+    try:
+        comp.wait(10)
+    except subprocess.TimeoutExpired:
+        comp.kill()
+    log.close()
+
+
+def window(ctl, app_id="org.rouge.CompositorProbe", nth=0):
+    ws = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == app_id]
+    return ws[nth] if len(ws) > nth else None
+
+
+def protocol(renderer, target, work):
+    """The review's protocol findings (T239), each a check."""
+    rt = os.path.join(work, renderer + "-protocol")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-proto")
+    probes = []
+    try:
+        # 2. The first frame comes without any event to wake the loop.
+        time.sleep(1.0)
+        f = ask(ctl, {"cmd": "frames"})["frames"]
+        late = (f["first_frame_ms"] or 1e9) - (f["ready_ms"] or 0)
+        check(f["first_frame_ms"] is not None and late < 200,
+              f"{renderer}: first frame drawn with no client, {late:.0f} ms after ready (finding 2)")
+
+        # 13. Two requests in one write: two answers.
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(2)
+            s.connect(ctl)
+            s.sendall(b'{"cmd":"info"}\n{"cmd":"frames"}\n')
+            buf = b""
+            try:
+                while buf.count(b"\n") < 2:
+                    c = s.recv(1 << 16)
+                    if not c:
+                        break
+                    buf += c
+            except socket.timeout:
+                pass
+            check(buf.count(b"\n") == 2, f"{renderer}: two batched control requests, {buf.count(b'\n')} answers (finding 13)")
+
+        # 14. A request, then the client's writing half closed: still answered.
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(2)
+            s.connect(ctl)
+            s.sendall(b'{"cmd":"frames"}\n')
+            s.shutdown(socket.SHUT_WR)
+            try:
+                buf = s.recv(1 << 16)
+            except socket.timeout:
+                buf = b""
+            check(buf.endswith(b"\n"), f"{renderer}: answered after the client closed its writing half (finding 14)")
+
+        # 11. A window mapped under the pointer gets the pointer without a motion.
+        a = Probe(target, cenv)
+        probes.append(a)
+        check(a("toplevel 300 200 3355aa feedback") == "ok", f"{renderer}: probe window mapped")
+        # 6. Presentation feedback for the window's first frame.
+        r = a("feedback 1000")
+        check(r == "presented 1 discarded 0", f"{renderer}: feedback for the first frame: {r} (finding 6)")
+        r = a("pointer")
+        check(r.startswith("enter 1"), f"{renderer}: the pointer enters a window mapped under it: {r} (finding 11)")
+
+        # 8. set_maximized twice, and the decoration mode twice: each answered by a configure.
+        r1, r2 = a("maximize"), a("maximize")
+        check(r1 != "configures 0" and r2 != "configures 0", f"{renderer}: set_maximized twice: {r1}; {r2} (finding 8)")
+        d1, d2 = a("decoration"), a("decoration")
+        check(not d1.startswith("configures 0") and not d2.startswith("configures 0") and not d1.endswith(" 0") and not d2.endswith(" 0"),
+              f"{renderer}: decoration set_mode twice: {d1}; {d2} (finding 8)")
+
+        # 5. Unmapped by a null buffer, then mapped again.
+        a("unmap")
+        w = wait_for(lambda: (lambda x: x if x and not x["mapped"] else None)(window(ctl)), 2)
+        check(w is not None, f"{renderer}: a null buffer unmaps the window: {window(ctl)} (finding 5)")
+        a("remap")
+        w = wait_for(lambda: (lambda x: x if x and x["mapped"] else None)(window(ctl)), 2)
+        check(w is not None and w["x"] is not None, f"{renderer}: mapped again: {window(ctl)} (finding 5)")
+        r = a("frame 1000")
+        check(r == "done 1", f"{renderer}: frame callbacks after the remap: {r} (finding 5)")
+
+        try:
+            # 7. A popup destroyed on an idle desktop leaves no pixels behind.
+            d = Probe(target, cenv)
+            probes.append(d)
+            d("toplevel 120 120 3355aa")
+            r = d("popup 40 40 ff0000")
+            w = [x for x in ask(ctl, {"cmd": "windows"})["windows"] if x["focused"]][0]
+            time.sleep(0.2)
+            px = (w["x"] + 10, w["y"] + 10)
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            check(close(pixel(rows, *px), (255, 0, 0)), f"{renderer}: the popup is drawn at {px}: {pixel(rows, *px)}")
+            d("popup-destroy")
+            time.sleep(0.3)
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            check(not close(pixel(rows, *px), (255, 0, 0)), f"{renderer}: the destroyed popup is gone: {pixel(rows, *px)} (finding 7)")
+        except Exception as e:
+            check(False, f"{renderer}: finding 7 raised {e!r}")
+
+        try:
+            # 9. A second window opened maximized fills the output, no cascade.
+            b = Probe(target, cenv)
+            probes.append(b)
+            b("toplevel 200 100 aa5533")
+            c = Probe(target, cenv)
+            probes.append(c)
+            c("toplevel 100 100 55aa33 maximized")
+            ws = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "org.rouge.CompositorProbe"]
+            m = [w for w in ws if (w["width"], w["height"]) == SIZE]
+            check(len(m) == 1 and (m[0]["x"], m[0]["y"]) == (0, 0), f"{renderer}: a window opened maximized is at 0,0 and fills the output: {ws} (finding 9)")
+        except Exception as e:
+            check(False, f"{renderer}: finding 9 raised {e!r}")
+
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+        print("    log: " + open(os.path.join(rt, "wayland-proto.log")).read().strip().replace("\n", "\n    "), flush=True)
+
+
+def popup_grabs(renderer, target, work):
+    """Security review 1: a client without the focus cannot take a popup grab."""
+    rt = os.path.join(work, renderer + "-grabs")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-grabs")
+    probes = []
+    try:
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 200 100 aa5533")
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 300 200 3355aa")
+        focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        before = focused()
+        r = b("popup 40 40 ff0000 grab 0")
+        check(r == "ok done 1", f"{renderer}: a popup grab by a client without the focus is refused with popup_done: {r} (security 1)")
+        check(focused() == before and before, f"{renderer}: the focused window keeps the keyboard: {before} -> {focused()} (security 1)")
+        u = Probe(target, cenv)
+        probes.append(u)
+        u("toplevel 100 100 5533aa nobuffer")
+        r = u("popup 40 40 ff0000 grab 1")
+        check(r == "ok done 1", f"{renderer}: a popup grab on an unmapped window is refused: {r} (security 1)")
+        check(focused() == before, f"{renderer}: the focused window still keeps the keyboard: {focused()} (security 1)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def faults(renderer, target, work):
+    """1. Failed renders: the next frames still come (the test-only
+    injection makes the first N renders of the headless backend fail)."""
+    rt = os.path.join(work, renderer + "-faults")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-faults", {"ROUGE_COMPOSITOR_TEST_FAIL_RENDERS": "3"})
+    try:
+        time.sleep(1.0)
+        f = ask(ctl, {"cmd": "frames"})["frames"]
+        check(f["drawn"] >= 1, f"{renderer}: after 3 failed renders the first frame is drawn: {f['drawn']} (finding 1)")
+        a = Probe(target, cenv)
+        try:
+            a("toplevel 100 100 3355aa")
+            r = a("frame 1000")
+            check(r == "done 1", f"{renderer}: frame callbacks after failed renders: {r} (finding 1)")
+        finally:
+            a.close()
+    finally:
+        stop(comp, log)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
@@ -293,6 +507,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
         for r in (["pixman", "gles"] if a.renderer == "all" else [a.renderer]):
             run(r, a.target, work)
+            protocol(r, a.target, work)
+            popup_grabs(r, a.target, work)
+            faults(r, a.target, work)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
 
