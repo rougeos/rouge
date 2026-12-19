@@ -111,7 +111,7 @@ impl Comp {
             // Otherwise the radius the window declared, around its content.
             let shape = match self.frame_rect(w).filter(|_| !frame.bar.is_empty()) {
                 Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true }),
-                None => data.borrow().radius.and_then(|radius| {
+                None => self.shape_of(w).map(|s| s.radius).filter(|r| *r > 0).or(data.borrow().radius).and_then(|radius| {
                     Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, w.geometry().size), bottom_only: false })
                 }),
             };

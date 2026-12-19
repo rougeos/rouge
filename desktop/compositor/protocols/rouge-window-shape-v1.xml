@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_window_shape_v1">
+  <copyright>SPDX-License-Identifier: MIT</copyright>
+
+  <interface name="rouge_window_shape_manager_v1" version="1">
+    <description summary="a window's shape, for the frame the compositor keeps around it">
+      Offered to every client. It describes only the client's own window: how round
+      its corners are, where a press moves it, and where the compositor puts its own
+      close, minimize and zoom buttons. It grants nothing else. With it, the
+      compositor cuts the window's corners, gives it the painter's shadow, moves it
+      on a press with no round trip, and keeps its buttons working when the client
+      does not answer. Everything is in surface-local logical coordinates, relative
+      to the window geometry (xdg_surface.set_window_geometry), and applies with
+      the surface's next commit, so it never disagrees with what is drawn.
+
+      A window with a shape object has asked the compositor to be its frame: it
+      also gets the compositor's resize band, 8 points outside its window
+      geometry, with no modifier held. The client keeps xdg_toplevel.resize for
+      handles of its own.
+
+      What a hostile client can do with it, and what it gets:
+      - Claim a radius beyond the bound: a protocol error (bad_radius).
+      - Give a drag region or a controls place outside its window: the region is
+        clipped to the window geometry at commit, and the controls' block is
+        clamped inside it. The drag region swallows presses on the client's own
+        window only, and never a press that began outside it.
+      - Flood updates: each request only replaces pending state; nothing is
+        recomputed before the commit. A drag region of more than 64 rectangles
+        is a protocol error (too_complex).
+      - Hide or fake the buttons: it cannot. They are the compositor's, drawn
+        above the content and hit-tested before the client's surface at their
+        place, whatever the client draws there.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="the manager goes; shape objects made from it stay"/>
+    </request>
+    <request name="get_window_shape">
+      <description summary="the shape object of a toplevel">
+        One per xdg_toplevel: a second one while the first exists is a protocol
+        error (already_shaped). A toplevel that has the compositor's server-side
+        frame (xdg-decoration or KDE's server decoration) keeps that frame, and
+        its shape's radius, drag region and controls are ignored while it has it
+        (no error: a toolkit may do both).
+      </description>
+      <arg name="id" type="new_id" interface="rouge_window_shape_v1"/>
+      <arg name="toplevel" type="object" interface="xdg_toplevel"/>
+    </request>
+    <enum name="error">
+      <entry name="already_shaped" value="0" summary="the toplevel already has a shape object"/>
+    </enum>
+  </interface>
+
+  <interface name="rouge_window_shape_v1" version="1">
+    <description summary="one window's shape; pending until the surface commits"/>
+    <enum name="error">
+      <entry name="bad_radius" value="0" summary="a radius above 32 points"/>
+      <entry name="too_complex" value="1" summary="a drag region of more than 64 rectangles"/>
+      <entry name="gone" value="2" summary="a request after its toplevel was destroyed"/>
+    </enum>
+    <request name="destroy" type="destructor">
+      <description summary="back to no shape at the next commit: square, no shadow, no regions, no controls"/>
+    </request>
+    <request name="set_corner_radius">
+      <description summary="the corners' radius, 0 to 32 points">
+        0, the default, means square corners and no shadow from the compositor (the
+        client draws its own, as a GTK app does). Not applied while the window is
+        maximized or fullscreen.
+      </description>
+      <arg name="radius" type="uint"/>
+    </request>
+    <request name="set_drag_region">
+      <description summary="where a press moves the window">
+        A press of the primary button there starts the compositor's move at once;
+        the client sees no press. A double press in it zooms, or back. On a
+        maximized window it still moves, leaving the maximized state on the
+        first motion. On a fullscreen window it is inert (the client gets the
+        press). Null: none (the default). Copied at this request, so the
+        wl_region may be destroyed after.
+      </description>
+      <arg name="region" type="object" interface="wl_region" allow-null="true"/>
+    </request>
+    <request name="set_controls">
+      <description summary="where the compositor puts its three buttons">
+        The start edge (x) and the center line (y) of the block of close,
+        minimize and zoom buttons, drawn by the compositor in the classic order
+        above the content, and working when the client does not answer. The
+        block's size is the compositor's and is not told to the client in this
+        version (the client takes it from its own theme, the numbers the painter
+        draws with). Drawn on a maximized window; not drawn on a fullscreen one.
+        Not set (the default): none.
+      </description>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+    </request>
+  </interface>
+</protocol>

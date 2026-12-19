@@ -13,6 +13,13 @@
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
 //!   decoration server                            the same, set_mode(server_side)
+//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y
+//!                                                rouge_window_shape_v1 (the object made on first use;
+//!                                                nothing is committed); answers "ok", or "dead ..." when
+//!                                                the compositor closed the connection
+//!   shape commit | second | destroy | flood N    commit the surface; a second shape object; destroy it;
+//!                                                N set_corner_radius(N % 33) without a commit
+//!   fullscreen on|off                            set_fullscreen / unset_fullscreen
 //!   kde-decoration server|client                 KDE's server-decoration protocol: request_mode; answers
 //!                                                "configures N modes M"
 //!   popup W H RRGGBB [grab SERIAL]               a popup at (10, 10) of the window, with a
@@ -43,6 +50,25 @@ use std::{
 };
 
 use std::io::Write as _;
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod shape_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    use wayland_protocols::xdg::shell::client::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        use wayland_protocols::xdg::shell::client::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-window-shape-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-window-shape-v1.xml");
+}
+use shape_proto::{rouge_window_shape_manager_v1::RougeWindowShapeManagerV1, rouge_window_shape_v1::RougeWindowShapeV1};
+
+/// The XML as an input of this file (see src/painter.rs).
+const _SHAPE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-window-shape-v1.xml");
 
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::{self, ZwlrLayerShellV1},
@@ -121,6 +147,7 @@ struct Win {
     h: i32,
     rgb: u32,
     decoration: Option<ZxdgToplevelDecorationV1>,
+    shape: Option<RougeWindowShapeV1>,
     kde: Option<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration>,
 }
 
@@ -181,7 +208,7 @@ fn main() {
                 if flags.contains(&"maximized") {
                     toplevel.set_maximized();
                 }
-                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, kde: None };
+                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None };
                 if flags.contains(&"nobuffer") {
                     cx.state.configured = false;
                     wn.surface.commit();
@@ -225,6 +252,71 @@ fn main() {
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {} decorations {}", cx.state.configures - before, cx.state.decorations - dbefore)
+            }
+            ["fullscreen", on] => {
+                let wn = win.as_ref().unwrap();
+                if *on == "on" {
+                    wn.toplevel.set_fullscreen(None);
+                } else {
+                    wn.toplevel.unset_fullscreen();
+                }
+                cx.roundtrip();
+                cx.dispatch_for(Duration::from_millis(200));
+                "ok".into()
+            }
+            ["shape", rest @ ..] => {
+                let wn = win.as_mut().unwrap();
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("shape manager");
+                if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"]) {
+                    wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
+                }
+                let sh = wn.shape.clone();
+                let region = |rects: &[(i32, i32, i32, i32)]| {
+                    let r = cx.compositor.create_region(&cx.qh, ());
+                    for (x, y, w, h) in rects {
+                        r.add(*x, *y, *w, *h);
+                    }
+                    r
+                };
+                match rest {
+                    ["radius", r] => sh.unwrap().set_corner_radius(r.parse().unwrap()),
+                    ["drag", nums @ ..] => {
+                        let n: Vec<i32> = nums.iter().map(|v| v.parse().unwrap()).collect();
+                        let rects: Vec<_> = n.as_chunks::<4>().0.iter().map(|c| (c[0], c[1], c[2], c[3])).collect();
+                        let r = region(&rects);
+                        sh.unwrap().set_drag_region(Some(&r));
+                        r.destroy();
+                    }
+                    ["drag-many", n] => {
+                        let rects: Vec<_> = (0..n.parse::<i32>().unwrap()).map(|i| (i * 3, 0, 2, 2)).collect();
+                        let r = region(&rects);
+                        sh.unwrap().set_drag_region(Some(&r));
+                        r.destroy();
+                    }
+                    ["drag-none"] => sh.unwrap().set_drag_region(None),
+                    ["controls", x, y] => sh.unwrap().set_controls(x.parse().unwrap(), y.parse().unwrap()),
+                    ["commit"] => wn.surface.commit(),
+                    ["second"] => {
+                        mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
+                    }
+                    ["destroy"] => {
+                        if let Some(s) = wn.shape.take() {
+                            s.destroy();
+                        }
+                    }
+                    ["flood", n] => {
+                        let s = sh.unwrap();
+                        for i in 0..n.parse::<u32>().unwrap() {
+                            s.set_corner_radius(i % 33);
+                        }
+                    }
+                    _ => panic!("bad shape command"),
+                }
+                mgr.destroy();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
             }
             ["kde-decoration", mode] => {
                 use wayland_protocols_misc::server_decoration::client::{
@@ -662,6 +754,9 @@ impl Dispatch<XdgPopup, ()> for State {
     }
 }
 
+delegate_noop!(State: RougeWindowShapeManagerV1);
+delegate_noop!(State: RougeWindowShapeV1);
+delegate_noop!(State: wayland_client::protocol::wl_region::WlRegion);
 delegate_noop!(State: ignore wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);
 
 impl Dispatch<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration, ()> for State {

@@ -192,6 +192,8 @@ pub struct Comp {
     pub shell: Vec<crate::shell::ShellProc>,
     /// The painter's global and the pieces it hands over (painter.rs).
     pub painter: crate::painter::Painter,
+    /// rouge_window_shape_v1's global (shape.rs).
+    pub shape_global: crate::shape::ShapeGlobal,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// A server frame's button held, and the last press on a bar
@@ -233,6 +235,7 @@ impl Comp {
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
         // The painter's protocol: the shell's processes only (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
+        let shape_global = crate::shape::ShapeGlobal::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -307,6 +310,7 @@ impl Comp {
             held_zones: Vec::new(),
             shell: Vec::new(),
             painter,
+            shape_global,
             frame_draws: Default::default(),
             bar_held: None,
             bar_last: None,
@@ -814,6 +818,12 @@ impl Comp {
                         self.window_drag(&w, button, time);
                         return;
                     }
+                    // The window's drag region (shape.rs): the compositor
+                    // moves it, as a press on a bar does; the client sees none.
+                    if self.in_drag_region(&w, pos) {
+                        self.frame_press(&w, crate::decorations::Part::Bar, button, time);
+                        return;
+                    }
                 } else if let Some(root) = self.layer_root(&s)
                     && self.layer_takes_keyboard(&root)
                     && self.exclusive_layer().is_none_or(|e| e == root)
@@ -948,6 +958,7 @@ impl CompositorHandler for Comp {
         {
             window.on_commit();
             if root == *surface {
+                self.shape_commit(&window);
                 if has_buffer(surface) {
                     self.map_if_ready(&window);
                 } else {
@@ -1332,6 +1343,54 @@ impl XdgShellHandler for Comp {
         surface.with_pending_state(|s| {
             s.size = size;
             s.states.unset(xdg_toplevel::State::Maximized);
+        });
+        if surface.is_initial_configure_sent() {
+            surface.send_configure();
+        }
+    }
+
+    fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>) {
+        // The one output, whole; like maximize, neither raised nor
+        // activated, and the place and size kept for the way back.
+        let out = self.output_rect();
+        let was = surface.with_pending_state(|s| {
+            s.states.contains(xdg_toplevel::State::Fullscreen) || s.states.contains(xdg_toplevel::State::Maximized)
+        });
+        if let Some(w) = self.window_for_surface(surface.wl_surface())
+            && let Some(loc) = self.space.element_location(&w)
+        {
+            if !was && let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+                d.borrow_mut().restore = Some(Rectangle::new(loc, w.geometry().size));
+            }
+            self.space.relocate_element(&w, out.loc);
+            self.schedule_redraw();
+        }
+        surface.with_pending_state(|s| {
+            s.size = Some(out.size);
+            s.states.set(xdg_toplevel::State::Fullscreen);
+        });
+        if surface.is_initial_configure_sent() {
+            surface.send_configure();
+        }
+    }
+
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        let was = surface.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen));
+        let window = self.window_for_surface(surface.wl_surface());
+        let restore = window
+            .as_ref()
+            .and_then(|w| w.user_data().get::<RefCell<WinData>>())
+            .and_then(|d| d.borrow_mut().restore.take())
+            .filter(|_| was);
+        if let (Some(w), Some(r)) = (&window, restore)
+            && self.space.element_location(w).is_some()
+        {
+            self.space.relocate_element(w, r.loc);
+            self.schedule_redraw();
+        }
+        surface.with_pending_state(|s| {
+            s.size = restore.map(|r| r.size);
+            s.states.unset(xdg_toplevel::State::Fullscreen);
         });
         if surface.is_initial_configure_sent() {
             surface.send_configure();

@@ -338,7 +338,19 @@ The check's timing, six server-framed windows at 800x600 drawn in full, 100 fram
 10-core build machine, shadows and corners on: pixman p95 about 1.5 ms, GLES on llvmpipe about 7
 ms, against the same bounds as (ii).
 
+### Stage 4, the compositor's half, as built
+
+`rouge_window_shape_v1` in `src/shape.rs` (the protocol's XML says what a client may do and what
+a hostile one gets). As the design has it: a radius, a drag region, the place of the compositor's
+buttons; plus a shaped window gets the resize band, maximized keeps the buttons and the region but
+not the radius, fullscreen has none of them, and a server frame wins over a shape. The framework's
+half (kit's Linux backend sending them) is the framework's.
+
 ### Open points
+
+- **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
+  compositor's and the client takes its size from its own theme, the numbers the painter draws
+  with. A later version may tell it.
 
 - **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,
