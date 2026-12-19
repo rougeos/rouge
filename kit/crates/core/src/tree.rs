@@ -90,6 +90,8 @@ pub struct Tree {
     /// Paragraphs whose content the core gives in place of the interface's words
     /// ([`crate::paragraph`], for localization).
     pub arrangements: HashMap<NodeId, crate::paragraph::Arrangement>,
+    /// The app's commands as last published (`Op::Commands`; `docs/commands.md`), or `Null`.
+    pub commands: Value,
 }
 
 fn key_for(id: NodeId, p: &Props) -> String {
@@ -299,6 +301,10 @@ impl Tree {
             }
             Op::SetValue { name, value } => {
                 self.effects.push(Effect::Value(name, value));
+                Ok(false)
+            }
+            Op::Commands { doc } => {
+                self.commands = doc;
                 Ok(false)
             }
         }

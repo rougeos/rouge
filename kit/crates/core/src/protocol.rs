@@ -97,6 +97,10 @@ pub enum Op {
     /// follows in the frame that draws this batch, with no element rebuilt (a table's column
     /// widths, bound by every row).
     SetValue { name: String, value: f32 },
+    /// Publish the app's commands as this window has them now: their state, their shortcuts and
+    /// its menus (`docs/commands.md`, "What the core holds"). The core keeps the last one whole,
+    /// for the inspect interface (`commands`) and, later, for the shell's menu bar.
+    Commands { doc: Value },
 }
 
 /// One commit: the operations an interface sends together, applied before the next frame.
@@ -257,6 +261,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 },
             },
             "sv" => Op::SetValue { name: str_at(a, 1), value: f32_at(a, 2) },
+            "cm" => Op::Commands { doc: a.get(1).cloned().unwrap_or(Value::Null) },
             t => return Err(format!("unknown op {t}")),
         });
     }
@@ -283,6 +288,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Show { id, place } => json!(["sh", id, place]),
             Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
+            Op::Commands { doc } => json!(["cm", doc]),
         })
         .collect();
     let mut v = json!({"seq": b.seq, "notify": b.notify, "animate": b.animate, "ops": ops});
