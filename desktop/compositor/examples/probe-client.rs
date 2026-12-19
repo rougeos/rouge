@@ -21,12 +21,13 @@
 //!   pointer                                      "enter E buttons B" seen so far
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
-//!   layer NAME LAYER W H RRGGBB [anchor=tblr] [exclusive=N] [margin=N] [keyboard=none|ondemand|exclusive]
+//!   layer NAME LAYER W H RRGGBB (NAME is the namespace) [anchor=tblr] [exclusive=N] [margin=N] [keyboard=none|ondemand|exclusive]
 //!                                                a layer surface (background, bottom, top, overlay);
 //!                                                answers "configured W H"
 //!   layer-destroy NAME                           destroy it
 //!   keys                                         "keys K enter E": key presses and keyboard enters seen
 //!   pid                                          "pid N"
+//!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
 //!   quit
 
@@ -304,7 +305,8 @@ fn main() {
                 };
                 let (w, h, rgb): (u32, u32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let surface = cx.compositor.create_surface(&cx.qh, ());
-                let ls = shell.get_layer_surface(&surface, None, layer, "probe".into(), &cx.qh, ());
+                // The name is the namespace, as kit's ShellSurface's is.
+                let ls = shell.get_layer_surface(&surface, None, layer, name.to_string(), &cx.qh, ());
                 ls.set_size(w, h);
                 for o in opts {
                     match o.split_once('=') {
@@ -361,6 +363,10 @@ fn main() {
                 format!("keys {} enter {}", cx.state.keys, cx.state.kb_enters)
             }
             ["pid"] => format!("pid {}", std::process::id()),
+            ["exit", code, reason @ ..] => {
+                eprintln!("{}", reason.join(" "));
+                std::process::exit(code.parse().unwrap());
+            }
             ["quit"] => break,
             _ => format!("unknown command: {line}"),
         };

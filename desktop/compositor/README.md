@@ -66,8 +66,18 @@ shares no build with the renderer.
     hands that child its connection; that cannot be prevented from the compositor's side, and is
     the shell process's responsibility.
   - A shell process that exits or is killed is started again after 100 ms, at most three times in
-    60 seconds; the fourth end in a minute leaves it stopped, with one log line. The windows and
-    the other shell processes are not touched at any step.
+    60 seconds; the fourth end in a minute leaves it stopped, with one log line. Exit status 69
+    (`EX_UNAVAILABLE`, as ours for "the seat cannot be taken") means "do not start me again" (a
+    kit app that asked for a shell surface where none can be had): it is left stopped at once.
+    Its standard error goes to the compositor's log a line at a time, and the log line that says
+    it stopped carries its last line. The windows and the other shell processes are not touched
+    at any step.
+  - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
+    keep out of where its bar was, a window maximized in the gap fills only what is left, and
+    nothing moves when it comes back. A held zone is released when a surface of the same
+    namespace (kit's `ShellSurface` name: "menu-bar", "dock", ...) is back with an exclusive
+    zone, or when the process is left stopped (then windows are laid out again, once). A surface
+    its process destroys on purpose takes its zone with it at once.
   - On the compositor's clean exit, each gets SIGTERM, then SIGKILL after 1.5 s.
 - **Layer surfaces** (shell processes only): anchors, margins and sizes as asked; the four
   layers in order (background and bottom under the windows, top and overlay over them); an
@@ -313,8 +323,11 @@ and the shell process is; a background under a window and an overlay over it, in
 a top bar's exclusive zone keeps a maximized and a new window below it, and the maximized window
 grows back when the bar goes; an exclusive-keyboard overlay takes the keys, keeps them through a
 click on a window, and gives them back when it goes; a shell process killed is started again
-three times, not the fourth, while the compositor answers and a window keeps its frames; and on
-the compositor's clean exit its shell process ends.
+three times, not the fourth, while the compositor answers and a window keeps its frames; a
+menu bar's space is held through the restarts (a window maximized in the gap goes below it, and
+nothing moves when the bar is back) and released when the process is left stopped; a shell
+process that exits 69 is not started again and its last line is in the log; and on the
+compositor's clean exit its shell process ends.
 
 `.github/workflows/desktop.yml` runs the `checked` build, `cargo clippy -D warnings` and this check on
 arm64 on pushes to `main` and `kit/` branches that touch this folder. The toolchain is

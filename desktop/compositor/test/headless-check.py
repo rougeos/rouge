@@ -686,7 +686,15 @@ def shell(renderer, target, work):
         check(k2.split()[1] == str(int(k1.split()[1]) + 1), f"{renderer}: the window gets the keys again: {k1}->{k2} (T241)")
 
         # A killed shell process is started again, three times in a minute;
-        # the fourth death is final. The rest of the desktop goes on.
+        # the fourth death is final. The rest of the desktop goes on. Its
+        # bar's space is held while it is away: a window maximized in the
+        # gap still goes below where the bar was, and nothing moves when
+        # the bar comes back; when the process is left stopped, the space
+        # is released.
+        r = sh("layer menu-bar top 0 30 cc0000 anchor=tlr exclusive=30")
+        o2("frame 500")
+        check(win(mx["id"])["y"] == 30, f"{renderer}: the maximized window moves below a new bar: {win(mx['id'])} (T241)")
+        o5 = None
         for n in range(1, 5):
             pid = int(sh("pid").split()[1])
             os.kill(pid, signal.SIGKILL)
@@ -698,10 +706,28 @@ def shell(renderer, target, work):
                 sh, back = None, False
             check(back == (n < 4), f"{renderer}: shell process killed ({n} in a minute): started again {back} (T241)")
             check(ask(ctl, {"cmd": "frames"}).get("ok"), f"{renderer}: the compositor answers after shell death {n} (T241)")
-            check(o3("frame 1000") == "done 1", f"{renderer}: a window keeps its frames after shell death {n} (T241)")
+            # The top window (one covered by another gets no frame callbacks).
+            top = o5 or o3
+            check(top("frame 1000") == "done 1", f"{renderer}: a window keeps its frames after shell death {n} (T241)")
+            if n == 1:
+                o5 = Probe(target, cenv)
+                ordinary.append(o5)
+                o5("toplevel 150 150 33aa55 maximized")
+                g = newest()
+                check((g["y"], g["height"]) == (30, SIZE[1] - 30), f"{renderer}: a window maximized while the bar's process is away goes below where the bar was: {g} (T241)")
+                r = sh("layer menu-bar top 0 30 cc0000 anchor=tlr exclusive=30")
+                o5("frame 500")
+                g2 = win(g["id"])
+                check((g2["y"], g2["height"]) == (30, SIZE[1] - 30), f"{renderer}: nothing moves when the bar comes back: {g2} (T241)")
+            if 1 < n < 4:
+                o2("frame 500")
+                check(win(mx["id"])["y"] == 30, f"{renderer}: the bar's space is held after shell death {n}: {win(mx['id'])} (T241)")
             if sh is not None:
                 check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the restarted shell process is offered layer-shell (T241)")
-        check(len(ask(ctl, {"cmd": "windows"})["windows"]) == 3, f"{renderer}: the windows are all still there (T241)")
+        o2("frame 500")
+        final = win(mx["id"])
+        check((final["y"], final["height"]) == (0, SIZE[1]), f"{renderer}: when the process is left stopped, the bar's space is released: {final} (T241)")
+        check(len(ask(ctl, {"cmd": "windows"})["windows"]) == 4, f"{renderer}: the windows are all still there (T241)")
     finally:
         for p in ordinary:
             p.close()
@@ -709,17 +735,32 @@ def shell(renderer, target, work):
             sh.close()
         stop(comp, log)
 
-    # On the compositor's clean exit, its shell processes are ended.
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-shell2", None, ("--shell", f"{probe} --connect {sock}"))
+    # Exit status 69 asks not to be started again (its last line is
+    # logged); and on the compositor's clean exit, its shell processes end.
+    name = "wayland-shell2"
+    cmdline = f"{probe} --connect {sock}"
+    comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", cmdline, "--shell", cmdline))
     try:
-        sh = ShellProbe(listener)
-        pid = int(sh("pid").split()[1])
+        quitter, stayer = ShellProbe(listener), ShellProbe(listener)
+        quitter("exit 69 no shell surface can be had here")
+        try:
+            listener.settimeout(3)
+            again = listener.accept()[0]
+            again.close()
+            restarted = True
+        except OSError:
+            restarted = False
+        check(not restarted, f"{renderer}: a shell process that exits 69 is not started again (T241)")
+        pid = int(stayer("pid").split()[1])
     finally:
         stop(comp, log)
         listener.close()
+    text = open(os.path.join(rt, name + ".log")).read()
+    check("no shell surface can be had here" in text, f"{renderer}: its last line is in the compositor's log (T241)")
     gone = wait_for(lambda: not os.path.exists(f"/proc/{pid}") or open(f"/proc/{pid}/stat").read().split(") ")[1][0] == "Z", 3)
     check(gone and comp.returncode == 0, f"{renderer}: on a clean exit (status {comp.returncode}) the shell process is ended (T241)")
-    sh.close()
+    quitter.close()
+    stayer.close()
 
 
 def main():
