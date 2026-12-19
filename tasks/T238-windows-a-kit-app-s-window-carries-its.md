@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T03:05Z
+updated: 2026-12-19T04:44Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ Seen by our compositor's first stage (T236): the canvas's window arrives with an
 
 - [ ] A kit app's window carries its app id on Wayland (and the matching identity on macOS where one exists), set from the app's declaration; a check reads it through the compositor's window list.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-19T04:44Z Folded into T242: the app id is set by the same code that opens a window or a shell surface.

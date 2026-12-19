@@ -11,10 +11,13 @@ import type { CompiledStyle } from "./elements.ts";
 //
 
 export interface SceneViewProps {
-  /** The scene: `dust`. */
+  /** The scene: `dust` or `gold`. */
   readonly name: string;
   /** The scene's numbers, by name (docs/scenes.md); a number the scene does not read is ignored. */
   readonly params?: Readonly<Record<string, number>>;
+  /** The id (`testID`) of an element whose shape the scene takes: the gold's flakes part around
+   *  it, light it and pass behind and in front of it (docs/scenes.md, "A scene around text"). */
+  readonly shapeOf?: string;
   /** By default the scene fills its parent (`w-full h-full`): put it in a box of the size wanted. */
   readonly className?: string;
   /** Inline style, merged after `className` (the same properties). */
@@ -27,7 +30,7 @@ export interface SceneViewProps {
 //
 
 export const SceneView: FC<SceneViewProps> = props => {
-  const { name, params, className, style, testID } = props;
+  const { name, params, shapeOf, className, style, testID } = props;
 
-  return <scene scene={name} params={params} role="none" testID={testID} className={className} style={{ w: "full", h: "full", ...style }} />;
+  return <scene scene={name} params={params} shape={shapeOf} role="none" testID={testID} className={className} style={{ w: "full", h: "full", ...style }} />;
 };

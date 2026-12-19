@@ -26,7 +26,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # compositor's binary.
 [dev-dependencies]
 wayland-client = "0.31"
-wayland-protocols = { version = "0.32", features = ["client"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 
 # Smithay at the commit the base system pins for the TEST image's anvil
 # (os/include/graphics-test-sources.yml). Built without libdisplay-info (that
@@ -42,3 +43,9 @@ features = [
 
 [profile.release]
 debug = "line-tables-only"
+
+# The headless check's build: as release, but an arithmetic overflow panics instead of
+# wrapping, so that one a client can cause fails the check.
+[profile.checked]
+inherits = "release"
+overflow-checks = true

@@ -1,0 +1,115 @@
+#!/bin/sh
+# Nvidia's device nodes (spec 28; task T234): /dev/nvidiactl, /dev/nvidiaN
+# for each card, /dev/nvidia-modeset, /dev/nvidia-uvm and
+# /dev/nvidia-uvm-tools, made for the driver's modules that are loaded.
+# Run as root by udev (60-rouge-nvidia.rules) when one of Nvidia's modules
+# is loaded or a card is bound to it, so that the nodes exist before a
+# user's session can find the card.
+#
+# Why this exists: the driver registers its character devices but never
+# creates their nodes. Nvidia's libraries make them themselves when they
+# run as root, or through nvidia-modprobe, which Nvidia installs setuid
+# root. Our image has no nvidia-modprobe, and a compositor that runs as
+# the user (spec 34) cannot make them: without them EGL finds no device.
+#
+# What it makes, and with which owner and mode, follows nvidia-modprobe
+# (github.com/NVIDIA/nvidia-modprobe, modprobe-utils/nvidia-modprobe-utils.c)
+# and the open kernel modules' numbers (kernel-open/common/inc/
+# nv-chardev-numbers.h): major 195, minor N for card N (its "Device Minor"
+# in /proc/driver/nvidia/gpus/*/information), 254 for nvidia-modeset, 255
+# for nvidiactl; nvidia-uvm's major is given by the kernel at load time
+# (/proc/devices), minors 0 and 1. Owner, group and mode come from the
+# driver's own settings (NVreg_DeviceFileUID, NVreg_DeviceFileGID,
+# NVreg_DeviceFileMode in /proc/driver/nvidia/params; defaults root, root,
+# 0666), and the uvm nodes are root:root 0666, as nvidia-modprobe makes
+# them. With NVreg_ModifyDeviceFiles=0 nothing is touched.
+#
+# A node that exists with the right numbers keeps its inode and only has
+# its owner and mode set; a missing or wrong one (after nvidia-uvm was
+# loaded again under another major) is made under a temporary name and
+# renamed over the path, so that several udev events running this at once
+# never leave a path missing or half made. When Nvidia's driver is not
+# loaded (an image without it, or the test image's switch to nouveau or
+# none), it does nothing.
+#
+#   nvidia-device-nodes [--root DIR]
+#     --root DIR  read DIR/proc and make the nodes in DIR/dev (a test with
+#                 a fake /proc; os/tests/nvidia-device-nodes.sh)
+set -u
+root=
+if [ "${1:-}" = --root ]; then
+  root=${2:?--root needs a folder}
+fi
+proc=$root/proc
+dev=$root/dev
+nv=$proc/driver/nvidia
+name=nvidia-device-nodes
+
+# major NAME: the major number /proc/devices gives the character device
+# NAME, if it is registered.
+major() {
+  sed -n '1,/^Block devices:/p' "$proc/devices" 2>/dev/null |
+    while read -r n d; do
+      [ "$d" = "$1" ] && { echo "$n"; break; }
+    done
+}
+
+# node PATH MAJOR MINOR OWNER GROUP MODE (MODE in octal)
+fail=0
+node() {
+  p=$1 ma=$2 mi=$3 u=$4 g=$5 m=$6
+  want=$(printf '%x:%x' "$ma" "$mi")
+  if [ ! -L "$p" ] && [ -c "$p" ] && [ "$(stat -c '%t:%T' "$p")" = "$want" ]; then
+    chown "$u:$g" "$p" && chmod "$m" "$p" && return 0
+  else
+    t=$p.$name.$$
+    rm -f "$t"
+    if mknod -m "$m" "$t" c "$ma" "$mi" && chown "$u:$g" "$t" && chmod "$m" "$t" && mv -f "$t" "$p"; then
+      echo "$name: $p ($ma:$mi, $u:$g, $m)"
+      return 0
+    fi
+    rm -f "$t"
+  fi
+  echo "$name: could not make $p ($ma:$mi)" >&2
+  fail=1
+}
+
+[ -d "$nv" ] || exit 0
+
+# The driver's settings for its files.
+uid=0 gid=0 mode=438 modify=1
+if [ -r "$nv/params" ]; then
+  while IFS=: read -r k v; do
+    v=$(echo $v)
+    case "$v" in ''|*[!0-9]*) continue ;; esac
+    case "$k" in
+      DeviceFileUID) uid=$v ;;
+      DeviceFileGID) gid=$v ;;
+      DeviceFileMode) mode=$v ;;
+      ModifyDeviceFiles) modify=$v ;;
+    esac
+  done < "$nv/params"
+fi
+[ "$modify" = 1 ] || { echo "$name: the driver's ModifyDeviceFiles is $modify: nothing made"; exit 0; }
+m=$(printf '%o' $((mode & 511)))
+
+if [ -n "$(major nvidiactl)" ]; then
+  node "$dev/nvidiactl" 195 255 "$uid" "$gid" "$m"
+fi
+if [ -n "$(major nvidia)" ]; then
+  for i in "$nv"/gpus/*/information; do
+    [ -r "$i" ] || continue
+    minor=$(sed -n 's/^Device Minor:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' "$i")
+    [ -n "$minor" ] && [ "$minor" -le 247 ] || continue
+    node "$dev/nvidia$minor" 195 "$minor" "$uid" "$gid" "$m"
+  done
+fi
+if [ -n "$(major nvidia-modeset)" ]; then
+  node "$dev/nvidia-modeset" 195 254 "$uid" "$gid" "$m"
+fi
+uvm=$(major nvidia-uvm)
+if [ -n "$uvm" ]; then
+  node "$dev/nvidia-uvm" "$uvm" 0 0 0 666
+  node "$dev/nvidia-uvm-tools" "$uvm" 1 0 0 666
+fi
+exit "$fail"
