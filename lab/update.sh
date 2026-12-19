@@ -20,24 +20,49 @@
 #     one-shot entry (LoaderEntryOneShot), then the machine restarts.
 #  4. If the machine comes back running the new image, the pin is removed so
 #     bootc's own order (new image first, previous as rollback) applies.
-#     If it does not come back within the time limit, the power is cut and
+#     If no SSH server answers within the time limit, the power is cut and
 #     restored through the plug: the firmware then starts the pinned,
 #     previous entry, and the script reports the failure and leaves the pin
 #     in place. The failed image stays in bootc's list; `bootc rollback` is
 #     not run, as it would queue the failed image again.
 #
-# After every boot the dev image takes the lab's SSH key from its ESP
-# (lab/ssh.sh install-key, once per disk; os/docs/dev-image.md), so this
-# waits for SSH; only if it does not answer in LAB_SSH_WAIT seconds (default
-# 120) is the key typed in through the KVM (lab/ssh.sh bootstrap), the way
-# for an image or a disk without it. Nothing is installed on
-# the machine and no credential is put there: the package must be public.
+# The power is cut only when no SSH server answered at all (lab/ssh.sh
+# probe: no-ssh). A server that answers runs: with another host key, or
+# refusing the lab key even after it was typed in, the script reports which
+# and stops, and never cuts the power (task T235).
+#
+# The lab's SSH key: before the restart the script adds the lab's public key
+# to the ESP (lab/ssh.sh install-key), from where the dev image takes it at
+# every start (os/docs/dev-image.md), so after the restart this only waits
+# for SSH; if no SSH answers in LAB_SSH_WAIT seconds (default 120), or the
+# server refuses the key, the key is typed in through the KVM (lab/ssh.sh
+# bootstrap), the way for an image without the dev door.
+#
+# The SSH host key (task T235). Before the restart, over the connection whose
+# host key was checked, the script asks the machine whether the host key it
+# shows now is the one it will show after a restart: yes only on a dev image
+# that was given a key at this start and keeps its host key in the machine
+# area. If not (an image of the older kind, whose host key is made anew at
+# every start, or a dev image started before its key was on the ESP), the
+# change is expected, and the first connection after the restart (or after
+# the power cut, if that comes first) may record the new host key, once:
+# the old one is forgotten, the new one recorded, its fingerprint printed
+# next to the one the machine logs ('rouge-dev: SSH host key ...', in its
+# journal and on its console), and a picture of the console kept from the
+# KVM as evidence. A host key that changes at any other moment (at the
+# script's first connection, after the one recorded change, or across a
+# restart that was to keep it) is refused, reported as such, and the script
+# stops.
+#
+# Nothing is installed on the machine and no credential is put there but the
+# lab's public key on the ESP: the package must be public.
 # Results go to build/lab/results/update-TIME.txt.
 #
 # To rehearse against the same image in QEMU, set LAB_HOST and LAB_SSH_PORT
 # (the forwarded SSH port), LAB_TYPE (a command that types a line on the
 # VM's console, see lab/ssh.sh) and LAB_POWER_CYCLE (a command that resets
-# the VM).
+# the VM). Then no picture is taken of the console: the script reads the
+# fingerprint the machine logs over SSH only.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 ref="${1:-ghcr.io/rougeos/rouge-lab:lab}"
@@ -47,23 +72,79 @@ out="$root/build/lab/results/update-$(date +%Y%m%d-%H%M%S).txt"
 log() { echo "$*" | tee -a "$out"; }
 host="${LAB_HOST:-$(cat "$root/build/lab/host")}"
 
-reach() {  # wait up to $1 s for SSH; the key typed through the KVM, as a fallback, after $2 s (LAB_SSH_WAIT)
-  local t0 seen="" wait="${2:-${LAB_SSH_WAIT:-120}}"; t0=$(date +%s)
+probe() { "$root/lab/ssh.sh" probe 2>/dev/null; }
+
+# reach MAX [WAIT]: wait up to MAX s for a root shell over SSH; the key is
+# typed in through the KVM, as a fallback, WAIT s (LAB_SSH_WAIT) after the
+# machine first answered ping. Returns
+#   0  a root shell answered
+#   3  an SSH server answered with another host key (at once: nothing typed,
+#      nothing waited for)
+#   4  an SSH server answered, until the end, but refused the lab key, even
+#      after it was typed in: the machine runs
+#   1  no SSH server answered at the end: the machine may be hung
+# The last probe's word is in $reached.
+reached=""
+reach() {
+  local t0 seen="" wait="${2:-${LAB_SSH_WAIT:-120}}" rc; t0=$(date +%s)
   while [ $(( $(date +%s) - t0 )) -lt "$1" ]; do
     if ping -c1 -t2 "$host" >/dev/null 2>&1; then
       [ -n "$seen" ] || seen=$(date +%s)
-      "$root/lab/ssh.sh" true 2>/dev/null && return 0
+      rc=0; reached=$(probe) || rc=$?
+      case "$rc" in 0|3) return "$rc" ;; esac
       if [ $(( $(date +%s) - seen )) -ge "$wait" ]; then
-        log "no SSH ${wait} s after the machine answered ping: typing the key in through the KVM"
+        log "$reached ${wait} s after the machine answered ping: typing the key in through the KVM"
         "$root/lab/ssh.sh" bootstrap >/dev/null 2>&1 || true
         sleep 3
-        "$root/lab/ssh.sh" true 2>/dev/null && return 0
+        rc=0; reached=$(probe) || rc=$?
+        case "$rc" in 0|3) return "$rc" ;; esac
         seen=$(date +%s)
       fi
     fi
     sleep 5
   done
+  [ "$reached" = key-refused ] && return 4
   return 1
+}
+
+# The machine logs its SSH host key at every start ('rouge-dev: SSH host key
+# SHA256:... (ED25519)', journal and console).
+machine_fingerprint() {
+  ssh "journalctl -b -o cat -t rouge-dev 2>/dev/null | sed -n 's/^rouge-dev: SSH host key \(SHA256:[^ ]*\).*/\1/p' | tail -1" 2>/dev/null || true
+}
+
+# Called after reach returned 3 at the first connection after the restart.
+# Records the new host key if, and only if, the change was expected and no
+# change was recorded yet in this run.
+host_key_changed() {
+  if [ "$expect_new_host_key" != yes ] || [ "$host_key_recorded" = yes ]; then
+    log "== THE SSH HOST KEY CHANGED where it should not have$( [ "$host_key_recorded" = yes ] && echo " (a new key was already recorded once in this update)"):"
+    log "   the machine was not restarted for an image whose key changes, or this is not the machine. Nothing"
+    log "   was sent to it, and its power is left alone. Look at the console (lab/kvm.sh shot: 'rouge-dev: SSH"
+    log "   host key ...'); if the change is right, lab/ssh.sh forget, and check the state with lab/update.sh --status."
+    exit 3
+  fi
+  host_key_recorded=yes
+  log "the SSH host key changed, as expected before the restart (an image whose host key changes, or a disk not yet given the key):"
+  log "   recording the new one, once"
+  "$root/lab/ssh.sh" forget >/dev/null 2>&1 || true
+  local rc=0
+  reached=$(probe) || rc=$?
+  [ "$rc" = 0 ] || { log "after recording it: $reached"; return "$rc"; }
+  local fp mfp
+  fp=$("$root/lab/ssh.sh" fingerprint | awk '{print $2; exit}')
+  mfp=$(machine_fingerprint)
+  log "   recorded host key:          $fp"
+  log "   the machine's own log says: ${mfp:-(no rouge-dev line: an image without the dev door)}"
+  if [ -n "$mfp" ] && [ "$mfp" != "$fp" ]; then
+    log "== the two differ: this is not the machine's own key; stopping (lab/ssh.sh forget once the console is checked)"
+    "$root/lab/ssh.sh" forget >/dev/null 2>&1 || true
+    exit 3
+  fi
+  if [ -z "${LAB_TYPE:-}" ]; then
+    log "   the console as evidence: $("$root/lab/kvm.sh" shot update-host-key 2>/dev/null || echo 'no picture')"
+  fi
+  return 0
 }
 
 report() {  # what runs now, as the machine reports it
@@ -96,8 +177,17 @@ echo "systemd-boot signer: $(signer /boot/EFI/BOOT/BOOTX64.EFI)"
 REMOTE
 }
 
+expect_new_host_key=no
+host_key_recorded=no
 # The machine is already running: if SSH does not answer now, type the key.
-reach 30 0 || { echo "the machine does not answer over SSH"; exit 1; }
+# A changed host key here is not expected: refused, and nothing else done.
+rc=0; reach 30 0 || rc=$?
+case "$rc" in
+  0) ;;
+  3) "$root/lab/ssh.sh" probe >/dev/null || true; echo "nothing done: the host key changed before this update started (above)"; exit 3 ;;
+  4) echo "the machine's SSH server refuses the lab key, even typed in (lab/ssh.sh probe)"; exit 1 ;;
+  *) echo "the machine does not answer over SSH ($reached)"; exit 1 ;;
+esac
 log "== before ($(date -u +%FT%TZ))"
 report | tee -a "$out"
 [ "$ref" = "--status" ] && exit 0
@@ -136,21 +226,60 @@ echo "pin default: ${cur##*/}; one-shot: ${new##*/}"
 bootctl set-default "${cur##*/}"
 bootctl set-oneshot "${new##*/}"
 REMOTE
+# The lab key on the ESP, so that the image that starts next takes it; and
+# whether the host key the machine shows now is the one it will show after
+# the restart (see the header). Asked over the connection checked above.
+log "== the lab key on the ESP; the host key across the restart"
+ssh install-key 2>&1 | tee -a "$out"
+kept=$(ssh 'k=ssh_host_ed25519_key.pub; a=/var/lib/rouge/area/dev/$k
+  if [ -x /usr/libexec/rouge-test/dev/rouge-dev ] && [ -e /run/rouge-dev/keys-given ] && mountpoint -q /var/lib/rouge/area \
+     && [ -s "$a" ] && cmp -s "/run/rouge-dev/$k" "$a"; then echo kept; else echo changes; fi')
+if [ "$kept" = kept ]; then
+  log "the host key is kept in the machine area: it must be the same after the restart"
+else
+  expect_new_host_key=yes
+  log "the host key will change at the restart (an image whose host key is made at every start, or a disk started"
+  log "   before its key was on the ESP): the first connection after the restart records the new one, once"
+fi
+
+# after_restart: the first contact after a restart (or a power cut) made by
+# this script. reach's codes; 3 is handled here (the host key).
+after_restart() {
+  local rc=0
+  reach 300 || rc=$?
+  if [ "$rc" = 3 ]; then
+    rc=0; host_key_changed || rc=$?
+    # One more look, in case the machine was still starting.
+    [ "$rc" = 0 ] || { rc=0; reach 120 || rc=$?; [ "$rc" != 3 ] || host_key_changed; }
+  fi
+  return "$rc"
+}
+
 log "== restart into the new image ($(date -u +%FT%TZ))"
 t0=$(date +%s)
 ssh "systemctl reboot" || true
 sleep 20
 ok=no
-if reach 300; then
+rc=0; after_restart || rc=$?
+if [ "$rc" = 4 ]; then
+  log "== the machine runs (its SSH server answers) but refuses the lab key, even typed in: its power is left alone."
+  log "   Look at the console (lab/kvm.sh shot); the previous entry is still the default, the new one was tried once."
+  exit 1
+elif [ "$rc" = 0 ]; then
   now=$(ssh "bootc status --json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"]["booted"]["composefs"]["verity"])')
   [ "$now" = "$staged" ] && ok=yes
 else
-  log "no answer after 300 s: power cut and restore through the plug"
+  log "no SSH server answered in 300 s ($reached): power cut and restore through the plug"
   if [ -n "${LAB_POWER_CYCLE:-}" ]; then "$LAB_POWER_CYCLE"; else
     "$root/lab/kvm.sh" shot update-hang >/dev/null 2>&1 || true
     "$root/lab/plug.sh" cycle 15
   fi
-  reach 300 || { log "still no answer after the power cycle: look at the screen (lab/kvm.sh shot)"; exit 1; }
+  rc=0; after_restart || rc=$?
+  case "$rc" in
+    0) ;;
+    4) log "the machine runs again but refuses the lab key, even typed in: look at the screen (lab/kvm.sh shot)"; exit 1 ;;
+    *) log "still no SSH server after the power cycle ($reached): look at the screen (lab/kvm.sh shot)"; exit 1 ;;
+  esac
 fi
 log "back after $(( $(date +%s) - t0 )) s"
 if [ "$ok" = yes ]; then
