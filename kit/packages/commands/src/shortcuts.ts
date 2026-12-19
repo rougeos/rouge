@@ -2,7 +2,7 @@
 // declarations (docs/commands.md, "Shortcuts"). The types require an entry for every command
 // named: a stroke, a list of strokes, a default with a macOS variant, or "none" on purpose. A
 // second table lists alternates (another stroke for the same command).
-import type { Command, IdsOf } from "./command.ts";
+import type { Command, TakesInput } from "./command.ts";
 import { strokeText, type Platform, type Stroke } from "./notation.ts";
 import { strokeOf, type StrokeSpec } from "./stroke.ts";
 
@@ -17,10 +17,14 @@ export type Strokes = "none" | StrokeSpec | readonly StrokeSpec[];
 export type ShortcutEntry = Strokes | { readonly default: Strokes; readonly mac: Strokes };
 
 /** One entry for every command of the list, by id. */
-export type ShortcutTable<Id extends string> = { readonly [K in Id]: ShortcutEntry };
+export type ShortcutTable<L extends readonly Command<string, any>[]> = {
+  readonly [C in L[number] as C["id"]]: TakesInput<C> extends true ? "none" : ShortcutEntry;
+};
 
 /** Further strokes for some commands, which act but are not the one shown. */
-export type AlternateTable<Id extends string> = { readonly [K in Id]?: ShortcutEntry };
+export type AlternateTable<L extends readonly Command<string, any>[]> = {
+  readonly [C in L[number] as C["id"]]?: TakesInput<C> extends true ? never : ShortcutEntry;
+};
 
 /** The resolved tables of an app: its commands, and each one's strokes on each platform. */
 export interface Keymap {
@@ -63,8 +67,8 @@ function strokesOf(e: ShortcutEntry | undefined, platform: Platform, id: string)
  */
 export function defineShortcuts<const L extends readonly Command<string, any>[]>(
   commands: L,
-  table: ShortcutTable<IdsOf<L>>,
-  alternates: AlternateTable<IdsOf<L>> = {},
+  table: ShortcutTable<L>,
+  alternates: AlternateTable<L> = {},
 ): Keymap {
   const byId = new Map<string, Command>();
   for (const c of commands) {
@@ -84,7 +88,11 @@ export function defineShortcuts<const L extends readonly Command<string, any>[]>
     if (!(id in t)) {
       throw new Error(`kit: commands: ${id} has no entry in the shortcut table (write "none" if it has no shortcut on purpose)`);
     }
-    return [id, [...strokesOf(t[id], p, id), ...strokesOf(a[id], p, id)]] as const;
+    const all = [...strokesOf(t[id], p, id), ...strokesOf(a[id], p, id)];
+    if (all.length && byId.get(id)!.hasInput) {
+      throw new Error(`kit: commands: ${id} takes an input, so a key cannot run it: its entry must be "none" (a menu item or a control gives the input)`);
+    }
+    return [id, all] as const;
   })));
   const strokes = (id: string, platform: Platform) => resolved[platform === "mac" ? 0 : 1]!.get(id) ?? [];
   return {

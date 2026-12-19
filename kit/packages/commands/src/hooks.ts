@@ -25,8 +25,8 @@ export interface CommandControl<I> {
   readonly shortcut: string | undefined;
   readonly isEnabled: boolean;
   readonly isChecked: boolean | undefined;
-  /** Runs it, from this control's scope up. */
-  readonly invoke: (input?: I) => boolean;
+  /** Runs it, from this control's scope up: with its input when it takes one. */
+  readonly invoke: (...input: [I] extends [void] ? [] : [input: I]) => boolean;
 }
 
 //
@@ -56,14 +56,14 @@ export function useRegistryVersion(registry: CommandRegistry): number {
 }
 
 /**
- * Handles a command while the caller is mounted, in the scope around it. `run` gets the input a
- * caller gave (an agent, a control with an input), or undefined from a key or a menu, where the
- * handler supplies its own target. `isEnabled` (default true) says whether it can run now; a
+ * Handles a command while the caller is mounted, in the scope around it. `run` gets the command's
+ * input, always, for a command declared with one: a key cannot run such a command (its table entry
+ * is "none") and a menu item or a control can only with its input given. `isEnabled` (default true) says whether it can run now; a
  * disabled handler still claims the command. `isChecked` puts a check on its menu items.
  */
 export function useCommandHandler<C extends Command>(
   c: C,
-  run: (input: InputOf<C> | undefined) => void,
+  run: (input: InputOf<C>) => void,
   state?: { readonly isEnabled?: boolean; readonly isChecked?: boolean },
 ): void {
   const { registry, scope } = useCommandPlace();
@@ -95,6 +95,6 @@ export function useCommand<C extends Command>(c: C): CommandControl<InputOf<C>> 
     shortcut: registry.shortcutOf(c),
     isEnabled: st.isEnabled,
     isChecked: st.isChecked,
-    invoke: (input) => registry.invoke(c, input, scope),
+    invoke: (...input: unknown[]) => registry.invoke(c, input[0] as InputOf<C>, scope),
   };
 }

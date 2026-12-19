@@ -17,12 +17,13 @@ const NewNote = command("file.new-note", { title: "New Note" });
 const ToggleStar = command("note.toggle-star", { title: "Star" });
 const SetColor = command("note.set-color", { title: "Color", input: input<{ readonly color: string }>() });
 
-// The shortcut table: every command has an entry, or the types say which is missing.
+// The shortcut table: every command has an entry, or the types say which is missing. A command
+// with an input has "none": a key cannot give it one (its menu items do).
 const KEYMAP = defineShortcuts([NewNote, ToggleStar, SetColor], {
   "file.new-note": "Mod+N",
   "note.toggle-star": { default: "Mod+Shift+S", mac: "Mod+Ctrl+S" },
   "note.set-color": "none",
-}, {});
+});
 
 const COLORS: MenuItem[] = [
   item(SetColor, { input: { color: "red" }, title: "Red" }),
@@ -84,7 +85,7 @@ const Caption = tiwi.text`
 const NoteHandlers: FC<NoteHandlersProps> = props => {
   const { isStarred, onStar, onColor } = props;
   useCommandHandler(ToggleStar, onStar, { isChecked: isStarred });
-  useCommandHandler(SetColor, (to) => onColor(to?.color ?? "none"));
+  useCommandHandler(SetColor, (to) => onColor(to.color));
   return null;
 };
 

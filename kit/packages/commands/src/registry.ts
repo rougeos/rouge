@@ -39,7 +39,7 @@ export interface CommandState {
   readonly isChecked: boolean | undefined;
 }
 
-export type CommandErrorKind = "conflict" | "key-conflict" | "unknown-command";
+export type CommandErrorKind = "conflict" | "key-conflict" | "unknown-command" | "missing-input";
 
 export interface CommandErrorRecord {
   readonly kind: CommandErrorKind;
@@ -335,6 +335,11 @@ export class CommandRegistry {
    *  handler ran. A conflict is reported and runs nothing. */
   invoke<C extends Command>(c: C, input?: InputOf<C>, from?: CommandScopeNode): boolean {
     this.known(c);
+    if (c.hasInput && input === undefined) {
+      // The types make this impossible from TSX; a caller that gets around them is told.
+      this.report("missing-input", c.id, `${c.id} takes an input and was run without one: nothing ran`);
+      return false;
+    }
     const r = this.resolve(c.id, from);
     if (r.conflict) {
       this.report("conflict", c.id, this.conflictMessage(c.id, r.conflict, from));

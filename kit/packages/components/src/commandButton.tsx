@@ -13,9 +13,9 @@ import type { ControlSize } from "./scale.ts";
 //
 
 export interface CommandButtonProps {
-  readonly command: Command;
-  /** The command's input, for a command that takes one. */
-  readonly input?: unknown;
+  /** A command without an input (one with an input is run from a menu item, or by a control of
+   *  one's own with `useCommand(c).invoke(input)`). */
+  readonly command: Command<string, void>;
   readonly variant?: ButtonVariant;
   readonly size?: ControlSize;
   readonly icon?: IconData;
@@ -29,11 +29,11 @@ export interface CommandButtonProps {
 //
 
 export const CommandButton: FC<CommandButtonProps> = props => {
-  const { command, input, variant, size, icon, testID, children } = props;
+  const { command, variant, size, icon, testID, children } = props;
   const c = useCommand(command);
 
   return (
-    <Button variant={variant} size={size} icon={icon} label={c.title} shortcut={c.shortcut} isDisabled={!c.isEnabled} testID={testID} onPress={() => c.invoke(input)}>
+    <Button variant={variant} size={size} icon={icon} label={c.title} shortcut={c.shortcut} isDisabled={!c.isEnabled} testID={testID} onPress={() => c.invoke()}>
       {children ?? c.title}
     </Button>
   );

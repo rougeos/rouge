@@ -36,10 +36,10 @@ const SetColor = command("note.set-color", { title: "Color", input: input<{ read
 const KEYMAP = defineShortcuts([NewNote, ToggleStar, SetColor], {
   "file.new-note": "Mod+N",
   "note.toggle-star": { default: "Mod+Shift+S", mac: "Mod+Ctrl+S" },
-  "note.set-color": "none",
-}, {
-  // Alternates: more keys for a command, partial.
+  "note.set-color": "none",          // it takes an input: a key cannot give one
 });
+// Alternates, when a command has more than one key, are an optional third argument:
+// defineShortcuts(commands, table, { "file.open": "Mod+Down" }).
 
 const COLORS: MenuItem[] = [
   item(SetColor, { input: { color: "red" }, title: "Red" }),
@@ -98,7 +98,7 @@ The names, in one place:
 | --- | --- | --- |
 | `command(id, {title, input?})` | `command.ts` | A declaration. The id is lower case, dotted, at least two parts (`file.new-folder`); a bad id or an empty title throws when the module loads. |
 | `input<T>()` | `command.ts` | Types a command's input; nothing at run time. |
-| `defineShortcuts(commands, table, alternates)` | `shortcuts.ts` | The keymap. The table is a full record of the ids (the types require every command), the alternates a partial one. It throws on a duplicate or unknown id, a missing entry, a stroke it cannot read. |
+| `defineShortcuts(commands, table, alternates?)` | `shortcuts.ts` | The keymap. The table is a full record of the ids (the types require every command), the alternates, optional, a partial one. A command with an input must have `"none"` in both. It throws on a key given to a command with an input, on a duplicate or unknown id, a missing entry, a stroke it cannot read. |
 | `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. |
 | `useCommandRegistry(keymap, menus?)` | `hooks.ts` | The window's registry, made once. |
 | `CommandWindow` | `commandWindow.tsx` | Puts the registry in context, sends it the window's keys while `isActive`, and publishes it to the core. |
@@ -203,6 +203,24 @@ Today nothing is lost by that: the renderer does nothing with a key no element t
 platform needs it (a key that should reach the system when the app does not use it), the backend
 can consume exactly the keys that match a published binding, from the `cm` document, without
 asking the app.
+
+## Inputs
+
+A command declared with an input (`input: input<{ readonly color: string }>()`) runs only with
+one, so its handler gets the input typed and required: `useCommandHandler(SetColor, (to) =>
+setColor(to.color))`. The types make every way of running it without one impossible:
+
+- a key: its table entry must be `"none"`, and it may have no alternate (the type of its entry is
+  `"none"`; `defineShortcuts` also throws when the module loads);
+- a menu: `item(SetColor)` does not type-check; `item(SetColor, { input: { color: "red" }, title:
+  "Red" })` does;
+- a control: `useCommand(SetColor).invoke()` does not type-check, `invoke({ color: "red" })` does;
+  `CommandButton` and `CommandIconButton` take only commands without an input (a button for an
+  input command is a control of one's own over `useCommand`);
+- a role is never a command with an input.
+
+What gets around the types (plain JavaScript, a cast) is caught at run time: the registry runs
+nothing and reports a `missing-input` error, which the inspect report lists.
 
 ## Controls and menus
 
@@ -344,3 +362,9 @@ runtime exists, with the TSX package calling it, rather than to write them twice
    - (b) Reverse-DNS with the app's id in front (`org.example.files.new-folder`), so commands of
      several apps can share one namespace in the shell.
    - (c) camelCase parts (`file.newFolder`).
+
+Not this design's choice: a menu's trigger and a menu bar's title are render props whose props are
+spread onto a button (`trigger={(props) => <Button {...props}>Color</Button>}`), which the
+component rules forbid. The command menus inherit it from `Menu` and `MenuBar` as they are; it is
+one of T161's open points (a hook such as `useMenuTrigger()` is the alternative), and the command
+menus will follow that answer.

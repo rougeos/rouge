@@ -14,10 +14,10 @@ import { Tooltip } from "./tooltip.tsx";
 //
 
 export interface CommandIconButtonProps {
-  readonly command: Command;
+  /** A command without an input (one with an input is run from a menu item, or by a control of
+   *  one's own with `useCommand(c).invoke(input)`). */
+  readonly command: Command<string, void>;
   readonly icon: IconData;
-  /** The command's input, for a command that takes one. */
-  readonly input?: unknown;
   readonly variant?: IconButtonVariant;
   readonly size?: ControlSize;
   readonly testID?: string;
@@ -28,7 +28,7 @@ export interface CommandIconButtonProps {
 //
 
 export const CommandIconButton: FC<CommandIconButtonProps> = props => {
-  const { command, icon, input, variant, size, testID } = props;
+  const { command, icon, variant, size, testID } = props;
   const c = useCommand(command);
 
   return (
@@ -42,7 +42,7 @@ export const CommandIconButton: FC<CommandIconButtonProps> = props => {
         shortcut={c.shortcut}
         isDisabled={!c.isEnabled}
         testID={testID}
-        onPress={() => c.invoke(input)}
+        onPress={() => c.invoke()}
       />
     </Tooltip>
   );

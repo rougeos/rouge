@@ -171,13 +171,18 @@ test("a key that is the stroke of two commands that can run is an error, and run
   assert.deepEqual(ran, ["new"]);
 });
 
-test("a command's input: given by the caller, or undefined from a key or a menu", () => {
-  const { r } = make();
+test("a command with an input runs only with it: never without, and a key cannot be its shortcut", () => {
+  const { r, errors } = make();
   const got = [];
   r.register(r.root, OpenTab, (i) => got.push(i), on);
-  r.invoke(OpenTab, { tab: 3 });
-  r.invoke(OpenTab);
-  assert.deepEqual(got, [{ tab: 3 }, undefined]);
+  assert.equal(r.invoke(OpenTab, { tab: 3 }), true);
+  assert.equal(r.invoke(OpenTab), false);
+  assert.deepEqual(got, [{ tab: 3 }]);
+  assert.equal(errors.at(-1).kind, "missing-input");
+  assert.equal(OpenTab.hasInput, true);
+  assert.equal(Back.hasInput, false);
+  assert.throws(() => defineShortcuts([OpenTab], { "view.open-tab": "Mod+T" }), /view\.open-tab takes an input, so a key cannot run it/);
+  assert.throws(() => defineShortcuts([OpenTab], { "view.open-tab": "none" }, { "view.open-tab": "Mod+T" }), /takes an input/);
 });
 
 test("every command used must be in the window's table: a command that is not is reported", () => {

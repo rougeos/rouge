@@ -294,7 +294,7 @@ const FilesCommands: FC<FilesCommandsProps> = props => {
   useCommandHandler(Back, () => onStep(-1), { isEnabled: canGoBack });
   useCommandHandler(Forward, () => onStep(1), { isEnabled: canGoForward });
   useCommandHandler(EnclosingFolder, onEnclosingFolder, { isEnabled: hasEnclosingFolder });
-  useCommandHandler(GoToPlace, (to) => { if (to) { onPlace(to.place); } });
+  useCommandHandler(GoToPlace, (to) => onPlace(to.place));
   // The only view built: checked, and choosing it changes nothing.
   useCommandHandler(AsList, () => {}, { isChecked: true });
   return null;

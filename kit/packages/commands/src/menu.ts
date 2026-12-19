@@ -50,10 +50,16 @@ export const ROLE_COMMANDS: Record<MenuRole, Command> = {
   "settings": Settings, "hide": Hide, "quit": Quit, "close": CloseWindow, "minimize": Minimize, "zoom": Zoom,
 };
 
+/** An item's options: a command that takes an input is put in a menu only with its input. */
+export type ItemOptions<C extends Command> = [InputOf<C>] extends [void]
+  ? [options?: { readonly title?: string }]
+  : [options: { readonly input: InputOf<C>; readonly title?: string }];
+
 /** An item that runs a command; with an input when the command takes one, and a title when the
  *  item says more than the command (Go > Documents for `go.place`). */
-export function item<C extends Command>(c: C, options?: { readonly input?: InputOf<C>; readonly title?: string }): MenuItem {
-  return { kind: "command", command: c, input: options?.input, title: options?.title };
+export function item<C extends Command>(c: C, ...options: ItemOptions<C>): MenuItem {
+  const o = options[0] as { readonly input?: unknown; readonly title?: string } | undefined;
+  return { kind: "command", command: c, input: o?.input, title: o?.title };
 }
 
 export function submenu(title: string, items: readonly MenuItem[]): MenuItem {
