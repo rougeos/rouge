@@ -619,6 +619,16 @@ jobs:
         sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-aarch64.tar.zst
         sudo rm -rf os/.seal-tools
+    # Uploaded before the checks: load-image consumes its archive.
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: image-${{ inputs.variant }}-aarch64
+        path: |
+          out/rouge-test-aarch64.oci.tar.zst
+          out/seal-tools-aarch64.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: error
     - name: Check the variant against the generic image
       run: |
         os/tools/variant-check "${VARIANT}" out/owners-generic-aarch64.json "out/owners-${VARIANT}-aarch64.json" 2>&1 | tee out/variant-check.txt
@@ -651,14 +661,6 @@ jobs:
         cat out/metrics-variant.txt out/cache-variant.txt out/variant-check.txt out/kernel-check.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
         sudo tar -C "$BST_CACHE" -czf out/bst-logs-variant.tar.gz buildstream/logs 2>/dev/null || true
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: image-${{ inputs.variant }}-aarch64
-        path: |
-          out/rouge-test-aarch64.oci.tar.zst
-          out/seal-tools-aarch64.tar.zst
-        retention-days: 5
-        compression-level: 0
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
         name: report-variant-${{ inputs.variant }}-aarch64
@@ -666,6 +668,7 @@ jobs:
           out/*.txt
           out/*.json
           out/seal-variant/*.txt
+          out/seal-variant.log
           out/bst-logs-variant.tar.gz
         retention-days: 14
 
