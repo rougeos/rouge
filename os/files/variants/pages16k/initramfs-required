@@ -1,0 +1,99 @@
+# Kernel modules the initramfs of the variant pages16k must hold, used in
+# place of os/files/bootc/initramfs-required-aarch64 by sealing
+# (os/tools/seal-image) and by the variant's job in base.yml when the image
+# is this variant's (os/docs/hardware-variant.md). It is the aarch64 list
+# less one line, qcom_q6v5_pas (a Qualcomm laptop's ADSP; pages16k stands
+# in for Apple machines), to show the mechanism. Keep the rest in step with
+# the aarch64 list.
+#
+# Kernel modules the aarch64 initramfs must hold: every driver for a disk or
+# a disk controller that dracut put in before the initramfs was cut (product
+# image of main at eedc414, task T195), and the root's file systems. The
+# image is one for every machine, and a machine whose disk is not found does
+# not start at all (spec 24 section 12.12). os/tools/initramfs-check fails
+# the build if one is missing. Drivers built into our kernel are not modules
+# and are not listed: AHCI and the platform SATA drivers, SCSI disks, SAS
+# (hisi_sas, megaraid_sas), virtio-blk and virtio-scsi, Xen's blkfront,
+# Hyper-V's storvsc, MMC and most SD hosts, UFS on Qualcomm, Exynos,
+# MediaTek, Rockchip and HiSilicon, dwc3, EHCI, OHCI, xHCI, USB storage,
+# loop, several PCIe hosts.
+
+# The root: btrfs, and the composefs image on it.
+btrfs
+erofs
+overlay
+
+# SATA, NVMe (Apple's included) and NVMe over Fibre Channel.
+ahci_brcm
+ahci_dwc
+nvme
+nvme_core
+nvme_apple
+nvme_fabrics
+nvme_fc
+
+# MMC, SD and card readers.
+cb710_mmc
+rtsx_pci_sdmmc
+rtsx_usb_sdmmc
+sdhci_pci
+sdhci_uhs2
+tifm_sd
+toshsd
+ushc
+via_sdmmc
+vub300
+
+# UFS hosts.
+cdns_pltfrm
+ti_j721e_ufs
+ufs_renesas
+
+# SCSI: LSI/Broadcom SAS, CD-ROM, Xen.
+mpt3sas
+raid_class
+sr_mod
+xen_scsifront
+
+# PCIe hosts, under which NVMe disks sit.
+pci_j721e
+pci_sky1
+pcie_cadence_host_mod
+pcie_cadence_mod
+pci_meson
+pcie_rcar_gen4
+pcie_tegra194
+pci_hyperv
+pci_hyperv_intf
+pcie_apple
+pcie_brcmstb
+pcie_mediatek_gen3
+pcie_rockchip_host
+
+# USB host controllers whose drivers are modules.
+cdns
+cdns3_imx
+cdns3_pci_wrap
+cdns3_ti
+cdnsp_pci
+ehci_brcm
+xhci_pci_renesas
+
+# Qualcomm sc8280xp and X1 laptops: the ADSP is restarted from the initrd so
+# that the USB-C ports it manages are reset before the root is mounted, not
+# after (dracut's qcom-adsp module: booting from a USB drive otherwise loses
+# the drive). Its firmware comes with it.
+
+# Persistent memory used as a disk (NVDIMM).
+libnvdimm
+nd_pmem
+nd_btt
+of_pmem
+ramdax
+virtio_pmem
+
+# Disks on FireWire (SBP-2) and on Thunderbolt and USB4.
+firewire_core
+firewire_ohci
+firewire_sbp2
+thunderbolt
