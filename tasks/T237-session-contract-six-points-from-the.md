@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T07:28Z
+updated: 2026-12-19T08:12Z
 ---
 
 ## Goal
@@ -14,11 +14,11 @@ The session contract (spec 34) and its units are right on the six points the des
 
 ## Done when
 
-- [ ] After the compositor dies, graphical-session.target is not active until a compositor is ready again (seen: reached again 2 ms after the stop, 1.4 s before a compositor ran), and what was stopped with it is said plainly
-- [ ] A normal stop leaves the compositor unit inactive, not failed, and the contract says which exit a compositor must give on SIGTERM; the dead socket and its lock are removed by a named party after a stop and after a kill
-- [ ] The session tool chooses software rendering itself where the device has no usable GL, so no option is needed in a VM
-- [ ] Spec 34 says what clients get across a compositor restart (nothing: they exit, restarting them is the desktop's), and that the unprivileged-mode message under logind is expected
-- [ ] Proven in the Mac VM loop and by the session tests in one base run; read by the coordinator, merged, the desktop's coordinator told
+- [x] After the compositor dies, graphical-session.target is not active until a compositor is ready again (seen: reached again 2 ms after the stop, 1.4 s before a compositor ran), and what was stopped with it is said plainly
+- [x] A normal stop leaves the compositor unit inactive, not failed, and the contract says which exit a compositor must give on SIGTERM; the dead socket and its lock are removed by a named party after a stop and after a kill
+- [x] The session tool chooses software rendering itself where the device has no usable GL, so no option is needed in a VM
+- [x] Spec 34 says what clients get across a compositor restart (nothing: they exit, restarting them is the desktop's), and that the unprivileged-mode message under logind is expected
+- [x] Proven in the Mac VM loop and by the session tests in one base run; read by the coordinator, merged, the desktop's coordinator told
 
 ## Log
 
@@ -33,3 +33,10 @@ The session contract (spec 34) and its units are right on the six points the des
 - 2026-12-19T07:19Z VM loop on the tree's files (run 50425448809 image, systemd 261.5). Point 1 (form C in the tree, drop-in shipped as graphical-session.target.d/50-rouge-compositor.conf): kill 07:18:07.252; compositor deactivating/stop-post with target still active until 07:18:07.298 (the stop-post window, ~45 ms), then target inactive through auto-restart and start, active again at 08.519 with the compositor active/running; 538 samples, none with the target active while the compositor was activating. Point 2: after rouge-session stop, compositor inactive/success. Point 3: after a kill, ExecStopPost (compositor-stopped) removed the dead wayland-1 and its lock, the restarted anvil's wayland-1 was kept; after a stop, no socket and no WAYLAND_DISPLAY; after the start limit, no socket. Point 5: no option given, rouge-session chose software (card0 virtio_gpu, virtio feature bit 0 VIRGL off, read from sysfs). (a): first start fails before ready -> wrapper ran once, leader logged and exited 1, unit inactive/dead with NRestarts 0 five seconds later, rouge-session start exit 1. Failure on later restarts: restarts 1 and 2 failed before ready, start limit, leader ended the session (exit 1), unit failed.
 - 2026-12-19T07:26Z G5's new checks run as shell snippets in the VM with the test's own quoting: (d) the sampled kill (target read before and after the compositor, active only if both say so, to avoid two races of a few ms seen at each edge) passes 5 of 5 with the tree's units and FAILS with main's units (139 samples with the target active during auto-restart, none down); (e) one live socket after the restart; stop: compositor inactive/success, no socket; (f) first start failing before ready: rouge-session start exit 1, compositor inactive/dead with 0 restarts 5 s later, leader exit 1, no display session, tty1. Found and fixed on the way: the wrapper's 'a socket name not there before' missed anvil reusing a dead socket's name (the counter-check hung in activating); it now takes the socket made after anvil started (newer than a marker).
 - 2026-12-19T07:28Z Pushed 132c3b3f to base/session-contract (merged with origin/main; branch added to base.yml's push branches, to be removed at the merge). Base run 50459902919 started; waiting on it with an end (ci-wait, 60 min, then a status read).
+- 2026-12-19T08:11Z Base run 50459902919 on 132c3b3f (base/session-contract): success, 42.5 min; x86_64 image 18.4 min, aarch64 14.4 min; every group green. Graphics group: G3 PASS (incl. software chosen by the tool with no option: 'card0 driven by virtio_gpu-virgl'; stop leaves the compositor inactive/success and no socket), G4 recorded, G5 PASS 7/7 ((d) 337 samples across the kill, target never active while the compositor was not ready; (e) one live socket after the restart; (c) start limit leaves no socket; (f) first start failing before ready: rouge-session start rc 1, no restart, leader exit non-zero). Not verified: the lab desktop (Nvidia: should print hardware), a real non-virgl framebuffer card. Spec 34 edited on the branch. Ready for the coordinator's reading; the branch's name in base.yml's push branches is to be removed at the merge.
+- 2026-12-19T08:12Z Coordinator: read the branch (units, scripts, leader, tool, tests, spec) and run 50459902919 (42.5 min, every group green; G5's seven checks, 337 samples). Merged into main. Not seen yet: the lab desktop's choice of hardware rendering, which I check at the next lab update
+- 2026-12-19T08:12Z checked: After the compositor dies, graphical-session.target is not active until a compositor is ready again (seen: reached again 2 ms after the stop, 1.4 s before a compositor ran), and what was stopped with it is said plainly
+- 2026-12-19T08:12Z checked: A normal stop leaves the compositor unit inactive, not failed, and the contract says which exit a compositor must give on SIGTERM; the dead socket and its lock are removed by a named party after a stop and after a kill
+- 2026-12-19T08:12Z checked: The session tool chooses software rendering itself where the device has no usable GL, so no option is needed in a VM
+- 2026-12-19T08:12Z checked: Spec 34 says what clients get across a compositor restart (nothing: they exit, restarting them is the desktop's), and that the unprivileged-mode message under logind is expected
+- 2026-12-19T08:12Z checked: Proven in the Mac VM loop and by the session tests in one base run; read by the coordinator, merged, the desktop's coordinator told

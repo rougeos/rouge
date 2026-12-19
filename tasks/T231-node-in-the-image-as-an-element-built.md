@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T07:16Z
+updated: 2026-12-19T08:04Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ Node is in our image as an element of ours built from its pinned source, so that
 
 ## Done when
 
-- [ ] An element builds Node 26.15.0 (the version the desktop's checks pin) from source on x86_64 and aarch64 in CI, using the image's own libraries where Node supports it (ICU, OpenSSL, zlib, Brotli and the others freedesktop-sdk has), with the time, the peak memory and the installed size measured
-- [ ] The TEST image carries it, and a test starts node, loads a native module built against it and reports the version and the module ABI
-- [ ] The run's time with the element cached is unchanged, and the cold build's cost is written down with where it is cached
+- [x] An element builds Node 26.15.0 (the version the desktop's checks pin) from source on x86_64 and aarch64 in CI, using the image's own libraries where Node supports it (ICU, OpenSSL, zlib, Brotli and the others freedesktop-sdk has), with the time, the peak memory and the installed size measured
+- [x] The TEST image carries it, and a test starts node, loads a native module built against it and reports the version and the module ABI
+- [x] The run's time with the element cached is unchanged, and the cold build's cost is written down with where it is cached
 - [ ] Read by the coordinator, merged, and the desktop's coordinator told
 
 ## Log
@@ -36,3 +36,9 @@ Node is in our image as an element of ours built from its pinned source, so that
 - 2026-12-19T06:16Z Run 50442933119 (8f885a39): Node built cold on both architectures. x86_64: step 'Build Node alone' 82 min (04:26-05:48 UTC), compile 4861 s at jobs=3 of 4 cores, MemAvailable 14.0 GB at start and 8.2 GB at least (of 16.1 GB), entry own-x86_64-node saved (139 MB raw, 0.04 GB as GitHub reports it), the image build after it 6.8 min. aarch64: step 93 min (04:27-06:00). Integrity memory group passed with N1: node v26.15.0, ABI 147, N-API 10, binary 82 MB on x86_64, shared openssl 3.5.9, zlib (zlib-ng), brotli, c-ares, nghttp2 1.70.0, system ICU 78.3; esm, sqlite 3.54.1, crypto, zlib/brotli/zstd, fs, child_process, Intl fr/ja/pl, native addon through createRequire, worker_threads and net all ok, run as nobody; no npm and no headers in the image; node -e 0 in 58 ms. Fonts: fc-list 739 (652 Noto); /usr/share/fonts/noto 197 MB (Noto fonts and CJK together), noto-emoji 11 MB; fc-match sans is still DejaVu Sans, ja/zh/ko all give 'Noto Sans CJK KR', ar and he give DejaVu Sans. Waiting for the run's end for aarch64's numbers.
 - 2026-12-19T07:14Z Run 50442933119: every x86_64 job passed (image, lint, integrity groups incl. memory with N1, accounts, updates). The aarch64 image job has been in its Build step (the rest of the image, after Node) since 06:00 UTC, past this run's 150-minute allowance for arm64: likely freedesktop-sdk's unserved elements again (not Node, which finished at 06:00). Waiting up to 45 more minutes, then I read its state.
 - 2026-12-19T07:16Z The aarch64 Node entry exists: own-aarch64-node-902ffe95cff8cb547480, 37.6 MB (saved right after the 93-minute step, before the job's long freedesktop-sdk rebuild, which the coordinator says is not Node's). Second run pushed: 53a814f5 (a comment outside Node's commands, so its key is unchanged, checked: x86_64 ccc7526b; merged origin/main, one conflict in oci/test/stack.bst resolved by keeping both, Node and the fonts beside rouge/compositor.bst). It must show Node restored on both architectures. Wait ends after 60 minutes.
+- 2026-12-19T08:01Z Second run 50458811150 (53a814f5, Node unchanged): Node restored on both architectures from own-ARCH-node-902ffe95... ('Build Node alone' 29 s x86_64, 30 s aarch64), freedesktop-sdk's missing artifacts restored (x86_64 from this branch's run, aarch64 from main's), image jobs 18 and 17 minutes in all. N1 passed again. Two integrity results failed, neither in Node's elements: D1 (the dev user's manager still 'activating' at the first check, 13 s after boot; it passed in run 50442933119 with the same Node), and the product group's install of rouge-nvidia ('mount: /target: mount point is busy' at bootc's 'Finalizing filesystem root'), an image whose archive is byte-identical to main's. The TEST image grows by 290 MB on x86_64 (124 MB compressed) and 285 MB on aarch64 (121 MB) against main run 50457118931; the product images are identical to main's. Entry size: 0.04 GB stored per architecture (139 MB and 181 MB on disk). Flaw found: the GitHub key hashes nodejs.bst as a file, so my comment-only commit saved the same artifact again under a new key (2 x 0.04 GB; pruning keeps two). Docs pushed [skip ci] as a85..; the branch's work is done, for the coordinator to review.
+- 2026-12-19T08:01Z checked: An element builds Node 26.15.0 (the version the desktop's checks pin) from source on x86_64 and aarch64 in CI, using the image's own libraries where Node supports it (ICU, OpenSSL, zlib, Brotli and the others freedesktop-sdk has), with the time, the peak memory and the installed size measured
+- 2026-12-19T08:01Z checked: The TEST image carries it, and a test starts node, loads a native module built against it and reports the version and the module ABI
+- 2026-12-19T08:01Z checked: The run's time with the element cached is unchanged, and the cold build's cost is written down with where it is cached
+- 2026-12-19T08:01Z Correction to the last entry: the docs commit is 79f499e6 ([skip ci]), head of base/node.
+- 2026-12-19T08:04Z Coordinator: read the branch (14 files) and the two failures of run 50458811150 myself. D1: the test read the state of the test account's user manager once, 13 s after the VM started, while it was still 'activating' (a command run as the user already worked): a race in the test, present on main; fixed on main (13f78ef5: it waits up to 60 s). Product group: bootc's install of the Nvidia product image stopped at 'Finalizing filesystem root' with 'mount point is busy', 30 ms after the trim; that image is byte-identical to main's; first time seen in an install: noted, a task if it comes back. The two failed jobs are running again (attempt 2); merge on their result

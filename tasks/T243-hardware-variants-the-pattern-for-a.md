@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T07:38Z
+updated: 2026-12-19T08:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -42,3 +42,5 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 - 2026-12-19T06:06Z Run 50451585681: the arm64 image job restored freedesktop-sdk's missing artifacts in 31 s (a hit) and started Build at 06:02; the variant job is building its kernel cold.
 - 2026-12-19T06:26Z Run 50451585681: the generic arm64 image job built in 7.6 min (06:02-06:10) and x86_64 in 11.6 min; both lints green. The variant job is building its kernel cold; waiting with ci-wait (ends at 160 min).
 - 2026-12-19T07:38Z Run 50451585681 green (96.7 min): variant job built the 16 KiB kernel cold in 84 min, saved its cache entry (0.13 GB); variant-check pass (193,639 generic files, 188,408 identical, 5,230 kernel files replaced, 5,226 the variant's own); kernel-check 0 missing; bootc lint 17 passed; initramfs guard passed (58 storage modules); sealed (composefs digest df876acb..., cmdline keeps lockdown and sig_enforce). On the real maps doctored: a planted file, a shared file changed by the variant's element and the same file changed in place each fail. Fault found: load-image consumes its archive, so the artifact lacked the TEST image; fixed (upload before the checks) and dispatched again: run 50460861972.
+- 2026-12-19T08:06Z Run 50460861972 green (22.8 min; the variant job 22.7 min warm, its kernel restored from its own entry): artifact image-pages16k-aarch64 now holds the TEST image. Making the HVF disk with mac-vm (own folder build/variants/mac-vm, port 2297, so the shared mac-vm disk is untouched).
+- 2026-12-19T08:11Z HVF start of run 50460861972's pages16k TEST image with os/tools/mac-vm (make --artifact image-pages16k-aarch64; 3000 modules signed at sealing): kernel 7.3.8-pages16k, PAGESIZE 16384, system running with no failed unit, machine area open (dm-crypt btrfs at /var/lib/rouge/area; machine-area and accounts services active), root overlay with verity=require and metacopy, lockdown integrity, module.sig_enforce=1, VARIANT_ID=test-pages16k; login 20 s, SSH 20 s. Stage 1 done on base/variants (head 91fb0da2), for the coordinator to review.

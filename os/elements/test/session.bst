@@ -32,5 +32,7 @@ config:
   - install -Dm755 rouge-session "%{install-root}%{bindir}/rouge-session"
   - install -Dm755 leader "%{install-root}%{sessiondir}/leader"
   - install -Dm755 compositor "%{install-root}%{sessiondir}/compositor"
+  - install -Dm755 compositor-stopped "%{install-root}%{sessiondir}/compositor-stopped"
+  - install -Dm644 graphical-session.target.conf "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.d/50-rouge-compositor.conf"
   - install -Dm644 rouge-session@.service "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service"
   - install -Dm644 rouge-compositor.service "%{install-root}%{indep-libdir}/systemd/user/rouge-compositor.service"
