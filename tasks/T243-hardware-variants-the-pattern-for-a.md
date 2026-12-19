@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T11:40Z
+updated: 2026-12-19T11:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -58,3 +58,4 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 - 2026-12-19T10:16Z Merged origin/main 7c3bb2a1 into base/variants-2: bst show against main, 0 of 796 (aarch64) and 0 of 807 (x86_64) generic keys moved; FDSDK and NODE entry names equal to main's; KERNEL_KEY, kernel.yml's and the variant kernel's entry names move (the floor variable), as agreed. Pushed; dispatched run 50475241811 (variant=pages16k, integrity and accounts off).
 - 2026-12-19T11:15Z Run 50475241811: generic image jobs green (aarch64 build 12 min, x86_64 10 min), but the variant job was still in Build after 55 min: it did not restore Node's new cache entry, so it compiled Node cold. Fixed (the variant job restores and imports own-cache-node; 7c3bb2a1's Node landed after the job was written) and dispatched run 50480635604, which replaces the first (same concurrency group).
 - 2026-12-19T11:40Z Run 50480635604 (base/variants-2 at 97048086, variant=pages16k): green in 24.3 min, variant job 23.3 min. It restored main's vkernel entry by the prefix, so the kernel was not rebuilt. variant-check passed (190869 files the same, 5230 replaced, 5226 the variant's own). kernel-check: 0 missing. bootc lint: 17 passed. The initramfs guard and sealing both used os/files/variants/pages16k/initramfs-required: 57 storage modules present (58 on the generic list). Sealed, with lockdown and sig_enforce kept on the command line. Entries saved: vkernel 0.13 GB, kernel 0.13 and 0.11 GB, own elements 1.07 and 0.92 GB, fdsdk-x86_64 run entry 2.98 GB. All six deleted after the run because main saves them again at the merge; the branch now holds 0 entries. Stage 1b is done on the branch and ready for review.
+- 2026-12-19T11:41Z Coordinator: stage 1b read (the diff: the workflow's Node restore in the variant job, the floor of modules as a variable, sealing's choice of the variant's own driver list from VARIANT_ID, the new paths in variant-check with D-Bus and polkit action files only when named exactly) and merged into main as 9ff26148 after run 50480635604 (24.3 min, variant job 23.3). The branch, which held no cache entry, is deleted with its worktree. The full run on main tests the generic images with the changed sealing tool; a dispatch with variant=pages16k on main follows, so that main's own entries exist
