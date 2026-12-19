@@ -5,7 +5,10 @@
 //! wake. On the screen, frames are paced by page flips; headless, by a
 //! timer at the output's refresh.
 
-use std::{collections::VecDeque, time::Duration};
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
@@ -78,6 +81,19 @@ macro_rules! scene_input {
 
 /// The scene, front to back: the pointer, then the output's windows and
 /// layers as Smithay's space orders them (popups with their parents).
+/// The largest cursor surface drawn, in logical pixels a side; larger (or
+/// dead) ones show the default arrow instead.
+pub const CURSOR_MAX: i32 = 256;
+
+pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> bool {
+    use smithay::utils::IsAlive;
+    if !surface.alive() {
+        return false;
+    }
+    let bbox = smithay::desktop::utils::bbox_from_surface_tree(surface, (0, 0));
+    bbox.size.w <= CURSOR_MAX && bbox.size.h <= CURSOR_MAX
+}
+
 pub fn scene<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem,
@@ -88,6 +104,12 @@ where
     if let Some(pos) = s.pointer {
         match s.cursor {
             CursorImageStatus::Hidden => {}
+            CursorImageStatus::Surface(surface) if !cursor_surface_ok(surface) => {
+                let loc = pos.to_physical(scale);
+                if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, loc, s.arrow, None, None, None, Kind::Cursor) {
+                    out.push(OutElems::Cursor(e));
+                }
+            }
             CursorImageStatus::Named(_) => {
                 let loc = pos.to_physical(scale);
                 match MemoryRenderBufferRenderElement::from_buffer(r, loc, s.arrow, None, None, None, Kind::Cursor) {
@@ -172,23 +194,71 @@ impl Comp {
                 state.render();
             }
         });
+        // An idle callback runs only once the loop wakes: wake it, or the
+        // frame waits for an unrelated event.
+        self.loop_signal.wakeup();
+    }
+
+    /// Render again after `delay` (if still wanted). False if the timer
+    /// could not be made.
+    pub fn render_after(&mut self, delay: Duration) -> bool {
+        if self.render_queued {
+            return true;
+        }
+        let ok = self
+            .handle
+            .insert_source(Timer::from_duration(delay), |_, _, state| {
+                state.render_queued = false;
+                if state.dirty {
+                    state.render();
+                }
+                TimeoutAction::Drop
+            })
+            .is_ok();
+        self.render_queued = ok;
+        ok
     }
 
     pub fn render(&mut self) {
+        // Passes that draw nothing (commits without damage) at most one a
+        // refresh interval.
+        let frame = self.frame_duration();
+        if let Some(t) = self.last_empty_pass
+            && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
+        {
+            self.dirty = true;
+            self.render_after(wait);
+            return;
+        }
         match &self.backend {
             crate::backend::Backend::Headless(_) => self.render_headless(),
             crate::backend::Backend::Udev(_) => self.render_udev(),
         }
     }
 
+    /// A frame could not be drawn: draw again later (sooner at first), and
+    /// send the frame callbacks anyway, so that no client waits on us.
+    pub fn frame_failed(&mut self, why: &str) {
+        self.render_failures = self.render_failures.saturating_add(1);
+        if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
+            tracing::error!("frame not drawn ({} in a row): {why}", self.render_failures);
+        }
+        self.dirty = true;
+        let delay = (self.frame_duration() * (1u32 << self.render_failures.min(6))).min(Duration::from_secs(1));
+        if !self.render_after(delay) {
+            tracing::error!("cannot schedule a retry: the next event draws");
+        }
+        self.send_frame_callbacks();
+    }
+
     pub fn has_window(&self) -> bool {
         self.space.elements().next().is_some()
     }
 
-    /// After a frame: record which output each surface is shown on, then
-    /// frame callbacks. When nothing was drawn, the callbacks wait one
-    /// frame, so a client that commits without damage cannot make us spin.
-    pub fn after_frame(&mut self, states: &RenderElementStates, drawn: bool) {
+    /// Which output each surface is shown on, from this frame's states:
+    /// before the presentation feedback is taken, so that a surface shown
+    /// for the first time gets its feedback for this frame.
+    pub fn update_primary_outputs(&mut self, states: &RenderElementStates) {
         let output = self.output.clone();
         let update = |surface: &_, data: &_| {
             update_surface_primary_scanout_output(
@@ -209,7 +279,18 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
+    }
+
+    /// After a frame: frame callbacks. When nothing was drawn, they wait
+    /// one frame, so a client that commits without damage cannot make us
+    /// spin.
+    pub fn after_frame(&mut self, drawn: bool) {
+        self.render_failures = 0;
+        self.last_empty_pass = (!drawn).then(Instant::now);
         if drawn {
+            if let Some(t) = self.callbacks_timer.take() {
+                self.handle.remove(t);
+            }
             self.send_frame_callbacks();
         } else if self.callbacks_timer.is_none() {
             let d = self.frame_duration();

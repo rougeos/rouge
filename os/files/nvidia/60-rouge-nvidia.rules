@@ -1,0 +1,19 @@
+# Nvidia's device nodes (spec 28; task T234): made by
+# /usr/libexec/rouge/nvidia-device-nodes, which makes whatever the loaded
+# modules need and is safe to run any number of times.
+#
+# As distributions that package the driver do, from udev (Fedora's
+# negativo17 packages run nvidia-modprobe from a rule like these); our
+# image has no nvidia-modprobe, so a small program of ours makes the nodes
+# the same way.
+#
+# When: on each of the three modules' load (a module's "add" event comes
+# after its initialisation, so its devices are registered by then), when a
+# card is bound to the driver (a card bound again later), and on the
+# card's DRM nodes, so that the nodes exist before udev announces the card
+# to logind and to a compositor (RUN runs before the event is passed on).
+# The test image's switch to nouveau or none keeps the modules from
+# loading, so none of these events happens.
+ACTION=="add", SUBSYSTEM=="module", KERNEL=="nvidia|nvidia_modeset|nvidia_uvm", RUN+="/usr/libexec/rouge/nvidia-device-nodes"
+ACTION=="bind", SUBSYSTEM=="pci", DRIVER=="nvidia", RUN+="/usr/libexec/rouge/nvidia-device-nodes"
+ACTION=="add", SUBSYSTEM=="drm", KERNEL=="card[0-9]*|renderD[0-9]*", DRIVERS=="nvidia", RUN+="/usr/libexec/rouge/nvidia-device-nodes"

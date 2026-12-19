@@ -23,6 +23,10 @@ depends:
 - freedesktop-sdk.bst:components/noto-fonts.bst
 - freedesktop-sdk.bst:components/noto-cjk.bst
 - freedesktop-sdk.bst:components/noto-emoji.bst
+# Our own compositor, rouge-compositor (task T240, stage one): in the
+# TEST/dev image only, started by nothing; never in a product image (the
+# lint job checks).
+- rouge/compositor.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the

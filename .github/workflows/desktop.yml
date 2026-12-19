@@ -56,13 +56,14 @@ jobs:
         rustc --version
         cargo clippy --version
     - name: Build
-      run: cargo build --locked --release --bins --examples
+      # The release profile with overflow checks on (Cargo.toml's [profile.checked]).
+      run: cargo build --locked --profile checked --bins --examples
     - name: Clippy
       run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: Headless check (pixman and OpenGL ES on llvmpipe)
       run: |
         mkdir -p ../../build
-        python3 -I test/headless-check.py --renderer all --target target/release 2>&1 | tee ../../build/headless-check.log
+        python3 -I test/headless-check.py --renderer all --target target/checked 2>&1 | tee ../../build/headless-check.log
         exit "${PIPESTATUS[0]}"
     - name: Keep the check's log
       if: always()

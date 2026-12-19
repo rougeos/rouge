@@ -21,12 +21,15 @@ use smithay::{
         wayland_server::{Resource, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Point, Rectangle, Serial, Size},
-    wayland::{compositor::with_states, shell::xdg::SurfaceCachedState},
+    wayland::{
+        compositor::with_states,
+        shell::xdg::{SurfaceCachedState, XdgToplevelSurfaceData},
+    },
 };
 
-use crate::state::Comp;
+use smithay::utils::IsAlive;
 
-const BTN_LEFT: u32 = 0x110;
+use crate::state::Comp;
 
 /// The grab a move or resize request may take: the pointer's own, started by
 /// a press on one of the same client's surfaces.
@@ -100,15 +103,21 @@ impl PointerGrab<Comp> for MoveGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
+        // A window destroyed or unmapped during the move is not put back.
+        if !self.window.alive() || data.space.element_location(&self.window).is_none() {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+            return;
+        }
         let delta = event.location - self.start_data.location;
         let loc = (self.initial.to_f64() + delta).to_i32_round();
-        data.space.map_element(self.window.clone(), loc, true);
+        data.space.relocate_element(&self.window, loc);
         data.schedule_redraw();
     }
 
     fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
         handle.button(data, event);
-        if !handle.current_pressed().contains(&BTN_LEFT) {
+        // Ends with the button that started it.
+        if !handle.current_pressed().contains(&self.start_data.button) {
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }
@@ -134,7 +143,9 @@ enum ResizeState {
     #[default]
     Idle,
     Resizing { edges: u32, initial: Rectangle<i32, Logical> },
-    LastCommit { edges: u32, initial: Rectangle<i32, Logical> },
+    /// Released: until the client commits the state of the last configure
+    /// (its serial), commits still keep the opposite edge in place.
+    LastCommit { edges: u32, initial: Rectangle<i32, Logical>, serial: Option<Serial> },
 }
 
 fn with_resize_state<T>(surface: &WlSurface, f: impl FnOnce(&mut ResizeState) -> T) -> T {
@@ -177,6 +188,10 @@ impl PointerGrab<Comp> for ResizeGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
+        if !self.window.alive() {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+            return;
+        }
         let mut d = event.location - self.start_data.location;
         let (mut w, mut h) = (self.initial.size.w, self.initial.size.h);
         if self.edges & (LEFT | RIGHT) != 0 {
@@ -208,18 +223,10 @@ impl PointerGrab<Comp> for ResizeGrab {
 
     fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
         handle.button(data, event);
-        if handle.current_pressed().contains(&BTN_LEFT) {
+        if handle.current_pressed().contains(&self.start_data.button) {
             return;
         }
         handle.unset_grab(self, data, event.serial, event.time, true);
-        let tl = self.window.toplevel().unwrap();
-        tl.with_pending_state(|s| {
-            s.states.unset(xdg_toplevel::State::Resizing);
-            s.size = Some(self.last_size);
-        });
-        tl.send_pending_configure();
-        let (edges, initial) = (self.edges, self.initial);
-        with_resize_state(tl.wl_surface(), |s| *s = ResizeState::LastCommit { edges, initial });
     }
 
     pass_through!();
@@ -228,7 +235,21 @@ impl PointerGrab<Comp> for ResizeGrab {
         &self.start_data
     }
 
-    fn unset(&mut self, _data: &mut Comp) {}
+    /// However the grab ends (released, or replaced by another grab), the
+    /// window leaves the resizing state.
+    fn unset(&mut self, _data: &mut Comp) {
+        let Some(tl) = self.window.toplevel() else { return };
+        if !tl.alive() {
+            return;
+        }
+        tl.with_pending_state(|s| {
+            s.states.unset(xdg_toplevel::State::Resizing);
+            s.size = Some(self.last_size);
+        });
+        let serial = tl.send_pending_configure();
+        let (edges, initial) = (self.edges, self.initial);
+        with_resize_state(tl.wl_surface(), |s| *s = ResizeState::LastCommit { edges, initial, serial });
+    }
 }
 
 /// On each commit of a toplevel being resized by its top or left edge, keep
@@ -240,24 +261,33 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
     };
     let Some(mut loc) = state.space.element_location(&window) else { return };
     let size = window.geometry().size;
+    let acked = with_states(surface, |states| {
+        states
+            .data_map
+            .get::<XdgToplevelSurfaceData>()
+            .and_then(|d| d.lock().ok().and_then(|d| d.last_acked.as_ref().map(|c| c.serial)))
+    });
     let moved = with_resize_state(surface, |s| {
         let (edges, initial) = match *s {
             ResizeState::Idle => return false,
             ResizeState::Resizing { edges, initial } => (edges, initial),
-            ResizeState::LastCommit { edges, initial } => {
-                *s = ResizeState::Idle;
+            ResizeState::LastCommit { edges, initial, serial } => {
+                // Done once the last configure's state is committed.
+                if serial.is_none_or(|want| acked.is_some_and(|a| a >= want)) {
+                    *s = ResizeState::Idle;
+                }
                 (edges, initial)
             }
         };
         if edges & LEFT != 0 {
-            loc.x = initial.loc.x + (initial.size.w - size.w);
+            loc.x = initial.loc.x.saturating_add(initial.size.w.saturating_sub(size.w));
         }
         if edges & TOP != 0 {
-            loc.y = initial.loc.y + (initial.size.h - size.h);
+            loc.y = initial.loc.y.saturating_add(initial.size.h.saturating_sub(size.h));
         }
         edges & (LEFT | TOP) != 0
     });
     if moved {
-        state.space.map_element(window, loc, false);
+        state.space.relocate_element(&window, loc);
     }
 }

@@ -17,8 +17,9 @@ use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction, generi
 
 /// Under the user manager as a `Type=notify` unit: `NOTIFY_SOCKET` is set.
 /// Taken out of the environment at once, so nothing we start inherits it.
+/// Only an absolute path or an abstract name (`@...`) is used.
 pub fn take_notify_socket() -> Option<String> {
-    let v = std::env::var("NOTIFY_SOCKET").ok().filter(|s| !s.is_empty());
+    let v = std::env::var("NOTIFY_SOCKET").ok().filter(|s| s.len() > 1 && (s.starts_with('/') || s.starts_with('@')));
     // SAFETY: called at the start of main, before any other thread exists.
     unsafe { std::env::remove_var("NOTIFY_SOCKET") };
     v
@@ -26,14 +27,27 @@ pub fn take_notify_socket() -> Option<String> {
 
 /// `systemctl --user set-environment WAYLAND_DISPLAY=...`: the contract's
 /// first way, so that every unit and app the manager starts finds us.
+/// It is given `SET_ENV_TIMEOUT`: our SIGTERM waits in the signalfd while
+/// it runs, so a user manager that does not answer must not hold us.
 pub fn export_wayland_display(socket: &str) -> Result<(), String> {
+    const SET_ENV_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
     let mut cmd = Command::new("systemctl");
     cmd.args(["--user", "set-environment", &format!("WAYLAND_DISPLAY={socket}")]);
     unblock_signals_in_child(&mut cmd);
-    let st = cmd
-        .status()
-        .map_err(|e| format!("systemctl: {e}"))?;
-    if st.success() { Ok(()) } else { Err(format!("systemctl --user set-environment: {st}")) }
+    let mut child = cmd.spawn().map_err(|e| format!("systemctl: {e}"))?;
+    let until = std::time::Instant::now() + SET_ENV_TIMEOUT;
+    loop {
+        match child.try_wait().map_err(|e| format!("systemctl: {e}"))? {
+            Some(st) if st.success() => return Ok(()),
+            Some(st) => return Err(format!("systemctl --user set-environment: {st}")),
+            None if std::time::Instant::now() >= until => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("systemctl --user set-environment: no answer in {SET_ENV_TIMEOUT:?}"));
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(10)),
+        }
+    }
 }
 
 /// One sd_notify datagram (`READY=1`, `STATUS=...`).
@@ -55,8 +69,10 @@ pub fn quit_on_signals<D: 'static>(handle: &LoopHandle<'static, D>, on_signal: f
         libc::sigemptyset(&mut set);
         libc::sigaddset(&mut set, libc::SIGTERM);
         libc::sigaddset(&mut set, libc::SIGINT);
-        if libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut()) != 0 {
-            return Err(io::Error::last_os_error());
+        // pthread_sigmask returns the error number; it does not set errno.
+        let r = libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
+        if r != 0 {
+            return Err(io::Error::from_raw_os_error(r));
         }
         let fd = libc::signalfd(-1, &set, libc::SFD_NONBLOCK | libc::SFD_CLOEXEC);
         if fd < 0 {
@@ -95,13 +111,18 @@ pub fn unblock_signals_in_child(cmd: &mut Command) {
 /// The logind session this compositor draws for: `XDG_SESSION_ID`, else the
 /// user's display session, as libseat's logind backend finds it.
 pub fn logind_session_id() -> Option<String> {
-    if let Some(id) = std::env::var("XDG_SESSION_ID").ok().filter(|s| !s.is_empty()) {
-        return Some(id);
+    // An id is a name in /run/systemd/sessions: letters, digits, '-' and
+    // '_' only (logind's own rule is stricter), so it can name no other file.
+    let valid = |s: &String| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if let Ok(id) = std::env::var("XDG_SESSION_ID")
+        && !id.is_empty()
+    {
+        return Some(id).filter(valid);
     }
     // SAFETY: getuid cannot fail.
     let uid = unsafe { libc::getuid() };
     let user = std::fs::read_to_string(format!("/run/systemd/users/{uid}")).ok()?;
-    user.lines().find_map(|l| l.strip_prefix("DISPLAY=")).map(str::to_string).filter(|s| !s.is_empty())
+    user.lines().find_map(|l| l.strip_prefix("DISPLAY=")).map(str::to_string).filter(valid)
 }
 
 /// Whether logind still has the session: its record in /run/systemd/sessions

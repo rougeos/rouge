@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Check a kernel's configuration against what our image needs.
+
+    kernel-check KERNEL_OR_CONFIG [REQUIRED_LIST]
+
+KERNEL_OR_CONFIG is a .config file, or a kernel boot image built with
+IKCONFIG (an arm64 Image, an arm64 EFI zboot vmlinuz, or an x86 bzImage whose
+payload is gzip, zstd or xz): the embedded configuration is read out of it.
+REQUIRED_LIST defaults to kernel-required-options beside this script.
+Prints the page size and each option that is missing or of the wrong kind;
+exits 1 if a "need" option is missing, 0 otherwise.
+"""
+import gzip, lzma, os, re, struct, sys, zlib
+
+def zstd_decompress(b):
+    import subprocess
+    return subprocess.run(["zstd", "-q", "-d", "-c"], input=b, capture_output=True).stdout
+
+def ikconfig(data, depth=0):
+    i = data.find(b"IKCFG_ST")
+    if i >= 0:
+        return gzip.decompress(data[i + 8:data.find(b"IKCFG_ED", i)]).decode()
+    if depth > 2:
+        return None
+    # arm64 EFI zboot: "zimg" at offset 4, payload offset and size, compressor name.
+    if data[4:8] == b"zimg":
+        off, size = struct.unpack_from("<II", data, 8)
+        comp = data[24:56].split(b"\0")[0].decode()
+        p = data[off:off + size]
+        inner = {"gzip": lambda b: zlib.decompress(b, 31), "zstd": zstd_decompress,
+                 "xz": lzma.decompress, "lzma": lzma.decompress}.get(comp, lambda b: b"")(p)
+        return ikconfig(inner, depth + 1)
+    # Otherwise try every compressed stream we can find (bzImage, Image.gz).
+    for magic, fn in ((b"\x1f\x8b\x08", lambda b: zlib.decompressobj(31).decompress(b)),
+                      (b"\x28\xb5\x2f\xfd", zstd_decompress),
+                      (b"\xfd7zXZ\x00", lambda b: lzma.LZMADecompressor().decompress(b))):
+        j = data.find(magic)
+        while j >= 0:
+            try:
+                out = fn(data[j:])
+                if out and b"IKCFG_ST" in out:
+                    return ikconfig(out, depth + 1)
+            except Exception:
+                pass
+            j = data.find(magic, j + 1)
+    return None
+
+src = sys.argv[1]
+req = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.realpath(__file__)), "kernel-required-options")
+raw = open(src, "rb").read()
+text = raw.decode(errors="replace") if raw.startswith(b"#") or b"\nCONFIG_" in raw[:4096] else ikconfig(raw)
+if text is None:
+    print(f"kernel-check: no configuration found in {src} (built without IKCONFIG?); give its .config instead")
+    sys.exit(2)
+cfg = dict(re.findall(r"^CONFIG_([A-Z0-9_]+)=(.*)$", text, re.M))
+page = {"14": "16 KiB", "12": "4 KiB", "16": "64 KiB"}.get(cfg.get("PAGE_SHIFT", ""), "unknown")
+print(f"kernel-check: {src}: page size {page}, {len(cfg)} options set")
+bad = 0
+for line in open(req):
+    line = line.split("#", 1)[0].rstrip() if line.lstrip().startswith("#") else line.rstrip()
+    m = re.match(r"^(need|want)\s+([A-Z0-9_]+)\s+(ym|y|m)\s+(.*)$", line)
+    if not m:
+        continue
+    kind, name, ok, why = m.groups()
+    v = cfg.get(name)
+    if v in ("y", "m") and v in ok:
+        continue
+    state = "not set" if v is None else f"={v} (needs {'built in' if ok == 'y' else ok})"
+    print(f"  {kind.upper()} {name} {state}: {why}")
+    bad += kind == "need"
+print(f"kernel-check: {bad} required option(s) missing")
+sys.exit(1 if bad else 0)

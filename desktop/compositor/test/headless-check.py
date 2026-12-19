@@ -17,13 +17,14 @@ the control socket only:
      client is dropped;
   7. SIGTERM: the compositor exits 0 and removes its sockets.
 
-Usage (from desktop/compositor, after `cargo build --release --examples`):
+Usage (from desktop/compositor, after `cargo build --profile checked --bins --examples`):
 
     python3 -I test/headless-check.py [--renderer pixman|gles|all] [--target DIR]
 
 Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 """
 import argparse
+import select
 import json
 import os
 import signal
@@ -264,12 +265,14 @@ def stalled_reader(renderer, ctl, target, cenv):
             time.sleep(0.1)
         got = len(lines) - start
         check(slow < 0.5, f"{renderer}: with a stalled reader, frames answered within {slow * 1000:.0f} ms")
+        r = ask(ctl, {"cmd": "picture"}, timeout=2)
+        check(not r.get("ok") and "busy" in r.get("error", ""), f"{renderer}: a second picture while one is being sent is refused: {r.get('error')} (security 5)")
         check(got >= 20, f"{renderer}: with a stalled reader, the animated window got {got} frame callbacks in about 1 s")
 
-        # The stalled client is dropped once it has read nothing for 2 s;
-        # then its socket ends after what was already in flight.
-        time.sleep(3.0)
-        hog.settimeout(2)
+        # The stalled client is dropped once its answer is not all read
+        # within 5 s; then its socket ends after what was in flight.
+        time.sleep(5.0)
+        hog.settimeout(3)
         try:
             while hog.recv(1 << 20):
                 pass
@@ -285,14 +288,494 @@ def stalled_reader(renderer, ctl, target, cenv):
         anim.wait(5)
 
 
+class Probe:
+    """examples/probe-client: one command a line, one answer a line."""
+
+    def __init__(self, target, cenv):
+        self.p = subprocess.Popen([os.path.join(target, "examples", "probe-client")], env=cenv,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+    def __call__(self, line, timeout=10):
+        try:
+            self.p.stdin.write(line + "\n")
+            self.p.stdin.flush()
+        except OSError:
+            return "(probe gone)"
+        r, _, _ = select.select([self.p.stdout], [], [], timeout)
+        return self.p.stdout.readline().strip() if r else "(no answer)"
+
+    def close(self):
+        try:
+            self.p.stdin.write("quit\n")
+            self.p.stdin.flush()
+            self.p.wait(5)
+        except Exception:
+            self.p.kill()
+            self.p.wait()
+
+
+def start(renderer, target, rt, name, extra_env=None, extra_args=()):
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    log = open(os.path.join(rt, name + ".log"), "w")
+    comp = subprocess.Popen(
+        [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
+         "--renderer", renderer, "--socket", name, "--control", *extra_args],
+        env=env, stdout=log, stderr=subprocess.STDOUT)
+    ctl = os.path.join(rt, name + ".control")
+    wait_for(lambda: os.path.exists(ctl))
+    return comp, ctl, dict(env, WAYLAND_DISPLAY=name), log
+
+
+def stop(comp, log):
+    comp.send_signal(signal.SIGTERM)
+    try:
+        comp.wait(10)
+    except subprocess.TimeoutExpired:
+        comp.kill()
+    log.close()
+
+
+def window(ctl, app_id="org.rouge.CompositorProbe", nth=0):
+    ws = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == app_id]
+    return ws[nth] if len(ws) > nth else None
+
+
+def protocol(renderer, target, work):
+    """The review's protocol findings (T239), each a check."""
+    rt = os.path.join(work, renderer + "-protocol")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-proto")
+    probes = []
+    try:
+        # 2. The first frame comes without any event to wake the loop.
+        time.sleep(1.0)
+        f = ask(ctl, {"cmd": "frames"})["frames"]
+        late = (f["first_frame_ms"] or 1e9) - (f["ready_ms"] or 0)
+        check(f["first_frame_ms"] is not None and late < 200,
+              f"{renderer}: first frame drawn with no client, {late:.0f} ms after ready (finding 2)")
+
+        # 13. Two requests in one write: two answers.
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(2)
+            s.connect(ctl)
+            s.sendall(b'{"cmd":"info"}\n{"cmd":"frames"}\n')
+            buf = b""
+            try:
+                while buf.count(b"\n") < 2:
+                    c = s.recv(1 << 16)
+                    if not c:
+                        break
+                    buf += c
+            except socket.timeout:
+                pass
+            check(buf.count(b"\n") == 2, f"{renderer}: two batched control requests, {buf.count(b'\n')} answers (finding 13)")
+
+        # 14. A request, then the client's writing half closed: still answered.
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(2)
+            s.connect(ctl)
+            s.sendall(b'{"cmd":"frames"}\n')
+            s.shutdown(socket.SHUT_WR)
+            try:
+                buf = s.recv(1 << 16)
+            except socket.timeout:
+                buf = b""
+            check(buf.endswith(b"\n"), f"{renderer}: answered after the client closed its writing half (finding 14)")
+
+        # Security 5: at most four control connections at once.
+        held = []
+        for _ in range(4):
+            c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            c.connect(ctl)
+            held.append(c)
+        time.sleep(0.2)
+        fifth = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        fifth.settimeout(2)
+        fifth.connect(ctl)
+        try:
+            fifth.sendall(b'{"cmd":"frames"}\n')
+            got = fifth.recv(1 << 16)
+        except OSError:
+            got = b""
+        check(got == b"", f"{renderer}: a fifth control connection is closed (security 5)")
+        for c in held + [fifth]:
+            c.close()
+        time.sleep(0.2)
+        check(ask(ctl, {"cmd": "frames"}, timeout=2).get("ok"), f"{renderer}: connections closed, the socket answers again (security 5)")
+
+        # 11. A window mapped under the pointer gets the pointer without a motion.
+        a = Probe(target, cenv)
+        probes.append(a)
+        check(a("toplevel 300 200 3355aa feedback") == "ok", f"{renderer}: probe window mapped")
+        # 6. Presentation feedback for the window's first frame.
+        r = a("feedback 1000")
+        check(r == "presented 1 discarded 0", f"{renderer}: feedback for the first frame: {r} (finding 6)")
+        r = a("pointer")
+        check(r.startswith("enter 1"), f"{renderer}: the pointer enters a window mapped under it: {r} (finding 11)")
+
+        # 8. set_maximized twice, and the decoration mode twice: each answered by a configure.
+        r1, r2 = a("maximize"), a("maximize")
+        check(r1 != "configures 0" and r2 != "configures 0", f"{renderer}: set_maximized twice: {r1}; {r2} (finding 8)")
+        d1, d2 = a("decoration"), a("decoration")
+        check(not d1.startswith("configures 0") and not d2.startswith("configures 0") and not d1.endswith(" 0") and not d2.endswith(" 0"),
+              f"{renderer}: decoration set_mode twice: {d1}; {d2} (finding 8)")
+
+        # 5. Unmapped by a null buffer, then mapped again. (The unmap resets
+        # the window's title and app id: it is followed by its id.)
+        wid = window(ctl)["id"]
+        by_id = lambda: next((x for x in ask(ctl, {"cmd": "windows"})["windows"] if x["id"] == wid), None)
+        a("unmap")
+        w = wait_for(lambda: (lambda x: x if x and not x["mapped"] and not x["focused"] else None)(by_id()), 2)
+        check(w is not None, f"{renderer}: a null buffer unmaps the window and takes its focus: {by_id()} (finding 5)")
+        r = a("remap", 3)
+        w = wait_for(lambda: (lambda x: x if x and x["mapped"] else None)(by_id()), 2)
+        check(r == "ok" and w is not None and w["x"] is not None, f"{renderer}: mapped again: {r}, {by_id()} (finding 5)")
+        r = a("frame 1000")
+        check(r == "done 1", f"{renderer}: frame callbacks after the remap: {r} (finding 5)")
+
+        try:
+            # 7. A popup destroyed on an idle desktop leaves no pixels behind.
+            d = Probe(target, cenv)
+            probes.append(d)
+            d("toplevel 120 120 3355aa")
+            r = d("popup 40 40 ff0000")
+            w = [x for x in ask(ctl, {"cmd": "windows"})["windows"] if x["focused"]][0]
+            time.sleep(0.2)
+            px = (w["x"] + 10, w["y"] + 10)
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            check(close(pixel(rows, *px), (255, 0, 0)), f"{renderer}: the popup is drawn at {px}: {pixel(rows, *px)}")
+            d("popup-destroy")
+            time.sleep(0.3)
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            check(not close(pixel(rows, *px), (255, 0, 0)), f"{renderer}: the destroyed popup is gone: {pixel(rows, *px)} (finding 7)")
+        except Exception as e:
+            check(False, f"{renderer}: finding 7 raised {e!r}")
+
+        try:
+            # 9. A second window opened maximized fills the output, no cascade.
+            b = Probe(target, cenv)
+            probes.append(b)
+            b("toplevel 200 100 aa5533")
+            c = Probe(target, cenv)
+            probes.append(c)
+            c("toplevel 100 100 55aa33 maximized")
+            ws = [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "org.rouge.CompositorProbe"]
+            m = [w for w in ws if (w["width"], w["height"]) == SIZE]
+            check(len(m) == 1 and (m[0]["x"], m[0]["y"]) == (0, 0), f"{renderer}: a window opened maximized is at 0,0 and fills the output: {ws} (finding 9)")
+        except Exception as e:
+            check(False, f"{renderer}: finding 9 raised {e!r}")
+
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+        print("    log: " + open(os.path.join(rt, "wayland-proto.log")).read().strip().replace("\n", "\n    "), flush=True)
+
+
+def popup_grabs(renderer, target, work):
+    """Security review 1: a client without the focus cannot take a popup grab."""
+    rt = os.path.join(work, renderer + "-grabs")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-grabs", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    try:
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 500 60 aa5533")  # wider than A and lower: neither covers the other
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 300 200 3355aa")
+        focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        before = focused()
+        r = b("popup 40 40 ff0000 grab 0")
+        check(r == "ok done 1", f"{renderer}: a popup grab by a client without the focus is refused with popup_done: {r} (security 1)")
+        check(focused() == before and before, f"{renderer}: the focused window keeps the keyboard: {before} -> {focused()} (security 1)")
+        u = Probe(target, cenv)
+        probes.append(u)
+        u("toplevel 100 100 5533aa nobuffer")
+        r = u("popup 40 40 ff0000 grab 1")
+        check(r == "ok done 1", f"{renderer}: a popup grab on an unmapped window is refused: {r} (security 1)")
+        check(focused() == before, f"{renderer}: the focused window still keeps the keyboard: {focused()} (security 1)")
+
+        # A genuine but old serial: B is clicked, then the user moves on to
+        # A (a click and a key); B's serial no longer gives it a grab.
+        u.close()
+        probes.remove(u)
+        wins = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]}
+        wb, wa = sorted(wins.values(), key=lambda w: w["id"])[:2]
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        # A point of each that the other does not cover (whichever is on top).
+        free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)
+                                 for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, x, y))
+        pb, pa = free(wb, wa), free(wa, wb)
+        ask(ctl, {"cmd": "test_click", "x": pb[0], "y": pb[1]})
+        sb = b("serial")
+        check(focused() == [wb["id"]] and sb != "serial 0", f"{renderer}: a click gives B the focus and a serial: {focused()}, {sb} (security 1)")
+        ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        check(focused() == [wa["id"]], f"{renderer}: a click gives A the focus back: {focused()} (security 1)")
+        b("popup-destroy")
+        r = b(f"popup 40 40 ff0000 grab {sb.split()[1]}")
+        check(r == "ok done 1", f"{renderer}: B's genuine serial from before A was used is refused: {r} (security 1)")
+        check(focused() == [wa["id"]], f"{renderer}: A keeps the keyboard: {focused()} (security 1)")
+        # The ordinary case: a client clicked just now opens its menu.
+        ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
+        a("popup-destroy")
+        r = a("popup 40 40 ff0000 grab last")
+        check(r == "ok done 0", f"{renderer}: a menu opened with the serial of the click just made keeps its grab: {r} (security 1)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def bad_options(target):
+    """Security 18: options that would break the output are refused (exit 2);
+    security 11: a control socket outside XDG_RUNTIME_DIR is refused."""
+    with tempfile.TemporaryDirectory() as rt, tempfile.TemporaryDirectory() as other:
+        os.chmod(rt, 0o700)
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt)
+        r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", "--control", "--control-path",
+                            os.path.join(other, "c")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        check(r.returncode == 1 and not os.listdir(other), f"a control socket outside XDG_RUNTIME_DIR is refused: exit {r.returncode} (security 11)")
+    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"]):
+        r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", *opts],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        check(r.returncode == 2, f"{' '.join(opts)} is refused: exit {r.returncode} (security 18)")
+
+
+def faults(renderer, target, work):
+    """1. Failed renders: the next frames still come (the test-only
+    injection makes the first N renders of the headless backend fail)."""
+    rt = os.path.join(work, renderer + "-faults")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-faults", {"ROUGE_COMPOSITOR_TEST_FAIL_RENDERS": "3"})
+    try:
+        time.sleep(1.0)
+        f = ask(ctl, {"cmd": "frames"})["frames"]
+        check(f["drawn"] >= 1, f"{renderer}: after 3 failed renders the first frame is drawn: {f['drawn']} (finding 1)")
+        a = Probe(target, cenv)
+        try:
+            a("toplevel 100 100 3355aa")
+            r = a("frame 1000")
+            check(r == "done 1", f"{renderer}: frame callbacks after failed renders: {r} (finding 1)")
+        finally:
+            a.close()
+    finally:
+        stop(comp, log)
+
+
+class ShellProbe:
+    """examples/probe-client started by the compositor as a shell process
+    (--shell): it connects to our socket and takes its commands there."""
+
+    def __init__(self, listener, timeout=10):
+        listener.settimeout(timeout)
+        self.s, _ = listener.accept()
+        self.buf = b""
+
+    def __call__(self, line, timeout=10):
+        try:
+            self.s.sendall((line + "\n").encode())
+        except OSError:
+            return "(probe gone)"
+        end = time.monotonic() + timeout
+        while b"\n" not in self.buf:
+            left = end - time.monotonic()
+            r, _, _ = select.select([self.s], [], [], max(left, 0))
+            if not r:
+                return "(no answer)"
+            chunk = self.s.recv(4096)
+            if not chunk:
+                return "(probe gone)"
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return line.decode().strip()
+
+    def close(self):
+        self.s.close()
+
+
+def shell(renderer, target, work):
+    """T241: the shell's processes, on connections the compositor makes;
+    layer-shell there only; layer surfaces laid out; restarts."""
+    rt = os.path.join(work, renderer + "-shell")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-shell", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", f"{probe} --connect {sock}"))
+    ordinary = []
+    sh = None
+    try:
+        sh = ShellProbe(listener)
+        o = Probe(target, cenv)
+        ordinary.append(o)
+        check(o("has zwlr_layer_shell_v1") == "no", f"{renderer}: an ordinary client is not offered layer-shell (T241)")
+        check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the shell process is offered layer-shell (T241)")
+
+        def picture():
+            r = ask(ctl, {"cmd": "picture"})
+            return png_rgba(r["png"])[2]
+
+        def win(probe_id):
+            return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == probe_id)
+
+        def newest():
+            return max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+
+        focused = lambda: [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+
+        # Background under a window, overlay over it.
+        r = sh("layer bg background 0 0 202020 anchor=tblr")
+        check(r == f"configured {SIZE[0]} {SIZE[1]}", f"{renderer}: a background anchored to four edges is given the output's size: {r} (T241)")
+        o("toplevel 300 200 3355aa")
+        a = newest()
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, a["x"] + 20, a["y"] + 20), (0x33, 0x55, 0xAA)), f"{renderer}: the window is drawn over the background (T241)")
+        check(close(pixel(rows, 5, SIZE[1] - 5), (0x20, 0x20, 0x20)), f"{renderer}: the background is drawn where no window is: {pixel(rows, 5, SIZE[1] - 5)} (T241)")
+        m = max(a["x"], a["y"]) + 10
+        sh(f"layer ov overlay 60 60 ff00ff anchor=tl margin={m}")
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, m + 10, m + 10), (0xFF, 0x00, 0xFF)), f"{renderer}: an overlay is drawn over the window: {pixel(rows, m + 10, m + 10)} (T241)")
+        sh("layer-destroy ov")
+        time.sleep(0.1)
+        rows = picture()
+        check(close(pixel(rows, m + 10, m + 10), (0x33, 0x55, 0xAA)), f"{renderer}: a destroyed overlay is gone from the screen (T241)")
+
+        # A bar with an exclusive zone: new and maximized windows avoid it.
+        r = sh("layer bar top 0 30 cc0000 anchor=tlr exclusive=30")
+        check(r == f"configured {SIZE[0]} 30", f"{renderer}: a top bar is as wide as the output: {r} (T241)")
+        o2 = Probe(target, cenv)
+        ordinary.append(o2)
+        o2("toplevel 200 100 aa5533 maximized")
+        mx = newest()
+        want = {"x": 0, "y": 30, "width": SIZE[0], "height": SIZE[1] - 30}
+        check({k: mx[k] for k in want} == want, f"{renderer}: a maximized window fills the output less the bar: {mx} (T241)")
+        o3 = Probe(target, cenv)
+        ordinary.append(o3)
+        o3("toplevel 100 500 5533aa")
+        c = newest()
+        check(c["y"] >= 30, f"{renderer}: a new window is placed below the bar: y {c['y']} (T241)")
+        sh("layer-destroy bar")
+        o2("frame 500")
+        mx2 = win(mx["id"])
+        check((mx2["y"], mx2["height"]) == (0, SIZE[1]), f"{renderer}: with the bar gone, the maximized window is given the whole output: {mx2} (T241)")
+
+        # An exclusive-keyboard overlay takes the keys and gives them back.
+        check(focused() == [c["id"]], f"{renderer}: the newest window has the keyboard: {focused()} (T241)")
+        k0, s0 = o3("keys"), sh("keys")
+        sh("layer kb overlay 100 100 00ff00 keyboard=exclusive")
+        check(focused() == [], f"{renderer}: an exclusive overlay takes the keyboard from the window: {focused()} (T241)")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k1, s1 = o3("keys"), sh("keys")
+        check(k1 == k0 and s1.split()[1] == str(int(s0.split()[1]) + 1), f"{renderer}: the key goes to the overlay, not the window: {k0}->{k1}, {s0}->{s1} (T241)")
+        ask(ctl, {"cmd": "test_click", "x": c["x"] + 10, "y": c["y"] + c["height"] - 10})
+        check(focused() == [], f"{renderer}: a click on a window does not take the keyboard from it: {focused()} (T241)")
+        sh("layer-destroy kb")
+        check(focused() == [c["id"]], f"{renderer}: the keyboard goes back to the window when the overlay goes: {focused()} (T241)")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k2 = o3("keys")
+        check(k2.split()[1] == str(int(k1.split()[1]) + 1), f"{renderer}: the window gets the keys again: {k1}->{k2} (T241)")
+
+        # A killed shell process is started again, three times in a minute;
+        # the fourth death is final. The rest of the desktop goes on. Its
+        # bar's space is held while it is away: a window maximized in the
+        # gap still goes below where the bar was, and nothing moves when
+        # the bar comes back; when the process is left stopped, the space
+        # is released.
+        r = sh("layer menu-bar top 0 30 cc0000 anchor=tlr exclusive=30")
+        o2("frame 500")
+        check(win(mx["id"])["y"] == 30, f"{renderer}: the maximized window moves below a new bar: {win(mx['id'])} (T241)")
+        o5 = None
+        for n in range(1, 5):
+            pid = int(sh("pid").split()[1])
+            os.kill(pid, signal.SIGKILL)
+            sh.close()
+            try:
+                sh = ShellProbe(listener, timeout=3 if n == 4 else 10)
+                back = True
+            except OSError:
+                sh, back = None, False
+            check(back == (n < 4), f"{renderer}: shell process killed ({n} in a minute): started again {back} (T241)")
+            check(ask(ctl, {"cmd": "frames"}).get("ok"), f"{renderer}: the compositor answers after shell death {n} (T241)")
+            # The top window (one covered by another gets no frame callbacks).
+            top = o5 or o3
+            check(top("frame 1000") == "done 1", f"{renderer}: a window keeps its frames after shell death {n} (T241)")
+            if n == 1:
+                o5 = Probe(target, cenv)
+                ordinary.append(o5)
+                o5("toplevel 150 150 33aa55 maximized")
+                g = newest()
+                check((g["y"], g["height"]) == (30, SIZE[1] - 30), f"{renderer}: a window maximized while the bar's process is away goes below where the bar was: {g} (T241)")
+                r = sh("layer menu-bar top 0 30 cc0000 anchor=tlr exclusive=30")
+                o5("frame 500")
+                g2 = win(g["id"])
+                check((g2["y"], g2["height"]) == (30, SIZE[1] - 30), f"{renderer}: nothing moves when the bar comes back: {g2} (T241)")
+            if 1 < n < 4:
+                o2("frame 500")
+                check(win(mx["id"])["y"] == 30, f"{renderer}: the bar's space is held after shell death {n}: {win(mx['id'])} (T241)")
+            if sh is not None:
+                check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the restarted shell process is offered layer-shell (T241)")
+        o2("frame 500")
+        final = win(mx["id"])
+        check((final["y"], final["height"]) == (0, SIZE[1]), f"{renderer}: when the process is left stopped, the bar's space is released: {final} (T241)")
+        check(len(ask(ctl, {"cmd": "windows"})["windows"]) == 4, f"{renderer}: the windows are all still there (T241)")
+    finally:
+        for p in ordinary:
+            p.close()
+        if sh is not None:
+            sh.close()
+        stop(comp, log)
+
+    # Exit status 69 asks not to be started again (its last line is
+    # logged); and on the compositor's clean exit, its shell processes end.
+    name = "wayland-shell2"
+    cmdline = f"{probe} --connect {sock}"
+    comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", cmdline, "--shell", cmdline))
+    try:
+        quitter, stayer = ShellProbe(listener), ShellProbe(listener)
+        quitter("exit 69 no shell surface can be had here")
+        try:
+            listener.settimeout(3)
+            again = listener.accept()[0]
+            again.close()
+            restarted = True
+        except OSError:
+            restarted = False
+        check(not restarted, f"{renderer}: a shell process that exits 69 is not started again (T241)")
+        pid = int(stayer("pid").split()[1])
+    finally:
+        stop(comp, log)
+        listener.close()
+    text = open(os.path.join(rt, name + ".log")).read()
+    check("no shell surface can be had here" in text, f"{renderer}: its last line is in the compositor's log (T241)")
+    gone = wait_for(lambda: not os.path.exists(f"/proc/{pid}") or open(f"/proc/{pid}/stat").read().split(") ")[1][0] == "Z", 3)
+    check(gone and comp.returncode == 0, f"{renderer}: on a clean exit (status {comp.returncode}) the shell process is ended (T241)")
+    quitter.close()
+    stayer.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
-    ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/release")
+    ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     a = ap.parse_args()
+    bad_options(a.target)
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
         for r in (["pixman", "gles"] if a.renderer == "all" else [a.renderer]):
             run(r, a.target, work)
+            protocol(r, a.target, work)
+            popup_grabs(r, a.target, work)
+            shell(r, a.target, work)
+            faults(r, a.target, work)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
 
