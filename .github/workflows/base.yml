@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/delivery]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -757,6 +757,9 @@ jobs:
       actions: read
     steps: &lint-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    # The lab tag's decisions on each case (task T214), with no registry.
+    - name: Self-test of os/tools/lab-tag
+      run: os/tools/lab-tag self-test
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1078,6 +1081,46 @@ jobs:
     secrets: inherit
     with:
       run-id: ${{ github.run_id }}
+
+  # The lab's moving tag (task T214): rouge-lab:lab moves to the digest that
+  # this run's lab job pushed, only on a push to main, only when every image,
+  # lint, integrity, updates, accounts and lab job of the run has passed, and
+  # only when every commit holding the tag is older in main's history
+  # (os/tools/lab-tag, which stops with an error on anything it cannot read
+  # for certain). One at a time across runs: the group cancels nothing in
+  # progress (a third run waiting replaces the second's waiting job, which
+  # then shows as cancelled; the newer commit decides). On any other ref it
+  # only prints its decision. It needs registry rights, not the lab key: no
+  # environment.
+  lab-tag:
+    name: lab tag
+    needs: [image-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, updates, accounts, lab]
+    if: >-
+      always() && !cancelled() && (inputs.kernel || 'rouge') == 'rouge' && needs.lab.result == 'success'
+      && needs.image-x86_64.result == 'success' && needs.image-aarch64.result == 'success'
+      && needs.lint-x86_64.result == 'success' && needs.lint-aarch64.result == 'success'
+      && needs.integrity.result == 'success' && needs.updates.result == 'success' && needs.accounts.result == 'success'
+    concurrency:
+      group: rouge-lab-tag
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Move the lab tag, or say why not
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DIGEST: ${{ needs.lab.outputs.digest }}
+      run: |
+        set -o pipefail
+        command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+        if [ "${{ github.event_name }}" = push ] && [ "${{ github.ref }}" = refs/heads/main ]; then mode=move; else mode=check; fi
+        os/tools/lab-tag "$mode" "${{ github.sha }}" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
 
   accounts:
     needs: image-x86_64
