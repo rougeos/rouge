@@ -50,9 +50,11 @@ Bricks 1, 2 and 2b do not depend on each other and run side by side; 2's tool an
 - **"Who holds this?" (T113).** The owner, 2026-12-18: "I don't think I said we needed a whole dedicated service for that. This was more of a guiding principles for OS dialogs (like deleting a file in the files app)." The coordinator had turned the principle (D88) into a privileged service that any local process can reach, and three review rounds went into hardening a surface the principle does not need. Kept on its branch; to be reworked as a library that a system app runs with the user's own rights, probably in the desktop layer. Its caller check and its rule from a process to an app are the part worth keeping: they go into brick 5 as a library (T198 is folded into it).
 - **Later, in this order when the bricks stand:** what the status items need from the base system (T197), the account storage hardening pass (T178, before a first release), swap on disk and hibernation (T086), the sleep rules (T090), localization (T172), a machine that crashes at every start (T054), SMB (T104), stress-test agents (T072).
 
-## Security faults found on the way, done as soon as their brick lands
+## Faults found on the way
 
 - **Credentials on the boot partition (T218).** Found by the dev image work (2b): every image, the product included, applies TPM-sealed credentials left on the EFI system partition, with no tie to the measured start-up state. Anything that once had root on a machine can therefore leave settings that are applied at every start, past the reset an immutable image gives. The fix is an allowlist in our own elements; it follows 2b, by the same hands, and goes to both outside review harnesses.
+
+- **A second sign-in refused (T227).** Seen once on 2026-12-18 on a 1 TB partition: the account service refused a sign-in for 1 MiB "not set aside". A user who cannot sign in cannot reach their files, so the cause is being found now, with the evidence kept; the fix goes to an outside review.
 
 ## Beside the plan, asked by the owner as not on the critical path
 
