@@ -27,6 +27,7 @@ import argparse
 import select
 import json
 import os
+import re
 import signal
 import socket
 import struct
@@ -321,7 +322,7 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=()):
     log = open(os.path.join(rt, name + ".log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", name, "--control", *extra_args],
+         "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",))],
         env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
@@ -842,6 +843,87 @@ def cascade(renderer, target, work):
         stop(comp, log)
 
 
+def pieces(renderer, target, work):
+    """T253: the shell's pieces from folders (README, "The shell's pieces
+    from folders"). Each piece is the probe, which connects to our socket;
+    which pieces started, and in which order, is read from the log. The
+    folders are the check's own (--shell-folders, lowest first), which the
+    rule on owners and modes does not cover (its unit test does)."""
+    rt = os.path.join(work, renderer + "-pieces")
+    os.mkdir(rt, 0o700)
+    img, mach = (os.path.join(rt, d) for d in ("image", "machine"))
+    for d in (img, mach):
+        os.mkdir(d)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(16)
+    probe = os.path.join(target, "examples", "probe-client")
+
+    def piece(folder, name, text):
+        with open(os.path.join(folder, name + ".shell"), "w") as f:
+            f.write(text)
+
+    def cmd(tag):
+        return f"command = {probe} --connect {sock} {tag}\n"
+
+    piece(img, "background", cmd("from-image") + "order = 10\n")
+    piece(mach, "background", "# the machine's own\n" + cmd("from-machine") + "order = 10\n")
+    piece(img, "dock", cmd("dock") + "order = 30\n")
+    piece(img, "menu-bar", cmd("menu-bar") + "order = 20\n")
+    piece(img, "launcher", cmd("launcher"))
+    piece(mach, "launcher", "\n")
+    piece(img, "no-command", "order = 5\n")
+    piece(mach, "missing-program", "command = /nonexistent/program --x\n")
+    piece(img, "typo", cmd("typo") + "ordr = 3\n")
+    with open(os.path.join(img, "notes.txt"), "w") as f:
+        f.write(cmd("not-a-piece"))
+
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-pieces", None, ("--shell-folders", f"{img}:{mach}"))
+    got = []
+    try:
+        listener.settimeout(5)
+        try:
+            while len(got) < 3:
+                got.append(listener.accept()[0])
+        except OSError:
+            pass
+        time.sleep(0.5)
+    finally:
+        stop(comp, log)
+        for c in got:
+            c.close()
+    text = open(os.path.join(rt, "wayland-pieces.log")).read()
+    started = [l for l in text.splitlines() if "started (pid" in l]
+    names = [m.group(1) for m in (re.search(r"shell process `([^`]*)`", l) for l in started) if m]
+    check(names == ["background", "menu-bar", "dock"] and len(got) == 3, f"{renderer}: the folders' pieces start, in order: {names}, {len(got)} connected (T253)")
+    check(any("from-machine" in l for l in started) and not any("from-image" in l for l in started),
+          f"{renderer}: the machine's file replaces the image's of the same name (T253)")
+    check("launcher" not in names, f"{renderer}: an empty file in the later folder removes the piece (T253)")
+    for bad in ("no-command", "missing-program", "typo"):
+        lines = [l for l in text.splitlines() if bad in l and "skipped" in l]
+        check(len(lines) == 1, f"{renderer}: a bad file ({bad}) is logged in one line and skipped: {lines} (T253)")
+    check("not-a-piece" not in text, f"{renderer}: a file that does not end in .shell is not read (T253)")
+
+    # Nothing under the user's control is read: a piece in the user's
+    # config folder does not start, with the default folders.
+    cfg = os.path.join(rt, "config")
+    os.makedirs(os.path.join(cfg, "rouge", "shell.d"))
+    piece(os.path.join(cfg, "rouge", "shell.d"), "background", cmd("user-folder"))
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-pieces2", {"XDG_CONFIG_HOME": cfg}, ("--socket", "wayland-pieces2"))
+    try:
+        listener.settimeout(3)
+        try:
+            listener.accept()[0].close()
+            came = True
+        except OSError:
+            came = False
+    finally:
+        stop(comp, log)
+    check(not came, f"{renderer}: a piece in the user's config folder is not started (T253)")
+    listener.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
@@ -855,6 +937,7 @@ def main():
             popup_grabs(r, a.target, work)
             shell(r, a.target, work)
             cascade(r, a.target, work)
+            pieces(r, a.target, work)
             faults(r, a.target, work)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
