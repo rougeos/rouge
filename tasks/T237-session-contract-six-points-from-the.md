@@ -5,7 +5,7 @@ status: done
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T08:12Z
+updated: 2026-12-19T09:14Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ The session contract (spec 34) and its units are right on the six points the des
 - 2026-12-19T08:12Z checked: Spec 34 says what clients get across a compositor restart (nothing: they exit, restarting them is the desktop's), and that the unprivileged-mode message under logind is expected
 - 2026-12-19T08:12Z checked: Proven in the Mac VM loop and by the session tests in one base run; read by the coordinator, merged, the desktop's coordinator told
 - 2026-12-19T08:12Z done
+- 2026-12-19T09:14Z Coordinator, on the lab desktop (Nvidia RTX 5080) after its update to main's image (lab/update.sh, restart 16 s, 0 failed units): 'rouge-session start dev' chose hardware rendering by itself ('the screen's card (card1) is driven by nvidia'), 60 fps from the EGL client. kill -9 of the compositor: the session target inactive and the dead socket removed within about 100 ms, the unit restarted after its one second, ready and the target active again at 1.33 s, the session unit active throughout; a client then draws at 61 fps. Stop: unit inactive with result success, no socket left, the text console back. The same with the desktop's own compositor in the unit (a drop-in under /run, removed after): ready in 243 ms, killed with a client connected: target inactive at 87 ms, back at 1.41 s; the connected client ended with an EGL error (expected: its compositor died), new clients 61 fps on EGL and Vulkan

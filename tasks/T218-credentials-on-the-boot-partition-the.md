@@ -1,11 +1,11 @@
 ---
 id: T218
 title: Credentials on the boot partition: the product image applies none it has not chosen
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-19T09:10Z
+updated: 2026-12-19T09:11Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ Security foundations; found by the dev image agent (T216) on 2026-12-18 while re
 - 2026-12-19T09:10Z Coordinator: read the last round's changes (the parser, the policy drop-ins, the eight masks, how a result now passes only when each of its checks ran) and the evidence of run 50463724397 in its report: PC, PA and PE pass with every control holding (the product's control and the db-signed add-ons apply the planted credential; each negative start shows Secure Boot on, the switch exactly [no], PID 1's skip line once in the initrd and once on the root, no credential taken in; the four extension images are each listed, refused and shown to work when let in by hand). Merged into main with decision D178 and spec 21 section 2.7 brought to what is built; conflicts with the Node merge resolved by me (the memory group now runs M1, D1, N1 and PC). The TPM lockout in the earlier run: the test's own doing by the agent's reading (four VM ends without a TPM shutdown on one TPM state), not verified; the question it raises for real machines (what repeated power cuts do to TPM-sealed things that are not exempt from the lockout) is added to T248
 - 2026-12-19T09:10Z checked: The names the product honours are written in a spec (none, or a short list with reasons)
 - 2026-12-19T09:10Z Its two remaining items are carried by the follow-ups and close there: the SSH announcement by T247 (what the preset enables), the PCR 12 question by T248
+- 2026-12-19T09:11Z done
