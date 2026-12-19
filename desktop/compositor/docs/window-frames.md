@@ -1,8 +1,8 @@
 # Window frames, and a way to handle a window that never depends on its app
 
-Design for task T120 (D93; open question Q211). Nothing here is built yet. It serves D86 (no single
+Design for task T120 (D93; open question Q211). Stages 1 and 2 (i), (ii) are built (sections below). It serves D86 (no single
 app, and no single piece of the desktop, can take the desktop down), D84 (the way back always
-works), D80 and D63 (the look is ours, classic macOS behaviour), and spec 15's "the compositor can
+works), D80 and D63 (the look is ours, classic macOS behavior), and spec 15's "the compositor can
 always draw its own frame".
 
 ## What is there today, and the facts this rests on
@@ -106,7 +106,7 @@ describes the client's own window and gives no power:
 - `set_drag_region(wl_region)`: where a press moves the window (the `movesWindow` nodes minus
   their controls and fields), in surface coordinates;
 - `set_controls(x, y)`: where the compositor puts **its** three buttons (the `windowControls`
-  place: start edge and centre line);
+  place: start edge and center line);
 - `set_corner_radius(r)` (section 5).
 
 All three are double-buffered and applied with the surface's commit, so they never disagree with
@@ -301,3 +301,11 @@ the slices it draws, so that no two elements of a frame share a buffer.
 The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
 machine: pixman 0.5 ms p95 without frames, 1.0 to 1.1 with; GLES on llvmpipe 2.2 and 5.5 to 5.7.
 The check's bounds are 5 ms (pixman) and 16.7 ms (GLES on llvmpipe).
+
+### Open points
+
+- **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
+  global, and a new one replaces the painter. Every shell process is declared by a root-owned file,
+  so this stays inside the trusted tier. When the real painter exists, the global is to be offered
+  to the piece declared as the painter, and to no other.
+- **GLES corners for dmabuf windows**: the shader path, measured on the lab's GPU (above).

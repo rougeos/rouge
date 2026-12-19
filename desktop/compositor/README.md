@@ -36,7 +36,7 @@ shares no build with the renderer.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
-  committed before the first frame, which is drawn in full: today, the background colour. The
+  committed before the first frame, which is drawn in full: today, the background color. The
   pixel-identical first frame and the fade are a later stage.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
@@ -181,7 +181,7 @@ shares no build with the renderer.
   the top and overlay layers) takes it while it is there, a click on a window does not take it
   back, and when it goes the keyboard returns to the window that had it. One output: a layer
   surface asking for another output gets this one.
-- **Windows.** A new window is placed on its first commit with a buffer. It is centred in the
+- **Windows.** A new window is placed on its first commit with a buffer. It is centered in the
   output less the layer surfaces' exclusive zones, and later windows cascade from there by the
   first step no shown window holds (a closed window frees its step); one
   opened maximized fills that area. It is told that area's size as its bounds, gets the keyboard (unless a menu
@@ -322,7 +322,8 @@ What a client can and cannot do today:
 - The control socket (above) reads the screen and is off unless asked for.
 - The painter's global, `rouge_painter_manager_v1`, is offered on the shell's connections only,
   as layer-shell is, and the compositor treats the painter as hostile all the same. There is one
-  painter: a client binds the global once, and a bind by another client replaces the painter,
+  painter: a client binds the global once in its life (a second bind, even after a destroy or
+  after being replaced, is an error), and a bind by another client replaces the painter,
   whose questions are dropped and whose requests are ignored from then on. Anything a painter
   sends that it was not asked, or not as asked, is a protocol error (codes in the XML), one log
   line, and the client is gone; the shell's restart rule (three in 60 s, then left stopped) bounds
@@ -443,7 +444,7 @@ control socket only, it checks:
 
 1. An idle compositor draws its first frame and then none for a second.
 2. A small client's window is listed with its title, app id and size, and has the keyboard.
-3. The picture holds the window's colour where the window is listed, and the background around
+3. The picture holds the window's color where the window is listed, and the background around
    it.
 4. With the window open and idle, no frame is drawn.
 5. The window goes with its client.
@@ -458,7 +459,7 @@ its finding: windows unmapped and mapped again, configures answered, popups and 
 (a client with no input of its own cannot take a grab, and the focused client keeps the
 keyboard), presentation feedback on a window's first frame, the pointer's focus on a window
 opened under it, frame callbacks through injected render failures
-(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honoured by the headless backend only), a grab refused
+(`ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N`, honored by the headless backend only), a grab refused
 for a serial from before the user moved to another client (clicks and keys sent through the
 control socket's `test_click` and `test_key`, which answer only when the headless backend is
 started with `ROUGE_COMPOSITOR_TEST_INPUT=1`), the control
@@ -488,7 +489,7 @@ corner resizes from them; `close ID` sends the polite close. The control socket'
 un-maximizes and moves it (`windows` reports `maximized`).
 
 Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
-shell process that hands over plain coloured pieces made in code and can be told to misbehave),
+shell process that hands over plain colored pieces made in code and can be told to misbehave),
 each check naming its point: an ordinary client is not offered the painter's global; a hello with
 nothing shown switches at once; the pieces shown with `test_piece` (test input only) are placed
 where asked; the painter killed and started again leaves every picture unchanged (three pictures
@@ -499,8 +500,12 @@ under its piece, 96 times by 24 painters, is a protocol error each time and the 
 memory does not grow; before any piece the fallback is drawn; a new painter replaces the old one,
 whose late answers are ignored, and its set comes all at once (pictures every 100 ms show no mix);
 a `failed`, a question left unanswered (its late answer dropped without an error), and a hello of
-the set shown each give up a coming set and keep the one shown; and once nothing is shown a new
-set asks for nothing.
+the set shown each give up a coming set and keep the one shown; a painter that destroys its link
+and binds again, and a replaced painter that binds again, are each `already_bound` (the new
+painter's set comes in untouched); with 40 pieces shown and the first 32 answers failed, the last
+8 are asked and placed on a still screen; a second answer to a question is dropped, and a piece
+for a serial asked of an earlier painter is `unasked`; and once nothing is shown a new set asks
+for nothing.
 
 Then shadows and corners (task T120, stage 2 (ii)), by picture, with the test painter's pieces
 (a band reaching 24 points when active, 12 when inactive; a 12-point corner): a window with no

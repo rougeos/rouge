@@ -856,6 +856,9 @@ pub struct ClientState {
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
+    /// The client has bound the painter's global, once in its life
+    /// (painter.rs: a second bind is a protocol error).
+    pub painter_bound: AtomicBool,
 }
 
 impl ClientData for ClientState {

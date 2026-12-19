@@ -1403,6 +1403,59 @@ def painter(renderer, target, work):
         finally:
             stop(comp, log)
 
+    # --- Bound once for a client's whole life: after a destroy, and after
+    # being replaced (the new painter's coming set untouched).
+    name = "wayland-destroy-rebind"
+    comp, ctl, cenv, log = comp_with(name, "--set a --mode destroy-rebind --exit-on-error 69")
+    try:
+        got = wait_for(lambda: lines(name, "protocol error already_bound"), 3)
+        check(got, f"{renderer}: a painter that destroys its link and binds again is a protocol error `already_bound` (1)")
+    finally:
+        stop(comp, log)
+    name = "wayland-replaced-rebind"
+    comp, ctl, cenv, log = comp_with(name, "--set a --mode silent --rebind 2000 --exit-on-error 69",
+                                     "--set b --color cc3333 --wait 800 --slow 600")
+    try:
+        show(ctl)
+        ok = wait_for(lambda: lines(name, "switched to set `b`"), 6)
+        time.sleep(0.3)
+        check(lines(name, "shell process 0", "protocol error already_bound") and ok and all_of(ctl, RED)
+              and not lines(name, "set `b`", "abandoned"),
+              f"{renderer}: a replaced painter that binds again is a protocol error, and the new painter's set comes in untouched (1)")
+    finally:
+        stop(comp, log)
+
+    # --- More pieces shown than questions may be open, the first answers
+    # failing: every question freed asks the next, on a still screen.
+    name = "wayland-forty"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc --mode fail-first --count 32 --first-delay 1500")
+    try:
+        wait_for(lambda: lines(name, "switched to set `a`"), 3)
+        forty = [(20 + i, 40 + (i % 10) * 70, 300 + (i // 10) * 40) for i in range(40)]
+        for w, x, y in forty:
+            ask(ctl, {"cmd": "test_piece", "kind": 1, "state": 0, "width": w, "height": 10, "x": x, "y": y})
+
+        def last8():
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            return [pixel(rows, x + w // 2, y + 5) for w, x, y in forty[32:]]
+        ok = wait_for(lambda: all(close(c, BLUE) for c in last8()), 5)
+        check(ok, f"{renderer}: with 40 pieces shown and the first 32 answers failed, the last 8 are asked and placed: {last8()[:2]} (2)")
+    finally:
+        stop(comp, log)
+
+    # --- Serials belong to a link; a second answer to one is dropped.
+    name = "wayland-serials"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc --mode twice", "--set a --wait 1500 --mode low-serial --exit-on-error 69")
+    try:
+        show(ctl)
+        placed = wait_for(lambda: all_of(ctl, BLUE), 5)
+        twice_ok = placed and not lines(name, "shell process 0", "protocol error")
+        got = wait_for(lambda: lines(name, "shell process 1", "protocol error unasked"), 4)
+        check(twice_ok, f"{renderer}: a second answer to a question is dropped without an error (4)")
+        check(got, f"{renderer}: a piece for a serial asked of the painter before it is a protocol error `unasked` (4)")
+    finally:
+        stop(comp, log)
+
     # --- Wanted means on screen: with nothing shown, a new painter's set
     # needs nothing.
     name = "wayland-wanted"

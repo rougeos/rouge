@@ -7,7 +7,7 @@
 //! neither (the fallback: square corners and no shadow).
 //!
 //! - **The shadow** is one picture from the painter, a nine-slice: its four
-//!   corners drawn as they are, its four edges stretched, its centre never
+//!   corners drawn as they are, its four edges stretched, its center never
 //!   drawn. The painter says how far it reaches outside the window (the
 //!   piece's `b`) and how large its corners are (`a`).
 //! - **The corners.** Neither renderer here can clip a surface by a

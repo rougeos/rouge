@@ -10,16 +10,19 @@
     shadows, corners and cursors from; the compositor places, stretches and hit-tests them
     itself, and never waits for one. This global is offered to the shell's processes only.
 
-    There is one painter at a time. A client binds the global once; a bind by another client
-    (the painter started again) replaces the earlier painter, whose open questions are dropped
-    and whose requests are ignored from then on.
+    There is one painter at a time. A client binds the global once in its life: a second bind,
+    whether its first is still live, was destroyed, or was replaced, is an error. A bind by
+    another client (the painter started again) replaces the earlier painter, whose open
+    questions are dropped and whose requests are ignored from then on.
 
     Anything a painter sends that it was not asked for, or that is not what it was asked, is a
     protocol error (the codes below): the compositor logs one line and the painter is
     disconnected. The shell's rule for starting a process again (a few times a minute, then
     left stopped) is what bounds a painter that keeps doing it. Two things are not errors: a
-    failed request, and an answer that comes after its question was closed (it timed out, or a
-    hello replaced it), which is dropped.
+    failed request, and an answer to a question this painter was asked that is already closed
+    (it timed out, a hello closed it, or it was answered already), which is dropped: a painter
+    cannot tell a timeout from its own slowness. Serials belong to a painter: one asked of an
+    earlier painter is never asked of this one.
 
     The compositor copies each picture into its own memory at once and releases the buffer.
     That the picture's alpha is premultiplied is the painter's duty: it is not checked (a
@@ -35,9 +38,9 @@
     </description>
 
     <enum name="error">
-      <entry name="already_bound" value="0" summary="the global was bound a second time by the same client"/>
-      <entry name="unasked" value="1" summary="a piece or failed for a serial never asked"/>
-      <entry name="bad_size" value="2" summary="a piece not of the size asked"/>
+      <entry name="already_bound" value="0" summary="the global was bound a second time in the client's life"/>
+      <entry name="unasked" value="1" summary="a piece or failed for a serial never asked of this painter"/>
+      <entry name="bad_size" value="2" summary="a piece not of the size asked, or with no pixels"/>
       <entry name="over_bound" value="3" summary="a piece larger than its kind's bound"/>
       <entry name="bad_format" value="4" summary="a piece neither argb8888 nor xrgb8888, or with a stride shorter than a row"/>
       <entry name="not_shm" value="5" summary="a piece's buffer is not a wl_shm buffer"/>
