@@ -93,12 +93,17 @@ fn convert(v: &Value) -> InspectNode {
     }
     // A window frame an app draws (it has an id) keeps its role; the platform window is a group.
     let role = if raw.eq_ignore_ascii_case("window") && s("key").is_some() { "window".into() } else { our_role(&raw) };
+    // An image element: its picture's state (`loading`, `shown`, `failed`) and its fit (image.rs).
+    let image = s("key").as_deref().and_then(crate::image::inspect);
+    if let Some((state, _)) = image {
+        states.push(state.into());
+    }
     InspectNode {
         id: s("key"),
         role,
         label: s("name"),
         // A range control's value is its number when it has no text of its own.
-        value: s("value").or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
+        value: image.map(|(_, fit)| fit.to_string()).or_else(|| s("value")).or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
         bounds: [at(0), at(1), at(2), at(3)],
         states,
         children: v.get("children").and_then(Value::as_array).map(|a| a.iter().map(convert).collect()).unwrap_or_default(),

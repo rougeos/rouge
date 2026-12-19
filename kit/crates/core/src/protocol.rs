@@ -36,6 +36,10 @@ pub enum Kind {
     /// ([`crate::shell::ShellSurface`]) says where. Only at the top of the tree; laid out as a
     /// view inside it (`docs/shell-surfaces.md`).
     ShellSurface,
+    /// A picture from a file or from bytes, fitted to its box: its `image` prop
+    /// ([`crate::image::Image`]). Laid out as a view; its children are drawn over the picture
+    /// (`docs/images.md`).
+    Image,
 }
 
 impl Kind {
@@ -52,6 +56,7 @@ impl Kind {
             "scene" => Kind::Scene,
             "icon" => Kind::Icon,
             "shell_surface" => Kind::ShellSurface,
+            "image" => Kind::Image,
             _ => return None,
         })
     }
@@ -69,6 +74,7 @@ impl Kind {
             Kind::Scene => "scene",
             Kind::Icon => "icon",
             Kind::ShellSurface => "shell_surface",
+            Kind::Image => "image",
         }
     }
 }
@@ -174,6 +180,10 @@ pub mod listen {
     pub const TRACK: u32 = 8192;
     /// The pointer moving over the node ([`super::Event::Pointer`]).
     pub const POINTER: u32 = 16384;
+    /// An image element's picture is on screen ([`super::Event::Load`]).
+    pub const LOAD: u32 = 32768;
+    /// An image element's picture cannot be drawn ([`super::Event::LoadFailed`]).
+    pub const LOAD_FAILED: u32 = 65536;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -412,6 +422,13 @@ pub enum Event {
     /// removing it; nothing closes by itself.
     #[serde(rename = "dismiss")]
     Dismiss { id: NodeId },
+    /// An image element's picture is on screen: its own size in pixels (`docs/images.md`).
+    #[serde(rename = "load")]
+    Load { id: NodeId, width: u32, height: u32 },
+    /// An image element's picture cannot be drawn: not found, unreadable, a format not decoded,
+    /// over the limits. The element draws its style alone.
+    #[serde(rename = "loadfailed")]
+    LoadFailed { id: NodeId, reason: String },
     /// A secondary press over a node listening for it, at `x`, `y` in window points: where a
     /// context menu opens.
     #[serde(rename = "context")]
