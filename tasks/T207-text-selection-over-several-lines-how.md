@@ -5,12 +5,22 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:36Z
+updated: 2026-12-19T00:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The owner, 2026-12-18, on the change of T181: "You've fixed the text selection height so that it matches the cursor, but now multi line selection looks weird. I explicitely called that out. Can you first analyze how macOS does it (cursor size vs selection size vs. multiple selection) and present options? Also, is it a line height problem?" Analysis first, options to the owner, then the chosen one built.
+
+## Choice
+
+Text inputs and text areas now set their text on the font's own line (12 on 15, 13 on 16, 14 on 17, as macOS at the same size), and the caret and the selection are the line box again, so the three are one height. It is live in your canvas and in the Tasks app. To see it: Components / Text area, 'Text area: line height, before and now' (click a field, Command-A), and any text area (the Tasks new-task Goal). Single-line fields kept their heights; text areas got a little shorter (three lines: 68 to 62 pt). Two differences from macOS remain and are not built: a selection over several lines has rounded corners on every line (macOS squares the joins), and a selected line's highlight stops at its last character (macOS runs it to the field's edge).
+
+1. Good as it is
+2. Good, and also square the joins and run the highlight to the edge as macOS
+3. The lines in text areas are too tight: go back to the taller line there, single-line fields as now
 
 ## Done when
 
@@ -34,3 +44,7 @@ The owner, 2026-12-18, on the change of T181: "You've fixed the text selection h
 - 2026-12-18T23:15Z Run 50405908488 (d18e9290): build, macOS, conformance, behaviour-2 green; failed: messages.field-grows/-again/caret-in-view (the checks assumed an 18 pt line: now read fieldLine), and cap-centring @1 size-small-field +0.63 pt (the canvas's laid-out baseline was 90.5, between pixels, and read +0.13; with the 15 pt line it is 91, the pixel the text was always drawn on: the pictures are identical; held as KNOWN with that reason). Pictures against main's run 50404873890 (same kit tree): 32 of 586 differ, all holding a text area (text area entries, the text caret entry, the focus ring entry, Tasks' new-task dialog, choice and question panels); every single-line field picture is byte-identical; Messages unchanged at rest. Selections over several lines looked at magnified: equal bands that touch. Fixes pushed as 565381aa.
 - 2026-12-18T23:35Z Run 50408768292 (565381aa): build, macOS, conformance, behaviour-1 and -2 green (messages checks pass with fieldLine); unit-pictures failed only on the structure test (caret test app's Constants section after Props); cap-centring 44 measured, 0 failures. Fixed in 05cb3a6b, pushed; its run is the one to land on.
 - 2026-12-18T23:36Z Merged origin/main (with a4d5aa6b's onEmptyArrow in textInput.tsx and the four exploration entries) into kit/t207 as e532b994, no conflict; pushed. Its run (replacing 05cb3a6b's) is the one to land on.
+- 2026-12-18T23:56Z Run 50411550668 on the merge e532b994: all 8 arm64 jobs and macOS green. Then main gained T212 (fa4e2897, macOS line heights as a canvas switch), which conflicted in scale.ts (both added after controlStyle: fieldInset here, labelStyle's raise there): kept both; under T212's macOS lines a field's metrics give the same padding as T212's own (its MACOS_LOWER never puts a field line on a half point, so fieldInset's nudge does not apply). Merged as b0918c0f and pushed; its run is the one to land on.
+- 2026-12-19T00:17Z Final run 50414166278 on b0918c0f (the branch merged with main at fa4e2897, T212 and the lock screen's a4d5aa6b included): all arm64 jobs and macOS green. Pictures against main's run 50411385555 (a4d5aa6b): every picture of a single-line field at rest is identical (text inputs, search fields, toolbars, sidebar filters, Messages, the notification's reply field, app grid, lock screen), except three explained: the quick launcher compare (its focused field's caret, now the line box: a 2 px column, 8 px at scale 1, 28 at 2) and the lock screen compare at scale 1 (the 'Password' placeholder in its nine miniatures, drawn at about 0.4 of size, moves by under a pixel: 5 rows of each, at most 83 levels; the full-size lock screen entry is identical). The rest that changed hold a text area (text area entries, text caret, focus ring, Tasks' dialog and panels). Done on the branch; ready for the coordinator.
+- 2026-12-19T00:23Z Landed on main as ad772754 (branch run 50414166278 read: 7 arm64 jobs and the macOS compile green; merged tree type-checked, structure and style tests 10/10). Mac module rebuilt (96 s) and the owner's canvas and Tasks app reopened (healthy, 215 entries; recording rec-58). All 214 entries rendered on the Mac before and after: 404 of 428 pictures identical; what differs is what holds a text area or a focused field's caret (text area entries, text caret, focus ring, the Tasks dialogs and panels, the two launcher compare entries' carets, the lock screen's miniatures) and the motion loops. The coordinator looked at the compare entry (old and new line at the three sizes) and at the Tasks new-task dialog (Goal area shorter, dialog still centered, labels aligned). Question to the owner in the inbox.
+- 2026-12-19T00:23Z asked: Text inputs and text areas now set their text on the font's own line (12 on 15, 13 on 16, 14 on 17, as macOS at the same size), and the caret and the selection are the line box again, so the three are one height. It is live in your canvas and in the Tasks app. To see it: Components / Text area, 'Text area: line height, before and now' (click a field, Command-A), and any text area (the Tasks new-task Goal). Single-line fields kept their heights; text areas got a little shorter (three lines: 68 to 62 pt). Two differences from macOS remain and are not built: a selection over several lines has rounded corners on every line (macOS squares the joins), and a selected line's highlight stops at its last character (macOS runs it to the field's edge). (1: Good as it is; 2: Good, and also square the joins and run the highlight to the edge as macOS; 3: The lines in text areas are too tight: go back to the taller line there, single-line fields as now)

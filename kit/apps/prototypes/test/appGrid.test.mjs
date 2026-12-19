@@ -1,8 +1,11 @@
-// The app grid's data and keyboard rules (app-grid/apps.ts, app-grid/gridNavigation.ts; T204).
+// The app grid's data and keyboard rules (app-grid/apps.ts, app-grid/gridNavigation.ts; T204), and
+// the combined launcher's search of the grid's apps (app-grid/combinedApps.ts; T219).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { APP_SETS, filterApps, itemsFor, itemName } from "../app-grid/apps.ts";
 import { moveInGrid, pageCount, pageOf } from "../app-grid/gridNavigation.ts";
+import { gridAppOf, searchAppsOf } from "../app-grid/combinedApps.ts";
+import { appSection } from "../launcher/search.ts";
 
 test("the three sets: 12, 42 and 148 apps, unique ids, the Utilities group from six utilities up", () => {
   assert.deepEqual(Object.values(APP_SETS).map(s => s.apps.length), [12, 42, 148]);
@@ -53,4 +56,16 @@ test("the keys over a 7 by 5 page: across rows, down columns, a short last row, 
   assert.equal(moveInGrid(130, "PageDown", big), 139);
   // Down stops at a page's last row; it does not turn the page.
   assert.equal(moveInGrid(30, "ArrowDown", big), 30);
+});
+
+test("the combined launcher searches the grid's apps with the quick launcher's ranking (T219)", () => {
+  const apps = searchAppsOf(APP_SETS.everyday);
+  assert.equal(apps.length, 42);
+  // One object per app and set: the results list tells unchanged rows by identity.
+  assert.equal(searchAppsOf(APP_SETS.everyday), apps);
+  assert.deepEqual(appSection("ma", apps).items.slice(0, 2).map(a => a.title), ["Mail", "Maps"]);
+  assert.equal(appSection("ma", apps).items[0], apps.find(a => a.title === "Mail"));
+  assert.equal(gridAppOf(APP_SETS.everyday, "app-maps").name, "Maps");
+  // The launcher's own catalog is still the default.
+  assert.equal(appSection("browser").items[0].title, "Web");
 });

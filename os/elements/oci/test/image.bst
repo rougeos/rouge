@@ -1,7 +1,10 @@
-# The TEST image: the product image plus a root shell on the serial
+# The TEST image, which is also the development image (task T216,
+# os/docs/dev-image.md): the product image plus a root shell on the serial
 # console and on the screen, so that CI (and the hardware lab) can run
-# checks inside the booted system. It must never be published or installed
-# on a real machine, except the lab's test machine (lab/README.md).
+# checks inside the booted system, and an SSH server that takes the keys
+# given to the machine when its disk or VM is made, with the test account
+# dev signed in. It must never be published or installed on a real machine,
+# except the lab's machines and developers' VMs (lab/README.md).
 kind: script
 
 (@):
@@ -28,7 +31,7 @@ build-depends:
 
 variables:
   variant-id: test
-  variant-name: TEST, autologin on the serial and virtual consoles
+  variant-name: TEST and development, root on the consoles, SSH by key
   # Serial last: systemd's status output and emergency messages go there,
   # where the test harness reads them.
   console-kargs: '"console=tty0", "console=%{serial-console},115200n8"'

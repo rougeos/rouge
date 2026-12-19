@@ -26,8 +26,11 @@
 #     in place. The failed image stays in bootc's list; `bootc rollback` is
 #     not run, as it would queue the failed image again.
 #
-# After every boot the SSH key is put in again through the KVM (lab/ssh.sh
-# bootstrap): the TEST image keeps /root in memory. Nothing is installed on
+# After every boot the dev image takes the lab's SSH key from its ESP
+# (lab/ssh.sh install-key, once per disk; os/docs/dev-image.md), so this
+# waits for SSH; only if it does not answer in LAB_SSH_WAIT seconds (default
+# 120) is the key typed in through the KVM (lab/ssh.sh bootstrap), the way
+# for an image or a disk without it. Nothing is installed on
 # the machine and no credential is put there: the package must be public.
 # Results go to build/lab/results/update-TIME.txt.
 #
@@ -44,15 +47,19 @@ out="$root/build/lab/results/update-$(date +%Y%m%d-%H%M%S).txt"
 log() { echo "$*" | tee -a "$out"; }
 host="${LAB_HOST:-$(cat "$root/build/lab/host")}"
 
-reach() {  # wait up to $1 s for SSH (bootstrapping the key through the KVM)
-  local t0; t0=$(date +%s)
+reach() {  # wait up to $1 s for SSH; the key typed through the KVM, as a fallback, after $2 s (LAB_SSH_WAIT)
+  local t0 seen="" wait="${2:-${LAB_SSH_WAIT:-120}}"; t0=$(date +%s)
   while [ $(( $(date +%s) - t0 )) -lt "$1" ]; do
     if ping -c1 -t2 "$host" >/dev/null 2>&1; then
-      sleep 10
+      [ -n "$seen" ] || seen=$(date +%s)
       "$root/lab/ssh.sh" true 2>/dev/null && return 0
-      "$root/lab/ssh.sh" bootstrap >/dev/null 2>&1 || true
-      sleep 3
-      "$root/lab/ssh.sh" true 2>/dev/null && return 0
+      if [ $(( $(date +%s) - seen )) -ge "$wait" ]; then
+        log "no SSH ${wait} s after the machine answered ping: typing the key in through the KVM"
+        "$root/lab/ssh.sh" bootstrap >/dev/null 2>&1 || true
+        sleep 3
+        "$root/lab/ssh.sh" true 2>/dev/null && return 0
+        seen=$(date +%s)
+      fi
     fi
     sleep 5
   done
@@ -89,7 +96,8 @@ echo "systemd-boot signer: $(signer /boot/EFI/BOOT/BOOTX64.EFI)"
 REMOTE
 }
 
-reach 30 || { echo "the machine does not answer over SSH"; exit 1; }
+# The machine is already running: if SSH does not answer now, type the key.
+reach 30 0 || { echo "the machine does not answer over SSH"; exit 1; }
 log "== before ($(date -u +%FT%TZ))"
 report | tee -a "$out"
 [ "$ref" = "--status" ] && exit 0

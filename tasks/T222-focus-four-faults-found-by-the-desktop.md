@@ -2,10 +2,10 @@
 id: T222
 title: Focus: four faults found by the desktop explorations
 status: queued
-owner: unassigned
+owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:35Z
+updated: 2026-12-18T23:43Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ Found on 2026-12-18 by the agents that built the quick launcher (T143) and the l
 - [ ] Decided and held: whether a press on a button that is not a text field takes the keyboard from a focused field (macOS keeps it in the field)
 - [ ] A secure text field has its accessible name in the tree without a group around it
 - [ ] The Messages prototype's thread does not lay out again a few frames after another element takes the focus (or the cause named in the core)
+
+## Log
+
+- 2026-12-18T23:43Z assigned: kit coordinator

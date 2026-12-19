@@ -99,6 +99,7 @@ The CPU painter repaints only what changed, so these are not full-screen repaint
 Stage controls:
 
 - appearance (light or dark);
+- line heights: ours, or macOS's for the same size, for all text in the canvas, its entries, the prototypes and the examples, live like the appearance (T212; `design/tokens.md`, "macOS's line heights"); controls keep their heights;
 - stage size: the entry's own, free (fills the stage), content (the entry's own size, centred across the stage; one larger than the stage is panned like a sized one), popup 320×240, phone 390×780, 800×600, 1280×800 or 1920×1080;
 - background: the entry's own, the window surface, the sunken surface, a checker for translucent things, or an image stand-in for frosted surfaces;
 - scale: 50, 100, 150, 200 or 400%, and the current zoom in the control's label.

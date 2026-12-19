@@ -1,0 +1,17 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+itoa.workspace = true
+hex.workspace = true
+helper.workspace = true
+scopeguard.workspace = true
+
+[dev-dependencies]
+cfg-if = { workspace = true }
+
+[build-dependencies]
+itoa = { workspace = true }
