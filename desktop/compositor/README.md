@@ -184,6 +184,10 @@ the client, drawing on the CPU; 120 wheel clicks 30 ms apart over its long list)
 | idle, 10 s | 0 frames, 0.0 % CPU | 0 frames, 0.0 % CPU |
 | scrolling, 4.5 s | 148 frames, 12.9 % CPU, median 1.75 ms a frame | 142 frames, 2.4 % CPU, median 0.28 ms a frame |
 
+The choice is made from the EGL device before any EGL context exists: a context on llvmpipe
+holds about 70 MB that stay after it is dropped (measured: 121 MB with the canvas when the
+context was made and dropped, 51 MB without it).
+
 The scene of this stage (windows and a cursor, no effects) is copies of shared-memory buffers,
 which pixman does directly, while llvmpipe runs a GL pipeline on the CPU for the same copies.
 This is to be measured again when the compositor draws effects (shadows, blur), where pixman

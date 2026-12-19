@@ -185,10 +185,16 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
     let (drm, drm_notifier) = DrmDevice::new(fd.clone(), false).map_err(|e| format!("DRM device: {e}"))?;
     let gbm = GbmDevice::new(fd).map_err(|e| format!("GBM device: {e}"))?;
 
-    let gles = || -> Result<(GlesRenderer, Option<DrmNode>, String), String> {
+    // The EGL display and whether its device is a software one, without a
+    // context: a context on llvmpipe costs about 70 MB that stays after it
+    // is dropped (measured in T236), so the choice is made before one exists.
+    let probe = || -> Result<(EGLDisplay, EGLDevice, bool), String> {
         let display = unsafe { EGLDisplay::new(gbm.clone()) }.map_err(|e| format!("EGL display on GBM: {e}"))?;
         let device = EGLDevice::device_for_display(&display).map_err(|e| format!("EGL device: {e}"))?;
         let software = device.is_software();
+        Ok((display, device, software))
+    };
+    let gles = |(display, device, software): (EGLDisplay, EGLDevice, bool)| -> Result<(GlesRenderer, Option<DrmNode>, String), String> {
         let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
         let mut renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES renderer: {e}"))?;
         let name = gl_name(&mut renderer);
@@ -209,17 +215,19 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
     let (renderer, render_node, renderer_desc) = match choice {
         RendererChoice::Pixman => (ScreenRenderer::Pixman(pixman()?), None, "pixman".to_string()),
         RendererChoice::Gles => {
-            let (r, n, d) = gles()?;
+            let (r, n, d) = gles(probe()?)?;
             (ScreenRenderer::Gles(r), n, d)
         }
-        RendererChoice::Auto => match gles() {
+        RendererChoice::Auto => match probe().and_then(|p| {
             // A software EGL device: our own choice between llvmpipe and
             // pixman (SOFTWARE_DEFAULT says which, and why).
-            Ok((_, _, d)) if d.ends_with("(software EGL device)") && SOFTWARE_DEFAULT == RendererChoice::Pixman => {
-                tracing::info!("{d}: a software device; drawing with pixman instead");
+            if p.2 && SOFTWARE_DEFAULT == RendererChoice::Pixman { Ok(None) } else { gles(p).map(Some) }
+        }) {
+            Ok(None) => {
+                tracing::info!("the EGL device is a software one: drawing with pixman");
                 (ScreenRenderer::Pixman(pixman()?), None, "pixman (software EGL device found)".to_string())
             }
-            Ok((r, n, d)) => (ScreenRenderer::Gles(r), n, d),
+            Ok(Some((r, n, d))) => (ScreenRenderer::Gles(r), n, d),
             Err(e) => {
                 tracing::warn!("OpenGL ES unavailable ({e}); drawing with pixman");
                 (ScreenRenderer::Pixman(pixman()?), None, "pixman".to_string())
