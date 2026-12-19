@@ -476,7 +476,8 @@ export const LockScreenSignIn = entry("Lock screen: signing in over the gold, he
           <Shrunk key={at} scale={0.5} caption={`Signing in, ${at * 100}% of the move`}>
             <Box style={{ w: W, h: H }}>
               <Behind role="none" style={{ abs: [0, 0], w: W, h: H, scale: DESKTOP_FROM.smaller! + (1 - DESKTOP_FROM.smaller!) * at }}>
-                <Desktop layout="bar-and-dock" testID={`lock-desktop-${at}`} />
+                {/* The Files window alone: Messages' thread settles its scroll after it opens, so a held picture with it would not be still from its first frame. */}
+                <Desktop layout="bar-and-dock" initialFocus="files" showsFocusedOnly testID={`lock-desktop-${at}`} />
               </Behind>
               <LockScreen design="c" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} leaving={{ length: 0.7, travel: 1, at }} testID={`lock-${at}`} />
             </Box>
