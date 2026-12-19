@@ -640,8 +640,13 @@ jobs:
         sudo podman run --rm localhost/rouge-test:unsigned bootc container lint 2>&1 | tee out/lint-variant.txt
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
-        python3 -I os/tools/initramfs-check --required os/files/bootc/initramfs-required-aarch64 \
-          --modules-dep /tmp/modules.dep --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee out/initramfs-variant.txt
+        # The variant's own list of storage drivers if it has one, as sealing
+        # does (os/tools/seal-image).
+        req=os/files/bootc/initramfs-required-aarch64
+        [ -f "os/files/variants/${VARIANT}/initramfs-required" ] && req="os/files/variants/${VARIANT}/initramfs-required"
+        echo "initramfs_required=$req" | tee out/initramfs-variant.txt
+        python3 -I os/tools/initramfs-check --required "$req" \
+          --modules-dep /tmp/modules.dep --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
     - name: Seal with throwaway TEST keys
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys"
