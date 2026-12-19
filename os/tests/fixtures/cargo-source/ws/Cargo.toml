@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["app", "helper"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+itoa = "1"
+cfg-if = "1"
+hex = "0.4"
+helper = { path = "helper" }
+scopeguard = { git = "https://github.com/bluss/scopeguard", rev = "bb988222848d39b0b9037b29da3a3a1eb05ebf4b" }
+
+[patch.crates-io]
+hex = { path = "../outside/hex" }

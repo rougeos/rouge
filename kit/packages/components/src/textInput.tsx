@@ -11,7 +11,7 @@ import { tiwi } from "@rouge-kit/style";
 import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
 import { useForced } from "./preview.tsx";
-import { useMetrics, useControlSize, controlStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 
@@ -56,6 +56,10 @@ export interface TextInputProps {
   readonly onSubmit?: (text: string) => void;
   /** Escape in the field; it then stops there. Without it, Escape goes on (a dialog's Cancel). */
   readonly onCancel?: () => void;
+  /** Left or Right while the field is empty, for a field that also moves between items around it
+   *  (the lock screen's people, T205); with text, the keys move the caret as usual. Needs a
+   *  controlled `value` or `isClearable`, so that the field knows it is empty. */
+  readonly onEmptyArrow?: (key: "ArrowLeft" | "ArrowRight") => void;
 }
 
 //
@@ -163,16 +167,23 @@ const ClearDisc = tiwi.view`
 //
 
 // Side padding from the scale; vertical padding centres the line in the field, inside its
-// 1 pt border (borders take room in layout, as in CSS).
+// 1 pt border (borders take room in layout, as in CSS). The line is a field's (`fieldLine`, the
+// font's own: as tall as the caret and the selection's highlight); centred, the baseline stays
+// where a label's line would put it.
 function fieldStyle(m: ReturnType<typeof useMetrics>, hasLeading: boolean, hasTrailing: boolean) {
   // The text is lowered where the scale says (`lower`, scale.ts), as a label is.
-  const pad = (m.height - 2 - m.line) / 2, lower = m.lower ?? 0;
   const s = controlStyle(m, { gap: false });
-  return { ...s, pt: pad + lower, pb: pad - lower, pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
+  return { ...s, lh: m.fieldLine, ...fieldInset(m), pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
+}
+
+// The keys the field takes before its own editing: Escape for a cancel, the arrows while empty.
+function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
+  const keys = [...(hasCancel ? ["Escape"] : []), ...(hasArrows ? ["ArrowLeft", "ArrowRight"] : [])];
+  return keys.length > 0 ? keys : undefined;
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const m = useMetrics(useControlSize(sizeGiven));
@@ -188,7 +199,7 @@ export const TextInput: FC<TextInputProps> = props => {
 
   const style = fieldStyle(m, !!leading, !!trailing || !!isClearable);
   // The field's side padding and its 1 pt border, without its height.
-  const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + 1, pr: style.pr + 1 };
+  const placeholderWidthStyle = { size: m.text, lh: m.fieldLine, pl: style.pl + 1, pr: style.pr + 1 };
 
   return (
     <Layout>
@@ -206,8 +217,12 @@ export const TextInput: FC<TextInputProps> = props => {
         placeholder={placeholder}
         onChangeText={isClearable ? change : onChange}
         onSubmit={onSubmit}
-        keys={onCancel || shouldClearOnCancel ? ["Escape"] : undefined}
+        keys={keysOf(!!onCancel || !!shouldClearOnCancel, !!onEmptyArrow && text === "")}
         onKeyDown={(e) => {
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            onEmptyArrow?.(e.key);
+            return;
+          }
           if (e.key !== "Escape") {
             return;
           }

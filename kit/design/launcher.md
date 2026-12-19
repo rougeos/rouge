@@ -146,6 +146,8 @@ What the library lacks, built in the prototype's folder for now:
 - **A combobox role, or an active descendant:** the core's roles have neither, so assistive technology hears the field and the list but is not told which row the keyboard is on while the focus stays in the field. Today the rows are options with their names and a selected state.
 - **A hover event on a template row,** if hover tracking is wanted (see "Hover").
 
+The parts are hosted by one more candidate, the combined launcher of T219 (the app grid's panel B with this field and these results): `app-grid.md`, section 9. It uses them through optional props that leave the candidates here unchanged: the apps searched (`useLauncher`'s `apps`), the field's `keys`, and the results' fixed `height`.
+
 ## 5. Recommendation
 
 **C, the bar under the middle of the menu bar, with the field alone before anything is typed, and the behavior above.** Reasons: it is where the eye already is after a glance at the bar, it never covers the middle of the screen where the work is, it grows only as far as the results need, its two-line rows say what each result is without a preview pane, and it hosts the same parts as the overview, so the owner's open choice between a Spotlight kind and a GNOME kind stays open. A is the better choice if the preview matters (it is the only form that shows a file's details before it is opened); B is the smallest and the most classic, but its rows are menu-sized and its column of category names costs 92 pt of a 440 pt panel.

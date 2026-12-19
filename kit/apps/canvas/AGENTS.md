@@ -38,7 +38,7 @@ you can look at it and measure it, but nothing that changes what it shows is all
 
 | Command | Example |
 | --- | --- |
-| Stage | `kit-canvas stage dark --scale 2 --size 320x200 --background checker` (`--zoom 1.5`: the canvas's zoom, 0.25 to 8) |
+| Stage | `kit-canvas stage dark --scale 2 --size 320x200 --background checker` (`--zoom 1.5`: the canvas's zoom, 0.25 to 8; `--lines macos`: all text on macOS's line heights, `ours` again by default) |
 | Knobs | `kit-canvas knobs label="Save as…" disabled=true` (an entry's `useKnobs`) |
 | Force a state | `kit-canvas state "cell=Plain/Rest >> role=button" press focus` (`hover`, `open`, `checked`, `selected`, `highlighted`, `invalid`, `disabled`; `-press` or `none` to release). A forced press paints the pressed colours and the control stays put; a forced focus draws the focus ring without moving focus. These are the states a component's `forceState` sets inside `<Preview>`: one mechanism, two ways in. |
 | Motion | `kit-canvas drawn "#panel"` (what is drawn now: bounds, layout target, opacity, scale); `kit-canvas drawn "#panel" --for 600 --during "knobs open=true"` samples it while the entry's own code makes a change |

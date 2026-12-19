@@ -131,6 +131,40 @@ No custom or bundled font is used by the reference. Weights used: 400, 500 (`med
 
 Line heights are lengths, never ratios, so every box built on them lands on whole pixels. Exceptions: key caps use line height 1 (`leading-none`), card descriptions 1.375 (`leading-snug`). Letter spacing is never set (platform default). Text is never transformed to upper case.
 
+### macOS's line heights
+
+The owner, 2026-12-18: "Could we match the macOS line heights at a same given font size?" Ours
+stays the scale of record until the owner chooses; macOS's can be tried live in the canvas
+(toolbar, "Line heights: Ours / macOS"; `kit-canvas stage --lines macos`) (T212).
+
+AppKit's line for a font is its ascender and its descender, each rounded to a whole point. That
+held to the point for every size we measured, read four ways: the layout manager's
+`defaultLineHeight(for:)`, the baseline pitch of a three-line text view, its first line fragment,
+and a text field's cell. Measured on 2026-12-18 in the macOS test VM (macOS 27.0.1, scale 1) with
+`tests/bench/appkit/lines.swift`, on our own font files.
+
+| Size (pt) | Ours, interface | macOS, Inter | Ours, code | macOS, Fira Code (and the system's monospace) |
+| --- | --- | --- | --- | --- |
+| 10 | | 12 | | |
+| 11 | 14 (Messages' time stamps), 16 (code view gutter) | 14 | | 13 |
+| 12 | 16 (the small controls, `leading-4` rows) | 15 | 18 (`text-code-xs`) | 15 |
+| 13 | 18 (`text-xs`, the regular controls) | 16 | 20 (`text-code-sm`) | 16 |
+| 14 | 20 (`text-sm`, the large controls) | 17 | | 17 |
+| 15 | inherited | 19 | | |
+| 16 | 24 (`text-base`) | 20 | | |
+| 18 | 28 (`text-lg`) | 21 | | |
+| 20 | 28 (`text-xl`) | 24 | | |
+| 24 | | 29 | | |
+| 28 | | 34 | | |
+| 36 | 40 (`text-4xl`, a ratio: kept under both) | 44 | | |
+
+Under macOS's line heights, every line height given in points takes macOS's for the text's size
+and font, wherever it was written: a token, the control scale, a component's own numbers.
+Ratios (`leading-none`, `leading-snug`) and the normal line stay as written. The core does the
+mapping (`kit_core::style::macos_line_height`), and the controls that compute from their line
+take the same number from `scale.ts` (`LineScaleContext`). The system font, for comparison:
+11/13, 12/15, 13/16, 14/17, 16/18, 20/23.
+
 **Optical correction.** Single-line labels inside controls (menu item labels and shortcuts, tooltip text, banner message) are nudged up by 0.5 px, because cap-height centring sits low in a box centred on the line. A select's chevron is nudged down 0.5 px.
 
 **With Inter, no nudge.** The nudge corrects the reference's system font, whose capitals sit low in a centred line. Inter's do not: at 13 / 18 its cap band (cap top to baseline) is centred in the line box to within a device pixel, so the nudge would put labels 0.5 to 0.75 px high (measured in our snapshots at scale 2). With Inter, buttons use even padding (4 / 4 at 26 px, 5 / 5 at 28 px, 6 / 6 at 32 px) and labels are not nudged; the paddings below are the reference's.
@@ -141,7 +175,7 @@ The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 
 
 | What | Measure |
 | --- | --- |
-| Control scale (owner, 2026-12-15: the same sizes for every control) | One table for every row-height control (button, icon button, text input and area, select trigger, segmented control; checkbox and radio rows take its height, text and box): per size small, regular (the default) and large, the height, radius, text and line, side padding, icon, icon-to-label gap and box. It lives in `packages/components/src/scale.ts` (`SCALE`; switching scale is that one line). **B is in use** (owner, 2026-12-16: "the macOS sizes of 20/24/28, with the 20 controls at font 12px"): small 20 high, radius 7, 12 pt text on a 16 pt line, 6 pt sides, 12 pt icon, 4 pt gap; regular 24, radius 9, 13 / 18, 8 pt sides, 14 pt icon, 6 pt gap; large 28, radius 10, 14 / 20, 10 pt sides, 16 pt icon, 6 pt gap. Checkbox and radio boxes follow the text, not the platform (macOS 27 draws them at 14, 16 and 18 pt, measured, which the owner found too big at regular and large): 12 pt beside 12 pt text, 14 beside 13, 16 beside 14; the check mark is the box less 2 pt and the radio's dot 3/7 of it. The owner kept this scale (T035); the other candidates, removed from the code and the canvas since (T145), were: **A** 22 / 26 / 32 (the review's proposal, nearest the reference); **C** 16 / 20 / 28 with 11 / 13 / 13 pt text (classic AppKit, macOS 11 to 15, measured). Replaces the reference's per-component sizes (button 24/26/28/32 with 14 px text at 24, icon button 20 to 32, fields 26/28/32) |
+| Control scale (owner, 2026-12-15: the same sizes for every control) | One table for every row-height control (button, icon button, text input and area, select trigger, segmented control; checkbox and radio rows take its height, text and box): per size small, regular (the default) and large, the height, radius, text and line, side padding, icon, icon-to-label gap and box. It lives in `packages/components/src/scale.ts` (`SCALE`; switching scale is that one line). **B is in use** (owner, 2026-12-16: "the macOS sizes of 20/24/28, with the 20 controls at font 12px"): small 20 high, radius 7, 12 pt text on a 16 pt line, 6 pt sides, 12 pt icon, 4 pt gap; regular 24, radius 9, 13 / 18, 8 pt sides, 14 pt icon, 6 pt gap; large 28, radius 10, 14 / 20, 10 pt sides, 16 pt icon, 6 pt gap. A text field (text input, text area, search field) sets its text on its own line, `fieldLine`, the font's own: 12 pt on 15, 13 on 16, 14 on 17, as macOS sets a field's text; the caret and a line's selection highlight are the line box, so caret, highlight and line are one height (T207; the owner, 2026-12-18, on a selection over several lines at 13 on 18: "Yes so I think we need to match carret + selection + line height. The question then is whether we should lower the line height on inputs, including textareas, right? Let's try it and see how it feels.", then "Could we match the macOS line heights at a same given font size?" and "ANd revert the carret/selection changes, so that they again match line height."). A single-line field keeps its height and its text on the pixel it had (`fieldInset`, which starts a 17 pt line in 28 an eighth of a point above centre so the renderer's rounding keeps the text where it was); a text area is 2 to 3 pt shorter a line (three lines at regular: 62 pt, not 68); every other control keeps `line` (kit/docs/caret.md, "Selection"). Checkbox and radio boxes follow the text, not the platform (macOS 27 draws them at 14, 16 and 18 pt, measured, which the owner found too big at regular and large): 12 pt beside 12 pt text, 14 beside 13, 16 beside 14; the check mark is the box less 2 pt and the radio's dot 3/7 of it. The owner kept this scale (T035); the other candidates, removed from the code and the canvas since (T145), were: **A** 22 / 26 / 32 (the review's proposal, nearest the reference); **C** 16 / 20 / 28 with 11 / 13 / 13 pt text (classic AppKit, macOS 11 to 15, measured). Replaces the reference's per-component sizes (button 24/26/28/32 with 14 px text at 24, icon button 20 to 32, fields 26/28/32) |
 | Rounded (pill) button | radius half the height, same sides |
 | Icon button | a square of the control height, the icon centred; stroke 1.75 |
 | Text area frame | 6 px top and bottom, 8 px sides; grows from 1 to 16 lines by default |

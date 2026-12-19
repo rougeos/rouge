@@ -150,6 +150,7 @@ How it was studied: reading of the kernel's, systemd's and Nvidia's open driver'
 4. Make that first frame contain the same picture, pixel for pixel: the same file, centred in physical pixels, unscaled, on the same background. The change of owner is then invisible; the desktop can fade from it.
 5. On Nvidia, start as soon as the card is ready. The time from the driver's takeover (about 4 s) to the compositor's first frame is the black gap.
 
+- Read by the desktop team in Smithay, at the commit the test compositor uses (2026-12-18): the DRM device must be opened without disabling the connectors (the test compositor asks for them to be disabled, which resets every CRTC and blanks the screen); and Smithay's DRM compositor avoids a mode set only when the state it is about to commit equals the state read from the kernel. Whether a new mode blob for the same mode counts as a change has to be checked on hardware.
 - Fedora's equivalent is Plymouth keeping its last frame (`--retain-splash`) while GDM puts up its own (Plymouth list, 2019). We found no source on whether mutter or KWin commit without a mode set; this is believed, not confirmed.
 
 **What cannot be had on a PC with an Nvidia card today.** One unbroken picture from firmware to desktop. The open driver sets a mode on a new buffer when it loads, and there is no inherit option. We can:
