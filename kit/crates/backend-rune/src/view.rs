@@ -78,6 +78,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A surface's popup, cursor and caret are element properties its producer changes
         // outside the tree; any such change invalidates what was built (they are rare).
         ver = mix(ver, crate::surface::revision());
+        // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
+        ver = mix(ver, crate::scene::revision());
         ver = mix(ver, row_root as u64);
         // An element beside groups starts as their forced press says (a preview's pressed
         // neighbour), which its own version does not see.

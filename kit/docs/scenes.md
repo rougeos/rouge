@@ -88,8 +88,8 @@ reads its shape:
 <SceneView name="gold" params={{ layer: 2 }} shapeOf="lock-time" />
 ```
 
-Without a GPU each part has a plain form: the back layer is the ground's color, the front layer
-nothing, the text as it always is.
+Without a GPU each part has its plain form (below, "Without a GPU"): the back layer is the
+ground's color, the front layer nothing, the text as it always is.
 
 ### Signing in
 
@@ -99,6 +99,40 @@ its first frame (the interface sends one commit, no frame-by-frame work): eased 
 as they pass, those reached gone. The fade of the screen that holds the scene is the renderer's
 own (an opacity on a spring); the scene honors a fading ancestor's opacity. Reduced motion: no
 `enter`, the fade alone. Without a GPU: the plain form and the fade.
+
+### `liquid`
+
+A pill that comes out of a bar above it like a drop leaving a surface, and goes back into it: the
+system change overlay on the desktop with the black menu bar (T226, `apps/prototypes/desktop/liquidOverlay.tsx`). The element is placed with its top at the bar's top; the scene draws, in one
+color, only what lies below the bar's lower edge: the pill, and the bar's edge where the pill pulls
+it. The bar itself, and anything in it, is the interface's.
+
+The outline is a distance field: the bar's edge (a line, dipped where it is pulled) and the pill (a
+stadium, its top lifted where it is pulled) joined by a polynomial smooth minimum whose radius is
+wide only near the middle, so they are one surface with a neck there and nowhere else
+(`crates/backend-rune/src/scene/liquid.wgsl`), antialiased from the distance. The motion is worked
+out each frame from the time alone (`liquid.rs`, with tests): the neck's width goes as the time
+left to its break to the power 2/3, as a liquid's under surface tension; after the break the pill
+and the pulled ends settle on damped springs, and the last sixth of the duration eases what is left
+of them into the rest exactly. Time counts from when the element first draws, and again from when
+`shown` changes.
+
+| Number | Default | What it does |
+| --- | --- | --- |
+| `bar` | 28 | The bar's height, points from the element's top. |
+| `width`, `height` | 232, 44 | The pill's size, points. |
+| `gap` | 8 | The pill's top below the bar's edge at rest, points. |
+| `neck` | 10 | The smoothing radius at the middle beyond the edges' own 6 pt fillet: how wide the neck is. |
+| `stretch` | 14 | How far the neck carries the pill past its place before it breaks, points. |
+| `duration` | 0.72 | Coming out, seconds. |
+| `separate` | 0.45 | When the neck breaks, as a share of `duration`. |
+| `backDuration` | 0.5 | Going back, seconds (its first 0.1 s holds still while content fades). |
+| `shown` | 1 | 1: coming out, or at rest; 0: going back, then nothing. |
+| `at` | absent | Present: held still at this share of the current motion (0 to 1). |
+| `red`, `green`, `blue`, `opacity` | 0, 0, 0, 1 | The color, sRGB components; the bar's black by default. |
+
+Its plain form (below, "Without a GPU"): the pill at rest while `shown`, an ordinary rounded box in
+its color; nothing while going back or gone.
 
 ## How a scene is drawn
 
@@ -117,13 +151,33 @@ ancestor apply as to any element.
   not slow it, and any moment can be drawn on its own (the `time` number). Time is counted from
   when the first moving scene appeared, so that it stays small enough for exact arithmetic in the
   shaders; after about a day of uninterrupted motion its finest steps would begin to coarsen.
-- **No GPU.** On a software adapter (a virtual machine's or a build machine's GL) a scene draws one
-  still picture of itself and asks for no further frames: it never makes a processor do a GPU's
-  work. The CPU painter, which draws no scene, fills the element with a flat color near the
-  scene's own.
 - **Stopping.** A scene that is not drawn costs nothing: an element removed, a window hidden or
   asleep. Reduced motion and running on battery are the app's to apply (the `time` number gives the
   still); the lock screen's rules are in `design/lock-screen.md`.
+
+## Without a GPU
+
+Where there is no GPU, or only a software one (a virtual machine's or a build machine's GL), a
+scene never changes how the window is drawn. Its element is built as an ordinary box with the
+scene's plain form, not as an effect slot, so nothing asks the renderer for a GPU and the window
+stays on the painter it has (the CPU painter there). Drawing on the CPU is a required fallback and
+the fast path where there is no real GPU (in a VM the CPU painter scrolled at 36 frames a second,
+the software GPU paths at 12 to 17), so a decoration must not move a whole window onto a software
+GPU; and Linux checks stay on one painter from the first frame to the last.
+
+Each scene declares its plain form in one place, `plain` in `crates/backend-rune/src/scene.rs`:
+
+| Scene | Plain form |
+| --- | --- |
+| `dust` | A flat color near the scene's own. |
+| `liquid` | The pill at rest while `shown`, in its color; nothing otherwise. |
+| `gold` | Its ground's color; the front layer over a shape (`layer: 2`), nothing, so the shape (the clock) is as it always is; the sign-in move, nothing (the screen around it fades as it does anyway). |
+
+Whether scenes are drawn is learnt once for the process, from the adapter of the first frame the
+renderer draws on a GPU; until then scene elements are plain, and when a real GPU is found the view
+is built again with them as effect slots. So on a machine with a GPU the first frame of the first
+window shows the plain forms, and the scenes from the next. Pictures taken on Linux show the plain
+forms; a scene's look is checked by its unit tests and on the macOS test machine's GPU.
 
 ## Adding a scene, and apps' own GPU code
 

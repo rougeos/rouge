@@ -672,3 +672,7 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   `tests/data/scroll-edges/`), and `scroll-replay` and the earlier `pan-both` checks unchanged.
 - **Upstream**: ours; builds on our free pan.
 - **In the pin since** 2026-12-18: on the fork it is `ecae9f02` (tag `pin-2026-12-18e`), on `752c5e70`.
+
+## Open
+
+- A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
