@@ -29,7 +29,9 @@ Wants=graphical-session.target
 Before=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
-CollectMode=inactive-or-failed
+# No CollectMode=inactive-or-failed: a unit past its start limit must stay
+# "failed", which the leader reads as the end (garbage-collected, it read
+# "inactive dead" and ended the session as if the compositor had quit; G5).
 StartLimitBurst=3
 StartLimitIntervalSec=60
 

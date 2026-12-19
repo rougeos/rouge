@@ -58,7 +58,11 @@ if [ "$with_wayland" = wayland ]; then
   cp -L "$gfx" "$rt/usr/bin/rouge-gfx-client"
   # The client loads libwayland-client at run time (dlopen, so ld.so's list
   # does not show it): that library and what it links come too.
-  wl=$(ls /usr/lib/*-linux-gnu/libwayland-client.so.0 /usr/lib*/libwayland-client.so.0 2>/dev/null | head -1)
+  # (a glob, not ls: under pipefail an ls that misses one pattern ends the script)
+  wl=""
+  for c in /usr/lib/*-linux-gnu/libwayland-client.so.0 /usr/lib64/libwayland-client.so.0 /usr/lib/libwayland-client.so.0; do
+    [ -e "$c" ] && { wl=$c; break; }
+  done
   [ -n "$wl" ] || { echo "no libwayland-client.so.0" >&2; exit 1; }
   for p in $({ "$loader" --list "$gfx"; echo "$wl"; "$loader" --list "$wl"; } | grep -o '/[^ ]*'); do
     for q in "$p" "$(readlink -f "$p")"; do
