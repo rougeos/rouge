@@ -1,6 +1,6 @@
 // What the lock screen is drawn over (T205): the user's own wallpaper (the desktop prototype's, or a
 // bright picture to judge legibility over), one of the two animated backgrounds drawn by the
-// renderer's shapes, or the dust, drawn by our own GPU code (T223). A wallpaper is
+// renderer's shapes, or the dust (T223) or the gold (T232), drawn by our own GPU code. A wallpaper is
 // blurred (radius 40, once: it does not move) and dimmed by black at 25%, as GNOME and KDE treat
 // theirs, so that white text reads over any picture; the animated backgrounds are dark by design.
 // Under the clock and the names every one then gets the same veil: a gradient of black at 30% at
@@ -12,12 +12,13 @@ import { Poster } from "../materials/poster.tsx";
 import { BandsBackground, type BackgroundDensity } from "./bandsBackground.tsx";
 import { DunesBackground } from "./dunesBackground.tsx";
 import { DustBackground } from "./dustBackground.tsx";
+import { GoldBackground } from "./goldBackground.tsx";
 
 //
 // Types.
 //
 
-export type LockBackgroundKind = "wallpaper" | "bright" | "bands" | "dunes" | "dust";
+export type LockBackgroundKind = "wallpaper" | "bright" | "bands" | "dunes" | "dust" | "gold";
 
 //
 // Props.
@@ -36,6 +37,15 @@ interface LockBackgroundProps {
   /** The dust's depth of field and brightness (dustBackground.tsx). */
   readonly focus?: number;
   readonly brightness?: number;
+  /** The gold's rays and shine (goldBackground.tsx). */
+  readonly rays?: number;
+  readonly shine?: number;
+  /** The gold: the clock's id, to be drawn around it, and the sign-in move (goldBackground.tsx). */
+  readonly shapeOf?: string;
+  readonly isEntering?: boolean;
+  readonly enterLength?: number;
+  readonly travel?: number;
+  readonly enterAt?: number;
 }
 
 //
@@ -73,7 +83,7 @@ const Veil = tiwi.view`
 //
 
 export const LockBackground: FC<LockBackgroundProps> = props => {
-  const { kind, w, h, color, speed, density, isFrozen, isLean, focus, brightness } = props;
+  const { kind, w, h, color, speed, density, isFrozen, isLean, focus, brightness, rays, shine, shapeOf, isEntering, enterLength, travel, enterAt } = props;
 
   return (
     <>
@@ -86,6 +96,7 @@ export const LockBackground: FC<LockBackgroundProps> = props => {
       {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
       {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
       {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} focus={focus} brightness={brightness} /> : null}
+      {kind === "gold" ? <GoldBackground w={w} h={h} speed={speed} density={density} isFrozen={isFrozen} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} /> : null}
       {kind === "wallpaper" || kind === "bright" ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
       <Veil role="none" style={{ abs: [0, 0], w, h }} />
     </>

@@ -1,11 +1,11 @@
 ---
 id: T227
 title: Accounts: a second sign-in refused for 1 MiB not set aside (seen once on a 1 TB partition)
-status: in-progress
+status: done
 owner: accounts agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T02:16Z
+updated: 2026-12-19T04:48Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ A fault in a brick that stands, seen once on 2026-12-18 while testing page sizes
 
 ## Done when
 
-- [ ] The cause found from the evidence, or reproduced (the same disk recipe under QEMU on the Mac; aarch64, 4 KiB pages)
-- [ ] Fixed, with a test that fails without the fix; the fix reviewed by an outside harness (a mistake here locks a user out or loses data)
-- [ ] Said plainly whether a user could be locked out for good by it, or whether a retry signs in
+- [x] The cause found from the evidence, or reproduced (the same disk recipe under QEMU on the Mac; aarch64, 4 KiB pages)
+- [x] Fixed, with a test that fails without the fix; the fix reviewed by an outside harness (a mistake here locks a user out or loses data)
+- [x] Said plainly whether a user could be locked out for good by it, or whether a retry signs in
 
 ## Log
 
@@ -38,3 +38,9 @@ A fault in a brick that stands, seen once on 2026-12-18 while testing page sizes
 - 2026-12-19T02:08Z Repeated full passes of the space root tests on the build machine (OrbStack kernel 7.2, not ours), 4 with the fix (e7c4af5d) and 4 with main (ce4003c8), alternating, all output kept in build/t227/passes/. Fix: 3 clean passes; pass 1 had 2 failures (a_rebalance_elsewhere..., a_slow_shrink...), both 'mkfs.btrfs ... /dev/dm-0: No such file or directory'. Main: 2 clean passes; 2 failures, no_trim_reaches_an_open_folder and no_space_leaks_over_cycles, both 'mount /dev/dm-0 ...: No such file or directory'. Every failure on either side is the same fault: the /dev/dm-0 node the tests make with mknod (OrbStack has no udev) vanishes between being made and being used. It is an older fault of the test harness on this machine and shows on main too, including in no_space_leaks_over_cycles. No sign-in was refused by the new check in any pass: the only 'not opened' lines are the new test's deliberate refusals.
 - 2026-12-19T02:15Z Pushed 195689d0 with main merged in (7d5a24ad): the last review round. adopt allocates only over true holes. before_mount refuses with Busy when something is still pending with nothing mounted. Tally and decide have unit tests (both pass). The btrfs test asserts the old check's count and tolerates write-back timing. O12, O28 and rule_holds require rule_pending 0 after a sync. Two full passes of the space root tests on this code: 23 of 23 both times. Base run 50430372282 started; 50426981738 was replaced by the push.
 - 2026-12-19T02:16Z Coordinator: read the last round (195689d0): adopt allocates only for true holes and logs what is pending; before the mount, pending that survives three write-backs is refused as Busy with the counts in the journal; the accounting and the three-tries policy are split from the kernel call, each with a deterministic test; the tests that claimed complete allocation now require rule_pending at 0 after a sync. The two logic changes are a few lines each: no third outside reading. The agent's repeated passes: no refusal from the new check in any pass, on its branch or on main's code; every failure was the hand-made device node vanishing on the build machine, on main as well (T233). Merge waits for base run 50430372282
+- 2026-12-19T03:47Z Coordinator: run 50430372282 on the final code: the x86_64 image, lint, integrity (six parts), updates and accounts (part O with O12, O28, O29 under the stricter checks, and the three short parts) all passed. The arm64 image job is still building after 90 minutes for a reason that is not this change: it rebuilds freedesktop-sdk's 71 unserved elements (T228). Merge when it ends
+- 2026-12-19T04:48Z checked: The cause found from the evidence, or reproduced (the same disk recipe under QEMU on the Mac; aarch64, 4 KiB pages)
+- 2026-12-19T04:48Z checked: Fixed, with a test that fails without the fix; the fix reviewed by an outside harness (a mistake here locks a user out or loses data)
+- 2026-12-19T04:48Z checked: Said plainly whether a user could be locked out for good by it, or whether a retry signs in
+- 2026-12-19T04:48Z Coordinator: run 50430372282 green on the final code, every job (the arm64 image job took 148 minutes for the cache reason of T228, not this change). Merged to main with the line in spec 26 section 10. The original failure could not be made to happen on demand: the cause rests on the trace and on a test that reproduces the message. No lock-out: a retry signs in. Left for later: a redundant walk of the image before the mount; a snapshot of an open image is only warned about (older than this change)
+- 2026-12-19T04:48Z done

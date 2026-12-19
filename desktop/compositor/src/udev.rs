@@ -12,7 +12,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use smithay::{
@@ -26,13 +26,13 @@ use smithay::{
         drm::{
             DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime, DrmNode,
             NodeType,
-            compositor::FrameFlags,
+            compositor::{FrameFlags, PrimaryPlaneElement},
             exporter::gbm::GbmFramebufferExporter,
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
-            AbsolutePositionEvent, Axis, ButtonState, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
+            AbsolutePositionEvent, Axis, AxisSource, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
             PointerButtonEvent, PointerMotionEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
@@ -42,18 +42,21 @@ use smithay::{
     },
     desktop::utils::OutputPresentationFeedback,
     input::{
-        keyboard::{FilterResult, keysyms},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent},
+        keyboard::FilterResult,
+        pointer::AxisFrame,
     },
     output::Mode,
     reexports::{
-        calloop::LoopHandle,
+        calloop::{
+            LoopHandle, RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
         drm::control::{Device as _, ModeTypeFlags, connector, crtc},
         input::Libinput,
         rustix::fs::OFlags,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{DeviceFd, Logical, Physical, Point, SERIAL_COUNTER, Size},
+    utils::{DeviceFd, Physical, SERIAL_COUNTER, Size},
     wayland::presentation::Refresh,
 };
 
@@ -109,6 +112,11 @@ pub struct Udev {
     pub mode_size: Size<i32, Physical>,
     /// A frame is queued and its page flip has not completed.
     pub flip_pending: bool,
+    /// When it was queued, and the timer that gives up on its completion.
+    flip_queued_at: Option<Instant>,
+    flip_watchdog: Option<RegistrationToken>,
+    /// Failed attempts to take the screen and input back after a pause.
+    resume_tries: u32,
     /// The session is active: we hold the screen.
     pub active: bool,
 }
@@ -351,7 +359,11 @@ impl UdevOpen {
         handle
             .insert_source(drm_notifier, |event, meta, state| match event {
                 DrmEvent::VBlank(_) => state.on_vblank(meta),
-                DrmEvent::Error(e) => tracing::error!("DRM: {e:?}"),
+                DrmEvent::Error(e) => {
+                    tracing::error!("DRM: {e:?}");
+                    // A completion may never come for the frame in flight.
+                    state.flip_lost("a DRM error");
+                }
             })
             .map_err(|e| format!("DRM events: {e}"))?;
 
@@ -365,6 +377,7 @@ impl UdevOpen {
             .map_err(|e| format!("session events: {e}"))?;
 
         let mode_size = Size::from((drm_mode.size().0 as i32, drm_mode.size().1 as i32));
+        let active = session.is_active();
         Ok(Udev {
             session,
             screen,
@@ -376,7 +389,12 @@ impl UdevOpen {
             connector_name,
             mode_size,
             flip_pending: false,
-            active: true,
+            flip_queued_at: None,
+            flip_watchdog: None,
+            resume_tries: 0,
+            // Started on another VT, the session is not ours yet: its
+            // activation draws the first frame.
+            active,
         })
     }
 }
@@ -386,8 +404,26 @@ impl Comp {
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Udev(u) = &mut self.backend else { return };
-        if !u.active || u.flip_pending {
-            // The page flip, or the session's return, draws it.
+        if !u.active {
+            // The session's return draws it.
+            return;
+        }
+        if u.flip_pending {
+            // The page flip's completion draws it; if none comes, the
+            // watchdog does.
+            if u.flip_watchdog.is_none() {
+                let wait = Duration::from_secs(1).saturating_sub(u.flip_queued_at.map_or(Duration::ZERO, |t| t.elapsed()));
+                u.flip_watchdog = self
+                    .handle
+                    .insert_source(Timer::from_duration(wait), |_, _, state| {
+                        if let Backend::Udev(u) = &mut state.backend {
+                            u.flip_watchdog = None;
+                        }
+                        state.flip_lost("no page flip completion in 1 s");
+                        TimeoutAction::Drop
+                    })
+                    .ok();
+            }
             return;
         }
         self.dirty = false;
@@ -397,7 +433,17 @@ impl Comp {
                 let elems = scene(r, &input);
                 output
                     .render_frame(r, &elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| (!f.is_empty, f.states))
+                    .map(|f| {
+                        // Without usable fences, the frame must be finished
+                        // before it is queued for scan-out.
+                        if f.needs_sync()
+                            && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
+                            && e.sync.wait().is_err()
+                        {
+                            tracing::warn!("waiting for the frame's rendering was interrupted");
+                        }
+                        (!f.is_empty, f.states)
+                    })
                     .map_err(|e| format!("{e:?}"))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
@@ -412,19 +458,22 @@ impl Comp {
         let (drawn, states) = match result {
             Ok(v) => v,
             Err(e) => {
-                tracing::error!("frame: {e:?}");
+                self.frame_failed(&format!("render: {e}"));
                 return;
             }
         };
-        let mut drawn = drawn;
+        self.update_primary_outputs(&states);
         if drawn {
             let feedback = self.take_feedback(&states);
             let Backend::Udev(u) = &mut self.backend else { return };
             match on_screen!(&mut u.screen, |_m, o| o.queue_frame(Some(feedback)).map_err(|e| format!("{e:?}"))) {
-                Ok(()) => u.flip_pending = true,
+                Ok(()) => {
+                    u.flip_pending = true;
+                    u.flip_queued_at = Some(Instant::now());
+                }
                 Err(e) => {
-                    tracing::error!("queue frame: {e:?}");
-                    drawn = false;
+                    self.frame_failed(&format!("queue frame: {e}"));
+                    return;
                 }
             }
         }
@@ -434,7 +483,7 @@ impl Comp {
         } else {
             self.frames.empty += 1;
         }
-        self.after_frame(&states, drawn);
+        self.after_frame(drawn);
     }
 
     fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {
@@ -457,6 +506,9 @@ impl Comp {
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
         u.flip_pending = false;
+        if let Some(t) = u.flip_watchdog.take() {
+            self.handle.remove(t);
+        }
         self.frames.flips += 1;
         if self.frames.first_flip_ms.is_none() {
             self.frames.first_flip_ms = Some(self.ms_since_start());
@@ -466,57 +518,112 @@ impl Comp {
         }
     }
 
-    fn on_session(&mut self, event: SessionEvent) {
+    /// The frame in flight will not complete (an error, or no completion
+    /// in time): count it as done, reset the CRTC's state so the next
+    /// commit sets it again, and draw.
+    fn flip_lost(&mut self, why: &str) {
         let Backend::Udev(u) = &mut self.backend else { return };
+        if !u.flip_pending {
+            return;
+        }
+        tracing::warn!("page flip lost ({why}): drawing again");
+        if let Some(t) = u.flip_watchdog.take() {
+            self.handle.remove(t);
+        }
+        let done = on_screen!(&mut u.screen, |_m, o| o.with_compositor(|c| {
+            let _ = c.reset_state();
+            c.frame_submitted().map_err(|e| format!("{e:?}"))
+        }));
+        if let Ok(Some(Some(mut fb))) = done {
+            fb.discarded();
+        }
+        u.flip_pending = false;
+        u.flip_queued_at = None;
+        self.schedule_redraw();
+    }
+
+    fn on_session(&mut self, event: SessionEvent) {
         match event {
             SessionEvent::PauseSession => {
+                // Held keys and grabs end with the pause: their releases
+                // would never come.
+                let time = smithay::backend::input::InputTime::now();
+                let kb = self.seat.get_keyboard().unwrap();
+                for code in kb.pressed_keys() {
+                    let serial = SERIAL_COUNTER.next_serial();
+                    kb.input::<(), _>(self, code, smithay::backend::input::KeyState::Released, serial, time, |_, _, _| {
+                        FilterResult::Forward
+                    });
+                }
+                self.vt_keys.clear();
+                kb.unset_grab(self);
+                let pointer = self.seat.get_pointer().unwrap();
+                pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
+                let Backend::Udev(u) = &mut self.backend else { return };
                 tracing::info!("session paused: the screen and input are given back");
                 u.active = false;
+                u.resume_tries = 0;
                 u.libinput.suspend();
                 on_screen!(&mut u.screen, |m, _o| m.pause());
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("session active again");
-                if u.libinput.resume().is_err() {
-                    tracing::warn!("libinput resume failed");
-                }
-                on_screen!(&mut u.screen, |m, o| {
-                    if let Err(e) = m.lock().activate(false) {
-                        tracing::warn!("DRM activate: {e}");
-                    }
-                    o.reset_buffers();
-                });
-                u.active = true;
-                u.flip_pending = false;
-                self.schedule_redraw();
+                self.resume();
             }
         }
+    }
+
+    /// Take the screen and input back. What fails is tried again, after
+    /// 100 ms, doubling to 2 s, while the session stays active.
+    fn resume(&mut self) {
+        let Backend::Udev(u) = &mut self.backend else { return };
+        if !u.session.is_active() || u.active {
+            return;
+        }
+        let input = u.libinput.resume().is_ok();
+        let screen = on_screen!(&mut u.screen, |m, o| match m.lock().activate(false) {
+            Ok(()) => {
+                o.reset_buffers();
+                Ok(())
+            }
+            Err(e) => Err(e.to_string()),
+        });
+        if input && screen.is_ok() {
+            u.active = true;
+            u.resume_tries = 0;
+            u.flip_pending = false;
+            u.flip_queued_at = None;
+            if let Some(t) = u.flip_watchdog.take() {
+                self.handle.remove(t);
+            }
+            self.schedule_redraw();
+            return;
+        }
+        u.resume_tries = u.resume_tries.saturating_add(1);
+        let delay = (Duration::from_millis(100) * (1u32 << u.resume_tries.min(5))).min(Duration::from_secs(2));
+        tracing::warn!(
+            "taking the session back failed (input {}, screen {:?}); again in {delay:?}",
+            if input { "ok" } else { "failed" },
+            screen
+        );
+        let _ = self.handle.insert_source(Timer::from_duration(delay), |_, _, state| {
+            state.resume();
+            TimeoutAction::Drop
+        });
     }
 
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
         match event {
             InputEvent::Keyboard { event } => {
-                let kb = self.seat.get_keyboard().unwrap();
-                // Ctrl+Alt+F1..F12 switch virtual terminals through logind;
-                // everything else goes to the focused client.
-                let vt = kb.input::<i32, _>(
-                    self,
-                    event.key_code(),
-                    event.state(),
-                    SERIAL_COUNTER.next_serial(),
-                    event.time(),
-                    |_, _, keysym| {
-                        let sym = keysym.modified_sym().raw();
-                        if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym)
-                            && event.state() == smithay::backend::input::KeyState::Pressed
-                        {
-                            FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)
-                        } else {
-                            FilterResult::Forward
-                        }
-                    },
-                );
-                if let Some(vt) = vt
+                // Several keyboards share the seat: a key goes on with its
+                // first press and its last release (libinput's seat count).
+                let count = event.count();
+                let pressed = event.state() == smithay::backend::input::KeyState::Pressed;
+                if (pressed && count != 1) || (!pressed && count != 0) {
+                    return;
+                }
+                let vt = self.key_input(event.key_code(), event.state(), event.time());
+                if let Some(vt) = vt.filter(|v| *v > 0)
                     && let Backend::Udev(u) = &mut self.backend
                     && let Err(e) = u.session.change_vt(vt)
                 {
@@ -527,8 +634,8 @@ impl Comp {
                 let out = self.output_rect();
                 let pointer = self.seat.get_pointer().unwrap();
                 let mut pos = pointer.current_location() + event.delta();
-                pos.x = pos.x.clamp(0.0, (out.size.w - 1) as f64);
-                pos.y = pos.y.clamp(0.0, (out.size.h - 1) as f64);
+                pos.x = pos.x.clamp(0.0, (out.size.w - 1).max(0) as f64);
+                pos.y = pos.y.clamp(0.0, (out.size.h - 1).max(0) as f64);
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
@@ -537,29 +644,18 @@ impl Comp {
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerButton { event } => {
-                let pointer = self.seat.get_pointer().unwrap();
-                let state = event.state();
-                if state == ButtonState::Pressed && !pointer.is_grabbed() {
-                    let pos = pointer.current_location();
-                    if let Some(w) = self.space.element_under(pos).map(|(w, _)| w.clone()) {
-                        self.focus_window(&w);
-                    }
-                }
-                pointer.button(
-                    self,
-                    &ButtonEvent {
-                        button: event.button_code(),
-                        state,
-                        serial: SERIAL_COUNTER.next_serial(),
-                        time: event.time(),
-                    },
-                );
-                pointer.frame(self);
+                self.button_input(event.button_code(), event.state(), event.time());
             }
             InputEvent::PointerAxis { event } => {
                 let mut frame = AxisFrame::new(event.time()).source(event.source());
+                let finger = matches!(event.source(), AxisSource::Finger | AxisSource::Continuous);
                 for axis in [Axis::Horizontal, Axis::Vertical] {
                     if let Some(v) = event.amount(axis) {
+                        // Fingers lifted: libinput's zero is the stop.
+                        if finger && v == 0.0 {
+                            frame = frame.stop(axis);
+                            continue;
+                        }
                         frame = frame.value(axis, v);
                         if let Some(d) = event.amount_v120(axis) {
                             frame = frame.v120(axis, d as i32);
@@ -576,12 +672,4 @@ impl Comp {
         }
     }
 
-    fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
-        let under = self.surface_under(pos);
-        let pointer = self.seat.get_pointer().unwrap();
-        pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
-        pointer.frame(self);
-        // The pointer is drawn by us: it moved, so the output changed.
-        self.schedule_redraw();
-    }
 }
