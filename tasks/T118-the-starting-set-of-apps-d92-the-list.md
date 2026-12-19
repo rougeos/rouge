@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-18T02:23Z
+updated: 2026-12-18T22:46Z
 ---
 
 ## Goal
@@ -20,3 +20,4 @@ For when the owner starts the apps coordinator, once the UI framework is more fl
 ## Log
 
 - 2026-12-18T02:23Z The owner added an app to the list (2026-12-18): "Other app to add to the list: app store." Recorded as a refinement of D92 and a row in spec 17; the catalog behind it is decided elsewhere (Flatpak, D21; all of Flathub, D124).
+- 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator." This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.

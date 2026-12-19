@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:41Z
+updated: 2026-12-19T00:24Z
 ---
 
 ## Goal
@@ -17,3 +17,8 @@ Brick 3 of the plan (specs/os-plan.md), with the desktop coordinator. Two things
 - [ ] A documented command puts a desktop build on a running TEST machine and starts it as the session's compositor (brick 1)
 - [ ] The gaps kit's T074 finds in the image are closed or are tasks
 - [ ] The desktop's first element builds in CI on both architectures and its compositor starts in the user's session in a VM test
+
+## Log
+
+- 2026-12-18T23:28Z From the desktop coordinator's T074 (2026-12-18), and the OS coordinator's answers: (1) its agent has a draft element for the framework's native module and a one-job aarch64 workflow to measure the renderer's compile inside a BuildStream build; allowed to push to base/kit-element and run it once, in its own workflow file, saving nothing to the cache, without the copy of freedesktop-sdk's cargo2 plugin it had fixed locally (LGPL; a copyleft file in the public MIT tree is the owner's call, D122). (2) Instead of a source plugin: a step before bst runs 'cargo vendor --locked' and copies kit/ into a gitignored folder under os/, used as a plain local source; Cargo.lock keeps the crates pinned; project.conf untouched. (3) The project root stays under os/ for now. (4) Noto Sans and Noto CJK to add to the image with this brick's first image change, after checking the CJK set's size; a cursor theme later. (5) Node is not in freedesktop-sdk at our pin; whether the product carries it is the desktop coordinator's question to the owner
+- 2026-12-19T00:24Z Measured by the desktop's T074 (run 50415043560 on base/kit-element, 2026-12-19): the framework's native module with the renderer built as a BuildStream element in 573 s with 4 jobs on a standard arm64 runner (4 processors, 15.6 GiB); the runner's lowest available memory was 6.4 GiB, so about 9 GiB used at the peak, not the 14 GB seen on the laptop's build machine. It fits a standard runner with room; the whole run took 14.5 minutes. The sandbox's own record of the peak was lost and is being fixed. The element has since moved from the staging step to our cargo-vendor source (track 40 s, fetch 24 s, 473 crates, resolves offline); its second run, 50417611676, is in progress. So the memory worry about building the desktop inside the image build is answered for the native module

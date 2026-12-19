@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-17T21:45Z
+updated: 2026-12-18T22:46Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ For the future vision, not for now. The owner, 2026-12-17: "make sure the ChatGP
 
 - 2026-12-17T21:45Z assigned: apps coordinator
 - 2026-12-17T21:45Z apps coordinator: taken. Kept queued and not started: the owner marked it for the future, and it needs the desktop running on our image first (the third item cannot be checked before then). The first item (each vendor's terms) can be done at any time and comes first when this is picked up.
+- 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator." This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.

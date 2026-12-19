@@ -5,6 +5,9 @@ kind: stack
 depends:
 - oci/stack.bst
 - test/autologin.bst
+# The development door: SSH with the key given to the machine, the test
+# account signed in (task T216).
+- test/dev.bst
 - test/sleep-evidence.bst
 - test/memory-tests.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).

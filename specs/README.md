@@ -5,6 +5,7 @@ One file per area. Each spec separates decisions from open questions.
 | Spec | Area | Status |
 | --- | --- | --- |
 | [os-plan.md](os-plan.md) | The OS part's plan, in order: the bricks others build on, what is parked | Working plan |
+| [kit-plan.md](kit-plan.md) | The desktop part's plan, in order (the UI framework and the desktop environment): the bricks others build on, what waits | Working plan |
 | [00-vision.md](00-vision.md) | Product vision, the seven pillars, the owner's refinements | Draft |
 | [open-questions.md](open-questions.md) | Every open question and every decision | Maintained by the orchestrator |
 | [01-base-system.md](01-base-system.md) | Comparative analysis of bases | Superseded by D18; kept as the record of alternatives |
@@ -38,6 +39,7 @@ One file per area. Each spec separates decisions from open questions.
 | [31-folders-and-free-space.md](31-folders-and-free-space.md) | When the disk fills: how users' encrypted folders should use the shared partition, so that a write is never accepted and then lost (Q121), with experiments | Decided (D155): a folder's file system is never larger than the space set aside for it, resized by the account service. Not built yet |
 | [32-guarantees-base-system.md](32-guarantees-base-system.md) | What the base system provides for the guarantees to the user (D84 to D88): one way to ask which app a process is and who holds a file, a port, a device or a lock; the session's layout that keeps the desktop ahead of apps; the path that makes camera and microphone use visible. A proposed design, not built. |
 | [34-session.md](34-session.md) | A signed-in user's graphical session: the logind session, the user's services, the compositor's unit and what it is given, how a sign-in screen will hand over (T208) | Proposed; built in the TEST image and tested in every build (G3). Not decided |
+| [35-early-picture.md](35-early-picture.md) | A full-resolution picture of ours early in start-up, kept until the desktop draws: what decides the firmware's resolution, what can draw first (a picture inside the signed kernel image), what erases it today, what Nvidia's driver does at its takeover, the options ranked and a first experiment | Investigation; nothing decided |
 | [proofs/file-plan.md](proofs/file-plan.md) | Proof experiment for the file plan (04) and snapshots (09), run in a VM; scripts in `tools/proof/file-plan/` | Run on a stock Fedora test bed, on a heavily loaded machine: most steps pass or pass in part; two fail without a patch or a helper (a read-only root of the user folder, Flatpak under it); several steps not yet run |
 
 Planned, not yet written:

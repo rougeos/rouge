@@ -30,20 +30,20 @@ GROUPS = {
     # Seconds of tests and whole job in base run 50204125586 (task T084),
     # before SL1 and SL2 moved from tamper-2 to boot to even the jobs out.
     "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2"],  # plus the image B disk; 342 s + 274 s
-    "product": ["P0", "PN"],                                 # the product images only, no TEST disk; 157 s, job 793 s
+    "product": ["P0", "PN", "PD"],                           # the product images only, no TEST disk; 157 s, job 793 s (before PD)
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
     "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
     "graphics": ["G1", "G3"],                                # anvil and the test clients on a virtual screen (G1, G2); a user's session (G3, G4, G5)
-    "memory": ["M1"],                                         # one boot of a 4 GiB machine, a few minutes
+    "memory": ["M1", "D1"],                                   # one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image
 }
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
-NEEDS = {"P0": "product", "PN": "nvidia", "U1": "imageb"}
+NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "U1": "imageb"}
 
 # Tests that boot only the product images (with P0, P1 and P2): a group made
 # only of these does not seal or install the TEST image (task T084).
-NO_TEST_DISK = {"P0", "PN"}
+NO_TEST_DISK = {"P0", "PN", "PD"}
 
 # The group whose job also does the once-per-run checks (sealing twice for
 # determinism, lint of the sealed image, the disk layout); if it is not asked
