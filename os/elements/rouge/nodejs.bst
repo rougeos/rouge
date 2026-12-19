@@ -80,6 +80,10 @@ config:
   # The least memory available during the compile, sampled every 5 s from
   # the machine's /proc/meminfo (the sandbox sees the host's), and the
   # compile's own time: both printed in this element's build log.
+  # The cores come from nproc: this does not honour a max-jobs set in
+  # BuildStream's configuration (MAXJOBS is not in this element's
+  # environment; setting it would move Node's key and cost a cold build).
+  # The memory rule is what bounds the compile.
   - |
     avail_mb=$(( $(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo) / 1024 ))
     jobs=$(( (avail_mb - %{node-reserve-mb}) / %{node-job-mb} ))
