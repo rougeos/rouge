@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-19T00:53Z
+updated: 2026-12-19T01:15Z
 parent: T205
 ---
 
@@ -30,3 +30,4 @@ The coordinator's reading, to be confirmed or refuted by the work: the quality a
 - 2026-12-19T00:20Z A compositor attached costs frames without a scene: one container, light bands at 1920x1080 on llvmpipe, 3.4 ms to encode a frame on the branch against 1.4 to 1.7 ms on main (without glows; 5.4 against 3.7 to 4.9 with). The renderer takes its compositor path whenever one is attached (and on macOS asks for a copyable drawable). So the compositor is now attached only to a window that asks for scenes: launch({ scenes: true }) or KIT_SCENES=on; the canvas asks; elsewhere a scene is a flat color and the window says so once. Re-measuring.
 - 2026-12-19T00:24Z Measured again in one run, the same container (llvmpipe, 1920x1080, light bands): without glows 1.39 to 1.51 ms to encode a frame with the compositor attached against 1.29 to 1.38 ms without; with glows 3.24 to 3.47 against 3.25 to 3.31; cores 0.15 to 0.17 against 0.14 to 0.15. The earlier gap (3.4 against 1.4 ms) did not reproduce: the machine was busier then. So the opt-in is reverted: every window can draw scenes, nothing for a developer to turn on. Same run: type check, structure test and the components' 30 unit tests pass; 8 lock screen entries snapshot; picture checks pass; dust at 1920x1080 on llvmpipe draws one still frame (5.7 ms) and then nothing (0.01 to 0.11 cores).
 - 2026-12-19T00:53Z macOS test VM (paravirtual Metal GPU): the dust draws and animates on the GPU. 1920x1080, medium: 193 frames in 3.2 s, interval median 16.7 ms, p95 19.9, longest 20.7; processor part of a frame 0.26 ms to encode, 0.09 ms to update. Two grains move 0.12 and 0.14 px a frame at a steady 7.2 and 8.3 px/s, sub-pixel and without snapping. GPU pictures at scale 2 taken there. The VM reports no GPU use, so the GPU's own time is not measured. Tuned after its pictures: the middle held back behind the text, dimmer outside the shaft, 3,000 to 26,000 grains. Merged origin/main (clean) and pushed 4922a38b: workflow run 50421000386.
+- 2026-12-19T01:15Z Run 50421000386 on 4922a38b (origin/main merged) passed: build, macOS compile, conformance, unit and pictures, both behaviour shards (arm64). Ready for the coordinator to read and land. On the VM, the live-window path (shots and processor time) hangs, probably behind its locked screen, so processor time on a GPU is not measured; frame times and GPU pictures were taken through the recording and the offscreen snapshot host. Not done: the lock screen's own rules for battery and reduced motion still need the OS (the scene takes them as 'time').
