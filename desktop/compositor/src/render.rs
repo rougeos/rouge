@@ -81,6 +81,19 @@ macro_rules! scene_input {
 
 /// The scene, front to back: the pointer, then the output's windows and
 /// layers as Smithay's space orders them (popups with their parents).
+/// The largest cursor surface drawn, in logical pixels a side; larger (or
+/// dead) ones show the default arrow instead.
+pub const CURSOR_MAX: i32 = 256;
+
+pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> bool {
+    use smithay::utils::IsAlive;
+    if !surface.alive() {
+        return false;
+    }
+    let bbox = smithay::desktop::utils::bbox_from_surface_tree(surface, (0, 0));
+    bbox.size.w <= CURSOR_MAX && bbox.size.h <= CURSOR_MAX
+}
+
 pub fn scene<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem,
@@ -91,6 +104,12 @@ where
     if let Some(pos) = s.pointer {
         match s.cursor {
             CursorImageStatus::Hidden => {}
+            CursorImageStatus::Surface(surface) if !cursor_surface_ok(surface) => {
+                let loc = pos.to_physical(scale);
+                if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, loc, s.arrow, None, None, None, Kind::Cursor) {
+                    out.push(OutElems::Cursor(e));
+                }
+            }
             CursorImageStatus::Named(_) => {
                 let loc = pos.to_physical(scale);
                 match MemoryRenderBufferRenderElement::from_buffer(r, loc, s.arrow, None, None, None, Kind::Cursor) {
@@ -236,10 +255,10 @@ impl Comp {
         self.space.elements().next().is_some()
     }
 
-    /// After a frame: record which output each surface is shown on, then
-    /// frame callbacks. When nothing was drawn, the callbacks wait one
-    /// frame, so a client that commits without damage cannot make us spin.
-    pub fn after_frame(&mut self, states: &RenderElementStates, drawn: bool) {
+    /// Which output each surface is shown on, from this frame's states:
+    /// before the presentation feedback is taken, so that a surface shown
+    /// for the first time gets its feedback for this frame.
+    pub fn update_primary_outputs(&mut self, states: &RenderElementStates) {
         let output = self.output.clone();
         let update = |surface: &_, data: &_| {
             update_surface_primary_scanout_output(
@@ -260,6 +279,12 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
+    }
+
+    /// After a frame: frame callbacks. When nothing was drawn, they wait
+    /// one frame, so a client that commits without damage cannot make us
+    /// spin.
+    pub fn after_frame(&mut self, drawn: bool) {
         self.render_failures = 0;
         self.last_empty_pass = (!drawn).then(Instant::now);
         if drawn {

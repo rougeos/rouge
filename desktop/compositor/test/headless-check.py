@@ -399,13 +399,16 @@ def protocol(renderer, target, work):
         check(not d1.startswith("configures 0") and not d2.startswith("configures 0") and not d1.endswith(" 0") and not d2.endswith(" 0"),
               f"{renderer}: decoration set_mode twice: {d1}; {d2} (finding 8)")
 
-        # 5. Unmapped by a null buffer, then mapped again.
+        # 5. Unmapped by a null buffer, then mapped again. (The unmap resets
+        # the window's title and app id: it is followed by its id.)
+        wid = window(ctl)["id"]
+        by_id = lambda: next((x for x in ask(ctl, {"cmd": "windows"})["windows"] if x["id"] == wid), None)
         a("unmap")
-        w = wait_for(lambda: (lambda x: x if x and not x["mapped"] else None)(window(ctl)), 2)
-        check(w is not None, f"{renderer}: a null buffer unmaps the window: {window(ctl)} (finding 5)")
-        a("remap")
-        w = wait_for(lambda: (lambda x: x if x and x["mapped"] else None)(window(ctl)), 2)
-        check(w is not None and w["x"] is not None, f"{renderer}: mapped again: {window(ctl)} (finding 5)")
+        w = wait_for(lambda: (lambda x: x if x and not x["mapped"] and not x["focused"] else None)(by_id()), 2)
+        check(w is not None, f"{renderer}: a null buffer unmaps the window and takes its focus: {by_id()} (finding 5)")
+        r = a("remap", 3)
+        w = wait_for(lambda: (lambda x: x if x and x["mapped"] else None)(by_id()), 2)
+        check(r == "ok" and w is not None and w["x"] is not None, f"{renderer}: mapped again: {r}, {by_id()} (finding 5)")
         r = a("frame 1000")
         check(r == "done 1", f"{renderer}: frame callbacks after the remap: {r} (finding 5)")
 

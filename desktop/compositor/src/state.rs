@@ -62,6 +62,8 @@ use smithay::{
     },
 };
 
+use smithay::utils::IsAlive;
+
 use crate::{
     backend::Backend,
     grabs::{self, MoveGrab, ResizeGrab},
@@ -384,42 +386,146 @@ impl CompositorHandler for Comp {
 
     fn commit(&mut self, surface: &WlSurface) {
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
-        if !is_sync_subsurface(surface) {
-            let mut root = surface.clone();
-            while let Some(parent) = get_parent(&root) {
-                root = parent;
-            }
-            if let Some(window) = self.window_for_surface(&root) {
-                window.on_commit();
-                if root == *surface {
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        let mut unmapped = false;
+        if !is_sync_subsurface(surface)
+            && let Some(window) = self.window_for_surface(&root)
+        {
+            window.on_commit();
+            if root == *surface {
+                if has_buffer(surface) {
                     self.map_if_ready(&window);
+                } else {
+                    unmapped = self.unmap_window(&window);
                 }
             }
         }
         self.popups.commit(surface);
-        ensure_initial_configure(self, surface);
+        // After an unmap the client commits again to ask for its initial
+        // configure; it is not sent with the unmap.
+        if !unmapped {
+            ensure_initial_configure(self, surface);
+        }
         grabs::resize_commit(self, surface);
-        self.schedule_redraw();
+        // Only what can be seen asks for a frame: a mapped window, a layer
+        // surface, a popup of either, the cursor. (Mapping and unmapping ask
+        // for theirs.)
+        if self.is_visible_root(&root) {
+            self.schedule_redraw();
+        }
+    }
+
+    fn destroyed(&mut self, surface: &WlSurface) {
+        // A subsurface or popup going takes its pixels with it.
+        if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
+            self.schedule_redraw();
+        }
     }
 }
 
+fn has_buffer(surface: &WlSurface) -> bool {
+    smithay::backend::renderer::utils::with_renderer_surface_state(surface, |s| s.buffer().is_some()).unwrap_or(false)
+}
+
 impl Comp {
-    /// A toplevel's first commit with content: place it, show it, focus it.
+    /// A toplevel's first commit with a buffer: place it, show it, focus it.
+    /// (Taking the focus on map is what lets a window the user just opened
+    /// come to the front; README, "Security notes".)
     fn map_if_ready(&mut self, window: &Window) {
         let Some(idx) = self.unmapped.iter().position(|w| w == window) else { return };
         if window.geometry().size.w <= 0 {
             return;
         }
         self.unmapped.remove(idx);
-        let loc = self.place(window);
+        let maximized = window
+            .toplevel()
+            .is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized)));
+        let loc = if maximized { self.output_rect().loc } else { self.place(window) };
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = true;
         }
-        self.space.map_element(window.clone(), loc, true);
+        self.space.map_element(window.clone(), loc, false);
         if self.frames.first_window_ms.is_none() {
             self.frames.first_window_ms = Some(self.ms_since_start());
         }
-        self.focus_window(window);
+        // Not while a grab (a menu, a move) holds the input.
+        let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
+            || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
+        if !grabbed {
+            self.focus_window(window);
+        }
+        self.refresh_pointer_focus();
+        self.schedule_redraw();
+    }
+
+    /// A null buffer committed: the window goes back to waiting for its
+    /// first buffer (and its initial configure), and gives up the focus.
+    fn unmap_window(&mut self, window: &Window) -> bool {
+        if self.space.element_location(window).is_none() {
+            return false;
+        }
+        self.space.unmap_elem(window);
+        if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+            d.borrow_mut().mapped = false;
+        }
+        self.unmapped.push(window.clone());
+        self.focus_after_loss(window);
+        self.refresh_pointer_focus();
+        self.schedule_redraw();
+        true
+    }
+
+    /// If `gone` had the keyboard, it goes to the top window left.
+    fn focus_after_loss(&mut self, gone: &Window) {
+        let kb = self.seat.get_keyboard().unwrap();
+        let had = kb.current_focus().is_some_and(|f| gone.toplevel().is_some_and(|t| t.wl_surface() == &f))
+            || kb.current_focus().is_some_and(|f| !f.alive());
+        if !had {
+            return;
+        }
+        if let Some(next) = self.space.elements().last().cloned() {
+            self.focus_window(&next);
+        } else {
+            let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+            kb.set_focus(self, Option::<WlSurface>::None, serial);
+        }
+    }
+
+    /// The pointer's focus again, where it stands: after the scene under it
+    /// changed (a window mapped, unmapped or gone), without a motion.
+    pub fn refresh_pointer_focus(&mut self) {
+        let pointer = self.seat.get_pointer().unwrap();
+        let pos = pointer.current_location();
+        let under = self.surface_under(pos);
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        let time = smithay::backend::input::InputTime::now();
+        pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
+        pointer.frame(self);
+    }
+
+    /// Whether commits to this root surface can change what is on screen.
+    fn is_visible_root(&self, root: &WlSurface) -> bool {
+        if self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
+            return true;
+        }
+        if layer_map_for_output(&self.output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
+            return true;
+        }
+        if let CursorImageStatus::Surface(s) = &self.cursor_status
+            && s == root
+        {
+            return true;
+        }
+        // A popup: visible when its own root is.
+        if let Some(p) = self.popups.find_popup(root)
+            && let Ok(r) = find_popup_root_surface(&p)
+        {
+            return &r != root && self.is_visible_root(&r);
+        }
+        false
     }
 }
 
@@ -504,13 +610,12 @@ impl XdgShellHandler for Comp {
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         self.space.unmap_elem(&window);
-        if let Some(next) = self.space.elements().last().cloned() {
-            self.focus_window(&next);
-        } else {
-            let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-            let kb = self.seat.get_keyboard().unwrap();
-            kb.set_focus(self, Option::<WlSurface>::None, serial);
-        }
+        self.focus_after_loss(&window);
+        self.refresh_pointer_focus();
+        self.schedule_redraw();
+    }
+
+    fn popup_destroyed(&mut self, _surface: PopupSurface) {
         self.schedule_redraw();
     }
 
@@ -526,6 +631,8 @@ impl XdgShellHandler for Comp {
         });
         self.unconstrain_popup(&surface);
         surface.send_repositioned(token);
+        // xdg_popup.reposition: repositioned, then a configure.
+        let _ = surface.send_configure();
     }
 
     fn grab(&mut self, surface: PopupSurface, seat: WlSeat, serial: Serial) {
@@ -577,18 +684,22 @@ impl XdgShellHandler for Comp {
     }
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
+        // Moved to the output's corner, but neither raised nor activated:
+        // a window in the background may not come forward by asking.
         let out = self.output_rect();
         if let Some(w) = self.window_for_surface(surface.wl_surface())
             && self.space.element_location(&w).is_some()
         {
-            self.space.map_element(w, out.loc, true);
+            self.space.relocate_element(&w, out.loc);
+            self.schedule_redraw();
         }
         surface.with_pending_state(|s| {
             s.size = Some(out.size);
             s.states.set(xdg_toplevel::State::Maximized);
         });
+        // The protocol wants a configure for every request, changed or not.
         if surface.is_initial_configure_sent() {
-            surface.send_pending_configure();
+            surface.send_configure();
         }
     }
 
@@ -598,7 +709,7 @@ impl XdgShellHandler for Comp {
             s.states.unset(xdg_toplevel::State::Maximized);
         });
         if surface.is_initial_configure_sent() {
-            surface.send_pending_configure();
+            surface.send_configure();
         }
     }
 
@@ -620,6 +731,8 @@ impl WlrLayerShellHandler for Comp {
 
     fn new_popup(&mut self, _parent: WlrLayerSurface, popup: PopupSurface) {
         self.unconstrain_popup(&popup);
+        // Tracked now that it has a parent (it had none at xdg_surface.get_popup).
+        let _ = self.popups.track_popup(PopupKind::Xdg(popup));
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
@@ -640,9 +753,19 @@ impl XdgDecorationHandler for Comp {
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, _mode: DecorationMode) {
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+        // Answered every time (zxdg_toplevel_decoration_v1.set_mode), even
+        // when our answer does not change. Smithay sends the decoration's
+        // configure only when the pending mode differs from the last sent,
+        // and sends client-side for "none": so the pending mode alternates
+        // between client-side and none, and every answer says client-side.
+        toplevel.with_pending_state(|state| {
+            state.decoration_mode = match state.decoration_mode {
+                Some(_) => None,
+                None => Some(DecorationMode::ClientSide),
+            }
+        });
         if toplevel.is_initial_configure_sent() {
-            toplevel.send_pending_configure();
+            toplevel.send_configure();
         }
     }
 

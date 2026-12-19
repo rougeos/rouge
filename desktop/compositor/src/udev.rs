@@ -462,6 +462,7 @@ impl Comp {
                 return;
             }
         };
+        self.update_primary_outputs(&states);
         if drawn {
             let feedback = self.take_feedback(&states);
             let Backend::Udev(u) = &mut self.backend else { return };
@@ -482,7 +483,7 @@ impl Comp {
         } else {
             self.frames.empty += 1;
         }
-        self.after_frame(&states, drawn);
+        self.after_frame(drawn);
     }
 
     fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {

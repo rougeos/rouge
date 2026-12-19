@@ -195,6 +195,7 @@ impl Comp {
         let seq = h.seq;
         match result {
             Ok((drawn, states)) => {
+                self.update_primary_outputs(&states);
                 if drawn {
                     let mut fb = self.take_feedback(&states);
                     fb.presented(self.clock.now(), Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
@@ -203,7 +204,7 @@ impl Comp {
                 } else {
                     self.frames.empty += 1;
                 }
-                self.after_frame(&states, drawn);
+                self.after_frame(drawn);
             }
             Err(e) => self.frame_failed(&format!("headless frame: {e}")),
         }
