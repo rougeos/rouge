@@ -54,7 +54,7 @@ impl Params {
             height,
             gap: get("gap", 8.0).clamp(0.0, 200.0),
             neck: get("neck", 10.0).clamp(0.0, 40.0),
-            stretch: get("stretch", 8.0).clamp(0.0, 60.0),
+            stretch: get("stretch", 14.0).clamp(0.0, 60.0),
             duration: get("duration", 0.72).clamp(0.05, 10.0),
             separate: get("separate", 0.45).clamp(0.1, 0.9),
             back_duration: get("backDuration", 0.5).clamp(0.05, 10.0),
@@ -133,7 +133,7 @@ impl Params {
 
 /// The emergence at `t` seconds.
 pub fn emerge(p: &Params, t: f32) -> Shape {
-    let rest = Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), smooth: p.smooth() };
+    let rest = Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), smooth: FILLET };
     if t >= p.duration {
         return rest;
     }
@@ -154,7 +154,11 @@ pub fn emerge(p: &Params, t: f32) -> Shape {
             dip: 0.0,
             lift: 0.0,
             radius: p.neck_start() * y.powf(2.0 / 3.0),
-            smooth: p.smooth(),
+            smooth: {
+                // The flares narrow as the neck gets thin, so that it ends as a thread.
+                let r = p.neck_start() * y.powf(2.0 / 3.0);
+                FILLET + p.neck * smoothstep(0.0, 0.6 * p.neck_start(), r)
+            },
         }
     } else {
         // After the break: what is left of the neck on each side is drawn back in at once; the
@@ -169,7 +173,7 @@ pub fn emerge(p: &Params, t: f32) -> Shape {
             dip: (0.05 * p.height * ring(tau, 10.0, 0.24)).max(0.0),
             lift: -0.04 * p.height * ring(tau, 9.0, 0.26),
             radius: p.gone() * (1.0 - (-tau / 0.035).exp()),
-            smooth: p.smooth(),
+            smooth: FILLET,
         }
     };
     // The last sixth of the duration eases what is left of the springs into the rest exactly.
@@ -239,7 +243,7 @@ mod tests {
         let s = emerge(&p, 0.0);
         assert!(s.top + p.height < -p.smooth(), "{s:?}");
         let r = emerge(&p, p.duration);
-        assert_eq!(r, Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), smooth: p.smooth() });
+        assert_eq!(r, Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), smooth: FILLET });
         // The last frames before the end are already within a hundredth of a point.
         let n = emerge(&p, p.duration - 0.004);
         assert!((n.top - p.gap).abs() < 0.01 && n.dip < 0.01 && n.lift.abs() < 0.01, "{n:?}");

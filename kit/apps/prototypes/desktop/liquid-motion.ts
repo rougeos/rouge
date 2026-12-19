@@ -29,7 +29,7 @@ export const LIQUID_MOTION: LiquidMotion = {
   duration: 0.72,
   backDuration: 0.5,
   separate: 0.45,
-  stretch: 8,
+  stretch: 14,
   neck: 10,
   gap: 8,
   width: 232,

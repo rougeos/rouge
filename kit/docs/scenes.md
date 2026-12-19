@@ -61,7 +61,7 @@ of them into the rest exactly. Time counts from when the element first draws, an
 | `width`, `height` | 232, 44 | The pill's size, points. |
 | `gap` | 8 | The pill's top below the bar's edge at rest, points. |
 | `neck` | 10 | The smoothing radius at the middle beyond the edges' own 6 pt fillet: how wide the neck is. |
-| `stretch` | 8 | How far the neck carries the pill past its place before it breaks, points. |
+| `stretch` | 14 | How far the neck carries the pill past its place before it breaks, points. |
 | `duration` | 0.72 | Coming out, seconds. |
 | `separate` | 0.45 | When the neck breaks, as a share of `duration`. |
 | `backDuration` | 0.5 | Going back, seconds (its first 0.1 s holds still while content fades). |

@@ -78,7 +78,8 @@ fn field(p: vec2f) -> f32 {
     let d_pill = (length(e) - u.pill.y) * min(sx, sy);
     // The neck: a vertical stroke from inside the bar down to the pill's middle.
     let k = u.neck.z;
-    let y0 = bar - k;
+    // Its top end sits inside the bar, deep enough that a thick neck does not show there.
+    let y0 = bar - k - max(u.widths.w, 0.0);
     let y1 = max(cy, y0);
     let d_neck = length(vec2f(x, p.y - clamp(p.y, y0, y1))) - u.widths.w;
     // It flares into each side; the two sides meet each other only through the narrow fillet.
