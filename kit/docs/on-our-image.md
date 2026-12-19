@@ -176,8 +176,8 @@ aarch64, `ubuntu-24.04-arm`: 4 processors, 15.6 GiB, 3 GiB of swap that stayed u
 
 Both with 4 jobs (`max-jobs` = the processors), freedesktop-sdk's Rust (1.100) and kit's own
 release profile. So the compile that takes about 14 GB on our build machines peaked at about
-9 GiB here: the build machines' figure includes their debug-info and test settings and a shared
-compile cache, which the element does not use. The difference in compile time between the two runs
+9 GiB here, the whole machine counted. Why the build machines' figure is higher is not measured
+yet (their profile, a shared compile cache and other jobs beside it are candidates). The difference in compile time between the two runs
 is not explained yet (same flags; runner variance is the likely cause). The sandbox's own record
 (the peak `rustc` and its crate, and what the compile was set to: jobs, codegen units, debug info,
 LTO, the rustc version) is written into the artifact, but neither run's workflow read it back (the
