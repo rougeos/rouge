@@ -62,21 +62,25 @@ pub struct SceneInput<'a> {
     pub pointer: Option<Point<f64, Logical>>,
     pub cursor: &'a CursorImageStatus,
     pub arrow: &'a MemoryRenderBuffer,
+    /// The painter's pieces to draw, with where (painter.rs).
+    pub pieces: &'a [crate::painter::Ready],
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
 /// the renderer) can be borrowed mutably beside it.
 #[macro_export]
 macro_rules! scene_input {
-    ($c:expr, $pointer:expr) => {
+    ($c:expr, $pointer:expr) => {{
+        $c.painter.prepare();
         $crate::render::SceneInput {
             space: &$c.space,
             output: &$c.output,
             pointer: $pointer,
             cursor: &$c.cursor_status,
             arrow: &$c.cursor_arrow,
+            pieces: &$c.painter.ready,
         }
-    };
+    }};
 }
 
 /// The scene, front to back: the pointer, then the output's windows and
@@ -128,6 +132,15 @@ where
                         .map(OutElems::CursorSurface),
                 );
             }
+        }
+    }
+    for (buf, (pw, ph), at) in s.pieces {
+        let loc = at.loc.to_f64().to_physical(scale);
+        // The piece's own size as the source, stretched to its place.
+        let src = Rectangle::from_size((*pw as f64, *ph as f64).into());
+        match MemoryRenderBufferRenderElement::from_buffer(r, loc, buf, None, Some(src), Some(at.size), Kind::Unspecified) {
+            Ok(e) => out.push(OutElems::Cursor(e)),
+            Err(e) => tracing::warn!("piece: {e:?}"),
         }
     }
     match smithay::desktop::space::space_render_elements(r, [s.space], s.output, 1.0) {

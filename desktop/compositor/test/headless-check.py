@@ -1223,11 +1223,124 @@ def stage1(renderer, target, work):
         check((c["width"], c["height"], c["x"], c["y"]) == (r["width"] + 30, r["height"] + 20, r["x"] - 30, r["y"]),
               f"{renderer}: from the bottom-left corner: {c['width']}x{c['height']} at {c['x']},{c['y']} (resize)")
 
+        # A modifier move of a maximized window un-maximizes it.
+        p("maximize")
+        p("frame 500")
+        m = window(ctl)
+        keys("press", CTRL, LOGO)
+        drag(m["x"] + 100, m["y"] + 100, 60, 50)
+        keys("release", LOGO, CTRL)
+        p("frame 500")
+        time.sleep(0.2)
+        u = window(ctl)
+        # (Its size is then the app's to choose: the probe keeps the last.)
+        check(m.get("maximized") is True and u.get("maximized") is False and (u["x"] - m["x"], u["y"] - m["y"]) == (60, 50),
+              f"{renderer}: a modifier move of a maximized window un-maximizes and moves it: {m.get('maximized')} at {m['x']},{m['y']}"
+              f" then {u.get('maximized')} at {u['x']},{u['y']} (modifier drag)")
+
         # close ID sends the polite close.
         ask(ctl, {"cmd": "close", "id": c["id"]})
         check(p("pings").split()[3] == "1", f"{renderer}: close ID sends the app its close request: {p('pings')} (close)")
     finally:
         p.close()
+        stop(comp, log)
+
+
+def painter(renderer, target, work):
+    """T120 stage 2 (i): rouge_painter_v1 and the piece store, with the test
+    painter (examples/test-painter.rs). Each check names its point."""
+    rt = os.path.join(work, renderer + "-painter")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    BLUE, RED, GREY, BACK = (0x33, 0x66, 0xcc), (0xcc, 0x33, 0x33), (0x80, 0x80, 0x80), (40, 46, 58)
+    # The fallback made in code: a plain bar, a disc, no title.
+    FALLBACK = [GREY, GREY, BACK]
+    shown = [  # kind, state, w, h, x, y
+        (1, 0, 120, 24, 40, 40),   # bar_middle
+        (3, 0, 20, 20, 200, 42),   # button: close
+        (6, 0, 160, 24, 260, 40),  # title
+    ]
+
+    def show(ctl):
+        for kind, state, w, h, x, y in shown:
+            ask(ctl, {"cmd": "test_piece", "kind": kind, "state": state, "width": w, "height": h, "text": "Title",
+                      "x": x, "y": y})
+
+    def colours(ctl):
+        _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+        return [pixel(rows, x + w // 2, y + h // 2) for _, _, w, h, x, y in shown], rows
+
+    def log_of(name):
+        return open(os.path.join(rt, name + ".log"), errors="replace").read().splitlines()
+
+    # --- 1: pieces placed where asked; an ordinary client cannot bind; the
+    # painter killed with every picture unchanged.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-paint1", env, ("--no-shell-folders", "--shell", f"{tp} --set a --color 3366cc"))
+    p = Probe(target, cenv)
+    try:
+        check(p("has rouge_painter_manager_v1").endswith("no"), f"{renderer}: an ordinary client is not offered the painter's global (painter)")
+        show(ctl)
+        placed = wait_for(lambda: all(close(c, BLUE) for c in colours(ctl)[0]), 5)
+        got = colours(ctl)[0]
+        check(placed, f"{renderer}: the painter's pieces are placed where asked: {got} (painter)")
+        before = ask(ctl, {"cmd": "picture"})["png"]
+        pid = int(re.search(r"started \(pid (\d+)\)", "\n".join(log_of("wayland-paint1"))).group(1))
+        os.kill(pid, signal.SIGKILL)
+        time.sleep(0.05)
+        during = ask(ctl, {"cmd": "picture"})["png"]
+        wait_for(lambda: sum("started (pid" in l for l in log_of("wayland-paint1")) >= 2, 3)
+        time.sleep(0.5)
+        after = ask(ctl, {"cmd": "picture"})["png"]
+        check(before == during == after, f"{renderer}: the painter killed and started again: every picture unchanged (painter)")
+    finally:
+        p.close()
+        stop(comp, log)
+
+    # --- 2: refusals, each in one log line: wrong size, over the bound, a
+    # serial never asked, a serial asked of another painter.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-paint2", env,
+                                 ("--no-shell-folders", "--shell", f"{tp} --set a --mode hostile", "--shell", f"{tp} --mode steal --wait 1000"))
+    try:
+        show(ctl)
+        time.sleep(1.5)
+        text = log_of("wayland-paint2")
+        hostile = [l for l in text if "painter: piece refused from shell process 0," in l]
+        steal = [l for l in text if "painter: piece refused from shell process 1," in l]
+        for why in ("wrong size", "over the bound", "not asked"):
+            n = sum(why in l for l in hostile)
+            check(n == 1, f"{renderer}: a piece {why} is refused, in one log line: {n} (painter)")
+        n = sum("asked of another painter" in l for l in steal)
+        check(n >= 1, f"{renderer}: a piece for a serial asked of another painter is refused: {n} (painter)")
+        check(len(steal) <= 8 and any("process 1: further refusals are not logged" in l for l in text),
+              f"{renderer}: a flood of 40 refusals costs 8 log lines and one more: {len(steal)} (painter)")
+        check(ask(ctl, {"cmd": "info"}).get("ok") is True, f"{renderer}: and the compositor answers (painter)")
+    finally:
+        stop(comp, log)
+
+    # --- 3: a second set replaces the first all at once; before any piece,
+    # the fallback.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-paint3", env,
+                                 ("--no-shell-folders", "--shell", f"{tp} --set a --color 3366cc --wait 1000",
+                                  "--shell", f"{tp} --set b --color cc3333 --wait 3000 --slow 700"))
+    try:
+        show(ctl)
+        wait_for(lambda: all(close(c, f) for c, f in zip(colours(ctl)[0], FALLBACK)), 1)
+        got = colours(ctl)[0]
+        check(all(close(c, f) for c, f in zip(got, FALLBACK)), f"{renderer}: before the first piece, the fallback made in code: {got} (painter)")
+        check(wait_for(lambda: all(close(c, BLUE) for c in colours(ctl)[0]), 5), f"{renderer}: then the first set (painter)")
+        wait_for(lambda: any("set `b`" in l and "switching" in l for l in log_of("wayland-paint3")), 5)
+        mixed = []
+        end = time.monotonic() + 4
+        while time.monotonic() < end and not any("switched to set `b`" in l for l in log_of("wayland-paint3")):
+            cs = colours(ctl)[0]
+            if not (all(close(c, BLUE) for c in cs) or all(close(c, RED) for c in cs)):
+                mixed.append(cs)
+            time.sleep(0.1)
+        cs = colours(ctl)[0]
+        check(not mixed and all(close(c, RED) for c in cs),
+              f"{renderer}: a second set replaces the first all at once: mixed pictures {len(mixed)}, last {cs} (painter)")
+    finally:
         stop(comp, log)
 
 
@@ -1245,6 +1358,7 @@ def main():
             shell(r, a.target, work)
             cascade(r, a.target, work)
             stage1(r, a.target, work)
+            painter(r, a.target, work)
             pieces(r, a.target, work)
             pieces_review(r, a.target, work)
             faults(r, a.target, work)

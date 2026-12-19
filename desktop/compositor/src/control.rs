@@ -72,6 +72,8 @@ enum Request {
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     Close { id: u64 },
+    /// A painter's piece shown at a place (logical points), for the check.
+    TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32 },
 }
 
 struct Conn {
@@ -397,7 +399,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
-        Request::TestClick { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } if !state.test_input => {
+        Request::TestClick { .. } | Request::TestDrag { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
+            if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
         }
         Request::TestClick { x, y } => {
@@ -440,6 +443,19 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 state.key_input(key, KeyState::Released, InputTime::now());
             }
             json!({"ok": true})
+        }
+        Request::TestPiece { kind, state: st, width, height, text, x, y } => {
+            let scale = state.output.current_scale().fractional_scale();
+            let px = |v: u32| (v as f64 * scale).round() as u32;
+            let s120 = (scale * 120.0).round() as u32;
+            match crate::painter::Key::new(kind, st, px(width), px(height), s120, text.as_deref().unwrap_or("")) {
+                Some(key) => {
+                    let at = smithay::utils::Rectangle::new((x, y).into(), (width as i32, height as i32).into());
+                    state.painter_test_show(key, at);
+                    json!({"ok": true})
+                }
+                None => json!({"ok": false, "error": "no such kind, or over its bound"}),
+            }
         }
         Request::Close { id } => {
             let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();
@@ -489,6 +505,9 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "width": size.w, "height": size.h,
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
                 "answering": state.answering(w),
+                "maximized": tl.with_pending_state(|s| {
+                    s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Maximized)
+                }),
             })
         })
         .collect()

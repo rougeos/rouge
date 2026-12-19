@@ -204,6 +204,16 @@ shares no build with the renderer.
   client *not answering*, in the log and in the control socket's `windows` (`answering`); its
   pong unmarks it. Nothing is drawn for it yet (stage 5), and there is no minimize or window shade
   yet.
+- **The painter** (task T120, stage 2 (i); the protocol in
+  [protocols/rouge-painter-v1.xml](protocols/rouge-painter-v1.xml), all of its handling in
+  `src/painter.rs`). One of the shell's processes paints the small pictures that frames, shadows,
+  corners and cursors are made from, and hands them over as shared-memory buffers; the compositor
+  copies each at once into a store keyed by the painter's *set* (its name for its look), and
+  switches to a new set all at once, when every piece in use has come. Until a piece comes, and
+  whenever a painter fails or goes, the compositor draws its own fallback, made in code (a plain
+  bar, a disc for a button, no title, no shadow, square corners), and a painter that goes leaves
+  its set on screen. Nothing draws the pieces yet but the check's `test_piece`; frames use them
+  in the next sub-stage.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -300,6 +310,19 @@ What a client can and cannot do today:
   the product binary is the release build, where such an overflow wraps, so a client that caused
   one would misplace a window, not end the session.
 - The control socket (above) reads the screen and is off unless asked for.
+- The painter's global, `rouge_painter_manager_v1`, is offered on the shell's connections only,
+  as layer-shell is. The compositor treats a painter as hostile all the same: a piece for a serial
+  it never asked, or asked of another painter, is refused and changes nothing; a piece's size is
+  checked against its kind's bound (a title at most 2048x256 pixels, a shadow 512x512, a bar's
+  middle 1024x256, others 256x256), then against the size asked, then its format, stride and
+  offset against the pool's real length, all before a byte is read, and the buffer is released
+  at once. A painter has at most 32 questions open, each closed after 5 s; the store holds at
+  most 64 MiB and 256 pieces in use, pieces not in use dropped first, oldest first, and a piece
+  that still does not fit refused. A coming set whose painter does not answer in time is
+  abandoned and the shown one kept. A set's name is at most 128 bytes with no control
+  characters, a title at most 512 bytes (cut at a character), a failure's reason is logged cut
+  to 256 bytes; none is used as anything but text. Refusals and set changes are logged, 8 lines
+  a painter at most, then one line saying the rest are not.
 
 ## Not in it yet
 
@@ -448,7 +471,18 @@ within the delay, in the log too, and unmarked by its pong; Control-Command-drag
 whose client reads nothing; that press and its release do not reach the app, while a plain press
 and a Command press without Control do; a modifier drag at the right edge and at the bottom-left
 corner resizes from them; `close ID` sends the polite close. The control socket's `test_drag`,
-`test_key` with `state` and `close` are test input only.
+`test_key` with `state` and `close` are test input only. A modifier move of a maximized window
+un-maximizes and moves it (`windows` reports `maximized`).
+
+Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
+shell process that hands over plain coloured pieces made in code and can be told to misbehave),
+each check naming its point: an ordinary client is not offered the painter's global; the pieces
+shown with `test_piece` (test input only) are placed where asked; the painter killed and started
+again leaves every picture unchanged (three pictures compared byte for byte); a piece one pixel
+too wide, one over its kind's bound, and one for a serial never asked are each refused in one log
+line; pieces for serials asked of another painter are refused, and a flood of 40 costs 8 log
+lines and one more; before any piece the fallback is drawn; and a second set replaces the first
+all at once (pictures taken every 100 ms while it comes in show no mix).
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

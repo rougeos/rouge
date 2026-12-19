@@ -179,6 +179,8 @@ pub struct Comp {
     pub held_zones: Vec<Zone>,
     /// The shell's processes (--shell).
     pub shell: Vec<crate::shell::ShellProc>,
+    /// The painter's global and the pieces it hands over (painter.rs).
+    pub painter: crate::painter::Painter,
 }
 
 impl Comp {
@@ -208,6 +210,8 @@ impl Comp {
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
+        // The painter's protocol: the shell's processes only (painter.rs).
+        let painter = crate::painter::Painter::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -280,6 +284,7 @@ impl Comp {
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),
             shell: Vec::new(),
+            painter,
         })
     }
 

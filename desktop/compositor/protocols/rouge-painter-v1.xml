@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_painter_v1">
+  <copyright>
+    Part of Rouge's compositor (desktop/compositor). Licensed as the compositor is.
+  </copyright>
+
+  <description summary="the pieces of the desktop's frames, painted by a shell process">
+    The painter is one of the shell's processes (desktop/compositor/docs/window-frames.md,
+    "Stage 2 in detail"). It paints the small pictures the compositor builds window frames,
+    shadows, corners and cursors from; the compositor places, stretches and hit-tests them
+    itself, and never waits for one. This global is offered to the shell's processes only.
+
+    The compositor treats the painter as untrusted: every piece is checked against the size
+    asked and its kind's bound before a byte of it is read, copied into the compositor's own
+    memory at once, and its buffer released.
+  </description>
+
+  <interface name="rouge_painter_manager_v1" version="1">
+    <description summary="one painter's link to the compositor">
+      Bound once by the painter. Nothing is asked of it before its hello.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="the painter goes">
+        Pieces already handed over stay with the compositor.
+      </description>
+    </request>
+
+    <request name="hello">
+      <description summary="the painter is ready, and names its set of pieces">
+        set names the painter's pieces as a whole (its version and the hash of its look), at
+        most 128 bytes. The compositor shows one set at a time: when a new set is named, it asks
+        again for every piece in use and switches to them all at once, when every one has come.
+        A second hello replaces the first.
+      </description>
+      <arg name="set" type="string" summary="the set's name"/>
+    </request>
+
+    <request name="piece">
+      <description summary="the answer to a paint event">
+        buffer is a wl_shm buffer in argb8888 or xrgb8888 (premultiplied alpha), of exactly the
+        width and height the paint event asked. a and b are the kind's two numbers: for a
+        shadow, the nine-slice's inset; for a cursor, its hotspot; 0 otherwise. The compositor
+        copies the picture and releases the buffer at once. A piece for a serial that was not
+        asked of this painter, of the wrong size, over its kind's bound, or not a shm buffer is
+        refused (logged) and its buffer released.
+      </description>
+      <arg name="serial" type="uint" summary="the paint event's serial"/>
+      <arg name="buffer" type="object" interface="wl_buffer"/>
+      <arg name="a" type="int"/>
+      <arg name="b" type="int"/>
+    </request>
+
+    <request name="failed">
+      <description summary="a piece cannot be painted">
+        The compositor goes on with what it has (its own fallback, made in code).
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="reason" type="string" summary="for the log, at most 256 bytes are kept"/>
+    </request>
+
+    <event name="paint">
+      <description summary="paint one piece">
+        width and height are in pixels, for scale (in 120ths); the answer must be exactly that
+        size. state is the kind's state (below). text is the title for a title, the cursor's
+        name for a cursor, empty otherwise; it is only ever text to draw or a name to look up.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="kind" type="uint" enum="kind"/>
+      <arg name="state" type="uint"/>
+      <arg name="scale" type="uint" summary="the output's scale in 120ths"/>
+      <arg name="appearance" type="uint" enum="appearance"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="text" type="string"/>
+    </event>
+
+    <enum name="kind">
+      <entry name="bar_start" value="0" summary="the title bar's start; state: 0 active, 1 inactive"/>
+      <entry name="bar_middle" value="1" summary="its middle, stretched; state as bar_start"/>
+      <entry name="bar_end" value="2" summary="its end; state as bar_start"/>
+      <entry name="button" value="3" summary="state: button (0 close, 1 minimize, 2 zoom) times 4 plus look (0 normal, 1 hover, 2 pressed, 3 inactive)"/>
+      <entry name="shadow" value="4" summary="the shadow as a nine-slice picture; state: 0 active, 1 inactive; a: the inset"/>
+      <entry name="corner_mask" value="5" summary="the top-left corner's mask (alpha); state: the radius in points"/>
+      <entry name="title" value="6" summary="a window's title; state: 0 active, 1 inactive; text: the title"/>
+      <entry name="cursor" value="7" summary="state: the frame of an animated cursor; text: its name; a, b: the hotspot"/>
+    </enum>
+
+    <enum name="appearance">
+      <entry name="light" value="0"/>
+      <entry name="dark" value="1"/>
+    </enum>
+  </interface>
+</protocol>
