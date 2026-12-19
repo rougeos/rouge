@@ -168,7 +168,7 @@ impl Liquids {
             p.width / 2.0, h / 2.0, shape.top, shape.sy,
             shape.dip, shape.lift, shape.neck, FILLET,
             // The widths of the dip, the lift and the neck's smoothing, from the pill's height.
-            shape.sx, 0.62 * h, 0.5 * h, 0.42 * h,
+            shape.sx, 0.3 * h, 0.28 * h, 0.75 * h,
             c(cr) * ca, c(cg) * ca, c(cb) * ca, ca,
             r[2] / scale, 0.0, 0.0, 0.0,
         ];

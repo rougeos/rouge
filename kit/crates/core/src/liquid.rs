@@ -97,9 +97,10 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Where the pill starts and ends inside the bar: wholly hidden, its bottom a hair above the edge.
+/// Where the pill starts and ends inside the bar: wholly hidden, its bottom far enough above the
+/// edge that the smoothing does not reach it.
 fn hidden(p: &Params) -> f32 {
-    -(p.height + 2.0)
+    -(p.height + FILLET + p.neck + 2.0)
 }
 
 /// The emergence at `t` seconds.
@@ -164,7 +165,6 @@ pub fn retreat(p: &Params, t: f32) -> Option<Shape> {
     // edge settling.
     let hold = (0.1f32).min(d * 0.25);
     let travel = (d - hold) * 0.6;
-    let k = FILLET + p.neck;
     let h = -hidden(p);
     let swell = 0.12 * p.height;
     if t < hold + travel {
@@ -178,7 +178,8 @@ pub fn retreat(p: &Params, t: f32) -> Option<Shape> {
             // The bar's edge swells where the pill goes in; the pill's top reaches for it first.
             dip: swell * smoothstep(0.45, 1.0, s),
             lift: 0.25 * p.gap * smoothstep(0.0, 0.5, s),
-            neck: k,
+            // The neck widens as they near, so they join at the middle first.
+            neck: FILLET + p.neck * smoothstep(0.0, 0.35, s),
         })
     } else {
         let tau = t - hold - travel;
