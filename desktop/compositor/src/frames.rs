@@ -1,9 +1,11 @@
 //! Shadows and rounded corners from a window's geometry (T120 stage 2 (ii);
 //! docs/window-frames.md), made from the painter's pieces (painter.rs).
 //!
-//! A window gets them only when it has declared a corner radius (for now
-//! through the check's `test_radius`: the shape protocol is stage 4) and
-//! is not maximized or fullscreen. Without the painter's pieces it gets
+//! A window gets them when it has declared a corner radius (for now
+//! through the check's `test_radius`: the shape protocol is stage 4), or
+//! has a server frame (decorations.rs: our radius, the shadow around the
+//! bar and the content, the content's bottom corners cut here), and is not
+//! maximized or fullscreen. Without the painter's pieces it gets
 //! neither (the fallback: square corners and no shadow).
 //!
 //! - **The shadow** is one picture from the painter, a nine-slice: its four
@@ -68,6 +70,15 @@ pub struct Frame {
     pub body: Vec<Rectangle<i32, Logical>>,
 }
 
+/// What a window is rounded and shadowed by: its radius, the rectangle the
+/// shadow goes around, and whether only the bottom corners are cut (a
+/// server frame's bar rounds its own top).
+pub struct Shape {
+    pub radius: u32,
+    pub shadow: Rectangle<i32, Logical>,
+    pub bottom_only: bool,
+}
+
 /// A window's own copies, kept between frames.
 #[derive(Default)]
 pub struct WinFrame {
@@ -95,11 +106,17 @@ impl Comp {
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
             let mut frame = Frame::default();
             self.bar_prepare(w, data, &mut frame);
-            // A server frame's window is not rounded nor shadowed yet: the
-            // radius would round its content under the bar (stage 4).
-            let radius = if frame.bar.is_empty() { data.borrow().radius } else { None };
-            if let Some(radius) = radius {
-                self.shadow_and_corners(w, data, radius, scale, s120, &mut frame);
+            // A server frame: our radius, the shadow around the whole frame,
+            // the content's bottom corners (the bar rounds its own top).
+            // Otherwise the radius the window declared, around its content.
+            let shape = match self.frame_rect(w).filter(|_| !frame.bar.is_empty()) {
+                Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true }),
+                None => data.borrow().radius.and_then(|radius| {
+                    Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, w.geometry().size), bottom_only: false })
+                }),
+            };
+            if let Some(shape) = shape {
+                self.shadow_and_corners(w, data, shape, scale, s120, &mut frame);
             }
             if !frame.shadow.is_empty() || !frame.corners.is_empty() || !frame.bar.is_empty() {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
@@ -108,7 +125,8 @@ impl Comp {
     }
 
     /// A rounded window's shadow and corners.
-    fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, radius: u32, scale: f64, s120: u32, frame: &mut Frame) {
+    fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, scale: f64, s120: u32, frame: &mut Frame) {
+        let Shape { radius, shadow: around, bottom_only } = shape;
         let Some(tl) = w.toplevel() else { return };
         let (full, active) = tl.with_pending_state(|s| {
             (
@@ -145,7 +163,7 @@ impl Comp {
                         wf.shadow_b = b;
                         wf.shadow_from = Some((key, p.number));
                     }
-                    frame.shadow = place_slices(&wf.shadow, side as i32, wf.shadow_a, wf.shadow_b, g, scale);
+                    frame.shadow = place_slices(&wf.shadow, side as i32, wf.shadow_a, wf.shadow_b, around, scale);
                 }
                 None => {
                     wf.shadow_from = None;
@@ -174,14 +192,24 @@ impl Comp {
                         let ri = r as i32;
                         let (x0, y0, x1, y1) = (g.loc.x, g.loc.y, g.loc.x + g.size.w - ri, g.loc.y + g.size.h - ri);
                         let src = Rectangle::from_size((*n as f64, *n as f64).into());
-                        for (b, (x, y)) in bufs.iter().zip([(x0, y0), (x1, y0), (x0, y1), (x1, y1)]) {
-                            frame.corners.push((b.clone(), src, Rectangle::new((x, y).into(), (ri, ri).into())));
+                        let places = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
+                        for (i, (b, (x, y))) in bufs.iter().zip(places).enumerate() {
+                            if !bottom_only || i >= 2 {
+                                frame.corners.push((b.clone(), src, Rectangle::new((x, y).into(), (ri, ri).into())));
+                            }
                         }
-                        frame.body = vec![
+                        frame.body = if bottom_only {
+                            vec![
+                                Rectangle::new(g.loc, (g.size.w, g.size.h - ri).into()),
+                                Rectangle::new((g.loc.x + ri, g.loc.y + g.size.h - ri).into(), (g.size.w - 2 * ri, ri).into()),
+                            ]
+                        } else {
+                            vec![
                             Rectangle::new((g.loc.x + ri, g.loc.y).into(), (g.size.w - 2 * ri, ri).into()),
                             Rectangle::new((g.loc.x, g.loc.y + ri).into(), (g.size.w, g.size.h - 2 * ri).into()),
                             Rectangle::new((g.loc.x + ri, g.loc.y + g.size.h - ri).into(), (g.size.w - 2 * ri, ri).into()),
-                        ];
+                            ]
+                        };
                     }
                 }
                 None => {

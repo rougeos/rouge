@@ -45,10 +45,13 @@ use smithay::{
 
 use crate::{
     frames::Frame,
-    painter::{Appearance, BAR_END, BAR_MIDDLE, BAR_START, BUTTON, Key, TITLE, fallback_px},
+    painter::{Appearance, BAR_END, BAR_MIDDLE, BAR_START, BUTTON, CORNER_MASK, Key, TITLE, fallback_px},
     state::{Comp, EDGE_BAND, WinData, win_id},
 };
 
+/// A server frame's corner radius, in points: the design's window radius.
+/// The one place to change it; a painter's set may carry it later.
+pub const FRAME_RADIUS: u32 = 10;
 /// The bar's height, in points.
 pub const BAR: i32 = 28;
 /// The width of the bar's start and end pieces.
@@ -123,7 +126,7 @@ const SLOTS: usize = 7;
 /// piece's number (0: the fallback) it was copied from.
 #[derive(Default)]
 pub struct BarCopies {
-    slots: [Option<(Key, u64, MemoryRenderBuffer)>; SLOTS],
+    slots: [Option<(Key, u64, u64, MemoryRenderBuffer)>; SLOTS],
 }
 
 /// Whether a toplevel has (asked for and got) a server frame.
@@ -146,6 +149,25 @@ fn button_rect(bar: Rectangle<i32, Logical>, i: u32) -> Rectangle<i32, Logical> 
 
 fn inside(r: Rectangle<i32, Logical>, p: Point<f64, Logical>) -> bool {
     p.x >= r.loc.x as f64 && p.y >= r.loc.y as f64 && p.x < (r.loc.x + r.size.w) as f64 && p.y < (r.loc.y + r.size.h) as f64
+}
+
+/// Round a bar piece's top corner (the left one, or the right one for the
+/// end) through the corner mask (`ms` pixels a side, its alpha; mirrored
+/// for the right). Premultiplied pixels: every channel is multiplied.
+fn round_top(px: &mut [u8], w: usize, h: usize, mask: &[u8], ms: usize, right: bool) {
+    if mask.len() < ms * ms * 4 {
+        return;
+    }
+    for y in 0..ms.min(h) {
+        for x in 0..ms.min(w) {
+            let m = mask[(y * ms + x) * 4 + 3] as u32;
+            let col = if right { w - 1 - x } else { x };
+            let o = (y * w + col) * 4;
+            for c in &mut px[o..o + 4] {
+                *c = ((*c as u32 * m + 127) / 255) as u8;
+            }
+        }
+    }
 }
 
 impl Comp {
@@ -358,6 +380,20 @@ impl Comp {
             pieces.push((6, TITLE, state, (tw, BAR), r, title));
         }
 
+        // The bar's top corners, rounded through the corner mask (none
+        // while maximized, or until the mask comes: square).
+        let r = FRAME_RADIUS.min(bar.size.w.max(0) as u32 / 2);
+        let mask = if is_maximized(tl) || r == 0 {
+            None
+        } else {
+            Key::new(CORNER_MASK, r, px(r as i32), px(r as i32), s120, Appearance::Light, "").and_then(|k| {
+                self.painter.want(&k);
+                let p = self.painter.current(&k)?;
+                Some((p.px()?.to_vec(), p.number, px(r as i32) as usize))
+            })
+        };
+        let mask_number = mask.as_ref().map_or(0, |m| m.1);
+
         let mut d = data.borrow_mut();
         let copies = &mut d.frame.bar.slots;
         let mut used = [false; SLOTS];
@@ -369,20 +405,32 @@ impl Comp {
             let Some(key) = Key::new(kind, st, pw, ph, s120, Appearance::Light, &text) else { continue };
             self.painter.want(&key);
             let number = self.painter.current(&key).map_or(0, |p| p.number);
-            let fresh = copies[slot].as_ref().is_none_or(|(k, n, _)| *k != key || *n != number);
+            let rounded = matches!(kind, BAR_START | BAR_END);
+            let mn = if rounded { mask_number } else { 0 };
+            let fresh = copies[slot].as_ref().is_none_or(|(k, n, m, _)| *k != key || *n != number || *m != mn);
             if fresh {
                 let bytes = match self.painter.current(&key) {
                     Some(p) => p.px().map(<[u8]>::to_vec),
                     None => fallback_px(&key),
                 };
-                copies[slot] = bytes.map(|b| {
+                copies[slot] = bytes.map(|mut b| {
+                    if rounded && let Some((m, _, ms)) = &mask {
+                        round_top(&mut b, pw as usize, ph as usize, m, *ms, kind == BAR_END);
+                    }
                     let buf = MemoryRenderBuffer::from_slice(&b, Fourcc::Argb8888, (pw as i32, ph as i32), 1, Transform::Normal, None);
-                    (key, number, buf)
+                    (key, number, mn, buf)
                 });
             }
-            if let Some((_, _, buf)) = &copies[slot] {
+            if let Some((_, _, _, buf)) = &copies[slot] {
                 used[slot] = true;
-                frame.bar.push((buf.clone(), Rectangle::from_size((pw as f64, ph as f64).into()), at));
+                // A stretched piece is read a pixel inside its ends, so that
+                // filtering does not blend its edge with the clear outside.
+                let src = if kind == BAR_MIDDLE && pw > 2 {
+                    Rectangle::new((1.0, 0.0).into(), ((pw - 2) as f64, ph as f64).into())
+                } else {
+                    Rectangle::from_size((pw as f64, ph as f64).into())
+                };
+                frame.bar.push((buf.clone(), src, at));
             }
         }
         for (slot, u) in copies.iter_mut().zip(used) {
