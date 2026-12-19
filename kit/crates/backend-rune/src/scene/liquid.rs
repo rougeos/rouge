@@ -170,7 +170,7 @@ impl Liquids {
             // The widths of the dip and the lift, from the pill's height; the neck's radius.
             shape.sx, 0.3 * h, 0.28 * h, shape.radius,
             c(cr) * ca, c(cg) * ca, c(cb) * ca, ca,
-            r[2] / scale, 0.0, 0.0, 0.0,
+            r[2] / scale, shape.ends, 0.0, 0.0,
         ];
         pipes.queue.write_buffer(&slot.uniform, 0, &bytes(&u));
         pass.set_scissor_rect(x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32);

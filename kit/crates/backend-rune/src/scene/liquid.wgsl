@@ -29,7 +29,8 @@ struct U {
     widths: vec4f,
     // The color, premultiplied, in the target's values.
     color: vec4f,
-    // x: the element's width in points.
+    // x: the element's width in points; y: the neck's thickness where it meets the bar and the
+    // pill (widths.w is its thickness at the middle of the gap).
     frame: vec4f,
 };
 
@@ -79,9 +80,14 @@ fn field(p: vec2f) -> f32 {
     // The neck: a vertical stroke from inside the bar down to the pill's middle.
     let k = u.neck.z;
     // Its top end sits inside the bar, deep enough that a thick neck does not show there.
-    let y0 = bar - k - max(u.widths.w, 0.0);
+    let y0 = bar - k - max(max(u.widths.w, u.frame.y), 0.0);
     let y1 = max(cy, y0);
-    let d_neck = length(vec2f(x, p.y - clamp(p.y, y0, y1))) - u.widths.w;
+    // Its thickness: `ends` where it meets the bar and the pill, the middle's across the gap
+    // between them, along a half sine (an hourglass when the middle is thinner).
+    let top_y = bar + u.pill.z;
+    let along = clamp((p.y - bar) / max(top_y - bar, 0.001), 0.0, 1.0);
+    let r = mix(u.frame.y, u.widths.w, sin(3.14159265 * along));
+    let d_neck = length(vec2f(x, p.y - clamp(p.y, y0, y1))) - r;
     // It flares into each side; the two sides meet each other only through the narrow fillet.
     let with_bar = smin(d_bar, d_neck, k);
     let with_pill = smin(d_pill, d_neck, k);

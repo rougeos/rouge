@@ -86,6 +86,10 @@ pub struct Shape {
     /// side. At zero it is a line; below zero it has let go, and what is left of it on each side
     /// is drawn back in as it goes further below (gone past minus `smooth`).
     pub radius: f32,
+    /// The neck's thickness where it meets the bar and the pill; `radius` is its thickness at
+    /// the middle of the gap between them, the profile a half sine between (an hourglass when
+    /// the middle is thinner).
+    pub ends: f32,
     /// The smoothing radius at the middle, where the neck flares into the bar and the pill.
     pub smooth: f32,
 }
@@ -133,7 +137,7 @@ impl Params {
 
 /// The emergence at `t` seconds.
 pub fn emerge(p: &Params, t: f32) -> Shape {
-    let rest = Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), smooth: FILLET };
+    let rest = Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), ends: p.gone(), smooth: FILLET };
     if t >= p.duration {
         return rest;
     }
@@ -154,6 +158,8 @@ pub fn emerge(p: &Params, t: f32) -> Shape {
             dip: 0.0,
             lift: 0.0,
             radius: p.neck_start() * y.powf(2.0 / 3.0),
+            // The ends keep some thickness while the middle thins: an hourglass at the break.
+            ends: p.neck_start() * y.powf(2.0 / 3.0) + 0.22 * p.height * (1.0 - y),
             smooth: {
                 // The flares narrow as the neck gets thin, so that it ends as a thread.
                 let r = p.neck_start() * y.powf(2.0 / 3.0);
@@ -172,7 +178,9 @@ pub fn emerge(p: &Params, t: f32) -> Shape {
             sx: 1.0 - 0.2 * (sy - 1.0),
             dip: (0.05 * p.height * ring(tau, 10.0, 0.24)).max(0.0),
             lift: -0.04 * p.height * ring(tau, 9.0, 0.26),
-            radius: p.gone() * (1.0 - (-tau / 0.035).exp()),
+            radius: p.gone() * (1.0 - (-tau / 0.025).exp()),
+            // The two cones left by the break are drawn back, a little after the middle opens.
+            ends: 0.22 * p.height + (p.gone() - 0.22 * p.height) * (1.0 - (-tau / 0.045).exp()),
             smooth: FILLET,
         }
     };
@@ -186,6 +194,7 @@ pub fn emerge(p: &Params, t: f32) -> Shape {
         dip: mix(s.dip, 0.0),
         lift: mix(s.lift, 0.0),
         radius: if t < tb { s.radius } else { mix(s.radius, rest.radius) },
+        ends: if t < tb { s.ends } else { mix(s.ends, rest.ends) },
         smooth: s.smooth,
     }
 }
@@ -221,11 +230,12 @@ pub fn retreat(p: &Params, t: f32) -> Option<Shape> {
             dip: swell * smoothstep(0.45, 1.0, s),
             lift: 0.0,
             radius,
+            ends: radius,
             smooth: p.smooth(),
         })
     } else {
         let tau = t - hold - travel;
-        Some(Shape { top: -h - 4.0, sy: 1.0, sx: 1.0, dip: (swell * settle(tau, 8.0, 0.24)).max(0.0), lift: 0.0, radius: p.gone(), smooth: p.smooth() })
+        Some(Shape { top: -h - 4.0, sy: 1.0, sx: 1.0, dip: (swell * settle(tau, 8.0, 0.24)).max(0.0), lift: 0.0, radius: p.gone(), ends: p.gone(), smooth: p.smooth() })
     }
 }
 
@@ -243,7 +253,7 @@ mod tests {
         let s = emerge(&p, 0.0);
         assert!(s.top + p.height < -p.smooth(), "{s:?}");
         let r = emerge(&p, p.duration);
-        assert_eq!(r, Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), smooth: FILLET });
+        assert_eq!(r, Shape { top: p.gap, sy: 1.0, sx: 1.0, dip: 0.0, lift: 0.0, radius: p.gone(), ends: p.gone(), smooth: FILLET });
         // The last frames before the end are already within a hundredth of a point.
         let n = emerge(&p, p.duration - 0.004);
         assert!((n.top - p.gap).abs() < 0.01 && n.dip < 0.01 && n.lift.abs() < 0.01, "{n:?}");
@@ -266,7 +276,8 @@ mod tests {
             t += 0.002;
         }
         // What is left of the neck is gone within 0.15 s of the break.
-        assert!(emerge(&p, tb + 0.15).radius < -p.smooth());
+        let after = emerge(&p, tb + 0.15);
+        assert!(after.radius < -p.smooth() && after.ends < -p.smooth(), "{after:?}");
     }
 
     #[test]
