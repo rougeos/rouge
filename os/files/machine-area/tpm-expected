@@ -1,0 +1,76 @@
+#!/bin/sh
+# Should we wait for a TPM 2.0 on this machine? Used before a TPM is asked
+# for (the machine ID in the initramfs, the machine area), so that a machine
+# with none does not wait for one, and a machine whose TPM is only slow to
+# appear still does (task T260).
+#
+#   tpm-expected        prints why, then exits 0 (wait for it) or 1 (none)
+#
+# A TPM is expected, in this order, when:
+#   present      a TPM resource manager device is there already;
+#   device-tree  the device tree describes a TPM (an ARM board's TPM is
+#                known to the kernel from there, not from the firmware);
+#   firmware     our loader says the firmware drives a TPM: systemd-boot and
+#                systemd-stub write LoaderTpm2ActivePcrBanks at every start,
+#                non-zero when the firmware's TPM protocol is there and has
+#                PCR banks, 0x00000000 when it is not (seen 2026-12-19 in
+#                QEMU on a Mac: 0x0000000f with swtpm, 0x00000000 without);
+#   acpi, event-log
+#                without our loader's word: the ACPI TPM2 table, or the
+#                firmware's TPM event log;
+#   unknown      none of those facts can be read (no loader variable, no
+#                ACPI table, no device tree): a TPM cannot be ruled out, so
+#                it is waited for, as before this script existed.
+# None is expected only when the loader says 0 or the firmware has ACPI
+# without a TPM2 table, and the device tree has no TPM.
+#
+# These are the facts systemd's ConditionSecurity=tpm2 reads (systemd
+# 261.5: has_tpm2() in src/shared/condition.c, efi_has_tpm2() in
+# src/shared/efi-api.c), in the same order, plus the first two. The
+# condition itself cannot be used: the initramfs has no systemd-analyze, and
+# the condition ignores a device that is already there, which we do not.
+#
+# ROUGE_TPM_EXPECTED_ROOT prefixes every path read (os/tests/test_machine_id.py).
+r="${ROUGE_TPM_EXPECTED_ROOT:-}"
+
+for d in "$r"/sys/class/tpmrm/*; do
+    [ -e "$d" ] && { echo present; exit 0; }
+done
+dt="$r/sys/firmware/devicetree/base"
+if [ -d "$dt" ] && grep -rlqs --include=compatible 'tcg,tpm' "$dt"; then
+    echo device-tree
+    exit 0
+fi
+var="$r/sys/firmware/efi/efivars/LoaderTpm2ActivePcrBanks-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+if [ -r "$var" ]; then
+    # Four bytes of attributes, then the value as UTF-16 text ("0x0000000f").
+    v=$(tail -c +5 "$var" | tr -d '\000' | tr 'A-F' 'a-f')
+    case "$v" in
+        0x*) v=${v#0x} ;;
+    esac
+    case "$v" in
+        "" | *[!0-9a-f]*) ;;  # not readable as a number: fall through to the other facts
+        *)
+            if [ -n "$(printf '%s' "$v" | tr -d 0)" ]; then
+                echo firmware
+                exit 0
+            fi
+            echo "none: the loader reports no TPM"
+            exit 1
+            ;;
+    esac
+fi
+if [ -e "$r/sys/firmware/acpi/tables/TPM2" ]; then
+    echo acpi
+    exit 0
+fi
+if [ -e "$r/sys/kernel/security/tpm0/binary_bios_measurements" ]; then
+    echo event-log
+    exit 0
+fi
+if [ -d "$r/sys/firmware/acpi/tables" ]; then
+    echo "none: the firmware's ACPI tables have no TPM2 table"
+    exit 1
+fi
+echo unknown
+exit 0

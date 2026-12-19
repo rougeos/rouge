@@ -707,7 +707,7 @@ def t_transient():
             "are gone after a reboot, as is a file written in /home (in memory), except under /var/lib/rouge/homes (@homes), /var/lib/rouge/machine (@machine), the machine "
             "area opened from an image file in @machine (/var/lib/rouge/area and homed's directories) and, in the "
             "TEST image only, the journal (/var/log/journal, bound from @machine), which survive; /usr cannot be written; /var/lib/rouge/homes and the machine area are btrfs subvolume mounts; the "
-            "machine ID is the same after the reboot")
+            "machine ID is the same after the reboot, derived from the TPM, with no ID kept on @machine")
     with vm(d, "E1") as v:
         v.login(300)
         _, mounts = v.run("findmnt -rn -o TARGET,FSTYPE,OPTIONS | awk '$3 ~ /(^|,)rw(,|$)/ && $2 !~ /^(proc|sysfs|devtmpfs|devpts|cgroup2|securityfs|pstore|efivarfs|bpf|tracefs|debugfs|configfs|fusectl|mqueue|hugetlbfs|binfmt_misc|autofs|ramfs|tmpfs|selinuxfs)$/'")
@@ -747,10 +747,13 @@ def t_transient():
             if rc == 0 and "planted" in o:
                 kept.append(w)
         _, mid1 = v.run("cat /etc/machine-id")
+        # With a TPM the ID is derived and nothing is kept on @machine (T260).
+        _, kept_id = v.run("test -e /var/lib/rouge/machine/machine-id && echo kept || echo none; "
+                           "cat /run/rouge/machine-id-source 2>&1")
         _, failed = v.run("systemctl --failed --no-legend --plain; journalctl -b -p err --no-pager | tail -20")
         v.poweroff()
     id0 = mid0.splitlines()[0].strip() if mid0.strip() else ""
-    same_id = bool(id0) and id0 == mid1.strip()
+    same_id = bool(id0) and id0 == mid1.strip() and [l.strip() for l in kept_id.splitlines()][:2] == ["none", "tpm"]
     data_ok = all(x in data for x in (HOMES, "subvol=/@homes", "/var/lib/rouge/machine", "subvol=/@machine"))
     ok = not survived and kept == PERSISTENT and "Read-only" in o_usr and data_ok and same_id
     base = getattr(A, "baseline", {}) or {}
@@ -759,6 +762,7 @@ def t_transient():
            f"data mounts:\n{data}\ntmpfs and overlay mounts:\n{tmpfs}\n"
            f"survived (must be nothing): {survived or 'nothing'}\nkept (must be {PERSISTENT}): {kept}\n"
            f"machine ID before reboot: {mid0}\nmachine ID after reboot: {mid1}\n"
+           f"ID kept on @machine (must be none) and the initramfs's outcome (must be tpm): {kept_id}\n"
            f"machine ID in B0 (another software TPM): {base.get('machine-id', 'not measured')}\n"
            f"failed units and errors after reboot:\n{failed}")
 

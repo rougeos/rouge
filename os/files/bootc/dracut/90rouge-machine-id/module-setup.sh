@@ -1,10 +1,11 @@
 #!/bin/bash
-# dracut module: derive the machine ID from the TPM in the initrd, before
-# the system's PID 1 reads /etc/machine-id (spec 04 section 8.4, simplified;
-# see rouge-machine-id.sh).
+# dracut module: the machine ID in the initrd, before the system's PID 1
+# reads /etc/machine-id: derived from the TPM, or, on a machine with none,
+# kept on @machine (spec 04 section 8.4, simplified; task T260; see
+# rouge-machine-id.sh).
 
 check() {
-    require_binaries tpm2_createprimary tpm2_hmac || return 1
+    require_binaries tpm2_createprimary tpm2_hmac /usr/libexec/rouge/tpm-expected || return 1
     return 255
 }
 
@@ -18,7 +19,9 @@ installkernel() {
 }
 
 install() {
-    inst_multiple tpm2_createprimary tpm2_hmac cut mktemp
+    inst_multiple tpm2_createprimary tpm2_hmac cut mktemp awk grep stat wc tail tr mount umount
+    # The same check as the machine area's (rouge/machine-area.bst).
+    inst_script /usr/libexec/rouge/tpm-expected /usr/lib/rouge/tpm-expected
     inst_libdir_file "libtss2-tcti-device.so*"
     inst_script "$moddir/rouge-machine-id.sh" /usr/lib/rouge/machine-id-from-tpm
     inst_simple "$moddir/rouge-machine-id.service" "$systemdsystemunitdir/rouge-machine-id.service"
