@@ -27,8 +27,9 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                installer, onto blank NVMe disks, typed at its console: its
                refusals (whole-disk hashes unchanged), an install from the
                registry and one offline; each disk then started alone, one
-               with Secure Boot on (image, name, key, update and back), one
-               of 16 GiB with Secure Boot off. Needs the tags ours, two and
+               with Secure Boot on (image, name, key, an update after dev
+               has signed in, and back), one with Secure Boot off; both of
+               24 GiB, the smallest the command accepts. Needs the tags ours, two and
                follow (= two) in the layout.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
@@ -485,7 +486,9 @@ def t_install():
         "I2": ["image", "follows", "secure boot", "fills disk", "area", "key file", "ssh", "upgrade", "rollback"],
         "I3": ["image", "follows", "secure boot", "fills disk", "area"]})
     t1, t2, t3 = (os.path.join(A.work, f"i-{n}.raw") for n in ("t1", "t2", "t3"))
-    sizes = {t1: 20 << 30, t2: 16 << 30, t3: (16 << 30) - (1 << 20)}
+    # t1 and t2 are the smallest disk rouge-install accepts (24 GiB): I2
+    # updates t1 after dev has signed in, so the minimum is a tested number.
+    sizes = {t1: 24 << 30, t2: 24 << 30, t3: (24 << 30) - (1 << 20)}
     for path, size in sizes.items():
         with open(path, "wb") as f:
             f.truncate(size)
@@ -511,7 +514,7 @@ def t_install():
         # NVMe serials are padded with spaces to 20 characters.
         names = dict(re.findall(r"rouge-(t\d)\s+(nvme\w+)", out))
         d1, d2, d3 = names.get("t1"), names.get("t2"), names.get("t3")
-        V.note("I1", "refusals", d1 and d2 and d3, f"targets: t1 {d1} (20 GiB), t2 {d2} (16 GiB), t3 {d3} (16 GiB less 1 MiB)")
+        V.note("I1", "refusals", d1 and d2 and d3, f"targets: t1 {d1} (24 GiB), t2 {d2} (24 GiB), t3 {d3} (24 GiB less 1 MiB)")
         v.run(INSECURE)
         v.run(f"printf '%s\\n' '{pub}' > /run/k.pub; printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\\nx\\n' > /run/private")
         # In-use states on t1, made before the disks are hashed: partitions,
@@ -525,7 +528,7 @@ def t_install():
             ("the disk it runs from", f"rouge-install {F} --from-self /dev/vda", 1, "the disk this system runs from"),
             ("a node made for the disk it runs from", f"python3 -c \"import os; os.mknod('/run/alias', 0o60600, os.stat('/dev/vda').st_rdev)\" && rouge-install {F} --from-self /run/alias; r=$?; rm -f /run/alias; (exit $r)", 1, "the disk this system runs from"),
             ("a partition", f"rouge-install {F} --from-self /dev/vda2", 1, "is a partition"),
-            ("16 GiB less 1 MiB", f"rouge-install {F} --from-self /dev/{d3}", 1, "16 GiB"),
+            ("24 GiB less 1 MiB", f"rouge-install {F} --from-self /dev/{d3}", 1, "T262"),
             ("no terminal", f"rouge-install {F} --from-self /dev/{d2}", 1, "not on a terminal"),
             ("the old test flag", f"rouge-install {F} --unattended-erase {d2} /dev/{d2}", 2, "unknown option"),
             ("a local name to follow", f"rouge-install --follow localhost/rouge-test:a --from-self /dev/{d2}", 2, "not a registry"),
@@ -560,7 +563,7 @@ def t_install():
         qmp(qsock, "set_link", name="n0", up=True)
         V.note("I1", "offline install", offline and rc == 0 and "Installed on" in out,
                f"--- network card cut at the VM (registry unreachable: {offline}); install of the installer's own image onto {d2} "
-               f"(16 GiB), typed: status {rc}, {time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
+               f"(24 GiB), typed: status {rc}, {time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
         _, mounts1 = v.run("wc -l < /proc/self/mountinfo; ls -d /run/rouge-install.* 2>/dev/null | wc -l")
         V.note("I1", "nothing left", mounts1.split()[:1] == mounts0.split()[:1] and mounts1.split()[-1:] == ["0"],
                f"mounts before {mounts0.strip()}, after and folders left: {mounts1.split()}")
@@ -648,7 +651,7 @@ def t_install():
             v.stop()
     except Exception as e:  # noqa: BLE001
         V.note("I2", "harness", False, f"harness error: {e!r}")
-    record("I2", "The disk installed from the registry, as a new machine with Secure Boot on: its image, its name, its key, an update and back",
+    record("I2", "The 24 GiB disk installed from the registry, as a new machine with Secure Boot on, dev signed in: its image, its name, its key, an update and back",
            "It runs image ours; follows the name given; Secure Boot is on; the root partition fills the disk; the machine "
            "area opens; the ESP holds exactly the key given and SSH as root accepts it; `bootc upgrade` stages the image "
            "at that name (two) and it runs after a restart; `bootc rollback` brings ours back, by digest",
@@ -659,9 +662,9 @@ def t_install():
         v.stop()
     except Exception as e:  # noqa: BLE001
         V.note("I3", "harness", False, f"harness error: {e!r}")
-    record("I3", "The 16 GiB disk installed offline, as a new machine with Secure Boot off",
+    record("I3", "The 24 GiB disk installed offline, as a new machine with Secure Boot off",
            "It runs the installer's own image (same digest, no marker); follows the name given; Secure Boot is off; "
-           "the root partition fills the 16 GiB disk; the machine area opens",
+           "the root partition fills the disk; the machine area opens",
            "pass" if V.passed("I3") else "fail", "\n".join(V.ev["I3"]))
     for path in (t1, t2, t3):
         os.unlink(path)

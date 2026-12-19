@@ -19,7 +19,7 @@ complete: the disk is a whole disk; the system does not run from it; nothing
 holds it or its partitions (mounted in any namespace, swap, device mapper,
 RAID, a loop device, a member of a mounted btrfs: each opened exclusively);
 no partition carries a member of a storage set (LVM, RAID, LUKS, a btrfs of
-several devices); it is at least 16 GiB; the image exists and is for this
+several devices); it is at least 24 GiB; the image exists and is for this
 machine's architecture; the keys are public keys. It shows the disk's model,
 size, serial, WWN, persistent names and partitions, and asks for the disk's
 kernel name typed back at a terminal. The disk is then held by its kernel
@@ -44,7 +44,12 @@ import sys
 import tempfile
 import time
 
-MIN_BYTES = 16 << 30
+# 24 GiB (task T214, measured): an open account folder is given the free
+# space above the system reserve, min(4 GiB, partition/8) (D155), and bootc
+# asks for the whole compressed image free to stage an update (2.0 GB in
+# December 2026). At 24 GiB the reserve is 3 GiB. Until T262 gives the
+# reserve a floor that follows the image, a smaller disk cannot update.
+MIN_BYTES = 24 << 30
 ESP_BYTES = 1 << 30
 ROOT_TYPES = {"x86_64": "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709", "aarch64": "B921B045-1DF0-41C3-AF44-4C6F280D3FAE"}
 ESP_TYPE = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
@@ -164,7 +169,8 @@ def check_target(t, running):
     if t.get("diskseq") is None:
         return False, f"{t['name']} has no disk sequence number"
     if t["size"] < MIN_BYTES:
-        return False, f"{t['name']} is {t['size']} bytes; at least {MIN_BYTES} (16 GiB) are needed"
+        return False, (f"{t['name']} is {t['size']} bytes; at least {MIN_BYTES} (24 GiB) are needed, or updates "
+                       "would be refused for want of space once someone signs in (task T262)")
     if t["holders"]:
         return False, f"{t['name']} is in use by {', '.join(sorted(t['holders']))} (device mapper, RAID or similar)"
     if t["mounted"]:

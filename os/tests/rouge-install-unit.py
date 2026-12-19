@@ -83,14 +83,15 @@ def disk(**kw):
 RUN = {"sda"}
 ok, why = ri.check_target(disk(), RUN)
 check("a free disk may be erased", ok, why)
+check("exactly 24 GiB may be erased", ri.check_target(disk(size=24 << 30), RUN)[0])
 for name, t, running, want in (
         ("the running disk unknown: refused", disk(), set(), "cannot be told"),
         ("the disk the system runs from", disk(name="sda"), RUN, "runs from"),
         ("a partition", disk(is_partition=True), RUN, "partition"),
         ("not a disk (a loop or dm device)", disk(whole_disk=False, kind="another device"), RUN, "not a disk"),
         ("no sequence number", disk(diskseq=None), RUN, "sequence"),
-        ("one byte under 16 GiB", disk(size=(16 << 30) - 1), RUN, "16 GiB"),
-        ("a retail 16 GB disk", disk(size=16_000_000_000), RUN, "16 GiB"),
+        ("one byte under 24 GiB", disk(size=(24 << 30) - 1), RUN, "T262"),
+        ("a retail 24 GB disk", disk(size=24_000_000_000), RUN, "24 GiB"),
         ("held by device mapper", disk(holders={"dm-0"}), RUN, "in use by dm-0"),
         ("mounted", disk(mounted={"sdb1 on /mnt"}), RUN, "mounted"),
         ("swap", disk(swap={"/dev/sdb2"}), RUN, "swap"),
