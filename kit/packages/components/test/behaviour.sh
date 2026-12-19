@@ -41,6 +41,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css 
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx --css app.css --out dist/inlineText.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
+(cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
