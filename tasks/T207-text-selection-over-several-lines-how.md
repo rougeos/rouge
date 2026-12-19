@@ -5,7 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:56Z
+updated: 2026-12-19T00:17Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ The owner, 2026-12-18, on the change of T181: "You've fixed the text selection h
 - 2026-12-18T23:35Z Run 50408768292 (565381aa): build, macOS, conformance, behaviour-1 and -2 green (messages checks pass with fieldLine); unit-pictures failed only on the structure test (caret test app's Constants section after Props); cap-centring 44 measured, 0 failures. Fixed in 05cb3a6b, pushed; its run is the one to land on.
 - 2026-12-18T23:36Z Merged origin/main (with a4d5aa6b's onEmptyArrow in textInput.tsx and the four exploration entries) into kit/t207 as e532b994, no conflict; pushed. Its run (replacing 05cb3a6b's) is the one to land on.
 - 2026-12-18T23:56Z Run 50411550668 on the merge e532b994: all 8 arm64 jobs and macOS green. Then main gained T212 (fa4e2897, macOS line heights as a canvas switch), which conflicted in scale.ts (both added after controlStyle: fieldInset here, labelStyle's raise there): kept both; under T212's macOS lines a field's metrics give the same padding as T212's own (its MACOS_LOWER never puts a field line on a half point, so fieldInset's nudge does not apply). Merged as b0918c0f and pushed; its run is the one to land on.
+- 2026-12-19T00:17Z Final run 50414166278 on b0918c0f (the branch merged with main at fa4e2897, T212 and the lock screen's a4d5aa6b included): all arm64 jobs and macOS green. Pictures against main's run 50411385555 (a4d5aa6b): every picture of a single-line field at rest is identical (text inputs, search fields, toolbars, sidebar filters, Messages, the notification's reply field, app grid, lock screen), except three explained: the quick launcher compare (its focused field's caret, now the line box: a 2 px column, 8 px at scale 1, 28 at 2) and the lock screen compare at scale 1 (the 'Password' placeholder in its nine miniatures, drawn at about 0.4 of size, moves by under a pixel: 5 rows of each, at most 83 levels; the full-size lock screen entry is identical). The rest that changed hold a text area (text area entries, text caret, focus ring, Tasks' dialog and panels). Done on the branch; ready for the coordinator.
