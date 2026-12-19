@@ -161,6 +161,8 @@ pub struct Comp {
     /// The check's test input (`ROUGE_COMPOSITOR_TEST_INPUT=1`, headless
     /// only): clicks and keys through the control socket.
     pub test_input: bool,
+    /// A test-only fault in starting a shell process (shell.rs, `fault`).
+    pub test_fault: Option<String>,
     /// The window to give the keyboard back to when a layer surface that
     /// took it lets it go.
     pub focus_return: Option<WlSurface>,
@@ -266,6 +268,7 @@ impl Comp {
             control_conns: 0,
             control_picture_busy: false,
             test_input: false,
+            test_fault: None,
             focus_return: None,
             layer_zones: HashMap::new(),
             held_zones: Vec::new(),

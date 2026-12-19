@@ -266,6 +266,9 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.shell.extend(args.shell.iter().cloned().map(shell::ShellProc::new));
     // Test input for the check: headless only, never on the screen.
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
+    if state.test_input {
+        state.test_fault = std::env::var("ROUGE_COMPOSITOR_TEST_FAULT").ok();
+    }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     pointer.set_location(center);

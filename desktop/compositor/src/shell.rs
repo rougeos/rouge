@@ -56,6 +56,42 @@ const GRACE: Duration = Duration::from_millis(1500);
 const EXIT_DO_NOT_RESTART: i32 = 69;
 /// The longest line of a shell process's standard error we keep.
 const MAX_LINE: usize = 4096;
+/// What a piece from a folder is given of the compositor's environment
+/// (with every `LC_*`), besides `PATH=/usr/bin` and the two Wayland
+/// variables. Nothing else: a variable planted in the session's
+/// environment (`NODE_OPTIONS`, `LD_PRELOAD`, `PATH`) must not run code in
+/// a process with the shell's rights. The list grows on request.
+const PASSED: [&str; 10] =
+    ["HOME", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "XDG_SESSION_ID", "XDG_SEAT", "LANG", "LANGUAGE", "TZ", "DBUS_SESSION_BUS_ADDRESS"];
+
+/// A test-only fault (headless, `ROUGE_COMPOSITOR_TEST_INPUT=1` and
+/// `ROUGE_COMPOSITOR_TEST_FAULT`): `watch`, `timer` or `stderr` makes that
+/// step fail, so the checks can see what happens then.
+fn fault(state: &Comp, what: &str) -> bool {
+    state.test_fault.as_deref() == Some(what)
+}
+
+/// The descriptor, moved above 0 to 2 if it is one of them (the compositor
+/// started with one of them closed): the child's standard streams are put
+/// there before exec.
+pub fn above_stdio(fd: OwnedFd) -> std::io::Result<OwnedFd> {
+    if fd.as_raw_fd() > 2 {
+        return Ok(fd);
+    }
+    // SAFETY: duplicating a descriptor we own; the new one is ours.
+    let new = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+    if new < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: a descriptor we were just given.
+    Ok(unsafe { OwnedFd::from_raw_fd(new) })
+}
+
+/// Kill a child that started and wait for it: never one nobody watches.
+fn abandon(mut child: Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
 
 /// Whether a client is one of the shell's processes: the filter of every
 /// privileged global.
@@ -148,7 +184,11 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     // Both ends are close-on-exec; the child's end is made inheritable in
     // the child only, after fork, so no other process we start gets it.
     let (ours, theirs) = UnixStream::pair()?;
+    let theirs = above_stdio(OwnedFd::from(theirs))?;
     let fd = theirs.as_raw_fd();
+    // A failed start never reports the previous run's line.
+    state.shell[i].partial.clear();
+    state.shell[i].last_line.clear();
     let mut cmd = match &state.shell[i].launch {
         Launch::Sh(c) => {
             let mut cmd = Command::new("/bin/sh");
@@ -158,9 +198,17 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         Launch::Argv(a) => {
             let mut cmd = Command::new(&a[0]);
             cmd.args(&a[1..]);
+            cmd.env_clear();
+            for (k, v) in std::env::vars_os() {
+                if k.to_str().is_some_and(|k| PASSED.contains(&k) || k.starts_with("LC_")) {
+                    cmd.env(k, v);
+                }
+            }
+            cmd.env("PATH", "/usr/bin");
             cmd
         }
     };
+    cmd.stdin(Stdio::null());
     cmd.env("WAYLAND_SOCKET", fd.to_string()).env("WAYLAND_DISPLAY", &state.socket_name);
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
@@ -182,43 +230,15 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let pid = child.id();
     let generation = state.shell[i].generation + 1;
     state.shell[i].generation = generation;
-    state
-        .dh
-        .insert_client(ours, Arc::new(ClientState { shell: Some(i), ..ClientState::default() }))
-        .map_err(std::io::Error::other)?;
 
-    // Its standard error goes to our log, a line at a time, and its last
-    // line is kept for the log line that says why it stopped.
-    let (err_source, err_fd) = match child.stderr.take() {
-        Some(err) => {
-            // SAFETY: fcntl on a descriptor we own.
-            unsafe {
-                let fl = libc::fcntl(err.as_raw_fd(), libc::F_GETFL);
-                libc::fcntl(err.as_raw_fd(), libc::F_SETFL, fl | libc::O_NONBLOCK);
-            }
-            let ours = err.as_fd().try_clone_to_owned()?;
-            let token = state
-                .handle
-                .insert_source(Generic::new(err, Interest::READ, Mode::Level), move |_, _, state| {
-                    if state.shell[i].generation != generation {
-                        return Ok(PostAction::Remove);
-                    }
-                    if read_stderr(state, i) {
-                        state.shell[i].stderr = None;
-                        state.shell[i].stderr_source = None;
-                        return Ok(PostAction::Remove);
-                    }
-                    Ok(PostAction::Continue)
-                })
-                .ok();
-            (token, Some(ours))
-        }
-        None => (None, None),
-    };
-
+    // Its end is watched first: a child nobody watches is never left
+    // running. If the watch cannot be set up, it is killed, reaped, and the
+    // start counts as failed.
     // SAFETY: pidfd_open takes a pid and flags and returns a new descriptor.
     let pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) };
-    let watch = if pidfd >= 0 {
+    let watch = if pidfd < 0 || fault(state, "watch") {
+        Err(if pidfd < 0 { std::io::Error::last_os_error() } else { std::io::Error::other("test fault") })
+    } else {
         // SAFETY: a descriptor we were just given and own.
         let pidfd = unsafe { OwnedFd::from_raw_fd(pidfd as i32) };
         state
@@ -230,20 +250,77 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
                 }
                 Ok(PostAction::Remove)
             })
-            .ok()
-    } else {
-        tracing::warn!("shell process `{}`: no pidfd ({}); it will not be restarted", state.shell[i].name, std::io::Error::last_os_error());
-        None
+            .map_err(|e| std::io::Error::other(e.to_string()))
+    };
+    let watch = match watch {
+        Ok(t) => t,
+        Err(e) => {
+            abandon(child);
+            return Err(std::io::Error::other(format!("could not watch the process ({e}): killed")));
+        }
+    };
+    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { shell: Some(i), ..ClientState::default() })) {
+        state.handle.remove(watch);
+        abandon(child);
+        return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
+    }
+
+    // Its standard error goes to our log, a line at a time, and its last
+    // line is kept for the log line that says why it stopped. If that
+    // cannot be set up, our end is closed, so the child cannot block on it.
+    let (err_source, err_fd) = match child.stderr.take() {
+        Some(err) => match stderr_reader(state, i, generation, err) {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!("shell process `{}`: its standard error is not read ({e}); closed", state.shell[i].name);
+                (None, None)
+            }
+        },
+        None => (None, None),
     };
     tracing::info!("shell process `{}` started (pid {pid}): {}", state.shell[i].name, state.shell[i].launch.describe());
     let p = &mut state.shell[i];
     p.child = Some(child);
-    p.watch = watch;
+    p.watch = Some(watch);
     p.stderr_source = err_source;
     p.stderr = err_fd;
-    p.partial.clear();
-    p.last_line.clear();
     Ok(())
+}
+
+/// The reader of a child's standard error; on an error, `err` is dropped
+/// (closed) with it.
+fn stderr_reader(
+    state: &mut Comp,
+    i: usize,
+    generation: u64,
+    err: std::process::ChildStderr,
+) -> std::io::Result<(Option<RegistrationToken>, Option<OwnedFd>)> {
+    if fault(state, "stderr") {
+        return Err(std::io::Error::other("test fault"));
+    }
+    // SAFETY: fcntl on a descriptor we own.
+    unsafe {
+        let fl = libc::fcntl(err.as_raw_fd(), libc::F_GETFL);
+        if fl < 0 || libc::fcntl(err.as_raw_fd(), libc::F_SETFL, fl | libc::O_NONBLOCK) < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    let ours = err.as_fd().try_clone_to_owned()?;
+    let token = state
+        .handle
+        .insert_source(Generic::new(err, Interest::READ, Mode::Level), move |_, _, state| {
+            if state.shell[i].generation != generation {
+                return Ok(PostAction::Remove);
+            }
+            if read_stderr(state, i) {
+                state.shell[i].stderr = None;
+                state.shell[i].stderr_source = None;
+                return Ok(PostAction::Remove);
+            }
+            Ok(PostAction::Continue)
+        })
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok((Some(token), Some(ours)))
 }
 
 /// Read what the child wrote to its standard error, logging whole lines.
@@ -268,7 +345,9 @@ fn read_stderr(state: &mut Comp, i: usize) -> bool {
                     p.last_line = line;
                 }
                 if p.partial.len() > MAX_LINE {
-                    p.last_line = String::from_utf8_lossy(&p.partial).into_owned();
+                    let line = format!("{} (cut)", String::from_utf8_lossy(&p.partial[..MAX_LINE]));
+                    tracing::info!("shell process `{}`: {line}", p.name);
+                    p.last_line = line;
                     p.partial.clear();
                 }
             }
@@ -321,12 +400,26 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
         return;
     }
     tracing::info!("shell process `{}` ended ({how}); starting it again", p.name);
-    let _ = state.handle.insert_source(Timer::from_duration(RESTART_DELAY), move |_, _, state| {
-        if !state.shell[i].stopped && state.shell[i].child.is_none() {
-            spawn(state, i);
-        }
-        TimeoutAction::Drop
-    });
+    let timer = if fault(state, "timer") {
+        Err("test fault".to_string())
+    } else {
+        state
+            .handle
+            .insert_source(Timer::from_duration(RESTART_DELAY), move |_, _, state| {
+                if !state.shell[i].stopped && state.shell[i].child.is_none() {
+                    spawn(state, i);
+                }
+                TimeoutAction::Drop
+            })
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    if let Err(e) = timer {
+        let p = &mut state.shell[i];
+        p.stopped = true;
+        tracing::warn!("shell process `{}`: the restart timer could not be registered ({e}): left stopped", p.name);
+        state.release_held_zones(i);
+    }
 }
 
 /// On the compositor's clean exit: SIGTERM to each shell process, then
@@ -359,5 +452,46 @@ pub fn stop_all(state: &mut Comp) {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B9: with descriptor 0 closed, a socket pair's end lands on 0; it is
+    /// moved above 2. Run in a forked child, so the test's own descriptors
+    /// are left alone; only system calls between fork and _exit.
+    #[test]
+    fn a_socket_end_on_0_to_2_is_moved_above_them() {
+        // SAFETY: fork, then raw system calls only in the child.
+        unsafe {
+            let pid = libc::fork();
+            assert!(pid >= 0);
+            if pid == 0 {
+                libc::close(0);
+                let mut fds = [0i32; 2];
+                if libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0, fds.as_mut_ptr()) < 0 || fds[0] != 0 {
+                    libc::_exit(2);
+                }
+                let moved = match above_stdio(OwnedFd::from_raw_fd(fds[0])) {
+                    Ok(f) => f,
+                    Err(_) => libc::_exit(3),
+                };
+                let fd = moved.as_raw_fd();
+                let cloexec = libc::fcntl(fd, libc::F_GETFD) & libc::FD_CLOEXEC != 0;
+                // The old 0 is closed, the new one is the same socket.
+                let zero_closed = libc::fcntl(0, libc::F_GETFD) < 0;
+                std::mem::forget(moved);
+                libc::_exit(if fd > 2 && cloexec && zero_closed { 0 } else { 1 });
+            }
+            let mut status = 0;
+            libc::waitpid(pid, &mut status, 0);
+            assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0, "status {status}");
+        }
+        let f = std::fs::File::open("/dev/null").unwrap();
+        let fd = OwnedFd::from(f);
+        let raw = fd.as_raw_fd();
+        assert_eq!(above_stdio(fd).unwrap().as_raw_fd(), raw, "a descriptor above 2 is kept as it is");
     }
 }
