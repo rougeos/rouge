@@ -51,8 +51,8 @@ this; compressed on the Mac with `gzip -9` and `xz -6`):
 So **the framework is about 195 MB on disk and 45 to 68 MB to download per architecture; an app
 of the size of Tasks is a third of a megabyte.** The macOS module is 34.6 MB (`build/kit-mac`).
 Node built by us from source, stripped and using the image's ICU, OpenSSL, Brotli, c-ares and
-SQLite (`kit/docs/on-our-image.md`, section 1) would be smaller: not measured (section 8 has what
-was measured on the remote machine).
+SQLite (`kit/docs/on-our-image.md`, section 1) would be smaller: stripping alone gives 117 MB
+(section 8, measured on the remote machine); the rest is not measured.
 
 What is not an app's yet: an id (T242 proposes one), a name other than `KIT_TITLE`, an icon, a
 version anyone reads, a declaration of windows, a data folder, a way to be packaged.
@@ -642,4 +642,20 @@ repeated here.
 
 ## 8. Measured on the remote build machine
 
-(Filled in below after the run.)
+2026-12-19, in the workflow's Fedora 44 container on the remote machine (aarch64, Node 26.15.0,
+the official build that `tests/ci/setup-fedora.sh` installs); two runs of a few seconds, nothing
+built:
+
+| Measure | Result |
+| --- | --- |
+| `node`, official | 153.2 MB |
+| `node`, stripped (`strip`) | 117.4 MB; 41.8 MB with `gzip -9`, 26.8 MB with `xz -6` |
+| `node -e 0`, official, six runs | 26 ms the first, then 8 to 11 ms |
+| `node -e 0`, stripped, three runs | 9 to 11 ms (the same) |
+| bubblewrap around `node -e 0` | **not measurable there**: the container may not create user namespaces ("No permissions to create a new namespace"); the sandbox's cost is left to the experiment of section 4, in a VM of our image |
+
+So stripping alone takes the framework from about 195 MB to about 160 MB on disk, and from 45 to
+68 MB to 40 to 61 MB to download, with no change to Node's start. A Node of ours that uses the
+image's (or the runtime's) ICU would take off more (ICU's data is about 30 MB of the binary,
+`on-our-image.md`); not measured. The figures in sections 4 and 7 use the official binary, so they
+are the upper end.
