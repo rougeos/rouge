@@ -5,7 +5,7 @@
 // picture. Reading and decoding never run on the frame's path, and the picture is held at the
 // size it is drawn at, not the file's.
 import type { FC, ReactNode } from "react";
-import type { CompiledStyle } from "./elements.ts";
+import type { CompiledStyle, ImageErrorKind } from "./elements.ts";
 
 //
 // Props.
@@ -18,6 +18,11 @@ export type ImageSource = { readonly path: string } | { readonly bytes: Uint8Arr
  *  stretched (`fill`), or at its own size, a pixel a point (`none`). */
 export type ImageFit = "contain" | "cover" | "fill" | "none";
 
+/** Why a picture cannot be drawn: no file at the path (`notFound`), a file that cannot be read
+ *  (`unreadable`), not a format we decode (`unsupported`), a broken file of one we do
+ *  (`corrupt`), over the limits (`tooLarge`). */
+export type { ImageErrorKind };
+
 /** Where a picture sits in its box when it does not fill it or is cropped. */
 export type ImageAlign = "center" | "top" | "bottom" | "left" | "right" | "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 
@@ -27,8 +32,8 @@ interface ImageBaseProps {
   readonly align?: ImageAlign;
   /** The picture is on screen: its own size in pixels. */
   readonly onLoad?: (size: { readonly width: number; readonly height: number }) => void;
-  /** The picture cannot be drawn (not found, unreadable, a format not decoded, too large). */
-  readonly onError?: (error: { readonly reason: string }) => void;
+  /** The picture cannot be drawn: its kind, to branch on, and the text for a log. */
+  readonly onError?: (error: { readonly kind: ImageErrorKind; readonly detail: string }) => void;
   readonly className?: string;
   readonly style?: CompiledStyle;
   readonly testID?: string;

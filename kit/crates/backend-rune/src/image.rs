@@ -10,16 +10,23 @@
 //! renderer has settled one, it calls the cache's waker; the view runs again ([`revision`]) and
 //! the element's `load` or `loadfailed` event goes out.
 //!
+//! When one fails, what kind of failure it is (`notFound`, `corrupt`, ...) is found out from the
+//! source itself, on a thread of its own ([`classify`]): the renderer's error is text, and only
+//! says as a fact whether a file was missing.
+//!
+//! A box that keeps changing size (a window being resized) is decoded for again once it has been
+//! still for [`ki::RESIZE_SETTLE_MS`]: one timer at most is pending for all pictures ([`arm`]).
+//!
 //! The pictures, their cache and the elements' entries live on the thread that builds the view.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
-use kit_core::image::{self as ki, Fit, Place, Source, State};
+use kit_core::image::{self as ki, FailKind, Fit, Found, Place, Source, State};
 use kit_core::protocol::{Event, listen};
 use rune::image::{Image as Picture, ImageCache, ImageLimits};
 use rune::{Align, El, SurfaceFit, Tx, el};
@@ -40,6 +47,11 @@ struct Entry {
     picture: Option<Picture>,
     state: State,
     reported: bool,
+    /// How many times a picture has been asked for: a failure's kind, found out on another thread,
+    /// is kept only if no other picture has been asked for since.
+    asked: u64,
+    /// A failure's kind is being found out.
+    classifying: bool,
 }
 
 thread_local! {
@@ -48,6 +60,40 @@ thread_local! {
 }
 
 static REVISION: AtomicU64 = AtomicU64::new(0);
+
+/// Failures whose kind has been found out: the node, the entry's `asked` then, the kind.
+static CLASSIFIED: Mutex<Vec<(NodeId, u64, FailKind)>> = Mutex::new(Vec::new());
+
+/// A settle timer is pending ([`arm`]), and how many have been started (`KIT_IMAGE_TRACE`).
+static TIMER: AtomicBool = AtomicBool::new(false);
+static TIMERS: AtomicU64 = AtomicU64::new(0);
+
+/// The limits a picture is decoded under.
+fn limits() -> ImageLimits {
+    ImageLimits::new().with_mips(false).with_gpu_only(true).with_first_frame_only(true)
+}
+
+fn trace() -> bool {
+    static T: OnceLock<bool> = OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("KIT_IMAGE_TRACE").is_some())
+}
+
+/// Wakes [`settle`] after `delay`, unless a timer is already pending: [`settle`] arms the next one
+/// while a box is still moving, so one pending timer serves every picture.
+fn arm(delay: Duration) {
+    if TIMER.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let n = TIMERS.fetch_add(1, Ordering::Relaxed) + 1;
+    if trace() {
+        eprintln!("kit: image timer {n}");
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(delay);
+        TIMER.store(false, Ordering::Release);
+        wake();
+    });
+}
 
 /// Moves whenever a picture settles or is asked for again (the view's memo keys mix it in).
 pub fn revision() -> u64 {
@@ -121,6 +167,8 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
             picture: None,
             state: State::Loading,
             reported: false,
+            asked: 0,
+            classifying: false,
         });
         entry.listens = listens;
         entry.key = key.to_string();
@@ -167,10 +215,7 @@ fn laid_out(id: NodeId, size: [f32; 2], scale: f32) {
             request(entry);
         } else if entry.spec.fit != Fit::None && ki::target(size, scale, entry.held).is_some() {
             entry.moved = Some(Instant::now());
-            std::thread::spawn(|| {
-                std::thread::sleep(Duration::from_millis(ki::RESIZE_SETTLE_MS + 10));
-                wake();
-            });
+            arm(Duration::from_millis(ki::RESIZE_SETTLE_MS + 10));
         }
     });
 }
@@ -181,7 +226,7 @@ fn request(entry: &mut Entry) {
     // A picture at its own size is decoded whole; a fitted one at the box's pixels.
     let target = if entry.spec.fit == Fit::None { Some([0, 0]) } else { ki::target(size, scale, None) };
     let Some(target) = target else { return };
-    let limits = ImageLimits::new().with_mips(false).with_gpu_only(true).with_first_frame_only(true);
+    let limits = limits();
     let fit = renderer_fit(entry.spec.fit);
     let picture = CACHE.with(|c| match (&entry.spec.source, entry.spec.fit) {
         (Source::Path(p), Fit::None) => Some(c.file_with_limits(p, size[0].max(size[1]), scale, limits)),
@@ -192,6 +237,11 @@ fn request(entry: &mut Entry) {
     entry.held = Some(target);
     entry.moved = None;
     entry.reported = false;
+    entry.asked += 1;
+    entry.classifying = false;
+    if trace() {
+        eprintln!("kit: image request {} {} held {:?}", entry.key, entry.asked, target);
+    }
     match picture {
         Some(p) => {
             entry.state = State::Loading;
@@ -229,15 +279,29 @@ pub fn settle(h: &Host) -> bool {
             }
             alive
         });
+        for (id, asked, kind) in std::mem::take(&mut *CLASSIFIED.lock().unwrap()) {
+            let Some(e) = m.get_mut(&id).filter(|e| e.asked == asked && e.classifying) else { continue };
+            e.classifying = false;
+            let detail = e.picture.as_ref().and_then(|p| p.error()).map(|err| err.to_string()).unwrap_or_default();
+            e.state = State::Failed { kind, detail };
+            report(id, e);
+            publish(e);
+            changed = true;
+        }
+        let settle_after = Duration::from_millis(ki::RESIZE_SETTLE_MS);
+        let mut next: Option<Duration> = None;
         for (&id, e) in m.iter_mut() {
-            if let (Some(at), Some((size, scale))) = (e.moved, e.laid)
-                && at.elapsed() >= Duration::from_millis(ki::RESIZE_SETTLE_MS)
-            {
-                if ki::target(size, scale, e.held).is_some() {
-                    request(e);
-                    changed = true;
+            if let (Some(at), Some((size, scale))) = (e.moved, e.laid) {
+                if at.elapsed() >= settle_after {
+                    if ki::target(size, scale, e.held).is_some() {
+                        request(e);
+                        changed = true;
+                    }
+                    e.moved = None;
+                } else {
+                    let left = settle_after - at.elapsed() + Duration::from_millis(10);
+                    next = Some(next.map_or(left, |n| n.min(left)));
                 }
-                e.moved = None;
             }
             let Some(p) = &e.picture else {
                 if !e.reported {
@@ -245,19 +309,32 @@ pub fn settle(h: &Host) -> bool {
                 }
                 continue;
             };
-            if e.reported || !(p.is_ready() || p.error().is_some()) {
+            if e.reported || e.classifying || !(p.is_ready() || p.error().is_some()) {
                 continue;
             }
-            e.state = match p.error() {
-                Some(err) => State::Failed(err.to_string()),
-                None => {
-                    let [w, h] = p.intrinsic_size().unwrap_or([0.0, 0.0]);
-                    State::Shown { width: w.round() as u32, height: h.round() as u32 }
-                }
-            };
+            if p.error().is_some() {
+                // Its kind is found out from the source, off this thread; reported when known.
+                e.classifying = true;
+                let bytes = match &e.spec.source {
+                    Source::Bytes(n) => ki::bytes(*n),
+                    Source::Path(_) => None,
+                };
+                let (source, missing, asked) = (e.spec.source.clone(), p.is_not_found(), e.asked);
+                std::thread::spawn(move || {
+                    let kind = classify(&source, missing, bytes.as_deref());
+                    CLASSIFIED.lock().unwrap().push((id, asked, kind));
+                    wake();
+                });
+                continue;
+            }
+            let [w, h] = p.intrinsic_size().unwrap_or([0.0, 0.0]);
+            e.state = State::Shown { width: w.round() as u32, height: h.round() as u32 };
             report(id, e);
             publish(e);
             changed = true;
+        }
+        if let Some(delay) = next {
+            arm(delay);
         }
     });
     if changed {
@@ -266,11 +343,57 @@ pub fn settle(h: &Host) -> bool {
     changed
 }
 
+/// The longest start of a file read to find out why it failed: enough for any header we probe.
+const HEAD: usize = 1 << 20;
+/// The renderer reads no source longer than this (its own limit, 256 MiB).
+const MAX_SOURCE: u64 = 256 << 20;
+
+/// What kind of failure a source that failed to decode is, from the source itself: whether the
+/// renderer found the file missing (the one fact its error carries), whether we can open and read
+/// it, and its header as the renderer's own probe reads it, under the decode's limits and under
+/// none, with the first bytes' signature where no header is recognized (`kit_core::image::
+/// fail_kind`). Never from the error's text. Runs on a thread of its own.
+fn classify(source: &Source, missing: bool, bytes: Option<&[u8]>) -> FailKind {
+    use rune::image::{RasterFormat as F, probe_raster, probe_raster_with_format};
+    if missing {
+        return ki::fail_kind(Found::Missing);
+    }
+    let head: Vec<u8> = match (source, bytes) {
+        (_, Some(b)) => b[..b.len().min(HEAD)].to_vec(),
+        (Source::Path(p), None) => match read_head(p) {
+            Ok(h) => h,
+            Err(found) => return ki::fail_kind(found),
+        },
+        (Source::Bytes(_), None) => Vec::new(),
+    };
+    let unbounded = ImageLimits::new().with_max_source_side(u32::MAX).with_max_source_pixels(u64::MAX).with_max_source_alloc(u64::MAX);
+    let format = probe_raster_with_format(&head, unbounded)
+        .ok()
+        .map(|(_, f)| matches!(f, F::Png | F::Jpeg | F::Gif | F::Webp | F::Bmp | F::Ico));
+    let within = probe_raster(&head, limits()).is_ok();
+    ki::fail_kind(Found::Header { format, within, signature: ki::decoded_signature(&head) })
+}
+
+/// The start of the file at `path`, or what stopped us reading it.
+fn read_head(path: &str) -> Result<Vec<u8>, Found> {
+    use std::io::Read;
+    let meta = std::fs::metadata(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Found::Missing } else { Found::Unreadable })?;
+    if !meta.is_file() {
+        return Err(Found::Unreadable);
+    }
+    if meta.len() > MAX_SOURCE {
+        return Err(Found::TooLong);
+    }
+    let mut head = Vec::new();
+    std::fs::File::open(path).and_then(|f| f.take(HEAD as u64).read_to_end(&mut head)).map_err(|_| Found::Unreadable)?;
+    Ok(head)
+}
+
 fn report(id: NodeId, e: &mut Entry) {
     e.reported = true;
     // KIT_IMAGE_TRACE: one line per settled picture, with the renderer's picture it drew from (two
     // elements of one source at one size share one: test/images.py).
-    if std::env::var_os("KIT_IMAGE_TRACE").is_some() {
+    if trace() {
         let pic = e.picture.as_ref().map(|p| format!("{:?}", p.id())).unwrap_or_default();
         eprintln!("kit: image trace {} {} picture {pic} held {:?}", e.key, e.state.name(), e.held);
     }
@@ -278,10 +401,10 @@ fn report(id: NodeId, e: &mut Entry) {
         State::Shown { width, height } if e.listens & listen::LOAD != 0 => {
             crate::emit(Event::Load { id, width: *width, height: *height })
         }
-        State::Failed(reason) => {
-            eprintln!("kit: image {id}: {reason}");
+        State::Failed { kind, detail } => {
+            eprintln!("kit: image {id}: {}: {detail}", kind.name());
             if e.listens & listen::LOAD_FAILED != 0 {
-                crate::emit(Event::LoadFailed { id, reason: reason.clone() })
+                crate::emit(Event::LoadFailed { id, kind: *kind, detail: detail.clone() })
             }
         }
         _ => {}

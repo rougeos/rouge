@@ -124,7 +124,7 @@ const Reported: FC<{ readonly source: { readonly path: string } | { readonly byt
 
   return (
     <Labeled caption={`${caption}: ${said}`}>
-      <Card source={source} label={caption} onLoad={s => setSaid(`shown, ${s.width} by ${s.height}`)} onError={e => setSaid(`failed: ${e.reason}`)} />
+      <Card source={source} label={caption} onLoad={s => setSaid(`shown, ${s.width} by ${s.height}`)} onError={e => setSaid(`failed, ${e.kind}`)} />
     </Labeled>
   );
 };

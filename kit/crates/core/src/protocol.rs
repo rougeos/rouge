@@ -425,10 +425,11 @@ pub enum Event {
     /// An image element's picture is on screen: its own size in pixels (`docs/images.md`).
     #[serde(rename = "load")]
     Load { id: NodeId, width: u32, height: u32 },
-    /// An image element's picture cannot be drawn: not found, unreadable, a format not decoded,
-    /// over the limits. The element draws its style alone.
+    /// An image element's picture cannot be drawn: its kind (`notFound`, `unreadable`,
+    /// `unsupported`, `corrupt`, `tooLarge`) and the text for a log. The element draws its style
+    /// alone.
     #[serde(rename = "loadfailed")]
-    LoadFailed { id: NodeId, reason: String },
+    LoadFailed { id: NodeId, kind: crate::image::FailKind, detail: String },
     /// A secondary press over a node listening for it, at `x`, `y` in window points: where a
     /// context menu opens.
     #[serde(rename = "context")]

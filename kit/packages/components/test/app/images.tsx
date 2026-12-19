@@ -2,10 +2,12 @@
 // in an ordinary window, each with a testID. The card (tests/data/pictures/card.png) is 400 by 200:
 // its left half red, its right half blue, a yellow square of 80 in its middle. Every box is 140 by
 // 140 and light gray (#d8d8d8) where no picture is drawn. A failure is printed on standard error
-// as "image-error: ID REASON", a load as "image-load: ID W H".
+// as "image-error: ID KIND DETAIL", a load as "image-load: ID W H". `im-grow` (a button of no size)
+// widens `im-resize` by 4 points a press, for the check that a box resized many times is decoded
+// for again once, after it stops.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { Image, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -16,6 +18,34 @@ import { tiwi } from "@rouge-kit/style";
 const PICTURES = process.env.IMAGES_DIR ?? "";
 const CARD = { path: join(PICTURES, "card.png") };
 const CARD_BYTES = { bytes: new Uint8Array(readFileSync(join(PICTURES, "card.png"))) };
+const NOT_A_PICTURE = { bytes: new Uint8Array([1, 2, 3, 4]) };
+const HUGE = { bytes: pngHeader(9000, 9000) };
+
+/** The start of a PNG whose header says `w` by `h`: over the limits before any pixel is read. */
+function pngHeader(w: number, h: number): Uint8Array {
+  const ihdr = new Uint8Array(17);
+  const v = new DataView(ihdr.buffer);
+  ihdr.set([73, 72, 68, 82]);
+  v.setUint32(4, w);
+  v.setUint32(8, h);
+  ihdr.set([8, 6, 0, 0, 0], 12);
+  const out = new Uint8Array(8 + 4 + 17 + 4);
+  const o = new DataView(out.buffer);
+  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  o.setUint32(8, 13);
+  out.set(ihdr, 12);
+  o.setUint32(29, crc32(ihdr));
+  return out;
+}
+
+function crc32(b: Uint8Array): number {
+  let c = ~0;
+  for (const x of b) {
+    c ^= x;
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
+}
 
 //
 // Style.
@@ -33,6 +63,11 @@ const Page = tiwi.view`
   bg-white
 `;
 
+const Grow = tiwi.view`
+  w-0
+  h-0
+`;
+
 const Box = tiwi(Image)`
   w-[140px]
   h-[140px]
@@ -44,17 +79,26 @@ const Box = tiwi(Image)`
 //
 
 const loaded = (id: string, s: { readonly width: number; readonly height: number }) => console.error(`image-load: ${id} ${s.width} ${s.height}`);
-const failed = (id: string, e: { readonly reason: string }) => console.error(`image-error: ${id} ${e.reason}`);
+const failed = (id: string, e: { readonly kind: string; readonly detail: string }) => console.error(`image-error: ${id} ${e.kind} ${e.detail}`);
 
-const App: FC = () => (
-  <Page>
-    <Box testID="im-cover" source={CARD} fit="cover" label="cover" onLoad={s => loaded("im-cover", s)} onError={e => failed("im-cover", e)} />
-    <Box testID="im-contain" source={CARD} fit="contain" label="contain" onLoad={s => loaded("im-contain", s)} onError={e => failed("im-contain", e)} />
-    <Box testID="im-cover-left" source={CARD} fit="cover" align="left" label="cover, left" onLoad={s => loaded("im-cover-left", s)} onError={e => failed("im-cover-left", e)} />
-    <Box testID="im-missing" source={{ path: join(PICTURES, "missing.png") }} label="missing" onLoad={s => loaded("im-missing", s)} onError={e => failed("im-missing", e)} />
-    <Box testID="im-bytes" source={CARD_BYTES} fit="cover" label="bytes" onLoad={s => loaded("im-bytes", s)} onError={e => failed("im-bytes", e)} />
-    <Box testID="im-same" source={CARD} fit="cover" label="the same as cover" onLoad={s => loaded("im-same", s)} onError={e => failed("im-same", e)} />
-  </Page>
-);
+const App: FC = () => {
+  const [steps, setSteps] = useState(0);
+  return (
+    <Page>
+      <Box testID="im-cover" source={CARD} fit="cover" label="cover" onLoad={s => loaded("im-cover", s)} onError={e => failed("im-cover", e)} />
+      <Box testID="im-contain" source={CARD} fit="contain" label="contain" onLoad={s => loaded("im-contain", s)} onError={e => failed("im-contain", e)} />
+      <Box testID="im-cover-left" source={CARD} fit="cover" align="left" label="cover, left" onLoad={s => loaded("im-cover-left", s)} onError={e => failed("im-cover-left", e)} />
+      <Box testID="im-missing" source={{ path: join(PICTURES, "missing.png") }} label="missing" onLoad={s => loaded("im-missing", s)} onError={e => failed("im-missing", e)} />
+      <Box testID="im-bytes" source={CARD_BYTES} fit="cover" label="bytes" onLoad={s => loaded("im-bytes", s)} onError={e => failed("im-bytes", e)} />
+      <Box testID="im-same" source={CARD} fit="cover" label="the same as cover" onLoad={s => loaded("im-same", s)} onError={e => failed("im-same", e)} />
+      <Box testID="im-corrupt" source={{ path: join(PICTURES, "corrupt.png") }} label="corrupt" onLoad={s => loaded("im-corrupt", s)} onError={e => failed("im-corrupt", e)} />
+      <Box testID="im-not-a-picture" source={NOT_A_PICTURE} label="not a picture" onLoad={s => loaded("im-not-a-picture", s)} onError={e => failed("im-not-a-picture", e)} />
+      <Box testID="im-folder" source={{ path: PICTURES }} label="a folder" onLoad={s => loaded("im-folder", s)} onError={e => failed("im-folder", e)} />
+      <Box testID="im-huge" source={HUGE} label="huge" onLoad={s => loaded("im-huge", s)} onError={e => failed("im-huge", e)} />
+      <Box testID="im-resize" source={CARD} fit="cover" label="resized" style={{ w: 60 + steps * 4, h: 60 }} onLoad={s => loaded("im-resize", s)} onError={e => failed("im-resize", e)} />
+      <Grow role="button" aria-label="Grow" testID="im-grow" onPress={() => setSteps(n => n + 1)} />
+    </Page>
+  );
+};
 
 render(<App />);
