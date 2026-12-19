@@ -5,15 +5,11 @@
 # renderer's main crate takes (about 14 GB on our build machine; a standard
 # runner has 16 GB). Not listed by any image yet.
 #
-# Sources: os/tools/stage-kit-sources, run before bst, stages kit/ and every
-# crate of kit's Cargo.lock (`cargo vendor --locked`, which needs the network
-# the sandbox lacks) into the gitignored os/build/kit-src/, with the cargo
-# configuration that points cargo at the vendored crates; this element takes
-# that folder as a plain local source. Cargo.lock's checksums and --locked
-# keep the crates pinned, and BuildStream keys the element on the folder's
-# content. (A cargo2 source cannot be used: the pinned plugin does not find
-# the crates our renderer fork keeps outside its workspace; T221 writes one
-# of our own.)
+# Sources: our repository at a pinned commit (kit/ lives outside os/, which
+# is all that os/tools/bst can see), then the cargo-vendor source
+# (docs/cargo-source.md), which vendors every crate of kit/Cargo.lock, the
+# renderer fork's included, with Cargo at fetch time and pins the tree by a
+# digest. Moving the commit: `os/tools/bst source track kit/node-host.bst`.
 #
 # The module links only libc, libm and libgcc_s; Wayland, xkbcommon, EGL,
 # Vulkan and fontconfig are loaded at run time, so they are run-time
@@ -22,8 +18,12 @@
 kind: manual
 
 sources:
-- kind: local
-  path: build/kit-src
+- kind: git_repo
+  url: github:rougeos/rouge.git
+  ref: d58ef0b321112fbe69df6229060047ca9e4fb942
+- kind: cargo-vendor
+  manifest: kit/Cargo.toml
+  ref: 81633bae4dabde9549f1df81363d9dcdf25ff8505c2ea3cefe706dadca0ecbcc
 - kind: local
   path: files/kit
   directory: os-files
@@ -54,6 +54,7 @@ variables:
 
 environment:
   MAXJOBS: '%{max-jobs}'
+  CARGO_HOME: '%{build-root}/.cargo-home'
 
 environment-nocache:
 - MAXJOBS

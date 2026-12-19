@@ -4,13 +4,13 @@
 # on our build machine; the runner has 16 GB). One architecture. It restores
 # freedesktop-sdk's artifacts from main's cache entries and never saves to
 # the cache, so it does not touch the OS workflows' entries. The element's
-# sources (kit/ and its crates) are staged by os/tools/stage-kit-sources.
+# crates come from the cargo-vendor source (os/docs/cargo-source.md).
 name: kit-element
 
 on:
   push:
     branches: [base/kit-element]
-    paths: [os/elements/kit/**, os/files/kit/**, os/tools/stage-kit-sources, .github/workflows/kit-element.yml]
+    paths: [os/elements/kit/**, os/files/kit/**, os/plugins/cargo-vendor.py, .github/workflows/kit-element.yml]
   workflow_dispatch:
     inputs:
       jobs:
@@ -55,10 +55,6 @@ jobs:
       run: |
         sudo -E os/tools/own-cache import fdsdk-cache
         sudo -E os/tools/own-cache import fdsdk-all-cache
-    - name: Stage kit and its crates
-      run: |
-        cargo --version
-        os/tools/stage-kit-sources
     - name: Build the element, sampling the runner's memory
       run: |
         # The runner's view, beside the sandbox's own (os/files/kit/build-measured).
@@ -66,13 +62,16 @@ jobs:
         sampler=$!
         jobs_opt=()
         [ -n "${{ inputs.jobs }}" ] && jobs_opt=(--max-jobs "${{ inputs.jobs }}")
+        t0=$(date +%s)
+        sudo -E os/tools/bst-fetch-retry os/tools/bst --option arch aarch64 source fetch --deps none kit/node-host.bst
+        echo "fetch_seconds=$(( $(date +%s) - t0 ))"
         t0=$(date +%s); rc=0
         sudo -E os/tools/bst-fetch-retry os/tools/bst --option arch aarch64 build "${jobs_opt[@]}" kit/node-host.bst || rc=$?
         kill $sampler || true
         echo "build_seconds=$(( $(date +%s) - t0 )) status=$rc"
         total=$(awk '/^MemTotal/ {print $2}' /proc/meminfo)
         sort -k2 -n mem.txt | head -1 | awk -v t="$total" '{printf "runner: lowest MemAvailable %d MiB of %d MiB\n", $2/1024, t/1024}'
-        sudo -E os/tools/bst --option arch aarch64 artifact checkout kit/node-host.bst --directory out || true
+        sudo -E os/tools/bst --option arch aarch64 artifact checkout --deps none --no-integrate kit/node-host.bst --directory out || true
         cat out/usr/lib/rouge-kit/measurements/build-settings.txt || true
         cat out/usr/lib/rouge-kit/measurements/build-memory.txt || true
         ls -la out/usr/lib/rouge-kit/addon || true
