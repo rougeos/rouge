@@ -38,6 +38,21 @@ pub fn element(id: NodeId, params: Option<&BTreeMap<String, f32>>) -> El {
     el().effect(MARK).effect_data([handle as f32, 0.0, 0.0, 0.0])
 }
 
+/// The plain form, where scenes are not drawn (docs/scenes.md, "Without a GPU"): the pill at rest
+/// while shown, in the scene's color, drawn as an ordinary rounded box; nothing while going back
+/// or gone. So the overlay simply appears in its place and leaves, as with reduced motion.
+pub fn plain(params: Option<&BTreeMap<String, f32>>) -> El {
+    let p = Params::read(params);
+    if !p.shown {
+        return el();
+    }
+    let [r, g, b, a] = p.color;
+    // `rune::Color` holds linear components.
+    let lin = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    let pill = el().size(p.width, p.height).radius(p.height / 2.0).fill(rune::Color { r: lin(r), g: lin(g), b: lin(b), a });
+    el().pt(p.bar + p.gap).justify_center().child(pill)
+}
+
 fn params_of(handle: u32) -> Option<Params> {
     REGISTRY.lock().unwrap().as_ref().and_then(|r| r.params.get(&handle).copied())
 }

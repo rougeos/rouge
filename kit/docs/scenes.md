@@ -71,9 +71,8 @@ of them into the rest exactly. Time counts from when the element first draws, an
 | `at` | absent | Present: held still at this share of the current motion (0 to 1). |
 | `red`, `green`, `blue`, `opacity` | 0, 0, 0, 1 | The color, sRGB components; the bar's black by default. |
 
-On a software adapter the pill is drawn at rest (or not at all once gone) and no frames are asked
-for. Where no GPU compositor runs at all, the element draws nothing: an app shows its plain pill
-there, as with reduced motion.
+Its plain form (below, "Without a GPU"): the pill at rest while `shown`, an ordinary rounded box in
+its color; nothing while going back or gone.
 
 ## How a scene is drawn
 
@@ -92,13 +91,32 @@ ancestor apply as to any element.
   not slow it, and any moment can be drawn on its own (the `time` number). Time is counted from
   when the first moving scene appeared, so that it stays small enough for exact arithmetic in the
   shaders; after about a day of uninterrupted motion its finest steps would begin to coarsen.
-- **No GPU.** On a software adapter (a virtual machine's or a build machine's GL) a scene draws one
-  still picture of itself and asks for no further frames: it never makes a processor do a GPU's
-  work. The CPU painter, which draws no scene, fills the element with a flat color near the
-  scene's own.
 - **Stopping.** A scene that is not drawn costs nothing: an element removed, a window hidden or
   asleep. Reduced motion and running on battery are the app's to apply (the `time` number gives the
   still); the lock screen's rules are in `design/lock-screen.md`.
+
+## Without a GPU
+
+Where there is no GPU, or only a software one (a virtual machine's or a build machine's GL), a
+scene never changes how the window is drawn. Its element is built as an ordinary box with the
+scene's plain form, not as an effect slot, so nothing asks the renderer for a GPU and the window
+stays on the painter it has (the CPU painter there). Drawing on the CPU is a required fallback and
+the fast path where there is no real GPU (in a VM the CPU painter scrolled at 36 frames a second,
+the software GPU paths at 12 to 17), so a decoration must not move a whole window onto a software
+GPU; and Linux checks stay on one painter from the first frame to the last.
+
+Each scene declares its plain form in one place, `plain` in `crates/backend-rune/src/scene.rs`:
+
+| Scene | Plain form |
+| --- | --- |
+| `dust` | A flat color near the scene's own. |
+| `liquid` | The pill at rest while `shown`, in its color; nothing otherwise. |
+
+Whether scenes are drawn is learnt once for the process, from the adapter of the first frame the
+renderer draws on a GPU; until then scene elements are plain, and when a real GPU is found the view
+is built again with them as effect slots. So on a machine with a GPU the first frame of the first
+window shows the plain forms, and the scenes from the next. Pictures taken on Linux show the plain
+forms; a scene's look is checked by its unit tests and on the macOS test machine's GPU.
 
 ## Adding a scene, and apps' own GPU code
 
