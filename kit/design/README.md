@@ -20,7 +20,7 @@ The look of our framework's component library, written for someone who will neve
 
 ## The character of the look
 
-**Quiet, dense and neutral.** A desktop tool, not a web page: 13 px text on 18 px lines is the default everywhere, controls are 26 px tall (24 to 32 by size), rows in menus are 28 px, and spacing works in 4 px steps with half and quarter steps where optics need them. Almost everything is grey; colour is reserved for one warm yellow accent and four status hues.
+**Quiet, dense and neutral.** A desktop tool, not a web page: 13 px text on 16 px lines (macOS's for the size, D98) is the default everywhere, controls are 26 px tall (24 to 32 by size), rows in menus are 28 px, and spacing works in 4 px steps with half and quarter steps where optics need them. Almost everything is grey; colour is reserved for one warm yellow accent and four status hues.
 
 **Surfaces separate by tone and hairline, not by borders and boxes.** Content sits on near-white (or near-black) planes that differ by a few percent. Controls have no borders at rest: a button is a faint tint, an icon button is nothing until hovered. What floats is marked by three things together: a 0.5 px hairline, a soft shadow, and for popups a frosted material (80% surface over a heavy blur). Fields are the exception: a 1 px border that darkens on focus.
 
@@ -70,7 +70,7 @@ Web-only choices that need a decision for a native platform (as listed on 2026-1
 
 ## Decided by the owner (2026-12-15, D62 and D63)
 
-- **Fonts:** Inter for the interface; Fira Code with ligatures off for code. Both for now. The 13 / 18 scale is to be checked against Inter.
+- **Fonts:** Inter for the interface; Fira Code with ligatures off for code. Both for now. Lines are macOS's for each size (D98): 13 / 16 the default.
 - **Accent:** the warm yellow stays for now, and the accent is configurable by the user.
 - **Primary buttons:** the split stays for now: the primary text button is monochrome, the primary icon button is accented.
 - **Motion:** menus and tooltips get a short fade; dialogs get a little more motion than the reference has. Both to be tuned in the canvas.

@@ -278,7 +278,7 @@ const HeaderCell = tiwi.view`
   }}
 `;
 
-// Header titles: 12 pt on a 16 pt line, centred in the 27 pt above the hairline and lowered
+// Header titles: 12 pt on a 15 pt line, centred in the 27 pt above the hairline and lowered
 // as the small controls' 12 pt labels are, half a point (Inter sits 0.37 pt high there; the small
 // size's `labelStyle`, which also keeps it on its pixel under macOS's line heights). The title
 // takes its own width (measured for a column's minimum), the gap the rest.
@@ -287,7 +287,7 @@ const HeaderTitle = tiwi.text`
   min-w-0
   truncate
   text-[12px]
-  leading-4
+  leading-[15px]
 `;
 
 const HeaderGap = tiwi.view`

@@ -111,7 +111,6 @@ export function startControl({ vite, folders, css }) {
         const m = /^(\d+)x(\d+)$/.exec(String(req.size));
         patch.size = m && !["800x600", "1280x800", "1920x1080"].includes(req.size) ? [Number(m[1]), Number(m[2])] : req.size === "entry" ? "preferred" : req.size;
       }
-      if (req.lines) { if (!["ours", "macos"].includes(req.lines)) throw new Error("lines is ours or macos"); patch.lines = req.lines; }
       if (req.background) patch.background = req.background === "entry" ? "preferred" : req.background;
       // Zoom: the canvas's magnification of the stage, 0.25 to 8, about the stage's centre
       // (control.ts, `zoom`).

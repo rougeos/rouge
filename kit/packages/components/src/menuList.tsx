@@ -141,7 +141,7 @@ const Rows = tiwi.view`
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
 // its trigger's size), with its text size and line; inset 4 pt from the surface, 10 pt sides;
 // radius 8 (the surface's 12 less the 4 pt inset, so the corners are concentric). At 24 pt the
-// 18 pt line has 3 pt above and below.
+// 16 pt line has 4 pt above and below.
 const Row = tiwi.view`
   flex
   flex-row

@@ -217,7 +217,7 @@ fn chain(tree: &Tree, id: NodeId) -> Vec<NodeId> {
 
 /// What a node inherits for its text (size, weight, line height ...), with overrides.
 pub fn inherited(tree: &Tree, ov: &Overrides, id: NodeId, env: &Env) -> Inherited {
-    let mut inh = Inherited { lines: env.lines, ..Inherited::default() };
+    let mut inh = Inherited::default();
     for at in chain(tree, id) {
         inh = inh.with(&ov.effective_style(tree, at, env).0);
     }

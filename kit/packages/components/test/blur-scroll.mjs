@@ -5,7 +5,9 @@
 // show a blur of what the scroller shows now, pixel for pixel as a frame drawn whole (after a
 // switch to dark and back, which repaints the whole window) shows it. A painter that kept the
 // bar's last blur, or repainted the bar without what scrolled within the blur's reach outside
-// it, fails here. The bar's mean colour must also change from place to place.
+// it, fails here. The bar's mean colour must also change from place to place: the places show
+// different things under the bar (stripes and checker, checker, checker and text, blocks, the red
+// band; 0 and 20 pt both showed stripes and checker, whose means differ by a level at most, T212).
 //
 //   node test/blur-scroll.mjs [out folder]
 // The exit status is the number of failed checks.
@@ -26,7 +28,7 @@ try {
   await c.open("Lab/Blur test/Blur test: scroller, popup, clip, fractions, nesting");
   await c.stage({ appearance: "light", scale: 1 });
   const means = [];
-  for (const y of [0, 20, 40, 120, 300, -1, 0]) {
+  for (const y of [0, 40, 60, 120, 300, -1, 0]) {
     await c.knobs({ scroll: y });
     const live = await c.shot("#case-scroll", { pad: 0, out: join(out, `live-${y}.png`) });
     await c.stage({ appearance: "dark" });

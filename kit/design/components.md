@@ -16,7 +16,7 @@ Components are ordered by how much the others depend on them. The proposed build
 
 ### 0.2 Text
 
-Not a component in the reference (it uses plain text nodes), but every component assumes: the 13 / 18 default, translucent primary ink, no selection unless opted in, truncation with an ellipsis on one line, the 0.5 px optical lift for single-line labels in controls.
+Not a component in the reference (it uses plain text nodes), but every component assumes: the 13 / 16 default, translucent primary ink, no selection unless opted in, truncation with an ellipsis on one line, the 0.5 px optical lift for single-line labels in controls.
 
 ### 0.3 Icon
 
@@ -128,7 +128,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 **For:** multi-line entry: messages, descriptions.
 
 - **Anatomy:** the field alone, unframed (the caller's container frames it), or framed: `surface-2`, 1 px `line-0` border, radius 10, 8 px by 6 px padding; the frame turns `line-3` while the field inside has focus.
-- **Look:** transparent, borderless, primary text, tertiary placeholder; 13 / 18 (`regular`) or 14 / 20 (`large`, default); 8 px right padding for the scroll bar; no resize grip; horizontal overflow hidden.
+- **Look:** transparent, borderless, primary text, tertiary placeholder; 13 / 16 (`regular`) or 14 / 17 (`large`, default); 8 px right padding for the scroll bar; no resize grip; horizontal overflow hidden.
 - **Variants:** `base`, `primary` (accent caret).
 - **Sizing:** grows with its content between a minimum and maximum number of lines (1 and 16 by default), then scrolls; the bounds fall on whole lines.
 - **Behaviour:** submit on Enter with Shift+Enter for a new line, or on Mod+Enter, by a user setting; paste can be intercepted (for pasted files and images); maximum length; autofocus.
@@ -160,7 +160,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Scroller:** 4 px top and bottom padding; no scroll bar; the content fades out over 4 px at the edges where it continues (growing to a larger fade as you scroll away from an edge); no rubber-banding unless the content actually overflows, and scrolling never chains to the page behind.
 - **Columns:** every row shares four columns: icon, label, shortcut, check. So labels align even when only some rows have icons, and shortcuts align right. Groups keep the shared columns.
 - **Group label:** tertiary 13 px text, 14 px sides (aligned with item labels), 6 px above, 4 px below.
-- **Item row:** 4 px inset from the popup's sides, radius 10, 10 px sides, 5 px above and below an 18 px line (28 px rows), primary 13 px text. Ours (T125, the owner, 2026-12-18): one row size for every menu, context menu, submenu and menu bar menu, a regular control's: 24 px, 3 px above and below the 18 px line, radius 8; a select's rows are its trigger's size.
+- **Item row:** 4 px inset from the popup's sides, radius 10, 10 px sides, 5 px above and below an 18 px line (28 px rows), primary 13 px text. Ours (T125, the owner, 2026-12-18): one row size for every menu, context menu, submenu and menu bar menu, a regular control's: 24 px, 4 px above and below the 16 px line, radius 8; a select's rows are its trigger's size.
   - **Icon:** 14 px, 8 px before the label.
   - **Label:** one line, never wraps, 0.5 px optical lift.
   - **Shortcut:** secondary, right-aligned, at least 32 px from the label, optical lift. Ours: tertiary, lighter than the label (T125).

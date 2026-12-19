@@ -12,8 +12,8 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-# A regular text field's line (packages/components/src/scale.ts, `fieldLine`).
-FIELD_LINE = float(re.search(r"regular: \{[^}]*fieldLine: ([\d.]+)", open(os.path.join(KIT, "packages", "components", "src", "scale.ts")).read()).group(1))
+# A regular text field's line (packages/components/src/scale.ts, `line`).
+FIELD_LINE = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.join(KIT, "packages", "components", "src", "scale.ts")).read()).group(1))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, find, centre, pointer, window_rect  # noqa: E402
@@ -428,7 +428,7 @@ def messages_checks(a):
     shrink = drawn_during(lambda: key("BackSpace"))
     # At one line the field is as tall as a text input of its size (regular, 24 pt: scale.ts; the
     # search field beside it is large since T158, so it is no longer the reference), then a line
-    # (a field's line, scale.ts `fieldLine`: 16 pt since T207) taller.
+    # (a field's line, scale.ts `line`: 16 pt since T207) taller.
     hs = 24
     check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - FIELD_LINE) < 0.5, [h0, h1, hs])
     check("messages.end-in-view-as-field-grows", same(gaps(grow), g0) and round(h1) in heights(grow),
