@@ -137,14 +137,22 @@ def switch_run(suffix=""):
         h = m["health"] or {}
         check(f"canvas.health-assistive{suffix}", h.get("assistive") is True, {"assistive": h.get("assistive"), "error": h.get("error")})
         report(f"canvas.switch{suffix}", seen)
-    elif whole and free is not None and free < SWITCH_MIN_FREE_CORES:
-        not_judged("canvas.switch", f"others used {o.cores} of {o.cpus} cores, leaving {free}, under {SWITCH_MIN_FREE_CORES}", seen)
-    elif whole and wait is not None and wait > SWITCH_MAX_WAIT_MS:
-        not_judged("canvas.switch", f"the canvas waited {wait} ms a switch for a core, over {SWITCH_MAX_WAIT_MS}", seen)
-    elif whole and too_slow(speed):
-        not_judged("canvas.switch", too_slow(speed), seen)
     else:
-        check("canvas.switch", m["code"] == 0 and whole and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES, seen)
+        # Judged first: a pass is a pass, on any machine (a slow or loaded one only makes it a
+        # stronger one). Only a result that would fail is left unjudged when the machine could
+        # not be trusted to time it (loaded by others, or slower than its reference).
+        ok = m["code"] == 0 and whole and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES
+        why = None
+        if not ok and whole and free is not None and free < SWITCH_MIN_FREE_CORES:
+            why = f"others used {o.cores} of {o.cpus} cores, leaving {free}, under {SWITCH_MIN_FREE_CORES}"
+        elif not ok and whole and wait is not None and wait > SWITCH_MAX_WAIT_MS:
+            why = f"the canvas waited {wait} ms a switch for a core, over {SWITCH_MAX_WAIT_MS}"
+        elif not ok and whole:
+            why = too_slow(speed)
+        if why:
+            not_judged("canvas.switch", f"would fail, but {why}", seen)
+        else:
+            check("canvas.switch", ok, seen)
 
 
 def t_assistive():
