@@ -34,14 +34,18 @@ Inputs:
 - `--modules`: the modules tree as `make modules_install` writes it, `DIR/<release>/` or `DIR/lib/modules/<release>/`, one release only.
 - `--kit` (optional): the relink kit our kernel element records. Only for a kernel built with our configuration (an empty certificate slot and `MODULE_SIG_FORCE`). With it, the module certificate goes into the kernel and every module is signed, as for our own images.
 - `--karg ARG`, `--drop-karg ARG`: add or remove a kernel argument. They go into the UKI's signed command line.
-- `--required FILE`: the list of storage modules the initramfs must hold, if your kernel builds some of ours in or lacks them. The default is `os/files/bootc/initramfs-required-ARCH`.
+- `--required FILE`: the list of storage modules the initramfs must hold. The default is `os/files/bootc/initramfs-required-ARCH`. For a kernel without our kit, the default list is cut to the drivers your kernel ships as modules (a driver built in, or absent, cannot be in the initramfs), and the tool prints what it cut.
+- `--signed-modules`: your modules are signed by a key your kernel itself trusts (its build key, `CONFIG_MODULE_SIG_ALL`). Then `module.sig_enforce=1` and `lockdown=integrity` are kept.
 - `--size`: the disk's size (default 32G).
 
 The disk then starts in QEMU like any of ours (see [mac-vm.md](mac-vm.md) on a Mac).
 
 ### A kernel without our signing kit
 
-Your modules are not signed by a key our image trusts. So, without `--kit`, the tool drops `module.sig_enforce=1` and `lockdown=integrity` from the kernel arguments, and says so in capitals. A disk made that way is not a secured image. If your kernel is built with `MODULE_SIG_FORCE`, it will refuse its own unsigned modules anyway.
+Our sealing step signs modules only with our kit. Without it, your modules go into the image as they are: sealing neither signs them nor strips their signatures.
+
+- If your build signed them with a key built into your kernel, pass `--signed-modules`. The kernel arguments keep `module.sig_enforce=1` and `lockdown=integrity`, and enforcement holds: a module not signed by that key does not load. (Seen with the Mac project's kernel: `sig_enforce` is `Y`, every loaded module names the build's key as signer.)
+- If they are not signed, the tool drops `module.sig_enforce=1` and `lockdown=integrity` from the kernel arguments, and says so in capitals. A disk made that way is not a secured image.
 
 ## What our user space needs from a kernel
 
@@ -58,7 +62,9 @@ The list, with the reason for each option, is in `os/tools/kernel-required-optio
 - **Accounts:** `BLK_DEV_DM`, `DM_CRYPT`, `CRYPTO_AES`, `CRYPTO_XTS`, `CRYPTO_USER_API_HASH`, `CRYPTO_USER_API_SKCIPHER`, `KEYS`.
 - **Memory:** `SWAP`, `ZRAM`, `ZRAM_BACKEND_ZSTD`.
 - **Apps:** `FUSE_FS`.
-- **Wanted, not required:** `ZSWAP`, `SECURITY_LOCKDOWN_LSM`, `MODULE_SIG`, a TPM driver (`TCG_TPM` with `TCG_TIS` or `TCG_CRB`), `PSTORE` and `EFI_VARS_PSTORE` for crash logs, `TUN` and `NETFILTER` for podman's networks, the virtio drivers in a VM, `IKCONFIG_PROC`.
+- **Wanted, not required:** `ZSWAP`, `SECURITY_LOCKDOWN_LSM`, `MODULE_SIG`, a TPM driver (`TCG_TPM` with `TCG_TIS` or `TCG_CRB`), `PSTORE` and `EFI_VARS_PSTORE` for crash logs, the virtio drivers in a VM, `IKCONFIG_PROC`, `DEBUG_INFO_BTF` (systemd's BPF LSM programs).
+- **For podman's default network:** `TUN`, `NETFILTER`, `NF_TABLES` with `NFT_CT`, `NFT_NAT`, `NFT_MASQ`, `NFT_FIB_INET` (and IPv4, IPv6), `NFT_REJECT` (and inet), `NFT_LIMIT`, `VETH`, `BRIDGE`. Without the fib and reject expressions, `podman run` fails with "nftables error ... Could not process rule"; `--network none` and `--network host` still work.
+- **A clock:** an RTC driver for the machine (`RTC_DRV_PL031` on QEMU's virt machine, `RTC_DRV_EFI` from the firmware). Without one the system starts at the build's time, and every TLS connection fails (certificates "not yet valid") until the time is set.
 
 ## The kernel arguments
 

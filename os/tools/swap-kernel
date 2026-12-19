@@ -33,6 +33,9 @@
 #             dropped from the kernel arguments with lockdown=integrity, and
 #             the script says so loudly (a kernel built with
 #             MODULE_SIG_FORCE then refuses unsigned modules anyway).
+# --signed-modules  without a kit: the modules are signed by a key the kernel
+#             itself trusts (its build key, CONFIG_MODULE_SIG_ALL); keep
+#             module.sig_enforce=1 and lockdown=integrity.
 # Before building anything, the kernel's configuration (embedded, IKCONFIG,
 # or DIR/<release>/config) is checked against os/tools/kernel-required-options
 # (os/tools/kernel-check); a missing "need" option stops it.
@@ -41,12 +44,14 @@
 # --drop-karg remove an argument our kargs.d files set. Repeatable.
 # --required  the list of modules the initramfs must hold (default
 #             os/files/bootc/initramfs-required-ARCH). A kernel that builds
-#             a listed driver in, or lacks it, needs its own list.
+#             a listed driver in, or lacks it, needs its own list. Without
+#             it and without a kit, the list is cut to the drivers the
+#             kernel ships as modules, and what was cut is printed.
 # --keys      keep the throwaway TEST keys there (for Secure Boot enrolment);
 #             by default they are made for this disk and deleted.
 set -euo pipefail
 R=$(cd "$(dirname "$(realpath "$0")")/../.." && pwd)   # the checkout: os/tools/ -> ../..
-image= tools= kernel= modules= out= kit= required= size=32G keepkeys=
+image= tools= kernel= modules= out= kit= required= size=32G keepkeys= signed=
 kargs=() drops=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -61,6 +66,7 @@ while [ $# -gt 0 ]; do
     --required) required=$2; shift 2 ;;
     --size) size=$2; shift 2 ;;
     --keys) keepkeys=$2; shift 2 ;;
+    --signed-modules) signed=1; shift ;;
     *) echo "swap-kernel: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -108,7 +114,27 @@ fi
 mkdir -p "$work/os/files"
 cp -a "$R/os/tools" "$work/os/tools"
 cp -a "$R/os/files/bootc" "$work/os/files/bootc"
-[ -z "$required" ] || cp "$required" "$work/os/files/bootc/initramfs-required-$arch"
+if [ -n "$required" ]; then
+  cp "$required" "$work/os/files/bootc/initramfs-required-$arch"
+elif [ -z "$kit" ]; then
+  # A foreign kernel: keep only the listed storage drivers it ships as
+  # modules (a driver built in, or absent, cannot be in the initramfs), and
+  # say which were dropped. Our own kernel (with a kit) keeps the full guard.
+  python3 -I - "$work/os/files/bootc/initramfs-required-$arch" "$modules/$kver/modules.dep" <<'FILTER'
+import re, sys
+lst, dep = sys.argv[1], sys.argv[2]
+have = {re.sub(r"\.ko(\.[a-z]+)?$", "", l.split(":")[0].rsplit("/", 1)[-1]).replace("-", "_") for l in open(dep)}
+keep, drop = [], []
+for l in open(lst):
+    n = l.split("#")[0].strip()
+    if not n or n.replace("-", "_") in have:
+        keep.append(l)
+    else:
+        drop.append(n)
+open(lst, "w").writelines(keep)
+print(f"swap-kernel: initramfs guard: {len(drop)} listed storage drivers are not modules of this kernel (built in or absent), not required: {' '.join(drop)}")
+FILTER
+fi
 
 # 2. The kernel and modules swapped in, and the kernel arguments.
 ctr=$(podman create "$tag:base" /bin/true)
@@ -121,7 +147,10 @@ rm -f "$root/usr/lib/modules/$kver/build" "$root/usr/lib/modules/$kver/source"
 install -m644 "$kernel" "$root/usr/lib/modules/$kver/vmlinuz"
 depmod -b "$root/usr" "$kver"
 kd=$root/usr/lib/bootc/kargs.d
-if [ -z "$kit" ]; then
+if [ -z "$kit" ] && [ -n "$signed" ]; then
+  echo "swap-kernel: --signed-modules: the modules are taken to be signed by a key this kernel trusts;" >&2
+  echo "swap-kernel: module.sig_enforce=1 and lockdown=integrity are KEPT (a module that is not loads nowhere)." >&2
+elif [ -z "$kit" ]; then
   drops+=("module.sig_enforce=1" "lockdown=integrity")
   echo "swap-kernel: ******************************************************************" >&2
   echo "swap-kernel: FOREIGN KERNEL (no relink kit): its modules are not signed by a key" >&2

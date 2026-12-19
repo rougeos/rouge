@@ -76,8 +76,24 @@ want PSTORE                 y   crash logs
 need FUSE_FS                ym  Flatpak's document portal, podman's fuse-overlayfs fallback
 want TUN                    ym  rootless podman networking (pasta)
 want NETFILTER              y   podman networks
+want NF_TABLES              ym  podman's default network (netavark writes nftables rules)
+want NFT_CT                 ym  podman's default network: ct state
+want NFT_NAT                ym  podman's default network: masquerade and port forwarding
+want NFT_MASQ               ym  podman's default network: masquerade
+want NFT_FIB_INET           ym  podman's default network: fib daddr type local (absent: "Could not process rule")
+want NFT_FIB_IPV4           ym  podman's default network: fib
+want NFT_FIB_IPV6           ym  podman's default network: fib
+want NFT_REJECT             ym  podman's default network: reject rules
+want NFT_REJECT_INET        ym  podman's default network: reject rules
+want NFT_LIMIT              ym  nftables rate limits
+want VETH                   ym  podman's default network
+want BRIDGE                 ym  podman's default network
 want DRM_VIRTIO_GPU         ym  the screen in QEMU
 want VIRTIO_BLK             ym  the disk in QEMU (y in ours)
 want VIRTIO_NET             ym  the network in QEMU
 want USERFAULTFD            y   only one test uses it (accounts' stuck write)
 want IKCONFIG_PROC          y   lets this list be checked on a running machine
+want DEBUG_INFO_BTF         y   systemd's BPF LSM programs (RestrictFileSystems=); without it systemd logs "Failed to setup LSM BPF"
+want RTC_CLASS              y   the clock at start-up; without a driver for the machine's RTC the time is the build's, and TLS fails until it is set
+want RTC_DRV_PL031          ym  the RTC of QEMU's virt machine (aarch64)
+want RTC_DRV_EFI            ym  the firmware's RTC
