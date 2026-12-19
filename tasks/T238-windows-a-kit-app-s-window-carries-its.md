@@ -1,0 +1,18 @@
+---
+id: T238
+title: Windows: a kit app's window carries its app id on Wayland
+status: queued
+owner: kit coordinator
+area: kit
+created: 2026-12-19
+updated: 2026-12-19T03:05Z
+---
+
+## Goal
+
+Seen by our compositor's first stage (T236): the canvas's window arrives with an empty app id on Wayland. A compositor, the dock and the window switcher identify an app's windows by it, and the desktop file is found through it. An app built on the framework should set it from its own id, with nothing written by the app's author beyond that id.
+
+## Done when
+
+- [ ] A kit app's window carries its app id on Wayland (and the matching identity on macOS where one exists), set from the app's declaration; a check reads it through the compositor's window list.
+- [ ] Checked by the coordinator and on main.
