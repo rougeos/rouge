@@ -46,6 +46,11 @@ shares no build with the renderer.
     frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
     own (and keeps the modifier drag). Smithay at our pin sends the decoration's configure only
     when the mode changes, so a second request for server side gets the toplevel's configure alone.
+  - KDE's older server-decoration protocol (`org_kde_kwin_server_decoration`, Smithay's), whose
+    default mode is server: GTK 3 asks for a server frame only through it (with `GTK_CSD=0`). A
+    window that asks for server side through it gets exactly the frame of xdg-decoration; one that
+    asks for client side, or releases it, draws its own. Tried with zenity on our image: the frame,
+    its shadow and its corners, GTK drawing only the content.
   - Presentation time reports the page flip's time from the kernel (vsync, hardware clock); on the
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
@@ -232,7 +237,8 @@ shares no build with the renderer.
   from the painter's pieces: the bar's start, its middle (stretched) and its end, three buttons on
   the left in the classic order (close, minimize, zoom), and the title, each for the active or
   inactive state; a held button shows its pressed piece. Until a piece comes the fallback made in
-  code is drawn (a plain light bar, gray discs), so a frame is never missing; a title has no
+  code is drawn (a plain light bar and gray discs, paler on an inactive window so that the window
+  with the keyboard shows even with no painter), so a frame is never missing; a title has no
   fallback, so with no painter there is no title text (the compositor draws no text).
   - *Geometry.* The client's surface is the window's content, and everything the protocol speaks
     of is the content: `x`, `y`, `width`, `height` in `windows` are the content's, and `frame` is
@@ -252,8 +258,12 @@ shares no build with the renderer.
   - *When the app does not answer*, moving, resizing and zooming still work, since they are the
     compositor's alone (the client's surface keeps its old size until it answers). Close on a
     window marked not answering is only logged; Force Quit is stage 5.
-  - A server-framed window gets no shadow and no rounded corners yet (its radius would round its
-    content under the bar).
+  - *Shadow and corners.* The frame's radius is ours, not the app's: `FRAME_RADIUS` (10 points,
+    the design's window radius) in `src/decorations.rs`, the one place to change it (a painter's set
+    may carry it later). The painter's shadow goes around the whole frame, bar and content, for the
+    active or inactive state; the bar's top corners are cut through the painter's corner mask, and
+    the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized window's
+    frame is square and has no shadow. Until the mask and the shadow come, square and none.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -372,7 +382,7 @@ What a client can and cannot do today:
 
 A background scene; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; minimize; a server frame's hover look and its shadow; the start-up picture as the first
+the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
 frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
 BuildStream element.
 
@@ -561,15 +571,18 @@ for a core more than a tenth of the time) it prints UNJUDGED, which is not a pas
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
 a frame with its bar above its content, and one that asks client side gets none; the bar's three
-pieces, three buttons on the left and the title where expected; the inactive pieces when the focus
-is elsewhere, and the active ones again; a drag on the bar moves the window and the app sees no
+pieces, three buttons on the left and the title where expected; the shadow around the bar and the
+content (24 points and no further) and the frame's four corners rounded; the inactive pieces when
+the focus is elsewhere, the inactive shadow reaching 12 points, and the active ones again; a drag on the bar moves the window and the app sees no
 press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
-the bar zooms with the bar inside the output, and a second one gives back the place and the size;
+the bar zooms with the bar inside the output and the frame square with no shadow, and a second one gives back the place and the size;
 the zoom button zooms and back; the minimize button does nothing; a held button shows its
 pressed piece and a release outside it does nothing; the close button sends close; a window whose
 app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
 killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the
-frame is the fallback (a plain bar, gray buttons, no title); and the frame time with six
+frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
+has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
+for client side; and the frame time with six
 server-framed windows, with the same bounds and the same UNJUDGED rule as above.
 `--only STEP,...` runs some steps by name, for a quick local run.
 

@@ -324,13 +324,19 @@ the check's `server_frames` step proves it on both renderers).
   answering is only logged until Force Quit (stage 5).
 - **Minimize** keeps its button and its piece, and does nothing: what it does before a dock exists
   is the owner's open question. Window shade (in the plan above) is not built either.
-- **Not yet**: the hover look (the protocol has it), a shadow and rounded corners for a
-  server-framed window (stage 4 brings the radius), the title's appearance (light only, as the
+- **Shadow and corners.** For a frame the compositor draws the radius is ours: `FRAME_RADIUS`, 10
+  points (the design's window radius), in `src/decorations.rs`; a painter's set may carry it later.
+  The shadow goes around bar and content together; the bar's start and end pieces have their top
+  corner cut through the corner mask when they are copied for the window, and the content's bottom
+  corners are cut as in (ii). Maximized: square, no shadow.
+- **The fallback** is paler on an inactive window (bar f0 against d8, discs c0 against 80), so
+  that the window with the keyboard shows with no painter.
+- **Not yet**: the hover look (the protocol has it), the title's appearance (light only, as the
   rest).
 
 The check's timing, six server-framed windows at 800x600 drawn in full, 100 frames, on the
-10-core build machine: pixman p95 0.6 to 1.0 ms, GLES on llvmpipe 3.8 to 4.5 ms, against the same
-bounds as (ii).
+10-core build machine, shadows and corners on: pixman p95 about 1.5 ms, GLES on llvmpipe about 7
+ms, against the same bounds as (ii).
 
 ### Open points
 

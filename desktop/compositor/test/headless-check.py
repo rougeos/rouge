@@ -1606,7 +1606,8 @@ def server_frames(renderer, target, work):
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
     BAR, BACK = 28, (40, 46, 58)
     ACTIVE, INACTIVE, BUTTON, PRESSED, DIMMED, TITLE = (0x33, 0x66, 0xcc), (0xa0, 0xa8, 0xb0), (0xcc, 0x88, 0x00), (0x66, 0x44, 0x00), (0x99, 0x99, 0x99), (0x22, 0x22, 0x22)
-    FB_BAR = (0xd8, 0xd8, 0xd8)
+    FB_BAR, FB_BAR_INACTIVE, FB_DISC_INACTIVE = (0xd8, 0xd8, 0xd8), (0xf0, 0xf0, 0xf0), (0xc0, 0xc0, 0xc0)
+    BLACK, GREY, C1 = (0, 0, 0), (0x60, 0x60, 0x60), (0x33, 0x55, 0xaa)
 
     def run_one(name, scale, body, painter=True):
         extra = ("--no-shell-folders",) + (("--shell", f"{tp} --set s --styled") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
@@ -1632,7 +1633,7 @@ def server_frames(renderer, target, work):
         x, y, wd = w["x"], w["y"], w["width"]
         return {"start": (x + 4, y - 14), "middle": (x + 66, y - 14), "end": (x + wd - 4, y - 14),
                 "close": (x + 15, y - 14), "minimize": (x + 35, y - 14), "zoom": (x + 55, y - 14),
-                "title": (x + 182, y - 14), "above": (x + 150, y - BAR - 10)}
+                "title": (x + 182, y - 14), "above": (x + 150, y - BAR - 30)}
 
     def open_window(ctl, cenv, probes, rgb, mode):
         pr = Probe(target, cenv)
@@ -1673,10 +1674,30 @@ def server_frames(renderer, target, work):
         x2, y2 = w2["x"], w2["y"]
         check(close(at(rows, scale, x2 + 150, y2 - 10), BACK), f"{name}: no bar above the client-side window (frame)")
 
+        # The shadow goes around the whole frame (bar and content), and the
+        # frame is rounded: the bar's top corners, the content's bottom ones.
+        fx, fy, fw, fh = fr["x"], fr["y"], fr["width"], fr["height"]
+        mx, my = fx + fw // 2, fy + fh // 2
+        reach = {"top": (at(rows, scale, mx, fy - 24), at(rows, scale, mx, fy - 25)), "left": (at(rows, scale, fx - 24, my), at(rows, scale, fx - 25, my)),
+                 "right": (at(rows, scale, fx + fw + 23, my), at(rows, scale, fx + fw + 24, my)),
+                 "bottom": (at(rows, scale, mx, fy + fh + 23), at(rows, scale, mx, fy + fh + 24))}
+        check(all(close(a, BLACK) and close(b, BACK) for a, b in reach.values()),
+              f"{name}: the active frame's shadow goes around the bar and the content, 24 points and no further: {reach} (shadow)")
+        x, y, wd, ht = w1["x"], w1["y"], w1["width"], w1["height"]
+        cut = [at(rows, scale, fx + 1, fy + 1), at(rows, scale, fx + fw - 2, fy + 1), at(rows, scale, x + 1, y + ht - 2), at(rows, scale, x + wd - 2, y + ht - 2)]
+        kept = [at(rows, scale, fx + 1, fy + 12), at(rows, scale, fx + fw - 2, fy + 12), at(rows, scale, x + 1, y + ht - 12), at(rows, scale, x + wd - 2, y + ht - 12)]
+        # (What is outside the content's bottom corners may be the window below.)
+        check(all(close(c, BACK) for c in cut[:2]) and not any(close(c, C1) for c in cut[2:]) and all(close(c, k) for c, k in zip(kept, (ACTIVE, ACTIVE, C1, C1))),
+              f"{name}: the frame's four corners are rounded (the bar's top, the content's bottom): outside {cut}, inside {kept} (corners)")
+
         # Active and inactive follow the focus.
         ask(ctl, {"cmd": "test_click", "x": x2 + 150, "y": y2 + 100})
         ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), INACTIVE) and close(at(pic(ctl), scale, *points(w1)["close"]), DIMMED), 3)
         check(ok, f"{name}: with the focus elsewhere the bar and the buttons are the inactive pieces (active, inactive)")
+        got = wait_for(lambda: (lambda r: (at(r, scale, fx - 12, my), at(r, scale, fx - 13, my)))(pic(ctl)) if close(at(pic(ctl), scale, fx - 12, my), GREY) else None, 3) \
+            or (at(pic(ctl), scale, fx - 12, my), None)
+        check(close(got[0], GREY) and got[1] is not None and close(got[1], BACK),
+              f"{name}: an inactive frame's shadow is the inactive piece, reaching 12 points: {got} (shadow, inactive)")
         ask(ctl, {"cmd": "test_click", "x": w1["x"] + 150, "y": w1["y"] + 100})
         ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), ACTIVE), 3)
         check(ok, f"{name}: and the active ones when it comes back (active, inactive)")
@@ -1713,6 +1734,10 @@ def server_frames(renderer, target, work):
         out = (int(SIZE[0] / scale), int(SIZE[1] / scale))
         check(m.get("maximized") and (m["x"], m["y"], m["width"], m["height"]) == (0, BAR, out[0], out[1] - BAR),
               f"{name}: a double press on the bar zooms, the bar inside the output: {m['x']},{m['y']} {m['width']}x{m['height']} (double press)")
+        wait_for(lambda: close(at(pic(ctl), scale, 1, 1), ACTIVE), 3)
+        rows = pic(ctl)
+        sq = [at(rows, scale, 1, 1), at(rows, scale, out[0] - 2, 1), at(rows, scale, 1, out[1] - 2), at(rows, scale, out[0] - 2, out[1] - 2)]
+        check(all(close(c, k) for c, k in zip(sq, (ACTIVE, ACTIVE, C1, C1))), f"{name}: a maximized frame is square, with no shadow: {sq} (corners)")
         sx, sy = points(m)["middle"]
         for _ in range(2):
             ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
@@ -1818,8 +1843,32 @@ def server_frames(renderer, target, work):
         want = {"start": FB_BAR, "middle": FB_BAR, "end": FB_BAR, "close": (0x80, 0x80, 0x80), "title": FB_BAR}
         check(ok and all(close(got[k], want[k]) for k in want),
               f"{renderer}: with no painter the frame is the fallback made in code, a plain bar and gray buttons, no title: {got} (fallback)")
+        # Another window takes the focus: the inactive fallback is paler.
+        p2 = Probe(target, cenv)
+        probes.append(p2)
+        p2("toplevel 200 100 aa5533")
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *q["end"]), FB_BAR_INACTIVE), 3)
+        rows = pic(ctl)
+        got = {k: at(rows, scale, *q[k]) for k in ("end", "close")}
+        check(ok and close(got["close"], FB_DISC_INACTIVE) and not byid(ctl, id1)["focused"],
+              f"{renderer}: the inactive fallback is visibly paler (bar f0, discs c0): {got} (fallback, inactive)")
 
     run_one(renderer + "-fallback", 1, fallback, painter=False)
+
+    def kde(comp, ctl, cenv, probes, scale):
+        # KDE's older protocol (GTK 3's way to ask): server side is the same frame.
+        p1, id1 = open_window(ctl, cenv, probes, "3355aa", None)
+        r1 = p1("kde-decoration server")
+        p1("frame 300")
+        w = byid(ctl, id1)
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["end"]), ACTIVE), 5)
+        check(w.get("decorated") is True and w.get("frame") and ok and r1.endswith("modes 1"),
+              f"{renderer}: a window that asks server side through KDE's protocol gets the same frame: {r1}, {w.get('decorated')} (kde)")
+        r2 = p1("kde-decoration client")
+        w = byid(ctl, id1)
+        check(w.get("decorated") is False and r2.endswith("modes 1"), f"{renderer}: and client side through it, none: {r2}, {w.get('decorated')} (kde)")
+
+    run_one(renderer + "-kde", 1, kde)
 
     def timing(comp, ctl, cenv, probes, scale):
         for i in range(6):

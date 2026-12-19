@@ -123,6 +123,9 @@ pub struct Comp {
     pub xdg_shell_state: XdgShellState,
     pub layer_shell_state: WlrLayerShellState,
     pub xdg_decoration_state: XdgDecorationState,
+    /// KDE's older server-decoration protocol (GTK 3 asks for a server frame
+    /// only through it): decorations.rs.
+    pub kde_decoration_state: smithay::wayland::shell::kde::decoration::KdeDecorationState,
     pub shm_state: ShmState,
     pub dmabuf_state: DmabufState,
     pub dmabuf_global: Option<DmabufGlobal>,
@@ -216,6 +219,10 @@ impl Comp {
         // for itself: offered to the shell's own processes only.
         let layer_shell_state = WlrLayerShellState::new_with_filter::<Self, _>(&dh, crate::shell::is_shell);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
+        let kde_decoration_state = smithay::wayland::shell::kde::decoration::KdeDecorationState::new::<Self>(
+            &dh,
+            smithay::reexports::wayland_protocols_misc::server_decoration::server::org_kde_kwin_server_decoration_manager::Mode::Server,
+        );
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let data_device_state = DataDeviceState::new::<Self>(&dh);
@@ -263,6 +270,7 @@ impl Comp {
             xdg_shell_state,
             layer_shell_state,
             xdg_decoration_state,
+            kde_decoration_state,
             shm_state,
             dmabuf_state,
             dmabuf_global,
@@ -1185,6 +1193,10 @@ impl XdgShellHandler for Comp {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);
         });
+        // Asked for through KDE's protocol before the surface had its role.
+        if crate::decorations::kde_wants_server(surface.wl_surface()) {
+            surface.with_pending_state(|s| s.decoration_mode = Some(DecorationMode::ServerSide));
+        }
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
