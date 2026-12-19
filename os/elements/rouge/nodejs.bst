@@ -83,8 +83,9 @@ config:
   - |
     avail_mb=$(( $(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo) / 1024 ))
     jobs=$(( (avail_mb - %{node-reserve-mb}) / %{node-job-mb} ))
+    cores=$(nproc)
     [ "${jobs}" -ge 1 ] || jobs=1
-    [ "${jobs}" -le "${MAXJOBS}" ] || jobs=${MAXJOBS}
+    [ "${jobs}" -le "${cores}" ] || jobs=${cores}
     # cargo (V8's Temporal crates) runs inside ninja: same bound.
     export CARGO_BUILD_JOBS=${jobs}
     min_file="%{build-root}/.mem-min"
@@ -95,8 +96,10 @@ config:
         sleep 5
       done ) &
     t0=$(date +%s)
+    case "${jobs}" in ''|*[!0-9]*|0) echo "no job count: '${jobs}'" >&2; exit 1 ;; esac
+    echo "rouge-node-build: starting with jobs=${jobs} cores=${cores} mem_available_at_start_mb=${avail_mb}"
     ninja -C out/Release -j "${jobs}" node
-    echo "rouge-node-build: jobs=${jobs} mem_available_at_start_mb=${avail_mb} compile_seconds=$(( $(date +%s) - t0 )) min_mem_available_kb=$(cat "${min_file}") mem_total_kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)"
+    echo "rouge-node-build: jobs=${jobs} cores=${cores} mem_available_at_start_mb=${avail_mb} compile_seconds=$(( $(date +%s) - t0 )) min_mem_available_kb=$(cat "${min_file}") mem_total_kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)"
     rm -f "${min_file}"
 
   install-commands:
