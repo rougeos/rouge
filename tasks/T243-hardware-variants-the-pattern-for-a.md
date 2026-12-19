@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-19T08:14Z
+updated: 2026-12-19T08:17Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -22,7 +22,7 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 
 - [x] Options for where a variant's elements live and how a variant image is selected and built, with a recommendation, read and chosen by the coordinator before anything is built
 - [ ] The chosen form works: a variant image with a kernel that is not ours is built by the same workflow, sealed, and started in a VM; the Nvidia image is expressed the same way or the difference is explained
-- [ ] A guide (os/docs/hardware-variant.md) that the Mac project's coordinator can follow with its own list of elements, and its answer that it could
+- [x] A guide (os/docs/hardware-variant.md) that the Mac project's coordinator can follow with its own list of elements, and its answer that it could
 - [x] What a variant may not change (the shared user space, disk formats, the sealing chain) is written and checked by a lint
 
 ## Log
@@ -48,3 +48,6 @@ Hardware variants (the Mac project builds on this). The technical form is chosen
 - 2026-12-19T08:14Z checked: Options for where a variant's elements live and how a variant image is selected and built, with a recommendation, read and chosen by the coordinator before anything is built
 - 2026-12-19T08:14Z checked: What a variant may not change (the shared user space, disk formats, the sealing chain) is written and checked by a lint
 - 2026-12-19T08:14Z Coordinator: branch, worktree and the branch's cache entries deleted. The variant kernel's entry had been saved under the branch and would be out of reach with it, so a run on main with variant=pages16k is started to save it where every branch can restore it (one cold kernel build, about 97 minutes of one arm64 runner). Guide sent to the Mac project's coordinator with the question that closes item 3: does each piece it carries have a place
+- 2026-12-19T08:16Z The Mac project's coordinator read the guide, the check and the example at 9b8c8b53 against its own list and answered piece by piece: the kernel with its modules and relink kit, device trees (kept under the modules folder; it confirms the signed boot image must carry none, its loader builds the tree at start), linux-firmware, its boot pieces as staged files, udev, hwdb, modprobe, kernel arguments and dracut settings all have a place. Missing for a full variant: (A) D-Bus system policy and activation files and polkit actions or rules for its daemons; (B) PipeWire, WirePlumber and ALSA UCM2 configuration for its speakers; (C) tmpfiles.d, optional; and two notes on the kernel: our recipe's check for more than 1000 modules (its slim kernel has 208) and the initramfs driver list, which is the generic one today. Open on its side: whether freedesktop-sdk's Mesa builds the Apple GPU drivers. Stage 1b takes A, B, C, a variant's own initramfs list and the Mesa question
+- 2026-12-19T08:16Z checked: A guide (os/docs/hardware-variant.md) that the Mac project's coordinator can follow with its own list of elements, and its answer that it could
+- 2026-12-19T08:17Z Stage 1b: freedesktop-sdk 26.08.6's Mesa (26.2.8) builds the asahi Gallium and asahi (honeykrisp) Vulkan drivers on aarch64; the aarch64 image carries asahi_dri.so, libvulkan_asahi.so and asahi_icd.aarch64.json. Whether that Mesa drives M3-M5 or a kernel whose DRM name is 'aurora' is not known.

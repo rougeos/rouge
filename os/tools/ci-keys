@@ -16,6 +16,10 @@
 #                  restore by prefix may still take either). Kept as it
 #                  was, so that this change moves nothing; to be aligned
 #                  apart (T243).
+#   NODE_KEY       Node (rouge/nodejs.bst, T231): its own file, the source
+#                  aliases and the freedesktop-sdk hash above; not the
+#                  kernel or accounts options, which it does not read, nor
+#                  the rest of os/
 #   VARIANT_KERNEL_KEY  with VARIANT (not generic): the hardware variant's
 #                  kernel, keyed on what KERNEL_KEY reads and the variant's
 #                  two folders (os/docs/hardware-variant.md). Its prefix,
@@ -59,6 +63,7 @@ echo "KERNEL_YML_KEY=own-${arch}-kernel-$(hash_with_conf "${kconf}" os/elements/
 f=$(hash_with_conf "${fconf}" os/elements/freedesktop-sdk.bst os/elements/plugins)
 echo "FDSDK_KEY=fdsdk-${arch}-${f}"
 echo "FDSDK_ALL_KEY=fdsdk-all-${arch}-${f}"
+echo "NODE_KEY=own-${arch}-node-$({ git ls-files -s os/elements/rouge/nodejs.bst os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 if [ "${variant}" != generic ]; then
   [ -d "os/elements/variants/${variant}" ] || { echo "ci-keys: no variant ${variant}" >&2; exit 1; }
   echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "os/elements/variants/${variant}" "os/files/variants/${variant}")"
