@@ -17,7 +17,8 @@
 // on the same material, radius 18, 8 pt above the screen's edge, a 4 pt dot under a running app;
 // the taskbar 44 pt with a hairline over it, its buttons 32 pt, radius 8, the focused one on
 // fill-2; the in-window menu row 28 pt. The menus' rows are the library's one menu size (24 pt).
-import { createContext, useContext, useRef, useState, type FC, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryFull, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
 import { Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
@@ -80,7 +81,29 @@ interface AppButtonProps {
 export interface DesktopClock {
   readonly isOpen: boolean;
   readonly isDoNotDisturb: boolean;
+  /** The clock's control, for the focus to go back to when its panel closes (T225). */
+  readonly focusRef?: RefObject<HostNode | null>;
   readonly onPress: () => void;
+}
+
+/** With the black bar (T133): the desktop's rounded area cropped from its end to show a panel on
+ *  the black beside it (T225). The area's end edge moves in; nothing inside it moves. */
+export interface DesktopCrop {
+  /** How far the area's end edge moves in, in points (0: the full area). */
+  readonly width: number;
+  /** The screen's size: the area's contents keep the full width, so that they stay in place. */
+  readonly screenWidth: number;
+  readonly screenHeight: number;
+  /** The radius of the cropped edge's two corners. */
+  readonly edgeRadius: number;
+  /** The edge's motion, a spring of [seconds, bounce] drawn by the renderer; undefined for none. */
+  readonly spring: [number, number] | undefined;
+  /** The dock centers itself in what remains of the area; otherwise it stays, cropped if it reaches. */
+  readonly isDockRecentered: boolean;
+  /** Drawn on the black beside the area, under the bar (while open). */
+  readonly panel: ReactNode;
+  /** A press on the desktop's background (the panel closes). */
+  readonly onDesktopPress: () => void;
 }
 
 export interface DesktopProps {
@@ -102,6 +125,8 @@ export interface DesktopProps {
   readonly statusEnd?: ReactNode;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
   readonly clock?: DesktopClock;
+  /** With the black bar: the area cropped for a panel on the black (T225); without it, as before. */
+  readonly crop?: DesktopCrop;
   readonly testID?: string;
 }
 
@@ -141,6 +166,21 @@ const RoundedArea = tiwi.view`
   from-[#3d4a5c]
   via-[#5b4a6b]
   to-[#8a6a52]
+`;
+
+// The area's contents at the screen's full width, whatever the area's own (T225): a crop clips
+// them and moves none of them.
+const AreaContent = tiwi.view`
+  flex
+  flex-col
+  grow
+  shrink-0
+  min-h-0
+`;
+
+// The panel on the black beside a cropped area (T225), behind the area.
+const CropPanel = tiwi.view`
+  absolute
 `;
 
 const Background = tiwi.view`
@@ -445,7 +485,7 @@ const Status: FC<StatusProps> = props => {
       <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
       {clock?.isDoNotDisturb ? <view role="image" aria-label={strings.notifications.doNotDisturbOn}><Icon icon={bellOff} size={16} stroke={1.75} /></view> : null}
       {clock ? (
-        <MenuTitleBox {...pressable({ onPress: clock.onPress, label: strings.notifications.center, isOpen: clock.isOpen, popup: "dialog", testID: `${testID}-clock` }, forced)} $look={`${isBlack ? "black" : "plain"}${clock.isOpen ? "-open" : ""}`}>
+        <MenuTitleBox ref={clock.focusRef} {...pressable({ onPress: clock.onPress, label: strings.notifications.center, isOpen: clock.isOpen, popup: "dialog", testID: `${testID}-clock` }, forced)} $look={`${isBlack ? "black" : "plain"}${clock.isOpen ? "-open" : ""}`}>
           <Text $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
         </MenuTitleBox>
       ) : (
@@ -478,7 +518,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, crop, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -514,10 +554,24 @@ export const Desktop: FC<DesktopProps> = props => {
   // The bar's padding is 8 pt short of where its first and last items' ink starts (the app's name
   // and the clock sit 8 pt into their own boxes).
   const frameStyle = f ? { h: f.h, pl: f.ps - 8, pr: f.pe - 8, ...(f.look === "strip" ? { mt: f.y, ml: f.x, mr: f.x, radius: f.radius } : {}) } : undefined;
-  const below = (node: ReactNode) => (isBlack ? <RoundedArea role="none" testID={`${testID}-area`} style={{ radius: f!.area }}>{node}</RoundedArea> : node);
+  const c = isBlack ? crop : undefined;
+  // Cropped (T225): the area's end edge moves in by the crop, its two corners at the edge's
+  // radius; its contents keep the screen's width and place.
+  const areaStyle = c
+    ? { corners: [f!.area, c.edgeRadius, c.edgeRadius, f!.area], mr: c.width }
+    : { radius: f?.area };
+  const below = (node: ReactNode) => (isBlack ? (
+    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.spring} style={areaStyle}>
+      {c ? <AreaContent role="none" style={{ w: c.screenWidth }}>{node}</AreaContent> : node}
+    </RoundedArea>
+  ) : node);
+  const pressBackground = () => { focus(null); c?.onDesktopPress(); };
 
   return (
     <Screen role="none" testID={testID} $black={isBlack ? "yes" : "no"}>
+      {c && c.width > 0 ? (
+        <CropPanel role="none" style={{ abs: [c.screenWidth - c.width, f!.h], w: c.width, h: c.screenHeight - f!.h }}>{c.panel}</CropPanel>
+      ) : null}
       {hasBar ? (
         <OnBlack.Provider value={isBlack}>
         <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
@@ -534,11 +588,11 @@ export const Desktop: FC<DesktopProps> = props => {
       ) : null}
       {below(<>
       <Area role="none">
-        <Background role="none" onPress={() => focus(null)} testID={`${testID}-background`} />
+        <Background role="none" onPress={pressBackground} testID={`${testID}-background`} />
         {(showsFocusedOnly ? order.filter((app) => app === focused) : order).map(windowOf)}
       </Area>
       {hasBar && hasDock ? (
-        <DockRow role="none">
+        <DockRow role="none" style={c?.isDockRecentered ? { pr: c.width } : undefined}>
           <DockBox role="toolbar" aria-label={strings.dock} testID={`${testID}-dock`}>
             {dockStart}
             {APPS.map((a) => <AppButton key={a} app={a} kind="dock" isFocused={focused === a} onPress={() => focus(a)} />)}

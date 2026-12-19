@@ -8,12 +8,15 @@
 // - `controls`: the side panel with T193's quick controls above the list, opened from the
 //   clock, for the case the owner picks a gathered panel there (Windows 11 and GNOME gather the
 //   controls in a panel of their own; this puts the two in one).
+// - `column`: the controls and the list as two cards in a column on black, beside the cropped
+//   desktop (T225); the cards follow the appearance, the black does not.
 // It is drawn on the popup material (frosted-2 over the popup blur, a hairline, the menu
 // shadow), and appears and goes without motion. A group of two or more notices from one app shows
 // the newest, with a button for the others; its header clears the group. Clear All clears
 // everything. Nothing in it changes on hover except a row's close control when that is chosen
 // (notificationCard.tsx).
-import type { FC } from "react";
+import type { FC, RefObject } from "react";
+import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, x } from "@rouge-kit/icons";
 import { Button, Column, IconButton, Row, Slider, Switch } from "@rouge-kit/components";
@@ -25,7 +28,7 @@ import { strings } from "./strings.ts";
 // Types.
 //
 
-export type NotificationCenterDesign = "side" | "middle" | "controls";
+export type NotificationCenterDesign = "side" | "middle" | "controls" | "column";
 
 //
 // Constants.
@@ -48,6 +51,8 @@ const EVENTS: { readonly time: string; readonly title: string; readonly calendar
 
 interface NotificationCenterProps {
   readonly design: NotificationCenterDesign;
+  /** The column only (T225): the controls above the list; otherwise the list above the controls. */
+  readonly isControlsFirst?: boolean;
   readonly notices: readonly Notice[];
   /** The apps whose group is open (all its notices shown). */
   readonly openSources: readonly NoticeSource[];
@@ -56,6 +61,10 @@ interface NotificationCenterProps {
   /** The panel's height, in points (the list scrolls inside it). */
   readonly height: number;
   readonly testID: string;
+  /** The column only (T225): the panel itself takes the focus when it opens (it is not an
+   *  overlay, which would move it), and Escape inside it asks it to close. */
+  readonly focusRef?: RefObject<HostNode | null>;
+  readonly onEscape?: () => void;
   readonly onOpen: (id: string) => void;
   readonly onClear: (id: string) => void;
   readonly onClearGroup: (source: NoticeSource) => void;
@@ -76,17 +85,37 @@ const Panel = tiwi(Row)`
   rounded-[18px]
   corner-continuous
   text-primary
-  bg-frosted-2
-  backdrop-blur-popup
-  border-hairline
-  border-line-1
-  shadow-menu
 
   ${{
     design: {
-      side: `w-[384px]`,
-      middle: `w-[744px]`,
-      controls: `w-[384px]`,
+      side: `
+        w-[384px]
+        bg-frosted-2
+        backdrop-blur-popup
+        border-hairline
+        border-line-1
+        shadow-menu
+      `,
+      middle: `
+        w-[744px]
+        bg-frosted-2
+        backdrop-blur-popup
+        border-hairline
+        border-line-1
+        shadow-menu
+      `,
+      controls: `
+        w-[384px]
+        bg-frosted-2
+        backdrop-blur-popup
+        border-hairline
+        border-line-1
+        shadow-menu
+      `,
+      column: `
+        w-full
+        bg-black
+      `,
     },
   }}
 `;
@@ -100,6 +129,16 @@ const ListSide = tiwi(Column)`
       side: `grow`,
       middle: `w-[420px]`,
       controls: `grow`,
+      column: `
+        grow
+        p-3
+        rounded-[18px]
+        corner-continuous
+        bg-surface-1
+        dark:bg-surface-2
+        border-hairline
+        border-line-1
+      `,
     },
   }}
 `;
@@ -171,14 +210,31 @@ const Quiet = tiwi.text`
   text-secondary
 `;
 
-// The quick controls on the panel's own material, a hairline under them.
+// The quick controls: on the panel's own material, a hairline under them; or a card of their own
+// on black (the column).
 const Controls = tiwi(Column)`
   shrink-0
   gap-2
-  px-1
-  pb-3
-  border-b-hairline
-  border-line-1
+
+  ${{
+    look: {
+      inset: `
+        px-1
+        pb-3
+        border-b-hairline
+        border-line-1
+      `,
+      card: `
+        p-4
+        rounded-[18px]
+        corner-continuous
+        bg-surface-1
+        dark:bg-surface-2
+        border-hairline
+        border-line-1
+      `,
+    },
+  }}
 `;
 
 const ControlRow = tiwi(Row)`
@@ -324,7 +380,7 @@ const EventTitle = tiwi.text`
 //
 
 export const NotificationCenter: FC<NotificationCenterProps> = props => {
-  const { design, notices, openSources, isDoNotDisturb, close, height, testID, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
+  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, close, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
   const groups = bySource(notices);
 
   const card = (n: Notice) => (
@@ -375,7 +431,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
         </Scroller>
       )}
       <Footer role="group" aria-label={S.settings}>
-        {design === "controls" ? <Quiet>{isDoNotDisturb ? S.doNotDisturbOn : ""}</Quiet> : (
+        {design === "controls" || design === "column" ? <Quiet>{isDoNotDisturb ? S.doNotDisturbOn : ""}</Quiet> : (
           <Switch isChecked={isDoNotDisturb} size="small" testID={`${testID}-dnd`} onChange={onDoNotDisturb}>{S.doNotDisturb}</Switch>
         )}
         <Button size="small" variant="light" testID={`${testID}-settings`}>{S.settings}</Button>
@@ -383,34 +439,53 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
     </ListSide>
   );
 
+  const controls = (
+    <Controls role="group" aria-label={strings.status} $look={design === "column" ? "card" : "inset"}>
+      <ControlRow role="group" aria-label={S.wifi}>
+        <ControlName>{S.wifi}</ControlName>
+        <RowValue>{S.wifiNetwork}</RowValue>
+        <Switch label={S.wifi} isInitiallyChecked size="small" testID={`${testID}-wifi`} />
+      </ControlRow>
+      <ControlRow role="group" aria-label={S.bluetooth}>
+        <ControlName>{S.bluetooth}</ControlName>
+        <Switch label={S.bluetooth} isInitiallyChecked size="small" testID={`${testID}-bluetooth`} />
+      </ControlRow>
+      <ControlRow role="group" aria-label={S.doNotDisturb}>
+        <ControlName>{S.doNotDisturb}</ControlName>
+        <Switch label={S.doNotDisturb} isChecked={isDoNotDisturb} size="small" testID={`${testID}-dnd`} onChange={onDoNotDisturb} />
+      </ControlRow>
+      <SliderRow role="group" aria-label={S.sound}>
+        <ControlName>{S.sound}</ControlName>
+        <Slider label={S.sound} defaultValue={56} min={0} max={100} size="small" testID={`${testID}-sound`} />
+      </SliderRow>
+      <SliderRow role="group" aria-label={S.display}>
+        <ControlName>{S.display}</ControlName>
+        <Slider label={S.display} defaultValue={75} min={0} max={100} size="small" testID={`${testID}-display`} />
+      </SliderRow>
+    </Controls>
+  );
+
   return (
-    <Panel role="dialog" aria-label={S.center} testID={testID} style={{ h: height }} $design={design}>
+    <Panel
+      ref={focusRef}
+      role="dialog"
+      aria-label={design === "column" ? S.centerAndControls : S.center}
+      focusable={focusRef ? true : undefined}
+      keys={onEscape ? ["Escape"] : undefined}
+      onKeyDown={onEscape ? () => onEscape() : undefined}
+      testID={testID}
+      style={{ h: height }}
+      $design={design}
+    >
       {design === "controls" ? (
         <Stack role="none">
-          <Controls role="group" aria-label={strings.status}>
-            <ControlRow role="group" aria-label={S.wifi}>
-              <ControlName>{S.wifi}</ControlName>
-              <RowValue>{S.wifiNetwork}</RowValue>
-              <Switch label={S.wifi} isInitiallyChecked size="small" testID={`${testID}-wifi`} />
-            </ControlRow>
-            <ControlRow role="group" aria-label={S.bluetooth}>
-              <ControlName>{S.bluetooth}</ControlName>
-              <Switch label={S.bluetooth} isInitiallyChecked size="small" testID={`${testID}-bluetooth`} />
-            </ControlRow>
-            <ControlRow role="group" aria-label={S.doNotDisturb}>
-              <ControlName>{S.doNotDisturb}</ControlName>
-              <Switch label={S.doNotDisturb} isChecked={isDoNotDisturb} size="small" testID={`${testID}-dnd`} onChange={onDoNotDisturb} />
-            </ControlRow>
-            <SliderRow role="group" aria-label={S.sound}>
-              <ControlName>{S.sound}</ControlName>
-              <Slider label={S.sound} defaultValue={56} min={0} max={100} size="small" testID={`${testID}-sound`} />
-            </SliderRow>
-            <SliderRow role="group" aria-label={S.display}>
-              <ControlName>{S.display}</ControlName>
-              <Slider label={S.display} defaultValue={75} min={0} max={100} size="small" testID={`${testID}-display`} />
-            </SliderRow>
-          </Controls>
+          {controls}
           {list}
+        </Stack>
+      ) : design === "column" ? (
+        <Stack role="none">
+          {isControlsFirst ? controls : list}
+          {isControlsFirst ? list : controls}
         </Stack>
       ) : list}
       {design === "middle" ? (

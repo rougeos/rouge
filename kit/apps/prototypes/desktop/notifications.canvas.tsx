@@ -5,12 +5,13 @@
 // by side over the desktop's wallpaper: the banners one by one and three at once, then the center's
 // three candidates empty, with a few, with many, grouped (a group open and closed) and with Do
 // Not Disturb on. Research and reasons: kit/design/notifications.md. Every notice is made up.
-import { useEffect, useRef, useState, type FC, type RefObject } from "react";
+import { useRef, useState, type FC, type RefObject } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { native, type HostNode } from "@rouge-kit/react";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { Desktop } from "./desktop.tsx";
+import { NotificationBanner } from "./notificationBanner.tsx";
 import { NotificationCard, type NotificationCardClose } from "./notificationCard.tsx";
 import { NotificationCenter, type NotificationCenterDesign } from "./notificationCenter.tsx";
 import { IN_CENTER, MANY, NOTICES, SOURCES, type Notice, type NoticeKind, type NoticeSource } from "./notifications.ts";
@@ -93,17 +94,6 @@ const NOTES = [
 //
 // Props.
 //
-
-interface BannerSlotProps {
-  readonly banner: Banner;
-  readonly close: NotificationCardClose;
-  readonly time: number;
-  readonly focusRef: RefObject<HostNode | null>;
-  readonly onExpire: () => void;
-  readonly onOpen: () => void;
-  readonly onClose: () => void;
-  readonly onAction: (action: string, reply: string | undefined) => void;
-}
 
 interface StackProps {
   readonly place: BannerPlace;
@@ -277,34 +267,6 @@ const OnWall = tiwi.text`
 // Component.
 //
 
-/** A banner on the screen: it leaves after its time, which waits while the pointer is over it
- *  and starts again when it leaves; a critical one stays. */
-const BannerSlot: FC<BannerSlotProps> = props => {
-  const { banner, close, time, focusRef, onExpire, onOpen, onClose, onAction } = props;
-  const [isOver, setIsOver] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => {
-    if (!isOver && !banner.notice.isCritical) timer.current = setTimeout(onExpire, time);
-    return () => clearTimeout(timer.current);
-    // The time starts when the banner appears and again when the pointer leaves it.
-  }, [isOver, time]);
-
-  return (
-    <NotificationCard
-      notice={banner.notice}
-      place="banner"
-      close={close}
-      isAnnounced
-      focusRef={focusRef}
-      testID={`banner-${banner.key}`}
-      onOpen={() => { clearTimeout(timer.current); onOpen(); }}
-      onClose={() => { clearTimeout(timer.current); onClose(); }}
-      onAction={(a, r) => { clearTimeout(timer.current); onAction(a, r); }}
-      onPointerOver={setIsOver}
-    />
-  );
-};
-
 const Compare: FC = () => {
   const [place, setPlace] = useState<BannerPlace>("top-end");
   const [design, setDesign] = useState<NotificationCenterDesign>("side");
@@ -383,9 +345,10 @@ const Compare: FC = () => {
           <Desktop layout="bar-and-dock" testID="notify-desktop" clock={{ isOpen: isCenterOpen, isDoNotDisturb, onPress: toggleCenter }} />
           <BannerLayer role="group" aria-label={S.banners} testID="notify-banners" $place={place}>
             {(place === "bottom-end" ? [...banners].reverse() : banners).map(b => (
-              <BannerSlot
+              <NotificationBanner
                 key={b.key}
-                banner={b}
+                bannerKey={b.key}
+                notice={b.notice}
                 close={close}
                 time={Number(time)}
                 focusRef={refFor(b.key)}

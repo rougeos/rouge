@@ -72,6 +72,8 @@ export const strings = {
   // T203). The notices themselves are made up, in notifications.ts.
   notifications: {
     center: "Notification Center",
+    /** The column on black beside the cropped desktop (T225). */
+    centerAndControls: "Controls and Notifications",
     notifications: "Notifications",
     banners: "Notification banners",
     clearAll: "Clear All",
