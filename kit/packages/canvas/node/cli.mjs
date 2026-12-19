@@ -73,6 +73,8 @@ switch (cmd) {
   case "dev": {
     const { launch } = await import("@rouge-kit/cli/launch");
     process.env.KIT_TITLE ??= "Canvas";
+    // Entries show scenes (docs/scenes.md); KIT_SCENES=off measures a window without them.
+    process.env.KIT_SCENES ||= "on";
     process.env.KIT_CANVAS_STATE = stateFile(folders);
     switchLog();
     process.env.KIT_CANVAS_FOLDERS = JSON.stringify(folders);

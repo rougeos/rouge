@@ -10,7 +10,10 @@
 //! for a frame of a scene: while one is visible and moving, `animating` keeps frames coming at
 //! the display's rate.
 //!
-//! A frame without a scene is the renderer's own default pass, unchanged.
+//! A frame without a scene is the renderer's own default pass. Even so, a window with a
+//! compositor attached loses some of the renderer's fast paths on every frame (measured on
+//! llvmpipe, 1920x1080, the light bands: 3.4 ms to encode a frame against 1.4 to 1.7 ms), so the
+//! compositor is attached only to a window that asks for scenes (`WindowSpec::scenes`).
 //!
 //! Where there is no GPU, or only a software one (a VM's or a build machine's llvmpipe), a scene
 //! draws one still picture of itself and asks for no further frames: it never makes a processor
@@ -20,6 +23,7 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::NodeId;
 use rune::compose::{DeviceKey, EffectCompositor, PaintFrame};
@@ -86,10 +90,25 @@ struct Registry {
 
 static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
 
+/// Whether this window draws scenes (`WindowSpec::scenes`): set once, before it opens.
+static ENABLED: AtomicBool = AtomicBool::new(false);
+static WARNED: AtomicBool = AtomicBool::new(false);
+
+pub fn set_enabled(on: bool) {
+    ENABLED.store(on, Ordering::Relaxed);
+}
+
 /// The element of a scene node: an effect slot the compositor draws, with the scene's numbers
-/// kept where the compositor reads them. An unknown scene draws its fallback only.
+/// kept where the compositor reads them. An unknown scene, or any scene in a window that does
+/// not draw them, is a flat color.
 pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>) -> El {
     let p = Params::read(params);
+    if !ENABLED.load(Ordering::Relaxed) {
+        if !WARNED.swap(true, Ordering::Relaxed) {
+            eprintln!("kit: this window does not draw scenes (KIT_SCENES=on, docs/scenes.md); a scene draws a flat color");
+        }
+        return el().fill(p.fallback());
+    }
     let e = el().effect_fallback(p.fallback());
     if scene != Some("dust") {
         if let Some(name) = scene {

@@ -17,6 +17,12 @@ import { SceneView } from "@rouge-kit/react";
 What a developer writes names no renderer: a scene by name, and numbers by name. The scenes are
 built in; there is no interface yet for an app's own GPU code (below).
 
+A window draws scenes only when it asks to: `launch({ scenes: true })`, or `KIT_SCENES=on`. The
+canvas asks. Elsewhere a scene is a flat color near its own, and the window says so once. The
+reason is cost: a window that can draw scenes takes a slower path through the renderer on every
+frame, scene or not (on a software GPU at 1920x1080, the light bands took 3.4 ms to encode a
+frame against 1.4 to 1.7 ms without).
+
 ## The scenes
 
 ### `dust`

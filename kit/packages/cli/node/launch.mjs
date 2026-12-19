@@ -6,6 +6,8 @@
 //   launch({ ..., titleBar })       titleBar: "shown" (the default) or "hidden": the window without
 //                                   its title bar, the app drawing its own bar (docs/protocol.md,
 //                                   "The window's title bar"; KIT_TITLE_BAR says the same)
+//   launch({ ..., scenes: true })   the window draws scenes (docs/scenes.md; KIT_SCENES=on says
+//                                   the same); off by default, as it costs every frame a little
 //
 // Where the app's JavaScript runs (docs/threads.md):
 //
@@ -47,7 +49,7 @@ function defaultFonts() {
 }
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
-export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
+export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, scenes, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const [w, h] = size.split("x").map(Number);
@@ -63,6 +65,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     if (titleBar !== "shown" && titleBar !== "hidden") throw new Error(`titleBar: expected "shown" or "hidden", got ${titleBar}`);
     process.env.KIT_TITLE_BAR = titleBar;
   }
+  if (scenes !== undefined) process.env.KIT_SCENES = scenes ? "on" : "off";
 
   if (thread === "interface") {
     if (dev) throw new Error("dev mode runs the app in a worker for now (docs/threads.md)");
