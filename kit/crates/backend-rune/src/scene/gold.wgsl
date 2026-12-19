@@ -421,6 +421,9 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     c += (textureLoad(src, texel, 0).rgb + bloom_at(local) * 1.1) * (1.0 - 0.5 * calm);
     let v = (uv - 0.5) * vec2f(1.0, 1.15);
     c *= 1.0 - 0.42 * smoothstep(0.32, 0.95, length(v));
+    if (u.pad0.x > 0.5) {
+        c = vec3f(field_at(local), mask_at(local), shadow) * 0.6;
+    }
     c = c / (1.0 + c * 0.85);
 
     let n = ign(fc.xy + u.cam.z * 5.588) + ign(fc.yx * 1.31 + u.cam.z * 3.17 + 17.0) - 1.0;

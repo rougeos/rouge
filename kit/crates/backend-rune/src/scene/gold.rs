@@ -266,6 +266,7 @@ impl Slot {
         u[41] = p.depth;
         u[42] = 1.0;
         u[44] = progress.unwrap_or(0.0);
+        u[48] = if std::env::var_os("KIT_GOLD_FIELD").is_some() { 1.0 } else { 0.0 };
         u[45] = p.travel;
     }
 
