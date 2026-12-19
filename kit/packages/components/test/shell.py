@@ -173,13 +173,22 @@ def overlay_check(w):
         bx0, by0 = r["x"] + b[0], r["y"] + b[1]
         x0, y0 = max(bx0, (ow - 200) // 2) + 4, max(by0, (oh - 200) // 2) + 4
         on_square = near(colour_at(int(x0), int(y0)), (0x20, 0x40, 0xc0))
+        # The same press with nothing over the button first: the window takes it.
+        s.stop()
+        pointer("move", int(x0), int(y0))
+        pointer("click", int(x0), int(y0))
+        time.sleep(0.5)
+        control = find(w.tree(), "sh-press").get("label")
+        s = shell("overlay", 5)
+        shown_surface(s)
+        on_square = on_square and near(colour_at(int(x0), int(y0)), (0x20, 0x40, 0xc0))
         before = find(w.tree(), "sh-press").get("label")
         pointer("move", int(x0), int(y0))
         pointer("click", int(x0), int(y0))
         time.sleep(0.5)
         after = find(w.tree(), "sh-press").get("label")
-        check("shell.overlay-pointer-none-passes-presses", on_square and before == "pressed 0" and after == "pressed 1",
-              {"at": [x0, y0], "on_square": on_square, "before": before, "after": after})
+        check("shell.overlay-pointer-none-passes-presses", on_square and control == "pressed 1" and after == "pressed 2",
+              {"at": [x0, y0], "on_square": on_square, "without_overlay": control, "before": before, "after": after})
     finally:
         s.stop()
         log_tail(s)

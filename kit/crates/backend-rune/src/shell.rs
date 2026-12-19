@@ -156,6 +156,12 @@ static EVER_SHOWN: AtomicBool = AtomicBool::new(false);
 fn on_availability(_h: &mut Host, a: Availability, _tx: &mut Tx) {
     match a {
         Availability::Available => {
+            // The keyboard is asked for once the surface exists: a request made before it is
+            // mapped is not kept.
+            let wants_keys = APPLIED.lock().unwrap().as_ref().is_some_and(|a| a.shown && a.surface.keyboard == Keyboard::WhileShown);
+            if wants_keys && let Some(o) = OVERLAY.get() {
+                o.request_keys();
+            }
             if !EVER_SHOWN.swap(true, Ordering::Relaxed) && std::env::var_os("KIT_SHELL_TRACE").is_some() {
                 let d = OVERLAY.get().and_then(|o| o.surface_description()).unwrap_or_default();
                 eprintln!("kit: shell surface available: {d}");
