@@ -152,15 +152,18 @@ Each is a present limit of what is built, not a principle:
   `whileShown` takes effect at once). A warning says so.
 - **`display`** names no display yet: the main display is used, with a warning.
 - **The surface is drawn on the GPU** on Linux, as the renderer draws its surfaces; where the GPU
-  is a software one (a virtual machine, the CI container) a full-display background costs more
-  than the same picture in a window. A painter on the CPU for surfaces waits for a measurement of
-  a background in the virtual machine (start time, memory, idle use: idle must be no frames).
+  is a software one it is Vulkan on llvmpipe, not the renderer's CPU painter. Measured with the
+  desktop's background (`apps/shell-background`) on our image in a virtual machine (aarch64,
+  1280x800, our compositor on pixman; T242, 2026-12-19): shown 829 ms after the compositor's ready
+  (271 ms after a kill, when started again), 291 MB resident (peak 318 MB), idle 20 ms of CPU in
+  10 s and no frame. The memory is the cost to cut: a painter on the CPU for surfaces is the
+  candidate, measured against this.
 - **Popups from a surface** (a menu opened from a bar) are needed before the menu bar is a real
   piece; not built.
-- **A compositor that offers no layer surface** to this process: until the renderer's pin carries
-  `patches/rune/proposed/overlay-layer-only.patch`, the renderer may show the surface as an
-  ordinary window there instead of failing, and the exit with 69 happens only where the answer is
-  known at start.
+- **The exit with 69 is not checked in CI**: sway offers layer surfaces to every client, and our
+  compositor is not in the job yet. It was seen by hand against our compositor (an ordinary client
+  exits 69 with its reason line; a shell process is shown), and the path is a unit test of
+  `crates/backend-rune`. The renderer prints a line of its own before ours.
 - **No `first-frame` event** is printed for a shell app yet, and the app's own code cannot see
   `shown`; a test waits on the inspect interface's `shown`.
 
@@ -175,6 +178,8 @@ Each is a present limit of what is built, not a principle:
   through; a `whileShown` panel that takes typed keys and gives them back when unmounted; the
   window's app id read back from `swaymsg -t get_tree`; the inspect tree of a shell app; and a
   surface whose first frame is held back 1500 ms (`KIT_SHELL_TEST_SHOW_DELAY_MS`) is `opening`,
-  not `shown`, until it is on screen. Each check waits for `shown`, bounded, and reads once.
+  not `shown`, until it is on screen; and the desktop's background (`apps/shell-background`) as it
+  ships, from its own declaration: shown, the display's size, its wallpaper's colors at two corners
+  and a window over it. Each check waits for `shown`, bounded, and reads once.
 - Our compositor (`desktop/compositor`, T241) is not in this job yet: adding it is the next step,
   its cost said first (its build is about a minute on an arm64 runner).
