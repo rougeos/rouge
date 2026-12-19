@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main, base/delivery]
+    branches: [main, base/delivery, base/delivery-install]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -775,6 +775,9 @@ jobs:
     # The lab tag's decisions on each case (task T214), with no registry.
     - name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
+    # rouge-install's decisions on each case, with no disk (task T214).
+    - name: Unit tests of rouge-install
+      run: python3 os/tests/rouge-install-unit.py
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -851,6 +854,17 @@ jobs:
             echo "the product image $v carries the development door (SSH on, dev units or the test account)" >&2; exit 1
           fi
           echo "dev_door_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # The install command (task T214, os/docs/install.md): it erases a
+        # disk by design, so it is in the TEST/dev image only. Each check
+        # answers present or absent, and a check that does not run fails.
+        out=$(sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'test -x /usr/bin/rouge-install && echo PRESENT || echo ABSENT')
+        [ "$out" = PRESENT ] || { echo "the TEST image has no executable rouge-install ($out)" >&2; exit 1; }
+        echo "install_command_in_rouge-test=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $products; do
+          out=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'if [ -e /usr/bin/rouge-install ] || grep -rlsq rouge-install /usr/bin /usr/libexec /usr/lib/systemd; then echo PRESENT; else echo ABSENT; fi')
+          [ "$out" = ABSENT ] || { echo "the product image $v: install command check says ${out:-nothing}" >&2; exit 1; }
+          echo "install_command_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
         # Credentials from outside the signed image (task T218): the kernel
         # arguments bootc puts on the command line, read from each image's

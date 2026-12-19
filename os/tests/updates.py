@@ -23,13 +23,20 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                each, recording what /sysroot/state/deploy holds after every
                switch and restart. Built for the update back to an image a
                machine ran before (spec 08 section 10.1).
+  I (install)  with --install: rouge-install (task T214) from A, run as an
+               installer, onto blank NVMe disks, typed at its console: its
+               refusals (whole-disk hashes unchanged), an install from the
+               registry and one offline; each disk then started alone, one
+               with Secure Boot on (image, name, key, update and back), one
+               of 16 GiB with Secure Boot off. Needs the tags ours, two and
+               follow (= two) in the layout.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
 the virt-firmware package (as os/tests/integrity.py).
 
     os/tests/updates.py --disk A.raw --keys KEYDIR --layout REGISTRY_LAYOUT \
         --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]] \
-        [--sequence NAME=TAG[?][,TAG[?]...]]...
+        [--sequence NAME=TAG[?][,TAG[?]...]]... [--install]
 """
 import argparse
 import json
@@ -395,6 +402,270 @@ def t_fail(tag):
            "pass" if ok else "fail", "\n".join(ev), **extra)
 
 
+# -- rouge-install (task T214) --------------------------------------------------
+
+def file_hash(path):
+    """The sha256 of a whole raw disk image, read to its last byte (a short
+    read is an error, never a match)."""
+    import hashlib
+    h, n, size = hashlib.sha256(), 0, os.path.getsize(path)
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(16 << 20)
+            if not b:
+                break
+            h.update(b)
+            n += len(b)
+    if n != size:
+        raise RuntimeError(f"read {n} of {size} bytes of {path}")
+    return h.hexdigest()
+
+
+def qmp(sock, execute, **arguments):
+    import socket
+    c = socket.socket(socket.AF_UNIX)
+    c.connect(sock)
+    f = c.makefile("rw")
+    f.readline()
+    out = None
+    for cmd in ({"execute": "qmp_capabilities"}, {"execute": execute, "arguments": arguments}):
+        f.write(json.dumps(cmd) + "\n")
+        f.flush()
+        while True:
+            r = json.loads(f.readline())
+            if "return" in r or "error" in r:
+                out = r
+                break
+        if "error" in out:
+            raise RuntimeError(f"QMP {cmd['execute']}: {out['error']}")
+    c.close()
+    return out
+
+
+def typed(v, cmd, answer, timeout=1800):
+    """Run cmd on the console, wait for rouge-install's question, type the
+    answer (None: end of input) and return (rc, output); rc None when the
+    question never came."""
+    v.marker += 1
+    tag = f"__END{v.marker}__"
+    m = v.mark()
+    v.send(f"{cmd}; printf '\\n%s %s\\n' '{tag}' \"$?\"\n")
+    p, _ = v.wait([r"Type the disk's name", rf"{tag} \d+"], 300, since=m)
+    if p and p.startswith("Type"):
+        v.send("\x04" if answer is None else answer + "\n")
+    p, match = v.wait(rf"{tag} (\d+)", timeout, since=m)
+    with v.lock:
+        out = v.buf[m:].decode("utf-8", "replace").replace("\r", "")
+    out = out[: out.find(tag)] if tag in out else out
+    return (int(match.group(1)) if p else None), out
+
+
+def install_marker(v):
+    _, out = v.run("grep -h '^# install-test' /usr/lib/bootc/install/00-rouge.toml || echo 'no marker'")
+    m = re.findall(r"# install-test (\w+)|(no marker)", out)
+    return (m[-1][0] or "A") if m else "unknown"
+
+
+def followed(v):
+    _, out = v.run("bootc status --json | python3 -c 'import json,sys; print(\"FOLLOWS\", json.load(sys.stdin)[\"spec\"][\"image\"][\"image\"])'")
+    m = re.search(r"FOLLOWS (\S+)", out)
+    return m.group(1) if m else ""
+
+
+def t_install():
+    """I1 to I3 (task T214): rouge-install from the TEST image run as an
+    installer (disk A) onto blank NVMe disks, typed at its console; then each
+    installed disk alone, as a new machine (new firmware variables and TPM).
+    Three images told apart by one line: A (the installer), ours (installed
+    from the registry) and two (what the installed machine follows)."""
+    from integrity import Verdicts
+    follow = f"{REGISTRY}/rouge-test:follow"
+    V = Verdicts({
+        "I1": ["refusals", "untouched", "registry install", "offline install", "nothing left"],
+        "I2": ["image", "follows", "secure boot", "fills disk", "area", "key file", "ssh", "upgrade", "rollback"],
+        "I3": ["image", "follows", "secure boot", "fills disk", "area"]})
+    t1, t2, t3 = (os.path.join(A.work, f"i-{n}.raw") for n in ("t1", "t2", "t3"))
+    sizes = {t1: 20 << 30, t2: 16 << 30, t3: (16 << 30) - (1 << 20)}
+    for path, size in sizes.items():
+        with open(path, "wb") as f:
+            f.truncate(size)
+            # Known content at both ends, so that a write there shows.
+            for off in (0, size - (1 << 20)):
+                f.seek(off)
+                f.write(os.urandom(1 << 20))
+    keydir = tempfile.mkdtemp(prefix="i-key-", dir=A.work)
+    key = os.path.join(keydir, "k")
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", key)
+    pub = " ".join(open(key + ".pub").read().split()[:2])
+    qsock = os.path.join(A.work, "i1-qmp.sock")
+    drives = []
+    for n, path in (("t1", t1), ("t2", t2), ("t3", t3)):
+        drives += ["-drive", f"file={path},format=raw,if=none,id={n}", "-device", f"nvme,serial=rouge-{n},drive={n}"]
+    m = Machine("I1", overlay("I1"), extra_args=drives + ["-qmp", f"unix:{qsock},server=on,wait=off"])
+    installer_digest = None
+    try:
+        v = m.start()
+        v.login(300)
+        installer_digest = booted_digest(v)
+        _, out = v.run("for d in /sys/block/nvme*; do printf '%s %s\\n' \"$(cat $d/device/serial 2>/dev/null || cat $d/serial)\" ${d##*/}; done")
+        names = dict(re.findall(r"rouge-(t\d) (nvme\w+)", out))
+        d1, d2, d3 = names.get("t1"), names.get("t2"), names.get("t3")
+        V.note("I1", "refusals", d1 and d2 and d3, f"targets: t1 {d1} (20 GiB), t2 {d2} (16 GiB), t3 {d3} (16 GiB less 1 MiB)")
+        v.run(INSECURE)
+        v.run(f"printf '%s\\n' '{pub}' > /run/k.pub; printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\\nx\\n' > /run/private")
+        # In-use states on t1, made before the disks are hashed: partitions,
+        # a btrfs on 1 (mounted read-only below, writes nothing).
+        v.run(f"printf 'label: gpt\\nsize=2G\\nsize=2G\\nsize=2G\\n' | sfdisk -q /dev/{d1} && udevadm settle && "
+              f"mkfs.btrfs -q -f /dev/{d1}p1 && sync", check=True)
+        before = {p: file_hash(p) for p in (t1, t2, t3)}
+        _, mounts0 = v.run("wc -l < /proc/self/mountinfo")
+        F = f"--follow {follow}"
+        cases = [
+            ("the disk it runs from", f"rouge-install {F} --from-self /dev/vda", 1, "the disk this system runs from"),
+            ("a node made for the disk it runs from", f"python3 -c \"import os; os.mknod('/run/alias', 0o60600, os.stat('/dev/vda').st_rdev)\" && rouge-install {F} --from-self /run/alias; r=$?; rm -f /run/alias; (exit $r)", 1, "the disk this system runs from"),
+            ("a partition", f"rouge-install {F} --from-self /dev/vda2", 1, "is a partition"),
+            ("16 GiB less 1 MiB", f"rouge-install {F} --from-self /dev/{d3}", 1, "16 GiB"),
+            ("no terminal", f"rouge-install {F} --from-self /dev/{d2}", 1, "not on a terminal"),
+            ("the old test flag", f"rouge-install {F} --unattended-erase {d2} /dev/{d2}", 2, "unknown option"),
+            ("a local name to follow", f"rouge-install --follow localhost/rouge-test:a --from-self /dev/{d2}", 2, "not a registry"),
+            ("an image that does not exist", f"rouge-install {F} --from {REGISTRY}/rouge-test:missing /dev/{d2}", 1, "cannot be read"),
+            ("a private key", f"rouge-install {F} --from-self --ssh-key /run/private /dev/{d2}", 1, "private key"),
+            ("mounted", f"mkdir -p /run/m && mount -o ro /dev/{d1}p1 /run/m && rouge-install {F} --from-self /dev/{d1}; r=$?; umount /run/m; (exit $r)", 1, "mounted"),
+            ("mounted in another mount namespace only", f"unshare -m --propagation private sh -c 'mount -o ro /dev/{d1}p1 /run/m && sleep 30' & sleep 3; rouge-install {F} --from-self /dev/{d1}; r=$?; wait; (exit $r)", 1, "btrfs"),
+            ("a loop device over a partition", f"l=$(losetup -r -f --show /dev/{d1}p3) && rouge-install {F} --from-self /dev/{d1}; r=$?; losetup -d $l; (exit $r)", 1, "loop"),
+            ("device mapper over a partition", f"echo '0 2048 linear /dev/{d1}p2 0' | dmsetup create -r rouge-t214 && rouge-install {F} --from-self /dev/{d1}; r=$?; dmsetup remove rouge-t214; (exit $r)", 1, "device mapper"),
+        ]
+        for what, cmd, want_rc, want in cases:
+            rc, out = v.run(f"( {cmd} ) </dev/null 2>&1 | tail -3; echo RC=${{PIPESTATUS[0]}}", timeout=300)
+            got = re.findall(r"RC=(\d+)", out)
+            ok = bool(got) and int(got[-1]) == want_rc and want in out and "Traceback" not in out
+            V.note("I1", "refusals", ok, f"refused, {what} (want status {want_rc}, '{want}'): {out.strip()}")
+        for what, answer in (("a wrong name typed", d1), ("end of input at the question", None)):
+            rc, out = typed(v, f"rouge-install {F} --from-self /dev/{d2}", answer, timeout=120)
+            V.note("I1", "refusals", rc == 1 and "not confirmed" in out, f"refused, {what}: status {rc}\n{out.strip()[-300:]}")
+        v.run("sync")
+        after = {p: file_hash(p) for p in (t1, t2, t3)}
+        for p in (t1, t2, t3):
+            V.note("I1", "untouched", before[p] == after[p], f"{os.path.basename(p)} whole-disk sha256 unchanged by the refusals: {before[p] == after[p]}")
+        t0 = time.time()
+        rc, out = typed(v, f"rouge-install {F} --from {REGISTRY}/rouge-test:ours --ssh-key /run/k.pub /dev/{d1}", d1)
+        V.note("I1", "registry install", rc == 0 and "Installed on" in out,
+               f"--- install from the registry (image ours) onto {d1}, typed: status {rc}, {time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
+        qmp(qsock, "set_link", name="n0", up=False)
+        rc_net, out_net = v.run(f"timeout 10 bash -c 'exec 3<>/dev/tcp/10.0.2.2/5000' && echo REACHED || echo UNREACHABLE")
+        offline = re.search(r"^UNREACHABLE$", out_net, re.M) is not None
+        t0 = time.time()
+        rc, out = typed(v, f"rouge-install {F} --from-self /dev/{d2}", d2)
+        qmp(qsock, "set_link", name="n0", up=True)
+        V.note("I1", "offline install", offline and rc == 0 and "Installed on" in out,
+               f"--- network card cut at the VM (registry unreachable: {offline}); install of the installer's own image onto {d2} "
+               f"(16 GiB), typed: status {rc}, {time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
+        _, mounts1 = v.run("wc -l < /proc/self/mountinfo; ls -d /run/rouge-install.* 2>/dev/null | wc -l")
+        V.note("I1", "nothing left", mounts1.split()[:1] == mounts0.split()[:1] and mounts1.split()[-1:] == ["0"],
+               f"mounts before {mounts0.strip()}, after and folders left: {mounts1.split()}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("I1", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record("I1", "rouge-install refuses what it must, then installs typed at its console, from the registry and offline",
+           "Each refusal ends with its own status and reason, and every target's whole-disk hash is unchanged after them "
+           "all; then an install from the registry (image ours) and one of the installer's own image with the VM's "
+           "network card cut both report success, and nothing stays mounted on the installer",
+           "pass" if V.passed("I1") else "fail", "\n".join(V.ev["I1"]))
+
+    def started(tid, disk, secure, want_image, want_digest=None):
+        ok_digest = None
+        if secure:
+            mm = Machine(tid, disk)
+            v = mm.start()
+        else:
+            code, template = vmtest.firmware_x86(False)
+            vf = vmtest.fresh_vars(template, os.path.join(A.work, f"vars-{tid}.fd"))
+            tpm = os.path.join(A.work, f"tpm-{tid}")
+            shutil.rmtree(tpm, ignore_errors=True)
+            mm = None
+            v = vmtest.VM(disk, os.path.join(A.out, f"serial-{tid}.log"), vars_file=vf, code=code, secure_boot=False,
+                          tpm_dir=tpm, memory=6144)
+            v.start()
+        try:
+            v.login(300)
+            img = install_marker(v)
+            dig = booted_digest(v)
+            if want_digest:
+                ok_digest = dig == want_digest
+            V.note(tid, "image", img == want_image and dig and (ok_digest is not False),
+                   f"runs image {img} (want {want_image}), digest {dig}" + (f", the installer's {want_digest}" if want_digest else ""))
+            fol = followed(v)
+            V.note(tid, "follows", fol == follow, f"follows {fol}")
+            _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
+            V.note(tid, "secure boot", sb.strip().startswith("enabled" if secure else "disabled"), f"Secure Boot: {sb.strip()}")
+            _, sz = v.run("echo SIZES $(lsblk -bdno SIZE /dev/vda) $(lsblk -bno SIZE /dev/vda2)")
+            nums = [int(x) for x in re.findall(r"SIZES (\d+) (\d+)", sz)[0]] if re.search(r"SIZES \d+ \d+", sz) else [0, 0]
+            V.note(tid, "fills disk", nums[0] == sizes[disk] and nums[1] >= nums[0] - (1 << 30) - (4 << 20),
+                   f"disk {nums[0]} B, root partition {nums[1]} B")
+            _, area = v.run("systemctl is-active rouge-machine-area")
+            V.note(tid, "area", area.strip().splitlines()[-1:] == ["active"], f"machine area: {area.strip()}")
+            return v, mm, dig
+        except Exception:
+            v.stop()
+            raise
+
+    ev_err = None
+    try:
+        v, mm, d_ours = started("I2", t1, True, "ours")
+        try:
+            _, cred = v.run("mkdir -p /run/e && mount -o ro /dev/vda1 /run/e && cat /run/e/loader/credentials/rouge.dev.authorized_keys.cred; umount /run/e")
+            V.note("I2", "key file", cred.strip().splitlines()[-1:] == [pub], f"the ESP's key file: {cred.strip()}")
+            r = subprocess.run(["ssh", "-i", key, "-p", str(SSH_PORT), "-o", "StrictHostKeyChecking=no", "-o",
+                                "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
+                                "root@127.0.0.1", "echo KEY-ACCEPTED"], capture_output=True, text=True, timeout=60)
+            V.note("I2", "ssh", "KEY-ACCEPTED" in r.stdout, f"SSH as root with the key given to rouge-install: {r.stdout.strip()} {r.stderr.strip()[-200:]}")
+            v.run(INSECURE)
+            _, up = v.run("bootc upgrade 2>&1 | tail -6; echo RC=${PIPESTATUS[0]}", timeout=3600)
+            _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")
+            staged = verity_in(st)
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            img2 = dig2 = None
+            if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
+                v.login(60)
+                img2, dig2 = install_marker(v), booted_digest(v)
+            V.note("I2", "upgrade", "RC=0" in up and bool(staged) and dig2 == staged and img2 == "two" and staged != d_ours,
+                   f"bootc upgrade:\n{up}\nstaged {staged}; after the restart: image {img2}, digest {dig2} (installed {d_ours})")
+            _, rb = v.run("bootc rollback 2>&1 | tail -3; echo RC=${PIPESTATUS[0]}")
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            img3 = dig3 = None
+            if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
+                v.login(60)
+                img3, dig3 = install_marker(v), booted_digest(v)
+                v.poweroff()
+            V.note("I2", "rollback", "RC=0" in rb and bool(d_ours) and dig3 == d_ours and img3 == "ours",
+                   f"bootc rollback:\n{rb}\nafter the restart: image {img3}, digest {dig3}")
+        finally:
+            v.stop()
+    except Exception as e:  # noqa: BLE001
+        V.note("I2", "harness", False, f"harness error: {e!r}")
+    record("I2", "The disk installed from the registry, as a new machine with Secure Boot on: its image, its name, its key, an update and back",
+           "It runs image ours; follows the name given; Secure Boot is on; the root partition fills the disk; the machine "
+           "area opens; the ESP holds exactly the key given and SSH as root accepts it; `bootc upgrade` stages the image "
+           "at that name (two) and it runs after a restart; `bootc rollback` brings ours back, by digest",
+           "pass" if V.passed("I2") else "fail", "\n".join(V.ev["I2"]))
+    try:
+        v, mm, _ = started("I3", t2, False, "A", installer_digest)
+        v.poweroff()
+        v.stop()
+    except Exception as e:  # noqa: BLE001
+        V.note("I3", "harness", False, f"harness error: {e!r}")
+    record("I3", "The 16 GiB disk installed offline, as a new machine with Secure Boot off",
+           "It runs the installer's own image (same digest, no marker); follows the name given; Secure Boot is off; "
+           "the root partition fills the 16 GiB disk; the machine area opens",
+           "pass" if V.passed("I3") else "fail", "\n".join(V.ev["I3"]))
+    for path in (t1, t2, t3):
+        os.unlink(path)
+
+
 def main():
     global A
     ap = argparse.ArgumentParser()
@@ -405,6 +676,7 @@ def main():
     ap.add_argument("--measure", default="")
     ap.add_argument("--fail", default="")
     ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
+    ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
     A = ap.parse_args()
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
@@ -420,6 +692,8 @@ def main():
             t_measure(tag)
         for spec in A.sequence:
             t_sequence(spec)
+        if A.install:
+            t_install()
     finally:
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)

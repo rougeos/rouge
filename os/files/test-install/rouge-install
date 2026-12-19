@@ -1,0 +1,735 @@
+#!/usr/bin/python3
+"""rouge-install: install this TEST/dev image onto a whole disk, erasing it.
+
+  rouge-install --follow NAME [--from NAME | --from-self] [--ssh-key FILE]... DISK
+
+  DISK            the whole disk to erase: /dev/DISK, or a /dev/disk/by-id/ name
+  --follow NAME   the image the installed machine follows for its updates
+                  (`bootc upgrade`): a registry name, host/path:tag
+  --from NAME     where the image is pulled from now (default: --follow)
+  --from-self     install the image this system runs, without the network
+  --ssh-key FILE  public SSH keys (one a line) for the installed machine's
+                  root and dev account; may be given more than once
+
+Task T214, os/docs/install.md. TEST/dev image only: the product image does
+not carry it (the lint job checks).
+
+Before anything is written it checks, and refuses on any check it cannot
+complete: the disk is a whole disk; the system does not run from it; nothing
+holds it or its partitions (mounted in any namespace, swap, device mapper,
+RAID, a loop device, a member of a mounted btrfs: each opened exclusively);
+no partition carries a member of a storage set (LVM, RAID, LUKS, a btrfs of
+several devices); it is at least 16 GiB; the image exists and is for this
+machine's architecture; the keys are public keys. It shows the disk's model,
+size, serial, WWN, persistent names and partitions, and asks for the disk's
+kernel name typed back at a terminal. The disk is then held by its kernel
+sequence number (a number the kernel never gives another disk while the
+system runs): every write goes through /dev/disk/by-diskseq/N, the disk is
+checked to be the same one before each, and the new partitions are checked
+against the table just written before they are formatted.
+
+The image is copied onto the new disk (this system's /var is in memory) and
+installed by this system's own bootc, which reads it as data: no program from
+the image runs during the install. Every mount is made in a private mount
+namespace, so nothing is left mounted on this system whatever stops it.
+"""
+import fcntl
+import json
+import os
+import re
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+MIN_BYTES = 16 << 30
+ESP_BYTES = 1 << 30
+ROOT_TYPES = {"x86_64": "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709", "aarch64": "B921B045-1DF0-41C3-AF44-4C6F280D3FAE"}
+ESP_TYPE = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
+OCI_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}
+KEY_TYPES = {"ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
+             "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"}
+# Signatures of a member of a storage set: erasing one member damages the set.
+MEMBER_TYPES = {"LVM2_member": "an LVM physical volume", "linux_raid_member": "a Linux RAID member",
+                "crypto_LUKS": "a LUKS encrypted volume", "isw_raid_member": "an Intel RAID member",
+                "ddf_raid_member": "a DDF RAID member", "zfs_member": "a ZFS member", "bcache": "a bcache device",
+                "VMFS_volume_member": "a VMFS member", "ceph_bluestore": "a Ceph volume"}
+
+
+class Refuse(Exception):
+    """A reason not to go on. Before the first write, nothing has changed."""
+
+
+def say(msg):
+    print(f"rouge-install: {msg}", file=sys.stderr, flush=True)
+
+
+# -- decisions: facts in, verdict out (tested without a disk) -----------------
+
+def parse_args(argv):
+    """The options, strictly: each given once, values that are not options."""
+    o = {"follow": None, "from": None, "self": False, "keys": [], "disk": None}
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-h", "--help"):
+            return None
+        if a in ("--follow", "--from", "--ssh-key"):
+            if i + 1 >= len(argv) or argv[i + 1].startswith("-") or not argv[i + 1]:
+                raise Refuse(f"{a} needs a value")
+            v = argv[i + 1]
+            if a == "--ssh-key":
+                o["keys"].append(v)
+            elif o[a[2:]] is not None:
+                raise Refuse(f"{a} given twice")
+            else:
+                o[a[2:]] = v
+            i += 2
+        elif a == "--from-self":
+            if o["self"]:
+                raise Refuse("--from-self given twice")
+            o["self"] = True
+            i += 1
+        elif a.startswith("-"):
+            raise Refuse(f"unknown option {a}")
+        else:
+            if o["disk"] is not None:
+                raise Refuse("one disk only")
+            o["disk"] = a
+            i += 1
+    if o["disk"] is None:
+        raise Refuse("no disk given")
+    if o["follow"] is None:
+        raise Refuse("--follow is needed: the name the installed machine updates from")
+    if o["self"] and o["from"] is not None:
+        raise Refuse("--from and --from-self exclude each other")
+    for k in ("follow", "from"):
+        if o[k] is not None:
+            check_ref(o[k], k)
+    return o
+
+
+REF_RE = re.compile(r"^(?P<host>[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?)/(?P<path>[a-z0-9]+([._/-][a-z0-9]+)*)"
+                    r"(:(?P<tag>[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}))?(@sha256:(?P<digest>[0-9a-f]{64}))?$")
+
+
+def check_ref(ref, what="follow"):
+    """A name another machine can pull: registry host, path, tag or digest;
+    no transport prefix, no local name."""
+    m = REF_RE.match(ref)
+    if not m:
+        raise Refuse(f"--{what} {ref!r} is not a registry name (host/path:tag)")
+    host = m.group("host")
+    if host.split(":")[0] == "localhost" or ("." not in host and ":" not in host):
+        raise Refuse(f"--{what} {ref}: {host} is not a registry another machine can reach")
+    if not m.group("tag") and not m.group("digest"):
+        raise Refuse(f"--{what} {ref} names no tag or digest")
+    return ref
+
+
+def parse_keys(texts):
+    """Public keys, one a line, from the given files' contents: returns the
+    lines 'type base64' kept; any other line (options, private keys) is a
+    refusal, so that what is installed is what was given."""
+    keys = []
+    for name, text in texts:
+        if "PRIVATE KEY" in text:
+            raise Refuse(f"{name} holds a private key; give the public one")
+        for n, line in enumerate(text.splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            f = line.split()
+            if len(f) < 2 or f[0] not in KEY_TYPES or not re.fullmatch(r"[A-Za-z0-9+/]+={0,3}", f[1]):
+                raise Refuse(f"{name} line {n} is not a public key of the form 'type key [comment]'")
+            keys.append(f"{f[0]} {f[1]}")
+    if texts and not keys:
+        raise Refuse("the key files hold no public key")
+    return keys
+
+
+def check_target(t, running):
+    """Whether the disk described by facts t may be erased. running: the
+    names of the disks the system runs from (empty means unknown)."""
+    if not running:
+        return False, "the disk this system runs from cannot be told, so no disk is erased"
+    if t["is_partition"]:
+        return False, f"{t['name']} is a partition, not a whole disk"
+    if not t["whole_disk"]:
+        return False, f"{t['name']} is not a disk (it is {t['kind']})"
+    if t["name"] in running:
+        return False, f"{t['name']} is the disk this system runs from"
+    if t.get("diskseq") is None:
+        return False, f"{t['name']} has no disk sequence number"
+    if t["size"] < MIN_BYTES:
+        return False, f"{t['name']} is {t['size']} bytes; at least {MIN_BYTES} (16 GiB) are needed"
+    if t["holders"]:
+        return False, f"{t['name']} is in use by {', '.join(sorted(t['holders']))} (device mapper, RAID or similar)"
+    if t["mounted"]:
+        return False, f"{t['name']} has mounted file systems: {', '.join(sorted(t['mounted']))}"
+    if t["swap"]:
+        return False, f"{t['name']} holds swap in use: {', '.join(sorted(t['swap']))}"
+    if t["btrfs_members"]:
+        return False, f"{t['name']} holds a device of a mounted btrfs: {', '.join(sorted(t['btrfs_members']))}"
+    if t["loop_backing"]:
+        return False, f"{t['name']} backs a loop device: {', '.join(sorted(t['loop_backing']))}"
+    for dev, sig in sorted(t["signatures"].items()):
+        if sig is None:
+            return False, f"the signatures on {dev} cannot be read"
+        for s in sig:
+            if s in MEMBER_TYPES:
+                return False, f"{dev} is {MEMBER_TYPES[s]}: remove it from its set first, outside this command"
+    for dev, n in sorted(t["btrfs_devices"].items()):
+        if n is None:
+            return False, f"the btrfs on {dev} cannot be read"
+        if n > 1:
+            return False, f"{dev} is one device of a btrfs of {n} devices: remove it from that file system first"
+    for dev, ok in sorted(t["exclusive"].items()):
+        if ok is not True:
+            return False, f"{dev} cannot be opened exclusively: something holds it ({ok})"
+    return True, f"{t['name']} may be erased"
+
+
+def same_disk(before, now):
+    """Whether the disk seen now is the one confirmed: the kernel's sequence
+    number, device number, size, serial and WWN all unchanged."""
+    if now is None:
+        return False, "the disk is gone"
+    for k in ("diskseq", "devnum", "size", "serial", "wwn", "name"):
+        if before.get(k) != now.get(k):
+            return False, f"the disk changed: {k} was {before.get(k)!r}, is {now.get(k)!r}"
+    return True, "the same disk"
+
+
+def plan_table(size_bytes, arch, sector=512):
+    """The partitions to write: (number, type, name, size in bytes or None)."""
+    return [(1, ESP_TYPE, "EFI-SYSTEM", ESP_BYTES), (2, ROOT_TYPES[arch], "root", None)]
+
+
+def check_new_table(plan, table, kernel, disk):
+    """Whether the table read back (sfdisk --json of the disk) and the
+    partitions the kernel shows (sysfs: number, start, size, parent) are the
+    ones just written, partition for partition."""
+    parts = table.get("partitions", [])
+    if table.get("label") != "gpt":
+        return False, f"the table is {table.get('label')!r}, not gpt"
+    if len(parts) != len(plan) or len(kernel) != len(plan):
+        return False, f"{len(parts)} partitions in the table and {len(kernel)} in the kernel, {len(plan)} written"
+    for (num, ptype, name, size), p in zip(plan, sorted(parts, key=lambda p: p["start"])):
+        if p.get("type", "").upper() != ptype or p.get("name") != name:
+            return False, f"partition {num} is {p.get('type')} {p.get('name')!r}, not {ptype} {name!r}"
+        if size is not None and p["size"] * table.get("sectorsize", 512) != size:
+            return False, f"partition {num} is {p['size']} sectors, not {size} bytes"
+        k = kernel.get(num)
+        if k is None:
+            return False, f"the kernel has no partition {num}"
+        if k["parent"] != disk or k["start"] * 512 != p["start"] * table.get("sectorsize", 512) \
+                or k["size"] * 512 != p["size"] * table.get("sectorsize", 512):
+            return False, f"the kernel's partition {num} ({k}) is not the one written ({p})"
+    return True, "the partitions are the ones written"
+
+
+def printable(s):
+    """Text from a disk (model, labels) as plain ASCII, so that it cannot
+    disguise what it shows."""
+    return "".join(c if 32 <= ord(c) < 127 else "?" for c in (s or ""))
+
+
+# -- facts ----------------------------------------------------------------------
+
+def sh(*cmd, check=True, inp=None):
+    r = subprocess.run(cmd, input=inp, text=True, capture_output=True)
+    if check and r.returncode:
+        raise Refuse(f"{' '.join(cmd[:3])} failed: {(r.stderr or r.stdout).strip()[-400:]}")
+    return r
+
+
+def read(path):
+    with open(path) as f:
+        return f.read().strip()
+
+
+def sys_of(devnum):
+    """The sysfs folder of a block device number, from the kernel."""
+    return os.path.realpath(f"/sys/dev/block/{os.major(devnum)}:{os.minor(devnum)}")
+
+
+def disk_of(devnum):
+    """The kernel names of the whole disks under a block device number,
+    following device mapper and RAID down to their disks."""
+    out, todo, seen = set(), [sys_of(devnum)], set()
+    while todo:
+        s = todo.pop()
+        if s in seen or not os.path.isdir(s):
+            continue
+        seen.add(s)
+        if os.path.exists(f"{s}/partition"):
+            s = os.path.dirname(s)
+        slaves = os.path.join(s, "slaves")
+        sl = os.listdir(slaves) if os.path.isdir(slaves) else []
+        if sl:
+            todo += [os.path.realpath(f"/sys/class/block/{x}") for x in sl]
+        else:
+            out.add(os.path.basename(s))
+    return out
+
+
+def mountinfo():
+    """(devnum, source, mount point) of every mount in PID 1's namespace and
+    this one."""
+    rows = []
+    for p in ("/proc/1/mountinfo", "/proc/self/mountinfo"):
+        with open(p) as f:
+            for line in f:
+                a = line.split()
+                sep = a.index("-")
+                mj, mn = a[2].split(":")
+                rows.append((os.makedev(int(mj), int(mn)), a[sep + 2], a[4]))
+    return rows
+
+
+def devnum_of_path(p):
+    try:
+        st = os.stat(p)
+    except OSError:
+        return None
+    return st.st_rdev if stat.S_ISBLK(st.st_mode) else None
+
+
+def running_disks():
+    """The disks this system runs from: those under the mounts of /sysroot,
+    /, /boot, /efi and /boot/efi, and every device of a btrfs mounted there."""
+    disks = set()
+    for devnum, source, point in mountinfo():
+        if point not in ("/sysroot", "/", "/boot", "/efi", "/boot/efi", "/run/rootfsbase"):
+            continue
+        for d in (devnum_of_path(source.split("[")[0]), devnum if os.major(devnum) else None):
+            if d:
+                disks |= disk_of(d)
+    for fs in os.listdir("/sys/fs/btrfs") if os.path.isdir("/sys/fs/btrfs") else []:
+        devs = f"/sys/fs/btrfs/{fs}/devices"
+        if not os.path.isdir(devs):
+            continue
+        names = os.listdir(devs)
+        members = set()
+        for n in names:
+            d = devnum_of_path(f"/dev/{n}")
+            if d is None:
+                return set()  # a device of a mounted btrfs that cannot be placed: unknown
+            members |= disk_of(d)
+        if members & disks:
+            disks |= members
+    return disks
+
+
+def udev_props(devnode):
+    r = sh("udevadm", "info", "--query=property", f"--name={devnode}", check=False)
+    return dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l) if r.returncode == 0 else {}
+
+
+def try_exclusive(path):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_EXCL | os.O_CLOEXEC)
+    except OSError as e:
+        return e.strerror
+    os.close(fd)
+    return True
+
+
+def signatures(node):
+    r = sh("blkid", "-p", "-o", "export", node, check=False)
+    if r.returncode == 2:  # nothing found
+        return []
+    if r.returncode:
+        return None
+    return [l.split("=", 1)[1] for l in r.stdout.splitlines() if l.startswith(("TYPE=", "PTTYPE="))]
+
+
+def btrfs_devices(node):
+    r = sh("btrfs", "inspect-internal", "dump-super", node, check=False)
+    m = re.search(r"^num_devices\s+(\d+)", r.stdout, re.M)
+    return int(m.group(1)) if r.returncode == 0 and m else None
+
+
+def describe(path):
+    """Every fact about the disk at path that a decision needs, read from the
+    kernel by device number."""
+    st = os.stat(path)
+    if not stat.S_ISBLK(st.st_mode):
+        raise Refuse(f"{path} is not a block device")
+    s = sys_of(st.st_rdev)
+    name = os.path.basename(s)
+    t = {"path": path, "devnum": st.st_rdev, "name": name, "is_partition": os.path.exists(f"{s}/partition")}
+    t["whole_disk"] = os.path.isdir(f"/sys/block/{name}") and not t["is_partition"]
+    t["kind"] = "a partition" if t["is_partition"] else ("a disk" if t["whole_disk"] else "another device")
+    if not t["whole_disk"]:
+        return t
+    t["diskseq"] = int(read(f"{s}/diskseq")) if os.path.exists(f"{s}/diskseq") else None
+    t["size"] = int(read(f"{s}/size")) * 512
+    props = udev_props(f"/dev/{name}")
+    t["model"] = printable(props.get("ID_MODEL") or (read(f"{s}/device/model") if os.path.exists(f"{s}/device/model") else ""))
+    t["serial"] = printable(props.get("ID_SERIAL_SHORT") or props.get("ID_SERIAL") or "")
+    t["wwn"] = printable(props.get("ID_WWN_WITH_EXTENSION") or props.get("ID_WWN") or "")
+    t["links"] = sorted(l for l in props.get("DEVLINKS", "").split() if l.startswith(("/dev/disk/by-id/", "/dev/disk/by-path/")))
+    t["transport"] = printable(props.get("ID_BUS", ""))
+    parts = {}
+    for e in sorted(os.listdir(s)):
+        if os.path.exists(f"{s}/{e}/partition"):
+            parts[e] = {"number": int(read(f"{s}/{e}/partition")), "start": int(read(f"{s}/{e}/start")),
+                        "size": int(read(f"{s}/{e}/size")), "devnum": os.makedev(*map(int, read(f"{s}/{e}/dev").split(":"))),
+                        "parent": name}
+    t["partitions"] = parts
+    devnums = {st.st_rdev: name} | {p["devnum"]: e for e, p in parts.items()}
+    t["holders"] = set()
+    for e in [name] + list(parts):
+        h = f"{s}/{e}/holders" if e != name else f"{s}/holders"
+        t["holders"] |= set(os.listdir(h)) if os.path.isdir(h) else set()
+    t["mounted"] = set()
+    for devnum, source, point in mountinfo():
+        if devnum in devnums or devnum_of_path(source.split("[")[0]) in devnums:
+            t["mounted"].add(f"{devnums.get(devnum) or source} on {point}")
+    t["swap"] = set()
+    with open("/proc/swaps") as f:
+        for line in list(f)[1:]:
+            p = line.split()[0]
+            d = devnum_of_path(p)
+            if d in devnums:
+                t["swap"].add(p)
+    t["btrfs_members"] = set()
+    for fs in os.listdir("/sys/fs/btrfs") if os.path.isdir("/sys/fs/btrfs") else []:
+        devs = f"/sys/fs/btrfs/{fs}/devices"
+        for n in os.listdir(devs) if os.path.isdir(devs) else []:
+            if n in devnums.values():
+                t["btrfs_members"].add(f"{n} (btrfs {fs})")
+    t["loop_backing"] = set()
+    for loop in os.listdir("/sys/block"):
+        bf = f"/sys/block/{loop}/loop/backing_file"
+        if os.path.exists(bf) and devnum_of_path(read(bf)) in devnums:
+            t["loop_backing"].add(loop)
+    nodes = {name: f"/dev/{name}"} | {e: f"/dev/{e}" for e in parts}
+    t["signatures"], t["btrfs_devices"], t["exclusive"] = {}, {}, {}
+    for e, node in nodes.items():
+        want = st.st_rdev if e == name else parts[e]["devnum"]
+        if devnum_of_path(node) != want:
+            t["exclusive"][e] = f"/dev/{e} is not the kernel's device {os.major(want)}:{os.minor(want)}"
+            continue
+        sig = signatures(node)
+        t["signatures"][e] = sig
+        if sig and "btrfs" in sig:
+            t["btrfs_devices"][e] = btrfs_devices(node)
+        t["exclusive"][e] = try_exclusive(node)
+    return t
+
+
+def show(t, image, follow, keys):
+    print()
+    print(f"This ERASES the whole disk /dev/{t['name']}:")
+    print(f"  model:    {t['model'] or '(none given)'}   size: {t['size']} bytes ({t['size'] / (1 << 30):.1f} GiB)"
+          f"   link: {t['transport'] or '?'}")
+    print(f"  serial:   {t['serial'] or '(none given)'}")
+    print(f"  WWN:      {t['wwn'] or '(none given)'}")
+    for l in t["links"]:
+        print(f"  name:     {printable(l)}")
+    print(f"  kernel sequence number: {t['diskseq']}")
+    print("  on it now:")
+    r = sh("lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL", f"/dev/{t['name']}", check=False)
+    for line in (r.stdout or "    (cannot be listed)").splitlines():
+        print("    " + printable(line))
+    print("  (an empty listing does not prove an empty disk)")
+    print(f"  it will hold: a 1 GiB ESP and one btrfs partition with this OS")
+    print(f"  the image: {image}")
+    print(f"  the installed machine follows: {follow}")
+    if keys:
+        print(f"  SSH public keys for its root and dev: {len(keys)}")
+    print()
+
+
+def check_image(o, arch):
+    """The image exists and is for this machine, before anything is written."""
+    if o["self"]:
+        r = sh("bootc", "status", "--json", check=False)
+        try:
+            img = json.loads(r.stdout)["status"]["booted"]["image"]["image"]["image"]
+        except (ValueError, KeyError, TypeError):
+            raise Refuse("this system's own image cannot be read from bootc status")
+        return f"this system's own ({printable(img)}), copied without the network"
+    ref = o["from"] or o["follow"]
+    r = sh("skopeo", "inspect", "--retry-times", "2", "--", f"docker://{ref}", check=False)
+    if r.returncode:
+        raise Refuse(f"the image {ref} cannot be read: {r.stderr.strip()[-300:]}")
+    got = json.loads(r.stdout).get("Architecture")
+    if got != OCI_ARCH[arch]:
+        raise Refuse(f"the image {ref} is for {got}, this machine is {OCI_ARCH[arch]}")
+    return f"{ref} (digest {json.loads(r.stdout).get('Digest')})"
+
+
+def confirm(t):
+    if not (os.isatty(0) and os.isatty(1)):
+        raise Refuse("not on a terminal, so the disk's name cannot be typed back")
+    try:
+        answer = input(f"Type the disk's name ({t['name']}) to erase it, anything else to stop: ")
+    except EOFError:
+        answer = ""
+    if answer.strip() != t["name"]:
+        raise Refuse("not confirmed")
+
+
+# -- the install --------------------------------------------------------------
+
+class Install:
+    def __init__(self, t, o, keys, arch):
+        self.t, self.o, self.keys, self.arch = t, o, keys, arch
+        self.seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
+        self.mounts = []
+        self.phase = "nothing written"
+        self.lock = None
+        self.work = None
+
+    def same(self):
+        """The disk at its sequence number is still the confirmed one."""
+        try:
+            now = describe_min(self.seq)
+        except (OSError, Refuse):
+            now = None
+        ok, why = same_disk(self.t, now)
+        if not ok:
+            raise Refuse(why)
+
+    def part(self, n):
+        """Partition n of the confirmed disk, by its sequence number, checked
+        to be the kernel's partition n of that disk."""
+        p = f"{self.seq}-part{n}"
+        for _ in range(100):
+            if os.path.exists(p):
+                break
+            time.sleep(0.1)
+        d = devnum_of_path(p)
+        if d is None:
+            raise Refuse(f"{p} did not appear")
+        s = sys_of(d)
+        if os.path.basename(os.path.dirname(s)) != self.t["name"] or read(f"{s}/partition") != str(n):
+            raise Refuse(f"{p} is not partition {n} of {self.t['name']}")
+        return p
+
+    def mount(self, *args):
+        sh("mount", *args)
+        self.mounts.append(args[-1])
+
+    def unmount_all(self):
+        errors = []
+        while self.mounts:
+            m = self.mounts.pop()
+            r = sh("umount", "--recursive", m, check=False)
+            if r.returncode:
+                errors.append(f"{m}: {r.stderr.strip()}")
+        return errors
+
+    def run(self):
+        # A private mount namespace: the mounts below are seen by nothing
+        # else, and vanish with this process however it ends.
+        os.unshare(os.CLONE_NEWNS)
+        sh("mount", "--make-rprivate", "/")
+        self.same()
+        # Hold the disk: a lock udev and well-behaved tools respect while
+        # it is partitioned (released before the new partitions are needed).
+        self.lock = os.open(self.seq, os.O_RDONLY | os.O_CLOEXEC)
+        fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for e in sorted(self.t["partitions"]):
+            if try_exclusive(f"/dev/{e}") is not True:
+                raise Refuse(f"/dev/{e} is now in use; nothing written")
+        if try_exclusive(self.seq) is not True:
+            raise Refuse(f"/dev/{self.t['name']} is now in use; nothing written")
+        say(f"erasing /dev/{self.t['name']} (sequence {self.t['diskseq']})")
+        for e, p in sorted(self.t["partitions"].items()):
+            self.same()
+            node = f"/dev/{e}"
+            if devnum_of_path(node) != p["devnum"]:
+                raise Refuse(f"{node} is no longer partition {p['number']} of the disk")
+            self.phase = "old signatures being erased: the disk's earlier contents may be unreadable"
+            sh("wipefs", "--all", "--quiet", node)
+        self.same()
+        self.phase = "old signatures being erased: the disk's earlier contents may be unreadable"
+        sh("wipefs", "--all", "--quiet", self.seq)
+        plan = plan_table(self.t["size"], self.arch)
+        script = "label: gpt\n" + "".join(
+            f"{'size=' + str(size // 512) + ', ' if size else ''}type={ptype}, name={name}\n" for _, ptype, name, size in plan)
+        self.same()
+        self.phase = "erased; the new partition table being written"
+        sh("sfdisk", "--quiet", "--lock=no", "--wipe", "always", "--wipe-partitions", "always", self.seq, inp=script)
+        fcntl.flock(self.lock, fcntl.LOCK_UN)
+        sh("udevadm", "settle", "--timeout=30", check=False)
+        table = json.loads(sh("sfdisk", "--json", self.seq).stdout)["partitiontable"]
+        kernel = {}
+        for e, p in describe_min(self.seq, parts=True)["partitions"].items():
+            kernel[p["number"]] = p
+        ok, why = check_new_table(plan, table, kernel, self.t["name"])
+        if not ok:
+            raise Refuse(why)
+        p1, p2 = self.part(1), self.part(2)
+        self.phase = "partitioned; file systems being made"
+        for p in (p1, p2):
+            self.same()
+            sh("wipefs", "--all", "--quiet", p)
+        sh("mkfs.vfat", "-F", "32", "-n", "EFI-SYSTEM", p1)
+        # 4 KiB sectors, as os/tools/make-disk-subvol (spec 36).
+        sh("mkfs.btrfs", "-q", "-f", "--sectorsize", "4096", "-L", "root", p2)
+        work = tempfile.mkdtemp(prefix="rouge-install.", dir="/run")
+        self.work = work
+        top, target, esp = (os.path.join(work, d) for d in ("top", "target", "esp"))
+        for d in (top, target, esp):
+            os.mkdir(d, 0o700)
+        self.same()
+        self.mount(p2, top)
+        for s in ("@os", "@homes", "@machine", "@install-tmp"):
+            sh("btrfs", "-q", "subvolume", "create", f"{top}/{s}")
+        st = f"{top}/@install-tmp"
+        os.chmod(st, 0o700)
+        os.makedirs(f"{st}/storage", 0o700)
+        os.makedirs(f"{st}/tmp", 0o700)
+        os.chmod(f"{st}/tmp", 0o1777)
+        os.makedirs("/var/lib/containers/storage", exist_ok=True)
+        self.mount("--bind", f"{st}/storage", "/var/lib/containers/storage")
+        self.mount("--bind", f"{st}/tmp", "/var/tmp")
+        self.phase = "file systems made; the image being copied onto the disk"
+        local = "localhost/rouge-install:latest"
+        t0 = time.time()
+        if self.o["self"]:
+            say("copying this system's own image")
+            sh("bootc", "image", "copy-to-storage", "--target", local)
+        else:
+            ref = self.o["from"] or self.o["follow"]
+            say(f"pulling {ref}")
+            sh("skopeo", "copy", "--quiet", "--retry-times", "3", "--", f"docker://{ref}", f"containers-storage:{local}")
+        t1 = time.time()
+        self.phase = "image copied; being installed (the disk does not start yet)"
+        say("installing")
+        self.same()
+        self.mount("-o", "subvol=@os", p2, target)
+        # This system's own bootc installs; the image is read as data.
+        # --skip-finalize: bootc's last step remounts the target read-only,
+        # which the kernel refuses while this file system also holds the
+        # image's storage.
+        r = sh("bootc", "install", "to-filesystem", f"--source-imgref=containers-storage:{local}",
+               f"--target-imgref={self.o['follow']}", "--generic-image", "--skip-finalize", target, check=False)
+        if r.returncode:
+            raise Refuse("bootc install failed: " + (r.stderr or r.stdout).strip()[-800:])
+        t2 = time.time()
+        self.phase = "installed; cleaning up"
+        # --recursive: the image's storage keeps mounts of its own under it.
+        for m in (target, "/var/tmp", "/var/lib/containers/storage"):
+            sh("umount", "--recursive", m)
+            self.mounts.remove(m)
+        sh("btrfs", "-q", "subvolume", "delete", st)
+        if self.keys:
+            self.phase = "installed; the SSH keys being written"
+            self.same()
+            self.mount(p1, esp)
+            os.makedirs(f"{esp}/loader/credentials", exist_ok=True)
+            with open(f"{esp}/loader/credentials/rouge.dev.authorized_keys.cred", "w") as f:
+                f.write("".join(k + "\n" for k in self.keys))
+                f.flush()
+                os.fsync(f.fileno())
+        sh("sync")
+        errors = self.unmount_all()
+        if errors:
+            raise Refuse("installed, but not every file system was released: " + "; ".join(errors))
+        os.rmdir(target)
+        os.rmdir(esp)
+        os.rmdir(top)
+        os.rmdir(work)
+        self.phase = "done"
+        return t1 - t0, t2 - t1
+
+
+def describe_min(path, parts=False):
+    """The identity of the disk at path (and its partitions), without the
+    slower checks of describe."""
+    st = os.stat(path)
+    s = sys_of(st.st_rdev)
+    name = os.path.basename(s)
+    props = udev_props(f"/dev/{name}")
+    t = {"devnum": st.st_rdev, "name": name, "diskseq": int(read(f"{s}/diskseq")),
+         "size": int(read(f"{s}/size")) * 512,
+         "serial": printable(props.get("ID_SERIAL_SHORT") or props.get("ID_SERIAL") or ""),
+         "wwn": printable(props.get("ID_WWN_WITH_EXTENSION") or props.get("ID_WWN") or "")}
+    if parts:
+        t["partitions"] = {}
+        for e in sorted(os.listdir(s)):
+            if os.path.exists(f"{s}/{e}/partition"):
+                t["partitions"][e] = {"number": int(read(f"{s}/{e}/partition")), "start": int(read(f"{s}/{e}/start")),
+                                      "size": int(read(f"{s}/{e}/size")), "parent": name}
+    return t
+
+
+def main(argv):
+    try:
+        o = parse_args(argv)
+    except Refuse as e:
+        say(str(e))
+        return 2
+    if o is None:
+        print(__doc__.split("\n\n")[1])
+        return 0
+    if os.geteuid() != 0:
+        say("must run as root")
+        return 2
+    arch = os.uname().machine
+    if arch not in ROOT_TYPES:
+        say(f"unknown architecture {arch}")
+        return 2
+    try:
+        texts = []
+        for k in o["keys"]:
+            with open(k) as f:
+                texts.append((k, f.read(65536)))
+        keys = parse_keys(texts)
+        running = running_disks()
+        t = describe(o["disk"])
+        ok, why = check_target(t, running)
+        if not ok:
+            raise Refuse(why)
+        image = check_image(o, arch)
+        show(t, image, o["follow"], keys)
+        confirm(t)
+    except (Refuse, OSError) as e:
+        say(f"{e}; nothing written")
+        return 1
+    inst = Install(t, o, keys, arch)
+
+    def stop(signum, frame):
+        raise Refuse(f"stopped by signal {signum}")
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, stop)
+    started = time.time()
+    try:
+        pull, install = inst.run()
+    except (Refuse, OSError, subprocess.SubprocessError, ValueError) as e:
+        errors = inst.unmount_all()
+        if inst.work and not errors:
+            for d in ("target", "esp", "top", ""):
+                try:
+                    os.rmdir(os.path.join(inst.work, d))
+                except OSError:
+                    pass
+        say(f"FAILED: {e}")
+        say(f"the disk /dev/{t['name']} (serial {t['serial'] or 'none'}): {inst.phase}")
+        if inst.phase.startswith("installed"):
+            say("the system is on the disk but the last step did not finish; another run erases it again")
+        elif inst.phase != "nothing written":
+            say("it will not start as installed; check the disk's identity again before another run, which erases it again")
+        say("this system is unchanged: every mount was in a namespace of this command's own")
+        if errors:
+            say("not released: " + "; ".join(errors))
+        return 1
+    print()
+    print(f"Installed on /dev/{t['name']} (serial {t['serial'] or 'none'}) in {time.time() - started:.0f} s "
+          f"(image {pull:.0f} s, install {install:.0f} s); every file system released.")
+    print(f"It follows {o['follow']}: update it with `bootc upgrade` and a restart.")
+    print("Power off, remove the stick, then start from the disk.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
