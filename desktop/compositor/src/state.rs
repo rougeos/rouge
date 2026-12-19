@@ -152,12 +152,20 @@ impl Comp {
         output: Output,
         backend: Backend,
         control_path: Option<PathBuf>,
+        layer_shell: bool,
         start: Instant,
     ) -> Result<Self, String> {
         let clock = Clock::<Monotonic>::new();
         let compositor_state = CompositorState::new::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
-        let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
+        // Layer-shell lets a client cover the screen and take the keyboard
+        // exclusively; until there is a way to say which clients may (the
+        // shell's own), it is offered only under --layer-shell, for
+        // development (README, "Security notes").
+        let layer_shell_state = WlrLayerShellState::new_with_filter::<Self, _>(&dh, move |_| layer_shell);
+        if layer_shell {
+            tracing::warn!("layer-shell offered to every client (--layer-shell): any client can cover the screen");
+        }
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);

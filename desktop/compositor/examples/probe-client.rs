@@ -238,6 +238,10 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("enter {} buttons {}", cx.state.enters, cx.state.buttons)
             }
+            ["has", name] => {
+                let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
+                format!("{}", if found { "yes" } else { "no" })
+            }
             ["quit"] => break,
             _ => format!("unknown command: {line}"),
         };

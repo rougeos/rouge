@@ -314,14 +314,14 @@ class Probe:
             self.p.wait()
 
 
-def start(renderer, target, rt, name, extra_env=None):
+def start(renderer, target, rt, name, extra_env=None, extra_args=()):
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log = open(os.path.join(rt, name + ".log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", name, "--control"],
+         "--renderer", renderer, "--socket", name, "--control", *extra_args],
         env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
@@ -540,6 +540,17 @@ def faults(renderer, target, work):
         stop(comp, log)
 
 
+def layer_shell(renderer, target, work):
+    """Security 2: layer-shell is offered only under --layer-shell."""
+    for args, want in (((), "no"), (("--layer-shell",), "yes")):
+        comp, ctl, cenv, log = start(renderer, target, work, "wayland-ls", extra_args=args)
+        p = Probe(target, cenv)
+        got = p("has zwlr_layer_shell_v1")
+        p.close()
+        stop(comp, log)
+        check(got == want, f"{renderer}: layer-shell offered with {list(args)}: {got} (security 2)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
@@ -551,6 +562,7 @@ def main():
             run(r, a.target, work)
             protocol(r, a.target, work)
             popup_grabs(r, a.target, work)
+            layer_shell(r, a.target, work)
             faults(r, a.target, work)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)

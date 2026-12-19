@@ -35,6 +35,7 @@ struct Args {
     renderer: RendererChoice,
     socket: Option<String>,
     control: bool,
+    layer_shell: bool,
     control_path: Option<PathBuf>,
     device: Option<PathBuf>,
 }
@@ -42,7 +43,8 @@ struct Args {
 fn usage() -> ! {
     eprintln!(
         "usage: rouge-compositor [--headless [--size WxH]] [--scale F] [--renderer auto|gles|pixman]\n\
-         \x20                       [--socket NAME] [--control [--control-path PATH]] [--drm-device /dev/dri/cardN]\n\
+         \x20                       [--socket NAME] [--control [--control-path PATH]] [--layer-shell]\n\
+         \x20                       [--drm-device /dev/dri/cardN]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
          user manager's environment and then READY=1 is sent."
@@ -64,6 +66,7 @@ fn parse_args() -> Args {
         },
         socket: None,
         control: false,
+        layer_shell: false,
         control_path: None,
         device: None,
     };
@@ -97,6 +100,7 @@ fn parse_args() -> Args {
             }
             "--socket" => a.socket = Some(val()),
             "--control" => a.control = true,
+            "--layer-shell" => a.layer_shell = true,
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
             _ => usage(),
@@ -244,7 +248,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         (None, None)
     };
 
-    let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), args.layer_shell, start)?;
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     pointer.set_location(center);
