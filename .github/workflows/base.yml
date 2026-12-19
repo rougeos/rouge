@@ -621,7 +621,7 @@ jobs:
         # "no" in a product image, "no" then "yes" in the TEST image. The
         # sealed command line is checked again in integrity.yml.
         for v in $products rouge-test; do
-          vals=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'for f in $(ls /usr/lib/bootc/kargs.d/*.toml | sort); do grep -o "systemd\.import_credentials=[a-z]*" "$f"; done' | sed 's/^systemd\.import_credentials=//' | tr '\n' ' ' | sed 's/ $//')
+          vals=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'for f in $(ls /usr/lib/bootc/kargs.d/*.toml | sort); do grep -o "systemd\.import_credentials=[a-z]*" "$f" || true; done' | sed 's/^systemd\.import_credentials=//' | tr '\n' ' ' | sed 's/ $//')
           want="no"; [ "$v" = rouge-test ] && want="no yes"
           echo "import_credentials_$v=[$vals]" | tee -a out/image-${{ matrix.arch }}.txt
           [ "$vals" = "$want" ] || { echo "$v: systemd.import_credentials= in kargs.d is [$vals], not [$want]" >&2; exit 1; }
