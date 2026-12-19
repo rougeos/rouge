@@ -42,3 +42,9 @@ features = [
 
 [profile.release]
 debug = "line-tables-only"
+
+# The headless check's build: as release, but an arithmetic overflow panics instead of
+# wrapping, so that one a client can cause fails the check.
+[profile.checked]
+inherits = "release"
+overflow-checks = true

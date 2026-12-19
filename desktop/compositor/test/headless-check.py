@@ -478,6 +478,14 @@ def popup_grabs(renderer, target, work):
         stop(comp, log)
 
 
+def bad_options(target):
+    """Security 18: options that would break the output are refused (exit 2)."""
+    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"]):
+        r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", *opts],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        check(r.returncode == 2, f"{' '.join(opts)} is refused: exit {r.returncode} (security 18)")
+
+
 def faults(renderer, target, work):
     """1. Failed renders: the next frames still come (the test-only
     injection makes the first N renders of the headless backend fail)."""
@@ -504,6 +512,7 @@ def main():
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/release")
     a = ap.parse_args()
+    bad_options(a.target)
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
         for r in (["pixman", "gles"] if a.renderer == "all" else [a.renderer]):
             run(r, a.target, work)

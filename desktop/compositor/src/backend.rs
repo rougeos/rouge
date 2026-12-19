@@ -157,9 +157,8 @@ impl Comp {
         let Backend::Headless(h) = &mut self.backend else { return };
         // Paced at the output's refresh, as a screen would be.
         if let Some(last) = h.last_frame
-            && last.elapsed() < frame
+            && let Some(wait) = frame.checked_sub(last.elapsed()).filter(|w| !w.is_zero())
         {
-            let wait = frame - last.elapsed();
             self.render_queued = true;
             let _ = self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
                 state.render_queued = false;

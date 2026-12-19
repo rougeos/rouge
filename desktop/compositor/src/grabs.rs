@@ -250,10 +250,10 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
             }
         };
         if edges & LEFT != 0 {
-            loc.x = initial.loc.x + (initial.size.w - size.w);
+            loc.x = initial.loc.x.saturating_add(initial.size.w.saturating_sub(size.w));
         }
         if edges & TOP != 0 {
-            loc.y = initial.loc.y + (initial.size.h - size.h);
+            loc.y = initial.loc.y.saturating_add(initial.size.h.saturating_sub(size.h));
         }
         edges & (LEFT | TOP) != 0
     });

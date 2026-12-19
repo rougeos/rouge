@@ -76,8 +76,17 @@ fn parse_args() -> Args {
                 let v = val();
                 let (w, h) = v.split_once('x').unwrap_or_else(|| usage());
                 a.size = (w.parse().unwrap_or_else(|_| usage()), h.parse().unwrap_or_else(|_| usage()));
+                if !(1..=16384).contains(&a.size.0) || !(1..=16384).contains(&a.size.1) {
+                    usage();
+                }
             }
-            "--scale" => a.scale = val().parse().unwrap_or_else(|_| usage()),
+            "--scale" => {
+                a.scale = val().parse().unwrap_or_else(|_| usage());
+                // Finite, and an output of at least a few logical pixels.
+                if !(0.25..=8.0).contains(&a.scale) {
+                    usage();
+                }
+            }
             "--renderer" => {
                 a.renderer = match val().as_str() {
                     "auto" => RendererChoice::Auto,
@@ -216,7 +225,9 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
             // SAFETY: the display is not dropped while the loop runs.
-            unsafe { display.get_mut().dispatch_clients(state).unwrap() };
+            if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
+                tracing::warn!("dispatching clients: {e}");
+            }
             Ok(PostAction::Continue)
         })
         .map_err(|e| e.to_string())?;
@@ -232,7 +243,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         None
     };
 
-    let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start);
+    let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     pointer.set_location(center);

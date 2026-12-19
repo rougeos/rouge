@@ -140,7 +140,7 @@ impl Comp {
         backend: Backend,
         control_path: Option<PathBuf>,
         start: Instant,
-    ) -> Self {
+    ) -> Result<Self, String> {
         let clock = Clock::<Monotonic>::new();
         let compositor_state = CompositorState::new::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
@@ -158,7 +158,7 @@ impl Comp {
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
         // Repeat is the client's job; the seat tells it the delay and rate.
-        seat.add_keyboard(XkbConfig::default(), 600, 25).expect("keyboard");
+        seat.add_keyboard(XkbConfig::default(), 600, 25).map_err(|e| format!("keyboard (XKB_DEFAULT_*): {e}"))?;
         seat.add_pointer();
 
         let _output_global = output.create_global::<Self>(&dh);
@@ -176,7 +176,7 @@ impl Comp {
         });
         let scale = output.current_scale().fractional_scale().ceil() as i32;
 
-        Comp {
+        Ok(Comp {
             start,
             clock,
             socket_name,
@@ -214,7 +214,7 @@ impl Comp {
             render_queued: false,
             callbacks_timer: None,
             recent_input: VecDeque::new(),
-        }
+        })
     }
 
     pub fn ms_since_start(&self) -> f64 {
@@ -276,8 +276,8 @@ impl Comp {
         let size = window.geometry().size;
         let n = (self.windows_placed % 8) as i32;
         self.windows_placed += 1;
-        let x = out.loc.x + ((out.size.w - size.w) / 2).max(0) + 32 * n;
-        let y = out.loc.y + ((out.size.h - size.h) / 2).max(0) + 32 * n;
+        let x = out.loc.x + (out.size.w.saturating_sub(size.w) / 2).max(0) + 32 * n;
+        let y = out.loc.y + (out.size.h.saturating_sub(size.h) / 2).max(0) + 32 * n;
         (x, y).into()
     }
 
