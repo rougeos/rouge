@@ -176,6 +176,31 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
 /// (a display unplugged), told to the app as `onClose`, not a reason to exit.
 static EVER_SHOWN: AtomicBool = AtomicBool::new(false);
 
+/// Asks for the surface to be shown. `KIT_SHELL_TEST_SHOW_DELAY_MS` (tests only) holds the
+/// request back that long, standing in for a slow first frame.
+fn show(o: &OverlayHandle<Host>) {
+    trace_at("show requested");
+    let delay = std::env::var("KIT_SHELL_TEST_SHOW_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    if delay > 0 {
+        let o = o.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+            o.show();
+        });
+    } else {
+        o.show();
+    }
+    o.after_committed(|_h: &mut Host, c, _tx: &mut Tx| trace_at(&format!("first commit after the show: {c:?}")));
+    o.after_presented(|_h: &mut Host, p, _tx: &mut Tx| trace_at(&format!("first frame presented after the show: {p:?}")));
+}
+
+/// One timed line of the surface's life, with KIT_SHELL_TRACE (wall clock, ms).
+fn trace_at(what: &str) {
+    if trace() {
+        eprintln!("kit: shell trace {:.0} {what}", crate::now_ms());
+    }
+}
+
 fn trace() -> bool {
     std::env::var_os("KIT_SHELL_TRACE").is_some()
 }
@@ -191,6 +216,7 @@ fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
 fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
     match a {
         Availability::Available => {
+            trace_at("available");
             // The keyboard is asked for once the surface exists: a request made before it is
             // mapped is not kept.
             let wants_keys = APPLIED.lock().unwrap().as_ref().is_some_and(|a| a.shown && a.surface.keyboard == Keyboard::WhileShown);
@@ -246,11 +272,9 @@ pub(crate) fn after_batch(host: &mut Host) {
                 let SendHost(host) = taken;
                 (spec(&first), host)
             });
+            show(&handle);
             if surface.keyboard == Keyboard::WhileShown {
-                handle.show();
                 handle.request_keys();
-            } else {
-                handle.show();
             }
             let _ = OVERLAY.set(handle);
             *applied = Some(Applied { node, surface, shown: true });
@@ -289,7 +313,7 @@ pub(crate) fn after_batch(host: &mut Host) {
                 RESERVED.store(u32::MAX, Ordering::Relaxed);
             }
             if !was.shown {
-                o.show();
+                show(o);
             }
             let keys_now = s.keyboard == Keyboard::WhileShown;
             let keys_before = was.shown && was.surface.keyboard == Keyboard::WhileShown;
@@ -352,6 +376,8 @@ pub(crate) fn element(id: kit_core::NodeId, s: Option<&ShellSurface>, is_row: bo
     })
 }
 
+static INSPECT_SAID_SHOWN: AtomicBool = AtomicBool::new(false);
+
 /// The surfaces the tree declared at its last batch: their node, name and level.
 static DECLARED: Mutex<Vec<(kit_core::NodeId, String, Level)>> = Mutex::new(Vec::new());
 
@@ -366,6 +392,9 @@ pub(crate) fn inspect_tree() -> kit_core::inspect::InspectNode {
         .into_iter()
         .map(|(id, name, level)| {
             let shown = applied.as_ref().is_some_and(|a| a.shown && a.node == id);
+            if shown && !INSPECT_SAID_SHOWN.swap(true, Ordering::Relaxed) {
+                trace_at("inspect tree first says shown");
+            }
             let r = live.rects.get(&id).map(|l| l.get()).unwrap_or([0.0; 4]);
             kit_core::inspect::InspectNode {
                 id: Some(name.clone()),

@@ -117,8 +117,6 @@ def background_check(w):
     # The session's own background (swaybg, from sway's `output bg`) is a client on the same
     # level, and which of two backgrounds is on top is the compositor's choice: it is stopped for
     # this check and started again after.
-    subprocess.run(["pkill", "-x", "swaybg"], timeout=5)
-    time.sleep(0.3)
     s = shell("background", 1)
     try:
         surf = shown_surface(s)
@@ -128,6 +126,7 @@ def background_check(w):
               {"surface": surf, "output": [ow, oh]})
         r = window_rect(w.p.pid)
         # Outside the window: the background; inside it: the window's white page.
+        print("shell: read at %.0f" % (time.time() * 1000), flush=True)
         outside = colour_at(r["x"] // 2, r["y"] // 2)
         inside = colour_at(r["x"] + r["width"] - 20, r["y"] + r["height"] - 20)
         check("shell.background-under-window", near(outside, (0x20, 0xc0, 0x40)) and near(inside, (255, 255, 255)),
@@ -135,7 +134,6 @@ def background_check(w):
     finally:
         s.stop()
         log_tail(s)
-        sway("output", "*", "bg", "#3b4252", "solid_color")
 
 
 def bar_check(w):
@@ -149,6 +147,7 @@ def bar_check(w):
         sway("[pid=%d]" % w.p.pid, "floating", "disable")
         time.sleep(0.5)
         r1 = window_rect(w.p.pid)
+        print("shell: bar read at %.0f" % (time.time() * 1000), flush=True)
         with open(state, "w") as f:
             f.write('{"barHeight": 44}')
         end = time.time() + 10
