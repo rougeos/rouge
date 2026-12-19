@@ -389,9 +389,13 @@ jobs:
         # Cumulative (each holds all before it, or all this build used):
         # the newest is enough. On main this deletes the entry a resave
         # superseded, unless it is under two hours old (then the next run's
-        # prune or the housekeeping job does).
-        os/tools/gh-cache prune "fdsdk-$a-" 1
-        os/tools/gh-cache prune "fdsdk-all-$a-" 1
+        # prune or the housekeeping job does). Pruned within this build's
+        # own freedesktop-sdk key only: an entry under another key is left
+        # to GitHub (deleted after 7 days unused). Pruning across keys once
+        # deleted main's good entry when a key moved by mistake and moved
+        # back, and every aarch64 build then rebuilt 71 elements (T228).
+        os/tools/gh-cache prune "$FDSDK_KEY-" 1
+        os/tools/gh-cache prune "$FDSDK_ALL_KEY-" 1
     - name: Record the cache's use
       if: always()
       continue-on-error: true
