@@ -50,8 +50,30 @@ pub(crate) fn overlay() -> Option<&'static OverlayHandle<Host>> {
 
 /// Says why no shell surface can be had, on one line, and exits with status 69.
 pub fn unavailable(reason: &str) -> ! {
-    eprintln!("kit: no shell surface: {reason}");
+    eprintln!("{}", reason_line(reason));
     std::process::exit(UNAVAILABLE_EXIT)
+}
+
+/// The one line an app that cannot have a shell surface prints before exiting 69.
+fn reason_line(reason: &str) -> String {
+    format!("kit: no shell surface: {reason}")
+}
+
+/// What losing the surface means: before it was ever shown, the display server refused it (the
+/// process exits 69 with the renderer's reason); after, it closed a surface that was shown
+/// (`onClose`).
+#[derive(Debug, PartialEq)]
+enum Lost {
+    Refused(String),
+    Closed,
+}
+
+fn lost(ever_shown: bool, failure: Option<String>) -> Lost {
+    if ever_shown {
+        Lost::Closed
+    } else {
+        Lost::Refused(failure.unwrap_or_else(|| "the display server refused the surface".into()))
+    }
 }
 
 /// Checks, before anything opens, that this process can have shell surfaces at all, and marks
@@ -138,9 +160,10 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
         .poll(crate::view::poll)
         .on_key(on_key)
         .compositor(rune::compose::StatelessCompositor::new(crate::scene::Scenes::default()))
-        // A layer surface, never an ordinary window in its place: `WaylandSurface::LayerOnly`
-        // once the renderer's pin carries it (patches/rune/proposed/overlay-layer-only.patch).
-        .wayland(WaylandSurface::Layer)
+        // A layer surface, never an ordinary window in its place: where none is offered the
+        // overlay fails, and the process exits 69 (patches/rune/README.md, "Overlays: a layer
+        // surface or nothing").
+        .wayland(WaylandSurface::LayerOnly)
         .on_availability(on_availability)
         .options(options)
         .sizing(sizing(s))
@@ -186,16 +209,15 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
                 eprintln!("kit: shell surface available: {d}; keys asked: {wants_keys}; {c:?}");
             }
         }
-        Availability::Unavailable if !EVER_SHOWN.load(Ordering::Relaxed) => {
-            let why = OVERLAY.get().and_then(|o| o.failure()).unwrap_or_else(|| "the display server refused the surface".into());
-            unavailable(&why);
-        }
-        Availability::Unavailable => {
-            let node = APPLIED.lock().unwrap().as_ref().map(|a| a.node);
-            if let Some(id) = node {
-                crate::emit(kit_core::protocol::Event::Dismiss { id });
+        Availability::Unavailable => match lost(EVER_SHOWN.load(Ordering::Relaxed), OVERLAY.get().and_then(|o| o.failure())) {
+            Lost::Refused(why) => unavailable(&why),
+            Lost::Closed => {
+                let node = APPLIED.lock().unwrap().as_ref().map(|a| a.node);
+                if let Some(id) = node {
+                    crate::emit(kit_core::protocol::Event::Dismiss { id });
+                }
             }
-        }
+        },
         _ => {}
     }
 }
@@ -372,3 +394,22 @@ pub(crate) fn inspect_tree() -> kit_core::inspect::InspectNode {
 struct SendHost(Host);
 // SAFETY: see above: the value is created and taken on the drawing thread only.
 unsafe impl Send for SendHost {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_surface_refused_before_it_was_shown_is_an_exit_with_the_renderers_reason() {
+        let why = "the compositor offers no layer-shell to this client".to_string();
+        assert_eq!(lost(false, Some(why.clone())), Lost::Refused(why.clone()));
+        assert_eq!(reason_line(&why), "kit: no shell surface: the compositor offers no layer-shell to this client");
+        assert_eq!(lost(false, None), Lost::Refused("the display server refused the surface".into()));
+        assert_eq!(UNAVAILABLE_EXIT, 69);
+    }
+
+    #[test]
+    fn a_surface_lost_after_it_was_shown_is_closed() {
+        assert_eq!(lost(true, Some("output removed".into())), Lost::Closed);
+    }
+}
