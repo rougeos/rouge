@@ -1,11 +1,11 @@
 ---
 id: T208
 title: A signed-in user's graphical session: the place where the desktop runs
-status: in-progress
+status: done
 owner: session agent
 area: os
 created: 2026-12-18
-updated: 2026-12-19T01:28Z
+updated: 2026-12-19T02:24Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ Brick 1 of the plan (specs/os-plan.md): the desktop needs a place to run. Today 
 - [x] Spec: the session contract the desktop builds on (what runs, as whom, under which names, what the compositor is given, the sign-in screen's place), in specs/ and agreed with the desktop coordinator
 - [x] In the TEST image, one command after sign-in starts the user's graphical session with the test compositor running as the user; a second one ends it; sign-out ends it
 - [x] A VM test in every build: a user signs in, the session starts, a client and a Flatpak app draw in it as that user with nothing opened by hand
-- [ ] Checked by the coordinator on the lab desktop (Nvidia) and merged
+- [x] Checked by the coordinator on the lab desktop (Nvidia) and merged
 
 ## Log
 
@@ -38,3 +38,6 @@ Brick 1 of the plan (specs/os-plan.md): the desktop needs a place to run. Today 
 - 2026-12-19T01:28Z Merged origin/main (dev image, T216) into base/session: 11bc515e [skip ci], both sides' tests and groups kept. Tried the dev account in a Mac VM (run 50414087971's image, session files under /run): rouge-session start dev works as for any user (session c8 on seat0/tty8, rouge-signin, anvil as dev in session.slice), a client draws, anvil killed comes back in the same session (NRestarts 1); after stop dev's lingering manager stays with no session variable left; a second start works; sign-out exits 0, leaves no process, the manager inactive and not restarted 10 s later (logind state closing), folder unmounted.
 - 2026-12-19T01:28Z Coordinator: read the units and the two scripts again on the merged tree, and the agent's trial with the dev image's account (lingering on): start, draw, a killed compositor back in the same session, stop leaving nothing stale in the manager, sign-out ending everything. Run 50418041313 on bc6e51b0 was green in every job. Merged to main with spec 34 (after the agent merged main in and kept both sides' tests). No outside review for this piece, by the coordinator's judgment: it is in the TEST image only, nothing new runs as root or listens, and only root can start a session; the move into the product with a sign-in screen (spec 34 section 6) is where both harnesses read it. Next: main's run on the combined tree, then the lab desktop without --software
 - 2026-12-19T01:28Z checked: Spec: the session contract the desktop builds on (what runs, as whom, under which names, what the compositor is given, the sign-in screen's place), in specs/ and agreed with the desktop coordinator
+- 2026-12-19T02:24Z Coordinator's check on the lab desktop (RTX 5080, Nvidia's driver 620.85.02), from main's run 50425448809: rouge-session start dev, with no --software. First result: the compositor failed three times and the session ended cleanly, as the contract says (start limit, leader exits non-zero): Nvidia's device nodes (/dev/nvidiactl, /dev/nvidia0) did not exist, a user cannot create them (root's test tool always could, which is why nobody saw it), so Nvidia's EGL found no device and Mesa was tried on Nvidia's GBM device. With the nodes made by hand (nvidia-modprobe as root), the same command brought anvil up as the user in session.slice on the card (OpenGL ES 3.2 NVIDIA, hardware acceleration enabled), a client drew (picture read: one window on the 2560x1440 screen; two clients were started, egl and vulkan, and I cannot say which one the picture shows), a killed compositor came back in the same session, stop and sign-out left no process of the user and the system running. So the session brick holds on Nvidia; the missing nodes are a fault of the Nvidia image, T234. After a fresh start the nodes are absent again (checked)
+- 2026-12-19T02:24Z checked: Checked by the coordinator on the lab desktop (Nvidia) and merged
+- 2026-12-19T02:24Z done
