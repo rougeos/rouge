@@ -23,7 +23,7 @@ use super::{GRAIN_FORMAT, Params, SHAPE_MARK, full_pass, pass, pipeline, texture
 pub const UNIFORM_BYTES: u64 = 256;
 const MASK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// The field reaches this far around the shape, in device pixels.
-const PAD: u32 = 64;
+const PAD: u32 = 96;
 
 pub struct Pipes {
     module: wgpu::ShaderModule,

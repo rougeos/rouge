@@ -40,6 +40,66 @@ names, a field. Designed for the lock screen (T223).
 
 A number not in the table is ignored; a number out of range is clamped.
 
+### `gold`
+
+Gold flakes in three dimensions, tumbling as they drift, most of them in a river across the
+middle of the picture; a face that turns toward the light flares, near white, and a small bloom
+of our own spreads it. A fan of four soft rays from above the upper left wanders in angle and
+strength and shimmers along its length; a flake brightens as it crosses one. The ground is a
+deep warm dark. Designed for the lock screen (T232); the dust's tone curve, dither and
+half-float target are kept.
+
+It takes the dust's numbers (`red`, `green`, `blue` default 0.86, 0.67, 0.38; `density` from
+6,000 to 30,000 flakes) and these:
+
+| Number | Default | What it does |
+| --- | --- | --- |
+| `rays` | 1 | The rays' strength: 0 none, 3 at most. |
+| `shine` | 1 | How much the flakes flare: 0 matte, 3 at most. |
+| `layer` | 0 | Around a shape (below): 0 the whole scene, 1 what lies deeper than the shape (under it), 2 what lies nearer (over it). |
+| `depth` | 2.6 | The shape's depth in the scene, in the scene's units (the camera's focal plane drifts around 3). |
+| `enter` | absent | Present (1): the sign-in move runs, from the first frame that has it. |
+| `enterLength` | 0.7 | The move's length in seconds. |
+| `travel` | 1 | How far the camera moves forward; 0 not at all. |
+| `enterAt` | absent | The move held at this point of it, 0 to 1 (previews, the canvas's "hold at"). |
+
+### A scene around text: `shape`
+
+`SceneView`'s `shapeOf` (the element's `shape`) names another element by its id (`testID`); the
+gold then takes that element's shape (the lock screen's clock: its time). The named element stays
+an ordinary element, drawn by the interface, in the accessibility tree and legible; the scene only
+reads its shape:
+
+- the backend marks the named element's instances; each frame the compositor finds them in the
+  frame, and when their glyphs or place change (another minute) it repaints that element alone,
+  with the renderer's own subtree painting, into a mask of its own, and blurs the mask at a
+  quarter of its size into a soft field. Between changes this costs nothing;
+- the flakes near the shape's `depth` are pushed down the field's slope, so the flow parts around
+  the letters, and catch light from it; the rays are shadowed by it, marched toward the light;
+- to have flakes in front of the text and behind it, the scene is two elements: one with
+  `layer: 1` under the text, and one with `layer: 2` after it in paint order. The front one only
+  adds light, near the shape only, and is held off the shape's own pixels (at most a fifth of a
+  flake's light over a letter), so that a flake in front never hides more than a small part of a
+  digit.
+
+```tsx
+<SceneView name="gold" params={{ layer: 1 }} shapeOf="lock-time" />
+<Clock testID="lock-time" />
+<SceneView name="gold" params={{ layer: 2 }} shapeOf="lock-time" />
+```
+
+Without a GPU each part has a plain form: the back layer is the ground's color, the front layer
+nothing, the text as it always is.
+
+### Signing in
+
+`enter` starts a move of the camera forward through the flakes, in closed form of the time since
+its first frame (the interface sends one commit, no frame-by-frame work): eased in and out over
+`enterLength`, `travel` scene units at 1, the near flakes growing, blurring and streaking outward
+as they pass, those reached gone. The fade of the screen that holds the scene is the renderer's
+own (an opacity on a spring); the scene honors a fading ancestor's opacity. Reduced motion: no
+`enter`, the fade alone. Without a GPU: the plain form and the fade.
+
 ## How a scene is drawn
 
 The backend draws a scene element as an effect slot of the renderer (`crates/backend-rune/src/scene.rs`).
@@ -68,7 +128,7 @@ ancestor apply as to any element.
 ## Adding a scene, and apps' own GPU code
 
 A new built-in scene is a WGSL file beside `dust.wgsl` and a case in `scene.rs` (its numbers, its
-passes). Its shaders are compiled for Metal at run time; there is no Metal version to write.
+passes); a scene with passes of its own keeps them in a module of its own (`scene/gold.rs`). Its shaders are compiled for Metal at run time; there is no Metal version to write.
 
 Apps drawing with their own GPU code is not decided. The ways it could go, for the record:
 

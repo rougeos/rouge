@@ -211,7 +211,7 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         let dx = 6.0 * u.look.z;
         let gx = field_at(center + vec2f(dx, 0.0)) - field_at(center - vec2f(dx, 0.0));
         let gy = field_at(center + vec2f(0.0, dx)) - field_at(center - vec2f(0.0, dx));
-        var push = -vec2f(gx, gy) / (2.0 * dx) * 1600.0 * u.look.z * near;
+        var push = -vec2f(gx, gy) / (2.0 * dx) * 3000.0 * u.look.z * near;
         let most = 70.0 * u.look.z;
         if (length(push) > most) {
             push = push * (most / length(push));
@@ -238,7 +238,7 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let flare = pow(facing, 40.0) * 34.0 * u.bloom.z;
 
     let beam = rays(center / u.size, t, aspect) * u.place.w;
-    let lit = 0.020 + 2.2 * beam + 1.4 * pickup;
+    let lit = 0.020 + 2.2 * beam + 3.0 * pickup;
     let fog = exp(-p.z * 0.10);
     let inside = select(0.0, 1.0, ndc.x > -1.3 && ndc.x < 1.3 && ndc.y > -1.3 && ndc.y < 1.3);
     // Diffuse light of the face as it turns, and the flare, which needs a beam to be seen.
@@ -326,12 +326,13 @@ fn fs_field_down(@builtin(position) fc: vec4f) -> @location(0) vec4f {
 
 @fragment
 fn fs_field_h(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    return blur(fc, vec2i(1, 0), vec2i(u.field.yz) - vec2i(1));
+    // Every second texel: the field reaches about 48 device pixels around the letters.
+    return blur(fc, vec2i(2, 0), vec2i(u.field.yz) - vec2i(1));
 }
 
 @fragment
 fn fs_field_v(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    return blur(fc, vec2i(0, 1), vec2i(u.field.yz) - vec2i(1));
+    return blur(fc, vec2i(0, 2), vec2i(u.field.yz) - vec2i(1));
 }
 
 fn blur(fc: vec4f, dir: vec2i, lim: vec2i) -> vec4f {
