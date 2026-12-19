@@ -176,7 +176,7 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
     assert_eq!(s[1].1.keyboard, Keyboard::WhileShown);
     assert!(t.take_warnings().is_empty());
     // A patch changes its place; removing it takes it away.
-    apply(&mut t, r#"[["p",3,{"shell":{"name":"launcher","level":"aboveAll"}}],["d",0,1]]"#);
+    apply(&mut t, r#"[["u",3,{"shell":{"name":"launcher","level":"aboveAll"}}],["d",0,1]]"#);
     let s = t.shell_surfaces();
     assert_eq!(s.len(), 1);
     assert_eq!(s[0].1.keyboard, Keyboard::Never);
