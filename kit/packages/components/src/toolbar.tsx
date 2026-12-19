@@ -42,6 +42,13 @@ import { InToolbar } from "./toolbar-context.ts";
  *  12 on 15 (the small controls' text), and smaller, 11 on 14. */
 export type ToolbarSubtitleSize = "regular" | "small" | "smaller";
 
+/** How the title and subtitle are spaced, on trial under macOS's lines (T212, D98; "Toolbar
+ *  title: under macOS's lines (compare)"): today's (the subtitle's top margin tuned for the
+ *  earlier, taller lines, so the two nearly touch), the gap restored (4 pt from the title's
+ *  baseline to the subtitle's cap height, as macOS draws its pair), or the pair on its own
+ *  lines (each of the two on the line it had before D98, and today's margin). */
+export type ToolbarTitleSpacing = "today" | "gap" | "lines";
+
 //
 // Props.
 //
@@ -57,6 +64,7 @@ export interface ToolbarTitleProps {
   readonly title: string;
   readonly subtitle?: string;
   readonly subtitleSize?: ToolbarSubtitleSize;
+  readonly spacing?: ToolbarTitleSpacing;
   readonly testID?: string;
 }
 
@@ -119,6 +127,13 @@ const Subtitle = tiwi.text`
   }}
 `;
 
+// The trial spacings (`spacing`), as the elements' own style, which wins over their classes; today's
+// is the classes alone. The gap restored: the subtitle's top margin for 4 pt between the title's
+// baseline and the subtitle's cap height, measured from the pixels for each size. The pair's own
+// lines: the line each had before D98.
+const GAP_TOP: Record<ToolbarSubtitleSize, number> = { regular: -2, small: -1.5, smaller: -1.5 };
+const EARLIER_LINE: Record<ToolbarSubtitleSize, number> = { regular: 18, small: 16, smaller: 16 };
+
 const Space = tiwi.view`
   grow
   min-w-0
@@ -140,12 +155,15 @@ export const Toolbar: FC<ToolbarProps> = props => {
 
 /** The window's title in the toolbar, with an optional subtitle under it; it is cut before any control is. */
 export const ToolbarTitle: FC<ToolbarTitleProps> = props => {
-  const { title, subtitle, subtitleSize, testID } = props;
+  const { title, subtitle, subtitleSize, spacing, testID } = props;
+  const size = subtitleSize ?? "regular";
+  const titleStyle = spacing === "lines" ? { lh: 18 } : undefined;
+  const subtitleStyle = spacing === "gap" ? { mt: GAP_TOP[size] } : spacing === "lines" ? { lh: EARLIER_LINE[size] } : undefined;
   return (
     // A group, so the title and subtitle stay together (and apart from the controls) for assistive technology.
     <TitleBlock role="group" testID={testID}>
-      <Title role="heading">{title}</Title>
-      {subtitle ? <Subtitle $size={subtitleSize}>{subtitle}</Subtitle> : undefined}
+      <Title role="heading" style={titleStyle}>{title}</Title>
+      {subtitle ? <Subtitle $size={subtitleSize} style={subtitleStyle}>{subtitle}</Subtitle> : undefined}
     </TitleBlock>
   );
 };
