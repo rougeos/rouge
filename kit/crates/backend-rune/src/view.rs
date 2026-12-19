@@ -648,12 +648,12 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height, lines: h.lines };
+    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height };
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     crate::window::before_build(cx);
-    let inh = Inherited { lines: env.lines, ..Inherited::default() };
+    let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render.

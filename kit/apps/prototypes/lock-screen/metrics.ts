@@ -3,13 +3,13 @@
 /** A picture's size: the tile it sits in picks one by how many people there are. */
 export type AvatarSize = "huge" | "large" | "medium" | "small" | "tiny";
 
-/** Diameter and initials' size, in points. */
-export const AVATAR: Record<AvatarSize, { readonly d: number; readonly text: number }> = {
-  huge: { d: 128, text: 48 },
-  large: { d: 96, text: 36 },
-  medium: { d: 72, text: 27 },
-  small: { d: 56, text: 21 },
-  tiny: { d: 32, text: 13 },
+/** Diameter, initials' size and their line (macOS's for the size, D98), in points. */
+export const AVATAR: Record<AvatarSize, { readonly d: number; readonly text: number; readonly line: number }> = {
+  huge: { d: 128, text: 48, line: 59 },
+  large: { d: 96, text: 36, line: 44 },
+  medium: { d: 72, text: 27, line: 33 },
+  small: { d: 56, text: 21, line: 25 },
+  tiny: { d: 32, text: 13, line: 16 },
 };
 
 /** A user tile's width for each picture size: the picture and room for a name of about 14

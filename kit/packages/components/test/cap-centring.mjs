@@ -7,7 +7,8 @@
 //
 // Baselines land on device pixels, so the tolerance is per scale: a quarter point at scale 2; at
 // scale 1, 0.3 pt, as a whole pixel allows no better for 13 pt Inter in 24 (0.27 low; 0.23 high
-// at scale 2). At scale 2 the session's output holds the row only up to about 960 pt: controls
+// at scale 2). The baseline read is the laid-out one: the text box's top unrounded, which the
+// renderer rounds to the device pixel when it draws. At scale 2 the session's output holds the row only up to about 960 pt: controls
 // beyond it are measured at scale 1 only. The workflow's pictures job runs it; each label prints a
 // PASS or FAIL line.
 import { Canvas, startHeadless, stopHeadless } from "../../canvas/node/control/client.mjs";
@@ -18,14 +19,16 @@ import { dirname, join } from "node:path";
 
 requireFonts("the cap-height centring test");
 console.log(describeFonts());
-const TOL = { 2: 0.25, 1: 0.3 };
-// Known: the small field at scale 1 (12 pt text in a 20 pt control). Its text is drawn on the
-// pixel whose cap centre is 0.63 pt low, before T207 and after (the pictures are the same): no
-// whole pixel centres it closer than 0.37 high or 0.63 low. On a 16 pt line the laid-out baseline
-// was 90.5 pt, between pixels, and read 0.13 low; on its 15 pt line (T207) it is the drawn one.
-const KNOWN = { "1 size-small-field": 0.65 };
-const here = dirname(fileURLToPath(import.meta.url));
 const WHAT = ["button", "default", "icon-label", "select", "segments", "checkbox", "radio", "switch", "field"];
+const TOL = { 2: 0.25, 1: 0.3 };
+// Known, at scale 1, where macOS's lines (D98) put the laid-out baseline between pixels and the
+// renderer draws the text on the pixel it had before D98 (the pictures are the same: T212 compared
+// every control's pixels in both scales). Small (12 pt text in 20): drawn on the pixel whose cap
+// centre is 0.63 pt low, as T207 found for the small field; no whole pixel centres it closer than
+// 0.37 high or 0.63 low, and 0.37 high would be out of tolerance at scale 2. Regular (13 in 24):
+// the laid-out baseline is 0.125 pt below the drawn one, which reads 0.27 low as before D98.
+const KNOWN = Object.fromEntries(WHAT.flatMap((w) => [[`1 size-small-${w}`, 0.65], [`1 size-regular-${w}`, 0.45]]));
+const here = dirname(fileURLToPath(import.meta.url));
 // A headless canvas of its own, wide enough for the entry's rows (the default window is 1000 pt).
 const rec = await startHeadless({ folders: [join(here, "..")], size: "1600x900" });
 const c = new Canvas(rec);

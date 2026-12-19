@@ -2,7 +2,7 @@
 // zoom). The keys are in each control's tooltip.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { IconButton, SegmentedControl, Select, Tooltip, type LineScale } from "@rouge-kit/components";
+import { IconButton, SegmentedControl, Select, Tooltip } from "@rouge-kit/components";
 import { moon, sun, zoomIn, zoomOut } from "@rouge-kit/icons";
 import type { Item } from "./entries.ts";
 import type { BackgroundChoice, Settings, SizeChoice } from "./state.ts";
@@ -99,11 +99,6 @@ export const CanvasToolbar: FC<CanvasToolbarProps> = props => {
         <SegmentedControl testID="appearance" label="Appearance" value={settings.dark ? "dark" : "light"}
           options={[{ value: "light", label: "Light", icon: sun, isIconOnly: true }, { value: "dark", label: "Dark", icon: moon, isIconOnly: true }]}
           onChange={(v) => set({ dark: v === "dark" })} />
-      </Tooltip>
-      <Tooltip label="Line Heights: Ours or macOS's for the Same Size">
-        <SegmentedControl testID="lines" label="Line heights" value={settings.lines}
-          options={[{ value: "ours", label: "Ours" }, { value: "macos", label: "macOS" }]}
-          onChange={(v) => set({ lines: v as LineScale })} />
       </Tooltip>
       <Select testID="size" label="Stage size" options={SIZES} value={settings.size} onChange={(v) => set({ size: v as SizeChoice })} />
       <Select testID="background" label="Background" options={BACKGROUNDS} value={settings.background} onChange={(v) => set({ background: v as BackgroundChoice })} />
