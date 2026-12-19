@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-19T03:56Z
+updated: 2026-12-19T05:35Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Our compositor (desktop/compositor/, T236) as an element of the image, so that t
 - 2026-12-19T03:46Z A wait that is not this task's: the base system's coordinator reports that until about 05:30 UTC every arm64 image job of the base workflow takes 85 to 115 minutes instead of 7 (main's arm64 cache entry for the unserved freedesktop-sdk elements was pruned by mistake; fixed on main, the entry is being rebuilt). The run on base/compositor-element is left to finish, not cancelled; x86_64 jobs are read meanwhile; the branch merges main before its next push.
 - 2026-12-19T03:46Z Waiting on the shared cache, not on this work: run 50437985911's arm64 image job rebuilds freedesktop-sdk's unserved elements because main's arm64 cache entry was pruned (fixed on main in d8c149f1); the arm64 job takes 85 to 115 min until it is rebuilt. Not cancelled; the wait's end moved to two hours from the run's start; reading the x86_64 jobs meanwhile. Next push merges origin/main first.
 - 2026-12-19T03:56Z x86_64 image job of run 50437985911 green in 22.5 min: rouge/compositor.bst fetched in 20 s (repository 3 s, cargo vendor 4 s) and built in 2 min 27 s on a 4-processor runner (cargo 2 min 19 s); the step that builds the images took 12.5 min, of which the images themselves (oci/image, oci/test/image, oci/nvidia/image, about 2.5 min each, never cached) and the compositor are most. aarch64 image job still rebuilding freedesktop-sdk's pruned entry.
+- 2026-12-19T05:35Z Two hours from the start of run 50437985911 (05:34 UTC): every x86_64 job is green (image, lint, accounts, updates, integrity, graphics among them); the aarch64 image job's Build step has run since 03:34:58 (2 h), still rebuilding freedesktop-sdk's arm64 artifacts after the pruned cache entry; its limit is 300 min. Question to the coordinator: keep waiting (I go on until 06:35 UTC, then ask again), or prove the element's binary in the VM from another source? Not cancelled.
