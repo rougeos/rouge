@@ -62,6 +62,7 @@ case "${what}" in
   repro)
     kernel_elements
     echo rouge/nodejs.bst
+    echo kit/node-host.bst
     cache_elements | grep -vx rouge/seal-tools.bst
     printf '%s\n' oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi

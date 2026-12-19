@@ -13,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/kit-module]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -235,6 +235,16 @@ jobs:
         echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+    # The product images' absence list (os/files/product-absent, task T257):
+    # before anything builds, so a mistake costs seconds. BuildStream lists
+    # each product image's full dependencies; a listed element in one, a
+    # listed name that is not an element, or a failed listing fails the job.
+    - name: Check what the product images must not carry
+      run: |
+        set -o pipefail
+        imgs=(oci/image.bst)
+        [ -n "${NVIDIA_IMAGE:-}" ] && imgs+=("${NVIDIA_IMAGE}")
+        BST_SHOW="sudo -E $BST" os/tools/product-absent check "${imgs[@]}" 2>&1 | grep -v '^\[' | tee -a out/image-${{ matrix.arch }}.txt
     # Node first and alone (task T231): its compile needs most of the
     # runner's memory, so nothing else of the image builds or is pulled
     # beside it; restored from its own entry, this step takes seconds. Its
@@ -631,6 +641,16 @@ jobs:
         path: own-cache-node
         key: ${{ env.NODE_KEY }}
         restore-keys: own-aarch64-node-
+    # The framework's native module (task T257): the variant's TEST image
+    # carries it as the generic one does; cold, its compile is about 15
+    # minutes per build.
+    - name: Restore the framework's native module from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
+        restore-keys: own-aarch64-kit-
     - name: Restore the variant's kernel from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: vkernel-cache
@@ -665,7 +685,7 @@ jobs:
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
-        for d in own-cache-kernel own-cache-node own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
         echo "vkernel_cache_hit=${{ steps.vkernel-cache.outputs.cache-matched-key || 'none' }}" | tee out/cache-variant.txt
     - name: Build
       id: build
@@ -809,6 +829,11 @@ jobs:
       actions: read
     steps: &lint-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    # The absence list's own check (os/tools/product-absent, task T257): it
+    # must pass a clean image and fail on a listed element carried, on a
+    # failed listing and on a listed name that is not an element.
+    - name: Self-test of the product absence check
+      run: os/tools/product-absent self-test
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
