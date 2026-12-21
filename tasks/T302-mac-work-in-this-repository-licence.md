@@ -1,11 +1,11 @@
 ---
 id: T302
 title: Mac work in this repository: licence, place and area
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:09Z
+updated: 2026-12-21T10:10Z
 ---
 
 ## Goal
@@ -50,7 +50,7 @@ Lean: 1
 ## Done when
 
 - [x] The owner's confirmation and the three calls, recorded as a decision
-- [ ] The Mac coordinator has a work branch, a folder, an area on the board and the rules, in writing
+- [x] The Mac coordinator has a work branch, a folder, an area on the board and the rules, in writing
 
 ## Log
 
@@ -66,3 +66,5 @@ Lean: 1
   - no answer on the board yet; nothing is acted on
 - 2026-12-21T10:09Z Coordinator: recorded as D193, in the owner's words, with the folder hardware/apple/, the GPL folder hardware/apple/kernel/, the area mac on the board, the numbers D300 to D399 and Q300 to Q399, and the rule on the private notes in the working rules. The Mac work's coordinator is told, with what a first landing needs
 - 2026-12-21T10:09Z checked: The owner's confirmation and the three calls, recorded as a decision
+- 2026-12-21T10:10Z checked: The Mac coordinator has a work branch, a folder, an area on the board and the rules, in writing
+- 2026-12-21T10:10Z done
