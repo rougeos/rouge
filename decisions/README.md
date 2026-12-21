@@ -270,3 +270,4 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D182](D182-the-compositor-and-our-interface-come-first.md) | The compositor and our own interface always come first for the machine's time; a game mode may be needed | decided | 2026-12-21 |
 | [D183](D183-an-apps-name-only-restricts.md) | A service trusts an app's identity only to restrict, never to grant; an unsandboxed program is the person | decided | 2026-12-21 |
 | [D184](D184-app-permissions-start-from-block-everything.md) | An app's permissions start from "block everything"; each one is audited and kept, changed or removed | decided | 2026-12-21 |
+| [D185](D185-after-going-back-the-version-left-is-set-aside.md) | After a rollback, the version left is never taken automatically again; it is still offered with a warning, the failure is reported, and automatic updates resume with a later version | decided | 2026-12-21 |
