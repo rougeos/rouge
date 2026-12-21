@@ -411,6 +411,10 @@ pub enum BlurFade {
     /// By the element's size: an eighth of its smaller side, within
     /// [`BlurFade::MIN`]..=[`BlurFade::MAX`] points (JSON `"auto"`).
     BySize,
+    /// By the size of the element's text: [`BlurFade::TEXT_SHARE`] of its font size, within
+    /// [`BlurFade::MIN`]..=[`BlurFade::MAX`] points (JSON `"text"`). For text, whose strokes are
+    /// thin: an eighth of a digit's box is under the 2 points the eye notices at body sizes.
+    ByText,
     /// A fixed radius (the Gaussian's standard deviation) in points; 0 is a plain fade (JSON a
     /// number, or `"none"` for 0).
     Points(f32),
@@ -421,6 +425,19 @@ impl BlurFade {
     pub const SHARE: f32 = 0.125;
     pub const MIN: f32 = 2.0;
     pub const MAX: f32 = 12.0;
+    /// The share of the font size that [`BlurFade::ByText`] blurs by: 12 points at 18-point text,
+    /// the strength the owner found right (a proposal, T283).
+    pub const TEXT_SHARE: f32 = 2.0 / 3.0;
+
+    /// The rule with the element's font size known: [`BlurFade::ByText`] becomes its radius in
+    /// points; the others are unchanged.
+    pub fn for_text(self, size: f32) -> Self {
+        match self {
+            BlurFade::ByText if size.is_finite() && size > 0.0 => BlurFade::Points((size * Self::TEXT_SHARE).clamp(Self::MIN, Self::MAX)),
+            BlurFade::ByText => BlurFade::Points(Self::MIN),
+            b => b,
+        }
+    }
 
     /// The radius for an element of this size, in points.
     pub fn radius(self, w: f32, h: f32) -> f32 {
@@ -429,6 +446,7 @@ impl BlurFade {
                 let side = w.min(h);
                 if side.is_finite() && side > 0.0 { (side * Self::SHARE).clamp(Self::MIN, Self::MAX) } else { Self::MIN }
             }
+            BlurFade::ByText => Self::MIN,
             BlurFade::Points(p) => if p.is_finite() { p.clamp(0.0, Self::MAX) } else { 0.0 },
         }
     }
@@ -444,8 +462,9 @@ impl<'de> Deserialize<'de> for BlurFade {
         match serde_json::Value::deserialize(d)? {
             serde_json::Value::String(s) if s == "auto" => Ok(BlurFade::BySize),
             serde_json::Value::String(s) if s == "none" => Ok(BlurFade::Points(0.0)),
+            serde_json::Value::String(s) if s == "text" => Ok(BlurFade::ByText),
             serde_json::Value::Number(n) => Ok(BlurFade::Points(n.as_f64().unwrap_or(0.0) as f32)),
-            v => Err(serde::de::Error::custom(format!("blur_fade: \"auto\", \"none\" or points, not {v}"))),
+            v => Err(serde::de::Error::custom(format!("blur_fade: \"auto\", \"text\", \"none\" or points, not {v}"))),
         }
     }
 }

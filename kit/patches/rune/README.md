@@ -850,6 +850,30 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **In the pin** since 2026-12-21: 3c837460 (tag pin-2026-12-21e), on 65f15ce8 (tag
   pin-2026-12-21d), where it applied cleanly.
 
+### Motion: a blur that trails the fade
+
+- **What**: commit fa381538 on the fork's `patched`, in `rune-motion` only (`transition.rs`,
+  `scene/phase.rs`, `scene/intern.rs`). A new field, `Effect::blur_trail` (1 to 4, identity 1),
+  carried as a thirteenth presence lane that is not blended: at the opacity's presence `s` (through
+  its fade window when it has one), the blur lanes (`blur` and `sized_blur`) are drawn at
+  `(1 - s)^blur_trail` of the way from present to absent. At 1 the path is the one before. The
+  trail is part of the transition's intern key, and `kit_rules` keeps it within 1 to 4.
+- **Why**: the owner, 2026-12-21, on the animated number's blur fade: "We need it to fade out
+  before the blur is too wide. Otherwise it looks a little like a puff of smoke.", then "I still
+  see a little too much of the blur." (T283). With the blur in a straight line with the opacity, a
+  leaving digit at half opacity was blurred by half the radius.
+- **Used by**: `kit-backend-rune` (`paint::transition`), from the core's `Presence::blur_trail`
+  (`blur-trail-1` to `blur-trail-4`; 1 when the style does not say). The animated number and
+  CrossFade use 3.
+- **Defaults**: an effect without `blur_trail` (every one the renderer builds, and every blur fade
+  of ours but those two) is drawn as before.
+- **Tests**: none in the renderer (its test binary is not built). In the framework:
+  `animated-number.trail.*` and `blur-fade.*` (`packages/components/test/animated_number.py`),
+  which read the blur against the opacity through the frame recorder.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: fa381538 (tag pin-2026-12-21i), with three commits of other
+  work under it that the framework does not use yet (c1e61dbb, 7a0aeb0b, d4eb1a3f).
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
