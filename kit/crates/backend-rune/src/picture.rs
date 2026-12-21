@@ -5,7 +5,7 @@
 //! windowless runtime of the renderer, switched to the CPU painter before its first frame, and one
 //! CPU painter, both made with the first picture: each picture gives the runtime a fresh state
 //! (the tree from its batch), its size, scale and appearance, is painted with
-//! `Runtime::paint_on_cpu` (patches/rune/README.md, "a view tree painted off screen"), and its tree
+//! `CpuPainter::paint_runtime` (patches/rune/README.md, "a view tree painted off screen"), and its tree
 //! is dropped after. After a panic both are dropped, and the next picture makes them again. A tree
 //! that needs the GPU is refused with what it needs; it is never drawn without it.
 //!
@@ -131,7 +131,7 @@ fn paint(spec: Spec, pixels: Option<(u32, u32)>, batch: Batch) -> Result<Picture
         }
         let mut pixels = vec![0u8; w as usize * h as usize * 4];
         painter.forget();
-        let r = rt.paint_on_cpu(painter, (w, h), &mut pixels);
+        let r = painter.paint_runtime(rt, (w, h), &mut pixels);
         trace("painted");
         // The tree goes: nothing of this picture is kept until the next one.
         rt.update(|s, _tx| *s = Host::default());
