@@ -5,7 +5,7 @@ that ended with the fingers lifting, its finger events (numbers only, times from
 event), and whether macOS sent momentum after it, which is when a native list glides
 (kit/docs/scrolling.md, "When a lift glides").
 
-    python3 tests/bench/scroll_lift_fixture.py NAME FILE... > tests/data/scroll/NAME.json
+    python3 tests/bench/scroll_lift_fixture.py NAME FILE... > tests/data/scroll-lifts/NAME.json
 
 It keeps every lift after which macOS sent no momentum but the launch of a native list's
 physics with no threshold (the newest movement weighted 0.2) would have glided, and as many
