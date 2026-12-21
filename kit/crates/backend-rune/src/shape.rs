@@ -365,11 +365,16 @@ mod wl {
                 Err(_) => return Err(ProbeError::Failed),
             };
             let Some(guard) = queue.prepare_read() else { continue };
-            let Some(left) = deadline.checked_duration_since(Instant::now()) else { return Err(ProbeError::TimedOut) };
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(ProbeError::TimedOut);
+            }
             let events = libc::POLLIN | if want_write { libc::POLLOUT } else { 0 };
             let mut pfd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events, revents: 0 };
+            // Whole milliseconds, rounded up: the wait is never shorter than the bound.
+            let wait_ms = (deadline - now).as_micros().div_ceil(1000).clamp(1, i32::MAX as u128) as i32;
             // SAFETY: one pollfd, for the connection's socket, which `guard` borrows.
-            let n = unsafe { libc::poll(&mut pfd, 1, left.as_millis().clamp(1, i32::MAX as u128) as i32) };
+            let n = unsafe { libc::poll(&mut pfd, 1, wait_ms) };
             if n < 0 {
                 if std::io::Error::last_os_error().kind() == ErrorKind::Interrupted {
                     continue;
@@ -377,7 +382,8 @@ mod wl {
                 return Err(ProbeError::Failed);
             }
             if n == 0 {
-                return Err(ProbeError::TimedOut);
+                // Asked again: the deadline decides, not the poll's own clock.
+                continue;
             }
             if pfd.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
                 match guard.read() {

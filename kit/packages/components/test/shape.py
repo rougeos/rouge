@@ -50,6 +50,8 @@ RADIUS = 18
 # The design's controls (windowFrame.tsx, barMetrics): their start and center line by toolbar size.
 CONTROLS = {"large": (16, 22), "regular": (14, 20)}
 CONTROLS_WIDTH = 52
+# The bar's height by toolbar size: the controls' height and the toolbar inset (8) above and below.
+BARS = {"large": 44, "regular": 40}
 PROBE_BOUND_MS = 300
 # The toolbar's controls, which keep their presses.
 HOLES = ("win-controls", "win-new", "win-search")
@@ -108,11 +110,14 @@ def cells(rects):
     return s
 
 
-def expected(tree):
-    """The bar less the holes, from the app's tree (window points), and the holes' rects."""
+def expected(a, tree):
+    """The bar (the frame's first child in the app's tree) and the holes as drawn (the inspect
+    interface's `drawn`: the controls' element has no role, so it is not in the tree), in window
+    points."""
     win = find(tree, "win")
     bar = win["children"][0]["bounds"] if win and win.get("children") else None
-    holes = [(find(tree, h) or {}).get("bounds") for h in HOLES]
+    d = a.inspect.call("drawn", ids=list(HOLES)) or {}
+    holes = [(d.get(h) or {}).get("bounds") for h in HOLES]
     return bar, holes
 
 
@@ -144,37 +149,41 @@ def grab_point(bar, holes):
     return None
 
 
-def declared(ctl, tree, tag, size):
+def declared(a, ctl, tree, tag, size):
     """The checks of one declaration: frame, radius, controls, region."""
     w = the_window(ctl)
     shape = (w or {}).get("shape") or {}
-    check(f"{tag}.{size}.no-frame", w is not None and not w.get("decorated") and not w.get("framed"),
-          {k: (w or {}).get(k) for k in ("decorated", "framed", "width", "height")})
+    # `decorated`: the compositor's server frame (bar and buttons above the window); `framed`
+    # counts the shadow and corners a shaped window gets too, so it is not looked at.
+    check(f"{tag}.{size}.no-frame", w is not None and not w.get("decorated"),
+          {k: (w or {}).get(k) for k in ("decorated", "width", "height")})
     check(f"{tag}.{size}.radius", shape.get("radius") == RADIUS, {"radius": shape.get("radius"), "drawn": shape.get("radius_drawn")})
     start_, center = CONTROLS[size]
-    room = (find(tree, "win-controls") or {}).get("bounds")
+    bar, holes = expected(a, tree)
+    room = holes[HOLES.index("win-controls")]
     check(f"{tag}.{size}.controls", shape.get("controls") == [start_, center] and room is not None
           and abs(room[0] - start_) <= 0.5 and abs(room[2] - CONTROLS_WIDTH) <= 0.5,
           {"declared": shape.get("controls"), "want": [start_, center], "element": room, "width": CONTROLS_WIDTH})
-    bar, holes = expected(tree)
     off = compare(shape.get("drag"), bar, holes) if bar else ["no bar"]
     check(f"{tag}.{size}.region", bar is not None and not off,
           {"declared": shape.get("drag"), "bar": bar, "holes": dict(zip(HOLES, holes)), "differing": off[:8], "n": len(off)})
     return w, bar, holes
 
 
-def settled(a, ctl, want_width=None, timeout=10):
-    """The app's tree and the window, once the declared region's width is the bar's."""
+def settled(a, ctl, size, want_width=None, timeout=10):
+    """The app's tree, once its bar is the toolbar size's (BARS) and the declared region's added
+    rectangle is the bar, within a point (or None)."""
     def ready():
         a.inspect.idle(3)
         tree = a.tree()
-        bar, _ = expected(tree)
+        win = find(tree, "win")
+        bar = win["children"][0]["bounds"] if win and win.get("children") else None
         w = the_window(ctl)
         drag = ((w or {}).get("shape") or {}).get("drag") or []
-        adds = [r for r in drag if r[0] == "add"]
-        if not bar or not adds or (want_width and abs(w["width"] - want_width) > 1):
+        adds = [r[1:] for r in drag if r[0] == "add"]
+        if not bar or abs(bar[3] - BARS[size]) > 0.5 or len(adds) != 1 or (want_width and abs(w["width"] - want_width) > 1):
             return None
-        return tree if abs(max(r[1] + r[3] for r in adds) - (bar[0] + bar[2])) <= 1 else None
+        return tree if all(abs(p - q) <= 1 for p, q in zip(adds[0], bar)) else None
     return wait_for(ready, timeout, 0.2)
 
 
@@ -185,13 +194,13 @@ def run(scale, work):
     a = None
     try:
         a = open_app(10 + scale, rt, name)
-        tree = settled(a, ctl) or a.tree()
-        w, bar, holes = declared(ctl, tree, tag, "large")
+        tree = settled(a, ctl, "large") or a.tree()
+        w, bar, holes = declared(a, ctl, tree, tag, "large")
         if not w or not bar:
             return
         a.action("win-size-regular")
-        tree = settled(a, ctl) or a.tree()
-        w, bar, holes = declared(ctl, tree, tag, "regular")
+        tree = settled(a, ctl, "regular") or a.tree()
+        w, bar, holes = declared(a, ctl, tree, tag, "regular")
 
         # Stopped: a drag in the region moves the window, at once and after 3 s; one on the
         # toolbar's button does not, before them.
@@ -228,11 +237,11 @@ def run(scale, work):
             x, y = w["x"] + at[0], w["y"] + at[1]
             ask(ctl, {"cmd": "test_click", "x": x, "y": y})
             ask(ctl, {"cmd": "test_click", "x": x, "y": y})
-            tree = settled(a, ctl, want_width=OUTPUT[0], timeout=15)
+            tree = settled(a, ctl, "regular", want_width=OUTPUT[0], timeout=15)
             w = the_window(ctl)
             check(f"{tag}.zoomed", tree is not None and w and abs(w["width"] - OUTPUT[0]) <= 1, {"width": w and w["width"], "output": OUTPUT[0]})
             if tree:
-                declared(ctl, tree, f"{tag}.zoomed", "regular")
+                declared(a, ctl, tree, f"{tag}.zoomed", "regular")
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
     finally:
