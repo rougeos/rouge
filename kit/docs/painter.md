@@ -1,7 +1,8 @@
 # The desktop's painter
 
 The compositor draws every window's frame (its title bar, the buttons, the title, the shadow, the
-rounded corners) and the cursor from pieces that a process of the shell paints for it: the
+rounded corners), the cursor and the spinner over a window whose app is not answering from pieces
+that a process of the shell paints for it: the
 painter. The painter is a kit app with no window. It names the set of pieces it paints (a look),
 and the compositor asks it for each piece it needs, by kind, state, size, scale and appearance.
 The app answers with a tree; the framework renders it off screen, at exactly the size asked
@@ -29,10 +30,17 @@ painter.serve("rouge", request => {
 ```
 
 - **The request** (`PieceRequest`): `piece` (`barStart`, `barMiddle`, `barEnd`, `button`,
-  `shadow`, `cornerMask`, `title`, `cursor`), its size in points (`width`, `height`) and in pixels
-  (`pixelWidth`, `pixelHeight`), `scale`, `appearance`; then, by piece: `isActive` (bars, titles,
-  shadows), `button` (`close`, `minimize`, `zoom`) and `look` (`normal`, `hover`, `pressed`,
-  `inactive`), `radius` in points (shadows, corner masks), `title`, `cursor` and `frame`.
+  `shadow`, `cornerMask`, `title`, `cursor`, `spinner`), its size in points (`width`, `height`)
+  and in pixels (`pixelWidth`, `pixelHeight`), `scale`, `appearance`; then, by piece: `isActive`
+  (bars, titles, shadows), `button` (`close`, `minimize`, `zoom`) and `look` (`normal`, `hover`,
+  `pressed`, `inactive`), `radius` in points (shadows, corner masks), `title`, `cursor` and
+  `frame`, and the spinner's `phases` (116) and `columns` (11).
+- **The spinner** (D202): one square sheet of its phases, `columns` cells a row, left to right
+  then top to bottom, the first `phases` of them one clockwise turn starting at twelve o'clock
+  (the rest are not read). The compositor asks for 32-point cells (at most 92 pixels each, so the
+  sheet is at most 1012 pixels a side and under 4 MiB), always light, and copies one cell a frame
+  by its clock; each cell must be exactly its pixels, nothing drawn into its neighbors. A request
+  of another state, not square or not of whole cells is answered as failed here.
 - **The answer**: a tree, or `{ element, ... }` with the numbers in points that two pieces have: a
   shadow's `corner` (the nine-slice corner, at most half the smaller side) and `reach` (how far it
   reaches outside the window, at most `corner`); a cursor's `hotspot`. `paint` may be async. A
@@ -141,5 +149,7 @@ The same part then starts the desktop's painter app as the shell starts it (`kit
 its tone and the line under it; the controls in the accent, each a step darker, grey when
 inactive; a title's ink; a corner mask; the active shadow refused (`badNumbers`) and the inactive
 one painted, at the compositor's size on `main`; the active one painted when asked large enough;
-a cursor refused. It reports the app's resident size (`painter.app.scale-N.painter-rss-kb`) with
+a cursor refused; the spinner's sheet, phase 0 and a quarter turn read on the track's circle
+(the accent arc where it should be, the grey track elsewhere); a sheet at the bound of 1012 pixels
+painted, and one a cell larger never asked. It reports the app's resident size (`painter.app.scale-N.painter-rss-kb`) with
 the C library's defaults, and once more with `MALLOC_MMAP_THRESHOLD_=65536`.
