@@ -682,9 +682,7 @@ fn main() {
                 let (cw, ch) = cx.state.size;
                 if cw > 0 && ch > 0 && (cw, ch) != (wn.w, wn.h) {
                     (wn.w, wn.h) = (cw, ch);
-                    let buf = cx.buffer(wn.w, wn.h, wn.rgb);
-                    wn.surface.attach(Some(&buf), 0, 0);
-                    wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+                    cx.draw(wn);
                 }
                 wn.surface.damage_buffer(0, 0, 1, 1);
                 wn.surface.commit();

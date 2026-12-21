@@ -3969,9 +3969,20 @@ def scales(renderer, target, work):
         return wait_for(ok, 8, 0.2)
 
     def differ(a, b):
+        """How many pixels differ, and where (their bounding box, the first
+        few with both values)."""
         if a is None or b is None:
             return -1
-        return sum(1 for ra, rb in zip(a, b) for i in range(0, len(ra), 4) if ra[i:i + 3] != rb[i:i + 3])
+        n, box, some = 0, None, []
+        for y, (ra, rb) in enumerate(zip(a, b)):
+            for i in range(0, len(ra), 4):
+                if ra[i:i + 3] != rb[i:i + 3]:
+                    n += 1
+                    x = i // 4
+                    box = (min(box[0], x), min(box[1], y), max(box[2], x), max(box[3], y)) if box else (x, y, x, y)
+                    if len(some) < 4 or n % 5000 == 0:
+                        some.append(((x, y), tuple(ra[i:i + 3]), tuple(rb[i:i + 3])))
+        return f"{n} in {box}, e.g. {some[:8]}" if n else 0
 
     fresh = {}
     for scale in (1, 2):
@@ -3984,6 +3995,7 @@ def scales(renderer, target, work):
             ws = sorted(q(ctl, {"cmd": "windows"}).get("windows", []), key=lambda w: w["id"])
             r = pic(ctl)
             seen = [(w["id"], w["x"], w["y"], w["width"], w.get("decorated"), pixel(r, int((w["x"] + 4) * scale), int(w["y"] * scale) - 1) if r else None) for w in ws]
+            print("   windows fresh:", [(w[0], w[1], w[2], w[3]) for w in seen], flush=True)
             check(fresh[scale] is not None, f"{name}: a fresh start at {scale} shows its scene with the frame's pieces at {scale}: {seen} (live change, fresh {scale})")
         finally:
             finish(comp, log, probes)
@@ -4007,6 +4019,8 @@ def scales(renderer, target, work):
             b("redraw")
             pic_now = settled(ctl, scale, fresh.get(scale))
             n = differ(pic_now or pic(ctl), fresh.get(scale))
+            if pic_now is None:
+                print("   windows now:", [(w["id"], w["x"], w["y"], w["width"], w["height"]) for w in q(ctl, {"cmd": "windows"}).get("windows", [])], flush=True)
             check(pic_now is not None, f"{name}: changed to {scale} at run time{' and back' if back else ''}, the picture is a fresh start's at {scale}: {n} pixels differ (live change, picture at {scale})")
         after = frames(ctl) if q(ctl, {"cmd": "frames"}).get("ok") else 0
         check(after > before, f"{name}: a change of scale draws the output again: {before} to {after} frames (live change, damage)")
