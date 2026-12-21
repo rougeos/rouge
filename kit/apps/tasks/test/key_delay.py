@@ -258,7 +258,7 @@ def app_inputs(a, since):
 
 def analyse(rec, sent, base, inputs):
     frames = sorted(rec["frames"], key=lambda f: f["at"])
-    drawn, answered, updates, encodes, misses = [], [], [], [], 0
+    drawn, answered, updates, encodes, views, built, misses = [], [], [], [], [], [], 0
     runs = []
     for i, ((t0, t), _) in enumerate(sent):
         n = len(base) + i + 1
@@ -271,10 +271,14 @@ def analyse(rec, sent, base, inputs):
             drawn.append(f["at"] - t0)
             updates.append(f.get("update"))
             encodes.append(f.get("encode"))
+            views.append(f.get("view"))
+            built.append(f.get("built"))
         answered.append(a - t0 if a else None)
     gaps = [b["at"] - a["at"] for a, b in zip(frames, frames[1:])]
     return {"keys": len(sent), "not_drawn": misses, "wtype_run_ms": spread(runs), "key_to_frame_ms": spread(drawn), "key_to_app_ms": spread(answered),
-            "frame_update_ms": spread(updates), "frame_encode_ms": spread(encodes), "frames": len(frames),
+            "frame_update_ms": spread(updates), "frame_view_ms": spread(views), "frame_built": spread(built),
+            "frame_encode_ms": spread(encodes), "frames": len(frames),
+            "assistive": any(f.get("assistive") for f in frames),
             "frame_gap_ms": spread(gaps)}
 
 
