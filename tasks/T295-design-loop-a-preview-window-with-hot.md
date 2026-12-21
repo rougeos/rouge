@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:39Z
+updated: 2026-12-21T07:05Z
 ---
 
 ## Goal
@@ -104,3 +104,4 @@ What is missing:
   - Tasks behaviour 96 PASS, 0 FAIL;
   - the three design-round pictures.
   - Pushed 87da9d34 (the preview window no longer takes the Tasks app's minimum size); run 50744407836 started.
+- 2026-12-21T07:05Z Run 50744407836 passed on 87da9d34, the head with main merged in. Reported to the coordinator for landing.

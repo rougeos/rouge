@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T06:49Z
+updated: 2026-12-21T07:06Z
 ---
 
 ## Goal
@@ -172,3 +172,8 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - the order of landings: the lock screen (kit/t232-scene) lands first, then this branch merges origin/main once;
   - a yes or no on adding isPressed to the library's Pressable, which the Control Center's toggle tiles need for the conversion to D212.
 - 2026-12-21T06:49Z Merged origin/main (after the lock screen landed) at e4928502: two conflicts resolved (decisions/README.md rows in order; desktop.tsx imports). Converted to D212: the Control Center's tiles, the detail's back button, its choice rows and the output button start from tiwi(Pressable); no pressable() and no spread left in this branch's files. Pressable takes isPressed (approved by the coordinator), with a README line and a unit check in packages/components/test/pressable.test.mjs, seen failing on e4928502 before the fix in 8b98456a. Remote runs started: the unit suite (type check, structure, npm tests, pictures and checks at scale 1 and 2) and the prototypes' behaviour part.
+- 2026-12-21T07:06Z Remote checks on 8b98456a:
+  - unit suite passed: type check, structure, npm tests with the new Pressable check, task tool;
+  - pictures suite passed: snapshots and their checks at scale 1 and 2;
+  - prototypes' behaviour passed when run alone. One run beside the pictures suite (6.6 GB peak, the two slots busy) failed onblack.edge-eases-into-rest on uneven frame times; run alone, every speed falls after the peak and the last steps are 0.02 to 0.03 pt.
+  - Workflow run 50748400245 started by hand on 8b98456a (its head commit carries [skip ci]).
