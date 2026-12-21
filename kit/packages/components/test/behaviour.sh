@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -42,6 +42,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry selection.tsx --
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx --css app.css --out dist/inlineText.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry truncateFade.tsx --css app.css --out dist/truncateFade.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry edgeFade.tsx --css app.css --out dist/edgeFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
@@ -96,6 +97,7 @@ if want inline-text; then timeout 300 python3 packages/components/test/inline_te
 # Hebrew title, over an opaque and a translucent ground, light and dark; the whole string as
 # the accessible name (T315).
 if want truncate-fade; then timeout 300 python3 packages/components/test/truncate_fade.py || failed=$((failed + $?)); fi
+if want edge-fade; then timeout 300 python3 packages/components/test/edge_fade.py || failed=$((failed + $?)); fi
 # A table's pressed header and its resizable columns, with real pointer input (T191).
 if want table-columns; then timeout 300 python3 packages/components/test/table_columns.py || failed=$((failed + $?)); fi
 # Shell surfaces: a background, a bar that reserves its height, an overlay presses go through, a
