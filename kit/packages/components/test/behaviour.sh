@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -135,6 +135,10 @@ if want prototype-windows; then timeout 300 python3 apps/prototypes/test/windows
 # Spell checking: a prose field marks a misspelled word and only it; a password, a search field,
 # a token field and a field turned off mark none; turned off and on again (T317).
 if want spelling; then timeout 300 python3 packages/components/test/spelling.py || failed=$((failed + $?)); fi
+# Checks that exist only to prove a patch we carry on the renderer that nothing else sees: a
+# frame's presentation confirmed by the compositor (T042; patches/rune/README.md, "What proves
+# each patch").
+if want patches; then timeout 300 python3 packages/components/test/patches.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi
