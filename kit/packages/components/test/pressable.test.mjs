@@ -80,7 +80,8 @@ test("with nothing given, usePressable is what pressable() was", () => {
   for (const input of inputs) {
     let old;
     const Old = () => { old = m.pressable(input, m.useForced(input.forceState)); return null; };
-    act(() => { create(h(Old)).unmount(); });
+    const r = render(h(Old));
+    act(() => r.unmount());
     assert.deepEqual(hostOf(input, undefined), old);
   }
 });
@@ -129,17 +130,17 @@ test("what a parent gives reaches the first pressable control below it, and noth
   const given = { isOpen: true, popup: "menu", testID: "given", onPress: () => {} };
   let inner;
   const Probe = () => { inner = m.usePressable({ label: "Inner" }); return null; };
-  for (const control of [
-    h(m.Button, null, "Outer", h(Probe)),
-    h(m.IconButton, { icon: m.plus, label: "Outer" }, h(Probe)),
-    h(m.Checkbox, { label: "Outer" }, h(Probe)),
+  for (const [control, drawsChildren] of [
+    [h(m.Button, null, "Outer", h(Probe)), true],
+    [h(m.IconButton, { icon: m.plus, label: "Outer" }, h(Probe)), false],
+    [h(m.Checkbox, { label: "Outer" }, h(Probe)), true],
   ]) {
     inner = undefined;
     const r = render(h(m.PressableContext.Provider, { value: given }, control));
     const [outer] = byTestID(r, "given");
     assert.ok(outer, `${control.type.name ?? "control"} took what was given`);
     assert.equal(outer.props["aria-haspopup"], "menu");
-    // A Checkbox draws its children only as its label's text; Button and IconButton draw them.
+    assert.equal(inner !== undefined, drawsChildren);
     if (inner) {
       assert.equal(inner.testID, undefined);
       assert.equal(inner["aria-haspopup"], undefined);
