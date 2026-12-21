@@ -29,9 +29,9 @@ Across the apps:
 ## How they are built and delivered (D203, owner, 2026-12-21)
 
 - They live in this repository, in a top-level `apps` folder.
-- Settings and the desktop's own pieces ship in the OS image ("OS + Settings + DE to be shipped with the desktop"); every other app here is installed from the store as a Flatpak, on one shared framework Flatpak.
-- What ships in the image is meant to be written in pure Rust ("so that we don't need a copy of Node outside of flatpak deps").
-- Not decided: whether Files and the app store ship in the image too (Q212), and the order for pure Rust (Q213).
+- Settings, Files and the desktop's own pieces ship in the OS image ("OS + Settings + DE to be shipped with the desktop"; "Files yes"); every other app here except the store is installed from the store as a Flatpak, on one shared framework Flatpak.
+- They are written in TSX for now, with Node in the image, and move to Rust later: "let's keep things TSX for now, with Node in the image. We'll move things to Rust later when we've built confidence."
+- Not decided: the app store (Q212). "Store I'm not sure. [...] I'm just unsure about tying store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck."
 
 ## Not decided (the owner's words)
 
@@ -44,6 +44,5 @@ Across the apps:
 - **Q208:** which settings of an app live in Settings and which in the app; the accounts section.
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).
 - **Q210:** "agent transparent access" to the passwords manager: what it means and what guards it.
-- **Q212:** Files and the app store: in the OS image or installed.
-- **Q213:** the order for writing the image's pieces in pure Rust.
+- **Q212:** the app store: in the OS image, or a bundled, non-removable Flatpak that updates on its own.
 - To confirm: the video player meant by "INAA"; which other apps go to other platforms; which adapters for closed services are possible at all.

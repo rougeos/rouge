@@ -1,6 +1,6 @@
 ---
 id: D203
-title: How our own apps are built and delivered; installed apps share one framework Flatpak, and the desktop and Settings ship in the OS image
+title: How our own apps are built and delivered; installed apps share one framework Flatpak, and the desktop, Settings and Files ship in the OS image
 status: decided
 date: 2026-12-21
 decided_by: owner on the orchestrator's proposal
@@ -19,13 +19,15 @@ specs:
 
 Our own apps live in this repository, in a top-level `apps` folder. Apps installed from the store
 share one copy of the app framework, which we deliver and sign as a Flatpak that apps depend on.
-The desktop's own pieces and Settings ship in the OS image, not as Flatpaks, and what ships in the
-image is meant to be written in pure Rust, so that Node is needed only as a dependency of the
-framework Flatpak.
+The desktop's own pieces, Settings and Files ship in the OS image, not as Flatpaks. They are
+written in TSX for now, with Node in the image, and move to Rust later, "when we've built
+confidence". Whether the app store ships in the image is not decided.
 
-**Status:** decided on 2026-12-21 by the owner, answering three of four questions on task T244,
-on a proposal by the desktop's coordinator that the base system's coordinator had read and agreed
-with. Nothing of it is built. Two points of the third answer are not decided (below).
+**Status:** decided on 2026-12-21 by the owner, on a proposal by the desktop's coordinator that
+the base system's coordinator had read and agreed with. The answer came in two parts the same day
+on task T244: the first answered three of four questions; the second answered the two points of
+the third that were asked back (Files, and the order for Rust), and left the store open. Nothing
+of it is built.
 
 ## Context
 
@@ -70,6 +72,19 @@ Owner, 2026-12-21, answering T244:
 The fourth answer, about permission reasons, is recorded in
 [D204](D204-an-app-may-give-a-reason-for-each-permission.md).
 
+Two points of the third answer were asked back: whether Files and the app store ship in the image
+too, and in what order the image's pieces are written in pure Rust (keep designing in TSX with
+Node in the image and rewrite later; the Rust interface first; or no pure Rust). The owner, the
+same day, second answer on T244:
+
+> 1. Files yes. Store I'm not sure. We will be bundling some flatpaks in the image anyway. I'm
+> just unsure about tying store updates to OS updates. Could we make some flatpaks non removable
+> maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck. 2. I think we'll
+> move the core components to Rust anyway, so that shouldn't be a problem. And Node will end up in
+> the image as the flatpak shared layer, but if we can avoid having 2 copies of it it's probably
+> for the better. But yes, let's keep things TSX for now, with Node in the image. We'll move
+> things to Rust later when we've built confidence.
+
 ## How it is read
 
 - **1.** Our apps live in this repository, in a top-level `apps` folder beside `kit/`, the
@@ -80,29 +95,43 @@ The fourth answer, about permission reasons, is recorded in
   and sign. Its form (a whole runtime from our freedesktop-sdk pin, or an extension over the stock
   Freedesktop platform), its name, the remote it comes from and how it is signed are not decided:
   the base system's coordinator proposes them with numbers (task T245). Its Node is the same
-  element as the image's (T231), built once, for as long as the image carries Node.
+  element as the image's (T231), built once, for as long as the image carries Node. The owner's
+  aim (second answer): Node will be in the image anyway, through the framework Flatpak bundled
+  there, and two copies of it (the image's own and the Flatpak's) are to be avoided if we can.
 - **3.** "OS + Settings + DE" is read as: the desktop's own pieces (the background, the menu bar,
   the dock, notifications, the launcher) and Settings ship in the OS image. "Shipped with the
   desktop" is read as shipped with the OS, which carries the desktop; that is the coordinator's
-  reading, stated to the owner in the question asked back on T244. The second sentence states the
-  direction that what the image ships is written in pure Rust, so that the image needs no Node
-  and Node exists only as a dependency of the framework Flatpak. It agrees with D66.
+  reading, stated to the owner in the question asked back on T244. **Files** ships in the image
+  too ("Files yes").
+- **Rust, and when.** The first answer named pure Rust for what the image ships, so that Node is
+  not needed outside the Flatpak's dependencies. The second set the order: what ships in the image
+  is written in TSX for now, with Node in the image, and moves to Rust later ("We'll move things
+  to Rust later when we've built confidence"). No work on the Rust interface is started for this
+  now. It agrees with D66 (the shell in Rust eventually, prototyped in TypeScript).
+- **An expectation, not a decision:** "I think we'll move the core components to Rust anyway". No
+  date and no order are attached to it.
+- **A fact from the owner for the base system, not a design:** "We will be bundling some flatpaks
+  in the image anyway."
 
 ## Not decided
 
-- **Files and the app store.** The proposal put both in the image; the owner named neither.
-  Asked back on T244 (Q212).
-- **The order for pure Rust.** The Rust interface for writing apps is not built (its style macro
-  exists; the component library is TSX). Whether the image's pieces keep being designed in TSX
-  meanwhile, with Node in the test image until the last is rewritten, or whether the Rust
-  interface comes first, is asked back on T244 (Q213).
+- **The app store** (Q212). The owner is not sure. Their doubt, in their words: "I'm just unsure
+  about tying store updates to OS updates." Their idea, also theirs: some Flatpaks are bundled in
+  the image and made non-removable, "Just hidable in the UI, like on iOS", "so that users can't
+  get stuck". Whether the store is such a bundled, non-removable Flatpak that updates on its own,
+  and whether the base system can provide bundled and non-removable Flatpaks, waits on the base
+  system's coordinator.
+- **How one copy of Node is reached** (the owner's aim above): not designed.
+- **When the image's pieces and the core components move to Rust:** later, not placed.
 - **The framework Flatpak's form**, name, remote and signing (T245).
 - **The namespace of our apps' ids** (T242).
 
 ## Why
 
-The owner gave no reason beyond the words above. The reasons below are the proposal's: the
-desktop coordinator's recommendation, which the base system's coordinator agreed with. They are
+The owner's own reasons are only those in the words above: TSX for now and Rust "later when
+we've built confidence"; one copy of Node rather than two, as "probably for the better"; and, for
+the store, the doubt about tying its updates to OS updates. The reasons below are the proposal's:
+the desktop coordinator's recommendation, which the base system's coordinator agreed with. They are
 not the owner's statements.
 
 - **This repository:** the framework changes every day and publishes nothing; an app beside it
@@ -118,14 +147,16 @@ not the owner's statements.
   contract they were tested with, and an OS update is atomic and can be rolled back, which an
   update of the desktop alone could not be (the base system's coordinator's reason). They also
   cannot be ordinary Flatpaks: they draw on connections the compositor hands them.
-- **Settings in the image** (the proposal's reason for the system apps): it is part of the OS,
-  always there, not removable, and built and updated with it.
+- **Settings and Files in the image** (the proposal's reason for the system apps): they are part
+  of the OS, always there, not removable, and built and updated with it; Files also keeps a folder
+  cache with no window open (D91) and shows all of the user folder.
 
 ## Costs and consequences accepted
 
 - We carry a framework Flatpak, its remote and its signing, as the store needs anyway.
-- A fix to the desktop or to Settings reaches users only with an OS release.
-- Settings is not sandboxed. The base system's coordinator agreed to that under three conditions,
+- A fix to the desktop, to Settings or to Files reaches users only with an OS release.
+- The image carries Node and the framework's JavaScript side until its pieces move to Rust.
+- Settings and Files are not sandboxed. The base system's coordinator agreed to that under three conditions,
   which apply to every system app shipped unsandboxed: it runs as the user with no privilege of
   its own, and anything privileged goes through a service that checks its caller; nothing that
   parses content the user did not write runs inside it (a sandboxed helper does); and the unit
@@ -138,6 +169,7 @@ not the owner's statements.
 ## Supersedes and superseded by
 
 Refines D21 (which of our apps are Flatpaks) and D73 (one repository: our apps are in it too).
+Answers Q213; narrows Q212 to the store.
 Supersedes nothing.
 
 ## Where the detail lives

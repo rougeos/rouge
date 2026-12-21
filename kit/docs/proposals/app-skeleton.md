@@ -8,10 +8,11 @@ with the rest of what an app needs around it.
 **The owner's answers (2026-12-21), recorded in [D203](../../../decisions/D203-how-our-apps-are-built-and-delivered.md)
 and [D204](../../../decisions/D204-an-app-may-give-a-reason-for-each-permission.md):** our apps live in
 this repository, in a top-level `apps` folder; installed apps share one framework Flatpak that we
-deliver and sign; the desktop's pieces and Settings ship in the OS image; the first-launch dialog
-shows an app's reason for a permission when the app gives one. **Still open,** asked back on T244:
-whether Files and the app store are in the image too, and the order in which the image's pieces
-are written in pure Rust. Each question in section 7 carries its answer. The rest of this document
+deliver and sign; the desktop's pieces, Settings and Files ship in the OS image, written in TSX for
+now with Node in the image and moved to Rust later; the first-launch dialog shows an app's reason
+for a permission when the app gives one. **Still open:** the app store (Q212: in the image, or a
+Flatpak bundled in the image and made non-removable, updating on its own; it waits on the base
+system). Each question in section 7 carries its answer. The rest of this document
 is the proposal as it was put, not rewritten.
 
 How a line was checked: **measured** means read from a file or a run, with where; **read** means
@@ -749,9 +750,15 @@ store, update on their own and run in the sandbox.
 > copy of Node outside of flatpak deps." Read as: the desktop's own pieces and Settings ship in the
 > OS image ("with the desktop" taken to mean with the OS, which carries the desktop), and what
 > ships in the image is to be written in pure Rust, so that Node exists only as a dependency of
-> the framework Flatpak. **Open** (asked back on T244, Q212 and Q213): whether Files and the app
-> store are in the image too (the owner did not name them), and the order for pure Rust (the Rust
-> interface is not built).
+> the framework Flatpak. Asked back on T244, the owner answered the same day: "1. Files yes. Store
+> I'm not sure. We will be bundling some flatpaks in the image anyway. I'm just unsure about tying
+> store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in
+> the UI, like on iOS), so that users can't get stuck. 2. I think we'll move the core components
+> to Rust anyway, so that shouldn't be a problem. And Node will end up in the image as the flatpak
+> shared layer, but if we can avoid having 2 copies of it it's probably for the better. But yes,
+> let's keep things TSX for now, with Node in the image. We'll move things to Rust later when
+> we've built confidence." So Files ships in the image too, and the image's pieces are TSX for now
+> with Node in the image (D203). **Open:** the app store (Q212).
 
 **4. Should an app say why it wants each permission?**
 Your first-launch dialog (one dialog listing what the app asks for) could show a short reason
