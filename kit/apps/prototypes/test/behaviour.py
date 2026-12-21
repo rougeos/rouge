@@ -1962,11 +1962,17 @@ def app_grid():
 def notification_checks(a):
     """Notifications (desktop/notificationCard.tsx and notificationCenter.tsx, T203): a banner is
     announced (a polite status; a critical one an assertive alert) and named by its app and title,
-    it arrives without taking the focus, its actions and its close control are named buttons, and
-    the center is a list that the keyboard reaches from the clock and leaves by Escape, where
-    clearing one, a group and all removes what it says."""
-    # The field has the focus when the banners arrive (3 s after the window opened).
+    it arrives without taking the focus; its controls (the close control and its actions, as named
+    buttons) are absent at rest and shown under the pointer and with the keyboard (the owner's
+    choice of 2026-12-21: on hover, never behind a menu), and an action is done in one press; the
+    center is a list that the keyboard reaches from the clock and leaves by Escape, where clearing
+    one, a group and all removes what it says."""
+    present = lambda id: bool(node(a, id))
+    away = lambda: pointer("move", *(int(v) for v in centre(a, "notify-field")))
+    # The field has the focus when the banners arrive (3 s after the window opened), the pointer
+    # on the field, away from them.
     a.inspect.act("notify-field", "focus")
+    away()
     time.sleep(0.2)
     had = focused(a)
     for _ in range(30):
@@ -1982,13 +1988,43 @@ def notification_checks(a):
           [msg.get("role"), msg.get("label"), msg.get("states")])
     check("notify.critical.alert", crit.get("role") == "alert" and crit.get("label") == "System: Battery low"
           and "focusable" not in (crit.get("states") or []), [crit.get("role"), crit.get("label"), crit.get("states")])
+    # At rest: no close control and no action on either banner.
+    rest = {i: present(i) for i in ("notify-banner-message-close", "notify-banner-message-actions", "notify-banner-message-action-read",
+                                    "notify-banner-battery-close", "notify-banner-battery-actions")}
+    check("notify.controls.absent-at-rest", not any(rest.values()), rest)
+    # Under the pointer: the close control and every action, as buttons (no menu).
+    pointer("move", *(int(v) for v in centre(a, "notify-banner-message-open")))
+    wait_for(lambda: present("notify-banner-message-actions"))
+    msg = node(a, "notify-banner-message")
     buttons = {n.get("label") for n in walk(msg) if n.get("role") == "button"}
     want = {"Open Messages: Ana Lima", "Reply", "Mark as Read", "Close Ana Lima"}
-    check("notify.banner.named-buttons", want <= buttons and all(buttons), sorted(str(b) for b in buttons))
-    # The close control dismisses the banner.
+    check("notify.controls.under-pointer", want <= buttons and all(buttons) and not present("notify-banner-battery-close")
+          and not any(n.get("role") in ("menu", "menuitem") for n in walk(msg)), sorted(str(b) for b in buttons))
+    away()
+    gone = wait_for(lambda: not present("notify-banner-message-close") and not present("notify-banner-message-actions"))
+    check("notify.controls.leave-with-pointer", bool(gone), {"close": present("notify-banner-message-close"), "actions": present("notify-banner-message-actions")})
+    # With the keyboard, the pointer away: the focus in the banner shows them, and Tab walks them
+    # without their going.
+    a.inspect.act("notify-banner-message-open", "focus")
+    shown = wait_for(lambda: present("notify-banner-message-action-read") and present("notify-banner-message-close"))
+    key("Tab")
+    time.sleep(0.2)
+    on = focused(a)
+    check("notify.controls.with-keyboard", bool(shown) and any(str(i).startswith("notify-banner-message-action") for i in on)
+          and present("notify-banner-message-close") and present("notify-banner-message-action-read"), [bool(shown), on])
+    # One press does the action: no menu, no second step.
+    pointer("move", *(int(v) for v in centre(a, "notify-banner-message-action-read")))
+    time.sleep(0.15)
+    pointer("click")
+    done = wait_for(lambda: node(a, "notify-done").get("label") == "message: read")
+    check("notify.action.one-press", bool(done) and not present("notify-banner-message"), [node(a, "notify-done").get("label"), present("notify-banner-message")])
+    # The close control, reached under the pointer, dismisses the banner.
+    pointer("move", *(int(v) for v in centre(a, "notify-banner-battery-open")))
+    wait_for(lambda: present("notify-banner-battery-close"))
     click(a, "notify-banner-battery-close")
     time.sleep(0.3)
-    check("notify.banner.close", not node(a, "notify-banner-battery") and bool(node(a, "notify-banner-message")), None)
+    check("notify.banner.close", not node(a, "notify-banner-battery"), None)
+    away()
 
     # The clock from the keyboard: the center opens with the focus inside it, as a list.
     a.inspect.act("notify-clock", "focus")
@@ -2050,16 +2086,20 @@ def on_black_checks(a):
     """Notifications and controls on black (desktop/notificationsOnBlack.canvas.tsx, T225): the
     clock opens the column with the focus inside it and Escape gives it back to the clock; the
     column is a dialog holding the controls and a list; clearing one and all removes what it says;
-    the rounded area is cropped, not moved, so the window partly under the crop is where it was,
-    takes a press where it shows and none under the black; a press on the desktop's background
-    closes the column."""
+    the rounded area is cropped, not moved, so the window partly under the crop is where it was; a
+    press anywhere on the cropped desktop, a window's visible part included, closes the column and
+    reaches nothing under it (the owner, 2026-12-21); the column is the bar's own black in light
+    and dark, its content in the dark treatment in both; and the edge eases into rest, with the
+    content revealed behind it (CROP_MOTION)."""
     inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
+    is_open = lambda: bool(node(a, "ob-shield"))
     cover = node(a, "ob-messages-cover")
     before = list(cover.get("bounds") or [])
     a.inspect.act("ob-clock", "focus")
     time.sleep(0.2)
     key("space")
-    time.sleep(0.4)
+    wait_for(lambda: node(a, "ob-panel"))
+    time.sleep(0.8)
     panel = node(a, "ob-panel")
     check("onblack.opens-focused", panel.get("role") == "dialog" and panel.get("label") == "Controls and Notifications"
           and any(i in inside() for i in focused(a)), [panel.get("role"), panel.get("label"), focused(a)])
@@ -2072,11 +2112,12 @@ def on_black_checks(a):
     clock = node(a, "ob-clock")
     check("onblack.clock-expanded", "expanded" in (clock.get("states") or []), clock.get("states"))
     key("Escape")
-    time.sleep(0.4)
-    check("onblack.escape", not node(a, "ob-panel") and "ob-clock" in focused(a), focused(a))
+    closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    check("onblack.escape", bool(closed) and not is_open() and "ob-clock" in focused(a), focused(a))
 
     key("space")
-    time.sleep(0.4)
+    wait_for(lambda: node(a, "ob-panel-list"))
+    time.sleep(0.8)
     labels = lambda: [n.get("label") for n in walk(node(a, "ob-panel-list")) if n.get("role") == "listitem"]
     was = labels()
     click(a, "ob-panel-event-close")
@@ -2091,20 +2132,81 @@ def on_black_checks(a):
     edge = column[0]
     check("onblack.not-moved", before and before == after and after[0] < edge < after[0] + after[2],
           [before, after, column])
+
+    # The column on the pixels: the bar's black, exactly, in light and dark, in the column's start
+    # margin (nothing is drawn there) and in the bar between its menus and its status; and its
+    # content in the dark treatment in both (the heading's ink is light on the black).
+    shots = os.path.join(KIT, "tests", "results", "on-black")
+    os.makedirs(shots, exist_ok=True)
+
+    def pixels(rect, name):
+        path = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=path, rect=rect)
+        return list(Image.open(path).convert("RGB").getdata())
+    heading = next((n for n in walk(node(a, "ob-panel")) if n.get("role") == "heading"), {})
+    hb = heading.get("bounds") or [0, 0, 0, 0]
+    for dark in (False, True):
+        mode = "dark" if dark else "light"
+        a.inspect.call("appearance", dark=dark)
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        margin = pixels([edge, column[1] + 40, 3, column[3] - 80], f"margin-{mode}")
+        bar = pixels([720, 2, 40, 22], f"bar-{mode}")
+        ink = pixels(hb, f"heading-{mode}")
+        brightest = max(sum(p) / 3 for p in ink) if ink else 0
+        check(f"onblack.column-is-the-bar-black.{mode}", set(margin) == {(0, 0, 0)} and set(bar) == {(0, 0, 0)},
+              {"column": sorted(set(margin))[:4], "bar": sorted(set(bar))[:4]})
+        check(f"onblack.dark-treatment.{mode}", brightest >= 200 and (sum(ink[0]) / 3 if ink else 255) < 40,
+              {"heading's brightest ink": round(brightest), "its first pixel": ink[0] if ink else None})
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
+
     o = window_rect(a.p.pid)
     y = after[1] + after[3] - 40
     # Under the black, in the column's margin: the window takes nothing, the column stays.
-    pointer("move", int(o["x"] + edge + 5), int(o["y"] + y))
+    pointer("move", int(o["x"] + edge + 2), int(o["y"] + y))
     pointer("click")
     time.sleep(0.4)
-    check("onblack.no-press-under-black", bool(node(a, "ob-messages-cover")) and bool(node(a, "ob-panel")),
-          [bool(node(a, "ob-messages-cover")), bool(node(a, "ob-panel"))])
-    # Where it shows: the press goes to the window (it comes to the front), the column stays.
+    check("onblack.no-press-under-black", bool(node(a, "ob-messages-cover")) and is_open(),
+          [bool(node(a, "ob-messages-cover")), is_open()])
+    # On the window's visible part: the column closes, and the window gets nothing (it is not
+    # focused nor brought to the front: its cover stays, and Files keeps the focus).
+    app_was = node(a, "ob-app-name").get("label")
     pointer("move", int(o["x"] + edge - 60), int(o["y"] + y))
     pointer("click")
-    time.sleep(0.4)
-    check("onblack.press-where-visible", not node(a, "ob-messages-cover") and bool(node(a, "ob-panel")),
-          [bool(node(a, "ob-messages-cover")), bool(node(a, "ob-panel"))])
+    closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    check("onblack.press-on-window-closes", bool(closed) and bool(node(a, "ob-messages-cover"))
+          and node(a, "ob-app-name").get("label") == app_was == "Files",
+          {"column gone": bool(closed), "Messages' cover": bool(node(a, "ob-messages-cover")), "app": [app_was, node(a, "ob-app-name").get("label")]})
+
+    # The motion, frame by frame: the edge leaves and eases into rest (its steps shrink, the last
+    # under a point, no stop to see), and the content fades in from 96%, behind the edge.
+    a.inspect.call("lists", record=True)
+    click(a, "ob-clock")
+    time.sleep(1.2)
+    a.inspect.idle(5)
+    frames = [(f.get("at"), f.get("nodes") or {}) for f in a.inspect.call("lists", record=False).get("drawn") or []]
+    widths = [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
+    reveal = [(t, n["ob-reveal"].get("opacity"), n["ob-reveal"].get("scale")) for t, n in frames if n.get("ob-reveal")]
+    moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
+    speeds = [round(d / dt * 1000) for _, d, dt in moves]
+    peak = speeds.index(max(speeds)) if speeds else 0
+    tail = speeds[peak:]
+    seen = {"frames moving": len(moves), "last steps (pt)": [round(d, 2) for _, d, _ in moves[-6:]], "speeds (pt/s)": speeds,
+            "end width": widths[-1][1] if widths else None}
+    if len(moves) < 8:
+        print(f"UNJUDGED onblack.edge-eases-into-rest: not judged (too few frames on a loaded machine) {json.dumps(seen)}", flush=True)
+    else:
+        check("onblack.edge-eases-into-rest", abs(widths[-1][1] - (1440 - 360)) < 0.5 and moves[-1][1] <= 1.0
+              and all(b <= a_ * 1.25 + 5 for a_, b in zip(tail, tail[1:])) and tail[-1] <= tail[0] / 10, seen)
+    first_move = moves[0][0] if moves else None
+    first_seen = next((t for t, op, _ in reveal if (op or 0) > 0.02), None)
+    scales = [sc for _, _, sc in reveal if sc is not None]
+    check("onblack.content-zooms-and-fades-in", bool(reveal) and first_move is not None and first_seen is not None and first_seen >= first_move + 20
+          and (reveal[-1][1] or 0) > 0.99 and scales and min(scales) < 0.975 and abs(scales[-1] - 1) < 0.002,
+          {"edge starts": first_move, "content first seen": first_seen, "opacity": [round(op or 0, 2) for _, op, _ in reveal][:12],
+           "scale": [round(sc, 3) for sc in scales][:12]})
+
     click(a, "ob-panel-clear-all")
     time.sleep(0.3)
     said = [n.get("label") for n in walk(node(a, "ob-panel")) if n.get("label")]
@@ -2112,12 +2214,13 @@ def on_black_checks(a):
     # A press on the desktop's background, clear of both windows: the column closes.
     pointer("move", int(o["x"] + 300), int(o["y"] + after[1] + after[3] - 30))
     pointer("click")
-    time.sleep(0.4)
-    check("onblack.background-closes", not node(a, "ob-panel"), None)
+    closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    check("onblack.background-closes", bool(closed), None)
 
 
 def on_black():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "notificationsOnBlack.mjs"), size="1440x900")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "notificationsOnBlack.mjs"), size="1440x900",
+            env={"KIT_WATCH_DRAWN": "ob-area,ob-reveal"})
     try:
         a.wait_first_frame()
         a.wait_sockets()

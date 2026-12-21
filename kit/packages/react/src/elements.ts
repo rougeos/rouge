@@ -89,6 +89,10 @@ export interface BaseProps {
    *  `inactive:` styles inside it), as a preview of an inactive window does. A real window
    *  needs nothing: the backend follows its activation. */
   inactive?: boolean;
+  /** Draw this element and its contents in the dark appearance, whatever the window's (selects
+   *  `dark:` styles and the dark value of every colour inside it): content on a surface that is
+   *  black in both appearances. */
+  dark?: boolean;
   /** Shown against the row (the nearest `group`) around it: `hover`, hidden at rest and shown
    *  while the pointer is over the row or the row is the selected one of a list focused from the
    *  keyboard (a sidebar row's disclosure chevron); `rest`, the other way round (what the

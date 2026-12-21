@@ -240,6 +240,10 @@ pub struct Props {
     /// Draw this element and everything in it as in a window that is not the active one
     /// (`inactive:` styles apply): a preview of an inactive window, or a window frame drawn so.
     pub inactive: bool,
+    /// Draw this element and everything in it in the dark appearance, whatever the window's
+    /// (`dark:` styles apply): content on a surface that is black in both appearances, as the
+    /// desktop's menu bar and its column on black.
+    pub dark: bool,
     pub focusable: Option<bool>,
     /// Shown only with the row around it hovered or keyboard-focused, or only without ([`Reveal`]).
     pub reveal: Option<Reveal>,

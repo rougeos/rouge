@@ -74,6 +74,8 @@ export const strings = {
     center: "Notification Center",
     /** The column on black beside the cropped desktop (T225). */
     centerAndControls: "Controls and Notifications",
+    /** The cropped desktop while the column is open: a press on it closes the column. */
+    closeColumn: "Close Controls and Notifications",
     notifications: "Notifications",
     banners: "Notification banners",
     clearAll: "Clear All",

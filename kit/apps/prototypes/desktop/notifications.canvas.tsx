@@ -12,7 +12,7 @@ import { native, type HostNode } from "@rouge-kit/react";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { Desktop } from "./desktop.tsx";
 import { NotificationBanner } from "./notificationBanner.tsx";
-import { NotificationCard, type NotificationCardClose } from "./notificationCard.tsx";
+import { NotificationCard, type NotificationCardControls } from "./notificationCard.tsx";
 import { NotificationCenter, type NotificationCenterDesign } from "./notificationCenter.tsx";
 import { IN_CENTER, MANY, NOTICES, SOURCES, type Notice, type NoticeKind, type NoticeSource } from "./notifications.ts";
 import { strings } from "./strings.ts";
@@ -52,8 +52,8 @@ const CENTERS: { value: NotificationCenterDesign; label: string }[] = [
   { value: "controls", label: "C: side, with controls" },
 ];
 
-const CLOSES: { value: NotificationCardClose; label: string }[] = [
-  { value: "hover", label: "Under the pointer" },
+const CONTROLS: { value: NotificationCardControls; label: string }[] = [
+  { value: "hover", label: "Under the pointer (decided)" },
   { value: "always", label: "Always" },
 ];
 
@@ -84,11 +84,12 @@ const SCREEN_H = 900;
 const CENTER_H: Record<NotificationCenterDesign, number> = { side: SCREEN_H - 36 - 8, middle: 560, controls: SCREEN_H - 36 - 8, column: SCREEN_H - 28 };
 
 const NOTES = [
+  "Decided by the owner on 2026-12-21: banners at the top end under the status items (A, the default here), and the clock opens the column on the black beside the cropped desktop (the entry 'Desktop: notifications and controls on black (compare)'), not a panel over the desktop. The controls (close and actions) show only under the pointer or with the keyboard, as buttons, never behind a menu. The other places stay here for comparison.",
   "For the owner to choose (T203): where a notification appears and where the notices that were not acted on are kept. Each notice is one card: the app's tile, its name and the time, the title, the body cut to two lines (four in the center), a picture when it has one, and up to three actions as buttons. A press on the card opens it in its app; Reply answers in place. The research and the numbers behind every value are in kit/design/notifications.md.",
   "Banners. A: 360 pt wide, 8 pt under the menu bar and from the screen's end, as macOS. B: centered under the bar, as GNOME. C: at the bottom end, above the screen's edge and clear of the dock, as Windows. Up to three at once, listed (each whole, newest nearest the bar, or nearest the bottom in C), not stacked into a pile: a pile hides all but one and needs the pointer to fan it out. A fourth sends the oldest to the center early. A banner stays 6 s (proposed: GNOME 4 s, macOS, Windows, KDE and Android about 5 s) and while the pointer is over it, then 6 s more; a critical one (the desktop's own only) stays until answered and shows through Do Not Disturb. No banner while the center is open: the notice goes straight into it.",
   "Center. A: a floating panel at the screen's end, the height of the screen, from the clock (macOS, Windows, KDE). B: under the middle of the bar, the list beside the month and today's events, from the clock (GNOME). C: A with T193's quick controls above the list (Wi-Fi, Bluetooth, Do Not Disturb, sound, display), for the case a gathered panel is chosen there. Notices are grouped by app, newest first; a group shows its newest with a button for the rest. Clear one (its close control, or Delete), a group (its header) or all (Clear All).",
   "The keyboard: a banner never takes the focus. One desktop key (proposed: Super+N; the knob below stands in for it) moves the focus to the newest banner, or opens the center when there is none; Tab walks the banner's buttons, Escape or Delete closes it. The clock opens the center from the keyboard as any bar item; Tab walks it, Escape closes it and gives the focus back.",
-  "Hover, allowed here by the owner (T203): the close control shows under the pointer and while the keyboard is in the card (the knob shows Always for comparison), and a banner waits while the pointer is over it. Both have a way without a pointer.",
+  "Hover, allowed here by the owner (T203): the controls, the close control and the notice's actions, show under the pointer and while the keyboard is in the card (the knob shows Always for comparison), and a banner waits while the pointer is over it. Both have a way without a pointer.",
 ];
 
 //
@@ -98,7 +99,7 @@ const NOTES = [
 interface StackProps {
   readonly place: BannerPlace;
   readonly notices: readonly Notice[];
-  readonly close: NotificationCardClose;
+  readonly controls: NotificationCardControls;
 }
 
 interface CenterCaseProps {
@@ -270,7 +271,7 @@ const OnWall = tiwi.text`
 const Compare: FC = () => {
   const [place, setPlace] = useState<BannerPlace>("top-end");
   const [design, setDesign] = useState<NotificationCenterDesign>("side");
-  const [close, setClose] = useState<NotificationCardClose>("hover");
+  const [controls, setControls] = useState<NotificationCardControls>("hover");
   const [time, setTime] = useState("6000");
   const [banners, setBanners] = useState<Banner[]>(() => [
     { key: "i1", notice: NOTICES.message },
@@ -330,8 +331,8 @@ const Compare: FC = () => {
           <SegmentedControl label="Center" options={CENTERS} value={design} size="small" testID="notify-center-design" onChange={setDesign} />
         </Control>
         <Control>
-          <ControlLabel>Close</ControlLabel>
-          <SegmentedControl label="Close control" options={CLOSES} value={close} size="small" testID="notify-close" onChange={setClose} />
+          <ControlLabel>Controls</ControlLabel>
+          <SegmentedControl label="Controls" options={CONTROLS} value={controls} size="small" testID="notify-close" onChange={setControls} />
           <ControlLabel>Time</ControlLabel>
           <SegmentedControl label="Time" options={TIMES} value={time} size="small" testID="notify-time" onChange={setTime} />
         </Control>
@@ -349,7 +350,7 @@ const Compare: FC = () => {
                 key={b.key}
                 bannerKey={b.key}
                 notice={b.notice}
-                close={close}
+                controls={controls}
                 time={Number(time)}
                 focusRef={refFor(b.key)}
                 onExpire={() => dropBanner(b.key)}
@@ -372,7 +373,7 @@ const Compare: FC = () => {
                 notices={notices}
                 openSources={openSources}
                 isDoNotDisturb={isDoNotDisturb}
-                close={close}
+                controls={controls}
                 height={CENTER_H[design]}
                 testID="notify-center"
                 onOpen={id => { const n = byId(id); if (n) open(n); }}
@@ -398,27 +399,27 @@ const noop = () => undefined;
 
 /** Banners side by side, as cards on the wallpaper. */
 const BannerCases: FC = () => {
-  const singles: { notice: Notice; close: NotificationCardClose }[] = [
-    { notice: NOTICES.message, close: "always" },
-    { notice: NOTICES.event, close: "always" },
-    { notice: NOTICES.download, close: "always" },
-    { notice: NOTICES.update, close: "always" },
-    { notice: NOTICES.battery, close: "always" },
-    { notice: NOTICES.picture, close: "always" },
-    { notice: NOTICES.long, close: "always" },
-    { notice: { ...NOTICES.burst1, actions: [] }, close: "always" },
-    { notice: { ...NOTICES.message, id: "no-actions", actions: [], title: "Kai", body: "On my way." }, close: "always" },
+  const singles: { notice: Notice; controls: NotificationCardControls }[] = [
+    { notice: NOTICES.message, controls: "always" },
+    { notice: NOTICES.event, controls: "always" },
+    { notice: NOTICES.download, controls: "always" },
+    { notice: NOTICES.update, controls: "always" },
+    { notice: NOTICES.battery, controls: "always" },
+    { notice: NOTICES.picture, controls: "always" },
+    { notice: NOTICES.long, controls: "always" },
+    { notice: { ...NOTICES.burst1, actions: [] }, controls: "always" },
+    { notice: { ...NOTICES.message, id: "no-actions", actions: [], title: "Kai", body: "On my way." }, controls: "always" },
   ];
   const w = 1280;
   const h = 500;
 
   return (
     <Cases>
-      <CasesNote>Every kind of banner, 360 pt wide, on the popup material over the desktop's wallpaper: a message with Reply (answered in place) and Mark as Read; a calendar event; a finished download; a system notice; a critical one, the desktop's own (a red tile and edge, an alert for assistive technology, no time limit); one with a picture; a long title and body, cut to one and two lines; and two without actions. Each close control is shown here (in the first entry it shows only under the pointer, the proposal). The same card is the center's row, with four lines of body.</CasesNote>
+      <CasesNote>Every kind of banner, 360 pt wide, on the popup material over the desktop's wallpaper: a message with Reply (answered in place) and Mark as Read; a calendar event; a finished download; a system notice; a critical one, the desktop's own (a red tile and edge, an alert for assistive technology, no time limit); one with a picture; a long title and body, cut to one and two lines; and two without actions. Each close control and the actions are shown here (in the first entry they show only under the pointer or with the keyboard, the owner's choice). The same card is the center's row, with four lines of body.</CasesNote>
       <Wall style={{ w, h }}>
         <Cards style={{ abs: [0, 0], w, h }}>
           {singles.map(s => (
-            <NotificationCard key={s.notice.id} notice={s.notice} place="banner" close={s.close} isAnnounced testID={`case-banner-${s.notice.id}`} onOpen={noop} onClose={noop} onAction={noop} />
+            <NotificationCard key={s.notice.id} notice={s.notice} place="banner" controls={s.controls} isAnnounced testID={`case-banner-${s.notice.id}`} onOpen={noop} onClose={noop} onAction={noop} />
           ))}
         </Cards>
       </Wall>
@@ -436,9 +437,9 @@ const StackCases: FC = () => {
       <Caption>Three at once in each place (newest nearest the bar; in C nearest the bottom, growing upward). Listed, each whole and with its own time, not stacked into a pile.</Caption>
       <Wall style={{ w, h }}>
         <Stacks style={{ abs: [0, 0], w, h }}>
-          <Stack place="top-end" notices={[NOTICES.burst3, NOTICES.burst2, NOTICES.burst1]} close="hover" />
-          <Stack place="top-middle" notices={[NOTICES.event, NOTICES.download, NOTICES.message]} close="hover" />
-          <Stack place="bottom-end" notices={[NOTICES.update, NOTICES.picture, NOTICES.battery]} close="hover" />
+          <Stack place="top-end" notices={[NOTICES.burst3, NOTICES.burst2, NOTICES.burst1]} controls="hover" />
+          <Stack place="top-middle" notices={[NOTICES.event, NOTICES.download, NOTICES.message]} controls="hover" />
+          <Stack place="bottom-end" notices={[NOTICES.update, NOTICES.picture, NOTICES.battery]} controls="hover" />
         </Stacks>
       </Wall>
     </Cases>
@@ -446,14 +447,14 @@ const StackCases: FC = () => {
 };
 
 const Stack: FC<StackProps> = props => {
-  const { place, notices, close } = props;
+  const { place, notices, controls } = props;
   const label = BANNER_PLACES.find(p => p.value === place)?.label ?? place;
   const shown = place === "bottom-end" ? [...notices].reverse() : notices;
   return (
     <StackBox role="group" aria-label={label}>
       <OnWall>{label}</OnWall>
       <StackCards role="group" aria-label={S.banners}>
-        {shown.map(n => <NotificationCard key={n.id} notice={n} place="banner" close={close} isAnnounced testID={`case-stack-${place}-${n.id}`} onOpen={noop} onClose={noop} onAction={noop} />)}
+        {shown.map(n => <NotificationCard key={n.id} notice={n} place="banner" controls={controls} isAnnounced testID={`case-stack-${place}-${n.id}`} onOpen={noop} onClose={noop} onAction={noop} />)}
       </StackCards>
     </StackBox>
   );
@@ -469,7 +470,7 @@ const CenterCase: FC<CenterCaseProps> = props => {
         notices={notices}
         openSources={openSources}
         isDoNotDisturb={isDoNotDisturb}
-        close="hover"
+        controls="hover"
         height={design === "middle" ? 560 : 860}
         testID={testID}
         onOpen={noop}

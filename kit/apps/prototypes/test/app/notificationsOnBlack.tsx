@@ -1,14 +1,16 @@
 // Notifications and controls on black under test (test/behaviour.py, on_black_checks; T225): the
 // desktop with the black bar, Files in front and Messages behind it reaching under the crop, the
-// clock opening the column on the black. The checks see that the focus moves into the column when
-// the keyboard opens it and back to the clock on Escape, the roles and names, clearing, and that
-// the cropped window still takes a press where it shows and none under the black.
+// clock opening the column on the black, with the proposed motion (CROP_MOTION). The checks see
+// that the focus moves into the column when the keyboard opens it and back to the clock on
+// Escape, the roles and names, clearing, that a press anywhere on the cropped desktop closes the
+// column and reaches nothing under it, that the column is the bar's black in both appearances,
+// and that the edge eases into rest.
 import { useEffect, useRef, useState, type FC } from "react";
 import { native, render, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDb, toDate } from "@rouge-kit/canvas";
-import { Desktop } from "../../desktop/desktop.tsx";
+import { CROP_MOTION, Desktop } from "../../desktop/desktop.tsx";
 import { NotificationCenter } from "../../desktop/notificationCenter.tsx";
 import { IN_CENTER, type Notice, type NoticeSource } from "../../desktop/notifications.ts";
 import { barFrame, type BarMetrics } from "../../desktop/screen-corners.ts";
@@ -55,7 +57,8 @@ const App: FC = () => {
       notices={notices}
       openSources={openSources}
       isDoNotDisturb={false}
-      close="always"
+      controls="always"
+      noticeLook="under-app"
       height={H - FRAME.h}
       testID="ob-panel"
       focusRef={panelRef}
@@ -77,7 +80,7 @@ const App: FC = () => {
         initialFocus="files"
         barFrame={FRAME}
         clock={{ isOpen, isDoNotDisturb: false, focusRef: clockRef, onPress: () => (isOpen ? close() : setIsOpen(true)) }}
-        crop={{ width: isOpen ? PANEL : 0, screenWidth: W, screenHeight: H, edgeRadius: 16, spring: undefined, isDockRecentered: false, panel: isOpen ? panel : null, onDesktopPress: () => setIsOpen(false) }}
+        crop={{ width: PANEL, isOpen, screenWidth: W, screenHeight: H, edgeRadius: 16, motion: CROP_MOTION, isDockRecentered: false, panel, onDesktopPress: () => setIsOpen(false) }}
         testID="ob"
       />
     </Screen>

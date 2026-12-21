@@ -115,6 +115,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let p = &n.props;
     // An element marked inactive draws itself and its subtree as in an inactive window.
     let env = if p.inactive { Env { inactive: true, ..env } } else { env };
+    // An element marked dark draws itself and its subtree in the dark appearance.
+    let env = if p.dark { Env { dark: true, ..env } } else { env };
     // tw, then style, resolved for the environment and states, with the forced interaction
     // states (the `force` prop and review requests, joined in the core) painted in.
     let (mut st, forced_ring) = h.overrides.effective_style(&h.tree, id, &env);

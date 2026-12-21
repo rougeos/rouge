@@ -17,7 +17,7 @@
 // on the same material, radius 18, 8 pt above the screen's edge, a 4 pt dot under a running app;
 // the taskbar 44 pt with a hairline over it, its buttons 32 pt, radius 8, the focused one on
 // fill-2; the in-window menu row 28 pt. The menus' rows are the library's one menu size (24 pt).
-import { createContext, useContext, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryFull, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
@@ -42,6 +42,13 @@ export type DesktopLayout = "bar-and-dock" | "taskbar";
 
 const APPS: AppId[] = ["files", "messages"];
 const ICON: Record<AppId, IconProps["icon"]> = { files: folder, messages: messageCircle };
+
+/** The crop's motion as proposed (T225, after the owner's "I want a softer end for the curve of
+ *  the movement, and I want the control under to be revealed with a zoom + fade in"). PROVISIONAL:
+ *  the curve stands until the system's standard curves are set (T291). A critically damped
+ *  spring of 0.45 s: the edge leaves at once and eases into rest, its steps shrinking to nothing
+ *  (95% of the way at 0.34 s, the last half point at 0.68 s); the content from 96%, 60 ms behind. */
+export const CROP_MOTION: DesktopCropMotion = { edge: [0.45, 0], zoomFrom: 0.96, revealDelay: 60 };
 
 // On the black bar, the menu titles and the status take the dark appearance's inks: primary
 // (white at 90%), the open title on fill-2 (white at 12%).
@@ -74,6 +81,12 @@ interface StatusProps {
   readonly testID: string;
 }
 
+interface CropColumnProps {
+  readonly crop: DesktopCrop;
+  readonly top: number;
+  readonly testID: string;
+}
+
 interface AppButtonProps {
   readonly app: AppId;
   readonly kind: "dock" | "taskbar";
@@ -91,23 +104,38 @@ export interface DesktopClock {
   readonly onPress: () => void;
 }
 
+/** How the crop moves (T225): the edge on a spring drawn by the renderer, and the panel's content
+ *  revealed by a zoom and a fade, a little behind the edge, and taken back the same way. */
+export interface DesktopCropMotion {
+  /** The edge's spring, [seconds, bounce]. */
+  readonly edge: [number, number];
+  /** The content's scale when hidden (0.96: it grows to full as it fades in). */
+  readonly zoomFrom: number;
+  /** How long after the edge starts the content starts to appear, in milliseconds. */
+  readonly revealDelay: number;
+}
+
 /** With the black bar (T133): the desktop's rounded area cropped from its end to show a panel on
  *  the black beside it (T225). The area's end edge moves in; nothing inside it moves. */
 export interface DesktopCrop {
-  /** How far the area's end edge moves in, in points (0: the full area). */
+  /** The panel's width: how far the area's end edge moves in when open, in points. */
   readonly width: number;
+  readonly isOpen: boolean;
   /** The screen's size: the area's contents keep the full width, so that they stay in place. */
   readonly screenWidth: number;
   readonly screenHeight: number;
   /** The radius of the cropped edge's two corners. */
   readonly edgeRadius: number;
-  /** The edge's motion, a spring of [seconds, bounce] drawn by the renderer; undefined for none. */
-  readonly spring: [number, number] | undefined;
+  /** The edge's and the content's motion; undefined for none (everything lands at once). */
+  readonly motion: DesktopCropMotion | undefined;
   /** The dock centers itself in what remains of the area; otherwise it stays, cropped if it reaches. */
   readonly isDockRecentered: boolean;
-  /** Drawn on the black beside the area, under the bar (while open). */
+  /** Drawn on the black beside the area, under the bar: mounted while open, and while closing
+   *  until the edge has covered it. */
   readonly panel: ReactNode;
-  /** A press on the desktop's background (the panel closes). */
+  /** While open, a press anywhere on the area: on the wallpaper, a window or the dock. The press
+   *  goes to nothing under it (the owner, 2026-12-21: "Escape and click anywhere on desktop
+   *  closes: yes (doesn't give the click to an app)"); the panel closes. */
   readonly onDesktopPress: () => void;
 }
 
@@ -186,6 +214,20 @@ const AreaContent = tiwi.view`
 // The panel on the black beside a cropped area (T225), behind the area.
 const CropPanel = tiwi.view`
   absolute
+`;
+
+// What the panel shows, revealed by a zoom and a fade (the values in style, they follow the crop's
+// motion), growing from its top, under the bar.
+const CropReveal = tiwi.view`
+  w-full
+  h-full
+`;
+
+// Over the cropped area while the panel is open: a press anywhere on the area closes the panel
+// and goes to nothing under it.
+const CropShield = tiwi.view`
+  absolute
+  inset-0
 `;
 
 const Background = tiwi.view`
@@ -504,6 +546,46 @@ const Status: FC<StatusProps> = props => {
   );
 };
 
+/** The panel beside the cropped area: mounted while open and until the edge has covered it after
+ *  closing; its content revealed `revealDelay` after the edge starts, on the edge's spring, and
+ *  hidden at once when closing, on the same spring. Without motion, everything lands at once. */
+const CropColumn: FC<CropColumnProps> = props => {
+  const { crop, top, testID } = props;
+  const { width, isOpen, screenWidth, screenHeight, motion, panel } = crop;
+  const [isShown, setIsShown] = useState(isOpen);
+  const [isRevealed, setIsRevealed] = useState(isOpen);
+  useEffect(() => {
+    if (isOpen) {
+      setIsShown(true);
+      const t = setTimeout(() => setIsRevealed(true), motion ? motion.revealDelay : 0);
+      return () => clearTimeout(t);
+    }
+    setIsRevealed(false);
+    // A critically damped spring is within half a point of 400 from rest after 1.5 times its
+    // duration.
+    const t = setTimeout(() => setIsShown(false), motion ? motion.edge[0] * 1500 : 0);
+    return () => clearTimeout(t);
+  }, [isOpen]);
+  if (!isOpen && !(motion && isShown)) {
+    return null;
+  }
+  const isFull = motion ? isRevealed && isOpen : isOpen;
+  const zoom = motion ? motion.zoomFrom : 1;
+
+  return (
+    <CropPanel role="none" style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top }}>
+      <CropReveal
+        role="none"
+        spring={motion?.edge}
+        style={{ opacity: isFull ? 1 : 0, scale: isFull ? 1 : zoom, transformOrigin: "top" }}
+        testID={`${testID}-reveal`}
+      >
+        {panel}
+      </CropReveal>
+    </CropPanel>
+  );
+};
+
 const AppButton: FC<AppButtonProps> = props => {
   const { app, kind, isFocused, onPress } = props;
   const forced = useForced(undefined);
@@ -569,20 +651,21 @@ export const Desktop: FC<DesktopProps> = props => {
   // Cropped (T225): the area's end edge moves in by the crop, its two corners at the edge's
   // radius; its contents keep the screen's width and place.
   const areaStyle = c
-    ? { corners: [f!.area, c.edgeRadius, c.edgeRadius, f!.area], mr: c.width }
+    ? { corners: [f!.area, c.edgeRadius, c.edgeRadius, f!.area], mr: c.isOpen ? c.width : 0 }
     : { radius: f?.area };
   const below = (node: ReactNode) => (isBlack ? (
-    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.spring} style={areaStyle}>
+    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.motion?.edge} style={areaStyle}>
       {c ? <AreaContent role="none" style={{ w: c.screenWidth }}>{node}</AreaContent> : node}
+      {c?.isOpen ? (
+        <CropShield role="button" aria-label={strings.notifications.closeColumn} focusable={false} testID={`${testID}-shield`} onPress={c.onDesktopPress} />
+      ) : null}
     </RoundedArea>
   ) : node);
-  const pressBackground = () => { focus(null); c?.onDesktopPress(); };
+  const pressBackground = () => focus(null);
 
   return (
     <Screen role="none" testID={testID} $black={isBlack ? "yes" : "no"}>
-      {c && c.width > 0 ? (
-        <CropPanel role="none" style={{ abs: [c.screenWidth - c.width, f!.h], w: c.width, h: c.screenHeight - f!.h }}>{c.panel}</CropPanel>
-      ) : null}
+      {c ? <CropColumn crop={c} top={f!.h} testID={testID} /> : null}
       {hasBar ? (
         <OnBlack.Provider value={isBlack}>
         <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
@@ -603,7 +686,7 @@ export const Desktop: FC<DesktopProps> = props => {
         {(showsFocusedOnly ? order.filter((app) => app === focused) : order).map(windowOf)}
       </Area>
       {hasBar && hasDock ? (
-        <DockRow role="none" style={c?.isDockRecentered ? { pr: c.width } : undefined}>
+        <DockRow role="none" style={c?.isDockRecentered ? { pr: c.isOpen ? c.width : 0 } : undefined}>
           <DockBox role="toolbar" aria-label={strings.dock} testID={`${testID}-dock`}>
             {dockStart}
             {APPS.map((a) => <AppButton key={a} app={a} kind="dock" isFocused={focused === a} onPress={() => focus(a)} />)}
