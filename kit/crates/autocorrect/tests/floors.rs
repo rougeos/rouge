@@ -34,7 +34,6 @@ struct Floors {
 
 const SLIPS: usize = 5000;
 
-// The language's floors and keyboard rows.
 fn floors(language: &str) -> Floors {
     match language {
         // Measured: 3,320 slips rejected, 1,637 right, 23 wrong (49.3%, 98.6%); 3 changes in
@@ -54,22 +53,6 @@ fn floors(language: &str) -> Floors {
 /// real typos (fundations, negociable, arbitratry, inpout).
 const DOCS_CHANGES_PER_10K: f64 = 5.0;
 
-fn keys(language: &str) -> &'static [&'static str] {
-    match language {
-        "en" => &["qwertyuiop", "asdfghjkl", "zxcvbnm"],
-        "de" => &["qwertzuiopü", "asdfghjklöä", "yxcvbnm"],
-        _ => unreachable!(),
-    }
-}
-
-fn dictionary_file(language: &str) -> &'static str {
-    match language {
-        "en" => "en_US",
-        "de" => "de_DE_frami",
-        _ => unreachable!(),
-    }
-}
-
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -84,7 +67,8 @@ fn dictionary(language: &str) -> spellbook::Dictionary {
         .map(PathBuf::from)
         .expect("KIT_AUTOCORRECT_DICTIONARIES names the folder fetch-dictionaries.sh filled");
     let read = |ext: &str| {
-        let path = dir.join(format!("{}.{ext}", dictionary_file(language)));
+        let name = if language == "en" { "en_US" } else { "de_DE_frami" };
+        let path = dir.join(format!("{name}.{ext}"));
         std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
     };
     let (aff, dic) = (read("aff"), read("dic"));
@@ -130,7 +114,8 @@ impl Rng {
 
 /// Each letter's neighbouring keys: beside it, and the two above and below it.
 fn neighbours(language: &str) -> HashMap<char, Vec<char>> {
-    let rows: Vec<Vec<char>> = keys(language).iter().map(|r| r.chars().collect()).collect();
+    let keys: &[&str] = if language == "en" { &["qwertyuiop", "asdfghjkl", "zxcvbnm"] } else { &["qwertzuiopü", "asdfghjklöä", "yxcvbnm"] };
+    let rows: Vec<Vec<char>> = keys.iter().map(|r| r.chars().collect()).collect();
     let mut out = HashMap::new();
     for (r, row) in rows.iter().enumerate() {
         for (i, &c) in row.iter().enumerate() {

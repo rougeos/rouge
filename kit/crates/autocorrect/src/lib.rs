@@ -139,7 +139,24 @@ impl Words {
 
     /// Whether the list knows `word` (its top 300,000): such a word is never corrected.
     pub fn is_known(&self, word: &str) -> bool {
-        self.top.contains_key(word) || self.known_index(word).is_some()
+        if self.top.contains_key(word) {
+            return true;
+        }
+        let at = |i: usize| {
+            let start = self.starts[i] as usize;
+            let end = self.starts.get(i + 1).map_or(self.known.len(), |&e| e as usize);
+            &self.known[start..end]
+        };
+        let (mut lo, mut hi) = (0, self.starts.len());
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            match at(mid).cmp(word) {
+                std::cmp::Ordering::Less => lo = mid + 1,
+                std::cmp::Ordering::Greater => hi = mid,
+                std::cmp::Ordering::Equal => return true,
+            }
+        }
+        false
     }
 
     /// Whether the rule may look at `word` at all: small letters of the alphabet only, and not
@@ -233,23 +250,5 @@ impl Words {
         let mut out: Vec<String> = out.into_iter().collect();
         out.sort();
         out
-    }
-
-    fn known_index(&self, word: &str) -> Option<usize> {
-        let at = |i: usize| {
-            let start = self.starts[i] as usize;
-            let end = self.starts.get(i + 1).map_or(self.known.len(), |&e| e as usize);
-            &self.known[start..end]
-        };
-        let (mut lo, mut hi) = (0, self.starts.len());
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            match at(mid).cmp(word) {
-                std::cmp::Ordering::Less => lo = mid + 1,
-                std::cmp::Ordering::Greater => hi = mid,
-                std::cmp::Ordering::Equal => return Some(mid),
-            }
-        }
-        None
     }
 }
