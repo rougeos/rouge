@@ -45,7 +45,9 @@ program from the image runs during the install. Every program is run by its
 absolute path, with a fixed environment, in a process group of its own.
 Every mount is made in a private mount namespace, so nothing is left mounted
 on this system whatever stops it. SIGINT, SIGTERM and SIGHUP are held from
-the first write until the keys are written and the mounts are gone.
+the first write until the keys are written and the mounts are gone; a
+terminal that goes away (a dropped SSH connection) does not stop it, and
+each step and the result are also in the journal: journalctl -t rouge-install.
 """
 import base64
 import binascii
@@ -56,6 +58,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -101,8 +104,49 @@ class Refuse(Exception):
     """A reason not to go on. Before the first write, nothing has changed."""
 
 
+def to_terminal(name, text):
+    """Write to stdout or stderr without ever raising: when the terminal is
+    gone (an SSH connection dropped: EIO), the stream is pointed at
+    /dev/null, so that neither a later write nor Python's own flush at exit
+    can fail the install."""
+    stream = getattr(sys, name)
+    try:
+        stream.write(text)
+        stream.flush()
+    except (OSError, ValueError):
+        try:
+            fd = os.open(os.devnull, os.O_WRONLY)
+            try:
+                os.dup2(fd, stream.fileno())
+            finally:
+                os.close(fd)
+        except (OSError, ValueError):
+            pass
+        try:
+            setattr(sys, name, open(os.devnull, "w"))
+        except OSError:
+            pass
+
+
+def journal(msg):
+    """The line in the system journal too (identifier rouge-install), where it
+    can be read after a lost connection: `journalctl -t rouge-install`. It
+    never raises."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as j:
+            j.sendto(("SYSLOG_IDENTIFIER=rouge-install\nPRIORITY=5\nMESSAGE=" + " ".join(str(msg).splitlines())
+                      + "\n").encode(), "/run/systemd/journal/socket")
+    except OSError:
+        pass
+
+
 def say(msg):
-    print(f"rouge-install: {msg}", file=sys.stderr, flush=True)
+    journal(msg)
+    to_terminal("stderr", f"rouge-install: {msg}\n")
+
+
+def out(msg=""):
+    to_terminal("stdout", msg + "\n")
 
 
 # -- decisions: facts in, verdict out (tested without a disk) -----------------
@@ -808,9 +852,19 @@ class Install:
         self.t, self.o, self.keys, self.arch, self.image = t, o, keys, arch, image
         self.seq = f"/dev/disk/by-diskseq/{t['diskseq']}"
         self.mounts = []
-        self.phase = "nothing written"
+        self._phase = "nothing written"
         self.lock = None
         self.work = None
+
+    @property
+    def phase(self):
+        return self._phase
+
+    @phase.setter
+    def phase(self, value):
+        if value != self._phase:
+            journal(f"/dev/{self.t['name']} (sequence {self.t['diskseq']}): {value}")
+        self._phase = value
 
     def same(self):
         """The disk at its sequence number is still the confirmed one."""
@@ -1062,7 +1116,7 @@ def main(argv):
     failed = None
     try:
         pull, install, verity = inst.run()
-    except (Refuse, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+    except Exception as e:  # noqa: BLE001 (writes may have begun: always report the phase)
         failed = e
         errors = inst.unmount_all()
         if inst.work and not errors:
@@ -1073,7 +1127,7 @@ def main(argv):
                     pass
     SIGNALS["hold"] = False
     if failed is not None:
-        say(f"FAILED: {failed}")
+        say(f"FAILED: {failed!r}" if not isinstance(failed, Refuse) else f"FAILED: {failed}")
         say(f"the disk /dev/{t['name']} (serial {t['serial'] or 'none'}): {inst.phase}")
         if inst.phase == "installed; the SSH keys being written":
             say("the system is on the disk but its SSH keys may not be: it may start without them; "
@@ -1085,12 +1139,14 @@ def main(argv):
         if errors:
             say("not released: " + "; ".join(errors))
     else:
-        print()
-        print(f"Installed on /dev/{t['name']} (serial {t['serial'] or 'none'}) in {time.time() - started:.0f} s "
-              f"(image {pull:.0f} s, install {install:.0f} s); every file system released.")
-        print(f"  the image's composefs digest: {verity}")
-        print(f"It follows {o['follow']}: update it with `bootc upgrade` and a restart.")
-        print("Power off, remove the stick, then start from the disk.")
+        done = (f"Installed on /dev/{t['name']} (serial {t['serial'] or 'none'}) in {time.time() - started:.0f} s "
+                f"(image {pull:.0f} s, install {install:.0f} s); every file system released.")
+        journal(f"{done} Composefs digest {verity}; follows {o['follow']}.")
+        out()
+        out(done)
+        out(f"  the image's composefs digest: {verity}")
+        out(f"It follows {o['follow']}: update it with `bootc upgrade` and a restart.")
+        out("Power off, remove the stick, then start from the disk.")
     if SIGNALS["held"]:
         say(f"signal {SIGNALS['held'][0]} was held during the writes; stopping now")
         return 128 + SIGNALS["held"][0]

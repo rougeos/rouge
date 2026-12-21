@@ -308,5 +308,35 @@ for name, mut in (
 # -- text from the disk -------------------------------------------------------------
 check("bidi and control characters are not shown", ri.printable("disk\u202eevil\x1b[2J") == "disk?evil?[2J")
 
+# -- a terminal that is gone (an SSH connection dropped mid-install) --------------
+import errno
+import io
+
+
+class GoneTerminal(io.TextIOBase):
+    def write(self, s):
+        raise OSError(errno.EIO, "Input/output error")
+
+    def flush(self):
+        raise OSError(errno.EIO, "Input/output error")
+
+    def close(self):
+        pass
+
+
+saved = sys.stderr, sys.stdout
+sys.stderr = sys.stdout = GoneTerminal()
+raised = []
+for name, fn in (("say()", lambda: ri.say("still installing")),
+                 ("the held-signal note", lambda: (ri.SIGNALS.update(hold=True, held=[]), ri.on_signal(1, None))),
+                 ("show()'s and the result's lines", lambda: ri.out("Installed on /dev/sdb"))):
+    try:
+        fn()
+    except Exception as e:  # noqa: BLE001
+        raised.append(f"{name}: {e!r}")
+ri.SIGNALS.update(hold=False, held=[])
+sys.stderr, sys.stdout = saved
+check("nothing raises when the terminal answers EIO", not raised, "; ".join(raised))
+
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

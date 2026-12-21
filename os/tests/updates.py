@@ -41,6 +41,7 @@ the virt-firmware package (as os/tests/integrity.py).
         [--sequence NAME=TAG[?][,TAG[?]...]]... [--install]
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -518,6 +519,35 @@ def followed(v):
     return m.group(1) if m else ""
 
 
+# Run a command on a pty, answer its question, then close the pty's master
+# SECONDS after the answer (what a dropped SSH connection does to it), and
+# wait for the command: lost.py ANSWER SECONDS CMD...
+LOST_PY = """import os, select, sys, time
+ans, secs = sys.argv[1], float(sys.argv[2])
+pid, fd = os.forkpty()
+if pid == 0:
+    os.execvp(sys.argv[3], sys.argv[3:])
+buf, sent = b"", None
+while True:
+    r, _, _ = select.select([fd], [], [], 1)
+    if r:
+        try:
+            d = os.read(fd, 4096)
+        except OSError:
+            break
+        if not d:
+            break
+        sys.stdout.buffer.write(d); sys.stdout.flush(); buf += d
+    if sent is None and b"to erase it" in buf:
+        os.write(fd, ans.encode() + b"\\n"); sent = time.time(); print("\\nASKED", flush=True)
+    if sent is not None and time.time() - sent > secs:
+        os.close(fd); print("\\nMASTER-CLOSED", flush=True)
+        break
+_, st = os.waitpid(pid, 0)
+print("LOST-RC=%d" % os.waitstatus_to_exitcode(st), flush=True)
+"""
+
+
 def t_install():
     """I1 to I3 (task T214): rouge-install from the TEST image run as an
     installer (disk A) onto blank NVMe disks, typed at its console; then each
@@ -673,13 +703,25 @@ def t_install():
         qmp(qsock, "set_link", name="n0", up=False)
         rc_net, out_net = v.run(f"timeout 10 bash -c 'exec 3<>/dev/tcp/10.0.2.2/5000' && echo REACHED || echo UNREACHABLE")
         offline = re.search(r"^UNREACHABLE$", out_net, re.M) is not None
+        # This install also loses its terminal, as when an SSH connection
+        # drops: it runs on a pty whose master is closed 25 s after the
+        # answer (after the first write). It must go on to the end, hold the
+        # SIGHUP (exit 129 after the install) and leave its result in the
+        # journal; I3 then starts the disk.
+        v.run("echo " + base64.b64encode(LOST_PY.encode()).decode() + " | base64 -d > /run/lost.py")
         t0 = time.time()
-        rc, out = typed(v, f"rouge-install {F} --from-self /dev/{d2}", d2)
+        _, out = v.run(f"python3 /run/lost.py {d2} 25 rouge-install {F} --from-self /dev/{d2} > /run/lost.log 2>&1; "
+                       "tail -c 2500 /run/lost.log; echo; echo LEFT $(pgrep -fc 'rouge-install --follow'); "
+                       f"journalctl -b -t rouge-install --no-pager -o cat | grep -F 'Installed on /dev/{d2} '", timeout=1800)
         qmp(qsock, "set_link", name="n0", up=True)
-        V.note("I1", "offline install", offline and rc == 0 and "Installed on" in out and bool(installer_digest)
-               and installer_digest in out,
+        lost_rc = re.findall(r"^LOST-RC=(-?\d+)", out, re.M)
+        V.note("I1", "offline install", offline and "ASKED" in out and "MASTER-CLOSED" in out and lost_rc == ["129"]
+               and re.search(r"^LEFT 0$", out, re.M) is not None
+               and re.search(rf"^Installed on /dev/{d2} .*Composefs digest {installer_digest}", out, re.M) is not None
+               and bool(installer_digest),
                f"--- network card cut at the VM (registry unreachable: {offline}); install of the installer's own image onto {d2} "
-               f"(24 GiB), typed: status {rc}, {time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
+               f"(24 GiB) on a pty closed 25 s after the answer: exit {lost_rc} (129: SIGHUP held to the end), "
+               f"{time.time() - t0:.0f} s; the journal's line, then what the terminal showed before it went:\n{out.strip()[-2500:]}")
         state1 = state(v)
         _, left = v.run("ls -d /run/rouge-install.* 2>/dev/null | wc -l")
         same = state0 is not None and state1 is not None and state0 == state1
