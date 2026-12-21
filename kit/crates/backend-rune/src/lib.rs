@@ -236,7 +236,7 @@ fn run_loop(w: WindowSpec) {
     }
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
-    // The smallest the window may be made, when the app names one (`--min-size`); else the
+    // The smallest the window may be made, when the app declares one (`kit.minSize`); else the
     // renderer's default.
     spec.min_size = w.min_size.or(spec.min_size);
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens

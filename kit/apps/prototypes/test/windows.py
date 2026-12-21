@@ -5,8 +5,8 @@ declaration), in the headless session, its tree read through the inspect interfa
 
 - it opens: the frame fills the window, as the app's own window (no drawn lights), with the app's
   id and name read back from the compositor;
-- it states its minimum size to the compositor (xdg_toplevel.set_min_size, read from the Wayland
-  client's own log);
+- it states the minimum size its declaration gives (`kit.minSize`) to the compositor
+  (xdg_toplevel.set_min_size, read from the Wayland client's own log);
 - it is made its minimum size, a middle size and full screen by the compositor, and at each
   re-lays out without a fault: the frame fills the window, nothing outside a list is drawn outside
   the window, nothing inside a list is drawn across its width, the controls named below are all
@@ -34,13 +34,12 @@ SCROLLS = ("scroll",)
 
 
 def start_args(folder):
-    """The `start` script's options after the bundle (size, minimum size, title bar), as shipped
-    (kitapp's App puts its own `--size` first: it is given the same one)."""
+    """The `start` script's options after the bundle (size, title bar), as shipped (kitapp's App
+    puts its own `--size` first: it is given the same one)."""
     script = json.load(open(os.path.join(folder, "package.json")))["scripts"]["start"]
     args = shlex.split(script)
     args = args[args.index("--bundle") + 2:]
-    opt = lambda k: args[args.index(k) + 1]
-    return args, opt("--size"), tuple(int(v) for v in opt("--min-size").split("x"))
+    return args, args[args.index("--size") + 1]
 
 
 def sway(*a):
@@ -116,7 +115,8 @@ def run(name, apart, title, keeps):
     folder = os.path.join(KIT, "apps", "prototypes", name)
     decl = json.load(open(os.path.join(folder, "package.json")))["kit"]
     bundle = os.path.join(folder, "dist", "app.mjs")
-    args, size, minimum = start_args(folder)
+    args, size = start_args(folder)
+    minimum = tuple(decl["minSize"])
     sent = declared_minimum(folder, bundle, size, args, 1)
     check(f"prototype-windows.{name}.states-minimum", sent and sent[-1] == minimum, {"set_min_size": sent, "declared": minimum})
 

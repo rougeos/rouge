@@ -6,8 +6,6 @@
 //   launch({ ..., titleBar })       titleBar: "shown" (the default) or "hidden": the window without
 //                                   its title bar, the app drawing its own bar (docs/protocol.md,
 //                                   "The window's title bar"; KIT_TITLE_BAR says the same)
-//   launch({ ..., minSize })        minSize: "WxH", the smallest the window may be made, in points
-//                                   (KIT_MIN_SIZE says the same; none: the renderer's default)
 //
 // Where the app's JavaScript runs (docs/threads.md):
 //
@@ -53,7 +51,7 @@ function defaultFonts() {
 }
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
-export async function launch({ bundle, dev, css, size = "1000x760", minSize, single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
+export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const [w, h] = size.split("x").map(Number);
@@ -65,11 +63,6 @@ export async function launch({ bundle, dev, css, size = "1000x760", minSize, sin
   process.env.KIT_ADDON = addon; // the worker finds it here
   const host = createRequire(import.meta.url)(addon);
   const title = process.env.KIT_TITLE ?? "kit";
-  // Read by the native module when it opens the window (kit_core::backend::min_size_from_env).
-  if (minSize !== undefined) {
-    if (!/^\d+(\.\d+)?x\d+(\.\d+)?$/.test(minSize)) throw new Error(`minSize: expected WIDTHxHEIGHT in points, got ${minSize}`);
-    process.env.KIT_MIN_SIZE = minSize;
-  }
   // Read by the native module when it opens the window (kit_core::backend::TitleBar).
   if (titleBar !== undefined) {
     if (titleBar !== "shown" && titleBar !== "hidden") throw new Error(`titleBar: expected "shown" or "hidden", got ${titleBar}`);

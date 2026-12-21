@@ -89,8 +89,8 @@ pub fn parse_size(v: &str) -> Option<(f32, f32)> {
 }
 
 /// The window's smallest size from `KIT_MIN_SIZE` (`WIDTHxHEIGHT` in points), which the launcher
-/// sets from `--min-size`. Unset or empty: none. A value that is not a size is named on standard
-/// error and ignored.
+/// sets from the app's declaration (`kit.minSize` in its package.json). Unset or empty: none. A
+/// value that is not a size is named on standard error and ignored.
 pub fn min_size_from_env() -> Option<(f32, f32)> {
     let v = std::env::var("KIT_MIN_SIZE").ok().filter(|v| !v.trim().is_empty())?;
     let size = parse_size(&v);

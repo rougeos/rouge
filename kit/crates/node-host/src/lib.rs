@@ -41,7 +41,7 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         title,
         width: width as f32,
         height: height as f32,
-        // The launcher sets it from `--min-size`.
+        // The launcher sets it from the app's declaration (`kit.minSize`).
         min_size: kit_core::backend::min_size_from_env(),
         inspect: std::env::var("KIT_INSPECT").ok().filter(|s| !s.is_empty()),
         fonts: Fonts::from_env(),
