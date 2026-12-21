@@ -355,6 +355,10 @@ struct Probe {
     watched: Value,
     /// Fields edited since recording began: node id -> the text the edit left, and when.
     edited: serde_json::Map<String, Value>,
+    /// The view counters as of the last recorded frame, so each frame says what its own update
+    /// spent building the view and how many elements it built (the rest of `update` is the
+    /// renderer's: events, layout, text and paint).
+    views: (u64, f64, u64),
 }
 
 /// Nodes whose props each recorded frame lists (`KIT_WATCH_NODES`, keys separated by commas):
@@ -441,7 +445,12 @@ pub fn frame_encoded(f: &rune::FrameEncoded) {
     let lists = lists_json();
     let mut p = PROBE.lock().unwrap();
     if p.recording {
-        let mut fr = json!({"at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq});
+        let st = *crate::STATS.lock().unwrap();
+        let (views, view_us, built) = p.views;
+        p.views = (st.views, st.view_us, st.built);
+        let mut fr = json!({"at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq,
+            "view": (st.view_us - view_us) / 1000.0, "views": st.views - views, "built": st.built - built,
+            "assistive": crate::ASSISTIVE.load(std::sync::atomic::Ordering::Relaxed)});
         if !WATCH.is_empty() {
             fr["watched"] = p.watched.clone();
             fr["edited"] = Value::Object(p.edited.clone());
@@ -527,7 +536,8 @@ pub fn report(record: Option<bool>) -> Value {
     match record {
         Some(true) => {
             let mut p = PROBE.lock().unwrap();
-            *p = Probe { recording: true, started: now_ms(), ..Probe::default() };
+            let st = *crate::STATS.lock().unwrap();
+            *p = Probe { recording: true, started: now_ms(), views: (st.views, st.view_us, st.built), ..Probe::default() };
             json!(true)
         }
         Some(false) => {

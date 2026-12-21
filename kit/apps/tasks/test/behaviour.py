@@ -286,13 +286,18 @@ def fixture_checks(folder):
         top = a.inspect.call("drawn", ids=["tasks-list-group:broken"]).get("tasks-list-group:broken")
         check("tasks.list-starts-on-first-task-at-top", details_title(a) == "Task board app" and [f for f, _, s in rs if s] == [file_of(folder, "T016")]
               and bool(top), [details_title(a), [f for f, _, s in rs if s], top])
-        # A log line starts with its time as the rows write it (a clock word, "4:30 "), never
+        # A log line starts with its time as the rows write it ("Dec 16 3:30 PM started"), never
         # with the file's stamp.
         click(a, f"tasks-list-{file_of(folder, 'T016')}")
         words = [n.get("label") or "" for n in walk(a.tree())]
         stamps = [w for w in words if re.search(r"\d{4}-\d\d-\d\dT\d\d:\d\dZ", w)]
-        clocks = [w for w in words if re.fullmatch(r"\d{1,2}:\d\d ", w)]
+        clocks = [w for w in words if re.match(r"(?:[A-Z][a-z]{2} \d{1,2} )?\d{1,2}:\d\d ", w)]
         check("tasks.log-times", not stamps and len(clocks) >= 2, [stamps[:3], clocks[:5]])
+        # A paragraph or a list item is one text, its styled runs inside it, not a text per word:
+        # a long log was thousands of elements, and every key typed in the window cost a frame
+        # (T293). A text per word showed as single words that keep the space after them.
+        alone = [w for w in words if re.fullmatch(r"\S+ ", w)]
+        check("tasks.body-line-one-text", not alone and len(clocks) >= 2, {"words-alone": alone[:6], "lines": clocks[:2]})
         toolbar = [n.get("label") for n in walk(node(a, "tasks-title")) if n.get("label")]
         check("tasks.toolbar-count", "16 tasks" in toolbar, toolbar)
 

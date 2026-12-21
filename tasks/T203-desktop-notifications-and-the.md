@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T05:01Z
+updated: 2026-12-21T05:10Z
 ---
 
 ## Goal
@@ -157,3 +157,4 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - Workflow run started.
 - 2026-12-21T05:01Z Draft records for review: decisions/D207 (notifications at the top end, the column on black, hover controls) and D210 (status items: classic plus a Control Center); D207 and D210 free on main and every remote branch.
   - Rows in decisions/README.md and specs/open-questions.md, a Decided note in specs/02.
+- 2026-12-21T05:10Z Bottleneck seen: snapshot-mac from a worktree shares the main checkout's cargo target folder, and cargo names workspace crates by their path relative to the workspace, so a worktree's build can link the main checkout's kit-core (here: no FocusWithin, a RollUp the worktree lacks) and the reverse; two renders failed this way at 05:05 and 05:07. Not worked around (touching sources would risk the owner's canvas build); the pictures looked at are from 04:52 to 05:00.

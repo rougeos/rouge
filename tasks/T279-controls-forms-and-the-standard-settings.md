@@ -5,7 +5,7 @@ status: queued
 owner: unstarted
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T02:43Z
+updated: 2026-12-21T05:22Z
 ---
 
 ## Goal
@@ -24,3 +24,7 @@ Same for an about panel.'
 - [ ] A standard settings panel: the layout an app fills in, shown with a real example in the canvas
 - [ ] A standard about panel, the same way
 - [ ] Shown to the owner in the canvas before it is called done
+
+## Log
+
+- 2026-12-21T05:22Z Asked for by the Tasks app's rebuild (T296, 2026-12-21), which keeps its own until the library has them: a notice, an inline error line, and a labelled form field.

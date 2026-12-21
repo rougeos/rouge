@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:08Z
+updated: 2026-12-21T05:59Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ To find, with measurements and not guesses: where the delay between a key and th
 
 - [x] Measured: key to frame in the answer's text area, quiet board and busy board, on Linux and in the macOS test VM
 - [x] The cause named, with the measurement that shows it
-- [ ] Fixed, with a check that fails before and passes after
+- [x] Fixed, with a check that fails before and passes after
 - [ ] The owner has typed in the rebuilt app
 
 ## Log
@@ -74,3 +74,21 @@ To find, with measurements and not guesses: where the delay between a key and th
   - busy-long (235 files read again meanwhile): 10.2 / 12.5 / 12.7 (was 10.2 / 12.9 / 21.0); work per key 5.2 (was 8.3)
   - quiet: 5.3 / 5.9 / 6.0, work 1.6
   - the key-to-frame time on Linux is bounded by the compositor's frame clock at that point, not the work
+- 2026-12-21T05:13Z Long case after the fix, macOS test VM (1x, 60 Hz, real window, 40 keys a case; screen slot 05:12 to 05:13 UTC; median / p95 / worst ms):
+  - long: 7.7 / 8.3 / 31.1 (was 14.6 / 21.6 / 30.3); work per key 4.7 ms (was 10.9), our view 0.8 (was 2.2)
+  - busy-long (232 files read again meanwhile): 7.5 / 8.4 / 30.4 (was 12.2 / 21.5 / 34.3); work 4.5 (was 9.4)
+  - quiet: 4.7 / 5.6 / 45.5; fast (12 keys a second): 4.8 / 18.4 / 26.2
+  - the worst of each case is its first key; a key now fits half a 60 Hz frame with a long task shown
+  - the renderer's own split of a frame did not post in this run, so there is no node count after the fix on macOS
+- 2026-12-21T05:15Z Workflow run of kit/t293-typing started by hand at 05:16 UTC with the macOS job (the head commit changes no path, so the push started none).
+- 2026-12-21T05:22Z Measured after the fix, the long case (key sent to frame, median / p95 / worst, ms):
+  - macOS test VM, 1x, 60 Hz: 14.6 / 21.6 / 30.3 before, 7.7 / 8.3 / 31.1 after; the interface thread's work per key 10.9 before, 4.7 after. The worst is each case's first key.
+  - Linux, 1x: work per key 8.4 before, 5.1 after.
+  - The branch's run is in progress; landed when read green.
+- 2026-12-21T05:25Z The workflow run's test jobs waited for runners from 05:20 to past 05:25 UTC (build and macOS compile green at 05:20); not my work, noted per the rules.
+- 2026-12-21T05:46Z Workflow run 50733847427 of kit/t293-typing at 35b0c9de passed: build, macOS compile, unit and pictures, conformance, both behaviour shards (arm64). Ready to land; done on my side.
+- 2026-12-21T05:46Z checked: Fixed, with a check that fails before and passes after
+- 2026-12-21T05:47Z Landed on main (signed, 11eb7db3) from 35b0c9de; run 50733847427 read by the coordinator: 8 of 8 green. The owner's Tasks app is restarted on it when no answer is being typed.
+- 2026-12-21T05:51Z The owner's Tasks app is restarted on main at 11eb7db3 (no answer was typed or picked in it; read from its tree first). It is up: first frame 1.3 s after launch.
+- 2026-12-21T05:59Z One more commit, 7e9b336d: the inline code run used text-code-xs, which carries a line height, and a run takes its paragraph's; the app warned once per paragraph with inline code. The run now sets its size alone.
+  - remote machine: the behaviour suite 96 of 96, no such warning left; the app's pictures byte-identical before and after

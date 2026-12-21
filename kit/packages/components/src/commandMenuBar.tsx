@@ -6,7 +6,6 @@
 import { useRegistryVersion, type CommandRegistry, type MenuBarMenu as CommandsMenu } from "@rouge-kit/commands";
 import type { FC, ReactNode } from "react";
 import { commandEntries } from "./command-menu.ts";
-import type { MenuTriggerProps } from "./menu.tsx";
 import { MenuBar, type MenuBarMenu } from "./menuBar.tsx";
 
 //
@@ -20,7 +19,7 @@ export interface CommandMenuBarProps {
   /** As MenuBar's: a title's key is `${testID}-${its title in lower case}`. */
   readonly testID: string;
   /** Renders a title, as MenuBar's. */
-  readonly title: (menu: MenuBarMenu, props: MenuTriggerProps) => ReactNode;
+  readonly title: (menu: MenuBarMenu) => ReactNode;
 }
 
 //
