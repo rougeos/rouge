@@ -2496,6 +2496,15 @@ def t_session_anvil():
         frames = int(m.group(1)) if m else 0
         checks["a client draws on anvil"] = 0.9 * exp <= n <= 1.01 * exp and frames >= 10
         ev.append(f"--- client: {n} pixels of #{colour} for {exp} ({n / exp:.3f}); {frames} frames\n{out}")
+        if not checks["a client draws on anvil"]:
+            # Seen once (run 50816662621): 18 frames in 8 s and none of the
+            # client's colour on the screen, where a start that works gives
+            # about 600 frames. anvil's own messages say whether it had the
+            # screen; they are recorded when the check fails.
+            _, aj = v.run(f"{mgr} journalctl --user -b --no-pager -o short-monotonic -u rouge-compositor.service "
+                          "2>&1 | cut -c1-240 | tail -40; loginctl list-sessions --no-legend; "
+                          "cat /sys/class/tty/tty0/active", timeout=60)
+            ev.append(f"--- anvil's own journal, the sessions and the active terminal (the client's check failed)\n{aj}")
 
         # A kill is a restart, in the same session, still anvil.
         pid = f.get("anvil_pid")
