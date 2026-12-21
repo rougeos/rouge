@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T02:00Z
+updated: 2026-12-21T02:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -91,3 +91,4 @@ A license question, the first time it decides something we ship (it is the open 
 - 2026-12-21T01:58Z Both framework fixes are on main as cfbc1682 (kit/t257-fonts-guard at 85d0233d, run 50708596946 green, macOS job included; read by the coordinator): a shell piece with no display ends with 69 every time (the check: twenty starts, seen failing twenty of twenty without the fix), and the fonts tool's command line stays out of bundles. The first-frame line: not the compositor and not the VM; the compositor answered 'presented' 45 ms after the first drawn commit, but the framework's first-frame event waits on the window's transaction, and a shell app has no window (its tree moves into the overlay in that same batch), so it never fires for any shell app. With the framework agent.
 - 2026-12-21T01:58Z Fixes on main as cfbc1682. Re-pinning base/kit-build-tools: both refs and the vendor hash to cfbc1682, the wip commit reworded, main merged, the branch in base.yml's push list; local sanity next; no push until the base system's coordinator's word.
 - 2026-12-21T02:00Z The base system's coordinator said go for the push of stages 2 and 3 with the pin at cfbc1682, and wants the launcher's refusals as a test that runs in CI; the image agent adds it before pushing.
+- 2026-12-21T02:03Z Pushed base/kit-build-tools at 1cc2559f (the go of the base system's coordinator): stage 2's tools, stage 3's launcher, both refs and the vendor hash at cfbc1682 (vendor 2696d3fc...), the launcher's refusals and the exit 69 checked in N1 (seen judging right on the VM's outputs: the refusals pass, the unfixed module's 69 cases fail, a refusal let through and LD_PRELOAD reaching node fail), the wrapper clearing NODE_*/LD_* before any other program. Local: product stack carries no kit/ element (absence check passes), TEST stack carries node-host and launcher only, tools build-only; keys own-ARCH-kit-917f0dd716c2deb4ccf7, own-ARCH-kitbuild-b81842a3d131b43817be, own-ARCH-node-08f06e0091cb3a6d4933. Base run 50711493999; one waiter, bounded at 90 minutes (to 03:33 UTC), then one question to the coordinator.

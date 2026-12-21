@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T01:42Z
+updated: 2026-12-21T02:03Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ The compositor's window frames, shadows, corner masks and pointer pictures are p
 - 2026-12-21T01:35Z Workflow change ready locally, not pushed: a compositor (arm64) job (our compositor built on the hosted image, about 2 min, artifact to behaviour-2), gated by the plan's new painter list on branches; told the coordinator and waiting for its word. The remote cannot build the compositor (no dev packages, no root in its container), so the first end-to-end run of the painter part is in the build machine through the heavy lock: compositor built in 34 s, the native module building.
 - 2026-12-21T01:36Z Pushed 7859d18c with the workflow change (the coordinator's word, after the base system's coordinator had none against it): the compositor (arm64) job; on main always. Without the binary the painter part prints UNJUDGED (listed in the summary, never a pass); on main the workflow leaves a 'required' marker, and a missing binary is a FAIL. For the weekly review: the remote's container has /etc/sudoers.d/ci world-writable (kit/tests/ci/setup-fedora.sh writes it with the shell's umask), so sudo refuses it and asks for a password; the fix is install -m 0440. Left alone here: changing that script rebuilds the prepared images.
 - 2026-12-21T01:42Z The painter part passed 22 of 22 in the build machine, against our compositor (headless, pixman) at scale 1 and 2: set named; bar's red edge 1 row deep at 1, 2 rows at 2, then blue; dark bar navy; three buttons' colors; title ink 478 and 534 pixels on white; cursor; shadow refused on our side as badNumbers and a throwing paint answered failed, the painter still the one started and no protocol error; second set switched to (6 pieces); fifth set in 11 s refused on our side. The painter process: 102 to 103 MB resident after these pieces. Fixes from that run pushed as c85ffe72 (the first workflow run, 50708619718, carried those faults and is replaced).
+- 2026-12-21T02:03Z Run 50709262190 (c85ffe72): every job passed but unit-pictures on both architectures, whose only failure was the component structure test (the test painter's props outside a Props section). behaviour-2 arm64: the painter part 22 of 22 against our compositor (compositor job 1m28s); x86_64 printed UNJUDGED (no compositor there). The painter process 96.6 MB resident at scale 1 and 96.7 at scale 2 after its pieces. Fixed, and the 'required' marker limited to arm64 on main (x86_64 has no compositor job); pushed b34b3360, new run.
