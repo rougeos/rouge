@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""The memory of the desktop's shell pieces (T323): starts our compositor headless with one or more
+pieces as its shell processes, lets them settle, and reads where their memory goes from /proc
+(tests/bench/shell_memory_report.mjs: Rss, Pss, unique set size, by kind of mapping) and from V8's
+own statistics (tests/bench/shell_memory_v8.mjs, preloaded).
+
+    tests/bench/shell_memory.py [--scenario NAME ...] [--settle S] [--size WxH] [--out FILE]
+    tests/bench/shell_memory.py --list
+
+Linux, inside the workflow's container, after the native module, the apps (shell-background,
+shell-painter) and the compositor are built (tests/bench/shell_memory.sh does all of it). The
+compositor's binary: KIT_COMPOSITOR, or target/compositor/rouge-compositor. Measuring only: it
+changes nothing of the apps; a scenario changes only the environment or Node's flags of the
+process it starts."""
+import argparse, glob, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
+NODE = shutil.which("node") or "node"
+CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
+REPORT = os.path.join(HERE, "shell_memory_report.mjs")
+V8_PRELOAD = os.path.join(HERE, "shell_memory_v8.mjs")
+COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
+ADDON = os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node")
+BG = os.path.join(KIT, "apps", "shell-background")
+PAINTER = os.path.join(KIT, "apps", "shell-painter")
+
+
+def app(path, flags=""):
+    return f"{NODE} {flags} {CLI} start --app {path} --bundle {path}/dist/app.mjs".replace("  ", " ")
+
+
+IDLE = "setInterval(()=>{},1<<30)"
+SCENARIOS = {
+    # name: (shell commands, extra environment)
+    "bare-node": ([f"{NODE} -e {IDLE}"], {}),
+    "node-addon": ([f"{NODE} -e require(process.env.KIT_ADDON);{IDLE}"], {}),
+    "background": ([app(BG)], {}),
+    "background-interface": ([app(BG)], {"KIT_THREAD": "interface"}),
+    "background-cpu": ([app(BG)], {"RUNE_CPU_FIRST": "only"}),
+    "background-cpu-interface": ([app(BG)], {"RUNE_CPU_FIRST": "only", "KIT_THREAD": "interface"}),
+    "painter": ([app(PAINTER)], {}),
+    "background-x2": ([app(BG)] * 2, {}),
+    "background-x3": ([app(BG)] * 3, {}),
+    "background-x5": ([app(BG)] * 5, {}),
+    "background-cpu-x5": ([app(BG)] * 5, {"RUNE_CPU_FIRST": "only"}),
+    "background-interface-x5": ([app(BG)] * 5, {"KIT_THREAD": "interface"}),
+    "background-x4-painter": ([app(BG)] * 4 + [app(PAINTER)], {}),
+    # V8's and the C library's knobs, one at a time.
+    "bg-semi1": ([app(BG, "--max-semi-space-size=1")], {}),
+    "bg-old32": ([app(BG, "--max-old-space-size=32")], {}),
+    "bg-lite": ([app(BG, "--lite-mode")], {}),
+    "bg-jitless": ([app(BG, "--jitless")], {}),
+    "bg-single-threaded": ([app(BG, "--single-threaded")], {}),
+    "bg-pool0": ([app(BG, "--v8-pool-size=0")], {}),
+    "bg-arena2": ([app(BG)], {"MALLOC_ARENA_MAX": "2"}),
+    "bg-mmap64k": ([app(BG)], {"MALLOC_MMAP_THRESHOLD_": "65536"}),
+    "bg-all-knobs": ([app(BG, "--max-semi-space-size=1 --lite-mode --single-threaded")],
+                     {"MALLOC_ARENA_MAX": "2", "KIT_THREAD": "interface"}),
+    "bg-cpu-all-knobs": ([app(BG, "--max-semi-space-size=1 --lite-mode --single-threaded")],
+                         {"MALLOC_ARENA_MAX": "2", "KIT_THREAD": "interface", "RUNE_CPU_FIRST": "only"}),
+}
+
+
+def ask(path, req, timeout=10):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(timeout)
+        s.connect(path)
+        s.sendall((json.dumps(req) + "\n").encode())
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = s.recv(1)
+            if not chunk:
+                break
+            buf += chunk
+        answer = json.loads(buf)
+        if answer.get("ok") and "bytes" in answer:
+            data = b""
+            while len(data) < answer["bytes"]:
+                chunk = s.recv(answer["bytes"] - len(data))
+                if not chunk:
+                    break
+                data += chunk
+            answer["png_bytes"] = len(data)
+        return answer
+
+
+def report(pids):
+    out = subprocess.run([NODE, REPORT, "--json", "--pids", ",".join(map(str, pids)), "--match", "."],
+                         capture_output=True, text=True, timeout=60)
+    return json.loads(out.stdout)
+
+
+def run(name, settle, size, work):
+    shells, extra = SCENARIOS[name]
+    rt = os.path.join(work, name)
+    os.mkdir(rt, 0o700)
+    v8dir = os.path.join(rt, "v8")
+    os.mkdir(v8dir)
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, KIT_ADDON=ADDON, T323_V8_DIR=v8dir,
+               T323_V8_AFTER_MS=str(int(settle * 1000) - 2000),
+               NODE_OPTIONS=(os.environ.get("NODE_OPTIONS", "") + f" --import {V8_PRELOAD}").strip(), **extra)
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("NOTIFY_SOCKET", None)
+    log_path = os.path.join(rt, "compositor.log")
+    log = open(log_path, "w")
+    sock = f"t323-{os.getpid()}-{len(os.listdir(work))}"
+    cmd = [COMPOSITOR, "--headless", "--size", size, "--scale", "1", "--renderer", "pixman",
+           "--socket", sock, "--control", "--no-shell-folders"]
+    for s in shells:
+        cmd += ["--shell", s]
+    t0 = time.monotonic()
+    comp = subprocess.Popen(cmd, cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    result = {"scenario": name, "shells": shells, "env": extra, "size": size}
+    try:
+        pids = []
+        end = time.monotonic() + 30
+        while time.monotonic() < end and len(pids) < len(shells):
+            text = open(log_path, errors="replace").read()
+            pids = [int(m) for m in re.findall(r"started \(pid (\d+)\)", text)]
+            time.sleep(0.2)
+        time.sleep(settle)
+        text = open(log_path, errors="replace").read()
+        pids = sorted(set(int(m) for m in re.findall(r"started \(pid (\d+)\)", text)))
+        alive = [p for p in pids if os.path.exists(f"/proc/{p}")]
+        result["starts"] = len(pids)
+        result["alive"] = len(alive)
+        ctl = os.path.join(rt, sock + ".control")
+        try:
+            result["picture"] = {k: v for k, v in ask(ctl, {"cmd": "picture"}).items() if k != "png"}
+        except OSError as e:
+            result["picture"] = str(e)
+        rep = report(alive + [comp.pid])
+        result["procs"] = rep["procs"]
+        result["v8"] = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(v8dir, "*.json")))]
+        result["log_tail"] = text.splitlines()[-12:]
+        result["seconds"] = round(time.monotonic() - t0, 1)
+    finally:
+        comp.send_signal(signal.SIGTERM)
+        try:
+            comp.wait(10)
+        except subprocess.TimeoutExpired:
+            comp.kill()
+        log.close()
+    return result
+
+
+def summary(r):
+    procs = [p for p in r.get("procs", []) if p["name"] != "rouge-composito"]
+    comp = [p for p in r.get("procs", []) if p["name"] == "rouge-composito"]
+    print(f"\n=== {r['scenario']}  ({r['size']}, env {r['env']}, starts {r.get('starts')}, alive {r.get('alive')})")
+    for p in procs:
+        ro = p["rollup"]
+        print(f"  piece {p['pid']:>7}  Rss {ro['Rss']:>7}  Pss {ro['Pss']:>7}  USS {p['uss']:>7}  Anon {ro['Anonymous']:>7}  threads {p['threads']}")
+    if procs:
+        print(f"  pieces: sum Pss {sum(p['rollup']['Pss'] for p in procs)} kB, sum USS {sum(p['uss'] for p in procs)} kB, sum Rss {sum(p['rollup']['Rss'] for p in procs)} kB")
+    for p in comp:
+        print(f"  compositor Rss {p['rollup']['Rss']} Pss {p['rollup']['Pss']} USS {p['uss']}")
+    if procs and procs[0].get("detail"):
+        d = procs[0]["detail"]
+        print(f"  first piece by kind (kB):            Rss      Pss  PrivCln  PrivDty   ShrCln   ShrDty")
+        for k, v in list(d["byKind"].items()) + [("total", d["total"])]:
+            if v["Rss"]:
+                print(f"    {k:<30} {v['Rss']:>8} {v['Pss']:>8} {v['Private_Clean']:>8} {v['Private_Dirty']:>8} {v['Shared_Clean']:>8} {v['Shared_Dirty']:>8}")
+        print("  threads: " + ", ".join(f"{n}x{c}" for n, c in procs[0].get("threadNames", {}).items()))
+    for v in r.get("v8", []):
+        h = v["heap"]
+        print(f"  v8 {v['pid']} {v['thread']}: physical {h['total_physical_size'] >> 10} kB, used {h['used_heap_size'] >> 10} kB, "
+              f"external {h['external_memory'] >> 10} kB, malloced {h['malloced_memory'] >> 10} kB (peak {h['peak_malloced_memory'] >> 10}), "
+              f"code+meta {(v['code']['code_and_metadata_size'] + v['code']['bytecode_and_metadata_size']) >> 10} kB; "
+              + ", ".join(f"{s['name']} {s['physical'] >> 10}" for s in v["spaces"] if s["physical"]))
+    print(f"  picture: {r.get('picture')}")
+    if r.get("alive", 0) < len(r["shells"]):
+        print("  LOG: " + "\n  LOG: ".join(r.get("log_tail", [])))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--scenario", nargs="*", default=["bare-node", "node-addon", "background", "background-interface", "background-cpu", "painter"])
+    ap.add_argument("--settle", type=float, default=12)
+    ap.add_argument("--size", default="1920x1080")
+    ap.add_argument("--out", default=os.path.join(KIT, "tests", "results", "shell-memory.json"))
+    ap.add_argument("--list", action="store_true")
+    a = ap.parse_args()
+    if a.list:
+        for k, (s, e) in SCENARIOS.items():
+            print(f"{k}: {len(s)} process(es), env {e}, {s[0]}")
+        return
+    if not os.path.exists(COMPOSITOR):
+        sys.exit(f"no compositor at {COMPOSITOR}")
+    os.makedirs(os.path.dirname(a.out), exist_ok=True)
+    results = []
+    with tempfile.TemporaryDirectory(prefix="t323-") as work:
+        for name in a.scenario:
+            r = run(name, a.settle, a.size, work)
+            summary(r)
+            results.append(r)
+            json.dump(results, open(a.out, "w"))
+            time.sleep(1)
+    print(f"\nwritten {a.out}")
+
+
+if __name__ == "__main__":
+    main()
