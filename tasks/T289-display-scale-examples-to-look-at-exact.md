@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:37Z
+updated: 2026-12-21T03:41Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ The owner chose, as trials, that apps able to draw at any scale draw at the exac
 - [ ] The entry shows a 1 pt line drawn the three ways (one device pixel, nearest whole pixels, exact width) at each scale
 - [ ] The decision record for 1a and 4b is drafted, with what stays open (the scales offered, X11 apps)
 - [ ] The owner has looked
+
+## Log
+
+- 2026-12-21T03:41Z Started. Read the proposal, the research scripts under build/t268, the image element (decoded at its box x scale; fit fill in a box of half the picture's pixels at scale 2 asks for the picture's own size) and the renderer's line rule (border widths floored to whole device pixels, line_width in the fork's pixel_snap/edges.rs). D205 is free on origin/main. Building the Mac native module for this worktree (nice 15) to render the scene off screen.

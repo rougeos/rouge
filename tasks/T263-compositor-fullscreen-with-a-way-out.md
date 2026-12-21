@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:41Z
+updated: 2026-12-21T03:42Z
 ---
 
 ## Goal
@@ -53,3 +53,4 @@ A window can be fullscreen in our compositor, and a person can always leave it w
 - 2026-12-21T03:30Z Frame times on 630a1f3c, re-run: pixman passes all four at 1.9 to 2.9 free cores (mean 0.72 to 2.51 ms, p95 at most 4.02 ms against 5.0). GLES is still over its bound: the load average went back to 36-43 within two minutes and left 2.2 to 3.0 free cores (the fullscreen case was UNJUDGED). Will measure GLES again when the machine is quiet; the round-two GLES numbers at 6 to 8 free cores were 6.6 ms mean.
 - 2026-12-21T03:37Z Second reading back (each run about 10 min). Correctness reader: 30 old findings mostly fixed, 9 'changed but wrong'; 19 new, mostly resize/move grabs against the mode, the crop's lifetime and the configure bound; it declined to look for ways around the mark (not worked around). Security reader: 14 new, three that defeat the guarantee: a popup grab on a fullscreen window blocks the modifier drag; unmapping between the press and the first motion ends the grab unmarked; a window mapped by a marked client takes the keyboard and the next key lifts the mark; plus a second connection is never marked. Each checked against the code and the library at the pin; report to the coordinator.
 - 2026-12-21T03:41Z Second outside reading read by the coordinator: the mark still leaks (four ways) and a popup grab blocks the escape. Rulings sent to the compositor's agent as one list: the escape happens at the press, before any client grab; the per-client mark is removed for a flag on the toplevel taken out (lifted only by a pointer press hit-tested onto it) and one global quiet time of 10 s after any take-out; a grab and a mode never overlap; the crop cannot go stale; bounds. Stated limit: an app that returns every ten seconds with a new window or connection is ended with Force Quit (stage 5). A narrow outside reading of the take-out rule only follows; the lows become a follow-up. Also: the reading's first launch was started inside the repository and the first harness sent the instructions file and its working path; stopped after two minutes, rerun from outside the tree; the rule is now in AGENTS.md.
+- 2026-12-21T03:42Z Second reading received (coordinator's rulings 1 to 5). Starting rulings 1 and 2: the escape at the press, and the per-client mark replaced by a per-toplevel flag plus a ten-second quiet time after any take-out.

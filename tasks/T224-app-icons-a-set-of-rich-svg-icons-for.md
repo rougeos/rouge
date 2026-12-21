@@ -5,7 +5,9 @@ status: in-progress
 owner: app icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:11Z
+updated: 2026-12-21T03:42Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -16,19 +18,24 @@ These are the apps' own icons (dock, app grid, launcher, window switcher), not t
 
 ## Choice
 
-App icons, round 2 of direction C, on the same private page (now 'App icons: direction C, round 2'): only what you named changed. (1) Settings: four greys from the present one to light silver. (2) Browser: teal, sky, indigo, violet and green, each shown as the four icons together. (3) The folder: three constructions (classic closed, slightly open, a soft silhouette after our interface's folder glyph). (4) A palette strip: one tile color for each of the sixteen apps of the first set, from one rule, so you can judge the colors before the rest is drawn.
-The agent's picks: the mid grey (S2), sky for the browser with Files one step deeper, the soft folder (F3).
-With your picks the whole set is drawn.
-A note can name any other mix (for example 'S3, green, F2') and anything in the palette to change.
+The first set of sixteen app icons is ready to judge on its review page (private; the link is in the coordinator's session). It shows the family together at 64, 32 and 16 on light and dark, in a dock, each icon at every size, the open colors with their alternatives, and macOS's icons as reference.
 
-1. The agent's picks: mid grey, sky browser with Files deeper, soft folder
-2. The agent's picks, but the lighter silver for Settings (S3)
-3. Another mix: I will say which in a note
-4. Not there yet: another round on what I describe
+(1) The set as a family: good enough to move on, or which ones to redraw? Two were redrawn after being judged together at 16: Tasks is now a checklist (a check in a ring read as the Browser's globe), and Software is a cube seen from a corner (a box seen from the front read as the Files folder).
 
-## Answer
+(2) Terminal's tile: (a) dark, as proposed; (b) a lighter graphite, which sits closer to Settings' gray.
 
-- 2026-12-21T03:07Z option 1: The agent's picks: mid grey, sky browser with Files deeper, soft folder; Recommended set is a good start. Let's move on to the other apps.
+(3) Calculator's tile: (a) amber, as proposed, next to Notes' yellow and Mail's orange; (b) dark graphite, a second dark tile.
+
+Known and left as they are: Messages, Passwords, Tasks and Browser are the four closest hues and hold apart by their symbols only; Terminal's white prompt on a dark tile is close in idea to macOS's.
+
+If the set is accepted, next: the masters go into the design folder with a palette file, the build makes the sizes a launcher reads, and the dock and app grid prototypes use them.
+
+1. Good as a first set, colors as proposed (Terminal dark, Calculator amber): put them in the repository
+2. Good, with other colors (I'll say which of 2b and 3b)
+3. Some need redrawing (I'll say which)
+4. Something else (I'll write it)
+
+Lean: 1
 
 ## Done when
 
@@ -61,3 +68,6 @@ A note can name any other mix (for example 'S3, green, F2') and anything in the 
 - 2026-12-21T03:09Z The owner chose the recommended set (Files soft silhouette in the deeper blue, Settings mid gray, Mail unchanged, Browser sky): 'Recommended set is a good start. Let's move on to the other apps.' The icons agent is resumed: the style written down, then the twelve other apps of the proposed palette, judged as a family; the review page is built as a file and created by the coordinator.
 - 2026-12-21T03:10Z Owner chose the recommended four (S2 mid grey, sky browser with Files deeper, the soft folder): 'Recommended set is a good start. Let's move on to the other apps.' Next: the style written down as rules, and the twelve other apps of the proposed palette drawn in it and judged together.
 - 2026-12-21T03:11Z The style written down as rules in kit/design/app-icons.md on kit/t224: the tile and its color rule (OKLCH lightness, chroma and hue turn), the symbol's material and depth, the sizes and what changes at 32 and 16, the allowed SVG features. The four chosen icons fixed. Twelve more apps started with the outside drawing agent in three batches of four, with the four as examples and each tile's colors from the proposed palette.
+- 2026-12-21T03:42Z First set drawn: the twelve other apps (Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Software, Terminal, Agents, Tasks, Calculator) by the outside drawing agent in three batches of four, each tile then set to the proposed palette by script. Judged together at 64, 32 and 16 on light and dark and in a dock: two collisions at 16 (the to-do check-in-a-ring read as the browser's globe, the front-view package as the folder) fixed with new symbols in a second round, with the clapperboard's bar and the calendar's grid; Terminal's side was invisible on its dark tile (a color rule of ours, fixed). Alternatives shown for Terminal (dark or lighter graphite), Calculator (amber beside Notes' yellow, or dark graphite) and the four blue-green hues. Review page rebuilt for the coordinator, with the macOS reference row for fifteen of the sixteen apps (none for Agents). The drawing agent created nothing outside its folder (checked). One run was interrupted with nothing written and was started again.
+- 2026-12-21T03:42Z The first set is drawn: the four chosen and twelve more (Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Software, Terminal, Agents, Tasks, Calculator), judged together at 64, 32 and 16; two collisions at 16 redrawn (Tasks is a checklist, Software a cube seen from a corner). The coordinator read the review page whole and created it as a private page for the owner (the link is given in the session, not here). The style is written in kit/design/app-icons.md on kit/t224 (fa375678), not landed yet: it lands with the masters once the set is accepted.
+- 2026-12-21T03:42Z asked: The first set of sixteen app icons is ready to judge on its review page (private; the link is in the coordinator's session). It shows the family together at 64, 32 and 16 on light and dark, in a dock, each icon at every size, the open colors with their alternatives, and macOS's icons as reference. (1) The set as a family: good enough to move on, or which ones to redraw? Two were redrawn after being judged together at 16: Tasks is now a checklist (a check in a ring read as the Browser's globe), and Software is a cube seen from a corner (a box seen from the front read as the Files folder). (2) Terminal's tile: (a) dark, as proposed; (b) a lighter graphite, which sits closer to Settings' gray. (3) Calculator's tile: (a) amber, as proposed, next to Notes' yellow and Mail's orange; (b) dark graphite, a second dark tile. Known and left as they are: Messages, Passwords, Tasks and Browser are the four closest hues and hold apart by their symbols only; Terminal's white prompt on a dark tile is close in idea to macOS's. If the set is accepted, next: the masters go into the design folder with a palette file, the build makes the sizes a launcher reads, and the dock and app grid prototypes use them. (1: Good as a first set, colors as proposed (Terminal dark, Calculator amber): put them in the repository; 2: Good, with other colors (I'll say which of 2b and 3b); 3: Some need redrawing (I'll say which); 4: Something else (I'll write it))
