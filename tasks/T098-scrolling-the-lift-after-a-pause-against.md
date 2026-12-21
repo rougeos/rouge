@@ -11,7 +11,11 @@ parent: T080
 
 ## Goal
 
-Found under T080: in the recorded regrab-bounce trace a native list's stretch grows by about a point right after a lift that follows a pause, and after the second release it drew -7 where ours draws -6.12, 0.38 pt outside the half-point tolerance. The renderer takes the speed at a lift as zero after 0.1 s without movement; what a native list takes was not established (whole-point offsets, two releases). The check is marked as a known difference until this is measured.
+Found under T080: in the recorded regrab-bounce trace a native list's stretch grows by about a point right after a lift that follows a pause, and after the second release it drew -7 where ours draws -6.12, 0.38 pt outside the half-point tolerance.
+
+The renderer takes the speed at a lift as zero after 0.1 s without movement; what a native list takes was not established (whole-point offsets, two releases).
+
+The check is marked as a known difference until this is measured.
 
 ## Done when
 

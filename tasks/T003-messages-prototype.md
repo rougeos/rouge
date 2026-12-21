@@ -19,4 +19,6 @@ A messaging app as the second whole-screen prototype: a conversation list and a 
 
 ## Result
 
-On `main`; canvas entries under Prototypes/Messages. 14 behavior checks, snapshots at both scales, seen in the owner's canvas. Open: the compose field is single-line (queued), and the choice between accent and monochrome bubbles is the owner's.
+On `main`; canvas entries under Prototypes/Messages. 14 behavior checks, snapshots at both scales, seen in the owner's canvas.
+
+Open: the compose field is single-line (queued), and the choice between accent and monochrome bubbles is the owner's.

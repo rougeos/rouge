@@ -64,3 +64,11 @@ test("an open question (no options) is answered in writing; a chosen option may 
   const noted = splitChoice("## Choice\n\nQ?\n\n1. a; b\n2. c\n\n## Answer\n\n- 2026-12-17T09:12Z option 1: a; b; and try it at 2x\n- 2026-12-17T09:13Z option 2: c\n");
   assert.deepEqual(noted.choice.answers.map((a) => a.note), ["and try it at 2x", null]);
 });
+
+test("a question laid out in lines and paragraphs keeps them, its options and lean as they were", () => {
+  const body = "## Choice\n\nWhich way?\nThe first is faster.\n\n(1) Apps first.\n(2) Texts first.\n\n1. Apps\n2. Texts\n\nLean: 2\n";
+  const { choice } = splitChoice(body);
+  assert.equal(choice.question, "Which way?\nThe first is faster.\n\n(1) Apps first.\n(2) Texts first.");
+  assert.deepEqual(choice.options.map((o) => o.text), ["Apps", "Texts"]);
+  assert.equal(choice.lean, 2);
+});

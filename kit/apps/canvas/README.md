@@ -113,6 +113,7 @@ Hot reload is the framework's own:
 
 - An edit to a component, an entry file or a shared file is shown in place, and the stage's state is kept (for example, rows added to an entry's fake database stay).
 - New and deleted entry files appear and disappear without a restart.
+- An edit that no module accepts (one of the canvas's own `.ts` modules, the renderer, or a landing that changes many files at once) reloads the program: the canvas is mounted again from nothing, with its selection and settings, and the log says `{"event":"program-reload"}` then `{"event":"remount"}` ([docs/threads.md](../../docs/threads.md), "A program reload in dev mode"). `test/reload.py` (part `canvas-reload` of the components' behaviour suite) puts the canvas through each kind of reload (T278).
 
 ## Write an entry
 
@@ -232,6 +233,7 @@ Tests:
 - `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
+- `apps/canvas/test/display-scale.mjs` (in the picture suite, `packages/components/test/snapshots.sh`): in a snapshot at scale 2 of the "Lab/Display scale" entries, every picture is drawn on whole device pixels at half its pixel size in points, and its region equals the picture byte for byte, light and dark (T289). The pictures are made by `tests/tools/display-scale-pictures.mjs` from the entries' hidden fixtures.
 - `apps/canvas/test/pan.py` (part `canvas-pan` of the components' behaviour suite): on a code example page in a window of 1567 by 935 points, two fingers move the page from over a margin, the live result and a code view, both ways; a long line scrolls inside its code view, and a swipe toward a code view's start while it is at its start moves the page; the whole page can be reached (T159).
 
 ## On the Mac, natively (pure renderer mode)

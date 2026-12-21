@@ -456,4 +456,8 @@ Sections 6 to 8 describe a variant that only adds files, as Nvidia's does. A mac
 
 The worked example is `pages16k`: our kernel's recipe with 16 KiB pages. It was built, checked, sealed and started under a Mac's hypervisor on 2026-12-19 (kernel `7.3.8-pages16k`, page size 16384, no failed unit, the machine area open, the root with verity required, lockdown and module signatures enforced). The guide for a project that brings a variant is [os/docs/hardware-variant.md](../os/docs/hardware-variant.md), which also lists what is not built yet: builds on push, publishing, a variant's own initramfs driver list, and the seams a machine without a TPM or without UEFI Secure Boot needs.
 
-**Open:** the seven questions of D177 that are the owner's; the Nvidia image in this form.
+**Decided since (D186, the owner, 2026-12-21):** the Mac project's kernel tree and patches may be made public; its coordinator owns its folders here and the base system's coordinator merges them when the variant's build is green; the installer may take Apple's firmware from the Mac's own macOS partition at install time, never redistributed by us; a variant image is sealed with the product's keys.
+
+**Decided since (D187, the owner, 2026-12-21):** two arm64 kernels, ours (4 KiB pages) for arm64 machines in general, laptops that are not Macs among them, and the Mac project's (16 KiB pages, Apple's drivers) for Macs; a Mac image for development may be published once the Mac project's own tests show it starts; for the graphics library, a newer version for everyone is preferred to a copy for the Mac alone, when one is needed.
+
+**Open:** how a start on Apple hardware is checked automatically (Q173: the build service's Apple Silicon runners cannot do it); the Nvidia image in this form.

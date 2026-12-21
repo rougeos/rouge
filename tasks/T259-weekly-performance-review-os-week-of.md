@@ -5,12 +5,28 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T01:44Z
+updated: 2026-12-21T03:46Z
 ---
 
 ## Goal
 
-The weekly review of where the time and the resources go (AGENTS.md, coordinator responsibilities), due by 2026-12-24, build system and product. Measurements already in hand to start from: (1) Node built alone, cold, on hosted runners on 2026-12-19: arm64 59 min in one run and 89 min in another started 52 minutes later (runs 50464526129 and 50469217725); x86_64 over 110 min in the first and about 92 in the second, against 81 on its branch: a spread of 50 percent for the same sources, to explain from the step logs (runner model, cores, whether two cold builds shared a host) and to shorten (jobs, LTO, what of Node we do not need). (2) With Node restored, main's image jobs took 19 min (x86_64) and 25 min (arm64) in run 50475130589. (3) The variant kernel, cold: 84 min. (4) A branch's cache entry cannot be read by main, so each merge of an element with its own entry costs one cold build on main, and every branch that merges main before it is saved pays it too: say what would avoid it (building the entry on main by dispatch before the merge is one way). (5) Kit's native module, 9 to 14.5 min on arm64, x86_64 unmeasured. (6) Old published versions in the registry to clean. (7) The accounts O job grew by about 2 min with the services tests
+The weekly review of where the time and the resources go (AGENTS.md, coordinator responsibilities), due by 2026-12-24, build system and product. Measurements already in hand to start from:
+
+(1) Node built alone, cold, on hosted runners on 2026-12-19:
+- arm64 59 min in one run and 89 min in another started 52 minutes later (runs 50464526129 and 50469217725);
+- x86_64 over 110 min in the first and about 92 in the second, against 81 on its branch: a spread of 50 percent for the same sources, to explain from the step logs (runner model, cores, whether two cold builds shared a host) and to shorten (jobs, LTO, what of Node we do not need).
+
+(2) With Node restored, main's image jobs took 19 min (x86_64) and 25 min (arm64) in run 50475130589.
+
+(3) The variant kernel, cold: 84 min.
+
+(4) A branch's cache entry cannot be read by main, so each merge of an element with its own entry costs one cold build on main, and every branch that merges main before it is saved pays it too: say what would avoid it (building the entry on main by dispatch before the merge is one way).
+
+(5) Kit's native module, 9 to 14.5 min on arm64, x86_64 unmeasured.
+
+(6) Old published versions in the registry to clean.
+
+(7) The accounts O job grew by about 2 min with the services tests
 
 ## Done when
 
@@ -19,10 +35,35 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
 
 ## Log
 
-- 2026-12-19T11:16Z Coordinator, a correction to measurement (3): the variant job on main does not restore Node's cache entry (the variants pattern and Node merged the same morning, and the variant job was written before Node's step existed), so the 84 min of main's variant run 50464075195 were the variant kernel AND Node compiled cold, not the kernel alone. Found by the T243 agent on its branch (its variant job was still building after 55 min) and fixed there; the fix reaches main with stage 1b. Also from the desktop coordinator: hosted runners about a quarter slower since about 09:15 UTC on unchanged code (its control job: median 1.455 against 1.145 that morning), which fits Node's 59 against 89 min on arm64
-- 2026-12-19T12:03Z Coordinator, from the desktop coordinator's measurement of the framework's native module as an element (run 50482640830, cold, standard runners, on a slow-runner morning): arm64 build 14 min 55 s, peak rustc 7.0 GiB; x86_64 14 min 48 s, 6.9 GiB; lowest available memory 6.3 and 6.5 of 15.9 GiB. So no larger runner is needed
-- 2026-12-19T12:11Z Coordinator, a bottleneck that is not the build system: on 2026-12-19 two agents sat silent, one for 105 minutes waiting for the notification of a run that had failed in its first 8 minutes, one for about 45 minutes inside a VM trial, while the messages sent to them waited for a tool round that did not come. The coordinator's watch on task logs found both (at 75 then 60 minutes), but the first was only noticed through a neighbour's alarm. What would lift it: briefs that forbid ending a turn on a run's notification (wait with a command that returns), a time limit on every command that talks to a VM, and the watch at 45 minutes for a task with a run in flight
-- 2026-12-19T13:24Z Coordinator: a limit of the product found by a red run, for the review: free space for an update. Reserve min(4 GiB, partition/8) against bootc's requirement of the whole compressed image (2.0 GB today); 2.06 GB free measured on a 16 GiB disk with one person signed in. T262
-- 2026-12-19T13:43Z Coordinator: for the review: test PE (product sysext/confext) failed once on a branch that does not touch it (run 50486205808, 'rouge-it-sx-uki: its marker written when let in by hand: False') and passed on main before and after (50490206019). One occurrence: a flake to count, not yet to chase
-- 2026-12-19T13:45Z Coordinator: second stall of the T213 agent today (68 minutes, 12:36 to 13:45 UTC; the first was 105). Both times it had ended a step waiting on something that did not come, and a message sent to it was not read until it was stopped and resumed. The stall watch (agents' own entries, 45 minutes) caught it at 46 minutes; my first response, a message, cost 22 more. Rule for myself: at the watch's first alarm, look at the worktree's file times, and if nothing moved, stop and resume at once
-- 2026-12-21T01:44Z Coordinator: the PE flake is seen a second time (run 50703227256, stage 3 of T260; first on base/delivery-install on 2026-12-19): about one run in seven goes red on a control step of the test, each costing a rerun of 40 to 60 minutes and, on main, a lab tag that does not move. Now its own task, queued for the first free agent
+- 2026-12-19T11:16Z Coordinator, a correction to measurement (3):
+  - the variant job on main does not restore Node's cache entry (the variants pattern and Node merged the same morning, and the variant job was written before Node's step existed), so the 84 min of main's variant run 50464075195 were the variant kernel AND Node compiled cold, not the kernel alone.
+  - Found by the T243 agent on its branch (its variant job was still building after 55 min) and fixed there; the fix reaches main with stage 1b.
+  - Also from the desktop coordinator: hosted runners about a quarter slower since about 09:15 UTC on unchanged code (its control job: median 1.455 against 1.145 that morning), which fits Node's 59 against 89 min on arm64
+- 2026-12-19T12:03Z Coordinator, from the desktop coordinator's measurement of the framework's native module as an element (run 50482640830, cold, standard runners, on a slow-runner morning): arm64 build 14 min 55 s, peak rustc 7.0 GiB;
+  - x86_64 14 min 48 s, 6.9 GiB; lowest available memory 6.3 and 6.5 of 15.9 GiB.
+  - So no larger runner is needed
+- 2026-12-19T12:11Z Coordinator, a bottleneck that is not the build system:
+  - on 2026-12-19 two agents sat silent, one for 105 minutes waiting for the notification of a run that had failed in its first 8 minutes, one for about 45 minutes inside a VM trial, while the messages sent to them waited for a tool round that did not come.
+  - The coordinator's watch on task logs found both (at 75 then 60 minutes), but the first was only noticed through a neighbour's alarm.
+  - What would lift it: briefs that forbid ending a turn on a run's notification (wait with a command that returns), a time limit on every command that talks to a VM, and the watch at 45 minutes for a task with a run in flight
+- 2026-12-19T13:24Z Coordinator: a limit of the product found by a red run, for the review: free space for an update.
+  - Reserve min(4 GiB, partition/8) against bootc's requirement of the whole compressed image (2.0 GB today); 2.06 GB free measured on a 16 GiB disk with one person signed in. T262
+- 2026-12-19T13:43Z Coordinator: for the review: test PE (product sysext/confext) failed once on a branch that does not touch it (run 50486205808, 'rouge-it-sx-uki: its marker written when let in by hand: False') and passed on main before and after (50490206019).
+  - One occurrence: a flake to count, not yet to chase
+- 2026-12-19T13:45Z Coordinator: second stall of the T213 agent today (68 minutes, 12:36 to 13:45 UTC; the first was 105).
+  - Both times it had ended a step waiting on something that did not come, and a message sent to it was not read until it was stopped and resumed.
+  - The stall watch (agents' own entries, 45 minutes) caught it at 46 minutes; my first response, a message, cost 22 more.
+  - Rule for myself: at the watch's first alarm, look at the worktree's file times, and if nothing moved, stop and resume at once
+- 2026-12-21T01:44Z Coordinator: the PE flake is seen a second time (run 50703227256, stage 3 of T260; first on base/delivery-install on 2026-12-19): about one run in seven goes red on a control step of the test, each costing a rerun of 40 to 60 minutes and, on main, a lab tag that does not move.
+  - Now its own task, queued for the first free agent
+- 2026-12-21T03:09Z Coordinator: a second cause of random red runs found (run 50711155166, U3): tests that restart a guest re-quiet its shell without clearing the prompt command (os/tests/integrity.py, four places), so a status line is sometimes polluted and the test fails.
+  - Fixed at the next merge. The PE failure (T269) is not this one: that test reads through SSH, not the console
+- 2026-12-21T03:33Z Coordinator: a bottleneck seen on the desktop's branch base/kit-build-tools (run 50711493999): its image jobs sat over an hour in the Build step where main takes 6 to 7 minutes.
+  - Cause, from os/tools/ci-keys run on both trees:
+  - the branch adds four lines to os/include/aliases.yml and two to os/project.conf, and every cache name hashes those files, so the kernel, Node, the module and the freedesktop-sdk entries are all missed by name and the kernel is compiled again (about an hour on each architecture).
+  - The same hour is paid once on main at the merge.
+  - To do in this review: name the kernel's entry from the kernel's own inputs (its element, its config, the sources it uses), so that an unrelated alias does not move it; the same question for Node
+- 2026-12-21T03:46Z Coordinator: main's run 50715503741 (after the no-TPM merge) failed on one check of the accounts stress test, and the fault was the test's: after a power cut at a random moment that did not count as landed, it expected the new password to open, taking 'not landed' for 'the change had finished'.
+  - In this run the freeze of the service had failed (noted by the test itself as info-freeze-failed), the change was still under way, and the old password opened, which is a correct outcome.
+  - Fixed: the new password is required only when the guest saw the change answered done before the cut; check written first and seen to fail (os/tests/test_harness.py).
+  - Third cause of a random red run found this week, after the console's prompt sequence (U3) and the extension test (T269, open)

@@ -5,22 +5,48 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:05Z
+updated: 2026-12-21T04:06Z
 ---
 
 ## Goal
 
-Owner, 2026-12-21 (T177, D201), on the lively pieces (group 5 of kit/docs/proposals/controls-inventory.md): 'Let us start with just the animated numbers.' A number whose digits move when it changes, as when counting down a time; an allowed exception to the motion rules for this one piece.
+Owner, 2026-12-21 (T177, D201), on the lively pieces (group 5 of kit/docs/proposals/controls-inventory.md): 'Let us start with just the animated numbers.'
+
+A number whose digits move when it changes, as when counting down a time; an allowed exception to the motion rules for this one piece.
 
 ## Done when
 
-- [ ] An animated number in the library: digits that roll when the value changes, steady width where it must be, reduced motion honored
-- [ ] Canvas entries (a countdown, a counter, a price), checks and docs
+- [x] An animated number in the library: digits that roll when the value changes, steady width where it must be, reduced motion honored
+- [x] Canvas entries (a countdown, a counter, a price), checks and docs
 - [ ] Shown to the owner in the canvas before it is called done
 
 ## Log
 
 - 2026-12-21T02:45Z started
-- 2026-12-21T02:48Z Read the framework's motion: the core has enter/exit presence (fade, scale, 16 pt slides, horizontal push, blur), per-element springs and tweens, and layout flow; the renderer has an exact counter roll (old glyph out by its height, new one in, never overlapping) that the core does not expose; reduced motion is applied by the renderer itself (presence becomes a short fade) and is not exposed to the interface or to tests. Asked the coordinator before touching the core: expose enter-roll-up/down and exit-roll-up/down, and a test-only inspect op for reduced motion.
-- 2026-12-21T02:56Z Coordinator approved two core additions, each its own commit on kit/t283-animated-number: the roll (enter-roll-up/down, exit-roll-up/down) and a parent style child_exit (exit-children-roll-up/down: how the children a batch removes leave, since an element otherwise leaves with the exit it had when last drawn, so a digit could not leave the way a reversed change goes); and a test-only inspect op reduced_motion. Remote run 20261221-025311-0049: core and resolver tests pass, backend compiles, style conformance 706/706 lines and 71 components equal.
-- 2026-12-21T03:05Z Built AnimatedNumber (animatedNumber.tsx, number-cells.ts), canvas entries (Components/Animated number), a code example (countdown, TSX and proposed Rust), README and inventory rows, unit tests and a behaviour part 'animated-number' in shard 2. Remote run 20261221-025955-13cb: roll up/down, clipping, first render at rest, settled = fresh render, steady width, slide, bursts leave nothing behind, reduced motion without travel all pass. Found: under rapid changes the renderer's roll left a changing place blank (64 of 90 frames in a 5 ms burst) because a digit replaced before 45% of its roll never shows. Agreed with the coordinator: a change within 350 ms of the last swaps the whole number at once; checks added that every frame is readable from the second value of a stream on, and that rolling resumes.
+- 2026-12-21T02:48Z Read the framework's motion: the core has enter/exit presence (fade, scale, 16 pt slides, horizontal push, blur), per-element springs and tweens, and layout flow;
+  - the renderer has an exact counter roll (old glyph out by its height, new one in, never overlapping) that the core does not expose;
+  - reduced motion is applied by the renderer itself (presence becomes a short fade) and is not exposed to the interface or to tests.
+  - Asked the coordinator before touching the core: expose enter-roll-up/down and exit-roll-up/down, and a test-only inspect op for reduced motion.
+- 2026-12-21T02:56Z Coordinator approved two core additions, each its own commit on kit/t283-animated-number:
+  - the roll (enter-roll-up/down, exit-roll-up/down) and a parent style child_exit (exit-children-roll-up/down: how the children a batch removes leave, since an element otherwise leaves with the exit it had when last drawn, so a digit could not leave the way a reversed change goes);
+  - and a test-only inspect op reduced_motion. Remote run 20261221-025311-0049: core and resolver tests pass, backend compiles, style conformance 706/706 lines and 71 components equal.
+- 2026-12-21T03:05Z Built AnimatedNumber (animatedNumber.tsx, number-cells.ts), canvas entries (Components/Animated number), a code example (countdown, TSX and proposed Rust), README and inventory rows, unit tests and a behaviour part 'animated-number' in shard 2. Remote run 20261221-025955-13cb:
+  - roll up/down, clipping, first render at rest, settled = fresh render, steady width, slide, bursts leave nothing behind, reduced motion without travel all pass.
+  - Found: under rapid changes the renderer's roll left a changing place blank (64 of 90 frames in a 5 ms burst) because a digit replaced before 45% of its roll never shows.
+  - Agreed with the coordinator: a change within 350 ms of the last swaps the whole number at once;
+  - checks added that every frame is readable from the second value of a stream on, and that rolling resumes.
+- 2026-12-21T03:16Z Quick changes: a change less than 350 ms after the last swaps the whole number at once (every digit re-keyed, test ids included: an element's test id is its identity below React), rolling resumes when changes slow.
+  - Remote run 20261221-031339-3093 (behaviour part twice): all pass;
+  - under 200 changes/s and a change every 16 ms no frame has a place below half its ink, at most 2 glyphs with ink in a place (an old digit of the stream's first roll still fading under the new one), nothing left behind.
+  - Started the workflow with x86_64 and macOS.
+- 2026-12-21T03:35Z checked: An animated number in the library: digits that roll when the value changes, steady width where it must be, reduced motion honored
+- 2026-12-21T03:35Z checked: Canvas entries (a countdown, a counter, a price), checks and docs
+- 2026-12-21T03:35Z Workflow run 50720020924 at a87c5896 (with x86_64 and macOS): every arm64 job and the macOS compile passed, x86_64 all passed but behaviour-2, which was still running when read (it does not decide).
+  - Pictures read at scale 1 and 2 (light and dark): the canvas entries and the code example page draw as intended. Ready for the coordinator; the owner has not seen it yet.
+- 2026-12-21T03:42Z Merged origin/main into the branch (f0a7cb58; one conflict in the components index: main's toolbar export kept, the animated number's two added; the reconciler change on main merged cleanly).
+  - 4d0cd442: the canvas note names the four proposals one a line; the component's docs name no renderer. Pushed; waiting for the workflow.
+- 2026-12-21T04:03Z Workflow run 50722993589 at 4d0cd442 (after the merge of main): passed, every arm64 job and the macOS compile. Ready to land.
+- 2026-12-21T04:06Z Landed on main (signed) from 4d0cd442 on run 50722993589 (every arm64 job and the macOS compile green).
+  - The two list files conflicted with the day's other landings (each branch adds its part to the same line);
+  - the coordinator kept both sides' parts and the partition check passes (24 parts in 2 shards, each in one). Main's own run is to be read.
+  - Not yet in the owner's canvas: the core changed, so it comes with the Mac rebuild.
