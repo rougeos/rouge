@@ -235,7 +235,7 @@ const StillCell: FC<StillProps> = props => {
   const { still } = props;
 
   return (
-    <StillBox role="none">
+    <StillBox role="group" aria-label={still.caption}>
       <Caption>{still.caption}</Caption>
       <Cell role="none">
         <Wallpaper role="none" style={{ abs: [-(1440 - CELL_W) / 2, DESKTOP_BAR.h], w: 1440, h: 872 }} />
@@ -249,7 +249,7 @@ const StillCell: FC<StillProps> = props => {
           grow={NOW_PLAYING_GROW}
           change={still.change}
           hold={still.hold}
-          testID="np-still"
+          testID={still.hold ? "np-still-held" : "np-still"}
           onPrevious={noop}
           onPlayPause={noop}
           onNext={noop}
@@ -366,8 +366,8 @@ const Narrow: FC = () => (
   <Main>
     <Section>On a 1280 pt screen, with the menus and the status, a long title playing</Section>
     <NarrowBox role="none" style={{ h: NARROW_H }}>
-      <ScreenMask corner="r16" w={NARROW_W} h={800}>
-        <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: NARROW_W })} hasDock={false} testID="np-narrow-desktop" />
+      <ScreenMask corner="r16" w={NARROW_W} h={800} shownHeight={NARROW_H}>
+        <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: NARROW_W })} hasDock={false} hasWindows={false} testID="np-narrow-desktop" />
       </ScreenMask>
       <NowPlayingIndicator
         state="playing"
@@ -386,8 +386,9 @@ const Narrow: FC = () => (
   </Main>
 );
 
+// It plays by itself (the level moves and the time counts), so the first-frame check leaves it out.
 export const NowPlayingCompare = entry("Desktop: now playing in the black bar (compare)", () => <Compare />,
-  { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+  { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken", db: FIXTURE, now: NOW, moving: true });
 
 export const NowPlayingStates = entry("Desktop: now playing in the black bar, every state (compare)", () => <States />,
   { group: GROUP, size: [1440, 1000], padding: 24, background: "sunken" });

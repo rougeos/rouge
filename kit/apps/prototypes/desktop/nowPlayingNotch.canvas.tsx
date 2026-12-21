@@ -209,7 +209,7 @@ const Still: FC<StillProps> = props => {
   const { still } = props;
 
   return (
-    <StillBox role="none">
+    <StillBox role="group" aria-label={still.caption}>
       <Caption>{still.caption}</Caption>
       <Cell role="none" style={{ h: still.hold ? 136 : 90 }}>
         <Wallpaper role="none" style={{ abs: [-(SCREEN_W - CELL_W) / 2, DESKTOP_BAR.h], w: SCREEN_W, h: SCREEN_H - DESKTOP_BAR.h }} />
@@ -292,7 +292,7 @@ const Notch: FC = () => {
             <SegmentedControl label="Panel's curve" options={GROW_CURVES} value={k.growCurve} size="small" testID="np-notch-grow-curve" onChange={v => setKnobs({ growCurve: v })} />
           </Controls>
           <Screen role="none" style={{ w: SCREEN_W, h: SHOWN_H }}>
-            <ScreenMask corner="r16" w={SCREEN_W} h={SCREEN_H}>
+            <ScreenMask corner="r16" w={SCREEN_W} h={SCREEN_H} shownHeight={SHOWN_H}>
               <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: SCREEN_W })} hasDock={false} testID="np-notch-desktop" />
             </ScreenMask>
             <NowPlayingTextChangeContext.Provider value={k.textChange}>
@@ -328,5 +328,6 @@ const Notch: FC = () => {
   );
 };
 
+// It plays by itself (the level moves and the time counts), so the first-frame check leaves it out.
 export const NowPlayingNotchCompare = entry("Desktop: now playing around a notch (compare)", () => <Notch />,
-  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+  { group: GROUP, size: [1904, 1064], padding: 24, background: "sunken", db: FIXTURE, now: NOW, moving: true });

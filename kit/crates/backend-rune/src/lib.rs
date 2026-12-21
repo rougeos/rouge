@@ -38,6 +38,7 @@ mod pointer;
 mod range;
 mod scroll_bar;
 mod scroll_fade;
+mod edge_fade;
 mod scroll_record;
 pub mod surface;
 mod rows;

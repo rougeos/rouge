@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:51Z
+updated: 2026-12-21T12:29Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -174,6 +174,40 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - the camera travels much further, 1.6 instead of 0.4, on the same sine in-out curve, so they rush past
   - beside the screen: Flight through the flakes (0.4, 1, 1.6, 2.4, 3.2) to tune the distance, and Flakes during the move (keep their shape, or streak as before)
   - your turn: the flight
+- 2026-12-21T11:57Z owner: 1. Please take into account my other messages.
+  - 2. Yes that's better for the flakes. But the animation curve is still off. Please look up standard animation curves for good feelings in apps, because this is really bad. The start should be SMOOTH and the end as well. Like a very soft landing.
+- 2026-12-21T11:57Z agent, state: seen
+- 2026-12-21T11:57Z agent, state: working on it: reading all your messages again, and a softer start and landing
+- 2026-12-21T12:00Z agent, state: working on it, in order: the curve (rebuilding, about 2 minutes), the desktop with the black bar and rounded corners under it, then each person's own wallpaper or a blurred one as the background
+- 2026-12-21T12:04Z agent, iteration 19: Iteration 19: a soft landing, the desktop with the black bar, and each person's own wallpaper. Close the preview and open it again (the scene changed).
+  - The curve: the whole sign-in now follows one Bézier, 0.5, 0, 0.1, 1 over 1.2 s: it starts as gently as a standard ease-in-out, then spends most of its time slowing down, a long soft landing. The flight through the flakes was on its own S-curve until now; it takes the same curve, so the flakes, the interface, the desktop and the blur all arrive together. The switch 'Sign-in curve' holds the standard ones to compare: quart in-out (both ends very soft), CSS ease-in-out (0.42, 0, 0.58, 1, the platforms' default) and the sine in-out from before. The length is the knob 'signIn'.
+  - Underneath: the desktop now has the black bar and 16 pt rounded corners. The lock screen sits under a black band as tall as that bar, with the same rounded corners, so the two line up at sign-in; the switch 'Lock screen top' puts it back over the whole screen.
+  - Backgrounds: two new choices, 'Their wallpaper' and 'Their wallpaper, blurred'. Each person has their own (a stand-in picture in their color, there are no photographs in the prototype); choosing another person crosses to theirs, and the desktop behind shows the same one. Over the same background, sign-in has no flight: the background stays put, the interface leaves, and a blurred wallpaper comes into focus as the desktop. A new entry beside this one shows the three people sharp, blurred and on their desktop.
+  - your turn: does the landing feel soft now, and is this the right reading of the wallpaper option?
+- 2026-12-21T12:12Z owner: Much better. Let's try slightly shorter timing for the animation.
+  - Also, why is there a black bar at the top of the lock screen? Also, the lock screen should be rounded too (the flakes are showing under the rounded corners). I think it's okay to have the black bar and rounded corner come down as a crop on the wallpaper so that it can be full screen on the lock screen.
+- 2026-12-21T12:12Z agent, state: seen
+- 2026-12-21T12:13Z agent, state: working on it: a slightly shorter move first, then the lock screen over the whole screen with rounded corners that clip the flakes, then the black bar and corners coming down over the desktop at sign-in
+- 2026-12-21T12:15Z agent, iteration 20: Iteration 20: shorter, whole screen, rounded, and the bar comes down. No rebuild: it is already on your screen.
+  - Timing: 1 s instead of 1.2 s. A new switch 'Sign-in length' beside the screen tries 0.8, 0.9, 1 and 1.1 s, and 1.2 s as before.
+  - The black band is gone: the lock screen fills the whole screen. Its corners are rounded at 16 pt over everything, the flakes included (the flakes are drawn on the GPU and were not clipped by the screen's rounded edge; black corners are now drawn on top of them).
+  - At sign-in, the desktop starts with its wallpaper up to the top of the screen; the black bar and the area's rounded corners then come down over it, as a crop, on the same curve and length as the rest. The wallpaper itself does not move. Locking plays it backward: the bar goes up as the lock screen comes in. The wallpaper entry beside this one shows the start of that move ('Sign-in starts: the area over the bar').
+  - your turn: the length, and how the bar coming down feels
+- 2026-12-21T12:19Z owner: Ok so some feedback:
+  - When it's the gold animation, no need for the menu bar to be animated differently. just the zoom with the rest.
+  - The rounded corners are not working with teh gold animation, they still show it underneath.
+  - When it's a wallpaper, the menu bar animation works, but the windows should have the same zoom animation as in the gold case (and without moving down with the bar appearing. Also, we could maybe not move the wallpaper down, just crop it. Not sure on this one yet, but let's try it.
+  - Can we check if the new animated text control is in main?
+- 2026-12-21T12:19Z agent, state: seen
+- 2026-12-21T12:19Z agent, state: working on it: gold without the bar's move, the corners over the gold, then the wallpaper case (windows zoom like the gold, the bar crops without moving them); checking main for the animated number now
+- 2026-12-21T12:19Z agent: The animated number is not on main yet: its verification found a real fault (a digit blank for a few frames in a fast burst), now fixed, and a third run is going. I'm taking it from its own branch so you can see the time unclipped now; it comes with this round's rebuild, about 10 to 15 minutes, together with the corners drawn by the gold itself.
+- 2026-12-21T12:21Z agent, state: needs a rebuild, about 6 minutes (the gold's rounded corners, and the animated number's branch, which moves the renderer)
+- 2026-12-21T12:29Z agent, iteration 21: Iteration 21: close the preview and open it again (the module was rebuilt).
+  - Over the gold: the bar no longer has a move of its own; the whole desktop, bar included, zooms in with the rest, as before.
+  - The corners over the gold: now the gold rounds itself (a corner radius given to the scene). The black corners drawn over it last time could not cover a scene drawn on the GPU; I checked all four corners on a render this time.
+  - Over a wallpaper: the wallpaper and the bar stay put; the bar comes down as a crop over the wallpaper, which does not move. The windows zoom in as they do over the gold, from where they end up, so they no longer slide down with the bar.
+  - The time: the new animated number is in, taken from its branch (not on main yet). The roll is no longer clipped to the line: digits roll and blur past it. Wait for the next minute to see it.
+  - your turn: the corners, the wallpaper crop, and the time's roll
 
 ## Done when
 
@@ -235,3 +269,17 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - One exact sine in-out curve (cubic-bezier 0.37, 0, 0.63, 1) over 1 s for the screen, the desktop and the blur; travel 0.4. Switches to compare. Iteration 17.
 - 2026-12-21T11:51Z Owner, 2026-12-21 11:47Z, in the thread: 'The flake get distorted during the animation. Could we not? But instead increase the Z distances, to give a feeling of acceleration (but without changing their shape).'
   - The streak is a scene parameter (streak, 0 here); travel 1.6; switches for both. Rebuilt in the worktree. Iteration 18.
+- 2026-12-21T11:57Z Owner, 2026-12-21 11:49Z, in the thread (two messages I missed at first): 'Also, a different option will be for users to just show their wallpaper, or a blurred version of their wallpaper as background. In which case, choosing such user should change the background.' / 'For the underlying desktop: show the option with the black bar and rounded corner on the wallpaper, that's what we're going for anyway.'
+  - Owner, 11:57Z: '1. Please take into account my other messages. 2. Yes that's better for the flakes. But the animation curve is still off. Please look up standard animation curves for good feelings in apps, because this is really bad. The start should be SMOOTH and the end as well. Like a very soft landing.'
+  - Flakes keeping their shape and flying further: settled ('Yes that's better for the flakes'), iteration 18 (75510bcb).
+- 2026-12-21T12:04Z Iteration 19 (commit 6c58114e) answers the owner's 11:49Z and 11:57Z messages; not yet settled.
+  - Owner, 11:57Z: 'the animation curve is still off ... The start should be SMOOTH and the end as well. Like a very soft landing.' The whole sign-in now takes one Bézier, 0.5, 0, 0.1, 1, over 1.2 s; the gold's flight takes it too (a scene parameter, enterX1..enterY2). Others to compare: quart in-out, CSS ease-in-out, sine in-out.
+  - Owner, 11:49Z: 'For the underlying desktop: show the option with the black bar and rounded corner on the wallpaper ... we should have similar rounded corners here.' The desktop behind has the black bar and 16 pt corners; the lock screen sits under a black band of the bar's height with the same corners (switch 'Lock screen top').
+  - Owner, 11:49Z: 'a different option will be for users to just show their wallpaper, or a blurred version of their wallpaper as background. In which case, choosing such user should change the background. The enter animation will also be different when it's the same background.' Backgrounds 'Their wallpaper' and 'Their wallpaper, blurred': a stand-in picture per person, crossed on a change of person, the same on the desktop; no flight over it, and a blurred one comes into focus. New entry: 'Lock screen: each person's own wallpaper, sharp and blurred (compare)'.
+  - One rebuild of the native module (160 s).
+- 2026-12-21T12:15Z Owner, 2026-12-21 12:12Z, in the thread: 'Much better.' (the soft-landing curve of iteration 19, 0.5, 0, 0.1, 1: settled) 'Let's try slightly shorter timing for the animation. Also, why is there a black bar at the top of the lock screen? Also, the lock screen should be rounded too (the flakes are showing under the rounded corners). I think it's okay to have the black bar and rounded corner come down as a crop on the wallpaper so that it can be full screen on the lock screen.'
+  - Iteration 20 (commit 028b6587): the move 1 s (switch 'Sign-in length': 0.8 to 1.2 s); the lock screen over the whole screen, its 16 pt corners drawn over the flakes; at sign-in the desktop's black bar and rounded area come down over the wallpaper on the same curve, backward when locking. TSX only, no rebuild.
+- 2026-12-21T12:21Z Owner, 2026-12-21 12:19Z, in the thread: 'When it's the gold animation, no need for the menu bar to be animated differently. just the zoom with the rest. The rounded corners are not working with teh gold animation, they still show it underneath. When it's a wallpaper, the menu bar animation works, but the windows should have the same zoom animation as in the gold case (and without moving down with the bar appearing. Also, we could maybe not move the wallpaper down, just crop it. Not sure on this one yet, but let's try it. Can we check if the new animated text control is in main?'
+  - Commit 80650885: over the gold the whole desktop zooms, bar included; over a wallpaper the windows zoom and stay in place while the bar crops down; the gold rounds its own corners (scene parameter cornerRadius; the black corners drawn over it in iteration 20 did not cover a GPU scene).
+  - The animated number (T283) is not on main yet; on the coordinator's word, its branch kit/t283-round3 is merged into this round's branch (renderer pin moved), and the time is unclipped by the component's default. One rebuild for both.
+- 2026-12-21T12:29Z Iteration 21 posted: commit 80650885 plus the merge 8adc30e3 of kit/t283-round3 (the coordinator's word: for the round only). Rebuild 419 s (renderer pin moved). Checked on a render: all four corners black over the gold; the wallpaper entry's desktops have their windows at the same place at the start and the end of the bar's move.

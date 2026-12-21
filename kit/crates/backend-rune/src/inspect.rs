@@ -106,6 +106,8 @@ fn convert(v: &Value) -> InspectNode {
         value: image.map(|(_, fit)| fit.to_string()).or_else(|| s("value")).or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
         bounds: [at(0), at(1), at(2), at(3)],
         states,
+        // A text field's misspelled words, as the renderer's checker marked them (T317).
+        misspelled: v.get("spellingErrors").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
         children: v.get("children").and_then(Value::as_array).map(|a| a.iter().map(convert).collect()).unwrap_or_default(),
     }
 }

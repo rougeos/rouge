@@ -90,11 +90,19 @@ const Middle = tiwi.view`
 `;
 
 // The item's place: it comes and goes with a blur fade; while the panel is out it is grown into
-// it, faded. It stays in the bar, so the pointer over it keeps the panel out.
+// it, faded. It stays in the bar, so the pointer over it keeps the panel out. It enters only when
+// something starts playing after nothing was: shown from the start, it is drawn at rest (as
+// CrossFade's first layer is).
 const Place = tiwi.view`
-  enter-fade
   exit-fade
   blur-fade
+
+  ${{
+    enter: {
+      fade: `enter-fade`,
+      none: ``,
+    },
+  }}
 `;
 
 const Item = tiwi(Pressable)`
@@ -118,6 +126,9 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   const { isHovered, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow);
   const isPlaying = state === "playing";
   const isShown = state !== "none";
+  // Whether nothing was playing at some point: from then on the item enters with its fade.
+  const [hasBeenHidden, setBeenHidden] = useState(!isShown);
+  if (!isShown && !hasBeenHidden) setBeenHidden(true);
   const isExpanded = isShown && (hold ? !hold.isReturning : isHovered);
   const label = isPlaying ? S.playing(track.title, track.artist) : S.paused(track.title, track.artist);
 
@@ -172,7 +183,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
       ) : null}
       <Middle role="none" style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }}>
         {isShown ? (
-          <Place ref={place} measure role="none" onHoverChange={onPlaceHover}>
+          <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} onHoverChange={onPlaceHover}>
             <NowPlayingMover grow={grow} isMoving={isMoving} style={moveStyle}>
               <NowPlayingFade isMoving={isMoving} shown={shown} time={isItemShown ? grow.closing.in : grow.opening.out} blur={grow.hasBlur ? AWAY_BLUR : 0}>
                 <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>

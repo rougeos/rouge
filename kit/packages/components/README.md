@@ -15,7 +15,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons | `button.tsx`, `iconButton.tsx`, `buttonGroup.tsx`, `toolbarGroup.tsx`, `joinedButtons.tsx` (a joined member: `joinedMember.tsx`) | The shared pressable behavior is `usePressable` (`usePressable.ts`), which every pressable control calls: it merges what a parent gives through `PressableContext` (a menu, for its trigger) with the control's own props (D212) |
 | Pressable | `pressable.tsx` | An element that presses in a look of its own (`tiwi(Pressable)`), for app code: it takes what a parent gives as every control does (D212); `isPressed` makes it a toggle that reports pressed when on (its look from a `$` variant) |
 | Switch, Checkbox, RadioGroup, SegmentedControl | `switch.tsx`, `checkbox.tsx`, `radioGroup.tsx`, `segmentedControl.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
-| TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field |
+| TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field; spelling `off`, `check` or `correct` (D216; correct marks as check does until its rule exists): a text area corrects by default, a text input checks, a search field is off, a secure field always off (T317) |
 | SearchField | `searchField.tsx` | A text input with the magnifier and a clear button; Escape clears |
 | Menu, MenuBar, ContextMenu, Select | `menu.tsx`, `menuBar.tsx`, `contextMenu.tsx`, `select.tsx` (their list: `menuList.tsx`) | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select. A menu's trigger is a pressable control given as an element (`trigger={<Button>Edit</Button>}`), and a menu bar's title one returned by `title={(m) => …}`, which takes the press that opens the menu, its open state and its key from the menu by itself (`PressableContext`, `usePressable.ts`) |
 | Tooltip, Popover, Dialog | `tooltip.tsx`, `popover.tsx`, `dialog.tsx` | On the core's overlay layer (`kit/docs/overlays.md`). Controls in a dialog are large, in a popover regular; a dialog's title is a fixed phrase on one line, the variable part in its description (T286) |
@@ -85,7 +85,10 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   workflow the parts are spread over shards (`kit/tests/ci/behaviour-shards`).
 - **Pictures** (`test/snapshots.sh`, in a session): every entry of this package, the prototypes
   and the Tasks app at scales 1 and 2, then the checks on the pictures: `checks.mjs` (optical
-  centering of labels and icons, focus rings; its library is `picture.mjs`),
+  centering of labels and icons, focus rings, and nothing reaching outside the stage except what
+  a scroll view or a declared viewport holds beyond its edges: a node whose test id starts with
+  `viewport-`, `VIEWPORT_PREFIX`, which only the desktop prototypes' `ScreenMask` declares, for a
+  strip of a taller screen; its library is `picture.mjs`; `overflow.test.mjs` holds the rule),
   `window-corner.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, `code-view.mjs` (the
   code view's syntax colors, at scale 2), and
   `blur-scroll.mjs` (a blur follows what scrolls under it). `cap-centring.mjs` (labels centered
