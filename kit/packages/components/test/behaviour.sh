@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  windows inline-text table-columns shell images pictures painter blur)
+  windows inline-text table-columns shell images pictures painter dialogs blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -45,6 +45,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painter.tsx --css app.css --out dist/painter.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
@@ -89,6 +90,9 @@ if want pictures; then timeout 300 python3 packages/components/test/pictures.py 
 # The desktop's painter against our compositor, at scale 1 and 2: pieces read back, refusals on
 # our side, sets (T258). UNJUDGED without the compositor's binary, FAIL on main.
 if want painter; then timeout 300 python3 packages/components/test/painter.py || failed=$((failed + $?)); fi
+# A dialog's controls are large and its title one line; a popover's and the window's controls are
+# regular; a size written out wins (T286).
+if want dialogs; then timeout 300 python3 packages/components/test/dialogs.py || failed=$((failed + $?)); fi
 # A window that loses focus with the pointer resting over it still scrolls, and cancels a held
 # press (T071). Last: it takes the session's keyboard away and gives it back.
 if want blur; then timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); fi
