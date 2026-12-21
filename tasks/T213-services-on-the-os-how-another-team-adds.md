@@ -219,8 +219,16 @@ With a skeleton service that builds and passes.
   - Push after this run ends.
 - 2026-12-21T03:42Z Run 50712369166: red already (U3); its last job, updates MS, sat 72 min in its Prepare runner step (started 02:31 UTC, not ours to read until it ends), so I pushed 3f5d9fb8 rather than wait on it;
   - that cancels it.
-- 2026-12-21T04:34Z Run 50723018054 (3f5d9fb8): the new stops check found the slow unit. user@60001 (the PAM edge user, outside the range) took 90.4 s to stop: mpris-proxy.service (bluez, in every user session) hit stop-sigterm timed out after 90 s and was killed; the manager had been started less than a second before. The 13 other stops on x86_64 took 0.0-0.5 s. The earlier 60 s timeout on user@60000 fits the same cause. This is the session (the image user units), not the skeleton; reported to the coordinator. The run also failed PE (T218 test, integrity memory: its by-hand control for one extension wrote no marker); not ours, it passed on the two earlier runs of this branch.
-- 2026-12-21T04:35Z Coordinator: the round's run (50723018054) is red on the new stops check, which is the check working: stopping user@60001 took 90.4 s, because mpris-proxy.service (BlueZ's proxy, in every user session) ignored the stop signal for 90 s when the manager was stopped less than a second after it started; the other 13 stops took 0.0 to 0.5 s. It is a fault of the session on main, not of the skeleton. Decided: a drop-in that bounds that unit's stop at 3 s (it holds no state), not disabling it; proof asked first, 30 start-and-stop pairs as-is and 30 with the drop-in, in the agent's VM. The agent then merges main (which brings U3's fix) and pushes once. PE failed in the same run: T269 is given to this agent
+- 2026-12-21T04:34Z Run 50723018054 (3f5d9fb8): the new stops check found the slow unit. user@60001 (the PAM edge user, outside the range) took 90.4 s to stop:
+  - mpris-proxy.service (bluez, in every user session) hit stop-sigterm timed out after 90 s and was killed;
+  - the manager had been started less than a second before.
+  - The 13 other stops on x86_64 took 0.0-0.5 s. The earlier 60 s timeout on user@60000 fits the same cause. This is the session (the image user units), not the skeleton; reported to the coordinator.
+  - The run also failed PE (T218 test, integrity memory: its by-hand control for one extension wrote no marker); not ours, it passed on the two earlier runs of this branch.
+- 2026-12-21T04:35Z Coordinator: the round's run (50723018054) is red on the new stops check, which is the check working:
+  - stopping user@60001 took 90.4 s, because mpris-proxy.service (BlueZ's proxy, in every user session) ignored the stop signal for 90 s when the manager was stopped less than a second after it started;
+  - the other 13 stops took 0.0 to 0.5 s. It is a fault of the session on main, not of the skeleton.
+  - Decided: a drop-in that bounds that unit's stop at 3 s (it holds no state), not disabling it; proof asked first, 30 start-and-stop pairs as-is and 30 with the drop-in, in the agent's VM.
+  - The agent then merges main (which brings U3's fix) and pushes once. PE failed in the same run: T269 is given to this agent
 - 2026-12-21T04:35Z Coordinator decisions after run 50723018054:
   - fix the slow stop with a drop-in bounding the user unit mpris-proxy.service (TimeoutStopSec=3s), proved in the VM by 30 quick stops before and after;
   - merge main once it has the U3 fix, then one push;
@@ -231,9 +239,14 @@ With a skeleton service that builds and passes.
   - 15 more at each of 0, 0.05, 1 and 2 s after the start: 0 of 60 over 15 s, longest 0.2 s;
   - mpris-proxy did start and stop in every one of those sessions (82 started, 82 stopped), and bluetoothd was never activated (no /sys/class/bluetooth);
   - so it does not happen on aarch64 here, and (a) shows 0: per the coordinator, stopped before any drop-in or push; reported.
-- 2026-12-21T04:44Z Merged main 00511e19 locally (1acb1fca): product-absent keeps every line of both sides (6 elements, check passes on oci/image.bst, self-test passes); base.yml took main side cleanly, YAML parses. Not pushed: step (a) showed 0 slow stops on aarch64, so the drop-in waits on the coordinator.
-- 2026-12-21T04:45Z Coordinator: the slow stop could not be reproduced on aarch64 (0 of 90 quick stops over 15 s, longest 0.3 s; that VM has no Bluetooth and bluetoothd never starts), so it is seen on x86_64 CI only, three times. Decided: the drop-in goes in on the journal's evidence, and the x86_64 guest test gets a lasting loop of 30 start-then-stop pairs that prints how many took over 2 s and the longest: with the drop-in a hit shows as about 3 s, which gives the rate and shows the bound. One push, with the merge of main and PE's fix
-- 2026-12-21T04:49Z Slow stop reproduced on aarch64 after all: with the manager stopped at once after its start (no wait), 30 pairs with the drop-in in place gave 2 stops of 3.6 s, and the journal shows both were mpris-proxy.service: State stop-sigterm timed out, killed after 3 s (the bound holding). The same 30 without the drop-in in another run: 0 over 2 s. Running 90 more without it to count 90 s stops. Earlier tries waited 0 to 2 s via a blocking stop and saw none.
+- 2026-12-21T04:44Z Merged main 00511e19 locally (1acb1fca): product-absent keeps every line of both sides (6 elements, check passes on oci/image.bst, self-test passes); base.yml took main side cleanly, YAML parses.
+  - Not pushed: step
+  - (a) showed 0 slow stops on aarch64, so the drop-in waits on the coordinator.
+- 2026-12-21T04:45Z Coordinator: the slow stop could not be reproduced on aarch64 (0 of 90 quick stops over 15 s, longest 0.3 s; that VM has no Bluetooth and bluetoothd never starts), so it is seen on x86_64 CI only, three times.
+  - Decided: the drop-in goes in on the journal's evidence, and the x86_64 guest test gets a lasting loop of 30 start-then-stop pairs that prints how many took over 2 s and the longest: with the drop-in a hit shows as about 3 s, which gives the rate and shows the bound.
+  - One push, with the merge of main and PE's fix
+- 2026-12-21T04:49Z Slow stop reproduced on aarch64 after all: with the manager stopped at once after its start (no wait), 30 pairs with the drop-in in place gave 2 stops of 3.6 s, and the journal shows both were mpris-proxy.service: State stop-sigterm timed out, killed after 3 s (the bound holding).
+  - The same 30 without the drop-in in another run: 0 over 2 s. Running 90 more without it to count 90 s stops. Earlier tries waited 0 to 2 s via a blocking stop and saw none.
 - 2026-12-21T04:49Z Pushed base/services at 9863e1b6:
   - the merge of main 00511e19;
   - the mpris-proxy stop drop-in (presets element) and the quick-stops measure in SV10;

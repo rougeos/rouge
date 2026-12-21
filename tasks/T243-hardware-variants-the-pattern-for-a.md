@@ -212,4 +212,11 @@ Lean: 1
   - It will send the public pinned ref once its sources are public (arranged with the owner), and will say when the Mac's graphics chips need their own graphics library
 - 2026-12-21T04:13Z answered: option 1 (Two kernels; a development image may be published once the Mac project's tests show it starts);
   - a. Yes for two kernels then. We'll need a non-mac arm64 image for qualcomm/nvidia laptops. b. Ok. Happy to use newer versions for everyone if available. c. Can we have apple silicon runners? Or would that not be enough?
-- 2026-12-21T04:14Z Coordinator: the owner's second answer recorded as D187: two arm64 kernels (the owner's reason: a non-Mac arm64 image is needed for Qualcomm and Nvidia laptops, now in the vision); a Mac image for development may be published on the Mac project's own start tests; a newer graphics library for everyone preferred to a Mac-only copy. The owner's question on Apple Silicon runners answered in the record: GitHub's are macOS virtual machines without nested virtualization, so not enough; what would be is a start in a VM on our arm64 runners and a Mac kept for tests (Q173). All seven calls of this task are now answered
+- 2026-12-21T04:14Z Coordinator: the owner's second answer recorded as D187:
+  - two arm64 kernels (the owner's reason: a non-Mac arm64 image is needed for Qualcomm and Nvidia laptops, now in the vision);
+  - a Mac image for development may be published on the Mac project's own start tests;
+  - a newer graphics library for everyone preferred to a Mac-only copy.
+  - The owner's question on Apple Silicon runners answered in the record:
+  - GitHub's are macOS virtual machines without nested virtualization, so not enough;
+  - what would be is a start in a VM on our arm64 runners and a Mac kept for tests (Q173).
+  - All seven calls of this task are now answered
