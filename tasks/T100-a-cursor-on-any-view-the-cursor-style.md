@@ -11,7 +11,13 @@ parent: T093
 
 ## Goal
 
-Found by the cursor review (2026-12-17): the framework cannot set a pointer cursor on a view. The style compiler accepts only cursor-default, only a web view's surface can set one, and in our canvas on macOS the context-menu and vertical-text kinds show the plain arrow. Views need the cursor style with CSS's kinds (the same list as the Wayland cursor-shape protocol), mapped to the system's cursor on each platform, so that text shows the I-beam, a splitter the resize arrows, and so on. The design rule that controls keep the arrow stays (kit/design/README.md): this is for text, resizing, dragging and the like, not for hover feedback on buttons.
+Found by the cursor review (2026-12-17): the framework cannot set a pointer cursor on a view.
+
+The style compiler accepts only cursor-default, only a web view's surface can set one, and in our canvas on macOS the context-menu and vertical-text kinds show the plain arrow.
+
+Views need the cursor style with CSS's kinds (the same list as the Wayland cursor-shape protocol), mapped to the system's cursor on each platform, so that text shows the I-beam, a splitter the resize arrows, and so on.
+
+The design rule that controls keep the arrow stays (kit/design/README.md): this is for text, resizing, dragging and the like, not for hover feedback on buttons.
 
 ## Done when
 

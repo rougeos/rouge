@@ -10,7 +10,11 @@ updated: 2026-12-17T02:24Z
 
 ## Goal
 
-Built-in dictation runs on a model on the machine (D146). The owner named the candidates as 'the cohere model or Paracat'. The coordinator read that as Cohere's open speech-recognition model and Nvidia's Parakeet, and recorded the reading as unconfirmed. The evaluation, when desktop input work starts, measures each candidate on the lab machines: accuracy, languages, size, licence, and speed with and without a graphics card.
+Built-in dictation runs on a model on the machine (D146). The owner named the candidates as 'the cohere model or Paracat'.
+
+The coordinator read that as Cohere's open speech-recognition model and Nvidia's Parakeet, and recorded the reading as unconfirmed.
+
+The evaluation, when desktop input work starts, measures each candidate on the lab machines: accuracy, languages, size, licence, and speed with and without a graphics card.
 
 ## Choice
 

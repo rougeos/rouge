@@ -2,20 +2,21 @@
 // has it yet (waiting for its area's coordinator, D78), its fields
 // (owner, area, created, updated, and the task it is part of, a link that selects it), then its
 // body drawn from the Markdown. A file that cannot be read shows its name, what is wrong and its
-// text as it is. Opens scrolled to the top; a change to the same file keeps the place.
+// text as it is. Opens scrolled to the top; a change to the same file keeps the place. What it
+// shows of the folder comes from its controller, useTaskDetails (kit/docs/app-structure.md).
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "@rouge-kit/components";
 import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint, userRound } from "@rouge-kit/icons";
-import { useLiveQuery } from "@rouge-kit/live-query";
 import { useCallback, useMemo, type FC } from "react";
 import { Choice } from "./choice.tsx";
 import { splitChoice, type Answerer } from "./choice.ts";
 import { dateSeconds } from "./parse.ts";
 import { fullDate, fullTime, logTime } from "./format.ts";
 import { Markdown } from "./markdown.tsx";
-import { AREA_SQL, BY_ID_SQL, DETAIL_SQL, UNASSIGNED, type AreaRow, type DetailRow } from "./store.ts";
+import { UNASSIGNED } from "./store.ts";
 import { strings } from "./strings.ts";
 import { markOf } from "./marks.ts";
+import { useTaskDetails } from "./useTaskDetails.ts";
 
 //
 // Constants.
@@ -198,12 +199,7 @@ const RawText = tiwi.text`
 
 export const Details: FC<DetailsProps> = props => {
   const { folder, file, now, offset, testID, onSelect, onAnswer } = props;
-  // Its own identity space for rows ("task-detail"), so the list's rows keep theirs (live-query
-  // keeps a row's object by the first table named and its id).
-  const t = useLiveQuery<DetailRow>(DETAIL_SQL, [folder, file], ["task-detail", "tasks"])[0];
-  const parent = useLiveQuery<{ id: number; file: string; title: string }>(BY_ID_SQL, [folder, t?.parent ?? ""], ["task-parent", "tasks"])[0];
-  // Its area from the folder's list (its name), if the list has it.
-  const area = useLiveQuery<AreaRow>(AREA_SQL, [folder, t?.area ?? ""], ["task-area", "areas"])[0];
+  const { task: t, parent, area } = useTaskDetails(folder, file);
   // Log lines show their time in the reader's zone, as the rows do (the file keeps its UTC stamp).
   const time = useCallback((at: number) => logTime(at, now, offset), [now, offset]);
   // A choice for the owner is drawn as a form, not as Markdown (choice.tsx).

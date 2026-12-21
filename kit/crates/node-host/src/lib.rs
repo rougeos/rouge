@@ -211,6 +211,43 @@ pub fn render_picture<'a>(env: &'a Env, spec: String, batch: String) -> Result<O
     Ok(promise)
 }
 
+/// JavaScript thread: serve as the desktop's painter under `set` (`kit_core::painter`,
+/// docs/painter.md). Each event (a piece asked for, a piece that failed, the link's end) is
+/// handed to `on_event` as JSON. The callback keeps Node's loop alive while the link lasts.
+#[napi]
+pub fn painter_serve(set: String, on_event: Function<String, ()>) -> Result<()> {
+    let tsfn: Arc<EventFn> = Arc::new(on_event.build_threadsafe_function().callee_handled::<false>().build()?);
+    backend()
+        .painter_serve(
+            &set,
+            Arc::new(move |e: kit_core::painter::Event| {
+                tsfn.call(e.encode(), ThreadsafeFunctionCallMode::NonBlocking);
+            }),
+        )
+        .map_err(Error::from_reason)
+}
+
+/// JavaScript thread: name another set while serving.
+#[napi]
+pub fn painter_set(set: String) -> Result<()> {
+    backend().painter_set(&set).map_err(Error::from_reason)
+}
+
+/// JavaScript thread: the answer to the piece numbered `serial`: its tree's batch (decoded here
+/// with this thread's shared styles, as a picture's is) and its two numbers in points, or, with
+/// `batch` undefined, the reason it cannot be painted.
+#[napi]
+pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason: Option<String>) {
+    let answer = match batch {
+        Some(batch) => STYLES
+            .with(|t| decode_batch_with(&mut t.borrow_mut(), &batch))
+            .map(|batch| kit_core::painter::Answer { batch, a: a as f32, b: b as f32 })
+            .map_err(|e| format!("the piece's tree: {e}")),
+        None => Err(reason.unwrap_or_else(|| "the painter gave no tree".into())),
+    };
+    backend().painter_answer(serial, answer)
+}
+
 /// Close the window (the launcher then exits the process).
 #[napi]
 pub fn quit() {

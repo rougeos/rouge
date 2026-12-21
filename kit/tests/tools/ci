@@ -12,6 +12,8 @@
                                                 jobs too; it replaces the branch's run in progress
     kit/tests/tools/ci macos [BRANCH]           the same with the macOS job
     kit/tests/tools/ci all [BRANCH]             the same with both
+    kit/tests/tools/ci painter [BRANCH]         the same with our compositor built, for the painter's
+                                                check (behaviour-2; T258)
 
 BRANCH defaults to the current branch. Polls no faster than every two minutes (the API's rate
 limit is shared by every agent). x86_64 jobs are reported but do not fail the run. A kit/
@@ -177,7 +179,7 @@ def main():
         gh("run", "download", str(run["databaseId"]), "--name", "kit-pictures-ARM64", "--dir", dest)
         print(f"pictures of run {run['databaseId']} ({run['headSha'][:10]}) in {dest}")
         return 0
-    kinds = {"x86": ["x86_64"], "macos": ["macos"], "all": ["x86_64", "macos"]}
+    kinds = {"x86": ["x86_64"], "macos": ["macos"], "all": ["x86_64", "macos"], "painter": ["painter"]}
     if cmd in kinds and len(rest) <= 1:
         br = branch_of(rest)
         if not br.startswith("kit/"):

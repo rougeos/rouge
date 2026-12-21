@@ -1,17 +1,25 @@
 // The Tasks app on the canvas: the window at a realistic size over the fixture folder (opened on
 // the inbox, and on All Tasks), an empty folder beside a search with no matches, a file that
 // cannot be read, and a choice for the owner. Each entry gets a fresh database filled from the
-// fixture when it is opened.
+// fixture when it is opened. The last entries replace some of the app's controllers with fakes
+// (kit/docs/app-structure.md), for states the fixture cannot reach: a folder with areas and no
+// task, a very long question, an answer being sent, a writer that fails.
 import { entry, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Preview, SegmentedControl } from "@rouge-kit/components";
+import { fake, Fakes, realOf, type Fake } from "@rouge-kit/react";
 import { useState, type FC } from "react";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { FIXTURE_FILES } from "./fixture-files.ts";
-import { loadFiles } from "./store.ts";
+import { loadFiles, type AreaRow } from "./store.ts";
 import type { Panels } from "./tasks-state.ts";
 import { TasksWindow, type TasksWindowProps } from "./tasksWindow.tsx";
 import { strings } from "./strings.ts";
+import { useNewTask } from "./useNewTask.ts";
+import { useTaskAnswer, type TaskAnswerController } from "./useTaskAnswer.ts";
+import { useTaskDetails } from "./useTaskDetails.ts";
+import { useTaskFolder } from "./useTaskFolder.ts";
+import { useTaskList } from "./useTaskList.ts";
 
 //
 // Constants.
@@ -38,11 +46,63 @@ const SIZE = { group: GROUP, padding: 24, background: "sunken", db: fixture, now
 
 const PANELS: { value: Panels; label: string }[] = [{ value: "two", label: "Two panels" }, { value: "one", label: "One panel" }];
 
+const FAKED = "What is fake: the controllers named here return made-up values in place of reading the fixture or running the writer; every component is the app's own, with its own state.";
+
+// A folder with its list of areas and no task yet.
+const AREAS: readonly AreaRow[] = [
+  { id: 1, aid: "os", name: "OS", coordinator: "os coordinator", open: 0 },
+  { id: 2, aid: "kit", name: "Kit", coordinator: "kit coordinator", open: 0 },
+  { id: 3, aid: "apps", name: "Apps", coordinator: "kit coordinator", open: 0 },
+];
+const NO_TASKS: readonly Fake[] = [
+  fake(useTaskFolder, () => ({ waiting: 0, total: 0, areas: AREAS, files: [] })),
+  fake(useTaskList, () => ({ rows: [] })),
+];
+
+// T010's question, as long as an agent may write one: the real task, with this body.
+const LONG_BODY = `## Goal
+
+Body text at 13 or 14 pt.
+
+## Choice
+
+Which size is body text in every app, in the sidebar's rows, in the details, in the text of a dialog and in the menus, given that the canvas shows both sizes side by side in "Text: default size (compare)", that 13 pt is what the components were drawn at until now and what every picture in the checks holds, and that 14 pt is closer to what current macOS uses in its own apps, but would make the toolbar and the sidebar taller by a point each and change the pictures of every component?
+
+Whichever is chosen becomes the token every text reads; the other is removed from the canvas.
+
+1. 13 pt, as the canvas has it today, with the pictures as they are
+2. 14 pt, closer to current macOS, with every picture drawn again
+3. 13 pt in the sidebar and the menus, 14 pt in the details and in dialogs, which means two body sizes in the design tokens instead of one
+
+Lean: 1
+`;
+const LONG_QUESTION: readonly Fake[] = [
+  fake(useTaskDetails, (folder, file) => {
+    const details = realOf(useTaskDetails)(folder, file);
+    return details.task?.tid === "T010" ? { ...details, task: { ...details.task, body: LONG_BODY } } : details;
+  }),
+];
+
+// Sending an answer, frozen in one state: in flight, or refused by the writer with its reason.
+const answering = (state: Pick<TaskAnswerController, "isSending" | "error">): readonly Fake[] => [
+  fake(useTaskAnswer, () => ({ canSend: true, isSending: state.isSending, error: state.error, send: () => {}, clearError: () => {} })),
+];
+const SENDING = answering({ isSending: true, error: undefined });
+const ANSWER_FAILED = answering({ isSending: false, error: "T010 changed on disk since the window read it: read it again, then send" });
+
+// New Task after the writer refused the task.
+const CREATE_FAILED: readonly Fake[] = [
+  fake(useNewTask, () => ({ canCreate: true, isBusy: false, arrived: undefined, error: "cannot write the new task's file: permission denied", create: () => {} })),
+];
+
 //
 // Props.
 //
 
-type WindowProps = Pick<TasksWindowProps, "folder" | "initialView" | "start" | "initialSearch" | "panels" | "isNewTaskInitiallyOpen" | "height" | "testID">;
+interface WindowProps extends Pick<TasksWindowProps, "folder" | "initialView" | "start" | "initialSearch" | "panels" | "isNewTaskInitiallyOpen" | "height" | "testID"> {
+  /** The app's controllers to replace, for an entry that shows a state the fixture cannot. */
+  readonly fakes?: readonly Fake[];
+}
 
 //
 // Style.
@@ -78,10 +138,12 @@ const SwitchRow = tiwi.view`
 
 /** The app's window on the canvas, which has no folder to write to. */
 const Window: FC<WindowProps> = props => {
-  const { folder, initialView, start, initialSearch, panels, isNewTaskInitiallyOpen, height, testID } = props;
+  const { folder, initialView, start, initialSearch, panels, isNewTaskInitiallyOpen, height, testID, fakes = [] } = props;
   return (
-    <TasksWindow folder={folder} now={useNow()} initialView={initialView} start={start} initialSearch={initialSearch} panels={panels}
-      isNewTaskInitiallyOpen={isNewTaskInitiallyOpen} height={height} testID={testID} onAnswer={noWriting} onCreate={noCreating} />
+    <Fakes fakes={fakes}>
+      <TasksWindow folder={folder} now={useNow()} initialView={initialView} start={start} initialSearch={initialSearch} panels={panels}
+        isNewTaskInitiallyOpen={isNewTaskInitiallyOpen} height={height} testID={testID} onAnswer={noWriting} onCreate={noCreating} />
+    </Fakes>
   );
 };
 
@@ -161,3 +223,39 @@ export const Choosing = entry("Tasks: a choice for the owner", () => (
     <Note>{`Above, a choice waiting on the owner, in the Inbox: the options, the one the agent leans to marked Recommended, a written answer, and Send Answer, which runs tools/task answer in the app (here it says the canvas does not write). Below, a choice answered, in the Kit area: what was chosen, when, and Change Answer. ${FAKE}`}</Note>
   </Page>
 ), { ...SIZE, size: [1148, 1100] });
+
+export const NoTasks = entry("Tasks: areas and no task yet", () => (
+  <Page>
+    <Window folder={FIXTURE} fakes={NO_TASKS} height={360} testID="tasks-no-tasks" />
+    <Note>{`A folder with its list of areas and no task in it: the sidebar lists the areas with nothing open, the list and the details say there are no tasks, and New Task can be used. Faked: useTaskFolder and useTaskList. ${FAKED}`}</Note>
+  </Page>
+), { ...SIZE, size: [1148, 480] });
+
+export const LongQuestion = entry("Tasks: a very long question", () => (
+  <Page>
+    <Window folder={FIXTURE} initialView="inbox" start="T010-choose-the-default-text-size.md" fakes={LONG_QUESTION} height={640} testID="tasks-long-question" />
+    <Note>{`A question of several long lines and three options, one of them long: the question wraps, its paragraphs keep their break, and the options wrap beside their buttons. Faked: useTaskDetails, which returns the fixture's T010 with a longer body. ${FAKED}`}</Note>
+  </Page>
+), { ...SIZE, size: [1148, 760] });
+
+export const Sending = entry("Tasks: an answer being sent", () => (
+  <Page>
+    <Window folder={FIXTURE} initialView="inbox" start="T010-choose-the-default-text-size.md" fakes={SENDING} height={480} testID="tasks-sending" />
+    <Note>{`From the press of Send Answer until the task file holds the answer: the options, the written answer and Send Answer are disabled, and nothing is drawn ahead of the file. The option picked before the press is the form's own state and is not set here. Faked: useTaskAnswer, sending. ${FAKED}`}</Note>
+  </Page>
+), { ...SIZE, size: [1148, 600] });
+
+export const AnswerFailed = entry("Tasks: an answer that failed", () => (
+  <Page>
+    <Window folder={FIXTURE} initialView="inbox" start="T010-choose-the-default-text-size.md" fakes={ANSWER_FAILED} height={520} testID="tasks-answer-failed" />
+    <Note>{`The writer refused the answer: its one-line reason under the form, the form enabled again to send once more. Faked: useTaskAnswer, with a made-up reason. ${FAKED}`}</Note>
+  </Page>
+), { ...SIZE, size: [1148, 640] });
+
+export const CreateFailed = entry("Tasks: new task, failed", () => (
+  <Page>
+    {/* In a preview the dialog draws in place, over the window's body, not as a modal surface. */}
+    <Preview><Window folder={FIXTURE} initialView="area:kit" isNewTaskInitiallyOpen fakes={CREATE_FAILED} height={560} testID="tasks-create-failed" /></Preview>
+    <Note>{`New Task after the writer refused the task: its one-line reason under the fields, which stay enabled to try again. Faked: useNewTask, with a made-up reason. ${FAKED}`}</Note>
+  </Page>
+), { ...SIZE, size: [1148, 680] });

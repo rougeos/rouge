@@ -87,6 +87,10 @@ pub enum FailKind {
     Busy,
     /// Anything else: a bad spec or batch, or a backend without pictures.
     Failed,
+    /// A painter's piece (`crate::painter`) larger than its kind may be.
+    OverBound,
+    /// A painter's numbers out of range for its piece (`crate::painter::Answer`).
+    BadNumbers,
 }
 
 impl FailKind {
@@ -96,6 +100,8 @@ impl FailKind {
             Self::NeedsGpu => "needsGpu",
             Self::Busy => "busy",
             Self::Failed => "failed",
+            Self::OverBound => "overBound",
+            Self::BadNumbers => "badNumbers",
         }
     }
 }

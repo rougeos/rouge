@@ -1,16 +1,17 @@
 //! Off-screen pictures (kit_core::picture, docs/pictures.md): a tree rendered with no window,
 //! surface or GPU device, on the renderer's CPU painter.
 //!
-//! One thread of ours renders them, one at a time, in the order they are asked for. Each picture
-//! gets a fresh state (the tree from its batch) and a fresh windowless runtime of the renderer,
-//! switched to the CPU painter before its first frame, and is painted with
-//! `Runtime::paint_on_cpu` (patches/rune/README.md, "a view tree painted off screen"). A tree that
-//! needs the GPU is refused with what it needs; it is never drawn without it.
+//! One thread of ours renders them, one at a time, in the order they are asked for. It keeps one
+//! windowless runtime of the renderer, switched to the CPU painter before its first frame, and one
+//! CPU painter, both made with the first picture: each picture gives the runtime a fresh state
+//! (the tree from its batch), its size, scale and appearance, is painted with
+//! `Runtime::paint_on_cpu` (patches/rune/README.md, "a view tree painted off screen"), and its tree
+//! is dropped after. After a panic both are dropped, and the next picture makes them again. A tree
+//! that needs the GPU is refused with what it needs; it is never drawn without it.
 //!
 //! Each picture is made inside the renderer's scoped headless state, on this thread only: a
 //! windowless runtime made outside it would mark the whole process headless for good, and a
 //! window's app would lose its system credentials, dialogs, notifications and sound.
-
 
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
@@ -23,7 +24,11 @@ use rune::{App, AppSpec, Env, RendererKind};
 
 use crate::view::{self, Host};
 
-static JOBS: OnceLock<Mutex<Sender<(Spec, Batch, Done)>>> = OnceLock::new();
+/// A picture to render: its spec, its size in pixels when it must be exactly that (a painter's
+/// piece, `painter.rs`), its tree and where its result goes.
+type Job = (Spec, Option<(u32, u32)>, Batch, Done);
+
+static JOBS: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
 
 /// The families the window's app was given (lib.rs), so a picture's text is set as the window's
 /// is; the renderer's own when no window has started.
@@ -34,20 +39,33 @@ pub(crate) fn render(spec: Spec, batch: Batch, done: Done) {
     if let Err(f) = spec.pixels() {
         return done(Err(f));
     }
+    queue((spec, None, batch, done));
+}
+
+/// A picture of exactly `pixels` (each side at most `kit_core::picture::MAX_SIDE`), its spec
+/// giving the size in points the tree is laid out in.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn render_exact(spec: Spec, pixels: (u32, u32), batch: Batch, done: Done) {
+    queue((spec, Some(pixels), batch, done));
+}
+
+fn queue(job: Job) {
+    let spec = job.0;
     if !kit_core::picture::enqueue() {
-        return done(Err(Failure::new(FailKind::Busy, format!("{} pictures are already waiting", kit_core::picture::QUEUE))));
+        return (job.3)(Err(Failure::new(FailKind::Busy, format!("{} pictures are already waiting", kit_core::picture::QUEUE))));
     }
     let jobs = JOBS.get_or_init(|| {
-        let (tx, rx) = channel::<(Spec, Batch, Done)>();
+        let (tx, rx) = channel::<Job>();
         std::thread::Builder::new()
             .name("kit-pictures".into())
             .spawn(move || {
-                for (spec, batch, done) in rx {
+                for (spec, pixels, batch, done) in rx {
                     kit_core::picture::started(spec);
                     let t0 = Instant::now();
-                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rune::credentials::scoped_headless(|| paint(spec, batch))))
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rune::credentials::scoped_headless(|| paint(spec, pixels, batch))))
                         .unwrap_or_else(|p| {
                             let why = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                            forget_kept();
                             Err(Failure::new(FailKind::Failed, format!("the renderer panicked: {why}")))
                         });
                     kit_core::picture::finished(spec, t0.elapsed().as_secs_f64() * 1000.0, &r);
@@ -57,16 +75,19 @@ pub(crate) fn render(spec: Spec, batch: Batch, done: Done) {
             .expect("the pictures thread starts");
         Mutex::new(tx)
     });
-    if let Err(e) = jobs.lock().unwrap().send((spec, batch, done)) {
+    if let Err(e) = jobs.lock().unwrap().send(job) {
         kit_core::picture::started(spec);
         let r = Err(Failure::new(FailKind::Failed, "the pictures thread has ended"));
         kit_core::picture::finished(spec, 0.0, &r);
-        (e.0.2)(r);
+        (e.0.3)(r);
     }
 }
 
-fn paint(spec: Spec, batch: Batch) -> Result<Picture, Failure> {
-    let (w, h) = spec.pixels()?;
+fn paint(spec: Spec, pixels: Option<(u32, u32)>, batch: Batch) -> Result<Picture, Failure> {
+    let (w, h) = match pixels {
+        Some(p) => p,
+        None => spec.pixels()?,
+    };
     let mut host = Host { dark_override: Some(spec.is_dark()), ..Host::default() };
     for op in batch.ops {
         host.tree.apply(op).map_err(|e| Failure::new(FailKind::Failed, e))?;
@@ -77,6 +98,7 @@ fn paint(spec: Spec, batch: Batch) -> Result<Picture, Failure> {
     // Focus and the like mean nothing in a picture.
     let _ = host.tree.take_effects();
     trace("start");
+    let panics = panic_at();
     // One windowless runtime and one painter for the thread, made with the first picture and
     // kept: each picture gives the runtime its tree, size, scale and appearance, and the painter
     // forgets the last picture. A runtime and a painter a picture cost about 36 MB and a pool of
@@ -104,6 +126,9 @@ fn paint(spec: Spec, batch: Batch) -> Result<Picture, Failure> {
         rt.frame(0.0);
         rt.frame(0.0);
         trace("frames built");
+        if panics {
+            panic!("KIT_PICTURE_PANIC_AT asked for it");
+        }
         let mut pixels = vec![0u8; w as usize * h as usize * 4];
         painter.forget();
         let r = rt.paint_on_cpu(painter, (w, h), &mut pixels);
@@ -120,6 +145,29 @@ thread_local! {
     static KEPT: std::cell::RefCell<Option<(rune::Runtime<Host>, CpuPainter)>> = const { std::cell::RefCell::new(None) };
 }
 
+/// After a panic: the kept runtime and painter may have been left half-way through a picture, so
+/// they go, and the next picture makes them again. Dropping them may panic in turn; then they
+/// are leaked rather than taking the thread down.
+fn forget_kept() {
+    let kept = KEPT.with(|k| k.try_borrow_mut().ok().and_then(|mut k| k.take()));
+    if let Some(kept) = kept
+        && let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || drop(kept)))
+    {
+        std::mem::forget(p);
+        eprintln!("kit: picture: the kept runtime panicked as it was dropped; left as it was");
+    }
+    trace("runtime dropped");
+}
+
+/// For the pictures check only: KIT_PICTURE_PANIC_AT=N makes the Nth picture of the process (from
+/// 1) panic once its frames are built, to prove that the next one starts afresh.
+fn panic_at() -> bool {
+    static AT: OnceLock<Option<u64>> = OnceLock::new();
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    AT.get_or_init(|| std::env::var("KIT_PICTURE_PANIC_AT").ok().and_then(|v| v.parse().ok())) == &Some(n)
+}
+
 /// With KIT_PICTURE_TRACE set, the process's resident size at each step of a picture, on
 /// standard error ("kit: picture STEP rss KB"): where a picture's memory goes.
 fn trace(step: &str) {
@@ -127,10 +175,10 @@ fn trace(step: &str) {
     if !*ON.get_or_init(|| std::env::var_os("KIT_PICTURE_TRACE").is_some()) {
         return;
     }
-    let rss = std::fs::read_to_string("/proc/self/statm")
+    // VmRSS is in kB whatever the page size (16 KiB on our Apple Silicon machines).
+    let rss = std::fs::read_to_string("/proc/self/status")
         .ok()
-        .and_then(|s| s.split_whitespace().nth(1).and_then(|p| p.parse::<u64>().ok()))
-        .map(|pages| pages * 4)
+        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("VmRSS:").and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())))
         .unwrap_or(0);
     eprintln!("kit: picture {step} rss {rss}");
 }

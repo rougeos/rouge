@@ -11,6 +11,8 @@ process for now), from test/app/shell.tsx:
   window again;
 - the window's app id (KIT_APP_ID) read back from the compositor;
 - the inspect interface's `tree` of a shell app: a surface with its name, level and size;
+- a shell app's `first-frame` line, once its surface is shown: the first batch's frame presented by
+  the surface that shows it, with a time since launch that makes sense;
 - the desktop's background (apps/shell-background), started as it ships, from its own declaration:
   shown, the size of the display, its wallpaper's colors at two corners, and a window over it;
 - the same app started with no display, 20 times: it exits 69 each time, with its one line.
@@ -170,6 +172,13 @@ def background_check(w):
         check("shell.inspect-tree", surf.get("role") == "shellSurface" and surf.get("label") == "background"
               and surf.get("value") == "background" and surf["bounds"][2:] == [ow, oh],
               {"surface": surf, "output": [ow, oh]})
+        # Shown means presented: the app's first-frame line follows within moments.
+        try:
+            first = s.wait_first_frame(5)
+        except RuntimeError as e:
+            first = {"error": str(e)[-300:]}
+        since = first.get("sinceLaunchMs")
+        check("shell.first-frame", isinstance(since, (int, float)) and 0 < since < 60000, first)
         r = window_rect(w.p.pid)
         # Outside the window: the background; inside it: the window's white page.
         print("shell: read at %.0f" % (time.time() * 1000), flush=True)

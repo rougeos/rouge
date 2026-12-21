@@ -3,17 +3,20 @@
 // picture (NAME.bgra, premultiplied B, G, R, A) and results.json, written last, with each
 // picture's size or failure. The window itself only says that it ran.
 //
+// - panic: the first picture panics on purpose (KIT_PICTURE_PANIC_AT=1), and the next is whole;
 // - block: 40 by 20 points of blue (#2060c0) with a 1 point red (#e03030) border, at scale 1 and 2;
 // - text: "Pictures" in black on white, 80 by 20 points, at scale 1 and 2;
 // - the window frame's pieces, to learn which of them the CPU painter draws: the window's shadow
 //   around a rounded box, a 13 point title at scale 2, a rounded bar with a 1 pixel border, a
 //   button's disc;
 // - too large: 5000 by 10 points at scale 2;
+// - from an effect: the block again, asked from the window's own useEffect, while React is
+//   committing (the canvas's entries ask their pictures that way);
 // - busy: one slow picture (a shadow of 4000 by 4000 pixels, about 100 ms), then at once, while it
 //   renders, 70 small ones: 64 may wait, the rest are refused (`busy`).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FC, ReactElement } from "react";
+import { useEffect, type FC, type ReactElement } from "react";
 import { PictureError, render, renderPicture, type PictureSpec } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -106,6 +109,8 @@ interface Case {
 }
 
 const CASES: readonly Case[] = [
+  // The first picture panics (KIT_PICTURE_PANIC_AT=1, set by the check): the next must be whole.
+  { name: "panic", tree: <Block />, spec: { width: 40, height: 20, scale: 1 } },
   { name: "block-1", tree: <Block />, spec: { width: 40, height: 20, scale: 1 } },
   { name: "block-2", tree: <Block />, spec: { width: 40, height: 20, scale: 2 } },
   { name: "text-1", tree: <Paper><Words>Pictures</Words></Paper>, spec: { width: 80, height: 20, scale: 1 } },
@@ -131,10 +136,15 @@ async function one(c: Case): Promise<Result> {
   }
 }
 
+/** The picture the window's effect asked for (App, below). */
+let fromEffect: Promise<Result> | undefined;
+
 async function run() {
   mkdirSync(OUT, { recursive: true });
   const results: Record<string, Result> = {};
   for (const c of CASES) results[c.name] = await one(c);
+  for (let i = 0; i < 500 && !fromEffect; i++) await new Promise(r => setTimeout(r, 10));
+  results["from-an-effect"] = fromEffect ? await fromEffect : { kind: "thrown", detail: "the window's effect never ran" };
   // The pictures thread busy with a slow one, then 70 asked at once: 64 wait, the rest are refused.
   const t0 = performance.now();
   const slow = renderPicture(<Ground><Raised /></Ground>, { width: 2000, height: 2000, scale: 2 }).then(() => performance.now() - t0, e => String(e));
@@ -144,11 +154,17 @@ async function run() {
   writeFileSync(join(OUT, "results.json"), JSON.stringify({ results, many: kinds, slowMs: await slow, askedMs }));
 }
 
-const App: FC = () => (
-  <Page>
-    <Note>Pictures rendered off screen; see results.json.</Note>
-  </Page>
-);
+const App: FC = () => {
+  useEffect(() => {
+    fromEffect = one({ name: "from-an-effect", tree: <Block />, spec: { width: 40, height: 20, scale: 1 } });
+  }, []);
+
+  return (
+    <Page>
+      <Note>Pictures rendered off screen; see results.json.</Note>
+    </Page>
+  );
+};
 
 render(<App />);
 void run();

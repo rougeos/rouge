@@ -25,6 +25,9 @@ process.on("uncaughtException", appError("uncaughtException"));
 process.on("unhandledRejection", appError("unhandledRejection"));
 
 RefreshRuntime.injectIntoGlobalHook(globalThis);
+// The renderer mounts the app again when the host reports a node it does not hold (reconciler.ts,
+// "out of step"); a built app only logs it.
+globalThis.__kitDevMode = true;
 globalThis.__RefreshRuntime = RefreshRuntime;
 
 const { createServer, createServerModuleRunner, transformWithOxc } = await import("vite");
@@ -94,7 +97,9 @@ globalThis.__scheduleRefresh = () => {
   armSaveTiming();
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    kit ??= await runner.import(JSX_SOURCE);
+    // The renderer as now loaded: a program reload loads it again (reconciler.ts, "the thread's
+    // window"), and the earlier load no longer holds the window.
+    kit = await runner.import(JSX_SOURCE);
     armSaveTiming();
     const t = Date.now();
     // A hot reload lands at once: a remounted component must not replay its entrance.
@@ -156,7 +161,18 @@ const saved = (file, added = false) => {
 };
 server.watcher.on("change", (f) => saved(f));
 server.watcher.on("add", (f) => saved(f, true));
-runner = createServerModuleRunner(server.environments.ssr, { hmr: { logger: false } });
+// The module runner's own lines: a program reload (an update that no module accepts loads every
+// module again, the entry's and the renderer's too) is logged, and so is an update that failed;
+// the rest of its chatter only with KIT_DEV_HMR_LOG=1.
+const hmrLogger = {
+  debug: (m) => {
+    const s = String(m);
+    if (s === "program reload") out({ event: "program-reload" });
+    else if (process.env.KIT_DEV_HMR_LOG) out({ event: "hmr-debug", message: s });
+  },
+  error: (m) => out({ event: "hmr-error", error: String(m?.stack ?? m) }),
+};
+runner = createServerModuleRunner(server.environments.ssr, { hmr: { logger: hmrLogger } });
 out({ event: "dev-ready", ms: Date.now() - workerData.launchedAt });
 // Loaded first: an entry module may not finish loading while the app runs (the canvas's does
 // not), and the save timing needs it from the first reload.

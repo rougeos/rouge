@@ -63,6 +63,9 @@ import { NOTES_FIXTURE, NotesApp } from "./tsx/notesApp.tsx";
 import notesAppTsx from "./tsx/notesApp.tsx?raw";
 import notesAppRs from "./rust-proposed/notes_app.rs.txt?raw";
 import { SettingRowPreview } from "./tsx/settingRow.tsx";
+import { CountdownPreview } from "./tsx/countdown.tsx";
+import countdownTsx from "./tsx/countdown.tsx?raw";
+import countdownRs from "./rust-proposed/countdown.rs.txt?raw";
 import settingRowTsx from "./tsx/settingRow.tsx?raw";
 import settingRowRs from "./rust-proposed/setting_row.rs.txt?raw";
 
@@ -85,6 +88,7 @@ const SOURCES: Record<string, ExampleSources> = {
   "window": { live: () => <FilesWindow />, tsx: filesWindowTsx, rust: filesWindowRs },
   "dialog": { live: () => <DeleteConfirmation />, tsx: deleteConfirmationTsx, rust: deleteConfirmationRs },
   "tooltip": { live: () => <Tooltips />, tsx: tooltipsTsx, rust: tooltipsRs },
+  "animated-number": { live: () => <CountdownPreview />, tsx: countdownTsx, rust: countdownRs },
   "styling": { live: () => <Cards />, tsx: cardsTsx, rust: cardsRs },
   "icon": { live: () => <Icons />, tsx: iconsTsx, rust: iconsRs },
   "app": { live: () => <NotesApp />, tsx: notesAppTsx, rust: notesAppRs },
@@ -274,6 +278,7 @@ export const Sidebar = entry("Sidebar", () => <Page id="sidebar" />, settings);
 export const WindowAndToolbar = entry("Window and toolbar", () => <Page id="window" />, settings);
 export const Dialog = entry("Dialog", () => <Page id="dialog" />, settings);
 export const Tooltip = entry("Tooltip", () => <Page id="tooltip" />, settings);
+export const AnimatedNumber = entry("Animated number", () => <Page id="animated-number" />, settings);
 export const Styling = entry("Styling", () => <Page id="styling" />, settings);
 export const HowAComponentIsWritten = entry("How a component is written", () => <Page id="component" />, settings);
 export const Icon = entry("Icon", () => <Page id="icon" />, settings);

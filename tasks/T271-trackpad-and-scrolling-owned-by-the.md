@@ -1,0 +1,78 @@
+---
+id: T271
+title: Trackpad and scrolling owned by the compositor: one feel for every app
+status: queued
+owner: kit coordinator
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T03:50Z
+---
+
+## Goal
+
+Relayed by the coordinator of Apple Silicon support on 2026-12-21 as the owner's direction (a message between agents; not yet confirmed by the owner to this coordinator): the trackpad and scrolling must feel as good as macOS or better, and no individual app decides it.
+
+Today on Linux the input library stops at finger lift and each toolkit (GTK, Qt, Firefox, Chromium and Electron) applies its own scroll speed and its own glide.
+
+Proposed split:
+
+the compositor owns the touchpad
+
+and gesture pipeline (pointer acceleration, scroll distance from physical millimeters, the glide after the fingers lift with an instant stop at the next touch, multi-finger gestures, palm and thumb rejection from contact shape and pressure, the click-strength setting),
+
+so that our apps and every other toolkit scroll the same.
+
+The Apple Silicon kernel already gives full-rate multi-touch contacts with physical resolution for built-in and wireless trackpads.
+
+## Choice
+
+The coordinator of Apple Silicon support relayed this as your direction:
+
+trackpad feel and scrolling at macOS level or better,
+
+owned entirely by the compositor (pointer acceleration, scroll distance, the glide after the fingers lift, gestures, palm rejection),
+
+with no app or toolkit deciding any of it.
+
+I have written it down as this task and not started it.
+
+Is that your direction, and when should it start?
+
+Today the compositor has keyboard and pointer only, through the stock input library; window frames, fullscreen and the painter are in work.
+
+Our own apps already do their own scrolling and glide in the framework, so the new part is doing it for every other toolkit, which means a touchpad pipeline of our own in the compositor:
+
+a design with options first (stock library plus our glide, the ChromeOS gesture library, or our own from raw contacts).
+
+1. Yes, and start the design now, beside the current work
+2. Yes, but after window frames and the desktop's first pieces are on the image
+3. Not as described: I will say what I want
+
+## Answer
+
+- 2026-12-21T02:03Z option 2: Yes, but after window frames and the desktop's first pieces are on the image; And we'll probably go for our own lib for max control. But we can take some inspiration from Google's and from the macOS timings in a cleanroom fashion.
+
+## Done when
+
+- [x] The owner confirms the direction and where it sits in the plan
+- [ ] A design with options: the stock input library with our own glide on top, the ChromeOS gesture library, or our own pipeline from raw contacts;
+  - and how other toolkits are kept from adding their own glide
+- [ ] Measured against macOS on the same trackpad before any claim of parity
+
+## Log
+
+- 2026-12-21T02:00Z asked: The coordinator of Apple Silicon support relayed this as your direction:
+  - trackpad feel and scrolling at macOS level or better, owned entirely by the compositor (pointer acceleration, scroll distance, the glide after the fingers lift, gestures, palm rejection), with no app or toolkit deciding any of it.
+  - I have written it down as this task and not started it. Is that your direction, and when should it start?
+  - Today the compositor has keyboard and pointer only, through the stock input library; window frames, fullscreen and the painter are in work.
+  - Our own apps already do their own scrolling and glide in the framework, so the new part is doing it for every other toolkit, which means a touchpad pipeline of our own in the compositor:
+  - a design with options first (stock library plus our glide, the ChromeOS gesture library, or our own from raw contacts).
+  - (1: Yes, and start the design now, beside the current work; 2: Yes, but after window frames and the desktop's first pieces are on the image; 3: Not as described: I will say what I want)
+- 2026-12-21T02:03Z answered: option 2 (Yes, but after window frames and the desktop's first pieces are on the image); And we'll probably go for our own lib for max control.
+  - But we can take some inspiration from Google's and from the macOS timings in a cleanroom fashion.
+- 2026-12-21T02:04Z The owner's answer is recorded as D200: the direction is confirmed (the compositor owns trackpad feel and scrolling for every app, at the level of macOS or better) and placed after window frames and the desktop's first pieces on the image;
+  - a library of our own is the owner's lean ('probably'), and what is learned from the ChromeOS gesture library and from macOS's timings is learned clean-room. In the plan under Waiting.
+  - Not started.
+- 2026-12-21T02:04Z checked: The owner confirms the direction and where it sits in the plan
+- 2026-12-21T03:50Z For when this starts: the Apple Silicon coordinator has captured the trackpad's input capabilities on real hardware (the SPI trackpad with Force Click) and the driver's twenty Force Touch and haptic settings, anonymized, in its handoff note trackpad-evdev-m1.md (its own checkout's handoff folder);
+  - ask it for the file.

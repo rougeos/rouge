@@ -879,6 +879,10 @@ jobs:
     # failed listing and on a listed name that is not an element.
     - name: Self-test of the product absence check
       run: os/tools/product-absent self-test
+    # Which keepers of the machine's secret an image carries (T260): each
+    # case must fail on a made-up root, a good one of each kind must pass.
+    - name: Self-test of os/tools/keepers-check
+      run: python3 -I os/tools/keepers-check self-test
     # The lab tag's decisions on each case (task T214), with no registry.
     - name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
@@ -977,8 +981,20 @@ jobs:
         # machine-secret (T260): its HKDF and its refusals; it runs on Python,
         # which every image must then carry.
         python3 -I os/tests/test_machine_secret.py
+        # Where a variant's keeper may be (os/tools/variant-check, rule 4).
+        python3 -I os/tests/test_variant_check.py
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # A product image's keepers are tpm2 alone: no stand-in keeper, no
+        # TEST list, no variant's keeper unless the product is named as
+        # having one; the TEST image adds none after tpm2 (T260;
+        # os/tools/keepers-check, run on the image's own files).
+        for v in $products rouge-test; do
+          kind=product; [ "$v" = rouge-test ] && kind=test
+          sudo podman run --rm -v "$PWD/os/tools/keepers-check:/tmp/keepers-check:ro" localhost/$v:${{ matrix.arch }} \
+            /usr/bin/python3 -I /tmp/keepers-check "$kind" / | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its keepers are not what a $kind image carries" >&2; exit 1; }
         done
         for v in $products rouge-test; do
           r=$(mktemp -d)

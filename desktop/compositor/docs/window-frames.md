@@ -161,7 +161,7 @@ instead of doing nothing.
    in it takes the whole desktop down; (d) a desktop process paints the frame's parts and the
    compositor assembles them: exact, never waits, and if that process dies nothing on screen
    changes. **Recommended: (d).**
-2. **Which keys move or resize any window by dragging?** (a) Control and Command, as macOS does;
+2. **Which keys move or resize any window by dragging?** (a) Control and Command (macOS has the same keys only behind a hidden setting that is off by default, so it is not a habit anyone brings);
    (b) Command alone (takes Command-click from apps, which use it to add to a selection); (c) none.
    **Recommended: (a).**
 3. **What does minimize do until the dock exists?** (a) the window collapses to its title bar, as
@@ -171,6 +171,8 @@ instead of doing nothing.
    (a) after 3 s with no answer: the busy pointer and our own bar on its window; closing it offers
    Force Quit; (b) the same after 5 s, as GNOME; (c) after 3 s, and closing quits at once with no
    question. **Recommended: (a).**
+
+**Answered by the owner on 2026-12-21 (D202).** Choice 2: no chord. A window is moved from its frame, from the drag region its app declared, later from the dock and the window overview, and, when its app has stopped answering, by a drag anywhere in it (not in fullscreen). The Control-Command drag of stage 1 is no longer a feature; it stays only until there is another way to take a window out of fullscreen, then it is removed. Choice 3: minimize waits for the dock; until then its button is drawn disabled. Choice 4: a window that is not answering is darkened and shows a spinner, after 3 seconds; how it is closed when it draws its own frame is put to the owner with the Force Quit stage.
 
 ## Stage 2 in detail
 

@@ -22,6 +22,8 @@ pub struct Host {
     pub(crate) built: Cell<u64>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Option<bool>,
+    /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
+    pub reduced_motion_override: Option<bool>,
     /// The window is not the active one (the platform's window activation), for `inactive:`.
     pub window_inactive: bool,
     /// States and styles a review tool forces on elements (kit_core::overrides).
@@ -55,7 +57,11 @@ impl Host {
         }
         if b.notify {
             let seq = b.seq;
-            tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
+            // A shell app's tree has no window to present it until a surface shows it: then the
+            // surface's first frame answers (shell.rs).
+            if !crate::shell::defer_presented(seq) {
+                tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
+            }
         }
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();

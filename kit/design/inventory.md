@@ -92,6 +92,7 @@ Not in the reference, needed by a desktop platform's library:
 | Badge and status dot | later | none | no (used ad hoc) | partly: a count in a list row (`list.tsx`) |
 | Avatar | later | image | no | partly: initials in a list row (`list.tsx`) |
 | Number field, stepper | later | text, focus | no | no |
+| Animated number (digits that roll when the value changes) | later; D201, the one lively piece agreed | presence (the roll, and how removed children leave) | no | `animatedNumber.tsx` |
 | Search field (with clear button) | later | text | no (text input only) | `searchField.tsx` |
 | Date and time pickers | later | popup, focus | no | no |
 | Colour picker | later | popup, dnd | no | no |
