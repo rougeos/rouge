@@ -85,8 +85,10 @@ shares no build with the renderer.
     within 8% of it, at which the screen is a whole number of points each way (on 2560x1600: 1.5
     becomes 1.6, 1600x1000 points; 1.25 stays, 2048x1280). The control socket's `scale` lists the
     25% steps from 1 to 3 nudged for the screen (`steps`); `set_scale` nudges when asked
-    (`"nudge": true`). The default is still picked among whole steps (stage 1); picking it among
-    the nudged quarter steps, as D208 says, is waiting for the coordinator.
+    (`"nudge": true`). The default is picked among whole steps for now (an interim choice, kit
+    coordinator, 2026-12-21): the nudged quarter steps of D208 become its candidates once the owner
+    has compared the exact way and the shrink way on a real panel. So a 13-inch 2560x1600 panel
+    starts at 2.
   - A change at run time is whole before the next frame, so no frame mixes scales: the output's
     scale, every surface told, the cursor, layer surfaces laid out again, maximized and fullscreen
     windows fitted again, the other windows placed again where a fresh start would place them (if
