@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T17:03Z
+updated: 2026-12-21T17:20Z
 ---
 
 ## Goal
@@ -274,3 +274,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - One small fault of the session tool, to fix with its next change: 'rouge-session scale --help' is read as a user named --help
 - 2026-12-21T17:03Z Next push plan (OS coordinator, #889): base/kit-play is deleted once main's run 50850819379 is read.
   - The pin move after T351's fix, G7's T351 line back among the checks, and the scale --help fix go on a new branch cut from main (base/kit-pins or as named), using job words while iterating and none on the last push.
+- 2026-12-21T17:20Z Next pin move's floor (kit coordinator, #907): compositor at or after 572bc223 (T352's seams), with T351's fix once it lands, and kit at or after 94a99040 (T353).

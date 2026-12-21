@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T17:19Z
+updated: 2026-12-21T17:25Z
 ---
 
 ## Goal
@@ -277,3 +277,7 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - The extent's growth after frame 1 (236 to 412 over about 8 frames, in uneven steps) looks like an eased change.
   - A trace with a backtrace at the growth is running (remote 20261221-171903-eede).
   - For the coordinator's cost question: a 10,000-message thread probe (longthread) is on the port and on kit/t042-check-fixes (main's pin, as a probe vehicle). It is not run, since Eager is dropped.
+- 2026-12-21T17:25Z Port (t042-port), 18:40. Backtrace (remote 20261221-171903-eede): after frame 1 the thread's extent grows from step_motion, through step_scroll_by.
+  - So rows are animating their layout after the scroll-to-end's virtual pass remounts them; it is not a measurement.
+  - That pass commits with the default (animated) Tx.
+  - Probe running (remote 20261221-172546-a8ed): the passes committed with Commit::Instant, a candidate fork patch.

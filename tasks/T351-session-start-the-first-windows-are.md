@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T17:14Z
+updated: 2026-12-21T17:26Z
 ---
 
 ## Goal
@@ -82,3 +82,11 @@ The coordinator's design: the compositor reports the session ready only when eve
   - the zone, Exclusive(29), on the next commit, within 2 ms (kit's laid_out, after its first layout), usable area 1280x771.
   - The coordinator chose the way: the piece says it reserves space (reserves = yes in its piece file, kit-react shell-piece --reserves, --shell-reserving on the command line), and such a process is in once one of its layer surfaces holds a non-zero zone in the layout.
   - Checks committed first, cffaa421 (failing on main): the probe's zone-later (first commit and first buffer without the zone, as kit's), a window opened at READY above the zone, both renderers, 3 FAIL each; kit's real painter and strip from a pieces folder written by kit-react shell-piece under our compositor (new behaviour part session-start, shard 2), run on the remote machine. The compositor now logs the usable area when it changes.
+- 2026-12-21T17:26Z The fix, 5fd6d021 (with d813157f, a check's reading of the new log line):
+  - a piece says it reserves space: reserves = yes in its piece file (yes or no, anything else makes the file bad), --shell-reserving CMD on the command line, kit-react shell-piece --reserves; such a process is in once one of its layer surfaces holds a non-zero exclusive zone after arrange (binding the painter's global does not count for it); any other as before;
+  - at the bound the warning says why for each (no zone yet, for one that reserves);
+  - README (pieces' keys and the session's side) and kit/docs/shell-surfaces.md say it, and what a piece that reserves without saying so gets (windows placed before its zone stay there).
+  - Checks after the fix:
+  - headless session_ready on pixman and gles: all pass, (f) and the new (g) (a declared piece with no zone holds READY to the bound, the warning names it and why) included; full headless suite pixman 0 failed; unit tests 23 pass (a new one for the key); clippy clean; kit's piece tests 7 pass.
+  - kit's session-start on the remote machine (real painter and strip from pieces written by kit-react shell-piece --reserves): READY at 920 ms (pixman) and 185 ms (gles) with usable 1280x771, the window opened at READY fitted to 743 tall, bottom 771, the strip from 771: PASS 4 of 4. The same check with the strip not declared: FAIL 4 of 4 (READY at 48 and 71 ms, usable 1280x800, window bottom 794).
+  - Workflows: desktop 50857777317 and kit (with our compositor built) 50857771621 on d813157f.
