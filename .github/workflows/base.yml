@@ -125,7 +125,7 @@ jobs:
         # Cache keys, computed once before anything writes under os/.
         h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
         echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-${ACCOUNTS_SERVICE}-$(h os)" >> "$GITHUB_ENV"
-        # KERNEL_KEY, FDSDK_KEY, FDSDK_ALL_KEY, NODE_KEY and KIT_KEY: os/tools/ci-keys, which
+        # KERNEL_KEY, FDSDK_KEY, FDSDK_ALL_KEY, NODE_KEY, KIT_KEY and KIT_TOOLS_KEY: os/tools/ci-keys, which
         # leaves out of project.conf what changes none of those artifacts
         # (the declaration of our local plugins, and the option `variant`;
         # T228, T243).
@@ -169,6 +169,17 @@ jobs:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
         restore-keys: own-${{ matrix.arch }}-kit-
+    # The framework's build tools (task T257: the parser's binding from Rust,
+    # esbuild from Go, the npm packages as text), build-only: an entry of
+    # their own, keyed on their elements, as the module's.
+    - name: Restore the framework's build tools from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: kitbuild-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
+        restore-keys: own-${{ matrix.arch }}-kitbuild-
     - name: Restore our other elements from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: own-cache
@@ -233,6 +244,7 @@ jobs:
         sudo -E os/tools/own-cache import own-cache-kernel
         sudo -E os/tools/own-cache import own-cache-node
         sudo -E os/tools/own-cache import own-cache-kit
+        sudo -E os/tools/own-cache import own-cache-kitbuild
         sudo -E os/tools/own-cache import own-cache
         sudo -E os/tools/own-cache import fdsdk-cache
         sudo -E os/tools/own-cache import fdsdk-all-cache
@@ -242,6 +254,7 @@ jobs:
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "kitbuild_cache_hit=${{ steps.kitbuild-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
     # The product images' absence list (os/files/product-absent, task T257):
     # before anything builds, so a mistake costs seconds. BuildStream lists
@@ -304,6 +317,29 @@ jobs:
       with:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
+    # The framework's build tools next (the launcher's build dependencies),
+    # timed one by one for their cold cost, with the same guards on their
+    # entry.
+    - name: Build the framework's build tools
+      id: kitbuild-build
+      run: |
+        for e in oxc-parser esbuild npm-packages; do
+          t0=$(date +%s)
+          sudo -E os/tools/bst-fetch-retry $BST build kit/tools/$e.bst
+          echo "kitbuild_${e//-/_}_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+        done
+    - name: Export the framework's build tools for GitHub's cache
+      if: (success() || steps.kitbuild-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kitbuild-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-kitbuild ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kitbuild) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache-kitbuild 2>/dev/null || true
+        echo "kitbuild_entry_bytes=$(du -sb own-cache-kitbuild 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-kitbuild
+      if: (success() || steps.kitbuild-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kitbuild-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-kitbuild/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
     - name: Cache coverage
       run: |
         sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tee out/coverage-summary-${{ matrix.arch }}.txt
@@ -475,12 +511,14 @@ jobs:
         if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
         if [ "${{ steps.save-node.outcome }}" = success ]; then os/tools/gh-cache check "$NODE_KEY" node_cache | tee -a $f; fi
         if [ "${{ steps.save-kit.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_KEY" kit_cache | tee -a $f; fi
+        if [ "${{ steps.save-kitbuild.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_TOOLS_KEY" kitbuild_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
         os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
         os/tools/gh-cache prune "own-$a-node-" 2
         os/tools/gh-cache prune "own-$a-kit-" 2
+        os/tools/gh-cache prune "own-$a-kitbuild-" 2
         # Cumulative (each holds all before it, or all this build used):
         # the newest is enough. On main this deletes the entry a resave
         # superseded, unless it is under two hours old (then the next run's
@@ -685,6 +723,13 @@ jobs:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
         restore-keys: own-aarch64-kit-
+    - name: Restore the framework's build tools from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
+        restore-keys: own-aarch64-kitbuild-
     - name: Restore the variant's kernel from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: vkernel-cache
@@ -722,7 +767,7 @@ jobs:
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
-        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-kitbuild own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
         echo "vkernel_cache_hit=${{ steps.vkernel-cache.outputs.cache-matched-key || 'none' }}" | tee out/cache-variant.txt
     - name: Build
       id: build

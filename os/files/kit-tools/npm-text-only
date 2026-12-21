@@ -1,0 +1,80 @@
+#!/bin/bash
+# D179's condition (task T257): an npm tarball taken as a source is
+# JavaScript text only. Fails when any file under the given folders is named
+# *.node or *.wasm, or begins as an ELF, Mach-O or WebAssembly object does,
+# whatever its name. Coreutils and bash only: it runs in the build sandbox,
+# which has no find, grep or sed.
+#
+#   npm-text-only DIR...      check the folders (each an unpacked package)
+#   npm-text-only --self-test the check against packages made here: a clean
+#                             one must pass, each kind of binary must fail
+set -u
+
+BAD=0; FILES=0
+
+walk() {
+  local f m
+  for f in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    if [ -L "$f" ]; then
+      echo "npm-text-only: $f is a link, not text"; BAD=1
+    elif [ -d "$f" ]; then
+      walk "$f"
+    elif [ -f "$f" ]; then
+      FILES=$((FILES + 1))
+      case "$f" in
+        *.node|*.wasm) echo "npm-text-only: $f is named as a native or WebAssembly object"; BAD=1; continue ;;
+      esac
+      m=$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')
+      case "$m" in
+        7f454c46) echo "npm-text-only: $f is an ELF object"; BAD=1 ;;
+        feedface|feedfacf|cefaedfe|cffaedfe|cafebabe|bebafeca) echo "npm-text-only: $f is a Mach-O object"; BAD=1 ;;
+        0061736d) echo "npm-text-only: $f is a WebAssembly module"; BAD=1 ;;
+      esac
+    else
+      echo "npm-text-only: $f is neither a file nor a folder"; BAD=1
+    fi
+  done
+}
+
+check() {
+  local d
+  BAD=0; FILES=0
+  for d in "$@"; do
+    [ -d "$d" ] || { echo "npm-text-only: $d is not a folder"; return 1; }
+    walk "$d"
+  done
+  [ $FILES -gt 0 ] || { echo "npm-text-only: no file found under $*"; return 1; }
+  [ $BAD = 0 ] && echo "npm-text-only: $FILES files under $# folders, all text"
+  return $BAD
+}
+
+self_test() {
+  local t ok=1 rc
+  t=$(mktemp -d) || return 1
+  mk() { mkdir -p "$t/$1/package/lib"; printf 'module.exports = 1;\n' > "$t/$1/package/lib/index.js"; printf '{"name":"x"}\n' > "$t/$1/package/package.json"; }
+  expect() {  # NAME pass|fail
+    check "$t/$1" >/dev/null 2>&1; rc=$?
+    if { [ "$2" = pass ] && [ $rc = 0 ]; } || { [ "$2" = fail ] && [ $rc != 0 ]; }; then
+      echo "self-test: $1 must $2: ok"
+    else
+      echo "self-test: $1 should ${2}, exit $rc: FAILED"; ok=0
+    fi
+  }
+  mk clean; expect clean pass
+  mk node-name; printf 'not really a binary\n' > "$t/node-name/package/lib/addon.node"; expect node-name fail
+  mk wasm-name; printf 'text\n' > "$t/wasm-name/package/parser.wasm"; expect wasm-name fail
+  mk elf; printf '\177ELF\002\001\001\000' > "$t/elf/package/lib/helper.js"; expect elf fail
+  mk macho64; mkdir -p "$t/macho64/package/bin"; printf '\317\372\355\376\014\000\000\001' > "$t/macho64/package/bin/tool"; expect macho64 fail
+  mk macho-fat; mkdir -p "$t/macho-fat/package/bin"; printf '\312\376\272\276\000\000\000\002' > "$t/macho-fat/package/bin/tool"; expect macho-fat fail
+  mk wasm-magic; printf '\000asm\001\000\000\000' > "$t/wasm-magic/package/lib/data.bin"; expect wasm-magic fail
+  mk hidden; mkdir -p "$t/hidden/package/.cache/deep"; printf '\177ELF\002\001\001\000' > "$t/hidden/package/.cache/deep/x"; expect hidden fail
+  rm -rf "$t"
+  [ $ok = 1 ] && echo "self-test: passed" || { echo "self-test: FAILED"; return 1; }
+}
+
+case "${1:-}" in
+  --self-test) self_test ;;
+  '') echo "npm-text-only DIR... | --self-test" >&2; exit 2 ;;
+  *) check "$@" ;;
+esac
