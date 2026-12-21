@@ -1,0 +1,26 @@
+diff --git a/kit/crates/backend-rune/examples/scroll_trace.rs b/kit/crates/backend-rune/examples/scroll_trace.rs
+index 7aed9d59..227a2206 100644
+--- a/kit/crates/backend-rune/examples/scroll_trace.rs
++++ b/kit/crates/backend-rune/examples/scroll_trace.rs
+@@ -38,7 +38,7 @@ fn view(sizes: &Sizes, _: &mut Cx<Sizes>) -> El {
+     if let Some(free) = BOTH.get().copied().flatten() {
+         let (v, content) = *sizes;
+         return col().size(v.0, v.1).child(
+-            col().key("list").size(v.0, v.1).scroll_xy().free_pan(free).child(el().size(content.0, content.1)),
++            col().key("list").size(v.0, v.1).scroll_xy().free_pan(false && free).child(el().size(content.0, content.1)),
+         );
+     }
+     col().size(view_size().0, view_size().1).child(
+diff --git a/kit/crates/backend-rune/src/view.rs b/kit/crates/backend-rune/src/view.rs
+index b854009a..f84404eb 100644
+--- a/kit/crates/backend-rune/src/view.rs
++++ b/kit/crates/backend-rune/src/view.rs
+@@ -139,7 +139,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
+             let s = match (p.horizontal, p.vertical) {
+                 // Both ways: a trackpad gesture moves its dominant axis, or with `panning="free"`
+                 // both at once.
+-                (true, true) => col().scroll_xy().free_pan(p.panning == kit_core::props::Panning::Free),
++                (true, true) => col().scroll_xy().free_pan(false && p.panning == kit_core::props::Panning::Free),
+                 (true, false) => row().scroll_x(),
+                 _ => col().scroll(ScrollSpec::default()),
+             };

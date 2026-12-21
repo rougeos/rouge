@@ -1,0 +1,13 @@
+diff --git a/kit/crates/backend-rune/src/platform.rs b/kit/crates/backend-rune/src/platform.rs
+index 407d5d5d..181776dd 100644
+--- a/kit/crates/backend-rune/src/platform.rs
++++ b/kit/crates/backend-rune/src/platform.rs
+@@ -195,7 +195,7 @@ pub(crate) mod macos {
+ /// The renderer's physics for the framework's setting, with the default launch.
+ pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
+     match p {
+-        ScrollPhysics::MacList => with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()),
++        ScrollPhysics::MacList => rune::ScrollPhysics::RUNE,
+         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
+     }
+ }

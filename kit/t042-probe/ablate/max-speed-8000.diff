@@ -1,0 +1,12 @@
+diff --git a/kit/crates/backend-rune/src/platform.rs b/kit/crates/backend-rune/src/platform.rs
+index 407d5d5d..fd7e9d85 100644
+--- a/kit/crates/backend-rune/src/platform.rs
++++ b/kit/crates/backend-rune/src/platform.rs
+@@ -217,6 +217,7 @@ pub(crate) fn with_launch(mut p: rune::ScrollPhysics, launch: GlideLaunch) -> ru
+         GlideLaunch::Native => 0.2,
+     };
+     p.release = rune::Release::Average { weight, min_gap: 0.002, reset: 0.2 };
++    p.max_glide_speed = 8000.0;
+     p
+ }
+ 

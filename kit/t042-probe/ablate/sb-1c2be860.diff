@@ -1,0 +1,18 @@
+diff --git a/kit/crates/backend-rune/src/scroll_bar.rs b/kit/crates/backend-rune/src/scroll_bar.rs
+index eae121bf..125b55fa 100644
+--- a/kit/crates/backend-rune/src/scroll_bar.rs
++++ b/kit/crates/backend-rune/src/scroll_bar.rs
+@@ -39,13 +39,8 @@ pub fn style(dark: bool, horizontal: bool) -> ScrollBarStyle {
+         .hold(Duration::from_secs_f32(t.hold))
+         // The hold counts from the fingers lifting, and is its own after a glide and after the
+         // pointer leaves the bar (AppKit's three).
+-        .hold_from_lift()
+-        .hold_after_glide(t.hold_glide)
+-        .hold_after_leave(t.hold_leave)
+         // A click on the track pages by the length less a little, gliding there.
+-        .track_page(t.page, if t.page_glide > 0.0 { Spring::new(t.page_glide, 0.0) } else { Spring::NONE })
+         // The thumb in whole points: its length floored, its place rounded.
+-        .whole_points()
+         // Stretched past an end, it shrinks by what the stretch leaves empty, held to that end.
+         .shrink_past_ends()
+         // At once in (AppKit shows its knob on the first event), eased out.

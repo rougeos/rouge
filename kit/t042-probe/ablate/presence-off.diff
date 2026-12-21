@@ -1,0 +1,26 @@
+diff --git a/kit/crates/backend-rune/src/lib.rs b/kit/crates/backend-rune/src/lib.rs
+index 6b5505c4..cf6478a8 100644
+--- a/kit/crates/backend-rune/src/lib.rs
++++ b/kit/crates/backend-rune/src/lib.rs
+@@ -258,7 +258,7 @@ fn run_loop(w: WindowSpec) {
+     // entrance or exit, ours or one the renderer builds for us, appears and leaves at once.
+     // Scene elements are drawn by our own GPU code on the renderer's device (scene.rs); a frame
+     // without one is the renderer's own pass.
+-    let app = App::new(spec).presence_opt_in(true).effect_compositor(scene::Scenes::default());
++    let app = App::new(spec).presence_opt_in(false).effect_compositor(scene::Scenes::default());
+     // An app of shell surfaces opens no window: its tree waits in the app's state until the
+     // first surface is mounted (shell.rs).
+     let app = if w.shell { app.windowless() } else { app };
+diff --git a/kit/crates/backend-rune/src/picture.rs b/kit/crates/backend-rune/src/picture.rs
+index 33922b83..95138691 100644
+--- a/kit/crates/backend-rune/src/picture.rs
++++ b/kit/crates/backend-rune/src/picture.rs
+@@ -110,7 +110,7 @@ fn paint(spec: Spec, pixels: Option<(u32, u32)>, batch: Batch) -> Result<Picture
+             if let Some(f) = FAMILIES.get() {
+                 app_spec.families = *f;
+             }
+-            let mut rt = App::new(app_spec).presence_opt_in(true).headless_runtime((spec.width, spec.height), Env::new(spec.is_dark(), spec.scale));
++            let mut rt = App::new(app_spec).presence_opt_in(false).headless_runtime((spec.width, spec.height), Env::new(spec.is_dark(), spec.scale));
+             rt.set_renderer_kind(RendererKind::Cpu);
+             rt.set_transparent(true);
+             trace("runtime made");

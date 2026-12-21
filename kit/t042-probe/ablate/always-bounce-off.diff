@@ -1,0 +1,17 @@
+diff --git a/kit/crates/backend-rune/src/view.rs b/kit/crates/backend-rune/src/view.rs
+index b854009a..56463c55 100644
+--- a/kit/crates/backend-rune/src/view.rs
++++ b/kit/crates/backend-rune/src/view.rs
+@@ -639,10 +639,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
+     // the virtual lists' element is their scroller too.
+     if matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+         if st.bounce_x == Some(true) {
+-            e = e.always_bounce_x(true)
++            e = e.always_bounce_x(false)
+         }
+         if st.bounce_y == Some(true) {
+-            e = e.always_bounce_y(true)
++            e = e.always_bounce_y(false)
+         }
+         // Its content fades toward each end as it asks (scroll-fade-*), before the bar wraps it.
+         if let Some(f) = kit_core::scroll_fade::ScrollFade::of(&st) {

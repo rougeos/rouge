@@ -1,0 +1,30 @@
+diff --git a/kit/crates/backend-rune/src/scroll_bar.rs b/kit/crates/backend-rune/src/scroll_bar.rs
+index eae121bf..23b33b65 100644
+--- a/kit/crates/backend-rune/src/scroll_bar.rs
++++ b/kit/crates/backend-rune/src/scroll_bar.rs
+@@ -28,11 +28,8 @@ pub fn style(dark: bool, horizontal: bool) -> ScrollBarStyle {
+     let t = kit_core::theme::scroll_bar();
+     let thumb = color(t.thumb.resolve(dark));
+     let s = ScrollBarStyle::neutral(dark)
+-        .overlay()
+-        .scroll_only_strip()
+         .width(t.width)
+         .hover_width(t.width_hover)
+-        .edge(t.edge)
+         // No gap of its own at the ends: an end's room is all [`insets`]'s (T176).
+         .track_inset(0.0)
+         .min_thumb(t.min_length)
+@@ -50,11 +47,10 @@ pub fn style(dark: bool, horizontal: bool) -> ScrollBarStyle {
+         .shrink_past_ends()
+         // At once in (AppKit shows its knob on the first event), eased out.
+         .fade(Anim::INSTANT, Anim::new(Curve::tween(t.fade_out, Easing::EASE_IN_OUT)))
+-        .widen(t.widen)
+         .thumb(thumb)
+         .thumb_hover(thumb)
+-        .track_hover(color(t.track_hover.resolve(dark)))
+-        .track_groove();
++        .track_hover(color(t.track_hover.resolve(dark)));
++    let _ = t.edge + t.widen;
+     if horizontal { s.horizontal() } else { s }
+ }
+ 

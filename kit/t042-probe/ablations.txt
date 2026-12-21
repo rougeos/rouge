@@ -1,0 +1,18 @@
+# T042 probe C, never merged: one kit-side change at a time that stops asking the renderer for a
+# patch's behaviour (the renderer itself is the pin, untouched, so each build is warm), and the
+# checks it should break. name | patch | conformance groups | behaviour parts
+none                  | (baseline at the pin)  | scroll-replay,mac-list,pan-both,scroll-bar | -
+physics-rune          | 1a2b6c35 c10f12dc 6e3aa6d1 (the physics) | scroll-replay,mac-list,pan-both,scroll-bar | lists
+glide-exponential     | 6e3aa6d1 Glide::Cubic  | scroll-replay,mac-list | -
+rubber-fixed          | 6e3aa6d1 RubberLength::Viewport | mac-list,pan-both | -
+release-least-squares | 6e3aa6d1 Release::Average | scroll-replay,mac-list | -
+max-speed-8000        | 6e3aa6d1 max_glide_speed | scroll-replay,mac-list | -
+cross-axis-off        | d210d68b cross_axis_inert | pan-both | -
+min-lift-0            | 65f15ce8 (5) min_lift_speed | mac-list,pan-both | -
+free-pan-off          | 5132c7ee free_pan | pan-both,scroll-bar | canvas-pan
+always-bounce-off     | 97a83b24 always_bounce | scroll-bar | -
+sb-6534f078           | 6534f078 overlay, strip, edge, widen, groove | scroll-bar | prototypes
+sb-1c2be860           | 1c2be860 holds, track page, whole points | scroll-bar | prototypes
+sb-fd7c1945           | fd7c1945 shrink past ends | scroll-bar | prototypes
+sb-84843923           | 84843923 track ends | scroll-bar | prototypes
+presence-off          | a95c6675 presence opt-in | first-frame | settled,prototypes-settled,lists
