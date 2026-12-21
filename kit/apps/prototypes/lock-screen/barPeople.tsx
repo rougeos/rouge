@@ -2,14 +2,15 @@
 // to the left of the bar at the top right, everyone in order, the chosen person among them. Each
 // sits in a thin ring, gray, and the accent's color around the chosen one, so that the pictures
 // read at the bar's height and the chosen person is found at a glance. Up to five are shown; beyond
-// five, four (the chosen person always among them) and a "+n" menu that lists the rest by name.
+// five, four (the chosen person always among them) and a "+n" menu that lists the rest by name,
+// its button a circle as large as a ringed picture (T310).
 // Each picture is a button named by the person (and the session), which makes them the person in
 // the middle; like the row's tiles they take no keyboard focus (Left and Right in the field choose,
 // through everyone in order), while the "+n" menu is a control of the bar and does. Nothing
 // changes on hover; a press is not animated.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Menu, Pressable, Row } from "@rouge-kit/components";
+import { Menu, Pressable, Row } from "@rouge-kit/components";
 import { Avatar } from "./avatar.tsx";
 import type { LockUser } from "./users.ts";
 import { strings } from "./strings.ts";
@@ -65,6 +66,27 @@ const Person = tiwi(Pressable)`
   }}
 `;
 
+// The "+n" menu's button: a ringed circle as large as a picture's, on the bar's material.
+const More = tiwi(Pressable)`
+  flex
+  items-center
+  justify-center
+  w-8
+  h-8
+  rounded-full
+  border-2
+  border-white/35
+  bg-frosted-2
+  backdrop-blur-popup
+`;
+
+const MoreText = tiwi.text`
+  text-[11px]
+  leading-[14px]
+  font-semibold
+  text-primary
+`;
+
 //
 // Component.
 //
@@ -98,7 +120,7 @@ export const BarPeople: FC<BarPeopleProps> = props => {
           align="end"
           entries={rest.map(o => ({ value: String(o.i), label: strings.userLabel(o.u.name, o.u.isSignedIn) }))}
           testID="lock-others-more"
-          trigger={<Button isPill label={strings.morePeople(rest.length)}>{`+${rest.length}`}</Button>}
+          trigger={<More label={strings.morePeople(rest.length)}><MoreText role="none">{`+${rest.length}`}</MoreText></More>}
           onAction={v => onChoose(Number(v))}
         />
       ) : null}
