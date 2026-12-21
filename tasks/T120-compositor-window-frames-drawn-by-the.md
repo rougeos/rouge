@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T07:40Z
+updated: 2026-12-21T08:39Z
 ---
 
 ## Goal
@@ -327,3 +327,30 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - Already passing before: N3 and S8 self-framed (both kept as guards), and the S4 copy counter (a new field).
   - Desktop run 50751159499 is in progress.
 - 2026-12-21T07:40Z The fix round a312c0dd read by the coordinator (run 50751159499 green). The second reader's short pass on the fixes (answer under build/t120/reading-d202): five of the eleven hold as they are; real and to fix: a popup or drag grab is not ended at the stuck moment because the grab's start data has no focus, a ping sent through a bind that is then destroyed leaves the connection stuck for good, the fitted size is lost when its configure is held back or followed by another before the ack, and four smaller ones. One claimed fault (a stuck window's buttons) is not real: frame_part checks the buttons first. Rulings sent; this was the last outside pass on this branch, the coordinator reads the next diff itself.
+- 2026-12-21T08:12Z kit/t120-d202, second outside pass: one line per point. Checks are in c232e693, the change in 1bc3fe9e; "seen failing" means failing on a312c0dd.
+  - Fault 1 (grabs at the stuck moment; F2): done as ruled.
+  - The change: Comp::client_grab records the client and serial of the last grab a client was given: popup grab in grab(); move_request and resize_request; drag and drop in dnd_requested, attributed by the press its serial answers in recent_input, and refused when it answers none or comes from a stuck client.
+  - At the stuck moment, release_input ends the pointer's and the keyboard's grab when the grab's serial is the recorded one (with_grab). No start data is read.
+  - Checks: the first press after the timeout, with no motion first, moves the window, for a popup grab and for a drag and drop (the probe now has a drag source; the drag is cancelled).
+  - Both checks passed on a312c0dd too, so the fault did not reproduce at our pin. Smithay sets a popup grab's start focus to its root toplevel (desktop/wayland/popup/grab.rs, lines 302 to 307), and our dnd_requested built the drag from the click grab's start data, whose focus is the pressed surface. The change removes that reliance.
+  - Fault 2 (dead bind; F4): fixed. In ping_window, a pending ping whose bind is dead is dropped, and the ping goes through the window's own bind. At the timeout, a ping on a dead bind marks nothing. Check (seen failing): two binds; a ping on the first; the first bind and its window destroyed; a click on the second's window pings it through its own bind (1 to 2 pings), and it answers.
+  - Fault 3 (stale grab_window): not real. MoveGrab::unset and ResizeGrab::unset take &mut Comp and clear grab_window themselves (grabs.rs, lines 161 to 165 and 290 to 293). Smithay's PointerGrab::unset receives the state. Check kept as a guard, passing before and after: a stuck client's move ended, then its window unmapped while another client holds a press; the other client's grab is kept.
+  - Fault 5 (fitted size; F1): fixed. The fitted size stays pending, recorded in WinData.fit, until a configure carrying it is acknowledged (fit_acked in ack_configure). Then the size before comes back, unless something since asked another size. Cleared at unmap.
+  - Checks (both seen failing): a configure caused by another window opening, before the ack, carries 300x524; with 64 configures outstanding (a burst of decoration requests), the held-back configure that goes out carries 300x524.
+  - Kept: after the ack, later configures carry 0x0.
+  - Fault 6 (stuck client's requests): fixed. move_request and resize_request are refused while the client is stuck, and so is a drag. new_popup dismisses at once a popup from a stuck client.
+  - Checks: a popup made while stuck is dismissed (seen failing). A move asked while stuck with a press held since before is refused. On a312c0dd that one passed for another reason (the old release_input ended the click grab), and it was seen failing on this change with the refusal disabled.
+  - Fault 7 (client gone before its timeout): fixed. The timer drops the record and says nothing. Check (seen failing): a client closed within the delay leaves no "did not answer" line.
+  - Fault 8 (keyboard after the popup grab): the keyboard goes back to the popup's toplevel when the grab is ended and the focus is still on one of the client's other surfaces. Check: "kfocus main" right after the timeout. It passed on a312c0dd too (not reproduced at our pin); kept as a guard.
+  - Small: new_toplevel's bounds now come from first_bounds, the same as ensure_initial_configure. spinner_cell records the sheet and phase tried even when the copy fails, so a failing sheet costs one try a frame. No check: the sheet cannot be made to fail from outside, because the store refuses a sheet of the wrong length.
+  - New fault 4 (buttons of a stuck window): holds. frame_part checks buttons(w) first, for both a server frame and a shaped window's controls. New check: a stuck shaped window's close with its popup over the controls is the button's (it passed before too).
+  - F1's sums in the fitting branch: accepted. That branch runs only for a size that fits the area; a comment line says so.
+  - F8's note (spinner clipped to the content rectangle, not the rounded body): with T303.
+- 2026-12-21T08:12Z Pushed kit/t120-d202 once: c232e693 (checks) and 1bc3fe9e (change), both signed.
+  - Locally on the change: clippy -D warnings clean; 12 unit tests pass.
+  - Full suite: 0 failed on pixman. GLES: all steps passed but one new check, the drag check, which raced: the probe started the drag before it had read the press's serial.
+  - The race is fixed in the checks: the probe now reads the press first, for the drag and the two move checks. After that, the stuck step passes on GLES and on pixman.
+  - Desktop run 50757751435 is in progress.
+- 2026-12-21T08:28Z Desktop run 50757751435 on 1bc3fe9e: success.
+- 2026-12-21T08:28Z The stuck state, minimize drawn disabled and the first place are on main as b260992b (run 50757751435 read by the coordinator; the last fix round's source read by the coordinator; two outside readings, answers under build/t120/reading-d202). The spinner's sheet from our painter lands next (T258, its branch built on this one).
+- 2026-12-21T08:39Z The spinner drawn by our painter is on main as 86c74d7d. The desktop workflow's set-up step was broken on main from 4a2c6d0a to ffc527d4 (a script called by a path that does not resolve from the job's working folder); fixed, the OS coordinator told.

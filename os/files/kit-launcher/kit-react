@@ -48,8 +48,16 @@ case "$real" in
 esac
 [ -d "$real" ] || die "--app $app: not a folder"
 if [ -n "$bundle" ]; then
-  case "/$bundle/" in
-    //*|*/../*) die "--bundle $bundle: must be a path inside the app's folder, without '..'" ;;
+  # Relative to the app's folder, or absolute (a shell piece's command names
+  # its bundle in full, kit-react shell-piece). Decided on the resolved path,
+  # links followed, against the app's resolved folder: what node opens is
+  # inside it, whatever the text says.
+  case "/$bundle/" in */../*) die "--bundle $bundle: must be a path inside the app's folder, without '..'" ;; esac
+  case "$bundle" in /*) rb=$bundle ;; *) rb=$real/$bundle ;; esac
+  rb=$(readlink -f -- "$rb") || rb=""
+  case "$rb" in
+    "$real"/?*) ;;
+    *) die "--bundle $bundle: must be a path inside the app's folder ($real), without '..'" ;;
   esac
 fi
 

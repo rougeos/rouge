@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T08:03Z
+updated: 2026-12-21T08:49Z
 ---
 
 ## Goal
@@ -114,3 +114,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - It is listed in product-absent, the TEST stack and the cache list.
   - It waits on: stage 4, the compositor at 54089050 or later (T301), and the coordinator's main commit.
 - 2026-12-21T08:03Z The base system's session change is on main (bd70f9ac, T301): a session on the TEST/dev image starts our compositor by default, at the pin with maximize and fullscreen. Stage 4 (the background piece) is pushed now; the play set and the painter follow on one commit after the animated number's renderer pin. Added to the VM checks: fullscreen and its way out in a session (never exercised on the image), and a stale control socket after a stop.
+- 2026-12-21T08:09Z Moved the module, the launcher, the play set and the painter to main 3242d26a, the commit the coordinator named (renderer pin 3c837460). This is on the local branch base/kit-play.
+  - BuildStream's git source cannot track a bare commit, so the crates were tracked at main db2544fe, whose Cargo inputs are identical to 3242d26a's. The git ref was then set back to 3242d26a; the fetch checks the digest.
+  - The new crate digest is d73d42cc.
+  - A local aarch64 build of kit/play.bst and kit/painter.bst is running under the heavy lock.
+- 2026-12-21T08:39Z For the pins of the play image: the window behaviors (b260992b) and the painter's spinner (86c74d7d) landed after the commit the play set is pinned at. The first play image goes out at its present pins; the compositor's and the framework's pins move together to a later main once it has been looked at.
+- 2026-12-21T08:49Z The local build of the play set and the painter ran out at the heavy lock's 40 minutes, still building Node (rouge/nodejs.bst, not in the local cache).
+  - Measured: fetches done by 08:15, Node's build had the rest. So the first build at 3242d26a will be the branch's CI run, once stage 4 is on main.
