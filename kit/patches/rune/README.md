@@ -150,6 +150,41 @@ Patches added after this base, with the checks their authors named (not reverted
 | A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier` | T331 |
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
 
+## Worth offering upstream
+
+This is the renderer's part of the running list of patches that their own project should have (AGENTS.md, "Targets and infrastructure"; the base system's part is `os/docs/upstream.md`). Nothing on it is sent or reported anywhere: offering one is the owner's call each time, and we make no requests of upstream's maintainers unless the owner says so (D67). "Yes" means a general fix or feature that any user of the renderer would want; "no" means it gives our own look or macOS's behaviour, or nothing. Each move to a newer upstream reads this list again, because upstream may have fixed the same thing.
+
+| Patch | Offer? | Why |
+| --- | --- | --- |
+| Event loop off the main thread (`a1be6a52`) | no, unless the port shows it is still needed | upstream's new event loop appears to accept any thread on Unix (read in the reading of 2026-12-21, not run) |
+| Tunable scrolling physics, glide helpers (`1a2b6c35`, `c10f12dc`) | yes | tunables for any app's scrolling |
+| The native list preset (`6e3aa6d1`) | no | macOS's numbers, ours to keep |
+| Release velocity from the events' own times (`e1d0b2a4`) | yes | a general fault: a flick's speed is misread when events queue behind a frame |
+| A gesture across the only scrollable axis moves nothing (`d210d68b`) | yes | a general fault: a diagonal swipe drifts a one-axis view |
+| Superellipse corners, their Metal libraries, the crisp shadow on them (`2743f23a`, `7d2a0b9a`, `5c1ddd2d`, `da7da3d4`) | no, as they stand | our look; general only as an opt-in corner shape, which they are not |
+| Premultiplied surfaces (`86aa4cdd`) | yes | a general fault: translucent surface pixels darkened twice |
+| Caret blink cycle (`58feeadb`) | no | macOS's blink |
+| Overlay scroll bar and its follow-ups (`6534f078`, `1c2be860`, `fd7c1945`, `84843923`) | no | macOS's overlay scroller |
+| Presence opt-in (`a95c6675`) | no | changes a default for everyone, to suit our components |
+| A row that leaves at once gives its space back (`5ebad690`) | yes | a general fault: the gap stays until a later layout |
+| Space held reports a press (`247f801a`) | yes | keyboard users get the pressed look any control should show |
+| Keep the end in view (`8816a847`) | yes | a general feature (a list that stays at its newest item as it grows) |
+| Focus loss keeps the pointer's place (`e9b38704`) | yes | a general fault: scrolling an inactive window lands elsewhere |
+| Accessibility filter in one walk (`d68e238b`, `bb1be371`) | yes, if the cost still shows at upstream's head | a speed fix with no change of behaviour |
+| CPU painter draws a layer's blur; keeps a backdrop blur (`e969bf63`, `4ea55727`) | yes | a gap and a speed fix of the software painter |
+| Gradient toward a corner (`f3484354`) | yes | CSS conformance |
+| CPU painter reports presentation (`950b7f0a`) | yes | any app that paces its frames wants it |
+| Backdrop blur through fading layers, GPU (`752c5e70`) | yes | a general fault: the blur is lost while a layer fades |
+| A layer surface or nothing (`ec0203aa`) | yes | an option any shell built on the renderer needs |
+| A view tree painted off screen on the CPU; a scope for a windowless runtime (`e997ebc3`, `51400f37`) | yes, if upstream's head has nothing like it | general for tests and thumbnails |
+| The window's Wayland toplevel (`65c4b770`) | yes | exposes a handle any Wayland protocol on a window needs |
+| Free pan, its edges, one scroll path (`5132c7ee`, `ecae9f02`, `65f15ce8`) | no | AppKit's model of panning |
+| Edge fade that grows with the scroll; the soft clip's inset and bands (`94b58ee9`, `c1e61dbb`) | no | our look |
+| Selection over several lines as one shape (`64c5dbfc`) | no | AppKit's look |
+| Presence blur by the node's size; a blur that trails the opacity (`3c837460`, `fa381538`) | no | our motion |
+| A lift past an end carries its share of the speed (`7a0aeb0b`, `d4eb1a3f`) | no | macOS's physics |
+| Always bounce, release gain, platform momentum, selection follows, caret hung from the baseline (`97a83b24`, `6b310427`, `78297903`, `30d8d9a9`, `fe37b7e2`) | no | upstream now has its own always-bounce; the others are unused and dropped at the port |
+
 ## The patches
 
 ### Linux: the event loop off the main thread
