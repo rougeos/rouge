@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:51Z
+updated: 2026-12-21T10:00Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -262,3 +262,11 @@ Lean: 1
   - P-a now stands without the cleaner: after each cut the machine runs the image it ran (the update not applied), bootc status works, the partition's check finds nothing, and the staged entries left on the partition are whole (read directly, sizes); after the last cut, the next bootc switch works and stages whole entries in their place. The second cut's switch already goes through bootc's own removal of the leftover folder.
   - the doc says what a person meets after a cut just after staging until T265: the update not applied, and the next update removes what was left; for an empty staged entry, the exact message and the one command that clears it (rm -rf /boot/loader/entries.staged, seen to work after each of 10 cuts in run 50719866113).
   - logged on T265: what the cleaner proves, the eight open findings, and both readers' sequence for the marker.
+- 2026-12-21T10:00Z B1 to B3, the checks seen to fail first (block traces in an aarch64 VM, a new case of the trial harness, bootc with patch v4 bound over the image's; no cut):
+  - B2/B3 reach bootc's removal of a staged folder in rm_staged_type1_ent the way a cut does: an update staged, its marker in /run removed (a cut loses /run), then a switch to the same image, whose stream is still in the repository.
+  - v4, that removal whole: 'syncfs, flush, unlinkat x3, then writes with no sync of bootc's before its next steps'.
+  - v4, that removal failing part way (a tmpfs mounted inside the folder, so its last rmdir gets EBUSY after the entries are unlinked): the trace ends 'syncfs, writes, fsync, flush, unlinkat x4' and bootc exits with 'Removing staged bootloader entry: Device or resource busy': nothing put on the disk after the removal.
+  - v4, the removal in write_type1_entries failing the same way (switch to an image not pulled): ends 'syncfs, writes, fsync, flush, unlinkat x3', exit with 'Removing loader/entries.staged: Device or resource busy'; no sync after.
+  - B1 (the exists() guard) cannot be shown failing without a fault in stat or a second process racing it; not tried.
+  - Same B3 change added to the two other removals of a found staged folder (write_type1_entries and rollback): sync after, also on a failure, first error returned.
+  - v5 build running (bst, aarch64); the same traces with it next.

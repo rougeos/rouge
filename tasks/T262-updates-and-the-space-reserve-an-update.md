@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T09:51Z
+updated: 2026-12-21T10:05Z
 ---
 
 ## Goal
@@ -41,3 +41,8 @@ D155 already says a system update that needs more than the reserve gets it when 
   - The command: rouge-update, in /usr/bin, Python, in the product image (python3 is there: machine-secret uses it). Its steps are a list that T265 can add to: find what the update needs (the target manifest through skopeo inspect, the same sum bootc makes, plus a margin), get that room (the account service), hand over to bootc upgrade. A unit and a timer of ours call it; install.md's update step becomes rouge-update.
   - The service method: one op, room, root only (the socket is already 0600 in a 0700 folder; the op also reads SO_PEERCRED and refuses any caller that is not user 0). It holds a floor of free space for as long as the caller keeps its connection open (the reply first, then the service waits for the caller to close; a ceiling bounds it): every plan uses max(reserve, the floor) while held, so the open folders give back down to it now and do not grow into it during the fetch. Nothing written to disk; a restart of the service drops the floor. When the folders cannot give enough (they hold that much data) it says so with the numbers and nothing is held.
   - Measured first, before any of this is built: in a VM on the Mac, main's published aarch64 disk on a 16 GiB disk, a person signed in and writing, the folder shrunk under them (the service already does this to keep its reserve): the time, what the writer sees, and a power cut in the middle of a shrink that moves chunks (the files' checksums, the folder's check, the partition's space after).
+- 2026-12-21T10:05Z Failing form seen on main's image, before anything is built (2026-12-21 10:05 UTC):
+  - main's aarch64 TEST image of base run 50765496408 (d3345665), in a VM on the Mac on a 16 GiB disk (mac-vm make --size 16G), dev signed in, its folder open at 8.38 GB.
+  - Partition 16,104,030,208 B; free 2,003,558,400 B against a reserve of 2,012,217,344 B (an eighth): everything above the reserve is the folder's.
+  - bootc switch ghcr.io/rougeos/rouge-dev:latest: 'Insufficient free space for ghcr.io/rougeos/rouge-dev:latest (available: 2.0 GB required: 2.1 GB)', exit 1, after 1.3 s, nothing fetched.
+  - The 2.1 GB is the sum of the 103 layer sizes of the target's arm64 manifest (skopeo inspect: 2,137,320,344 B), as read in bootc's source.
