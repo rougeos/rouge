@@ -305,7 +305,9 @@ kit/apps/canvas/dev/preview-mac --task T232 --close
 - **The native module.** The build stamps beside each module the files it was built from
   (`dev/addon-inputs`, from Cargo's dep-info). A preview (`KIT_ADDON_REUSE=1`) uses the worktree's
   own module when those files are unchanged, or clones another checkout's (the main checkout's
-  first) when the worktree has the same files, and builds only when the branch changed Rust.
+  first) when the worktree has the same files, and builds only when the branch changed Rust,
+  in a target folder of the worktree's own (`build/kit-mac/target-<worktree>`, cloned from the
+  main checkout's on the first build; see docs/design-rounds.md).
 
 ### Glide and stretch
 

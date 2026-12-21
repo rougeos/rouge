@@ -6,7 +6,11 @@
 # --git-common-dir`), so every worktree uses the same toolchain and build output.
 #   build/macos-rune/{rustup,cargo}   the Rust toolchain and Cargo's home (shared with the macOS proof)
 #   build/kit-mac/target-main         the framework's target directory on macOS for the main checkout
-#   build/kit-mac/target              the same for every other worktree (shared between them)
+#   build/kit-mac/target              the same for every other worktree (shared between them; its
+#                                     addon-<worktree>/ holds each worktree's module)
+#   build/kit-mac/target-<worktree>   a worktree's own, cloned from target-main by build-mac on its
+#                                     first build (T295); removed by the main checkout's next build
+#                                     once the worktree is gone
 #   build/kit-mac/{tmp,npm-cache,node-gyp,state,home}     temporary files, npm, the canvas's state, the renderer's cache (HOME)
 # Override the root with KIT_MAC_BUILD=/some/folder.
 

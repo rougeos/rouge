@@ -36,7 +36,8 @@ if [[ ${KIT_ADDON_REUSE:-} == 1 && -z ${KIT_RUNE_PATCH:-} ]]; then
     mlog "native module current (its Rust inputs are unchanged): $KIT_ADDON"
     exit 0
   fi
-  for stamp in "$CARGO_TARGET_DIR/addon-main/kit_node_host.node.inputs" "$CARGO_TARGET_DIR"/addon-*/kit_node_host.node.inputs; do
+  # The main checkout's module first (target-main), then the worktrees' (target).
+  for stamp in "$KIT_MAC_BUILD/target-main/addon-main/kit_node_host.node.inputs" "$KIT_MAC_BUILD"/target/addon-*/kit_node_host.node.inputs; do
     [[ -f $stamp && -f ${stamp%.inputs} && $stamp != "$KIT_ADDON.inputs" ]] || continue
     if "$CANVAS_DEV/addon-inputs" match "$top" "$stamp"; then
       mkdir -p "$(dirname "$KIT_ADDON")"
@@ -51,12 +52,53 @@ if [[ ${KIT_ADDON_REUSE:-} == 1 && -z ${KIT_RUNE_PATCH:-} ]]; then
   done
 fi
 
-# The worktrees share the target folder, and Cargo judges one of the workspace's own crates fresh
-# by file times alone, under a name that is the same in every checkout. So a checkout whose
-# sources are older than what another checkout built last would link that other checkout's crates
-# without compiling its own (seen 2026-12-21: a worktree's build linked the main checkout's core).
-# When the checkout that built last is not this one, the workspace's own crates are built again;
-# the renderer and the other dependencies are not.
+# A worktree that has to build gets a target folder of its own, build/kit-mac/target-<worktree>,
+# cloned on its first build from the main checkout's (target-main; an APFS clone: about 6 s for
+# the 18 GB release folder, and no space until a file changes), so that the worktrees never
+# rebuild each other's crates, and the main checkout's folder is never touched by a branch
+# (T295). The module itself still goes to target/addon-<worktree>/ (KIT_ADDON), where a preview
+# finds it. A clone whose worktree is gone is removed by the main checkout's next build.
+if [[ -n $MAC_KEY ]]; then
+  own=$KIT_MAC_BUILD/target$MAC_KEY
+  if [[ ! -d $own/release ]]; then
+    from=$KIT_MAC_BUILD/target-main
+    [[ -d $from/release ]] || from=$KIT_MAC_BUILD/target
+    mlog "a target folder of this worktree's own, cloned from ${from##*/}"
+    rm -rf "$own.new"
+    mkdir -p "$own.new"
+    if [[ -d $from/release ]]; then
+      cp -c -R -p "$from/release" "$own.new/release" 2>/dev/null || cp -R -p "$from/release" "$own.new/release"
+    fi
+    [[ -f $from/.rustc_info.json ]] && cp -p "$from/.rustc_info.json" "$own.new/"
+    # The clone holds the main checkout's build of the workspace's own crates: build them again.
+    echo "(cloned)" > "$own.new/.last-checkout"
+    rm -rf "$own"
+    mv "$own.new" "$own"
+  fi
+  export CARGO_TARGET_DIR=$own
+else
+  live=$(git worktree list --porcelain | sed -n 's/^worktree //p' | xargs -n1 basename 2>/dev/null || true)
+  # Never on an empty list: git failing is not every worktree gone.
+  if [[ -n $live ]]; then
+    for d in "$KIT_MAC_BUILD"/target-*; do
+      [[ -d $d ]] || continue
+      name=${d##*/target-}; name=${name%.new}
+      # target-main is the main checkout's own folder, never a worktree's.
+      [[ $name == main ]] && continue
+      grep -qxF "$name" <<<"$live" && continue
+      mlog "removing the target folder of a worktree that is gone: ${d##*/}"
+      rm -rf "$d"
+    done
+  fi
+fi
+
+# Cargo judges one of the workspace's own crates fresh by file times alone, under a name that is
+# the same in every checkout. So a checkout whose sources are older than what another checkout
+# built in the same folder would link that other checkout's crates without compiling its own (seen
+# 2026-12-21: a worktree's build linked the main checkout's core). When the checkout that built
+# last in this folder is not this one (a fresh clone, or a branch from before T295 in the shared
+# folder), the workspace's own crates are built again; the renderer and the other dependencies
+# are not.
 last=$CARGO_TARGET_DIR/.last-checkout
 here=$(git rev-parse --show-toplevel)
 if [[ -f $last && $(cat "$last") != "$here" ]]; then

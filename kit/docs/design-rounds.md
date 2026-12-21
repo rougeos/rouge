@@ -62,10 +62,8 @@ The task's details in the Tasks app then show **Open Preview**. Pressing it runs
   there are several), light or dark and the zoom, the entry's own controls, hot reload, and the
   task's thread at the right. The window's title is the task's id and title.
 
-While it is open, the button cannot yet bring it forward: macOS 27 refuses that to any process
-but the window's own (tried in the macOS test VM), so the window is found in the Dock or with
-Command-Tab ("node") until the native side does it (T295's report). Closing the window ends its
-process. It is a
+While it is open, the button cannot yet bring it forward (an open item, below): the window is
+found in the Dock or with Command-Tab ("node"). Closing the window ends its process. It is a
 process of its own: it never stops or replaces the owner's canvas, the Tasks app or their native
 module, and an error in the work in progress cannot take the Tasks app down. The script can be run
 by hand the same way (`--close` closes it).
@@ -78,6 +76,16 @@ browser. For a page, an iteration is "the page is updated: look again"; the coor
 the page, agents do not.
 
 A branch made before T295 landed has no focused canvas: merge `main` into it first.
+
+**Where a branch's build goes.** A worktree's native module is reused without a build when its
+Rust inputs are those of a module already built (`dev/addon-inputs` stamps each module with the
+files Cargo read for it). When it has to build, the worktree gets a target folder of its own,
+`build/kit-mac/target-<worktree>`, cloned from the main checkout's `target-main` on its first build
+(an APFS clone: about 6 s, and no disk space until a file changes); the first build there compiles
+the workspace's own crates once, about three and a half minutes. So a branch never rebuilds the main
+checkout's folder, and two branches never rebuild each other's. The folder is under the gitignored
+`build/`; when the worktree is removed, the main checkout's next `build-mac` removes its folder (or
+by hand: `rm -rf build/kit-mac/target-<worktree>` in the main checkout).
 
 ## The thread, from the agent's side
 
@@ -113,6 +121,14 @@ code is a native build of the branch, one to several minutes. Until live values 
 a rebuild, about N minutes", builds (`kit/apps/canvas/dev/build-mac` in its worktree), and posts the
 iteration saying "close the preview and open it again": a window that is open keeps the module it
 started with. The agent does not close or open the window itself.
+
+## Open items
+
+- **Bringing an open preview forward.** macOS 27 refuses to bring another process's window forward
+  (tried in the macOS test VM, T295: from a helper, and from a child of the frontmost app). It
+  needs native work in both apps: the Tasks app yields its activation to the preview's process
+  (AppKit's `yieldActivation`), and the preview activates itself when asked through its control
+  socket. Until then the button's line says the window is in the Dock.
 
 ## Proposed lines for AGENTS.md
 
