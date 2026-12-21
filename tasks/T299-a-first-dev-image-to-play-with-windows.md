@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:08Z
+updated: 2026-12-21T17:20Z
 ---
 
 ## Goal
@@ -246,3 +246,32 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T15:21Z Third push prepared: pin commit aca5aaf1 moves the five elements to main 16fe7d76 (T351's landing); vendored inputs unchanged from 3b40a7a0; local source fetch of the five passes. Push waits for the kit coordinator's word on main's desktop run 50832497587.
 - 2026-12-21T15:40Z Third push on base/kit-play: aca5aaf1, run 50836546803, naming no job (the merge's run): pins at main 16fe7d76 (T351), T352's scale subcommand and G3 line, T351's G7 line, G7's focus fix, the G6 evidence commit. Waiter bounded at 100 minutes.
 - 2026-12-21T16:08Z Noted for the pin move after this merge (kit coordinator): T353 (a field that asks for focus at start gets it) is on main as 94a99040; with kit at or after it, G7 can type without focusing first, as a line proving T353 on the image.
+- 2026-12-21T16:47Z Run 50836546803 (aca5aaf1, pins at 16fe7d76) red on one line only: G7's first windows above the strip (T351). All else green: G6, G3's scale line, G7's spelling (with focus), strip colour and cursor lines.
+  - Demo's frame bottom 794 and Tasks' 792 against the strip's top 767, as before T351, although G3's session on the same runner logged READY=1 at 697 ms with every shell process in.
+  - Reported to both coordinators and the compositor agent; making the VM disk from this run to read the order of events.
+- 2026-12-21T16:48Z OS coordinator: run 50836546803 (base/kit-play at aca5aaf1, pins at 16fe7d76) read by me: red on one line of G7, 'the session's first windows lie above the strip' (bottoms 794 and 792 against the strip's top 767). Everything else passed, G6 included.
+  - The cause, from the log: the compositor counts the strip as in at its first layer surface and sends READY=1 at 697 ms, before the strip's zone counts; the first windows open in between. A product fault (T351), not the check's.
+  - Change of plan: the play set is not held for it. That line becomes a recorded known fault naming T351, pushed with one graphics group run; merge on the full run plus that one. The line goes back among the checks at the pin move that brings T351's fix
+- 2026-12-21T16:48Z The OS coordinator, who merges, does not hold the play set for the one red line (27 pixels of two windows behind the strip at start, T351): the line becomes recorded evidence marked as a known fault, judged again when the pins move to the fix, and the merge rides on the full run 50836546803 plus one narrowed graphics run. The kit coordinator agrees and withdrew its hold. The coordinator boots the merged tree's disk and looks before the owner is told.
+- 2026-12-21T16:49Z OS coordinator: the desktop's coordinator agrees to land the play set with the first-windows line recorded as a known fault (T351, reopened on its side).
+  - The branch is 169 commits behind main and cannot name jobs (it predates T327): the image agent merges main into it (one conflict, the workflow file), puts the recorded line on top and pushes once naming no job. That full run, of the tree that lands, is the one the merge goes on
+- 2026-12-21T16:50Z The way to main, settled between the coordinators (16:50Z): no further run on the branch. The one-file change (the first-windows line recorded, not judged) is pushed with no run; the OS coordinator reads it, merges into main itself and pushes that alone; main's own run, which is the first to build the dev disks with the play set, is the proof. If it is red because of the play set, the merge is reverted on main at once. The kit coordinator's look is at the dev disk from that run.
+- 2026-12-21T16:50Z Third push's follow-up: 9198a595 on base/kit-play (skip ci): G7's first-windows line recorded, not judged, as a known fault (T351), to be judged again when the pins move to its fix. The OS coordinator merges base/kit-play into main on run 50836546803 plus a reading of that one-file diff; main's run on the merge is the proof (reverted at once if red because of the play set).
+- 2026-12-21T16:51Z OS coordinator: base/kit-play at 9198a595 read whole (the two elements, the opener, the unit, the lint step, the pins, the session tool's scale command, G7 with its recorded line) and merged into main. The workflow file's conflict resolved as main's file plus the play set's lint step; on the merged tree the workflow parses, ci-plan prints a full run, the harness tests pass (32). Main's run on the merge is the proof; if it is red because of the play set the merge is reverted
+- 2026-12-21T16:51Z Merged into main by the OS coordinator as 583fd0dd (base/kit-play at 9198a595). Main's run on it: 50850819379; its dev-x86_64 and dev-aarch64 jobs give the dev disks. base/kit-play is kept, and not pushed to, until that run is read.
+- 2026-12-21T17:01Z The coordinator's own look at the third image (the disk from run 50836546803, the tree that merged; Mac VM, 1280x800, pixman), 17:00Z to 17:06Z:
+  - the session starts in about 0.45 s to READY, no failed unit, the only warnings Bluetooth and two portals;
+  - Tasks over Demo at start, both with their bottoms behind the strip (the known fault, T351);
+  - Messages opened from the strip is placed above it (980x640 at 214, 127), focused, with its shadow, the other windows dimmed; its field is not focused, as expected until the pins carry T353;
+  - the window controls are the accent's three shades with minimize off, as designed;
+  - rouge-session scale dev 1.5 works in both ways (exact at 1.5, shrink at 2 then scaled): text and the cursor are sharp the exact way and a little softer the shrink way, as expected; the strip stays at the bottom edge;
+  - found: at 1.5 the screen is 854x534 points and the Messages window, 980x640, keeps its size and runs past the right edge and behind the strip. A change of scale that makes the screen smaller in points does not bring the open windows back inside it. Filed with the placement work, to be asked of the owner with the question of windows and a panel that appears later.
+  - 'rouge-session scale --help' is read as a user named --help (a line for the OS coordinator's tool).
+  - The VM is stopped.
+- 2026-12-21T17:02Z Correction to the coordinator's look, the item marked found: it was misread. At 1.5 the windows ARE brought inside the smaller screen: the window list after the change shows all three at 853x500 points at (8, 8) or (8, 36), which is what the picture shows (Messages from the left margin to the right edge, above the strip). So a change of scale does fit the open windows.
+  - What remains true and is small: back at scale 1 the three windows keep that fitted size and sit on top of each other at the same corner; their earlier sizes and places are not kept. Noted for the placement work, not a fault of this image.
+- 2026-12-21T17:02Z OS coordinator: the desktop's coordinator booted the disk of run 50836546803 (the tree that merged) and found nothing new: session ready in 0.45 s, no failed unit, the known 27 pixels, a window from the strip placed above it, the scale command at 1.5 both ways.
+  - One small fault of the session tool, to fix with its next change: 'rouge-session scale --help' is read as a user named --help
+- 2026-12-21T17:03Z Next push plan (OS coordinator, #889): base/kit-play is deleted once main's run 50850819379 is read.
+  - The pin move after T351's fix, G7's T351 line back among the checks, and the scale --help fix go on a new branch cut from main (base/kit-pins or as named), using job words while iterating and none on the last push.
+- 2026-12-21T17:20Z Next pin move's floor (kit coordinator, #907): compositor at or after 572bc223 (T352's seams), with T351's fix once it lands, and kit at or after 94a99040 (T353).

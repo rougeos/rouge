@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T15:49Z
+updated: 2026-12-21T16:48Z
 ---
 
 ## Goal
@@ -196,3 +196,5 @@ D155 already says a system update that needs more than the reserve gets it when 
   - Root tests on the build machine: all 29 pass (the round's 6 among them).
   - Unit tests: space, own and folder all pass (39). The record and steps tests fail on the build machine because a local user there has uid 1000, which the tests' sample record uses; those files are not changed by this branch.
   - os/docs/install.md: the room asked for (at least the need, 2.25 times the image if it can be had), Busy counted from the first answer, the staging's 3 h 30 min.
+- 2026-12-21T16:48Z Run 50838317826 ([updates] [accounts] [lint], at d2b575d4) passed every job it ran in 52.9 min: lint, the four accounts parts, the updates parts I, P, F and MS (R1 to R4).
+  - Merged origin/main again (6a3b4fa7: kit and tasks only) for the full run. A push that changes nothing under os/ starts no base run, so the full run was started by hand on the branch's head with the workflow's defaults (no lab disk, no variant): run 50849925646, everything that a push naming no job runs.

@@ -2009,7 +2009,10 @@ impl XdgDecorationHandler for Comp {
 
 impl FractionalScaleHandler for Comp {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
-        let scale = self.output.current_scale().fractional_scale();
+        // The scale the surface is drawn at, as the surfaces already there
+        // are told: the output's, or in the shrink way the whole number
+        // composed at, except a cursor's (scale.rs, `scale_for`; T352).
+        let scale = self.scale_for(&surface);
         with_states(&surface, |states| {
             with_fractional_scale(states, |fs| fs.set_preferred_scale(scale));
         });
@@ -2032,7 +2035,7 @@ impl SeatHandler for Comp {
         // A surface that becomes the cursor is told the scale now: it may
         // have been made at another (scale.rs).
         if let CursorImageStatus::Surface(s) = &image {
-            self.tell_scale_tree(s);
+            self.tell_scale_tree(s, self.scale());
         }
         self.cursor_status = image;
         self.schedule_redraw();
@@ -2074,7 +2077,7 @@ impl WaylandDndGrabHandler for Comp {
     fn dnd_requested<S: Source>(&mut self, source: S, icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
         // The icon is told the scale, now and at a change (scale.rs).
         if let Some(i) = &icon {
-            self.tell_scale_tree(i);
+            self.tell_scale_tree(i, self.draw_scale());
         }
         self.drag_icon = icon;
         match type_ {

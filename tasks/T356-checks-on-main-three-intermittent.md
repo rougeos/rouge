@@ -5,7 +5,7 @@ status: in-progress
 owner: checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:13Z
+updated: 2026-12-21T17:18Z
 ---
 
 ## Goal
@@ -69,3 +69,39 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
   - With the option: 0 of 60.
   - So the part runs 12 starts, about 40 s. Without the fix, all 12 pass with a probability of about 0.15^12, at the rate measured here.
   - The canvas alone (Fade truncation, 3 of 60 starts) was a weaker trigger than this small test app on two loaded cores.
+- 2026-12-21T17:04Z the cost of loading fallback fonts before drawing is measured. The worst frame passes 16 ms only on 2 busy cores, and it does so without the option too, so the choice is yours.
+  - Setup: remote machine, the patched renderer, 30 fresh canvas starts per cell (remote 20261221-160608-211d). A frame's time is the frame probe's update plus its encoding. Each cell gives the median and the worst frame, in ms, without the option and then with it.
+  - (a) the switch whose frame first needs a fallback in the process (Hebrew)
+  - (b) a later switch, to another script (Arabic)
+  - (c) a fling in a template list whose Arabic rows (from row 60) scroll into view mid-glide; the longest frame of the fling
+  - Cold means the 72 Hebrew and Arabic font files were evicted from the page cache before each start. Reading them took 7 to 37 ms after eviction, against 3 ms warm.
+  - Unloaded:
+  - cold: a 3.1/4.4 → 3.4/5.3; b 4.2/5.8 → 5.9/9.0; c 6.0/8.1 → 6.9/8.9
+  - warm: a 3.0/3.8 → 2.8/3.3; b 4.0/4.5 → 3.1/3.5; c 5.1/5.8 → 3.8/5.8
+  - 2 busy cores (the canvas held to two cores, with a busy loop on each):
+  - cold: a 6.8/9.9 → 7.4/15.3; b 8.0/10.2 → 12.1/17.1; c 11.7/17.3 → 8.3/14.1
+  - warm: a 7.1/13.2 → 6.5/9.7; b 8.4/17.7 → 7.2/20.4; c 8.2/17.0 → 5.6/13.1
+  - Frames over 16 ms: 3 of 300 with the option (all three in (b) on busy cores), against 4 of 300 without (one in (b), three in flings). Every frame of an unloaded machine stays under 9 ms either way.
+  - What the option buys: each switch draws 2 frames instead of 3. The frame of boxes and the second layout are gone. When the font is warm, the option is even slightly faster, because that later relayout no longer happens.
+  - What it costs: when the font is cold, the frame that loads it does the fontconfig match and the file map itself. That adds 1 to 3 ms unloaded, and about 4 ms at the median of (b) on busy cores.
+  - My reading: what passes 16 ms is the busy cores, not the option. The option moves the busy-core worst from 17.7 to 20.4 ms, inside the noise of 30 samples, and with it no frame shows boxes.
+  - The check is ready: the part fallback-fonts (shard 2), 12 starts. Its measured rate is 51 of 60 starts bad without the option and 0 of 60 with it.
+  - Your choice: land it on these numbers, or take it to the owner.
+- 2026-12-21T17:04Z Item 1, the cost of loading a fallback font before drawing, measured by the agent on the remote machine (30 fresh starts a cell; median/worst frame in ms, without the option then with it):
+  - unloaded, cold fonts: first switch needing a fallback 3.1/4.4 then 3.4/5.3; a later script 4.2/5.8 then 5.9/9.0; a fling that scrolls a new script in 6.0/8.1 then 6.9/8.9
+  - unloaded, warm: 3.0/3.8 then 2.8/3.3; 4.0/4.5 then 3.1/3.5; 5.1/5.8 then 3.8/5.8
+  - two busy cores: frames over 16 ms are 3 of 300 with the option and 4 of 300 without
+  - the option draws two frames a switch instead of three (no frame of boxes, no second layout); its cost is 1 to 3 ms on the frame that loads a cold font
+  - the check: 51 of 60 starts bad without the option, 0 of 60 with it
+  - Ruled by the coordinator: land it. Every frame of an unloaded machine stays under 9 ms either way, what passes 16 ms is the busy cores and not the option, and D70 wants the first frame final. Not a question for the owner.
+- 2026-12-21T17:06Z The fork carries the option: patched at 922c13dc (tag pin-2026-12-21n), read by the coordinator before the push (8 files, 44 lines, off by default, a process-wide switch set at run start). Kit's pin moves on the agent's branch.
+- 2026-12-21T17:17Z 3, inline-text.mjs, understood and fixed on the branch.
+  - Measured on the remote machine, 1,000 runs of the script per variant, Node v26.15.0. Each run is bounded at 10 s, and an exit marker hooked on the 'exit' event shows where it stops.
+  - As it is: 9 stalls in 1,000, every one after the exit event had run, so in Node's own teardown after process.exit. The stalled process holds its main thread, one V8 worker and the inspector's signal thread, all waiting on a futex.
+  - With process.exitCode set and the process left to end by itself: 0 in 1,000.
+  - With --v8-pool-size=1: 0 in 1,000.
+  - With --no-concurrent-recompilation: it stalled on its first run (the count is still running).
+  - The fix taken is the one that changes least: inline-text.mjs sets process.exitCode, with a comment naming Node 26.15.0, to be rechecked when Node moves.
+  - On CI it struck 7 times in three days (x86_64 6, arm64 1), always this script at scale 2. 13 other test scripts end with process.exit and may carry the same risk; none was seen to stall.
+- 2026-12-21T17:18Z Item 3, Node's lock-up, measured by the agent over 1,000 runs each of inline-text.mjs (Node 26.15.0): process.exit stalled 9 times, each after the exit event, inside Node's teardown; a natural exit through process.exitCode stalled 0 times, and so did a V8 pool of one thread. The script now sets exitCode, with a comment naming the Node version. 13 other test scripts end with process.exit and were not seen to stall.
+  - Item 1: kit's pin is at 922c13dc on the branch, the backend sets the option, the part fallback-fonts is in; run 50854506612 with x86_64.
