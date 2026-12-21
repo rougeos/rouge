@@ -12,7 +12,9 @@ This folder is the record of what each patch is for: one note per patch, and the
 Every two to four weeks (D215, 2026-12-21; it was at least once a week before upstream rewrote
 its foundations), as a task on the board, and behind a gate: the port is made on a branch, and
 the pin on `main` moves only when our full suites are green on it on both architectures and its
-binary size, peak build memory, cold build time and pictures are measured. Between moves,
+binary size, peak build memory, cold build time and pictures are measured, and, while upstream's
+accessibility layer for macOS is young, what VoiceOver reads is compared by hand (step 5,
+"VoiceOver"). Between moves,
 upstream's history is read for security fixes that touch code we run, and those are picked onto
 the current base. Each move comes with a dated reading of upstream's direction in
 `kit/docs/renderer-upstream/`.
@@ -62,6 +64,30 @@ the current base. Each move comes with a dated reading of upstream's direction i
      gplay.swift`, `gestures.py`, `tests/bench/scrollref`), while a busy frame queues the
      events; passes when the resting places match AppKit's as in that table. Synthetic input,
      in the VM only; no script runs it as one command yet.
+   - **VoiceOver** (gate item since T042). The bridge to macOS's accessibility moved from
+     AccessKit's adapter, at the old pin, to upstream's own (`rune-a11y/src/macos`, added
+     2026-12-15). No Linux job reads it. It was last heard on 2026-12-15, in specs/02 section
+     10.28, with the harness on branch `spike/macos-vm-tests`, folder `desktop/macos-vm-tests/`:
+     - `dev/vo-seq.sh` drives VoiceOver from a list of steps and captures its caption panel after
+       each one.
+     - The steps for the framework's demo are the `react-basics`, `react-tasks` and `react-big`
+       sequences of `dev/vo-spec-2.txt`.
+     - `dev/ax-outside.sh` reads the tree from another process.
+
+     The check runs the demo (`apps/demo`) under those three sequences at the old pin and at the
+     new one, in the same VM session. It compares what VoiceOver says for these controls:
+     - a tab, with its position ("Tasks, tab, 2 of 8" on 2026-12-15);
+     - the plus button, and its activation;
+     - the count that it changes;
+     - the Name field, with typing into it;
+     - a task's checkbox, activated through VoiceOver (on 2026-12-15 that did not toggle it);
+     - rows 1, 20, 40 and 60 of the 10,000-row list.
+
+     The demo has no slider today.
+
+     It passes when every caption at the new pin says at least what the old pin's says. A
+     caption that says less is a regression of the move and goes to the owner. It is not fixed
+     on the fork without the owner's word.
 6. A reading of upstream's direction, written to `kit/docs/renderer-upstream/YYYY-MM-DD.md`
    (the first: `2026-12-21.md`). The owner, 2026-12-21: "Let's also be critical of what they've
    changed. If it goes in directions that conflict with the project, we might decide to fork at
@@ -124,7 +150,7 @@ Two things to know when reading a probe:
 | Keep the end in view (`8816a847`) | a conversation stays at its newest message as it grows | prototypes: `messages.end-in-view-as-field-grows`, `-as-window-resizes` | revert of kit's use, B |
 | Focus loss keeps the pointer's place (`e9b38704`) | scrolling an inactive window lands under the pointer | behaviour `blur`: `blur.scroll-inactive-window`, `blur.scroll-after-refocus-without-moving` | revert, A |
 | Caret hung from the baseline (`fe37b7e2`) | nothing by default: since T207 the caret is the line box, and `--caret-extent: font`, the one way to reach it, is set by nothing | none | revert of kit's use, A: every caret check passes. Dropped at the next rebase, with the core's `font` value |
-| Accessibility filter in one walk (`d68e238b`, `bb1be371`) | about 3 to 8 ms less on a first visit with an assistive client reading (T088) | none can see it: the renderer never sets AccessKit's hidden flag (only vendored tests do), so the patched and published filters agree on every tree of ours. The tree is guarded by `a11y.tree-unchanged` (conformance `assistive`) | argued; speed only. Kept at a rebase only if the `.assistive` REPORT lines still show the cost (step 4) |
+| Accessibility filter in one walk (`d68e238b`, `bb1be371`) | about 3 to 8 ms less on a first visit with an assistive client reading (T088) | none can see it: the renderer never sets AccessKit's hidden flag (only vendored tests do), so the patched and published filters agree on every tree of ours. The tree is guarded by `a11y.tree-unchanged` (conformance `assistive`) | argued; speed only. Kept at a rebase only if the `.assistive` REPORT lines still show the cost (step 4). **Dropped at the port** (`patched-2026-12-21`): upstream's own accessibility layer replaced AccessKit, so the crate it patches is no longer built. An assistive client reading adds, to a first visit at the port (run 50813559230, the same run's visit with it off): arm64 Bar +2.2 ms, BarInsets +1.0, BounceLists -0.3; x86_64 +1.5, +1.9, +1.5. At the old pin with the pair it added arm64 4.9, 9.0, 3.5 and x86_64 3.9, 7.1, 2.9 ms. These are single runs on hosted runners, so each number carries a few ms of noise. |
 | CPU painter draws a layer's blur (`e969bf63`) | element blur and a backdrop blur inside a layer on the software painter | pictures: `blur.self.4`, `.8`, `.20`, `.30`, `blur.cases.layer` | revert, F |
 | Free pan (`5132c7ee`) | a two-way view pans on both axes at once | conformance `pan-both`, `scroll-bar`: `pan.free-curve`, `pan.free-curve-flick`, `pan.live.free`, `pan.margin-diagonal`; behaviour `canvas-pan` | revert of kit's use, C |
 | CPU painter keeps a backdrop blur (`4ea55727`) | an unchanged blur not redrawn | prototypes: `blur-keep.cheaper` | revert, B |
@@ -544,6 +570,11 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin since** 2026-12-17: on the fork it is `fe37b7e24` (tag `pin-2026-12-17e`), the pinned commit.
 
 ### Accessibility: the library's filter finds hidden ancestors in one walk
+
+- **Dropped at the port** (`patched-2026-12-21`, T042). Upstream replaced AccessKit with its own
+  layer, `rune-a11y`, so `accesskit_consumer` is no longer built.
+- At the port, an assistive client adds at most 2.2 ms to a first visit, below what the pair
+  left at the old pin. The numbers are in the table above.
 
 - **What**: two commits. The first vendors AccessKit's consumer crate, `accesskit_consumer`
   0.39.3 (the version the lock file pinned; its checksum matches), exactly as published, under
