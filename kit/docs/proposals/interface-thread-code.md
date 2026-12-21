@@ -23,9 +23,9 @@ confirmed. Sources were read on 2026-12-21.
   already holds an idle JavaScript engine. In the default model the drawing loop runs on Node's
   main thread, inside a native call that never returns until the window closes; that thread's own
   V8 instance sits unused beneath it. Native code can call a JavaScript function on it directly,
-  as the interface-thread option already does for the whole app. Measured: 0.1 to 0.3 µs a call,
-  and a function that never returns stopped by V8's own termination in 5.6 ms at the median with a
-  4 ms budget **(M)**.
+  as the interface-thread option already does for the whole app. Measured: 0.1 to 0.3 µs a call;
+  rare pauses of 1 to 2.5 ms whose cause is not established; and a function that never returns
+  stopped by V8's own termination in 4.7 to 6 ms at the median, with a 4 ms budget **(M)**.
 - **What it costs is not the engine but everything around it:** a build step that lifts a marked
   function and what it captures out of a component; rules for what such a function may touch;
   values copied at each commit; errors and runaway functions handled without ever holding the
@@ -198,14 +198,14 @@ branch's head afterwards. Remote runs 20261221-035727-8d74, 20261221-040342-80aa
 | A careless function making 2,000 objects a call | 9.1 µs | 24 µs | 1.8 ms |
 | Clamp, under Node's `vm` timeout (its only budget) | 36 µs | 93 µs | 3.4 ms |
 
-**A minute of calls** (120 frames a second, 4 calls a frame, 28,800 calls, the app busy) **(M)**:
+**A minute of calls** (120 frames a second, 4 calls a frame, 28,800 calls, the app busy; ranges are over two or three runs) **(M)**:
 
 | Function | Median | 99.9th percentile | Worst | Calls over 1 ms |
 | --- | --- | --- | --- | --- |
-| No call at all (the machine's own pauses) | 0.0 µs | 3.2 µs | 20 µs | 0 |
-| Clamp, returning an array | 0.1 to 0.2 µs | 13 to 15 µs | 40 to 86 µs | 0 |
+| No call at all (the machine's own pauses) | 0.0 µs | 3.2 to 3.5 µs | 20 to 725 µs | 0 |
+| Clamp, returning an array | 0.1 to 0.2 µs | 13 to 24 µs | 40 to 425 µs | 0 |
 | Clamp, into shared memory | 0.1 µs | 16 µs | 0.98 ms | 0 |
-| Snap to 200 guides | 0.3 µs | 20 to 23 µs | 1.5 to 2.5 ms | 1 to 2 |
+| Snap to 200 guides | 0.3 µs | 20 to 29 µs | 1.1 to 2.5 ms | 1 to 2 |
 | Careless, 2,000 objects a call | 9.8 µs | 179 µs | 2.7 ms | 7 |
 | Clamp under `vm` timeout | 50 µs | 2.3 ms | 8.7 ms | 180 |
 
@@ -214,7 +214,7 @@ branch's head afterwards. Remote runs 20261221-035727-8d74, 20261221-040342-80aa
 | Budget kept by | Median until stopped | Worst |
 | --- | --- | --- |
 | Node's `vm` timeout of 5 ms (a thread made for each call) | 7.1 ms | 17 ms |
-| V8's `TerminateExecution`, called by a watchdog thread polling every 0.25 ms, budget 4 ms | 5.6 ms | 7.8 ms |
+| V8's `TerminateExecution`, called by a watchdog thread polling every 0.25 ms, budget 4 ms (three runs) | 4.7 to 6.0 ms | 7.1 to 7.8 ms |
 
 After the 20 terminations the same engine went on: 200,000 more calls at 0.1 µs **(M)**.
 
@@ -225,16 +225,20 @@ After the 20 terminations the same engine went on: 200,000 more calls at 0.1 µs
   functions, about 5 MB; a function that allocates nothing much causes a handful of young
   collections a minute **(M)**, each well under a millisecond. Even the careless function, 593
   collections a minute, never paused longer than 2.7 ms.
-- **The rare pauses of 1 to 2.5 ms** came in the function with a loop (snap), not in the one
-  without, and not from collection (its longest collection in that minute was 0.08 ms). The
-  likely cause is V8 optimizing the loop on that thread **(B)**; RUN3.
+- **Rare pauses of 1 to 2.5 ms**, one or two a minute, came in the function with a loop (snap).
+  They are not the collector (its longest collection in those minutes was 0.08 to 0.72 ms), and
+  not V8's optimizing compilers: they stayed with both turned off (`--max-opt=1`, 2.1 ms). The
+  machine itself paused 0.73 ms once with no call at all, in a Linux VM that shares its host with
+  a macOS VM. So their cause is not established; the machine is the likely one **(B)**, and a
+  measurement on the lab machine or the Mac would settle it.
 - **Node's `vm` timeout is not usable per call** (50 µs a call, 8.7 ms worst): it makes a thread for
   each call, as its documentation warns **(D)**: [vm](https://nodejs.org/api/vm.html), and its
   source shows **(D)**: `src/node_watchdog.cc`.
 - **V8's own termination is usable**: no cost per call (an atomic store before and after), and a
-  runaway function stopped within its budget plus the watchdog's poll and V8's next check, 5.6 ms
-  at the median for a 4 ms budget. It needs V8's C++ interface, from the headers Node ships, which
-  is not a stable interface between Node's major versions **(B)**; we pin Node (26.15).
+  runaway function stopped within its budget plus the watchdog's poll and V8's next check: 4.7 to
+  6 ms at the median and 7.8 ms at worst, for a 4 ms budget. It needs V8's C++ interface, from the
+  headers Node ships, which is not a stable interface between Node's major versions **(B)**; we pin
+  Node (26.15).
 - **Not measured:** macOS (the same calls from inside the drawing loop there; the interface-thread
   option's failure on macOS was in pumping Node's loop, which this does not need **(B)**); x86_64;
   the cost of lifting and compiling a function on first use (V8 compiles a small function lazily,
@@ -257,7 +261,7 @@ be late because of app code, so every way needs a budget that holds without the 
   there and kept by hash; the captures cross with every commit that changes them. The same path
   serves dev mode and a production bundle, with nothing loaded in the main thread ahead of time:
   a hot update that changes a function changes its hash, and the next commit uses the new one.
-  Reanimated's first mode worked this way **(D)**; its cost there (512 KB a function on Hermes V1)
+  Reanimated's default mode ("Legacy Eval Mode") works this way **(D)**; its cost there (512 KB a function on Hermes V1)
   is Hermes's, not V8's, which compiles a small function to a few hundred bytes **(B)**.
 - **What it may touch.** Its arguments, its captures, `Math`, and shared values by name. Captures
   are plain values (numbers, strings, booleans, plain objects and arrays of these), refs (turned into
@@ -279,8 +283,9 @@ be late because of app code, so every way needs a budget that holds without the 
   runaway costs one late frame at 120 Hz, never a stuck window. One allocation too large to finish
   in time cannot be stopped this way: it can exhaust the main thread's heap, which ends the process,
   window included **(B)**. That is the same class of fault as a crash in the app's own native code.
-- **The worst pause expected**: 1 to 2.5 ms, a few times a minute, for functions with loops
-  **(M)**, a little more for careless ones; within a 120 Hz frame's 8.3 ms, but not nothing.
+- **The worst pause expected**: 1 to 2.5 ms, once or twice a minute, cause not established (section
+  5), and up to 2.7 ms for careless functions **(M)**; within a 120 Hz frame's 8.3 ms, but not
+  nothing. A runaway function costs at most its budget plus about 4 ms, once, and is then disabled.
 - **Memory and start-up**: nothing new. The engine exists and holds about 5 MB **(M)**; each
   function is compiled on first use.
 - **Security**: the code is the app's own, running in the app's own process, as all its code
