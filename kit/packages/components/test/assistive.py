@@ -95,16 +95,16 @@ def controls():
               {"found": bool(s), "reply": reply, "app": out(a, "slider"), "read": read})
 
         # Tab moves the focus to the next field, and the client hears it on that object.
-        search = c.find("Search")
+        search = c.find("Search", role=79)  # the field (an entry); the icon button has that name too
         click(a, "field")
         with c.events() as ev:
             key("Tab")
             time.sleep(0.5)
         focused = [l for l in ev.lines if "StateChanged" in l and "'focused', 1" in l]
         at = [l.split(":", 1)[0] for l in focused]
+        heard = [(lambda n: [n["role"], n["name"]])(c.node(p)) for p in at]
         check("assistive.focus.tab", bool(search) and search["path"] in at,
-              {"search": search and search["path"], "focused_at": at, "events": len(ev.lines),
-               "first": ev.lines[:6]})
+              {"search": search and search["path"], "focused_at": at, "focused": heard, "events": len(ev.lines)})
     finally:
         a.stop()
 

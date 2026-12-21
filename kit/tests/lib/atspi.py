@@ -120,7 +120,9 @@ class Client:
             v = [_number(self.prop(n["path"], "Value", k)) for k in ("CurrentValue", "MinimumValue", "MaximumValue")]
             extra += " value=" + "/".join("?" if x is None else f"{x:g}" for x in v)
         if "Text" in n["ifaces"]:
-            t = re.search(r"\((['\"])(.*)\1,\)", self.call(n["path"], "org.a11y.atspi.Text.GetText", "0", "-1"), re.S)
+            count = _number(self.prop(n["path"], "Text", "CharacterCount"))
+            reply = self.call(n["path"], "org.a11y.atspi.Text.GetText", "0", str(int(count or 0)))
+            t = re.search(r"\((['\"])(.*)\1,\)", reply, re.S)
             caret = _number(self.prop(n["path"], "Text", "CaretOffset"))
             extra += f" text={json.dumps(t.group(2) if t else None)} caret={'?' if caret is None else int(caret)}"
         return extra
