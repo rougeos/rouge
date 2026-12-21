@@ -568,7 +568,7 @@ socket pulseaudio
 device dri
 feature per-app-dev-shm
 filesystem ~/user
-own org.mpris.MediaPlayer2.*
+own org.rouge.Test.CeilWild.*
 portal-service org.freedesktop.portal.Documents
 portal-service org.freedesktop.portal.Flatpak
 portal org.freedesktop.portal.NetworkMonitor
@@ -594,8 +594,26 @@ r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesk
   --method org.freedesktop.DBus.RequestName org.freedesktop.portal.CeilFake 4 2>&1)
 r=${r//$'\n'/ }; echo "own_portal=${r:0:200}"
 r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName org.rouge.Test.CeilWild.Name 4 2>&1)
+r=${r//$'\n'/ }; echo "own_wild=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.CeilTest 4 2>&1)
-r=${r//$'\n'/ }; echo "own_mpris=${r:0:200}"
+r=${r//$'\n'/ }; echo "own_other_mpris=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName "org.mpris.MediaPlayer2.$FLATPAK_ID" 4 2>&1)
+r=${r//$'\n'/ }; echo "own_own_mpris=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName "$FLATPAK_ID" 4 2>&1)
+r=${r//$'\n'/ }; echo "own_app_id=${r:0:200}"
+r=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop/other \
+  --method org.freedesktop.portal.NetworkMonitor.GetAvailable 2>&1)
+r=${r//$'\n'/ }; echo "portal_other_path=${r:0:200}"
+r=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop/session/x \
+  --method org.freedesktop.portal.Request.Close 2>&1)
+r=${r//$'\n'/ }; echo "request_close_session_path=${r:0:200}"
+r=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Documents --object-path /org/freedesktop/portal/documents \
+  --method org.freedesktop.portal.Documents.GetMountPoint 2>&1)
+r=${r//$'\n'/ }; echo "documents=${r:0:200}"
 r=$(gdbus call --session --timeout 5 --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
   --method org.freedesktop.portal.NetworkMonitor.GetAvailable 2>&1)
 r=${r//$'\n'/ }; echo "portal_listed=${r:0:200}"
@@ -620,16 +638,22 @@ def ceiling(user):
     share = f"{WORK}/ceil-share"
     sh(f"rm -rf {share} && mkdir -p {share} && cp -a {CEIL_SHARE}/. {share}/")
     res["image_ceiling"] = sh(f"stat -c '%U %a %s' {CEIL_SHARE}/ceiling")[1]
-    with open(f"{share}/ceiling", "w") as f:
-        f.write(CEIL_STRICT)
-    os.chmod(f"{share}/ceiling", 0o644)
-    res["mount"] = sh(f"mount --bind {share} {CEIL_SHARE}")
     res["grants_dir_before"] = os.path.exists(CEIL_GRANTS)
     with open(f"{WORK}/ceil.sh", "w") as f:
         f.write(CEIL_PROBE)
     os.chmod(f"{WORK}/ceil.sh", 0o644)
-    apps = "org.rouge.Test.Ceil.None org.rouge.Test.Ceil.Wild org.rouge.Test.Platform2"
+    apps = ("org.rouge.Test.Ceil.None org.rouge.Test.Ceil.Wild org.rouge.Test.Ceil.Cond "
+            "org.freedesktop.portal.CeilOwn org.rouge.Test.Platform2")
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {apps}", timeout=600)
+    # Under the TEST image's own list: an app keeps its own MPRIS name and
+    # does not get another player's.
+    rc, out = as_user(user, f"flatpak run --command=bash org.rouge.Test.Ceil.Wild -c \"$(cat {WORK}/ceil.sh)\" ceil image 2>&1",
+                      timeout=180)
+    res["image_list"] = {"out": out[-2500:]}
+    with open(f"{share}/ceiling", "w") as f:
+        f.write(CEIL_STRICT)
+    os.chmod(f"{share}/ceiling", 0o644)
+    res["mount"] = sh(f"mount --bind {share} {CEIL_SHARE}")
 
     def probe(name, run):
         """`run` is the start of a flatpak command up to the app; the probe
@@ -717,8 +741,87 @@ def ceiling(user):
     rc, out = as_user(user, f"flatpak run --device=all --command=bash {none} -c \"$(cat {WORK}/ceil.sh)\" ceil grant2 2>&1", timeout=120)
     res["bad_grant"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and int(kv(out).get("dev_nodes", "99") or 99) <= 20}
 
+    # Review 1 of the ceiling (T277): each was seen to fail on the patch
+    # before it, and recorded as "before" when it does.
+    def ceil_file(text):
+        sh(f"rm -f {share}/ceiling")
+        with open(f"{share}/ceiling", "w") as f:
+            f.write(text)
+        os.chmod(f"{share}/ceiling", 0o644)
+
+    def start(app, extra="", script="echo started", timeout=60):
+        return as_user(user, f"timeout {timeout} flatpak run {extra} --command=bash {app} -c '{script}' 2>&1; echo rc=$?",
+                       timeout=timeout + 60)[1]
+
+    r2 = res["review1"] = {}
+    sh(f"rm -f {CEIL_GRANTS}/*")
+    # An app whose id falls under the portals' names does not own it.
+    rc, out = as_user(user, f"flatpak run --command=bash org.freedesktop.portal.CeilOwn -c \"$(cat {WORK}/ceil.sh)\" ceil portalid 2>&1",
+                      timeout=180)
+    r2["own_portal_id"] = {"out": out[-1500:], "before": kv(out).get("own_app_id", "").startswith("(uint32 1,)")}
+    # portal OPEN-ANY opens the desktop portal only; portal-service takes none.
+    ceil_file(CEIL_STRICT.replace("portal-service org.freedesktop.portal.Documents\n", "") + "portal OPEN-ANY\n")
+    rc, out = as_user(user, f"flatpak run --command=bash org.rouge.Test.Ceil.Wild -c \"$(cat {WORK}/ceil.sh)\" ceil anyportal 2>&1",
+                      timeout=180)
+    docs = kv(out).get("documents", "")
+    r2["portal_any_documents"] = {"out": docs, "before": not any(x in docs for x in ("AccessDenied", "ServiceUnknown"))}
+    ceil_file(CEIL_STRICT + "portal-service OPEN-ANY\n")
+    out = start("org.rouge.Test.Ceil.None")
+    r2["portal_service_any"] = {"out": out[-400:], "before": "Nothing is granted" not in out}
+    # "All devices" as dri: not against an explicit no, and keeping dri's conditions.
+    ceil_file(CEIL_STRICT)
+    as_user(user, f"flatpak override --user --nodevice=dri {GREEDY}")
+    out = as_user(user, f"flatpak info --show-permissions {GREEDY}")[1]
+    as_user(user, f"flatpak override --user --reset {GREEDY}")
+    r2["no_dri_kept"] = {"out": out, "before": re.search(r"^devices=.*(?<![!\w])dri;", out, re.M) is not None}
+    out = as_user(user, "flatpak info --show-permissions org.rouge.Test.Ceil.Cond")[1]
+    r2["dri_conditions"] = {"out": out, "before": "has-input-device" not in out}
+    # The user-dirs names refused in a ceiling.
+    ceil_file(CEIL_STRICT + "filesystem xdg-download\n")
+    out = start("org.rouge.Test.Ceil.None")
+    r2["user_dirs"] = {"out": out[-400:], "before": "Nothing is granted" not in out}
+    # A FIFO in the ceiling's place must not hang the start.
+    sh(f"rm -f {share}/ceiling && mkfifo -m 644 {share}/ceiling")
+    t0 = time.time()
+    out = start("org.rouge.Test.Ceil.None", timeout=20)
+    r2["fifo"] = {"out": out[-400:], "seconds": round(time.time() - t0, 1), "before": "rc=124" in out}
+    # A portal line that is not an interface name.
+    ceil_file(CEIL_STRICT + "portal org.freedesktop.portal.File-Chooser\n")
+    out = start("org.rouge.Test.Ceil.None")
+    r2["portal_interface_name"] = {"out": out[-400:], "before": "Nothing is granted" not in out}
+    # flatpak info takes the id from the ref, not from the person's metadata.
+    ceil_file(CEIL_STRICT)
+    other = "org.rouge.Test.Ceil.Other"
+    with open(f"{CEIL_GRANTS}/{other}", "w") as f:
+        f.write("rouge-flatpak-grant 1\ndevice all\n")
+    os.chmod(f"{CEIL_GRANTS}/{other}", 0o644)
+    md = sh(f"readlink -f {home}/config/flatpak/app/org.rouge.Test.Ceil.None/current/active/metadata")[1]
+    md_old = open(md).read()
+    as_user(user, f"cp {md} {md}.new && sed -i 's/^name=org.rouge.Test.Ceil.None$/name={other}/' {md}.new && "
+                  f"printf '\\n[Context]\\ndevices=all;\\n' >> {md}.new && mv -f {md}.new {md}")
+    md_new = sh(f"cat {md}")[1]
+    out = as_user(user, "flatpak info --show-permissions org.rouge.Test.Ceil.None")[1]
+    r2["metadata_name"] = {"out": out, "metadata": md_new[-300:], "edited": other in md_new,
+                           "before": re.search(r"^devices=.*\ball;", out, re.M) is not None}
+    as_user(user, f"cat > {md}.new <<'EOF'\n{md_old}EOF\nmv -f {md}.new {md}")
+    sh(f"rm -f {CEIL_GRANTS}/{other}")
+    # The desktop portal's rules hold to its object, and requests to theirs.
+    ceil_file(CEIL_STRICT)
+    rc, out = as_user(user, f"flatpak run --command=bash org.rouge.Test.Ceil.Wild -c \"$(cat {WORK}/ceil.sh)\" ceil paths 2>&1",
+                      timeout=180)
+    k = kv(out)
+    refused = ("AccessDenied", "ServiceUnknown")
+    r2["portal_other_path"] = {"out": k.get("portal_other_path", ""),
+                               "before": not any(x in k.get("portal_other_path", "") for x in refused)}
+    r2["request_close_session_path"] = {"out": k.get("request_close_session_path", ""),
+                                        "before": not any(x in k.get("request_close_session_path", "") for x in refused)}
+
     # Back as it was: the image's own ceiling, no grants.
-    sh(f"rm -rf {CEIL_GRANTS}" + ("" if res["grants_dir_before"] else f" && rmdir /var/lib/rouge/flatpak 2>/dev/null"))
+    if res["grants_dir_before"]:
+        sh(f"rm -f {CEIL_GRANTS}/* && chown root:root {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
+    else:
+        sh(f"rm -rf {CEIL_GRANTS} && rmdir /var/lib/rouge/flatpak 2>/dev/null")
+    res["grants_dir_after"] = sh(f"stat -c '%U %a' {CEIL_GRANTS} 2>&1")[1]
     res["umount"] = sh(f"umount {CEIL_SHARE}")
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {apps} org.rouge.Test.Ceil.Upd",
                                timeout=600)

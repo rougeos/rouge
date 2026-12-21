@@ -160,7 +160,15 @@ ceil() {
   rm -rf "$d"
 }
 ceil None ''
-ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\n'
+ceil Cond '[Context]\ndevices=if:all:has-wayland;if:dri:has-input-device;\n'
+# An app whose id falls under the portals' names (it must not own it).
+d="$dir/ceil-portalid"
+mkdir -p "$d/files" "$d/export"
+printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n' \
+  "$arch" "$arch" > "$d/metadata"
+flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+rm -rf "$d"
+ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\norg.rouge.Test.CeilWild.Name=own\n'
 if [ "$with_wayland" = wayland ]; then
   wl="$dir/wayland"
   mkdir -p "$wl/files" "$wl/export"

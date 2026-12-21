@@ -1033,13 +1033,14 @@ jobs:
         # is checked again in integrity.yml.
         python3 -I os/tests/test_kargs.py
         # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md):
-        # the TEST image carries one, whose OPEN-ANY lines are reported as
-        # open until D184's rulings; a product image carries none (no app is
-        # granted anything) or one with no OPEN-ANY line.
+        # the TEST image carries one, whose OPEN-ANY, #open and #yes lines are
+        # reported; a product image carries none (no app is granted anything)
+        # or one with none of them and no raw bus socket. On both, the folders
+        # above the ceiling and the grants' folders are root's alone.
         for v in $products rouge-test; do
           kind=product; [ "$v" = rouge-test ] && kind=test
           sudo podman run --rm -v "$PWD/os/tools/flatpak-ceiling-lint:/tmp/flatpak-ceiling-lint:ro" localhost/$v:${{ matrix.arch }} \
-            sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi" \
+            sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
             2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
         done

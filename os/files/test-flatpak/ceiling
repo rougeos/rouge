@@ -1,12 +1,21 @@
 rouge-flatpak-ceiling 1
 # The TEST image's Flatpak ceiling (os/docs/flatpak-ceiling.md, task T277):
 # the most any app may be granted. It follows the owner's rulings (D190);
-# what is not here is refused. Two blocks are marked for
-# os/tools/flatpak-ceiling-lint, which refuses both on a product image:
+# what is not here is refused. Every line below is in force on the TEST
+# image, those in the two blocks too: the blocks are marks for
+# os/tools/flatpak-ceiling-lint, which refuses both on a product image.
 #   "#open" ... "#end": asked again, not ruled yet; kept so that apps work
 #     on the TEST image meanwhile.
-#   "#yes" ... "#end": given only on the person's yes, which no dialog can
-#     give yet; a product image gets these through grant files instead.
+#   "#yes" ... "#end": on a product image, given only on the person's yes
+#     (through the app's grant file); here, given to every app, since no
+#     dialog can say yes yet.
+# Each app owns its own id and its own MPRIS name
+# (org.mpris.MediaPlayer2.<id>) without a line here; no line gives one
+# app another's. The portal lines also give the desktop portal's
+# Properties.Get and GetAll, which read every property of every portal
+# interface (which portals exist, their versions, a camera's presence,
+# the screen-cast source types): a read-only leak the proxy cannot
+# filter.
 
 # Given (D190).
 shared network
@@ -27,7 +36,6 @@ portal org.freedesktop.portal.Notification
 #open
 talk com.canonical.AppMenu.Registrar
 talk org.kde.StatusNotifierWatcher
-own org.mpris.MediaPlayer2.*
 talk org.freedesktop.ScreenSaver
 talk org.freedesktop.FileManager1
 portal org.freedesktop.portal.Secret

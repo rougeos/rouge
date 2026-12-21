@@ -1637,12 +1637,23 @@ def part_fp():
     # its wildcards (org.mpris.MediaPlayer2.*), a listed interface of the
     # desktop portal and not an unlisted one, and "all devices" as dri.
     refused = ("AccessDenied", "ServiceUnknown", "not allowed")
-    given_ok = (wild.get("own_mpris", [""])[0].startswith("(uint32 1,)")
+    given_ok = (wild.get("own_wild", [""])[0].startswith("(uint32 1,)")
+                and wild.get("own_app_id", [""])[0].startswith("(uint32 1,)")
+                and wild.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
                 and not any(x in wild.get("portal_listed", [""])[0] for x in refused)
                 and any(x in wild.get("portal_unlisted", [""])[0] for x in refused))
+    image = kv_lines((ce.get("image_list") or {}).get("out", ""))
+    image_ok = (image.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
+                and not image.get("own_other_mpris", ["(uint32 1,)"])[0].startswith("(uint32 1,)"))
+    r1 = ce.get("review1") or {}
+    want_r1 = ["own_portal_id", "portal_any_documents", "portal_service_any", "no_dri_kept", "dri_conditions", "user_dirs",
+               "fifo", "portal_interface_name", "metadata_name", "portal_other_path",
+               "request_close_session_path"]
+    review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
+    review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
     gperm = (ce.get("greedy_permissions") or [1, ""])[1]
     dri_ok = re.search(r"^devices=dri;$", gperm, re.M) is not None
-    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and (ce.get("mount") or [1])[0] == 0
+    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and (ce.get("mount") or [1])[0] == 0
                and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
                and (ce.get("image_ceiling") or "").startswith("root 644"))
     record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
@@ -1652,13 +1663,19 @@ def part_fp():
            "bus, Flatpak's name and every device; a per-user override; flags on flatpak run; FLATPAK_SYSTEM_DIR "
            "moved; an update that adds org.freedesktop.systemd1; a sub-sandbox asked of the Flatpak portal from a "
            "--sandbox start; --devel and --runtime= are refused. What the ceiling allows is still given: the network, "
-           "a name under its org.mpris.MediaPlayer2.* wildcard, the one desktop-portal interface it lists (and not "
-           "another), and the graphics card to an app that asks for every device. "
+           "a name under one of its wildcards, the app's own id and its own MPRIS name, the one desktop-portal interface it "
+           "lists (and not another, nor the same on another object), and the graphics card to an app that asks for "
+           "every device. The first review's findings, each seen to fail before: an app whose id is under the portals' "
+           "names does not own it; portal OPEN-ANY does not open other portal services and portal-service OPEN-ANY is "
+           "refused; an explicit no to dri and dri's own conditions are kept; user-dirs names, a FIFO and a portal line "
+           "that is no interface name are refused (the FIFO at once); flatpak info "
+           "takes the id from the ref; Request.Close only on request objects. Under the TEST list itself an app keeps "
+           "its own MPRIS name and does not get another's. "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
            "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
-           f"all devices as dri {dri_ok}\n"
+           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
            + json.dumps(ce, indent=1)[:9000])
 
     # F6: the account service's repair of config/flatpak.
