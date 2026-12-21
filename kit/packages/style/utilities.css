@@ -52,11 +52,12 @@
 @utility blur-fade-8 { --ui-blur-fade: 8; }
 @utility blur-fade-12 { --ui-blur-fade: 12; }
 /* How the blur trails the fade: the blur is the radius x (1 - the fade's progress)^N, so the
-   element has mostly faded before it blurs wide. blur-trail-1 keeps them in step; 2 is the
+   element has mostly faded before it blurs wide. blur-trail-1 keeps them in step; 3 is the
    default (a proposal). */
 @utility blur-trail-1 { --ui-blur-trail: 1; }
 @utility blur-trail-2 { --ui-blur-trail: 2; }
 @utility blur-trail-3 { --ui-blur-trail: 3; }
+@utility blur-trail-4 { --ui-blur-trail: 4; }
 
 /* Renderer-owned loops. Tailwind's animate-pulse, -ping and -bounce are keyframes we do not draw
    as written; these are our own loops of the same period. Slides move by x y fractions of the

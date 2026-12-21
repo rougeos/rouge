@@ -92,9 +92,10 @@ export interface AnimatedNumberProps {
    *  default: two thirds of its font size, 2 to 12 points), by the digit's box (an eighth of its
    *  smaller side, at least 2 points), a radius in points, or `none` for a plain fade. */
   readonly blurFade?: "byText" | "bySize" | "none" | 1 | 2 | 3 | 4 | 6 | 8 | 12;
-  /** How the blur trails the fade (a design round's knob, T283): 1 in step with it, 2 (the
-   *  framework's default) or 3 later, so that a digit has mostly faded before it blurs wide. */
-  readonly blurTrail?: 1 | 2 | 3;
+  /** How the blur trails the fade (a design round's knob, T283): 1 in step with it, then later
+   *  and later (3 is the framework's default), so that a digit has mostly faded before it blurs
+   *  wide. */
+  readonly blurTrail?: 1 | 2 | 3 | 4;
   /** Clip the roll to the line: a digit is seen only inside the text's bounds. Off, the digits
    *  roll and blur beyond the line, over what is around it, which does not move. */
   readonly isClipped?: boolean;
@@ -121,6 +122,7 @@ const Layout = tiwi(Row)`
       t1: `blur-trail-1`,
       t2: `blur-trail-2`,
       t3: `blur-trail-3`,
+      t4: `blur-trail-4`,
     },
     blur: {
       byText: `blur-fade-text`,
@@ -169,6 +171,7 @@ const Digit = tiwi.text`
       t1: `blur-trail-1`,
       t2: `blur-trail-2`,
       t3: `blur-trail-3`,
+      t4: `blur-trail-4`,
     },
     blur: {
       byText: `blur-fade-text`,

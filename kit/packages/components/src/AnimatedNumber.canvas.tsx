@@ -44,6 +44,7 @@ const TRAILS = [
   { value: "1", label: "In step" },
   { value: "2", label: "Trailing" },
   { value: "3", label: "Late" },
+  { value: "4", label: "Later" },
 ] as const;
 
 const CLIPS = [
@@ -312,9 +313,9 @@ const AnimatedNumbersPage: FC = () => {
     radius: knob<number>(0),
     clip: knob<"unclipped" | "clipped">("unclipped", ["unclipped", "clipped"]),
     whileRolling: knob<"queue" | "retarget">("queue", ["queue", "retarget"]),
-    trail: knob<"1" | "2" | "3">("2", ["1", "2", "3"]),
+    trail: knob<"1" | "2" | "3" | "4">("3", ["1", "2", "3", "4"]),
   });
-  const blurTrail = Number(k.trail) as 1 | 2 | 3;
+  const blurTrail = Number(k.trail) as 1 | 2 | 3 | 4;
   const radius = RADII[Math.round(k.radius)] ?? "byText";
   const blurFade = k.fade === "plain" ? "none" : radius;
   const isClipped = k.clip === "clipped";
@@ -325,12 +326,12 @@ const AnimatedNumbersPage: FC = () => {
         <Note>What to look at: a digit that changes rolls out and its replacement rolls in, upward when the value grows and downward when it shrinks (the countdown always rolls down); digits that do not change stay still; a change in the count of digits (9 to 10, 1,000 to 999) slides the rest without a jump. Steady width off: the text's width follows each digit's own width, and the words after it slide. Steady width on (tabular figures): only a change in the count of digits moves anything. Nothing rolls when the number first appears. With reduced motion, nothing travels or blurs and the digits keep a short fade.</Note>
         <Note>Proposals to judge, one a line:</Note>
         <Note>1. The spring: the design's spring-settle, 0.35 s, overshoot under 1%.</Note>
-        <Note>2. The roll's fade points: the leaving digit fades from the start of its way and is gone at 90% of it (before this round: whole until 30% of its way); the entering one shows from 30% of its way in.</Note>
+        <Note>2. The roll's fade points: the leaving digit fades from the start of its way and is gone at 75% of it (before this round: whole until 30% of its way, gone at the end); the entering one shows from 30% of its way in.</Note>
         <Note>3. Steady width off by default.</Note>
-        <Note>4. Each digit rolls on its own: changes to different digits run together, whatever the others are doing (the 350 ms window that swapped the whole number is gone). A digit that changes again while it is still rolling: Queue (shown first, proposed) waits until the digit rolling in has been seen, 120 ms into its roll, then rolls on to the latest digit, the one rolling in leaving from where it is, so every change shown rolls and it is never more than 120 ms behind; Retarget puts the new digit on the digit rolling in at once, without a roll. Press +1 quickly, or run the fast counter.</Note>
+        <Note>4. Each digit rolls on its own: changes to different digits run together, whatever the others are doing. A digit that changes again while it is still rolling waits until the digit rolling in has been seen, 120 ms into its roll, then rolls on to the latest digit, the one rolling in leaving from where it is: every change shown rolls, never more than 120 ms behind (Queue, which you chose). Retarget, on the switch, puts the new digit on the digit rolling in without a roll.</Note>
         <Note>5. The blur fade (the default): a digit blurs as it fades, the leaving one blurring as it goes and the entering one sharpening as it comes in, on the fade's own timing. New, proposed: by the text's size, two thirds of the font size (12 points for these 18-point numbers, the strength you found right; 8.7 points at 13-point text; never more than 12). The rule before, by the digit's box (an eighth of its smaller side, at least 2 points), gave every size on the ladder 2 points. Compare them on the slider (by the text's size, by the digit's box, then fixed radii), and with a plain fade.</Note>
         <Note>6. Unclipped (shown first; which is the default is yours to say): the digits roll and blur beyond the line, over what is above and below it; nothing around them moves. Clipped: a digit is seen only inside the line, as before.</Note>
-        <Note>7. The blur trails the fade (new, for 'like a puff of smoke'): the blur is the radius × (1 − the fade's progress)^n. In step (n = 1, as before): at half opacity, half the radius. Trailing (n = 2, the proposed default for every blur fade): at half opacity a quarter of it, so a digit has mostly faded before it blurs wide, and comes in nearly sharp. Late (n = 3): an eighth at half opacity.</Note>
+        <Note>7. The blur trails the fade: the blur is the radius × (1 − the fade's progress)^n. In step (n = 1, as before): at half opacity, half the radius. Trailing (2): a quarter. Late (3, now the proposed default for every blur fade): an eighth. Later (4): a sixteenth. The switch and the radius slider change it live.</Note>
       </Notes>
       <Knobs>
         <SegmentedControl label="Fade" options={[...FADES]} value={k.fade} size="small" testID="an-fade" onChange={(v) => setKnobs({ fade: v })} />

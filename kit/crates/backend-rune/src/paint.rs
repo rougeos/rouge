@@ -136,8 +136,8 @@ fn place(e: El, a: &Insets) -> El {
 /// windows: each is offset by its own height, so they are a line apart.
 ///
 /// Then earlier (the owner, 2026-12-21: "The fade needs to be still a little earlier."): the
-/// leaving digit fades from the start of its way and is gone at 90% of it.
-const ROLL_OUT_WINDOW: (f32, f32) = (0.1, 1.0);
+/// leaving digit fades from the start of its way and is gone at 75% of it.
+const ROLL_OUT_WINDOW: (f32, f32) = (0.25, 1.0);
 /// Where the entering element shows: from 30% of its way in, whole at its place.
 const ROLL_IN_WINDOW: (f32, f32) = (0.3, 1.0);
 
