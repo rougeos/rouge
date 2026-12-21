@@ -45,6 +45,8 @@ use smithay::reexports::{
     wayland_server::Client,
 };
 
+use smithay::wayland::shell::wlr_layer::ExclusiveZone;
+
 use crate::state::{ClientState, Comp};
 
 const RESTARTS: usize = 3;
@@ -532,6 +534,27 @@ pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
     }
 }
 
+/// A layer surface of shell process `i` committed, while READY=1 waits:
+/// written to the log with the usable area after it (T351), and its
+/// process let go at its first commit.
+pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
+    if state.ready_wait.is_none() {
+        return;
+    }
+    let u = state.usable_rect();
+    tracing::info!(
+        "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}",
+        state.shell[i].name,
+        u.loc.x,
+        u.loc.y,
+        u.size.w,
+        u.size.h
+    );
+    if first {
+        ready_in(state, i, "its first layer surface is in");
+    }
+}
+
 /// The bound: READY=1 now, with a warning naming each process still waited
 /// for (one that makes no layer surface and does not bind the painter's
 /// global holds every session start to the bound).
@@ -553,7 +576,17 @@ fn send_ready(state: &mut Comp, why: &str) {
         state.handle.remove(t);
     }
     match crate::session::notify(&w.notify, &format!("READY=1\nSTATUS={}", w.status)) {
-        Ok(()) => tracing::info!("session: READY=1 sent {:.0} ms after start ({why})", state.ms_since_start()),
+        Ok(()) => {
+            let u = state.usable_rect();
+            tracing::info!(
+                "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
+                state.ms_since_start(),
+                u.loc.x,
+                u.loc.y,
+                u.size.w,
+                u.size.h
+            );
+        }
         Err(e) => {
             state.failure = Some(format!("sd_notify: {e}"));
             state.loop_signal.stop();

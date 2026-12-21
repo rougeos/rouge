@@ -1673,12 +1673,11 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         if !sent && let Some(l) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL) {
             l.layer_surface().send_configure();
         }
+        let zone = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).map(|l| l.cached_state().exclusive_zone);
         drop(map);
         state.layers_changed();
-        // Its first state is in the layout (its exclusive zone included,
-        // with or without a buffer): its process no longer holds READY=1.
-        if !sent && let Some(i) = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell)) {
-            crate::shell::ready_in(state, i, "its first layer surface is in");
+        if let Some(i) = surface.client().and_then(|c| c.get_data::<ClientState>().and_then(|d| d.shell)) {
+            crate::shell::layer_committed(state, i, !sent, has_buffer(surface), zone);
         }
     }
 }
