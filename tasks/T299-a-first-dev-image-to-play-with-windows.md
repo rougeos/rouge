@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:46Z
+updated: 2026-12-21T05:54Z
 ---
 
 ## Goal
@@ -52,3 +52,24 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Checked in a VM (a G test, with pictures): after rouge-session start with our compositor, the background, the strip and the two windows are on screen. A press on each button adds a window; zenity's has our server frame. Through the compositor's control socket (--control, dev only), each window is moved, resized, maximized, closed, and taken into and out of fullscreen, with a picture at each step. The strip holds no keyboard, and a maximized window stops above it.
   - Where it meets other work: the TEST session's default flips to our compositor (T301, the base system's): until then the check uses --compositor rouge. The compositor's pin moves to 54089050 (fullscreen), also the base system's: the fullscreen checks need it. The real painter (after kit/t258-shape): until it is in, our apps draw their own frames and zenity gets the stand-in server frame. Display scale (T292): the check runs at scale 1.
   - The Files and Messages prototypes as windows of their own: each needs a main.tsx that renders the prototype's screen with its fakes (they behave over fake data already), a package.json with kit.id, name and hasWindow true, and build and start scripts like Tasks'. Then they are added to kit/play.bst and the strip.
+- 2026-12-21T05:47Z The base system's coordinator's answers (2026-12-21T05:47Z, its own):
+  - Apps as transient services in app.slice: yes. Spec 32 section 3 allows app-<appid>-<random>.scope or app-<appid>@<random>.service for our own apps. Required: the name app-<appid>@<random>.service (the app id is read from the cgroup), in app.slice, --collect, and nothing that widens what app.slice gives (no Delegate, no slice of its own, no CPU or memory settings).
+  - rouge-dev-apps.service: in kit/play.bst, under /usr/lib/systemd/user with its graphical-session.target.wants link; PartOf and After graphical-session.target; oneshot with a start timeout of a few seconds. Its failure must not end or hold the session (nothing Requires it; G3 and G6 pass with it failing). Every file listed in os/files/product-absent; TEST stack only. The files under os/ are told to it before the push.
+- 2026-12-21T05:48Z The base system's coordinator, 2026-12-21, on the image side:
+  - the framework's branch (base/kit-build-tools) merges as it stands, about 06:15Z, after the one job is re-run;
+  - the background piece (stage 4) comes as a second small branch after the session starts our compositor and the pin is moved (its T301);
+  - apps started as transient services in app.slice are accepted, and not only as a dev aid: named app-<appid>@<random>.service, collected, nothing widened;
+  - the dev unit that opens the first windows lives in our element, in the TEST stack only, listed as absent from product images, and its failure must not hold the session.
+- 2026-12-21T05:49Z Started building (the coordinator's rulings, the base system's answers). The strip: kit/apps/dev-strip on branch kit/t299-dev-strip (72287713, pushed; kit's CI runs): a ShellSurface dev-strip, aboveWindows, bottom edge, isSpaceReserved, keyboard never; one library Button per line of /usr/lib/rouge/dev/apps.list; a press runs /usr/libexec/rouge-dev/rouge-dev-app NAME with a short environment (no Wayland variables), detached. Its type check and bundle are running on the remote machine.
+- 2026-12-21T05:50Z kit/t299-dev-strip at 72287713, on the remote machine: npm ci, the type check (tsconfig now includes apps/dev-strip/src) and lock-check pass; the strip bundles (239 KiB, no warnings); its piece is 'command = /usr/bin/kit-react start --app /usr/lib/rouge/apps/dev-strip --bundle .../dist/app.mjs', order 90; with no display it exits 69 with its one line. Not yet seen drawing: that is the VM check, with our compositor. The opener (rouge-dev-app), rouge-dev-apps.service and apps.list are drafted for kit/play.bst, which waits for the launcher's merge and stage 4.
+- 2026-12-21T05:51Z The coordinator's ruling on app ids applied: kit/apps/demo declares io.rouge.Demo (name Demo, a window) on kit/t299-dev-strip (7dc6a091, pushed; started from kit's root, as the checks do, it reads kit's package.json as before). The opener (drafted for kit/play.bst) now reads each app's id from its installed package.json, and the list holds per app its name, its label and any KEY=VALUE settings (Tasks: TASKS_DIR), so each fact is written once; gtk (zenity, GTK_CSD=0) is the one app named in the opener. Tasks' id comes from the typing agent's kit/t296-tasks-components.
+- 2026-12-21T05:51Z From T304, for the image (branch kit/t304-prototype-windows, not yet on main):
+  - two folders, each one window: kit/apps/prototypes/files and kit/apps/prototypes/messages, each with a package.json declaration (kit.id io.rouge.prototypes.Files and io.rouge.prototypes.Messages; names 'Files (prototype)' and 'Messages (prototype)'; hasWindow true) and a main.tsx;
+  - build, in each folder: kit-react build --entry main.tsx --css ../app.css --out dist/app.mjs (one app.css for both, in kit/apps/prototypes);
+  - install: the folder's package.json and dist/app.mjs (the bundle carries the fixture data; no other file is read, nothing is written);
+  - start: kit-react start --app <folder> --bundle dist/app.mjs --size 980x600 --min-size 840x420 --title-bar hidden for Files, and --size 980x640 --min-size 640x420 --title-bar hidden for Messages;
+  - --min-size is new in the launcher and the native module (KIT_MIN_SIZE); a native module older than this branch ignores it.
+- 2026-12-21T05:54Z Correction to T304's entry above (the coordinator's ruling): a window's minimum is declared once, in the app's package.json (kit.minSize), and the launcher reads it; there is no --min-size flag. So the start lines are:
+  - Files: kit-react start --app <folder> --bundle dist/app.mjs --size 980x600 --title-bar hidden (minimum 840x420, from its declaration);
+  - Messages: kit-react start --app <folder> --bundle dist/app.mjs --size 980x640 --title-bar hidden (minimum 640x420, from its declaration).
+  - Everything else in that entry stands (folders, ids, names, build line, what to install). A native module older than branch kit/t304-prototype-windows ignores the minimum.

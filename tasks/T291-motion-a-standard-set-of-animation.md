@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:39Z
+updated: 2026-12-21T06:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -105,3 +105,6 @@ Lean: 1
   - Hot reload probe: the first motion after another entry file was saved now travels (124 samples between).
   - Workflow run 50736213974 in progress.
   - T283's names for blur fade agreed (blur-fade, blur-fade-<n>, blur-fade-none).
+- 2026-12-21T06:01Z Stage 2 ready to land: kit/t291-instantly at 6ab977a2, workflow run 50736213974 passed (arm64: build, unit-pictures, conformance, behaviour-1, behaviour-2).
+- 2026-12-21T06:03Z Stage 2 landed on main (signed, d40af1bc) from 6ab977a2; run 50736213974 read through the agent's report and its head checked. An instantly() commit that changes nothing no longer makes the next commit instant.
+  - It had been hitting the owner's canvas: after a hot reload that did not change the open entry, that entry's next motion jumped (0 samples between its ends before the fix, 124 after).

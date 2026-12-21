@@ -5,7 +5,7 @@ status: in-progress
 owner: scenes agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:43Z
+updated: 2026-12-21T05:49Z
 parent: T223
 ---
 
@@ -194,3 +194,8 @@ Tell me what to change in a note, or pick.
   - Head f71d49ca, workflow run 50734356400.
 - 2026-12-21T05:43Z Run 50734356400 on f71d49ca read by the coordinator: green, 8 of 8, the pictures check included. Not landed: the liquid pill landed on main meanwhile (53cdbb18) and both change how a scene marks the element whose shape it takes (scene.rs); the conflict is one of meaning, so it went back to the agent to merge main, keep both, check the pill's pictures identical and the lock screen's again on the remote machine, and push once.
   - Cost: a fifth run. Cause: two branches changing the same renderer file for half a day; the second to land pays. Noted for the performance review: tell agents sharing a Rust file about each other when the second starts.
+- 2026-12-21T05:49Z Merged main (the liquid pill, 53cdbb18) into kit/t232-scene: head 8f8c136e.
+  - One conflict, scene.rs's shape_mark: the gold keeps a mark per shape id (from 0x6b5c_1000 up); an id that is a liquid's pill gets liquid::SHAPE_MARK (0x6b5c_0003) as on main. A gold mark can never equal the liquid's or a slot's mark; a new unit test registers two gold shapes and a pill and finds each.
+  - The glyphs left out for the gold's front layer are only those of gold marks, so the pill is drawn as on main.
+  - Checked on the remote machine (20261221-054522-27ab): scene tests 8 pass; the lock screen's and the liquid's pictures and checks at scale 1 and 2 pass; the behaviour parts liquid, lock and lock_bar pass; the liquid's 8 stills are byte-identical to main's (42da294d).
+  - Workflow run 50738167295 dispatched on 8f8c136e.

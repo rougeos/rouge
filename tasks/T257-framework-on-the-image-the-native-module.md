@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T05:46Z
+updated: 2026-12-21T05:47Z
 ---
 
 ## Goal
@@ -417,3 +417,4 @@ Lean: 1
 - 2026-12-21T05:46Z Run 50729951239 ended 05:45Z: failure in integrity tamper-1 only (its set-up, apt 403 from the runner's Microsoft mirror, before any test; not ours); every other job passed, memory included. N1 passed with the launcher's cases: seven refusals exit 2 with their one line; no display exits 69 with one line; NODE_OPTIONS and LD_PRELOAD do not reach node. Module 45.4 MB on x86_64. Verdict and figures sent to the base system's coordinator and the desktop coordinator; re-run of tamper-1 left to them. Boot check: VM disk being made from this run's aarch64 image (own VM folder and port, no window).
 - 2026-12-21T05:46Z Run 50729951239 on f2a74d86 read by the coordinator: both images, both lints and every test green but integrity tamper-1 (x86_64), which failed in its set-up on a 403 from the runner image's package mirror before any test ran (it passed on main's run at the same base). D211 on the branch read: the owner's choice in the owner's words, the recommendation's reasons marked as the coordinator's. Told to the base system's coordinator as checked; merging is its call, with stage 4 as a second push.
   - Figures: the module cold with the spell checker 9 min 07 s on aarch64, 15 min 38 s on x86_64; image jobs 29.5 and 34.4 minutes; the TEST image grows by 758 KB and 819 KB uncompressed; product images are exactly the same size.
+- 2026-12-21T05:47Z Stage 4 committed locally (3585caf7), not pushed: per the base system's coordinator it goes as a second small branch from main after its T301 (our compositor by default, pin 54089050) lands, since both touch G6 and G3; f2a74d86 merges as it stands once tamper-1's re-run is green.
