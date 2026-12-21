@@ -105,8 +105,16 @@ def _a11y_tree(pid):
     lines = []
 
     def walk(dest, path, depth):
-        call = lambda m, *a: _gdbus(address, dest, path, m, *a)
-        role = re.search(r"'(.*)'", call("org.a11y.atspi.Accessible.GetRoleName")).group(1)
+        def call(m, *a):
+            # An object that does not answer a method (the application's root answers fewer)
+            # shows it in its line rather than ending the walk.
+            try:
+                return _gdbus(address, dest, path, m, *a)
+            except RuntimeError:
+                return ""
+        role = re.search(r"'(.*)'", call("org.a11y.atspi.Accessible.GetRoleName")) \
+            or re.search(r"uint32 (\d+)", call("org.a11y.atspi.Accessible.GetRole"))
+        role = role.group(1) if role else "?"
         name = re.search(r"<(['\"])(.*)\1>", call("org.freedesktop.DBus.Properties.Get", "org.a11y.atspi.Accessible", "Name"))
         states = [int(x) for x in re.findall(r"\d+", call("org.a11y.atspi.Accessible.GetState"))]
         bits = [i + 32 * w for w, s in enumerate(states) for i in range(32) if s >> i & 1]
