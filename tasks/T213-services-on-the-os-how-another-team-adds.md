@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:36Z
+updated: 2026-12-21T04:45Z
 ---
 
 ## Goal
@@ -226,3 +226,10 @@ With a skeleton service that builds and passes.
   - merge main once it has the U3 fix, then one push;
   - show the user.rs decode test failing on the old code.
 - 2026-12-21T04:36Z user.rs decode test, seen failing first: with the old decode (types only), only_a_whole_reply_is_taken FAILS at the first out-of-format reply (user.rs:75; a mac of "ab"); with the new decode it passes.
+- 2026-12-21T04:40Z Slow stop, proof step (a), on the aarch64 VM (the branch image as it is):
+  - 30 user-manager starts each stopped 0.5 s later: 0 of 30 over 15 s, longest 0.3 s, no unit timed out;
+  - 15 more at each of 0, 0.05, 1 and 2 s after the start: 0 of 60 over 15 s, longest 0.2 s;
+  - mpris-proxy did start and stop in every one of those sessions (82 started, 82 stopped), and bluetoothd was never activated (no /sys/class/bluetooth);
+  - so it does not happen on aarch64 here, and (a) shows 0: per the coordinator, stopped before any drop-in or push; reported.
+- 2026-12-21T04:44Z Merged main 00511e19 locally (1acb1fca): product-absent keeps every line of both sides (6 elements, check passes on oci/image.bst, self-test passes); base.yml took main side cleanly, YAML parses. Not pushed: step (a) showed 0 slow stops on aarch64, so the drop-in waits on the coordinator.
+- 2026-12-21T04:45Z Coordinator: the slow stop could not be reproduced on aarch64 (0 of 90 quick stops over 15 s, longest 0.3 s; that VM has no Bluetooth and bluetoothd never starts), so it is seen on x86_64 CI only, three times. Decided: the drop-in goes in on the journal's evidence, and the x86_64 guest test gets a lasting loop of 30 start-then-stop pairs that prints how many took over 2 s and the longest: with the drop-in a hit shows as about 3 s, which gives the rate and shows the bound. One push, with the merge of main and PE's fix
