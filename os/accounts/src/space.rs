@@ -293,9 +293,18 @@ pub fn clamp_shrink(to: u64, size: u64, free: u64, keep: u64) -> u64 {
 }
 
 /// What a folder found with `free_now` free after its shrink, under the
-/// `keep` it was to keep, is grown back by (H3).
-pub fn grow_back(free_now: u64, keep: u64) -> u64 {
-    if free_now < keep { round_up(keep - free_now) } else { 0 }
+/// `keep` it was to keep, is grown back by (H3): at most `taken`, what the
+/// shrink took (a person who wrote meanwhile gets no more than the size
+/// before the shrink: `grow_open` knows no reserve and no floor held).
+pub fn grow_back(free_now: u64, keep: u64, taken: u64) -> u64 {
+    if free_now < keep { round_up(keep - free_now).min(taken) } else { 0 }
+}
+
+/// Whether a shrink that returned `n` for a folder of `size` was cut short,
+/// not refused for room: it gave nothing, and the folder is leaving
+/// (`stopped`) or the `budget` is spent (R2), so the take-back counts it Busy.
+pub fn shrink_was_cut(size: u64, n: u64, stopped: bool, elapsed: Duration, budget: Duration) -> bool {
+    n >= size && (stopped || elapsed + Duration::from_millis(100) >= budget)
 }
 
 /// Whether a room request takes back: whenever the partition is not a piece
@@ -398,11 +407,13 @@ pub struct Passes {
 /// short now (the partition read again; an error is Failed, never 0 free).
 /// They end when nothing is short, when a pass finds no folder that can
 /// give, out of time (`late`), or after the third pass (`exhausted` if still
-/// short).
+/// short and that pass took something; one that took nothing found nothing
+/// more to give).
 pub fn take_back_passes(names: &[String], keep: u64, short: &mut dyn FnMut() -> Res<u64>, measure: &mut dyn FnMut(usize) -> Option<Res<Have>>,
                         shrink: &mut dyn FnMut(usize, u64) -> Shrunk, late: &dyn Fn() -> bool) -> Passes {
     let n = names.len();
     let mut p = Passes { left_out: vec![false; n], ..Passes::default() };
+    let mut took = false;
     for pass in 0..=3 {
         let s = match short() {
             Ok(s) => s,
@@ -416,9 +427,10 @@ pub fn take_back_passes(names: &[String], keep: u64, short: &mut dyn FnMut() -> 
             return p;
         }
         if pass == 3 {
-            p.exhausted = true;
+            p.exhausted = took;
             return p;
         }
+        took = false;
         if late() {
             p.late = true;
             return p;
@@ -453,7 +465,10 @@ pub fn take_back_passes(names: &[String], keep: u64, short: &mut dyn FnMut() -> 
             }
             let h = have[i];
             match shrink(i, to) {
-                Shrunk::To(x) if x < h.size => p.taken.push(format!("{}: {} -> {} MiB", names[i], h.size >> 20, x >> 20)),
+                Shrunk::To(x) if x < h.size => {
+                    took = true;
+                    p.taken.push(format!("{}: {} -> {} MiB", names[i], h.size >> 20, x >> 20));
+                }
                 Shrunk::To(_) => {
                     p.left_out[i] = true;
                     p.taken.push(format!("{}: gave nothing", names[i]));
@@ -474,6 +489,24 @@ pub fn take_back_passes(names: &[String], keep: u64, short: &mut dyn FnMut() -> 
     p
 }
 
+/// One shrink of a take-back on the folder of `user` (R2): `budget` is read
+/// once its lock is had. The result is what `shrunk` makes of it, with
+/// whether it was cut short.
+fn take_back_shrink(u: &str, id: u64, to: u64, keep: u64, budget: &dyn Fn() -> Duration) -> Shrunk {
+    let mut cut = false;
+    let r = with_folder(u, id, |o| {
+        let t0 = Instant::now();
+        let budget = budget();
+        let size = dev_info(&o.dir).map(|d| d.0).unwrap_or(u64::MAX);
+        let r = shrink_watched(u, o, to, keep, budget);
+        if let Ok(n) = r {
+            cut = shrink_was_cut(size, n, o.is_leaving() || o.has_failed(), t0.elapsed(), budget);
+        }
+        r
+    });
+    shrunk(u, id, r, cut)
+}
+
 /// Busy or Failed, for a shrink's error (H2): a folder being closed, a
 /// program cut at its budget, or an exclusive operation of btrfs under way
 /// is not a storage error.
@@ -489,9 +522,11 @@ pub fn shrink_error_kind(e: &str) -> &'static str {
 
 /// One shrink of a take-back, as `with_folder` returned it: a folder whose
 /// lock is held elsewhere is Busy (not waited for); one signed out meanwhile
-/// gave nothing.
-fn shrunk(user: &str, id: u64, r: Option<Res<u64>>) -> Shrunk {
+/// gave nothing. A shrink that `cut` (see `shrink_was_cut`) is Busy: it was
+/// stopped or out of its time, not refused for room (R2).
+fn shrunk(user: &str, id: u64, r: Option<Res<u64>>, cut: bool) -> Shrunk {
     match r {
+        Some(Ok(_)) if cut => Shrunk::Busy("stopped or out of its time before it gave anything".into()),
         Some(Ok(n)) => Shrunk::To(n),
         Some(Err(e)) if shrink_error_kind(&e) == "Busy" => Shrunk::Busy(e),
         Some(Err(e)) => Shrunk::Failed(e),
@@ -562,8 +597,8 @@ impl Drop for Hold {
 /// cannot be had refuses nothing. Refused with the numbers as fields and
 /// nothing held: `NoRoom` when every folder was measured and the folders'
 /// files leave too little; `Busy` when a folder was busy (never waited
-/// for), the take-back ran out of `ROOM_BUDGET` or of its passes while
-/// still giving (what it took stays taken); `Failed` on a storage error.
+/// for, or a shrink stopped or out of its time: R2), the take-back ran out of
+/// `ROOM_BUDGET` or of its passes while still giving (what it took stays taken); `Failed` on a storage error.
 pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), serde_json::Value> {
     use serde_json::json;
     let t0 = Instant::now();
@@ -610,15 +645,9 @@ pub fn hold_room(bytes: u64, want: u64) -> Result<(Hold, serde_json::Value), ser
         head,
         &mut || partition().map(|(_, f)| if take_back_wanted(f, want) { want.saturating_add(STEP) - f } else { 0 }),
         &mut |i| measured(&open[i].0, open[i].1),
-        &mut |i, to| {
-            let (u, id) = (&open[i].0, open[i].1);
-            let r = with_folder(u, id, |o| {
-                // After the lock is had (it is only ever tried here).
-                let budget = room_shrink_budget(deadline.saturating_duration_since(Instant::now()));
-                shrink_watched(u, o, to, head, budget)
-            });
-            shrunk(u, id, r)
-        },
+        // The budget is read after the lock is had (it is only ever tried here).
+        &mut |i, to| take_back_shrink(&open[i].0, open[i].1, to, head,
+                                      &|| room_shrink_budget(deadline.saturating_duration_since(Instant::now()))),
         &|| deadline.saturating_duration_since(Instant::now()) < Duration::from_millis(100),
     );
     let now = match partition() {
@@ -1699,7 +1728,8 @@ const NO_HAVE: Have = Have { size: 0, free: 0, max: 0 };
 /// target is moved up so that the folder keeps `keep` free of what it holds
 /// now, which its user may have written since the plan was made (F9). After
 /// it, the folder's free space is read again; below `keep`, the folder is
-/// grown back by the difference, under the same lock (H3). What remains: the
+/// grown back by the difference, under the same lock, at most by what the
+/// shrink took (H3, R1). What remains: the
 /// amount kept is measured just before and checked just after; a person
 /// writing at the same moment can still be faster, and btrfs itself never
 /// shrinks below the data.
@@ -1719,7 +1749,7 @@ fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration) -> Re
         return Ok(n);
     }
     let (_, now_free) = statfs(&o.dir)?;
-    let by = grow_back(now_free, keep);
+    let by = grow_back(now_free, keep, size - n);
     if by == 0 {
         return Ok(n);
     }
@@ -1878,10 +1908,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
             keep,
             &mut || partition().map(|(_, f)| need_short(&fl, need, f as i64 - holes_now as i64)),
             &mut |i| measured(&others[i].0, others[i].1),
-            &mut |i, to| {
-                let (u, id) = (&others[i].0, others[i].1);
-                shrunk(u, id, with_folder(u, id, |o| shrink_watched(u, o, to, keep, settings().shrink_budget)))
-            },
+            &mut |i, to| take_back_shrink(&others[i].0, others[i].1, to, keep, &|| settings().shrink_budget),
             &|| false,
         );
         taken_back.extend(p.taken.into_iter().map(|t| format!("{t} (for what {user}'s folder needs)")));
@@ -2749,9 +2776,63 @@ mod tests {
 
     #[test]
     fn h3_a_folder_found_under_what_it_keeps_is_grown_back() {
-        assert_eq!(grow_back(300 * M, 820 * M), 520 * M);
-        assert_eq!(grow_back(300 * M + 5, 820 * M), 520 * M);
-        assert_eq!(grow_back(900 * M, 820 * M), 0);
+        assert_eq!(grow_back(300 * M, 820 * M, G), 520 * M);
+        assert_eq!(grow_back(300 * M + 5, 820 * M, G), 520 * M);
+        assert_eq!(grow_back(900 * M, 820 * M, G), 0);
+    }
+
+    // --- review round 3 (T262): one check per ruling, written before its fix.
+
+    #[test]
+    fn r1_the_grow_back_is_at_most_what_the_shrink_took() {
+        // A folder shrunk by 100 MiB, whose person then wrote 600 MiB: found
+        // 520 MiB under what it keeps, it is grown back by what the shrink
+        // took and no more (not out of the reserve, not out of a floor held).
+        assert_eq!(grow_back(300 * M, 820 * M, 100 * M), 100 * M);
+        assert_eq!(grow_back(300 * M, 820 * M, 900 * M), 520 * M);
+    }
+
+    #[test]
+    fn r2_a_shrink_stopped_or_out_of_time_is_busy_not_nothing() {
+        // The folder is leaving, or the budget ran out: the size is returned
+        // unchanged, and that is Busy for the take-back.
+        let budget = Duration::from_secs(20);
+        let (none, spent) = (Duration::ZERO, budget);
+        assert!(shrink_was_cut(8 * G, 8 * G, true, none, budget), "leaving");
+        assert!(shrink_was_cut(8 * G, 8 * G, false, spent, budget), "out of its budget");
+        assert!(!shrink_was_cut(8 * G, 8 * G, false, none, budget), "refused for room at every target");
+        assert!(!shrink_was_cut(8 * G, 7 * G, true, none, budget), "it gave something");
+        assert!(matches!(shrunk("u", 1, Some(Ok(8 * G)), true), Shrunk::Busy(_)));
+        assert_eq!(shrunk("u", 1, Some(Ok(8 * G)), false), Shrunk::To(8 * G));
+        // A cut shrink is not "nothing" for the request: Busy, not NoRoom.
+        let names = vec!["d0".to_string()];
+        let big = h(8 * G, 4 * G);
+        let p = take_back_passes(&names, settings().min_free, &mut || Ok(G), &mut |_| Some(Ok(big)),
+                                 &mut |_, _| shrunk("u", 1, Some(Ok(big.size)), true), &|| false);
+        assert!(p.busy, "{p:?}");
+        assert_eq!(room_verdict(0, G, p.busy || p.exhausted, p.failed, p.late), "Busy");
+    }
+
+    #[test]
+    fn r3_a_third_pass_that_took_nothing_is_not_exhausted() {
+        let keep = settings().min_free;
+        let calls = std::cell::Cell::new(0);
+        let names = vec!["d0".to_string()];
+        let big = h(8 * G, 4 * G);
+        // Passes one and two take a piece each; the third finds the donor
+        // giving nothing.
+        let p = take_back_passes(&names, keep, &mut || Ok(G), &mut |_| Some(Ok(big)),
+                                 &mut |_, _| {
+                                     calls.set(calls.get() + 1);
+                                     Shrunk::To(if calls.get() <= 2 { big.size - STEP } else { big.size })
+                                 }, &|| false);
+        assert_eq!(calls.get(), 3, "{p:?}");
+        assert!(!p.exhausted && !p.busy && !p.failed && !p.late, "{p:?}");
+        assert_eq!(room_verdict(0, G, p.busy || p.exhausted, p.failed, p.late), "NoRoom");
+        // Still giving at the third pass: exhausted, as before.
+        let p = take_back_passes(&names, keep, &mut || Ok(G), &mut |_| Some(Ok(big)),
+                                 &mut |_, _| Shrunk::To(big.size - STEP), &|| false);
+        assert!(p.exhausted, "{p:?}");
     }
 
     #[test]
@@ -4204,7 +4285,7 @@ mod root {
         let keep: u64 = 512 << 20;
         // Random data: the folders are mounted compressed (zeros take no room).
         let flag = slow_btrfs_with(&base, "dd if=/dev/urandom of=$at/h3 bs=1M count=256 conv=fsync 2>/dev/null");
-        let (before, after, n) = {
+        let (before, after, n, size0) = {
             let fl = folder_lock("hd");
             let _f = fl.lock().unwrap();
             let _g = lock();
@@ -4213,11 +4294,13 @@ mod root {
             let free = statfs(&o.dir).unwrap().1;
             std::fs::write(&flag, b"").unwrap();
             let n = shrink_watched("hd", &o, size - (free - keep), keep, Duration::from_secs(20));
-            (free, statfs(&o.dir).unwrap().1, n)
+            (free, statfs(&o.dir).unwrap().1, n, size)
         };
         eprintln!("H3: {} MiB free, shrunk to {n:?}, then {} MiB free (to keep {} MiB)", before >> 20, after >> 20, keep >> 20);
         assert!(!flag.exists(), "the write did not run");
         assert!(after + (16 << 20) >= keep, "{} MiB free after the shrink, {} MiB to keep", after >> 20, keep >> 20);
+        // R1: never grown past its size before the shrink.
+        assert!(n.as_ref().is_ok_and(|n| *n <= size0), "{n:?} after, {size0} before");
         rule_holds("hd");
         sign_out("hd");
     }

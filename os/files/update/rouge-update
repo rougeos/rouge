@@ -439,11 +439,31 @@ def die_with_parent(parent):
     return f
 
 
+def end_child(p, grace=30, after_kill=10):
+    """End the program `p` if it still runs: SIGTERM, SIGKILL after `grace`
+    seconds, and then `after_kill` seconds more at most (a program stuck in
+    a write the kernel cannot interrupt survives SIGKILL): past that the
+    command stops, saying so, instead of holding the room until the
+    service's ceiling."""
+    if p.poll() is not None:
+        return
+    p.terminate()
+    try:
+        p.wait(timeout=grace)
+        return
+    except subprocess.TimeoutExpired:
+        p.kill()
+    try:
+        p.wait(timeout=after_kill)
+    except subprocess.TimeoutExpired:
+        raise Stop(1, "The updater could not be ended; it may still be running.") from None
+
+
 def staged(cmd, limit=STAGE_LIMIT):
     """Run the staging command, at most `limit` seconds (U1): past it, or when
     this command is asked to stop (SIGTERM, SIGINT), the program is ended
-    first (SIGTERM, then SIGKILL after 30 s) and the command stops (exit 1).
-    It never outlives this command."""
+    first (SIGTERM, then SIGKILL after 30 s, then 10 s more at most) and the
+    command stops (exit 1). It never outlives this command."""
     stop = []
     old = {s: signal.signal(s, lambda sig, _: stop.append(sig)) for s in (signal.SIGTERM, signal.SIGINT)}
     p = None
@@ -461,15 +481,12 @@ def staged(cmd, limit=STAGE_LIMIT):
                 h, m = divmod(int(limit) // 60, 60)
                 raise Stop(1, f"The update did not complete within {h} h {m} min; the updater was ended.")
     finally:
-        if p is not None and p.poll() is None:
-            p.terminate()
-            try:
-                p.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                p.wait()
-        for s, h in old.items():
-            signal.signal(s, h)
+        try:
+            if p is not None:
+                end_child(p)
+        finally:
+            for s, h in old.items():
+                signal.signal(s, h)
 
 
 def step_stage(c):
@@ -638,6 +655,37 @@ def self_test():
         check("U1: bootc does not outlive rouge-update killed", lambda: outlives(signal.SIGKILL))
         check("U1: SIGTERM to rouge-update ends bootc first", lambda: outlives(signal.SIGTERM))
         check("U1: SIGINT to rouge-update ends bootc first", lambda: outlives(signal.SIGINT))
+
+        # A program that survives SIGKILL (a write the kernel cannot
+        # interrupt) cannot be made in a test: this stands in for it, a
+        # process object that is never ended, with the waits cut to a
+        # moment. The wait after SIGKILL has an end and says so (exit 1).
+        class Unkillable:
+            def __init__(self):
+                self.sent = []
+
+            def poll(self):
+                return None
+
+            def terminate(self):
+                self.sent.append("TERM")
+
+            def kill(self):
+                self.sent.append("KILL")
+
+            def wait(self, timeout=None):
+                raise subprocess.TimeoutExpired("bootc", timeout)
+
+        def not_ended():
+            p = Unkillable()
+            t0 = time.monotonic()
+            try:
+                end_child(p, grace=0.1, after_kill=0.2)
+            except Stop as e:
+                return (e.code == 1 and "could not be ended" in str(e) and p.sent == ["TERM", "KILL"]
+                        and time.monotonic() - t0 < 5)
+            return False
+        check("U1: a program that survives SIGKILL is waited for 10 s at most, then said", not_ended)
 
     # F1: nothing new, nothing asked.
     idx = json.dumps({"mediaType": INDEX_TYPES[0], "manifests": [
