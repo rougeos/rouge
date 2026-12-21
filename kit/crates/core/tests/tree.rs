@@ -107,6 +107,24 @@ fn input_configuration_changes_are_reported() {
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
 }
 
+// A field checks spelling only when asked (`spellcheck`), and a secure field never does, whatever
+// it is given: its text is never handed to a spell checker (T317).
+#[test]
+fn spell_checking_is_asked_for_and_never_for_a_secure_field() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{}],["c",2,"input",{"spellcheck":true}],["c",3,"input",{"spellcheck":true,"secure":true}],["c",4,"input",{"spellcheck":true,"multiline":true}]]"#);
+    let checked = |t: &Tree, id: u64| t.nodes[&id].props.is_spell_checked();
+    assert!(!checked(&t, 1), "off unless asked");
+    assert!(checked(&t, 2));
+    assert!(!checked(&t, 3), "a secure field is never checked");
+    assert!(checked(&t, 4));
+    // Turned off, and a checked field made secure.
+    t.apply(Op::Patch { id: 2, changes: props(json!({"spellcheck": null})) }).unwrap();
+    assert!(!checked(&t, 2));
+    t.apply(Op::Patch { id: 4, changes: props(json!({"secure": true})) }).unwrap();
+    assert!(!checked(&t, 4));
+}
+
 #[test]
 fn focus_blur_and_scroll_become_effects_by_key() {
     let mut t = Tree::default();
