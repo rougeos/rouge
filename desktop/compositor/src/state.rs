@@ -98,9 +98,12 @@ pub struct WinData {
     pub radius: Option<u32>,
     /// Its frame's own copies (frames.rs).
     pub frame: crate::frames::WinFrame,
-    /// Where the compositor last placed it (`place`): a window still there
-    /// when the scale changes is placed again by the same rule (scale.rs).
+    /// Where the compositor last placed it (`place`), and whether a bar was
+    /// counted then: a window still there when the scale changes is placed
+    /// again by the same rule, with the same bar (scale.rs), so that it is
+    /// where a fresh start at the new scale would put it.
     pub placed: Option<Point<i32, Logical>>,
+    pub placed_bar: bool,
 }
 
 /// Where the compositor last placed a window, if it did.
@@ -575,29 +578,36 @@ impl Comp {
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().step = Some(n);
         }
-        self.place_at_step(window, n)
+        self.place_at_step(window, n, None)
     }
 
     /// A window still where it was placed, placed again by the same rule at
     /// the same step (scale.rs, after a change of scale).
     pub fn place_again(&mut self, window: &Window) -> Point<i32, Logical> {
         match window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step) {
-            Some(n) => self.place_at_step(window, n),
+            Some(n) => {
+                let bar = window.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().placed_bar);
+                self.place_at_step(window, n, Some(bar))
+            }
             None => self.place(window),
         }
     }
 
     /// The place of a window at a step of the cascade: centred on the usable
     /// area, never past its top or left edge, 32 points a step from there.
-    fn place_at_step(&mut self, window: &Window, n: i32) -> Point<i32, Logical> {
+    /// `with_bar`: whether to count a server frame's bar (None: if it has one).
+    fn place_at_step(&mut self, window: &Window, n: i32, with_bar: Option<bool>) -> Point<i32, Logical> {
         let out = self.usable_rect();
         let size = crate::shape::geometry(window).size;
         // A server frame's bar is above the content, and on the output.
-        let bar = if window.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR } else { 0 };
+        let has_bar = with_bar.unwrap_or_else(|| window.toplevel().is_some_and(crate::decorations::decorated));
+        let bar = if has_bar { crate::decorations::BAR } else { 0 };
         let x = out.loc.x + (out.size.w.saturating_sub(size.w) / 2).max(0) + 32 * n;
         let y = out.loc.y + bar + (out.size.h.saturating_sub(size.h + bar) / 2).max(0) + 32 * n;
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
-            d.borrow_mut().placed = Some((x, y).into());
+            let mut d = d.borrow_mut();
+            d.placed = Some((x, y).into());
+            d.placed_bar = has_bar;
         }
         (x, y).into()
     }
@@ -1387,7 +1397,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), placed: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), placed: None, placed_bar: false }));
         self.unmapped.push(window);
     }
 
