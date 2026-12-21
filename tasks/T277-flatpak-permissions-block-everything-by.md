@@ -5,7 +5,7 @@ status: in-progress
 owner: agent (OS, delegated)
 area: os
 created: 2026-12-21
-updated: 2026-12-21T06:05Z
+updated: 2026-12-21T06:25Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -210,3 +210,12 @@ Lean: 1
   - branch base/flatpak-ceiling, two runs green (50727425532, 50733604337)
   - not merged before both readings are ruled on
   - still open in this task: three real apps from Flathub under the ceiling (item 3)
+- 2026-12-21T06:16Z Coordinator: both outside readings of stage 1 read and ruled on. The first read correctness and declined the search for ways past the ceiling (not worked around); the second did that search. No memory fault; the strict reader and the grant files' opening held up
+  - must fix, each with its check seen to fail first: Flatpak's built-in grant of an app's own bus name is outside the ceiling, so an app installed under a portal's or a system service's name would own it; one wildcard line on the TEST list let any app take another media player's name; one flag opened both kinds of portal; the graphics-card fallback undid a person's explicit refusal; folder names that resolve through a file any program of the person can edit; a reader that can hang on a wrongly installed file; the bus proxy's portal rules tightened to exact paths
+  - accepted and documented: an app can read the properties of every portal interface (camera present, screen-cast source types), because the bus proxy cannot filter arguments
+  - with the same round: three real Flathub apps under the ceiling (item 3)
+  - the agent is resumed with the list; one round, one run
+- 2026-12-21T06:25Z Review 1 round started on base/flatpak-ceiling: main merged in (product-absent and base.yml kept both sides).
+  - The checks for M1, M3, M4, M5, M6 and M7, and M8's path rules, are in F9's guest step. On the current patch in the VM, 11 of them fail as they should: an app under org.freedesktop.portal. owns its id; portal OPEN-ANY opens the Documents portal; portal-service OPEN-ANY and a user-dirs name and a portal line that is no interface name are accepted; an explicit no to dri is undone and dri's own condition lost; a FIFO in the ceiling's place hangs a start until killed (20 s); the desktop portal answers an interface on another object and Request.Close on a session object.
+  - The empty policy list of M6 cannot be seen from outside (Flatpak's own save skips an empty list), so it has a code fix and no check.
+  - M2 counted in Flathub's metadata: 126 apps own an MPRIS name outside their id and lose it. M1's rule touches no Flathub id (0 of 4,224).

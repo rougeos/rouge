@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T06:05Z
+updated: 2026-12-21T06:31Z
 ---
 
 ## Goal
@@ -159,3 +159,15 @@ In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick i
   - Rows in decisions/README.md and specs/open-questions.md, a Decided note in specs/02.
 - 2026-12-21T05:10Z Bottleneck seen: snapshot-mac from a worktree shares the main checkout's cargo target folder, and cargo names workspace crates by their path relative to the workspace, so a worktree's build can link the main checkout's kit-core (here: no FocusWithin, a RollUp the worktree lacks) and the reverse; two renders failed this way at 05:05 and 05:07. Not worked around (touching sources would risk the owner's canvas build); the pictures looked at are from 04:52 to 05:00.
 - 2026-12-21T06:05Z Workflow on a2736cbc: build, macOS, conformance and behaviour passed; unit-pictures failed only in npm-test: the hover rule read the words 'on hover:' in an entry's note as a class. Fixed in f9254aa8 (the note says 'under the pointer'). The earlier run's picture failures were the checks' own: the library slider's 4 pt track rule applied to the 36 pt level bars (now held to sliders under 30 pt), and row centring that paired round tiles' captions across a row (each round tile is now a group with its caption; the detail's back button is a 32 pt icon button beside a heading).
+- 2026-12-21T06:30Z Workflow run 50740186541 on f9254aa8 (kit/t203-notifications) passed: build, macOS, conformance, unit-pictures, behaviour-1 and -2. Stages (a), (b) and (c) are on the branch, ready for the coordinator's review; the drafts D207 and D210 wait for the owner.
+- 2026-12-21T06:31Z Stages (a), (b) and (c) reported on kit/t203-notifications at f9254aa8, run 50740186541 read by the coordinator (8 of 8): the owner's answer built (banners at the top end, the column on real black without boxes, controls under the pointer as direct buttons, Escape or a press on the desktop closes it), the Control Center's tiles in three layouts, and the drafts of D207 and D210.
+  - Not landed: two conflicts with main, and the new files must meet the pressable rule of D212. It merges once, after the lock screen is on main.
+  - The coordinator renders the entries from main before the owner is told.
+- 2026-12-21T06:31Z The local renders that failed (asked by the coordinator):
+  - Command: nice -n 15 apps/canvas/dev/snapshot-mac apps/prototypes --out <worktree>/build/kit-mac/t203b1 --scale 1 --only '*Control Center*', run from the worktree's kit/ folder (a worktree under .claude/worktrees/), at about 05:05 and 05:07 UTC.
+  - Target folder: the main checkout's build/kit-mac/target (mac-env.sh sets CARGO_TARGET_DIR=$KIT_MAC_BUILD/target, KIT_MAC_BUILD being the main checkout's build/kit-mac for every worktree); only the addon file is per worktree (addon-<worktree name>).
+  - What failed: compiling kit-backend-rune against a kit-core without Event::FocusWithin and with Transition::RollUp/RollDown, that is another tree's kit-core (RollUp is on main, FocusWithin only on this branch). Cargo names a workspace member's artifacts without its path, so two trees at different sources share one set of kit-core artifacts in that folder.
+  - The same command had worked at 04:52 to 05:00, before another tree built there; earlier the same day one render failed the same way and a retry passed.
+- 2026-12-21T06:31Z Waiting on the coordinator, two things:
+  - the order of landings: the lock screen (kit/t232-scene) lands first, then this branch merges origin/main once;
+  - a yes or no on adding isPressed to the library's Pressable, which the Control Center's toggle tiles need for the conversion to D212.

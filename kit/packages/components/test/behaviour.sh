@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number dialogs motion-set prototype-windows blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number dialogs motion-set prototype-windows shape blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -46,6 +46,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painter.tsx --css app.css --out dist/painter.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appWindow.tsx --css app.css --out dist/appWindow.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry animatedNumber.tsx --css app.css --out dist/animatedNumber.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
@@ -102,6 +103,10 @@ if want pictures; then timeout 300 python3 packages/components/test/pictures.py 
 # The desktop's painter against our compositor, at scale 1 and 2: pieces read back, refusals on
 # our side, sets (T258). UNJUDGED without the compositor's binary, FAIL on main.
 if want painter; then timeout 300 python3 packages/components/test/painter.py || failed=$((failed + $?)); fi
+# An app's window shape against our compositor, at scale 1 and 2: the region, the controls and
+# the radius declared, a stopped app moved by its region, the probe's bound (T258). UNJUDGED
+# without the compositor's binary, FAIL on main.
+if want shape; then timeout 300 python3 packages/components/test/shape.py || failed=$((failed + $?)); fi
 # The animated number: rolls up and down, clipped to its line, settled as drawn from nothing, steady
 # width, bursts that leave nothing behind, reduced motion (T283).
 if want animated-number; then timeout 300 python3 packages/components/test/animated_number.py || failed=$((failed + $?)); fi

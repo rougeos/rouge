@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T06:11Z
+updated: 2026-12-21T06:43Z
 ---
 
 ## Goal
@@ -182,3 +182,11 @@ Nothing of the renderer or of the protocol in what the app writes.
   - So no change in how a hole is taken. The check's app (appWindow.tsx) now gives its search field 180 points, as an app does, and shape.py checks that the field's hole is no wider and that the bar between the title and the field is in the region (search-room). On the earlier run's numbers (452 wide, about 70 points of room) that check fails.
   - Second merge of origin/main for the fullscreen work (4cbf5bf0), then this (c1366db9). Run 50738227845 in progress.
 - 2026-12-21T06:11Z Shape: main moved again (f46c7f43); merged clean as 6ce5d8d1 and pushed, replacing run 50738227845. Head 6ce5d8d1 sent to the coordinator; reading its run.
+- 2026-12-21T06:41Z Shape: run 50740932460 on 6ce5d8d1 (merged with main f46c7f43) passed.
+  - Every deciding job passed: arm64, the macOS compile and the compositor job. x86_64 behaviour-2 was still running when read.
+  - Shape part: 47 PASS, no FAIL or UNJUDGED. search-room passes at scale 1 and 2, large, regular and zoomed: the field's hole is 180 wide, and the room between title and field (about 283 pt) is in the region.
+  - Head and run sent to the coordinator for landing.
+- 2026-12-21T06:42Z The shape branch is on main as e2a5325d, on run 50740932460 read by the coordinator (14 of 14: arm64, x86_64, the macOS compile and the compositor job; the shape part 47 passes). The only conflicts were the two lists of behaviour parts, both sides kept (28 parts in 2 shards).
+  - With it our apps state the region that moves their window, their controls' place and their corner radius, so the compositor draws no bar for them.
+  - Next for this agent: the spinner kind (8) in our painter, against the compositor agent's branch, then the painter as a piece on the image (T299).
+- 2026-12-21T06:43Z Spinner (kind 8, D202) in kit's painter: started on kit/t258-spinner from main (after the shape branch landed as e2a5325d), against the compositor's kit/t120-d202 at cd400a3b.

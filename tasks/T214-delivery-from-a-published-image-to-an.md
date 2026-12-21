@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T05:47Z
+updated: 2026-12-21T06:37Z
 ---
 
 ## Goal
@@ -324,3 +324,9 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - It failed on my own fault: bootc's JSON has no newline at the end, the prompt followed it; fixed (self-test case seen failing first). The arm64 disk now uses level 19 (its job ends long before the tests); x86_64 stays at 12 (its job starts after the lab job).
   - Fix committed locally; pushed once this run's tests end (a push would cancel them).
 - 2026-12-21T05:47Z Run 50731904226 ended 44.6 min: every image, lint, integrity, updates and accounts job passed; dev start (aarch64) failed on the JSON fault above, so dev-tag was skipped. Fix pushed as 1003754a; run 50737808176.
+- 2026-12-21T06:37Z Run 50737808176 green, 46.7 min, every job; the rehearsal's page read:
+  - Pushed to the runner's registry: rouge-lab stand-in and rouge-dev:SHA-x86_64 with the same digest (sha256:8f8f3995...), rouge-dev:SHA-aarch64 (sha256:3c47cd3b...), the index sha256:41d95fd0... resolving to amd64 and arm64.
+  - The tag: rehearsal moved latest (no tag yet), then held (already holds); the read-only check against ghcr.io stopped on a 403, as the package does not exist yet.
+  - Release plan: rouge-dev-x86_64.raw.zst 1,802,234,640 bytes, rouge-dev-aarch64.raw.zst 1,874,783,853 bytes, with their .sha256 and the notes naming the commit and the digests. Prune: no package yet, nothing to prune.
+  - arm64 start: emulated (no /dev/kvm), root login after 148 s, bootc status clean (latest, the pushed digest, nothing staged, no rollback), system running, no failed unit.
+  - Level 19 on the arm64 disk took 8 min (497 s) and put the arm64 start 3.5 min after the last test. As the coordinator ruled: the start now takes a level-12 file and the Release's aarch64 file is made at 19 by a job beside it (release-aarch64), checked to decompress to the same bytes. Pushed as 9fb0605e; run 50744333408.

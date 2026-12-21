@@ -806,6 +806,23 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   pin-2026-12-21b, the selection shape above); written against 51400f37 and applied cleanly
   there.
 
+### Linux: the window's Wayland toplevel
+
+- **What**: `rune::wayland_toplevel()`, on Linux: the `wl_display` and the `xdg_toplevel` of the
+  first window the calling thread made that is still open, as raw pointers, from winit's
+  `WindowExtWayland` (`None` on X11, elsewhere, or with no window open). Seventeen lines in
+  `crates/rune/src/window/displays.rs`, beside the window list `rune::displays()` reads, and its
+  export in `lib.rs`.
+- **In the pin** since 2026-12-21: 65c4b770, tag pin-2026-12-21c (on 64c5dbfc, tag
+  pin-2026-12-21b).
+- **Why**: our compositor's window shape protocol (`rouge_window_shape_v1`,
+  `desktop/compositor/protocols/rouge-window-shape-v1.xml`) is asked for an `xdg_toplevel`, and
+  the shape belongs to the window's own toplevel: a second connection cannot name it. The
+  backend (`crates/backend-rune/src/shape.rs`) wraps the pointers on the window's own display,
+  as Rune does itself for xdg-foreign (`platform/wayland/transient/wire.rs`). T258.
+- **Upstream**: a candidate; winit exposes the same through `WindowExtWayland`, Rune keeps its
+  windows private.
+
 ### Motion: a blur fade with any presence, by the node's size
 
 - **What**: `presence-blur.patch` (this folder), written against 65f15ce8, in `rune-motion` only (about 100 lines changed in `transition.rs`, `lib.rs` and

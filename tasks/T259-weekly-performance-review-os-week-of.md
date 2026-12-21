@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T05:49Z
+updated: 2026-12-21T06:43Z
 ---
 
 ## Goal
@@ -86,3 +86,4 @@ The weekly review of where the time and the resources go (AGENTS.md, coordinator
   - fixed: os/tools/ci-apt-update sets aside every package source that is not Ubuntu's and tries three times; used by the OS workflows and ci-prepare; tried in an Ubuntu 24.04 container with a broken extra source
   - the desktop's and the framework's workflows have the same line (desktop.yml, kit.yml): told their coordinator
   - main is serial: one merge, one run of about 40 minutes, and six branches are heading for it. Branches each green on their own are landed together in one push from now on, and split only if that run fails
+- 2026-12-21T06:43Z Coordinator: a wait of my own making, found by reading the workflow when another coordinator announced a push: on main, runs have not cancelled or waited for one another since 2026-12-17 (each commit has its own run), but I was still holding merges until main's run in progress ended. Today the services merge, ready at 05:38Z, was pushed at 06:15Z: 37 minutes for nothing. AGENTS.md's note on concurrency now says main is the exception; a ready merge goes to main at once. main is therefore not serial, and what I told the owner about a queue of three hours was wrong: the limit is each branch's own run, not main's

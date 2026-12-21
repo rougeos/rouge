@@ -12,7 +12,7 @@ import { Poster } from "../materials/poster.tsx";
 import { BandsBackground, type BackgroundDensity } from "./bandsBackground.tsx";
 import { DunesBackground } from "./dunesBackground.tsx";
 import { DustBackground } from "./dustBackground.tsx";
-import { GoldBackground } from "./goldBackground.tsx";
+import { GoldBackground, type GoldLight } from "./goldBackground.tsx";
 
 //
 // Types.
@@ -32,13 +32,16 @@ interface LockBackgroundProps {
   readonly speed: number;
   readonly density: BackgroundDensity;
   readonly isFrozen?: boolean;
+  /** With `isFrozen`, the moment the dust or the gold shows, in seconds of its own time. */
+  readonly time?: number;
   /** The light bands without their glows (bandsBackground.tsx). */
   readonly isLean?: boolean;
   /** The dust's depth of field and brightness (dustBackground.tsx). */
   readonly focus?: number;
   readonly brightness?: number;
-  /** The gold's rays and shine (goldBackground.tsx). */
+  /** The gold's light, what it passes through, and the flakes' shine (goldBackground.tsx). */
   readonly rays?: number;
+  readonly light?: GoldLight;
   readonly shine?: number;
   /** The gold: the clock's id, to be drawn around it, and the sign-in move (goldBackground.tsx). */
   readonly shapeOf?: string;
@@ -83,7 +86,7 @@ const Veil = tiwi.view`
 //
 
 export const LockBackground: FC<LockBackgroundProps> = props => {
-  const { kind, w, h, color, speed, density, isFrozen, isLean, focus, brightness, rays, shine, shapeOf, isEntering, enterLength, travel, enterAt } = props;
+  const { kind, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt } = props;
 
   return (
     <>
@@ -95,8 +98,8 @@ export const LockBackground: FC<LockBackgroundProps> = props => {
       ) : null}
       {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
       {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
-      {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} focus={focus} brightness={brightness} /> : null}
-      {kind === "gold" ? <GoldBackground w={w} h={h} speed={speed} density={density} isFrozen={isFrozen} focus={focus} brightness={brightness} rays={rays} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} /> : null}
+      {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} /> : null}
+      {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} /> : null}
       {kind === "wallpaper" || kind === "bright" ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
       <Veil role="none" style={{ abs: [0, 0], w, h }} />
     </>

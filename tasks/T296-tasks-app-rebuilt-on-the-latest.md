@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:25Z
+updated: 2026-12-21T06:26Z
 ---
 
 ## Goal
@@ -28,7 +28,7 @@ Given to the agent already working in this app on the typing lag (T293), after i
 ## Done when
 
 - [x] A list of what in the app differed from the library, each item replaced or kept with its reason
-- [ ] The app's checks and pictures pass; pictures that change are listed with why
+- [x] The app's checks and pictures pass; pictures that change are listed with why
 - [ ] The owner's Tasks app is restarted on the new build by the coordinator
 - [ ] The owner has looked
 
@@ -71,3 +71,5 @@ Given to the agent already working in this app on the typing lag (T293), after i
   - remote machine: typecheck, unit 38 of 38, behaviour 96 of 96, no line-height warning
   - workflow run 50739428083 started by the push at 06:00 UTC
 - 2026-12-21T06:25Z Landed on main as e73febca, on run 50739428083 read by the coordinator (7 of 7). The owner's running Tasks app is restarted on it after the lock screen's landing, in one module build for both.
+- 2026-12-21T06:26Z Workflow run 50739428083 of kit/t296-tasks-components at 56e7f19b passed: build, unit and pictures, conformance, both behaviour shards (arm64). Pictures that change: one, the choice entry's parent link, now the library's Link (primary ink, underlined instead of accent). Done on my side.
+- 2026-12-21T06:26Z checked: The app's checks and pictures pass; pictures that change are listed with why

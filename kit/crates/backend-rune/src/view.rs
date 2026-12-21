@@ -319,6 +319,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, id, c.start)
     }
+    // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
+    // keeps its presses there, where the controls go.
+    e = crate::shape::element(e, h, n, id);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))

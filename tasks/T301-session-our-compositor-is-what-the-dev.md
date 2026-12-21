@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:57Z
+updated: 2026-12-21T06:16Z
 ---
 
 ## Goal
@@ -40,3 +40,7 @@ It is the piece between 'the image' and 'windows on real hardware' (the owner, 2
   - After the third death a dead wayland-1.control (ours' control socket, --control) stayed in the runtime folder: compositor-stopped removed the socket and its lock only.
   - Fix: compositor-stopped also removes NAME.control when the lock is not held. Trial 3: G3 again.
 - 2026-12-21T05:57Z Trial 3 (with the fix): G3 PASS, G5 PASS (all 8 checks). Pushed base/session-ours at 7a3fcad8 (4 commits: a51b09b8 default switch and tests, 18c99d82 branch in base.yml, 81905b78 pin to 54089050, 7a3fcad8 control socket). Base run 50739119369 queued; waiting with ci-wait (75 min max).
+- 2026-12-21T06:16Z Where I am (06:16Z): already pushed at 05:57Z (7a3fcad8, before main moved to f2654580); base run 50739119369 in progress since 05:59Z.
+  - Local trials done: G3, G5, G6 seen failing on main's image, then passing with this branch's files and the 54089050 compositor (one fix found and made: a dead control socket after the start limit).
+  - Left: merge origin/main (f2654580) locally now; push the merge only after run 50739119369 ends, since a push now would cancel it; then a second run for the merged tree.
+- 2026-12-21T06:16Z Merged origin/main (f2654580) locally as 59c5978e: no conflict; base.yml keeps the branch line, stack.bst and product-absent are main's as they are (this branch did not touch them). No shell.d piece is installed by main's launcher yet, so ours starts no shell piece in G3. Push waits for run 50739119369 to end.
