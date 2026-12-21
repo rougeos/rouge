@@ -293,9 +293,11 @@ pub fn sane_rect(r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
 
 /// A window's geometry as it is now, for sums: a client chooses it (and
 /// the positions of its subsurfaces, which Smithay's bounding box follows),
-/// so every place that adds or subtracts with it takes it from here.
+/// so every place that adds or subtracts with it takes it from here. Its
+/// size is the effective one (mode.rs: a window back from fullscreen or
+/// maximized is the saved size until its client follows).
 pub fn geometry(w: &Window) -> Rectangle<i32, Logical> {
-    sane_rect(w.geometry())
+    crate::mode::effective(w, sane_rect(w.geometry()))
 }
 
 /// A window's geometry size in points, as it is now.

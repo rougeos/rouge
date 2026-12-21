@@ -462,6 +462,63 @@ the end; two requests before one commit; the guarantee's three clients; unmap an
 mode; sizes near the integer limits; a fullscreen window above a top layer and below an overlay one;
 the frame time with six windows, one of them fullscreen.
 
+**The second reading's corrections** (both outside readings of the first build agreed on the
+diagnosis: the compositor owned the mode, but several decisions still followed the client's current
+geometry, or what was granted before the person took the window out).
+
+- *One effective rectangle.* While a window back in `Normal` is cropped, it **is** the saved
+  rectangle: `mode::effective`, read through `shape::geometry`, gives the saved size to everything
+  of the window (frame, bar, buttons, shadow, corners, controls, resize bands, the size a resize
+  starts from, what is saved next), and its surfaces are drawn and hit only inside it, cut by their
+  real bounding box (a subsurface reaching out is cut too), not by the geometry they declare. The
+  crop lifts when the client's geometry is at most the saved size **and** its surfaces lie within
+  that size and 32 points around it (`SHADOW_ROOM`: libadwaita draws a client-side window's shadow
+  as `0 0 14px 5px`, about 19 points, and keeps 20 transparent points around a tiled one; GTK 3's
+  Adwaita reaches about as far); a `set_window_geometry` alone never lifts it. Saving reads the
+  effective rectangle, so maximize-then-unmaximize, or a second fullscreen before a commit, cannot
+  turn an output-sized buffer into the saved size. Popups are not the parent's body: drawn and hit
+  above it, never cut by its crop.
+- *Limit, stated:* once the crop has lifted, the window is an ordinary window with an ordinary
+  window's powers: it may draw outside its geometry, as every client-decorated app does. Normal
+  windows are not clipped in general; that is not this change.
+- *The mark.* It is set when the person's act **begins** on a fullscreen window: the move grab notes
+  the mode at the press, reads it again at its first motion, and takes the window out and marks the
+  client whatever the client did in between (a client that leaves fullscreen between the press and
+  the motion is marked; one that enters it then is taken out). Marking demotes every fullscreen
+  grant of that client: mapped fullscreen windows go where leaving goes, and a toplevel waiting to
+  map with a granted fullscreen maps `Normal`; mapping and a repeated `set_fullscreen` check the mark
+  too. It lifts only on input **delivered** to a toplevel of that client, decided after the
+  dispatch: a press that the pointer gave, no grab holding it, to one of its window's own surfaces
+  inside the window's effective rectangle (not a layer surface, not a popup, not a press kept by the
+  frame or by the modifier drag), or a key press forwarded to it (not kept by the compositor) that
+  is not a modifier. A refused request is answered with the reply alone (what the last configure
+  carried, unchanged; nothing redrawn), logged once per mark. Maximize stays allowed while marked
+  (a maximized window is under the top layer and is no trap; saving the effective rectangle keeps it
+  from growing `saved`). A client's own move request on a maximized or fullscreen window takes it
+  out too, unmarked.
+- *Limit, stated:* a client may map a transparent window over the usable area, and a press the
+  person thinks is on the desktop is then a press in its window, which lifts the mark. What is
+  guaranteed: the person can always leave at once with the compositor's own gesture, the layers
+  above stay above, and fullscreen is never regained without input delivered to that client. The
+  remedy for an app that abuses this is Force Quit (stage 5), not more rules here.
+- *Nothing placed at a commit.* A fullscreen window's place is the output's origin and a maximized
+  one's the usable area's (less the bar), whatever its buffer; a fullscreen window's smaller buffer
+  is centered by an offset applied in one place to drawing and to hits (`mode_offset`). A change of
+  the output or of the usable area re-fits maximized and fullscreen windows, mapped or waiting to
+  map with a configure out, and sends a configure only when the size or states it carries change;
+  a saved rectangle is brought onto the usable area when it is consumed as well as when written. A
+  change of decoration leaves a window in another mode to the mode.
+- *Before the initial configure*, requests fold into it: the one exception to "each request is
+  answered with a configure".
+- *Plain faults:* sums on output and usable rectangles in `mode.rs` are made wide and clamped
+  without panicking on an empty area; the take-out's proportion is held in 0 to 1 over what was
+  shown and the result kept on the usable area with its bar reachable; the default pointer over a
+  frame and the backdrop is Smithay's own (the pointer's focus leaving a client's surface sets the
+  default image, `input/pointer/mod.rs` at the pin), so the unused field for it is gone, and checks
+  read it by picture; a covered surface's frame callbacks are sent on our own one-second throttle,
+  woken at the earliest deadline, a failed wake-up registration logged and tried again at the next
+  frame.
+
 ### Open points
 
 - **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the

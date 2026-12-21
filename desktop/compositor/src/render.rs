@@ -191,9 +191,11 @@ where
         let Some(loc) = s.space.element_location(w) else { continue };
         // The client chooses its geometry and its surfaces' places: sums
         // with them are made on values brought into range (shape.rs).
+        // A fullscreen window's smaller buffer is drawn centered (mode.rs).
         let (geo, wbox) = (crate::shape::geometry(w), crate::shape::sane_rect(w.bbox()));
-        let bbox = Rectangle::new(loc - geo.loc + wbox.loc, wbox.size);
         let frame = s.frames.get(&crate::state::win_id(w));
+        let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
+        let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
         let reach = frame
             .map(|f| f.shadow.iter().chain(&f.bar).fold(bbox, |b, (_, _, at)| b.merge(*at)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
@@ -201,7 +203,7 @@ where
         if !out_geo.overlaps(reach) {
             continue;
         }
-        let render_loc = (loc - geo.loc - out_geo.loc).to_physical_precise_round(scale);
+        let render_loc = (origin - out_geo.loc).to_physical_precise_round(scale);
         match frame.filter(|f| !f.body.is_empty() || !f.shadow.is_empty() || !f.bar.is_empty() || f.clip.is_some() || f.backdrop.is_some()) {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
             Some(f) => window_framed(r, &mut out, w, f, render_loc, out_geo.loc, scale),

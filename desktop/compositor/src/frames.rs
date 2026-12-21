@@ -71,6 +71,10 @@ pub struct Frame {
     /// What the window's mode lets be seen of its surfaces (mode.rs;
     /// logical, absolute): a too-large buffer cropped.
     pub clip: Option<Rectangle<i32, Logical>>,
+    /// Where its surfaces are drawn from its place (mode.rs: a fullscreen
+    /// window's smaller buffer centered; it then has a backdrop, so a
+    /// frame).
+    pub offset: Point<i32, Logical>,
     /// A fullscreen window's black backdrop (mode.rs), behind it.
     pub backdrop: Option<(Rectangle<i32, Logical>, smithay::backend::renderer::element::solid::SolidColorBuffer)>,
 }
@@ -131,6 +135,7 @@ impl Comp {
             }
             frame.clip = self.mode_clip(w);
             frame.backdrop = self.mode_backdrop_draw(w);
+            frame.offset = self.mode_offset(w);
             if !frame.shadow.is_empty() || !frame.corners.is_empty() || !frame.bar.is_empty() || frame.clip.is_some() || frame.backdrop.is_some() {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }

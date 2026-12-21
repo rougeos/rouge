@@ -731,24 +731,15 @@ impl Comp {
                 pointer.set_grab(self, grab, serial, Focus::Clear);
             }
             _ => {
-                // A maximized window leaves it, as a drag of its title bar would.
-                // A maximized window leaves that state once the pointer moves
-                // (so that a double press on a bar is not a drag).
-                let zoomed = crate::mode::mode_of(w) != crate::mode::Mode::Normal;
-                pointer.set_grab(self, MoveGrab { start_data, window: w.clone(), initial: loc, zoomed }, serial, Focus::Clear);
+                // A window maximized or fullscreen at the first motion leaves
+                // that state (grabs.rs, mode.rs).
+                pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc, true), serial, Focus::Clear);
             }
         }
         // The press goes to the grab, which hands it to no surface.
         let state = smithay::backend::input::ButtonState::Pressed;
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
-    }
-
-    /// A move that starts on a maximized or fullscreen window takes it out
-    /// of that state (mode.rs), and it stays under the pointer. Where it
-    /// now is.
-    pub fn leave_zoom_for_move(&mut self, w: &Window, pointer_at: Point<f64, Logical>) -> Point<i32, Logical> {
-        self.mode_take_out(w, pointer_at)
     }
 
     /// A key from the seat (the screen backend, or the check's test input):
@@ -768,10 +759,10 @@ impl Comp {
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.note_input(serial, kb.current_focus().as_ref());
-        if pressed && let Some(f) = kb.current_focus() {
-            self.mode_input_reached(&f);
-        }
-        kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
+        let focus = kb.current_focus();
+        let modifier = std::cell::Cell::new(false);
+        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
+            modifier.set(keysym.modified_sym().is_modifier_key());
             let sym = keysym.modified_sym().raw();
             let code = keysym.raw_code();
             if !pressed && data.vt_keys.remove(&code) {
@@ -783,7 +774,17 @@ impl Comp {
             } else {
                 FilterResult::Forward
             }
-        })
+        });
+        // A key press forwarded to a window that is not a modifier: its
+        // client's taken-out mark goes (mode.rs).
+        if pressed
+            && kept.is_none()
+            && !modifier.get()
+            && let Some(f) = focus
+        {
+            self.mode_key_delivered(&f);
+        }
+        kept
     }
 
     /// A button from the seat: a press focuses the window of the surface
@@ -844,15 +845,18 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let target = pointer.current_focus();
         self.note_input(serial, target.as_ref());
-        // A press the person gave that reaches a client: its taken-out
-        // mark goes (mode.rs).
-        if state == smithay::backend::input::ButtonState::Pressed
-            && let Some(t) = &target
-        {
-            self.mode_input_reached(t);
-        }
+        let grabbed = pointer.is_grabbed();
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
+        // A press the pointer delivered itself (no grab held it) to a
+        // window's surface: its client's taken-out mark goes (mode.rs
+        // decides which surfaces count).
+        if state == smithay::backend::input::ButtonState::Pressed
+            && !grabbed
+            && let Some(t) = &target
+        {
+            self.mode_press_delivered(t, pos);
+        }
     }
 
     /// The pointer moved to `pos`.
@@ -1095,7 +1099,7 @@ impl Comp {
     /// The mapped window a surface belongs to (itself, a subsurface, or a
     /// popup of it).
     /// Whether a surface is a popup or a popup's subsurface.
-    fn in_popup(&self, surface: &WlSurface) -> bool {
+    pub(crate) fn in_popup(&self, surface: &WlSurface) -> bool {
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
             root = parent;
@@ -1311,7 +1315,7 @@ impl XdgShellHandler for Comp {
         let Some(window) = self.window_for_surface(surface.wl_surface()) else { return };
         let Some(initial) = self.space.element_location(&window) else { return };
         let pointer = seat.get_pointer().unwrap();
-        pointer.set_grab(self, MoveGrab { start_data, window, initial, zoomed: false }, serial, Focus::Clear);
+        pointer.set_grab(self, MoveGrab::new(start_data, window, initial, false), serial, Focus::Clear);
     }
 
     fn resize_request(&mut self, surface: ToplevelSurface, seat: WlSeat, serial: Serial, edges: xdg_toplevel::ResizeEdge) {

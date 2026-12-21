@@ -341,7 +341,9 @@ impl Comp {
             // Where the client's surface is: the true geometry origin, in
             // f64 (the clamp in shape::geometry is for our own sums only).
             let g = w.geometry().loc;
-            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64, loc.y as f64 - g.y as f64));
+            // (A fullscreen window's smaller buffer is centered: mode.rs.)
+            let off = self.mode_offset(w);
+            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 + off.x as f64, loc.y as f64 - g.y as f64 + off.y as f64));
             // A popup of the window is above everything of it.
             if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
                 return WinHit::Surface(s, p.to_f64() + render_loc);
@@ -431,8 +433,11 @@ impl Comp {
     /// the usable area again, and a bar is kept on the output.
     pub fn decoration_changed(&mut self, tl: &ToplevelSurface) {
         let Some(w) = self.window_for_surface(tl.wl_surface()) else { return };
+        // A window in another mode is the mode's to place (mode.rs): a
+        // maximized one's area loses or gains the bar; a fullscreen one has
+        // none.
         if let Some(loc) = self.space.element_location(&w) {
-            if is_maximized(&w) {
+            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
                 self.mode_refit();
             } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
                 let y = self.usable_rect().loc.y + BAR;

@@ -92,9 +92,22 @@ pub struct MoveGrab {
     pub start_data: GrabStartData<Comp>,
     pub window: Window,
     pub initial: Point<i32, Logical>,
-    /// Started on a maximized window: it leaves that state on the first
-    /// motion of more than a few points.
-    pub zoomed: bool,
+    /// The person's act (the modifier drag), not a client's request.
+    pub by_person: bool,
+    /// The window was fullscreen at the press.
+    pub began_fullscreen: bool,
+    /// The first motion of more than a few points (so that a double press
+    /// on a bar is not a drag) has not come yet: then the window's mode is
+    /// read again, and a window not in `Normal`, or one the person's act
+    /// began on in fullscreen, is taken out (mode.rs).
+    pub before_first: bool,
+}
+
+impl MoveGrab {
+    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>, by_person: bool) -> Self {
+        let began_fullscreen = matches!(crate::mode::mode_of(&window), crate::mode::Mode::Fullscreen { .. });
+        MoveGrab { start_data, window, initial, by_person, began_fullscreen, before_first: true }
+    }
 }
 
 impl PointerGrab<Comp> for MoveGrab {
@@ -112,12 +125,12 @@ impl PointerGrab<Comp> for MoveGrab {
             return;
         }
         let delta = event.location - self.start_data.location;
-        if self.zoomed {
+        if self.before_first {
             if delta.x.abs() + delta.y.abs() < 4.0 {
                 return;
             }
-            self.zoomed = false;
-            self.initial = data.leave_zoom_for_move(&self.window, self.start_data.location);
+            self.before_first = false;
+            self.initial = data.mode_take_out(&self.window, self.start_data.location, self.by_person, self.began_fullscreen);
         }
         let loc = (self.initial.to_f64() + delta).to_i32_round();
         data.space.relocate_element(&self.window, loc);
@@ -270,7 +283,7 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
         return;
     };
     let Some(mut loc) = state.space.element_location(&window) else { return };
-    let size = window.geometry().size;
+    let size = crate::shape::geometry(&window).size;
     let acked = with_states(surface, |states| {
         states
             .data_map
