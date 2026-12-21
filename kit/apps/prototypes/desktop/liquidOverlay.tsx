@@ -171,7 +171,7 @@ export const LiquidOverlay: FC<LiquidOverlayProps> = props => {
           bind={hasMotion ? [{ p: "y", src: pillID, i: [0, 1], o: [0, 1], extend: true }] : undefined}
           style={{ abs: [(screenWidth - motion.width) / 2, motion.gap], w: motion.width, h: motion.height }}
         >
-          <Content role="none" testID={`${pillID}-content`} $hidden={hold === undefined && !isContentShown} style={opacity === undefined ? undefined : { opacity }}>
+          <Content role="none" $hidden={hold === undefined && !isContentShown} style={opacity === undefined ? undefined : { opacity }}>
             <Icon icon={icon} size={18} stroke={1.75} />
             {share === undefined ? null : (
               <Track role="none" style={{ w: trackW }}>

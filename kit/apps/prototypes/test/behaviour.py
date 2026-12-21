@@ -2255,26 +2255,41 @@ def liquid_checks(a):
           [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
     b = [round(v) for v in (bounds(a, "liquid-pill") or [0, 0, 0, 0])]
     check("liquid.rest-place", b == [384, 36, 232, 44], b)
-    # The content moves with the pill (owner, 2026-12-21): it is inside the pill, and at sampled
-    # moments its middle is within a point of the pill's, across and down the same, wherever the
-    # pill is. Here, with no GPU, the scene is not drawn and the pill stays at its place; on a GPU
-    # the scene moves the pill and its content together (kit_core::liquid, the_pill_follows_the_offset).
-    def centres():
-        p, c = bounds(a, "liquid-pill"), bounds(a, "liquid-pill-content")
-        return None if not p or not c else (c[0] + c[2] / 2 - (p[0] + p[2] / 2), c[1] + c[3] / 2 - (p[1] + p[3] / 2))
+    # The content moves with the pill (owner, 2026-12-21): at sampled moments the middle of its
+    # ink (the white icon and the level's filled part) is within a point of the black pill's
+    # middle down, and as far from it across each time, read from the window's pixels. Here,
+    # with no GPU, the scene is not drawn and the pill stays at its place; on a GPU the scene
+    # moves the pill with its content inside it (kit_core::liquid, the_pill_follows_the_offset).
+    import tempfile
+    d = tempfile.mkdtemp(prefix="kit-t226-")
+
+    def middles(name):
+        p = os.path.join(d, f"{name}.png")
+        a.inspect.call("snapshot", path=p, rect=[360, 28, 280, 72])
+        im = Image.open(p).convert("RGB")
+        s = im.width / 280
+        px = [(x, y, im.getpixel((x, y))) for y in range(im.height) for x in range(im.width)]
+        dark = [(x, y) for x, y, c in px if max(c) < 40]
+        if not dark:
+            return None
+        x0, x1 = min(q[0] for q in dark), max(q[0] for q in dark)
+        y0, y1 = min(q[1] for q in dark), max(q[1] for q in dark)
+        # White inside the pill, away from its ends' corners (where the ground shows).
+        ink = [(x, y) for x, y, c in px if min(c) > 200 and x0 + 10 * s < x < x1 - 10 * s and y0 + 4 * s < y < y1 - 4 * s]
+        mid = lambda pts: None if not pts else ((min(q[0] for q in pts) + max(q[0] for q in pts) + 1) / 2 / s, (min(q[1] for q in pts) + max(q[1] for q in pts) + 1) / 2 / s)
+        pill, content = mid(dark), mid(ink)
+        return None if not pill or not content else (round(content[0] - pill[0], 2), round(content[1] - pill[1], 2))
     seen = []
-    for _ in range(4):
-        seen.append(centres())
+    for i in range(3):
+        seen.append(middles(f"follow-{i}"))
         time.sleep(0.05)
-    check("liquid.content-follows", all(s and abs(s[1]) < 1 and abs(s[0] - seen[0][0]) < 1 and abs(s[0]) < 3 for s in seen)
-          and "liquid-pill-content" in [x.get("id") for x in walk(n)], seen)
+    check("liquid.content-follows", all(m and abs(m[1]) < 1 and abs(m[0] - seen[0][0]) < 1 for m in seen), seen)
     # Where scenes are not drawn (no GPU here), the plain form: the pill at rest and nothing else
     # black below the bar (no neck, no bulge of the bar's edge), read from the window's pixels on
     # a column through the pill's straight part between the icon and the level (x 422): the
     # area's ground from the bar's edge (28) to the pill's top (36), black through the pill, the
     # ground again under it (80); and either side of the pill's ends.
-    import tempfile
-    p = os.path.join(tempfile.mkdtemp(prefix="kit-t226-"), "plain.png")
+    p = os.path.join(d, "plain.png")
     a.inspect.call("snapshot", path=p, rect=[380, 28, 240, 72])
     im = Image.open(p).convert("RGB")
     s = im.width / 240
