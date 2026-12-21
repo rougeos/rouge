@@ -1,11 +1,11 @@
 ---
 id: T287
 title: App logic in controller hooks that can be mocked; guidelines a reviewer can check against
-status: queued
-owner: coordinator
+status: in-progress
+owner: guidelines agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T03:17Z
+updated: 2026-12-21T03:21Z
 ---
 
 ## Goal
@@ -17,3 +17,8 @@ Owner, 2026-12-21, answering T161: 'In general, let's also keep the idea of havi
 - [ ] A guideline in kit/docs for where an app's logic lives (controller hooks apart from the components that show their result), with the rule, a template, and what a reviewer checks; the names settled in T161 (defaultValue, isInitiallyOpen) and the code view's exception recorded as decided
 - [ ] The canvas can show a whole app screen with a controller hook replaced by a fake one; the Tasks app (or one screen of it) converted as the worked example, its real behavior unchanged; a check holds it
 - [ ] One review checklist that gathers the rules for components and apps, each rule pointing to its section; read by the coordinator and on main
+
+## Log
+
+- 2026-12-21T03:17Z started
+- 2026-12-21T03:21Z Read component-style.md, the canvas README, the Tasks app and the reference app's rules and a few screens (controller hooks beside their components, fakes swapped per canvas frame). Outline sent to the coordinator: controller() with a context of fakes, the whole Tasks app converted into five controllers, a tree-equality check.

@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:17Z
+updated: 2026-12-21T03:22Z
 ---
 
 ## Goal
@@ -47,3 +47,5 @@ A window can be fullscreen in our compositor, and a person can always leave it w
 - 2026-12-21T02:48Z Run 50714848065 (7831b6c2) passed. E, as ruled: three checks written first and seen failing on the unbounded build. The 200-motion resize left 202 outstanding; 201 maximize and unmaximize requests left 201; the take-out storm left 101; and nothing was sent at the ack. Building the bound: mode::configure is now the one way a configure reaches a toplevel.
 - 2026-12-21T03:03Z E landed on kit/t120 as 630a1f3c, on top of 7831b6c2. The three storm checks pass, clippy is clean, and the 9 unit tests pass. Full suite on a machine loaded by other builds (load average 38 to 56, 2.5 to 6 free cores): no failure outside timing. Pixman: the frame-time bound once, plus A5, a painter check that waits on a 1.2 s timer. GLES: the four frame-time bounds. The timing steps are re-running for quieter numbers. Run 50718405818 started, with one waiter.
 - 2026-12-21T03:17Z Run 50718405818 (630a1f3c) passed. Head for the second reading: 630a1f3c. Locally only the timing bounds failed, all at 2 to 6 free cores (load average 27 to 56 from other builds). E touches no per-frame path.
+- 2026-12-21T03:18Z Second reading started (delegated reviewer agent): building the two outside prompts from 630a1f3c.
+- 2026-12-21T03:22Z Second reading: both prompts built (mode.rs and grabs.rs whole, the callers' diff, excerpts, the design, the 30 first-round findings with rulings; scrubbed, greps 0 for the project name, user name, /Users/, host names, ids). Astra (correctness) and Neon (security) started from a neutral scratch folder.
