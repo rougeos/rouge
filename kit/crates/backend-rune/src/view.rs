@@ -299,8 +299,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     };
     e = e.key(n.key.clone());
     // An element a scene takes the shape of: its instances carry a mark the scene finds.
-    if crate::scene::is_shape(&n.key) {
-        e = e.mark(crate::scene::SHAPE_MARK);
+    if let Some(mark) = crate::scene::shape_mark(&n.key) {
+        e = e.mark(mark);
     }
     if p.id.is_some() {
         e = e.test_id(n.key.clone())
