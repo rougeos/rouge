@@ -169,7 +169,7 @@ fn reach(p: vec3f, t: f32) -> f32 {
         // irregular widths; inside each gap, finer streaks of brighter and dimmer light.
         let fan = smoothstep(-2.75, -2.45, th) * (1.0 - smoothstep(-0.30, -0.05, th)) * (1.0 - smoothstep(1.6, 3.2, rho));
         let bars = 0.65 * noise1(th * 5.5 + 3.0) + 0.35 * noise1(th * 14.0 + 11.0 + drift);
-        let gap = smoothstep(0.40, 0.62, bars);
+        let gap = 0.12 + 0.88 * smoothstep(0.40, 0.64, bars);
         let streak = 0.65 + 0.35 * noise1(th * 55.0 + drift * 3.0);
         return fan * gap * streak;
     }
@@ -379,7 +379,9 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     // The face's light: a little from the air everywhere, much more inside a shaft.
     let diffuse = (0.35 + 0.65 * facing) * (0.045 + 1.9 * beam);
     let glint = flare * (0.04 + beam);
-    var strength = u.look.x * 1.5 * (0.30 + 0.70 * rnd(ii, 7u)) * fog * seam * inside * keep;
+    // The far field: small discs that still read as points of light, as the reference's do.
+    let far_lift = mix(1.0, 4.0, smoothstep(3.0, 9.0, zs));
+    var strength = u.look.x * 1.5 * (0.30 + 0.70 * rnd(ii, 7u)) * fog * seam * inside * keep * far_lift;
     var body = u.metal.rgb * mix(1.0, 1.35, rnd(ii, 8u));
     if (rnd(ii, 13u) < 0.06) {
         body = u.accent.rgb;
@@ -388,9 +390,9 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     if (isNear) {
         // A mote near the lens is seen by the light it scatters, not by a flare: a faint disc,
         // the metal's color lightened, brighter inside a shaft.
-        tint = mix(u.light.rgb, u.metal.rgb, 0.45) * (0.10 + 0.9 * beam) * 2.4;
+        tint = mix(u.light.rgb, u.metal.rgb, 0.45) * (0.10 + 0.9 * beam) * 0.9;
         if (rnd(ii, 13u) < 0.25) {
-            tint = u.accent.rgb * (0.10 + 0.9 * beam) * 2.4;
+            tint = u.accent.rgb * (0.10 + 0.9 * beam) * 0.9;
         }
         strength *= 1.0;
     }
@@ -527,7 +529,7 @@ fn ground_at(uv: vec2f) -> vec3f {
 }
 
 // How strong the shafts are drawn, for one unit of scattered light.
-const SHAFT: f32 = 0.0065;
+const SHAFT: f32 = 0.0042;
 
 fn place_of(fc: vec4f) -> vec2f {
     return fc.xy - u.place.xy;
