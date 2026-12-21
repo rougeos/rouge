@@ -3781,6 +3781,140 @@ def modes(renderer, target, work):
             stop(*run["comp"])
 
 
+def first_click(renderer, target, work):
+    """T275, C1 (D213): a press on an inactive window's own surface is
+    sent to its app before the window is activated, so that the app can
+    tell the activating press; the window is raised and activated at that
+    button's release, at once if the app takes a popup grab or asks for a
+    move with that press's serial, and never if it starts a drag with it."""
+    rt = os.path.join(work, renderer + "-first-click")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-first-click", env)
+    name = renderer
+    probes = []
+
+    def ctl_ask(req, timeout=10):
+        return ask(ctl, req, timeout)
+
+    def stack():
+        """The mapped windows, bottom to top."""
+        return [w for w in ctl_ask({"cmd": "windows"})["windows"] if w["mapped"]]
+
+    def byid(i):
+        return next((w for w in stack() if w["id"] == i), {})
+
+    def top():
+        s = stack()
+        return s[-1]["id"] if s else None
+
+    def presses(pr):
+        return int(pr("pointer").split()[3])
+
+    def two():
+        """A, then B over it and active; a point of A that B does not cover."""
+        ids = []
+        for rgb in ("3355aa", "aa5533"):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in stack()}
+            pr(f"toplevel 300 200 {rgb}")
+            pr("frame 300")
+            ids.append(next(w["id"] for w in stack() if w["id"] not in before))
+        pa, pb = probes[-2], probes[-1]
+        a, b = byid(ids[0]), byid(ids[1])
+        # The cascade puts B below and right of A: A's top left is A's own.
+        at = (a["x"] + 10, a["y"] + 10)
+        check(b["focused"] and not a["focused"] and top() == ids[1] and not (b["x"] <= at[0] < b["x"] + b["width"] and b["y"] <= at[1] < b["y"] + b["height"]),
+              f"{name}: two windows, the second active and on top, a point of the first uncovered (set-up)")
+        pa("order")
+        pb("order")
+        return pa, ids[0], pb, ids[1], at
+
+    def close_all():
+        while probes:
+            probes.pop().close()
+        wait_for(lambda: not stack(), 3)
+
+    def held(pr, at):
+        """A press on `at`, delivered and read, still held."""
+        b0 = presses(pr)
+        ctl_ask({"cmd": "test_motion", "x": at[0], "y": at[1]})
+        ctl_ask({"cmd": "test_button", "x": at[0], "y": at[1], "state": "press", "still": True})
+        return wait_for(lambda: presses(pr) > b0, 2)
+
+    def release(at):
+        ctl_ask({"cmd": "test_button", "x": at[0], "y": at[1], "state": "release", "still": True})
+        time.sleep(0.2)
+
+    try:
+        # The order: the press reaches the app while its window is still
+        # inactive; the window comes forward at the release.
+        pa, ia, pb, ib, at = two()
+        seen = held(pa, at)
+        during = (byid(ia).get("focused"), top())
+        o1 = pa("order")
+        release(at)
+        o2 = pa("order")
+        ob = pb("order")
+        check(seen and o1 == "order press" and during == (False, ib),
+              f"{name}: a press on an inactive window reaches its app first, the window not raised or activated while held: {o1}, focused and top {during} (C1)")
+        check(o2 == "order release kenter active" and byid(ia).get("focused") and top() == ia and ob == "order kleave inactive",
+              f"{name}: at the release it is raised and activated: {o2}; the other {ob} (C1)")
+        # The next press on the now active window is an ordinary one.
+        held(pa, at)
+        release(at)
+        o3 = pa("order")
+        check(o3 == "order press release", f"{name}: a press on the active window: {o3}, nothing else (C1)")
+        close_all()
+
+        # A menu opened by the first click: a popup grab with the press's
+        # serial activates the window at once.
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = pa("popup 100 60 22aa22 grab last")
+        t = top()
+        release(at)
+        o = pa("order").split()
+        active_first = "active" in o and "release" in o and o.index("active") < o.index("release")
+        check(r == "ok done 0" and t == ia and active_first,
+              f"{name}: a popup grab with the first press's serial is taken and raises and activates the window at once: {r}, top {t}, {' '.join(o)} (C1)")
+        close_all()
+
+        # A title bar the app draws: a move with the press's serial raises
+        # and activates at once, and moves.
+        pa, ia, pb, ib, at = two()
+        a0 = byid(ia)
+        held(pa, at)
+        r = pa("move")
+        f = (byid(ia).get("focused"), top())
+        ctl_ask({"cmd": "test_motion", "x": at[0] + 40, "y": at[1] + 30})
+        release((at[0] + 40, at[1] + 30))
+        a1 = byid(ia)
+        check(r == "ok" and f == (True, ia) and (a1["x"] - a0["x"], a1["y"] - a0["y"]) == (40, 30),
+              f"{name}: a move with the first press's serial raises and activates at once, and moves: focused and top {f}, moved by {(a1['x'] - a0['x'], a1['y'] - a0['y'])} (C1)")
+        close_all()
+
+        # A drag out of an inactive window: it stays behind and inactive,
+        # through the drop.
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = pa("drag")
+        b = byid(ib)
+        over = (b["x"] + b["width"] // 2, b["y"] + b["height"] // 2)
+        ctl_ask({"cmd": "test_motion", "x": over[0], "y": over[1]})
+        mid = (byid(ia).get("focused"), top())
+        release(over)
+        end = (byid(ia).get("focused"), top())
+        check(r == "ok" and mid == (False, ib) and end == (False, ib) and byid(ib).get("focused"),
+              f"{name}: a drag out of an inactive window leaves it behind and inactive: during {mid}, after the drop {end} (C1)")
+        close_all()
+    finally:
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
+
+
 def stuck(renderer, target, work):
     """D202 point 2: a window whose app is not answering is darkened, with a
     spinner, and moves from anywhere in it (not fullscreen); with the styled
@@ -4513,7 +4647,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, pieces, pieces_review, faults]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, pieces, pieces_review, faults]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
