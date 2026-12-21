@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:37Z
+updated: 2026-12-21T23:56Z
 ---
 
 ## Goal
@@ -96,3 +96,4 @@ The coordinator's design: the compositor reports the session ready only when eve
   - A shell piece that reserves space says so (reserves = yes in its piece file; kit's shell-piece --reserves; --shell-reserving for a command line), and READY waits until a layer surface of it holds a non-zero zone, to the 2 s bound, with a warning naming the piece if it never does.
   - Seen failing first at the commit before the fix: the compositor's own check (READY with the whole screen usable, a window's bottom at 580 against a zone from 568) and the framework's check of the real strip under our compositor (4 of 4 failing); 4 of 4 passing after.
   - To watch: if the strip's first frame ever comes later than 2 s, READY goes at the bound and the first windows are placed against the whole screen again. Not yet seen on an image: the next pin move carries it.
+- 2026-12-21T23:56Z Measured on real hardware by the Mac coordinator, 2026-12-21 (an M1 laptop, the play set from the image at c44922df, started cold from a network disk): the strip drew its first frame after 5,499 ms, past the 2,000 ms bound, the compositor logged the WARN naming painter, background and dev-strip, and the Demo window was placed with its bottom edge behind the strip. This is the risk written down when the fix landed. The bound cannot be made long enough for every start; the remedy is to fit again, once, a window that was placed before a reserving piece arrived and that the person has not touched. Given to the scale agent with T361, which builds the same mechanism for a change of scale.

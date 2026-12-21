@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:28Z
+updated: 2026-12-21T23:56Z
 ---
 
 ## Goal
@@ -39,3 +39,8 @@ Not in this task: where a new window opens (the placement rule itself), and whet
   - At the head, unchanged compositor: 22 of 40 fail, on both renderers (11 each): the untouched window of a bounds-keeping client stays at the corner at the fitted size; a client that ignores its bounds is not fitted at 1.5; a moved window, a window of which only a side fits, a maximized or fullscreen window taken out at 1.5, and a window through a reserving piece that comes and goes or stays, are not back at 1.
   - The checks that a window moved or resized by the person, or resized by its client, stays as it is pass at the head too, as they should: the head never puts a window back.
   - With the change: 40 of 40 pass on both renderers, on the remote machine.
+- 2026-12-21T23:47Z Pushed kit/t361-after-scale at 6c2678d9 (checks at 52d6c9ad, the change on top).
+  - On the remote machine with the change: unit tests 27 passed; clippy clean; scale_after 40 of 40 on both renderers.
+  - A full headless run there finished, but its output was cut by my own filter, so its verdict is not known; the desktop workflow's run is the proof.
+  - Part 2 written up, not built (coordinator, #973): the proposal's 6.4, 'Two windows side by side at a fractional scale', with a worked example at 1.5; the README points there.
+- 2026-12-21T23:56Z Added 2026-12-21 from the first run on real hardware (T351's log): when the usable area shrinks because a reserving surface arrives late, a window that no longer fits and that the person has not touched is fitted again once, by the same mechanism as at a change of scale. A window the person has moved or resized stays where they put it; whether those should move too stays a question for the owner.

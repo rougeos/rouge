@@ -5,7 +5,7 @@ status: in-progress
 owner: board tool agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:47Z
+updated: 2026-12-21T23:48Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
 
 ## Done when
 
-- [ ] A proposal in a page, read by the coordinator before building: the commands, what each prints, where the listener keeps what it has already told, and what replaces each hand-made pipeline in AGENTS.md
+- [x] A proposal in a page, read by the coordinator before building: the commands, what each prints, where the listener keeps what it has already told, and what replaces each hand-made pipeline in AGENTS.md
 - [ ] tools/task listen (or the name agreed): blocks, and exits printing what needs its caller: a task the owner created or answered in the given areas, a message in a thread for an agent's task, a task with an agent at work and no log entry for a given time; nothing is lost between two runs, nothing is told twice, and no filter is needed for the caller's own new tasks
 - [ ] Read commands with no pipe needed, each with --json: what waits on the owner (the inbox), what is in progress with its owner, last entry's age, open items and whose turn, and what looks finished or abandoned
 - [ ] The tool's own tests cover each, including two listeners at once and a task file caught half written
@@ -35,3 +35,12 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
   - What a listener has told is kept per name under the main checkout's gitignored build/task-listen/; no change to the task files' format; watch unchanged.
   - The caller's own new tasks: new --as NAME records them as told for NAME.
   - Starting on the read commands and tests while the coordinator reads it.
+- 2026-12-21T23:47Z checked: A proposal in a page, read by the coordinator before building: the commands, what each prints, where the listener keeps what it has already told, and what replaces each hand-made pipeline in AGENTS.md
+- 2026-12-21T23:47Z The agent's proposal read and agreed by the coordinator: three commands, no change to the task files, watch kept. listen --as NAME (areas for a coordinator, tasks for an agent) blocks and exits with what needs its caller: new, answered, quiet (100 minutes by default), an owner's thread message nobody has seen, a thread message, done; what it has told is kept per name under the gitignored build/, so an event that came while nobody listened is told at the next run, once; new --as NAME marks the caller's own tasks as told, which removes the need for any filter. inbox and status (with --stale) answer the usual questions, each with --json. Added by the coordinator: a command that shows which listeners are alive; a several-line answer printed whole; the name from the environment; the count of tasks taken as already told on a first run.
+- 2026-12-21T23:48Z checked: A proposal in a page, read by the coordinator before building: the commands, what each prints, where the listener keeps what it has already told, and what replaces each hand-made pipeline in AGENTS.md
+- 2026-12-21T23:48Z The coordinator agreed to build it as proposed, with four additions:
+  - listen --who (each listener, its scope, since when, alive or dead);
+  - an answer printed whole;
+  - new --as also from an environment variable (TASK_AS);
+  - a first run says on stderr how many tasks it took as already told.
+  - Proposal sent on to the os and mac coordinators, asking only what would stop them moving.
