@@ -473,7 +473,12 @@ def text_lines(text, what):
 # The sections `reflow` lays out, and what may start a line of the new text that did not start
 # one in the old: a bullet ('- ') in a goal or a result; nothing in a question, whose lines the
 # app draws as plain text (choice.tsx), so a dash would show as a dash.
-REFLOW_SECTIONS = ("Goal", "Result", "Choice")
+REFLOW_SECTIONS = ("Goal", "Result", "Choice", "Log", "Done when")
+# An entry of the Log or an item of 'Done when' may go on over several lines: its first line as
+# always ('- <time> text', '- [ ] text'), then each further line indented by two spaces as an item of
+# its own ('  - text'). The app draws them as a list under the entry; every reader of the first
+# line (the last log line, the items that 'check' counts) is unchanged.
+SUB_RE = re.compile(r"^ {2,}- (\S.*)$")
 BULLET_RE = re.compile(r"^\s*- ")
 # The start of a line that the app's Markdown (markdown.ts) would draw as something other than
 # text or a bullet: a heading, another list's marker, a code fence; and a rule.
@@ -675,8 +680,9 @@ def cmd_start(folder, args):
 
 
 def cmd_log(folder, args):
-    text = one_line(args.text, "the log text")
-    update(folder, args.id, lambda t: t.append_to_section("Log", [log_line(text)]))
+    # Several lines make one entry: the first after the time, the others as '  - ' lines under it.
+    text = entry_lines(args.text, "the log text")
+    update(folder, args.id, lambda t: t.append_to_section("Log", [log_line(text[0])] + text[1:]))
     return 0
 
 
@@ -834,10 +840,83 @@ def cmd_ask(folder, args):
     return 0
 
 
+def entry_lines(text, what):
+    """Text of one or more lines as an entry: the first line, then '  - line' for each further
+    one (spaces folded, a '- ' the writer put in front dropped, blank lines dropped)."""
+    lines = [" ".join(l.split()) for l in text.splitlines()]
+    lines = [l for l in lines if l]
+    if not lines:
+        raise TaskError(f"{what} is empty")
+    rest = [re.sub(r"^- ", "", l) for l in lines[1:]]
+    return [lines[0]] + [f"  - {l}" for l in rest if l and l != "-"]
+
+
+def log_head(line):
+    m = re.match(r"^- (\S+) (\S.*)$", line)
+    if m and STAMP_RE.match(m.group(1)) and valid_stamp(m.group(1)):
+        return m.group(1), m.group(2)
+    return None
+
+
+def check_head(line):
+    m = CHECK_RE.match(line)
+    return ((m.group(1), m.group(2)), m.group(4)) if m else None
+
+
+def read_entries(lines, head, name, what):
+    """[(key, text words, [lines])] of a Log or a 'Done when' list; refuses a line that is neither
+    an entry nor an indented '  - ' line under one."""
+    out = []
+    for line in lines:
+        if not line.strip():
+            continue
+        h = head(line)
+        if h:
+            out.append([h[0], h[1].split(), [line]])
+            continue
+        m = SUB_RE.match(line)
+        if m and out and not (name == "Done when" and m.group(1).startswith("[")):
+            out[-1][1] += m.group(1).split()
+            out[-1][2].append(line)
+            continue
+        raise TaskError(f"{what}: the line {line!r} is neither an entry nor a '  - ' line under one")
+    return out
+
+
+def reflow_entries(t, title, raw, lines, start, end):
+    """The new lines of a Log or a 'Done when' laid out again: each entry keeps its time or its
+    check mark, its place and its words. Entries the file has after the last one given (written
+    since) are kept as they are. Returns (first, stop, new lines) or None when nothing changes."""
+    head = log_head if title == "Log" else check_head
+    body = [i for i in range(start + 1, end) if lines[i].strip()]
+    if not body:
+        raise TaskError(f"{t.name}: its {title} is empty")
+    first, stop = body[0], body[-1] + 1
+    old = read_entries([l.rstrip("\r\n") for l in lines[first:stop]], head, title, f"{t.name}: its {title}")
+    given = [l.rstrip() for l in raw.splitlines()]
+    new = read_entries(given, head, title, f"the new {title}")
+    if not new:
+        raise TaskError(f"the new {title} is empty")
+    if len(new) > len(old):
+        raise TaskError(f"{t.name}: the new {title} has {len(new)} entries, the file {len(old)}")
+    for n, (a, b) in enumerate(zip(old, new), 1):
+        if a[0] != b[0]:
+            raise TaskError(f"{t.name}: entry {n} of the {title} starts {a[2][0][:40]!r}, the new one {b[2][0][:40]!r}")
+        if a[1] != b[1]:
+            at = next((i for i in range(min(len(a[1]), len(b[1]))) if a[1][i] != b[1][i]), min(len(a[1]), len(b[1])))
+            raise TaskError(f"{t.name}: entry {n} of the {title} ({a[2][0][:30]!r}): the words differ at word {at + 1}: "
+                            f"{' '.join(a[1][max(0, at - 3):at + 3])!r} (old) against {' '.join(b[1][max(0, at - 3):at + 3])!r} (new)")
+    out = [l for e in new for l in e[2]] + [l for e in old[len(new):] for l in e[2]]
+    if out == [l.rstrip("\r\n") for l in lines[first:stop]]:
+        return None
+    return first, stop, out
+
+
 def cmd_reflow(folder, args):
     """Lays out a goal, a result or a question again, in lines, paragraphs and (in a goal or a
     result) bullets, from standard input, and refuses any change of words: the old and the new text
-    must have the same words, in the same order, once the bullets are removed.
+    must have the same words, in the same order, once the bullets are removed. A Log or a 'Done
+    when' is laid out entry by entry (reflow_entries): each keeps its time or its check mark.
     For a Choice only the question is laid out; its options and its 'Lean:' line stay byte for
     byte. It changes no fact, so it writes nothing in the Log and leaves `updated` as it is."""
     title = args.section
@@ -845,13 +924,28 @@ def cmd_reflow(folder, args):
         raise TaskError(f"--section is one of {', '.join(REFLOW_SECTIONS)}")
     raw = sys.stdin.read()
     is_choice = title == "Choice"
-    new = question_lines(raw) if is_choice else text_lines(raw, f"the new {title.lower()}")
+    is_list = title in ("Log", "Done when")
+    new = None if is_list else question_lines(raw) if is_choice else text_lines(raw, f"the new {title.lower()}")
     path = find_task(folder, args.id)
     with FolderLock(folder):
         t = read_task(path)
         lines, start, end = t.section(title)
         if start is None:
             raise TaskError(f"{t.name}: has no '## {title}' section")
+        if is_list:
+            change = reflow_entries(t, title, raw, lines, start, end)
+            if change is None:
+                print(f"{t.get('id')} {title} unchanged")
+                return 0
+            if args.dry_run:
+                print(f"{t.get('id')} {title} would be laid out")
+                return 0
+            first, stop, new = change
+            lines[first:stop] = [l + t.nl for l in new]
+            t.body = "".join(lines)
+            write_atomic(path, t.text())
+            print(f"{t.get('id')} {title} laid out")
+            return 0
         if is_choice:
             choice = read_choice(t)
             if choice[3]:
@@ -1201,14 +1295,18 @@ def validate_task(folder, name, ids, areas=None):
             elif am.group(2) and choice is not None and int(am.group(2)) not in choice[1]:
                 problems.append(f"answer line {line!r} names an option that does not exist")
     _, start, end = t.section("Log")
+    seen_entry = False
     if start is not None:
         for i in range(start + 1, end):
             line = lines[i].rstrip("\r\n")
             if not line.strip():
                 continue
+            if SUB_RE.match(line) and seen_entry:
+                continue  # a further line of the entry above
             lm = re.match(r"^- (\S+) ", line)
             if not lm or not (STAMP_RE.match(lm.group(1)) and valid_stamp(lm.group(1))):
                 problems.append(f"log line {line!r} does not start with '- YYYY-MM-DDTHH:MMZ '")
+            seen_entry = True
     return problems
 
 
@@ -1268,7 +1366,7 @@ def main(argv=None):
     s.add_argument("--owner")
     s.add_argument("--note")
 
-    s = sub.add_parser("log", help="add a log line")
+    s = sub.add_parser("log", help="add a log entry (text of several lines: the first, then the others as items under it)")
     s.add_argument("id")
     s.add_argument("text")
 
@@ -1303,7 +1401,7 @@ def main(argv=None):
     s.add_argument("--option", type=int, metavar="N", help="the option chosen, counted from 1")
     s.add_argument("--text", help="a written answer, or a note with --option")
 
-    s = sub.add_parser("reflow", help="lay out a Goal, Result or Choice's question again from standard input; "
+    s = sub.add_parser("reflow", help="lay out a Goal, Result, Choice's question, Log or Done when again from standard input; "
                                       "refused unless the words are the same, in the same order")
     s.add_argument("id")
     s.add_argument("--section", required=True, metavar="|".join(REFLOW_SECTIONS))

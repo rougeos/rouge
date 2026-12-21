@@ -719,6 +719,74 @@ class TaskToolTest(unittest.TestCase):
         self.assertIn(new, text)
         self.assertEqual(len(re.findall(r" line \d$", text, re.M)), 8)
 
+    def test_a_log_entry_of_several_lines(self):
+        self.areas()
+        r = self.ok("new", "Entries", "--owner", "an agent", "--area", "kit", "--goal", "g")
+        tid, path = r.stdout.split()
+        self.ok("log", tid, "First sentence.\n\nSecond   sentence.\n- Third, with a dash given.")
+        self.ok("log", tid, "one line")
+        text = self.read(path)
+        self.assertRegex(text, r"## Log\n\n- \S+ First sentence\.\n  - Second sentence\.\n  - Third, with a dash given\.\n- \S+ one line\n$")
+        self.ok("validate")
+        # the last entry is read from its first line, under lines included
+        self.ok("ask", tid, "Which?", "--option", "a", "--option", "b")
+        self.ok("answer", tid, "--option", "1")
+        r = self.ok("reflow", tid, "--section", "Log", stdin="\n".join(self.log_lines(path)))
+        self.assertEqual(r.stdout.strip(), f"{tid} Log unchanged")
+        log = self.log_lines(path)
+        stamp, rest = re.match(r"^- (\S+) (.*)$", log[-1]).groups()
+        self.assertTrue(rest.startswith("answered:"))
+        new = log[:-1] + [f"- {stamp} answered:", f"  - {rest[len('answered: '):]}"]
+        self.ok("reflow", tid, "--section", "Log", stdin="\n".join(new))
+        self.assertEqual(self.ok("watch", "--area", "kit", "--once").stdout, f"{tid} answered Entries\n")
+        self.ok("validate")
+        # a line that is neither an entry nor under one is a problem of validate
+        with open(path, "a") as f:
+            f.write("loose text\n")
+        self.assertIn("log line 'loose text'", run(self.tasks, "validate").stdout)
+
+    def log_lines(self, path):
+        return [l for l in self.read(path).split("## Log\n", 1)[1].splitlines() if l.strip()]
+
+    def test_reflow_of_the_log_and_done_when(self):
+        tid, path = self.new("Log", "--done-when", "Measured on the Mac. And on Linux, twice.", "--done-when", "On main.")
+        self.ok("log", tid, "measured: 12 px. The bar sits inside. Both scales.")
+        self.ok("log", tid, "second entry")
+        self.ok("check", tid, "2")
+        before = self.read(path)
+        log = self.log_lines(path)
+        s1 = re.match(r"^- (\S+) ", log[0]).group(1)
+        good = [f"- {s1} measured: 12 px.", "  - The bar sits inside.", "  - Both scales.", log[1]]
+        for bad in [
+            [f"- {s1} measured: 12 px.", "  - The bar sits outside.", "  - Both scales.", log[1]],      # a word
+            [f"- {s1} measured: 12 px. The bar sits inside.", log[1], "  - Both scales."],              # moved to another entry
+            [log[1], log[0]],                                                                        # order
+            ["- 2026-12-01T10:00Z measured: 12 px. The bar sits inside. Both scales.", log[1]],       # a time
+            [f"- {s1} measured: 12 px.", "The bar sits inside. Both scales.", log[1]],                  # not indented as an item
+            [f"- {s1}", "  - measured: 12 px. The bar sits inside. Both scales.", log[1]],             # nothing left on the entry's line
+            good + ["- 2026-12-01T10:00Z an entry the file does not have"],
+        ]:
+            r = run(self.tasks, "reflow", tid, "--section", "Log", stdin="\n".join(bad))
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+        self.assertEqual(self.read(path), before)
+        # the first entry only: the ones after it, as if written since, are kept
+        self.ok("reflow", tid, "--section", "Log", stdin="\n".join(good[:3]))
+        text = self.read(path)
+        self.assertIn("\n".join(good) + "\n", text)
+        self.assertEqual(text.count("checked: On main."), 1)
+        self.assertEqual(re.sub(r"\n  - ", " ", text), before)  # no log line, no new time, nothing else
+        self.ok("validate")
+        # Done when: an item keeps its mark; check counts items, not the lines under them
+        self.ok("reflow", tid, "--section", "Done when", stdin="- [ ] Measured on the Mac.\n  - And on Linux, twice.\n- [x] On main.")
+        self.fails("reflow", tid, "--section", "Done when", stdin="- [x] Measured on the Mac.\n  - And on Linux, twice.\n- [x] On main.")
+        self.fails("reflow", tid, "--section", "Done when", stdin="- [ ] Measured on the Mac.\n  - [ ] And on Linux, twice.\n- [x] On main.")
+        self.ok("check", tid, "1")
+        text = self.read(path)
+        self.assertIn("- [x] Measured on the Mac.\n  - And on Linux, twice.\n- [x] On main.\n", text)
+        self.fails("check", tid, "3")
+        self.ok("validate")
+
     def test_choice_validation_and_old_files(self):
         head = "---\nid: {id}\ntitle: t\nstatus: queued\nowner: the owner\narea: kit\ncreated: 2026-12-01\n" \
                "updated: 2026-12-01T10:00Z\nblocked: waiting for the owner's choice\n---\n\n## Goal\n\ng\n"
