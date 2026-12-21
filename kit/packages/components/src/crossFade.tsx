@@ -11,11 +11,12 @@
 // element where it last stood, out of the layout, so the two cross in the same place. The first
 // render draws the content at rest: only a layer made by a change enters. The box takes the new
 // content's size on the design's `spring-settle` (`resize`), so what sits beside it slides rather
-// than jumps. A change that arrives while a cross-fade plays waits for it to end, then cross-fades
-// to the latest content, skipping those in between (`whileChanging`): at most one layer leaves
-// while one arrives, and it always ends on the latest. Under reduced motion the renderer drops the
-// blur and keeps a short fade.
-import { useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+// than jumps. Every change starts at once, also one that comes while a cross-fade plays: the content
+// that was arriving leaves from where it is, so the latest content is the one coming in from the
+// frame after its change (T342: a change held until the fade in progress had ended made quick
+// changes lag; the owner, 2026-12-21: "more glitchy than it was before ... It was way better
+// before."). Under reduced motion the renderer drops the blur and keeps a short fade.
+import { useLayoutEffect, useRef, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";
 
@@ -27,8 +28,6 @@ import { Row } from "./row.tsx";
 // throws away changes nothing.
 interface Drawn {
   readonly key: string;
-  readonly children: ReactNode;
-  readonly changedAt: number;
   readonly count: number;
   readonly isEntering: boolean;
 }
@@ -55,10 +54,6 @@ export interface CrossFadeProps {
   /** How much the content blurs as it fades: by its size (the default: an eighth of its smaller
    *  side, 2 to 12 points), a radius in points, or `none` for a plain cross-fade. */
   readonly blurFade?: "bySize" | "none" | 1 | 2 | 3 | 4 | 6 | 8 | 12;
-  /** A change that arrives while a cross-fade plays: waits for it to end and then goes to the
-   *  latest content (`wait`, the default), or starts at once, the arriving content leaving from
-   *  where it is (`interrupt`). */
-  readonly whileChanging?: "wait" | "interrupt";
   /** Announce each change to assistive technology, as a status. Off by default. Either way only
    *  the content shown is read, never the leaving one. */
   readonly isLive?: boolean;
@@ -126,43 +121,27 @@ const Words = tiwi.text`
 //
 
 export const CrossFade: FC<CrossFadeProps> = props => {
-  const { children, contentKey, align = "start", resize = "animated", duration = 250, blurFade = "bySize", whileChanging = "wait", isLive, label, className, testID } = props;
+  const { children, contentKey, align = "start", resize = "animated", duration = 250, blurFade = "bySize", isLive, label, className, testID } = props;
   const isText = typeof children === "string" || typeof children === "number";
   const key = contentKey === undefined ? (isText ? String(children) : "") : String(contentKey);
   const blur = typeof blurFade === "number" ? (`pt${blurFade}` as const) : blurFade;
   const drawn = useRef<Drawn | undefined>(undefined);
-  // A change held back while a cross-fade plays is shown by a render this wakes.
-  const [, setWake] = useState(0);
   const last = drawn.current;
-  const isChange = last !== undefined && last.key !== key;
-  const now = performance.now();
-  const isHeld = isChange && whileChanging === "wait" && now - last.changedAt < duration;
-  // While a change is held, the content drawn stays the last one. Otherwise it is the content
-  // given: a new layer for a change, the same layer (with its new children) when only the
-  // children changed under the same key.
-  const shown: Drawn = isHeld
-    ? last
-    : isChange
-      ? { key, children, changedAt: now, count: last.count + 1, isEntering: true }
-      : { key, children, changedAt: last?.changedAt ?? -Infinity, count: last?.count ?? 0, isEntering: last?.isEntering ?? false };
-  const shownText = typeof shown.children === "string" || typeof shown.children === "number" ? String(shown.children) : undefined;
+  // A new layer for a change; the same layer, with its new children, when only the children
+  // changed under the same key.
+  const shown: Drawn = last !== undefined && last.key !== key
+    ? { key, count: last.count + 1, isEntering: true }
+    : { key, count: last?.count ?? 0, isEntering: last?.isEntering ?? false };
+  const shownText = isText ? String(children) : undefined;
 
   useLayoutEffect(() => {
     drawn.current = shown;
   });
 
-  useEffect(() => {
-    if (!isHeld) {
-      return undefined;
-    }
-    const timer = setTimeout(() => setWake((n) => n + 1), Math.max(0, last.changedAt + duration - performance.now()) + 1);
-    return () => clearTimeout(timer);
-  });
-
   return (
     <Layout $align={align} $resize={resize} className={className} role={isLive ? "status" : undefined} aria-label={label ?? shownText} testID={testID}>
       <Layer key={shown.count} $enter={shown.isEntering} $duration={`ms${duration}`} $blur={blur} role="none" testID={testID && `${testID}-${shown.count}`}>
-        {shownText === undefined ? shown.children : <Words role="none">{shownText}</Words>}
+        {shownText === undefined ? children : <Words role="none">{shownText}</Words>}
       </Layer>
     </Layout>
   );
