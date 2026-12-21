@@ -5,7 +5,7 @@ status: in-progress
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:23Z
+updated: 2026-12-21T12:25Z
 ---
 
 ## Goal
@@ -55,3 +55,4 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
 - 2026-12-21T12:23Z checked: Command-Return (Control-Return on Linux) sends the answer from the text field and with the focus on an option or elsewhere in the form; it does nothing when Send is disabled (nothing picked and nothing written, or a send in progress)
 - 2026-12-21T12:23Z checked: The Send button tells its shortcut the way our controls do (a tooltip or the command's own label), not a new text in the form
 - 2026-12-21T12:23Z checked: Behaviour checks: sent from the field, sent from a picked option, not sent when empty; the thread's field unchanged
+- 2026-12-21T12:25Z Landed on main (3752b9ee): run 50794617362 read by the coordinator (every arm64 job green; x86_64 green but its second behaviour shard, still running, which decides no run) and the app's code read. Left: the owner's Tasks app restarted on it (after the main checkout's module is rebuilt on the new renderer pin, and only when no answer is being written), and the key tried on macOS.

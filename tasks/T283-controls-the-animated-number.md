@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:16Z
+updated: 2026-12-21T12:28Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -196,3 +196,5 @@ A number whose digits move when it changes, as when counting down a time; an all
   - Fix in 9th commit of the round (see the next entry): the start is taken at commit. The dips now print frame times and element ids, to confirm or refute this on the next run.
   - x86_64 behaviour-1 failed settled.files.open-folder (the Files app, not this change; it passed in the previous run).
 - 2026-12-21T12:16Z The fix is commit 09e84496, pushed; a new workflow run.
+- 2026-12-21T12:28Z Main merged (d1331ad7: main's pin is fa381538 too, the edge fade landed; conflicts in style.rs's merge list and the fork's README resolved, both notes kept). never-blank back to its strict form (every frame, 0.2 or more), bbd2aae8, pushed; a new workflow run replaces the one on 09e84496.
+  - x86_64 settled.files.open-folder (run 50793883605): one bad sample at 98 ms, frame 2, in the prototypes' Files app, which uses none of what this change touches; it passed in this branch's previous run and in main's last four runs' x86_64 jobs.

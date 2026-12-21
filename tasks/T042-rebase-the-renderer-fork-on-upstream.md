@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T12:15Z
+updated: 2026-12-21T12:35Z
 ---
 
 ## Goal
@@ -135,3 +135,12 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 - 2026-12-21T12:15Z port: patched gained fa381538 (blur trail, T283) and b928a1ff (shell appearance, T330): both ported onto patched-2026-12-21, now db06518f (the trail into upstream's finite_or clamps, with the shared transition cache comparing it; the appearance into rune-host). d4eb1a3f and 7a0aeb0b stay unported, as ruled.
   - Features: web-browser, web-video, pdf-preview and jspi off (coordinator's ruling); devtools, terminal-grid and memory-inspect stay on with tooling and desktop-shell, which imply them. The cost is being measured on the remote: run 20261221-121501-f446, two cold builds of the native module (all on, then four off), T042's only remote job.
   - Metal libraries (5c1ddd2d): from the source, a changed shader source never matches a stale library, so macOS compiles it from WGSL at run time (same picture, slower start); the gate does not wait for them (the coordinator's #662).
+- 2026-12-21T12:29Z The port's first full arm64 run (50794459437, kit/t042-rebase 6d618798 on the fork's 7b25bdb0) failed, as a first run of a port may: the builds, the compositor, behaviour-1 and all 714 pictures pass; six groups fail:
+  - (1) the sidebar's rows off their place during a glide (9 checks) and (2) the end fade above an inset after a scroll (2 checks), likely one cause in our ported fade patch;
+  - (3) a window not zoomed by a double press on its bar, (4) a shell overlay not covering its button, (5) capture rectangles empty at scale 1 for some controls: a Wayland group, where upstream now has its own stack;
+  - (6) one canvas entry of 193 changing between its first two frames.
+  - Ruled: sort each into our port's fault, a changed assumption, or upstream's own regression before fixing, in that order; an upstream regression goes into the reading's tripwires as evidence. The pin on main does not move.
+- 2026-12-21T12:35Z Measured on the remote machine (cold release build of the native module, arm64, 6 jobs, no compile cache), the port against today's pin:
+  - build time 1:32 against 1:54 (19% less); peak memory of one compile 3.25 GB against 5.93 GB (45% less: upstream split its main crate); module 37.9 MB against 41.0 MB (7.7% smaller).
+  - The four unused features off save about 6% of build time and nothing in size (the link already drops what kit never calls); they stay off. The three that ride along with features we use cost nothing measurable once linked.
+  - First two failing groups sorted: the fade above an inset (and probably the sidebar's glide) is our port missing upstream's new scroll-only path of 2026-12-20, which recomputes the edge fade without our insets: our port's fault, fix on the port's fork branch, being proven.

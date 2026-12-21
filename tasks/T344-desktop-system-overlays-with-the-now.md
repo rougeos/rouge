@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:25Z
+updated: 2026-12-21T12:27Z
 preview: canvas kit/t344-overlays-motion: Desktop: overlay with the now-playing motion (compare)
 ---
 
@@ -97,3 +97,10 @@ A design round with the owner in the focused canvas: the liquid pills stay as th
 - 2026-12-21T12:25Z Coordinator's word on the pill's end: it is T347, another agent's (a renderer change with its own design round); T344 does not wait for it.
   - T344's motion is verified as settled at iteration 3: checks first, then the workflow, after T313 lands and main is merged in.
   - The volume-to-brightness check is written on what the owner saw (the content changes, the pill keeps its shape), not on CrossFade's waiting, which T342 may change.
+- 2026-12-21T12:27Z Checks written (94517007, pushed with [skip ci]): a test app with the settled values and seven checks in the prototypes' behaviour tests.
+  - go.hidden-at-first, go.announced (a status, "Volume, 63%"), go.focus-stays, go.not-focusable.
+  - go.starts-at-half (116 by 22 in the middle of the bar), go.comes-to-rest (232 by 44, 8 pt under the bar, last step under half a point, nothing past rest by more than one).
+  - go.content-moves-with-the-pill (the content's middle on the pill's in every drawn frame).
+  - go.another-kind-keeps-the-pill (volume to brightness: the name changes, the pill stays at rest within half a point; written on what is seen, not on CrossFade's waiting).
+  - go.leaves.
+  - Running on the remote machine (20261221-122700-a721); the workflow waits for T313 to land.

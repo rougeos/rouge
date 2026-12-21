@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:24Z
+updated: 2026-12-21T12:30Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
 
 ## Done when
 
-- [ ] A short note: how corners are drawn today (where, with which exponents), what the established models are for a smoother, longer corner, and the smallest change proposed, with its cost
+- [x] A short note: how corners are drawn today (where, with which exponents), what the established models are for a smoother, longer corner, and the smallest change proposed, with its cost
 - [ ] A canvas entry shows a pill with live controls for the end's length and smoothing, beside today's end, at 1x and 2x, light and dark; previewed from this task
 - [ ] The owner has chosen the values; their words are in the log
 - [ ] After the owner's word: the style value's name agreed with the coordinator, checks (pictures at both scales, the resolver and conformance lines), the fork commit with its note and proving check, the workflow run, landed; the overlay and now-playing pills use it
@@ -30,3 +30,13 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
 ## Log
 
 - 2026-12-21T12:24Z started
+- 2026-12-21T12:30Z Phase 0 note written: kit/docs/proposals/pill-ends.md on kit/t347-pill-ends.
+  - Today: sd_continuous in every draw and clip path; a pill's end is a superellipse of the half height, n = 2.14, its run clamped to the half height everywhere.
+  - Measured along the curve, today's curvature climbs from zero to 0.9 of the circle's within the last few percent: the jump the owner sees.
+  - Proposed: one value, the corner smoothing s (0 to 1): each end |x/(L m)|^nx + |y/m|^2 = 1 with L = 1 + s and nx = 2 + 2s; the tip keeps the half circle's curvature, the curvature falls smoothly to zero at the edge.
+  - Carried as a tagged pill radius (no new instance field); absent, nothing moves.
+- 2026-12-21T12:30Z checked: A short note: how corners are drawn today (where, with which exponents), what the established models are for a smoother, longer corner, and the smallest change proposed, with its cost
+- 2026-12-21T12:30Z The coordinator's rulings on the note: one value, corner-smoothing-* (style key cornerSmoothing) for the round, final name in phase 2; run and exponent as separate knobs, linked by default.
+  - The tagged radius is accepted for the round only, marked not final; for phase 2 the note weighs an explicit carrier and reads upstream's head.
+  - Before the first iteration: off-screen pictures of entries with continuous corners and pills from this worktree's module and from main's, compared byte for byte.
+  - No Metal library is regenerated.

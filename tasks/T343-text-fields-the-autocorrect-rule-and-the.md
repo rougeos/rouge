@@ -1,11 +1,11 @@
 ---
 id: T343
 title: Text fields: the autocorrect rule and the field's correction (stages 2 and 3)
-status: queued
+status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:51Z
+updated: 2026-12-21T12:35Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ Later, each its own task: the mark and the bubble (a design round with the owner
 - [ ] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
 - [ ] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
 - [ ] The patches are on the fork with their notes and proving checks, and in the port's table
+
+## Log
+
+- 2026-12-21T12:35Z started

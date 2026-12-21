@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:05Z
+updated: 2026-12-21T12:26Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ A shell surface follows the system's appearance, at start and when it changes.
 - 2026-12-21T12:05Z Correction to the cause, from the framework agent's check: the renderer's fallback does answer light on the image. The fault is timing: the portal starts on demand and has no Settings interface, so the answer arrives after the strip is shown, and a layer-shell surface on Linux never heard of it (a window hears through its redraw).
   - The check was written first and seen to fail at the current pin on the two cases that matter (a change while shown; an answer 4 s late, the image's case), and passes with the patch (5 of 5, and the shell part's 13).
   - The patch is read by the coordinator and pushed to the fork (b928a1ff, tag pin-2026-12-21j). The pin moves on main after the edge fade's landing, in one commit with the new behaviour part.
+- 2026-12-21T12:26Z The patch is on the fork as b928a1ff (tag pin-2026-12-21j). kit/t330-shell-appearance at 4b7d38a7 merges main (T315 in it), moves the pin to b928a1ff, deletes the proposed file, puts its note under In the pin, and makes the shell-appearance part live in shard 2. Workflow run 50800272483.
