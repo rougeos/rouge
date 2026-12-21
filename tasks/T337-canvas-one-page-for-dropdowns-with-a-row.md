@@ -5,7 +5,7 @@ status: in-progress
 owner: dropdowns agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:34Z
+updated: 2026-12-21T11:36Z
 preview: canvas kit/t337-dropdowns: Dropdowns
 ---
 
@@ -118,3 +118,5 @@ One page, found under the word the owner uses, that shows every kind of dropdown
 - 2026-12-21T11:34Z Design declared right by the owner (thread, 11:33Z, read in the task file by the coordinator): 'Let's ship the current values: 9 for icon to label, and -4 for submenu gap.' Verification started on the coordinator's word.
   - Phase 2: the values and the one-end layout become the menu list's own (the page's knobs and the tuning context go; the page stays as the Dropdowns page); a row that can be checked draws no shortcut (per row); the canvas's 'keywords' setting with 'dropdown' on the six entries; pictures and behaviour checks; docs.
   - The submenu gap of -4 replaces the point of space the owner asked for on 2026-12-18 (T125); the comments that quote that ask are rewritten to say what replaced it and when.
+- 2026-12-21T11:34Z Phase 2 started on the coordinator's word (11:34Z): checks first where behaviour changes, then the values and the layout in menuList, the round's way in removed, pictures, docs, remote suites, push, workflow.
+- 2026-12-21T11:36Z Checks first (e430584d, pushed with [skip ci]): submenu 4 pt over its menu (submenu.placement, submenu.gap, context.submenu-gap, submenu.flips-at-edge), menus.shortcut-and-chevron-at-end, menus.check-at-end, menus.checkable-row-no-shortcut (the test app's View gets shortcuts on its checkable rows and a submenu). Remote run 20261221-113621-d3a2 of parts main and menus, expected to fail before the change.

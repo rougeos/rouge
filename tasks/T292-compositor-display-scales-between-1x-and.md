@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:19Z
+updated: 2026-12-21T11:38Z
 ---
 
 ## Goal
@@ -137,3 +137,4 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - Left for a follow-up task after landing: one-pixel seams between neighbours in the exact way at fractional scales, and two lesser sampling points.
   - One finding was false (the protocols are registered).
 - 2026-12-21T11:19Z Outside review of 6a0b0542 back. The coordinator's rulings for this round: A1 to A4 (what a client can do: the bar piece's span, a cap on cursor and drag icon trees, shrink_sizes bounding its own inputs, a bound on the logical size) and B1 to B5 (one calculation for the shrink picture's size, popup grabs at a scale change, popups in each_surface, untouched and modes, place_again and a pending fit). Each with its check first. C1 and C2 are a follow-up task.
+- 2026-12-21T11:38Z Checks for this round written and committed locally (40895245), fixes written. The remote machine's two slots are busy: my runs queue there since 11:29 UTC (waiting on other work, not mine). The coordinator asked for one push at the end, so the CI workflow is not used to see the checks fail; I wait for a slot.

@@ -5,7 +5,8 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:29Z
+updated: 2026-12-21T11:38Z
+waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -146,6 +147,21 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T11:24Z agent, state: seen
 - 2026-12-21T11:24Z agent, state: working on it: the network icon with a tooltip first; the time's pixel snapping I'm looking into
 - 2026-12-21T11:29Z agent, state: network icon with tooltip done; the time's pixel stepping is in our scene's shader: needs a rebuild, about 3 minutes
+- 2026-12-21T11:34Z agent, iteration 16: Close the preview and open it again (a change in the scene's shader; the module is rebuilt)
+  - the time no longer steps a pixel at a time: the scene drew it from a picture placed at whole pixels; it now places and samples it between pixels, so it glides as it grows. At rest it is as sharp as before
+  - the time now blurs with the rest of the screen during the move (before, it stayed sharp)
+  - locking: the flakes now fly backward too, so the whole move plays in reverse
+  - the lag: the zoom was growing the gold scene itself, and a scene that changes size every frame starts over every frame (new textures each frame). Now only the interface grows and blurs; the scene makes its own move under it, as it did before. This should be much lighter
+  - Ethernet: the network icon, with the tooltip 'Ethernet: Connected' (the switch is gone)
+  - your turn: the sign-in and lock moves, and whether the lag is gone
+- 2026-12-21T11:37Z owner: That's much better, but the flakes animation is too dramatic. Also, the animation curve feels wrong. I want something much smoother.
+- 2026-12-21T11:37Z agent, state: seen
+- 2026-12-21T11:37Z agent, state: working on it: a gentler flight through the flakes and a smoother curve
+- 2026-12-21T11:38Z agent, iteration 17: Smoother and calmer (no rebuild needed: it is already on your screen)
+  - the curve: the screen, the desktop and the blur now move together on one exact sine ease in-out, over 1 s instead of 0.7 s. Before, the screen was on a spring that starts quickly, the flakes on a different ease, and the blur on a third, shorter one
+  - the flakes: the flight through them is gentler, travel 0.4 against 1 before
+  - two switches beside the screen to compare: Sign-in curve (sine in-out, cubic in-out, ease out, spring (before)) and Flight through the flakes (gentle, short, first design, long). The length stays in the knob panel (signIn: 0.7 to 1.5 s)
+  - your turn: the curve and the flight
 
 ## Done when
 
@@ -199,3 +215,9 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T11:22Z Owner, 2026-12-21 11:19Z, in the thread: 'Not sure that's a good icon for ethernet. / Locking should play the opposite animation. / Right now it's very laggy now that we've added the blur, so we'll have to see how that behaves on a dedicated system, because that's not viable this slow. We might have to revert to just fade if it's not better. / I'm not seeing the new animated text logic? Or at least it's still clipping, there should be an option for that now.'
   - Four wired icons to compare; reverse animation on lock; blur no longer driven per frame. Iteration 15.
   - The clip option is on the animated number's branch (T283), not on main yet; the coordinator lands it within the hour, then it is merged here.
+- 2026-12-21T11:34Z Owner, 2026-12-21 11:24Z, in the thread: 'During the lock animation, the time text appears to be animated in full pixels only, so the animation aliases. We need to support subpixel positioning. / The icon: let's go with the "network" icon, with a tooltip.'
+  - Settled: the network icon with the tooltip 'Ethernet: Connected' (72ca0a49).
+  - The pixel stepping was ours: the gold placed the time's mask at whole pixels. Now sampled between pixels; the time also blurs with the interface during the move; locking runs the flakes backward (gold.wgsl, gold.rs, scene.rs; rebuilt in the worktree).
+  - Found while doing it: the zoom of iteration 14 scaled the scene, whose size then changed every frame and rebuilt its textures each frame, likely the lag of 11:19Z. Now only the interface zooms. Iteration 16.
+- 2026-12-21T11:38Z Owner, 2026-12-21 11:37Z, in the thread: 'That's much better, but the flakes animation is too dramatic. Also, the animation curve feels wrong. I want something much smoother.'
+  - One exact sine in-out curve (cubic-bezier 0.37, 0, 0.63, 1) over 1 s for the screen, the desktop and the blur; travel 0.4. Switches to compare. Iteration 17.

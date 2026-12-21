@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T11:33Z
+updated: 2026-12-21T11:37Z
 ---
 
 ## Goal
@@ -109,3 +109,8 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Still open: probe C's second batch (scroll bar, presence opt-in), probes D and G on the workflow.
 - 2026-12-21T11:33Z port: c1e61dbb (T315 edge fade) ported last (91a388c56d, pushed). All patches up to 3c837460 plus c1e61dbb are now on the fork branch except the held, parked and probe-D ones.
   - waiting on the remote machine: my compile check (queued 11:19) is behind five other kit runs, with two running (one since 11:06); 14 minutes so far. Meanwhile the kit side of the branch (pins, features) goes on without a compile.
+- 2026-12-21T11:37Z port: the remote queue, for the bottleneck list:
+  - my compile check 20261221-111917-2398 was queued at 11:19 UTC and stopped unrun at 11:34 (15 minutes), on the coordinator's word
+  - ahead of it, on two slots: kit/t283-round3 (running since 11:06), kit/t042-probe-c (running since 11:16), kit/t042-patch-checks (queued 11:16), kit/t315-edge-fade (queued 11:17); behind it, by 11:32, five more (t336, t283, three of t292)
+  - moved to the workflow: kit/t042-rebase 27869692 pins the fork tip 91a388c5; the lock was moved with cargo update -p rune in an OrbStack machine under the light lock (about 2 minutes), and the run was started by hand (kit/tests/tools/ci macos: arm64 and the macOS compile, no x86_64, which the lock change would otherwise have added)
+  - finding: at the new base the lock holds 280 packages, 482 before (upstream carries its own Vulkan, D-Bus and Wayland crates in place of outside ones), which the image's vendored set will follow

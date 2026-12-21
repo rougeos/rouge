@@ -5,7 +5,8 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:30Z
+updated: 2026-12-21T11:39Z
+waiting: the owner
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -156,6 +157,29 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T11:30Z owner: Let's have a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap. Also, the curves are still not good. Look up the dynamic island curves online (and timing).
   - Notch version is pretty good for now.
 - 2026-12-21T11:30Z agent, state: seen
+- 2026-12-21T11:34Z agent, iteration 11: Iteration 11, after your ninth note (commit 789ba652, no rebuild). The notch is left as it was.
+  - The curve, looked up:
+  - Apple publishes no curve or timing for the Dynamic Island. What it does publish (its WWDC 2023 talk on springs) is that its system motion is springs, given by a time and a bounce. Our springs are given the same way.
+  - So the bar's panel now grows on a spring: 0.4 s with a bounce of 0.15. That is my guess at the island, not a published value. It overshoots by about 2 pt and settles.
+  - A spring leaves at speed instead of easing in, and keeps its speed when the pointer turns it around, so a quick in-and-out no longer jumps.
+  - The cross-fade:
+  - The item and the panel's content each fade over 0.2 s, half over each other: the content starts 0.1 s in, as the item is half gone. On the way back it is the reverse.
+  - New switches in the Panel row:
+  - spring time: 0.3, 0.4 or 0.5 s
+  - bounce: none, 0.15 or 0.3
+  - overlap: 0, 25, 50 or 75%
+  - All values are proposals. The stills show 40, 100 and 160 ms in, at rest, and 160 ms back.
+  - your turn: does the spring feel closer to the island, and which time, bounce and overlap?
+- 2026-12-21T11:39Z agent, iteration 12: Iteration 12 (commit f8a36d2a, no rebuild): the reference app's timings for its pill, as you asked the coordinator.
+  - The bar entry and the notch entry each have a new Motion switch: Current (the default, unchanged) or Reference app's.
+  - Reference app's:
+  - The shape (its size, place and corners) moves both ways in 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1). That curve does not overshoot, so our style resolver plays it as its spring equivalent: 0.3 s with no bounce.
+  - Going out: the item fades out over 100 ms from the start, and the panel's content fades in over 180 ms from 100 ms.
+  - Going back: the content fades out over 120 ms from the start, and the item fades in over 140 ms from 100 ms.
+  - Its fades are plain. A second switch, With blur, adds our blur to them.
+  - The panel still goes back 90 ms after the pointer leaves, as ours does.
+  - The pictures still show Current.
+  - your turn: flip Motion in each entry and compare. Which is closer to what you want, and should the fades be plain or blurred?
 
 ## Done when
 
@@ -244,3 +268,21 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T11:30Z Owner, 2026-12-21 11:30Z, in the thread:
   - "Let's have a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap. Also, the curves are still not good. Look up the dynamic island curves online (and timing)."
   - "Notch version is pretty good for now."
+- 2026-12-21T11:34Z Iteration 11 (789ba652, local), after the owner's 11:30Z note:
+  - looked up the island's motion: no published curve or timing; Apple's system motion is springs given by a time and a bounce (its 2023 talk on springs), which is how ours are given
+  - the bar's panel grows on a spring of 0.4 s, bounce 0.15 (a guess); switches for 0.3/0.4/0.5 s, bounce 0/0.15/0.3, overlap 0-75%
+  - the item and the panel's content each fade over 0.2 s, the second starting 0.1 s in (50% overlap)
+  - the notch keeps its eased 0.3 s curve and fade to black, as the owner said it is good for now
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:36Z Owner, 2026-12-21, to the coordinator: 'For the now playing pill: can we try the [reference app's] timings/curves (or spring equivalent) for the versions pill?'
+  - The coordinator read that pill's motion in the reference app (read only, on the owner's instruction) and gave the agent its values as numbers:
+  - the shape (width, height, place, corner radius, fill, shadow): 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1), an ease-out, the same both ways
+  - opening: the small content fades out over 100 ms from the start; the panel's content fades in over 180 ms after a 100 ms delay
+  - closing: the panel's content fades out over 120 ms from the start; the small content fades in over 140 ms after a 100 ms delay
+  - fades are plain (ease-out, no blur); the corners go from 13 pt to the panel's radius with the shape; no delay before opening or closing on hover; no motion with reduced motion
+- 2026-12-21T11:39Z Iteration 12 (f8a36d2a, local), after the owner's request through the coordinator (agentcom #636) to try the reference app's timings for its pill:
+  - a Motion switch (Current, the default / Reference app's) in the bar and notch entries
+  - Reference app's: the shape in 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1), which the style resolver plays as a spring of 0.3 s, no bounce (checked: motion d 0.3, b 0)
+  - fades going out: 100 ms out from 0, 180 ms in from 100 ms; going back: 120 ms out from 0, 140 ms in from 100 ms; plain, with a With blur switch
+  - the 90 ms close delay kept
+  - tsc clean; snapshots at scale 2, light and dark, looked at (the notes were shortened to fit)
