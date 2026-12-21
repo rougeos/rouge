@@ -1,11 +1,11 @@
 ---
 id: T273
 title: Tasks app: a question keeps its lines
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T02:09Z
+updated: 2026-12-21T02:30Z
 ---
 
 ## Goal
@@ -26,3 +26,8 @@ Owner, 2026-12-21: 'In the task app: can we make it so that the text under "your
 - 2026-12-21T02:09Z checked: tools/task ask keeps the lines of a question, and can write an unanswered question again
 - 2026-12-21T02:09Z checked: The questions now waiting on the owner are written in lines, with the same words and options
 - 2026-12-21T02:09Z checked: Seen in the owner's running app, read from its tree
+- 2026-12-21T02:30Z done
+
+## Result
+
+A question keeps its lines: tools/task ask keeps the lines and paragraphs of a question and can write an unanswered one again (--reword); the Tasks app shows each line and paragraph break. The 22 questions waiting on the owner were written again in lines with the same words and options. Run 50712297701 green; on main as a3fc9243; seen in the owner's running app from its tree.
