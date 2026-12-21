@@ -48,7 +48,8 @@ struct U {
     light: vec4f,
     // The shape's mask in the element, in device pixels (x, y, width, height).
     shape: vec4f,
-    // w: 1 when there is a shape.
+    // x: how much a flake streaks as the camera passes it at sign-in (1 as designed, 0 none: the
+    // flakes keep their shape, T310); w: 1 when there is a shape.
     field: vec4f,
     // x: the layer (0 whole, 1 behind, 2 in front); y: the shape's depth; z: the opacity; w: how
     // much of the flakes' glow the shape takes.
@@ -415,10 +416,11 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     var corners = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0), vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0));
     let half = r * 1.12 + 1.0;
     // Signing in, a flake streaks away from the middle as the camera passes it: its disc is
-    // drawn stretched along that line, its light spread over the longer shape.
+    // drawn stretched along that line, its light spread over the longer shape (by u.field.x;
+    // none at 0, where a flake only grows as it nears).
     let away = center - u.size * 0.5;
     let dir = select(vec2f(1.0, 0.0), normalize(away), length(away) > 1.0);
-    let stretch = 1.0 + 14.0 * ease * (1.0 - ease) * u.enter.y / p.z;
+    let stretch = 1.0 + u.field.x * 14.0 * ease * (1.0 - ease) * u.enter.y / p.z;
     let c = corners[vi];
     let at = center + dir * (c.x * half * stretch) + vec2f(-dir.y, dir.x) * (c.y * half);
     o.pos = vec4f(at / u.size * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.0, 1.0);

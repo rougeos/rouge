@@ -83,6 +83,8 @@ interface GoldBackgroundProps {
   readonly enterAt?: number;
   /** The move backward, the camera coming back out of the flakes (locking, T310). */
   readonly isReversed?: boolean;
+  /** How much a flake streaks as the camera passes it: 1 as first designed, 0 none (T310). */
+  readonly streak?: number;
   /** Front layer: how much the time blurs at the end of the move, in points (T310). */
   readonly timeBlur?: number;
   /** One band of depth alone, for showing them apart. */
@@ -106,7 +108,7 @@ const Layout = tiwi.view`
 //
 
 export const GoldBackground: FC<GoldBackgroundProps> = props => {
-  const { w, h, color, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, timeBlur, only, colorLength, timeLook } = props;
+  const { w, h, color, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, streak, timeBlur, only, colorLength, timeLook } = props;
   const channel = (i: number) => parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
   const params: Record<string, number> = { red: channel(0), green: channel(1), blue: channel(2), density: DENSITY[density], speed, focus, brightness, rays, light: LIGHTS[light], shine, enterLength, travel };
   if (isFrozen || speed === 0) params.time = time ?? STILL;
@@ -114,6 +116,7 @@ export const GoldBackground: FC<GoldBackgroundProps> = props => {
   if (isEntering) params.enter = 1;
   if (enterAt !== undefined) params.enterAt = enterAt;
   if (isReversed) params.enterReverse = 1;
+  if (streak !== undefined) params.streak = streak;
   if (timeBlur) params.timeBlur = timeBlur;
   if (colorLength !== undefined) params.colorLength = colorLength;
   if (timeLook) Object.assign(params, { timeTint: timeLook.tint, timeShade: timeLook.shade, timeLight: timeLook.light, timeGlow: timeLook.glow, timeContrast: timeLook.contrast });

@@ -68,6 +68,8 @@ export interface LockLeaving {
   /** The move's curve, a CSS cubic Bézier played exactly over `length` (T310: "I want something
    *  much smoother"); without it, a spring of that length. */
   readonly curve?: readonly [number, number, number, number];
+  /** How much a flake streaks as the camera passes it: 1 as first designed, 0 none (T310). */
+  readonly streak?: number;
 }
 
 /** Where a CSS cubic Bézier stands at `x` (0 to 1) of its time: its x solved by Newton's
@@ -393,7 +395,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       spring={spring}
       style={{ w, h, ...leaveStyle }}
     >
-      <LockBackground kind={background} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} colorLength={colorLength} />
+      <LockBackground kind={background} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} streak={leaving?.streak} colorLength={colorLength} />
       {showsClock ? (
         <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
           <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : CLOCK_TOP)), 0, null] }}>
@@ -402,7 +404,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
         </Zoom>
       ) : null}
       {isGold && showsClock ? (
-        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} timeBlur={blur * TIME_BLUR} />
+        <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} isReversed={isReversed} streak={leaving?.streak} timeBlur={blur * TIME_BLUR} />
       ) : null}
       <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
         {design === "b" && isAtRest ? (

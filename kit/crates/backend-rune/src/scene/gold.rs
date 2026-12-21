@@ -395,6 +395,7 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[44] = progress.unwrap_or(0.0);
     u[45] = p.travel;
     u[47] = p.time_blur;
+    u[36] = p.streak;
     u[48..51].copy_from_slice(&pal.ground);
     u[52..55].copy_from_slice(&pal.flare);
     u[56..59].copy_from_slice(&pal.accent);

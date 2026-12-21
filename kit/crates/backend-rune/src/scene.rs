@@ -91,6 +91,9 @@ struct Params {
     enter_at: Option<f32>,
     /// The move run backward, from 1 to 0 (`enterReverse`; locking, T310).
     enter_reverse: bool,
+    /// Gold only: how much a flake streaks as the camera passes it (`streak`, 1 as designed, 0 none;
+    /// T310: "The flake get distorted during the animation. Could we not?").
+    streak: f32,
     /// Gold only: how much the shape (the clock's time) blurs, in points, at the end of the move
     /// (`timeBlur`; T310: the time blurs with the rest of the interface).
     time_blur: f32,
@@ -149,6 +152,7 @@ impl Params {
             enter_at: p.and_then(|m| m.get("enterAt")).copied().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
             enter_reverse: get("enterReverse", 0.0) >= 0.5,
             time_blur: get("timeBlur", 0.0).clamp(0.0, 24.0),
+            streak: get("streak", 1.0).clamp(0.0, 2.0),
             shape_look: ShapeLook {
                 tint: get("timeTint", 0.28).clamp(0.0, 1.0),
                 shade: get("timeShade", 0.30).clamp(0.0, 2.0),

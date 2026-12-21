@@ -94,8 +94,12 @@ const TIME_CONTRAST = [1, 1.5, 2, 3, 4.5];
 /** Signing in (T232): the move's length, the camera's travel through the flakes, the scale the
  *  desktop starts from (it settles to 1), and a moment to hold the move at, for looking at it. */
 const SIGN_IN_LENGTH: Record<string, number> = { "0.5 s": 0.5, "0.7 s": 0.7, "1 s": 1, "1.2 s": 1.2, "1.5 s": 1.5 };
-/** T310: "the flakes animation is too dramatic": gentle is the default; 1 was the first design. */
-const TRAVEL: Record<string, number> = { gentle: 0.4, short: 0.6, "first design": 1, long: 1.6 };
+/** How far the camera travels through the flakes. T310: "the flakes animation is too dramatic"
+ *  (11:37Z), then, with the streaks gone, "increase the Z distances, to give a feeling of
+ *  acceleration" (11:47Z): 1.6 is the default; 1 was the first design, 0.4 the gentle one. */
+const TRAVEL: Record<string, number> = { "0.4": 0.4, "1": 1, "1.6": 1.6, "2.4": 2.4, "3.2": 3.2 };
+/** T310: "The flake get distorted during the animation. Could we not?" */
+const STREAKS: Record<string, number> = { "keep their shape": 0, "streak (before)": 1 };
 /** T310: "the animation curve feels wrong. I want something much smoother." The lock screen, the
  *  desktop and the blur share the curve, played exactly; the spring is the curve before. */
 const CURVES: Record<string, readonly [number, number, number, number] | undefined> = {
@@ -332,7 +336,8 @@ const Live: FC = () => {
   const [sessionPlace, setSessionPlace] = useState<SessionPlace>("field");
   const [machine, setMachine] = useState<LockMachine>("laptop");
   const [curveName, setCurveName] = useState("sine in-out");
-  const [travelName, setTravelName] = useState("gentle");
+  const [travelName, setTravelName] = useState("1.6");
+  const [streakName, setStreakName] = useState("keep their shape");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
@@ -424,7 +429,7 @@ const Live: FC = () => {
       sessionPlace={sessionPlace}
       minutes={minutes}
       machine={machine}
-      leaving={phase === "leaving" ? { length, travel: TRAVEL[travelName] ?? 0.4, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[travelName] ?? 0.4, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, isReduced: k.reduceMotion, isArriving: true } : undefined}
+      leaving={phase === "leaving" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: TRAVEL[travelName] ?? 1.6, streak: STREAKS[streakName] ?? 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, curve, isReduced: k.reduceMotion, isArriving: true } : undefined}
     />
   );
   const stage = (
@@ -473,6 +478,10 @@ const Live: FC = () => {
         <Control>
           <ControlLabel>Flight through the flakes</ControlLabel>
           <SegmentedControl label="Flight through the flakes" options={Object.keys(TRAVEL).map(t => ({ value: t, label: t }))} value={travelName} size="small" testID="lock-travel" onChange={setTravelName} />
+        </Control>
+        <Control>
+          <ControlLabel>Flakes during the move</ControlLabel>
+          <SegmentedControl label="Flakes during the move" options={Object.keys(STREAKS).map(t => ({ value: t, label: t }))} value={streakName} size="small" testID="lock-streak" onChange={setStreakName} />
         </Control>
         {phase === "locked" || phase === "locking" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
         {NOTES.map(n => <Note key={n}>{n}</Note>)}
@@ -651,7 +660,7 @@ export const LockScreenSignIn = entry("Lock screen: signing in over the gold, he
                 {/* The Files window alone: Messages' thread settles its scroll after it opens, so a held picture with it would not be still from its first frame. */}
                 <Desktop layout="bar-and-dock" initialFocus="files" showsFocusedOnly testID={`lock-desktop-${at}`} />
               </Behind>
-              <LockScreen design="c" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} leaving={{ length: 1, travel: 0.4, zoom: 1.1, blur: 8, at }} testID={`lock-${at}`} />
+              <LockScreen design="c" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} leaving={{ length: 1, travel: 1.6, streak: 0, zoom: 1.1, blur: 8, at }} testID={`lock-${at}`} />
             </Box>
           </Shrunk>
         ))}
