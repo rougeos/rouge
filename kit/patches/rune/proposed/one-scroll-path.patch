@@ -358,10 +358,54 @@ index 97a7436a8..f18c25db3 100644
                          if horizontal { st.x.set_coast(v); } else if v != 0.0 { st.mode = st.mode.to_momentum(v); } else { st.halt(); }
                          (moving, moved && track_hand && dt > 0.0)
 diff --git a/crates/rune/src/runtime/scroll/trackpad.rs b/crates/rune/src/runtime/scroll/trackpad.rs
-index 907bf2104..f3f743132 100644
+index 907bf2104..ecf0f6c17 100644
 --- a/crates/rune/src/runtime/scroll/trackpad.rs
 +++ b/crates/rune/src/runtime/scroll/trackpad.rs
-@@ -712,6 +712,19 @@ impl RuntimeCore {
+@@ -260,8 +260,16 @@ impl VelocityTrack {
+     /// Release speed under `release` (`ScrollPhysics::release`), with the same holds, floor and
+     /// cap as [`Self::release_velocity`].
+     pub(in crate::runtime) fn release_for(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
+-        let gain = crate::scroll_physics::scroll_physics().release_gain;
++        let physics = crate::scroll_physics::scroll_physics();
++        let gain = physics.release_gain;
+         let v = self.release_measured(now, release);
++        let min_gap = match release {
++            crate::scroll_physics::Release::Average { min_gap, .. } => min_gap,
++            crate::scroll_physics::Release::LeastSquares => 0.0,
++        };
++        if v != 0.0 && physics.min_lift_speed > 0.0 && self.last_speed(min_gap) < f64::from(physics.min_lift_speed) {
++            return 0.0;
++        }
+         if gain == 1.0 || v == 0.0 || !gain.is_finite() || gain <= 0.0 {
+             return v;
+         }
+@@ -269,6 +277,25 @@ impl VelocityTrack {
+         (v * gain).clamp(-max, max)
+     }
+ 
++    /// The speed of the last movement recorded (points per second, unsigned): from the newest
++    /// sample back to the first one at least `min_gap` seconds older. Infinite when there is no
++    /// such sample, so that a lone movement is judged by the release speed alone.
++    fn last_speed(&self, min_gap: f64) -> f64 {
++        if self.len < 2 {
++            return f64::INFINITY;
++        }
++        let newest = self.back_idx(0);
++        let (t, x) = (self.t[newest], f64::from(self.x[newest]));
++        for k in 1..self.len as usize {
++            let i = self.back_idx(k);
++            let dt = t - self.t[i];
++            if dt >= min_gap.max(TIME_EPS) {
++                return (x - f64::from(self.x[i])).abs() / dt;
++            }
++        }
++        f64::INFINITY
++    }
++
+     /// The release speed `release` measures, before [`crate::ScrollPhysics::release_gain`].
+     fn release_measured(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
+         let crate::scroll_physics::Release::Average { weight, min_gap, reset } = release else {
+@@ -712,6 +739,19 @@ impl RuntimeCore {
                  && !self.reduced_motion
                  && !self.settled
              {
@@ -429,3 +473,54 @@ index 8532720a5..debaf9224 100644
          self.coast_decel[axis] = 0.0;
          self.coast_keep_reduced[axis] = false;
          self.fling_snap[axis] = false;
+diff --git a/crates/rune/src/scroll_physics.rs b/crates/rune/src/scroll_physics.rs
+index 54df18f77..b60918ff1 100644
+--- a/crates/rune/src/scroll_physics.rs
++++ b/crates/rune/src/scroll_physics.rs
+@@ -39,6 +39,12 @@ pub struct ScrollPhysics {
+     pub release_gain: f32,
+     /// The fastest a trackpad glide starts or reaches an end (points per second).
+     pub max_glide_speed: f32,
++    /// A trackpad pan whose last movement before the fingers lift (its distance over the time
++    /// since the movement before, those under [`Release::Average`]'s `min_gap` apart counted
++    /// together) is slower than this starts no glide (points per second; 0: any speed glides).
++    /// macOS starts no momentum after a stroke that slows to a stop under the fingers, so a
++    /// native list stays where the fingers left it however fast the stroke was before.
++    pub min_lift_speed: f32,
+     /// A trackpad gesture that moves mostly along an axis nothing under the pointer can scroll
+     /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
+     /// scrolling the other axis by its smaller share.
+@@ -110,6 +116,7 @@ impl ScrollPhysics {
+         release: Release::LeastSquares,
+         release_gain: 1.0,
+         max_glide_speed: 8000.0,
++        min_lift_speed: 0.0,
+         cross_axis_inert: false,
+         system_momentum: false,
+     };
+@@ -130,6 +137,7 @@ impl ScrollPhysics {
+         release: Release::LeastSquares,
+         release_gain: 1.0,
+         max_glide_speed: 8000.0,
++        min_lift_speed: 0.0,
+         cross_axis_inert: true,
+         system_momentum: false,
+     };
+@@ -137,7 +145,8 @@ impl ScrollPhysics {
+     /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
+     /// return: a cubic glide (`k` 0.063) launched from an average of the finger's speed (newest
+     /// movement weighted 0.8, movements under 2 ms apart counted with the next, a pause over
+-    /// 0.2 s starting over), up to 20,000 points per second; a stretch of `c x / (1 + c x / H)`
++    /// 0.2 s starting over), up to 20,000 points per second, and none when the last movement
++    /// before the lift is under 100 points per second; a stretch of `c x / (1 + c x / H)`
+     /// with `c` 0.075 and `H` the viewport's length; and the return of [`Self::APPKIT`]. The
+     /// launch is the least certain part: it follows the documented average, not a recording of
+     /// the drawn glide under a real trackpad.
+@@ -153,6 +162,7 @@ impl ScrollPhysics {
+         release: Release::Average { weight: 0.8, min_gap: 0.002, reset: 0.2 },
+         release_gain: 1.0,
+         max_glide_speed: 20000.0,
++        min_lift_speed: 100.0,
+         cross_axis_inert: true,
+         system_momentum: false,
+     };
