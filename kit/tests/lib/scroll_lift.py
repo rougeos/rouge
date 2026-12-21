@@ -16,12 +16,6 @@ import os
 import subprocess
 import tempfile
 
-from verdicts import known_or_check
-
-# Until the renderer's pin carries kit/patches/rune/proposed/one-scroll-path.patch (T220), the
-# check prints KNOWN; once it does, FIXED, and this mark goes.
-PATCH = "T220: the renderer patch one-scroll-path.patch is not on the pin yet"
-
 FPS = 120
 LEAD = 0.1
 
@@ -51,8 +45,8 @@ def run(check, tool, kit):
     stays = [d for d in moved[False] if d < 2]
     glides = [d for d in moved[True] if d > 2]
     drift = sorted(moved[False])
-    known_or_check("scroll.lift.stays", len(stays) >= 0.8 * len(moved[False]),
-                   {"stayed": f"{len(stays)} of {len(moved[False])}", "moved_median_pt": round(drift[len(drift) // 2], 1),
-                    "moved_most_pt": round(drift[-1], 1)}, PATCH)
+    check("scroll.lift.stays", len(stays) >= 0.8 * len(moved[False]),
+          {"stayed": f"{len(stays)} of {len(moved[False])}", "moved_median_pt": round(drift[len(drift) // 2], 1),
+           "moved_most_pt": round(drift[-1], 1)})
     check("scroll.lift.glides", len(glides) >= 0.9 * len(moved[True]),
           {"glided": f"{len(glides)} of {len(moved[True])}", "shortest_pt": round(min(moved[True]), 1)})

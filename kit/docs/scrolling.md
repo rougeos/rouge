@@ -262,22 +262,21 @@ by `tests/bench/scroll_lift_fixture.py`, numbers only): 40 after which macOS sen
 the launch alone glides, of which at least 80% must stay within 2 pt of where the fingers left
 the list (2 of 40 did before, 35 with the rule), and 40 after which it sent momentum and the
 launch glides at least 20 pt, of which at least 90% must glide (39). The rule is in the renderer
-patch `patches/rune/proposed/one-scroll-path.patch`; until the pin carries it, `scroll.lift.stays`
-prints KNOWN (2 of 40).
+since pin-2026-12-21d (patches/rune/README.md, "Scrolling: one path for every view").
 
 ### A plain list against AppKit, under the owner's fingers
 
 The review of 2026-12-21 (T220), phase by phase, ours against a native list on the owner's own
 gestures: the native reference's recordings (60 flicks on an `NSScrollView`) and our canvas's
 (2,853 lifts, our drawn offsets where a list was recorded: the long list and the stage). The
-canvas's sidebar is not among the recorded lists (`KIT_SCROLL_RECORD_KEYS` takes testIDs; the
-sidebar's list is `canvas-list`), so its gestures were read and its frames were not. Ranked by
+canvas's sidebar was not among the recorded lists then (its list, `canvas-list`, is in
+`KIT_SCROLL_RECORD_KEYS`'s default since), so its gestures were read and its frames were not. Ranked by
 how much a hand feels it:
 
 | | Ours | AppKit | |
 |---|---|---|---|
 | 1. A stroke that slows to a stop under the fingers | glided on: 190 of 868 lifts, median 27 pt, up to 204 | stays | fixed, "When a lift glides" |
-| 2. Fingers that touch during a glide | it goes on until their next event (began or may-begin), 41 to 110 ms later, median about 60: a median 3 pt further, up to 40 (12 catches in our drawn frames; about 35 pt at 650 pt/s) | stops on the system's momentum-end event, which macOS sends at the touch | not fixed: below |
+| 2. Fingers that touch during a glide | it goes on until their next event (began or may-begin), 41 to 110 ms later, median about 60: a median 3 pt further, up to 40 (12 catches in our drawn frames; about 35 pt at 650 pt/s) | stops on the system's momentum-end event, which macOS sends at the touch | not fixed: "Follow-up" |
 | 3. Delay from an event to the screen (the sidebar's recording) | median 43.3 ms, p90 57; 18% of frames reach the screen two or more refreshes after the one aimed at | median 43.6 ms to its display link's frame | not fixed: the presenter's pacing, not scrolling; the stage's recordings are at 59 to 62 ms |
 | 4. A vertical stroke whose first movement is horizontal | the whole stroke scrolls nothing over a vertical list (the axis is picked from the first movement, and the cross axis is inert): 7 of 2,447 vertical strokes | not measured | reported |
 
@@ -298,7 +297,7 @@ event; our backend drops the system's momentum events (`crates/backend-rune/src/
 Stopping on it means passing that one event to the renderer as a touch that stops a glide in
 range and leaves a return past an end alone; at a natural end of the momentum the list has
 already stopped, so the same handling is harmless there. On Linux the touch has no such event
-at all: it is our compositor's to send (D200). Left for the coordinator to place.
+at all: it is our compositor's to send (D200). Not in T220: see "Follow-up" at the end.
 
 **Checks.** `--only mac-list` (tests/conformance/mac_list.py): headless, through scroll_trace at 1000
 frames a second, against the formulas: 15 flicks from the owner's recording (300 to 4,700 pt/s
@@ -705,9 +704,8 @@ locked view matched the list on all 16 and the free view differed on 9 (the flic
 caught return and every glide's end); with the change, all 16 match. `pan.fits.small` (a 400 by
 300 entry on a 600 by 500 stage, pulled diagonally: the stage stretches 11 pt vertically and
 does not move sideways; it moved 11 pt sideways before), `pan.fits.small-flick` (a sideways flick
-moves nothing; 17 pt before) and `pan.fits.wide` (a 1,000 by 300 entry stretches both ways). All of this is the renderer patch
-`patches/rune/proposed/one-scroll-path.patch`; until the pin carries it, the checks that differ
-print KNOWN.
+moves nothing; 17 pt before) and `pan.fits.wide` (a 1,000 by 300 entry stretches both ways). All of this is in the renderer
+since pin-2026-12-21d (patches/rune/README.md, "Scrolling: one path for every view").
 
 ## Frames on Linux: the sidebar check
 
@@ -746,3 +744,20 @@ starts it:
 A covered window draws nothing, by the system's and the renderer's design. Its inspect tree
 stays at the last frame, and the inspect `snapshot` renders offscreen instead. The `redraw`
 conformance check covers the first two rows on macOS and Linux.
+
+## Follow-up
+
+What T220's review of a plain list against AppKit found and left (2026-12-21), each to be placed
+as its own task:
+
+- **Fingers that touch during a glide.** Ours stops 41 to 110 ms later than AppKit (median about
+  60), so the list runs a median 3 pt further, up to 40. It needs the system's momentum-end event
+  passed through the backend (today `crates/backend-rune/src/platform.rs`, `on_scroll_event`,
+  drops it) to a renderer entry point that stops a glide in range and leaves a return past an end
+  alone. On our OS the event is the compositor's to send (D200).
+- **The delay from an event to the screen.** Its median matches AppKit's (43.3 against 43.6 ms),
+  but 18% of our frames reach the screen two or more refreshes after the one aimed at: the
+  presenter's pacing, not scrolling. For the weekly performance review.
+- **A vertical stroke whose first movement is horizontal** scrolls nothing over a vertical list,
+  because the axis is picked from the first movement: 7 of 2,447 of the owner's vertical strokes.
+  What AppKit does with such a stroke is not measured.

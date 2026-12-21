@@ -26,15 +26,6 @@ import os
 import subprocess
 import tempfile
 
-from verdicts import known_or_check
-
-# The checks that fail with a renderer whose pin does not carry
-# kit/patches/rune/proposed/one-scroll-path.patch (T220): they print KNOWN until it does, then
-# FIXED, and these marks go.
-PATCH = "T220: the renderer patch one-scroll-path.patch is not on the pin yet"
-KNOWN = {"glide-into-top", "edge-catch", "edge-flick-in", "flick-slow", "flick-median", "flick-fast",
-         "flick-median-rested", "glide-second-flick", "pan.fits.small", "pan.fits.small-flick"}
-
 FPS = 120
 LEAD = 0.1  # scroll_trace posts the first event 0.1 s into its trace
 TOLERANCE = 0.01
@@ -127,7 +118,7 @@ def run(check, tool, kit):
             seen[f"{label}_worst_at_s"] = None if t is None else round(t, 3)
             if len(one) != len(other):
                 worst = 99.0
-        known_or_check(f"scroll.same.{name}", worst <= TOLERANCE, seen, PATCH if name in KNOWN else None)
+        check(f"scroll.same.{name}", worst <= TOLERANCE, seen)
     fits(check, tool)
 
 
@@ -149,13 +140,13 @@ def fits(check, tool):
     xs, ys = [v[1] for v in s], [v[2] for v in s]
     deepest = round(min(ys), 2)
     ok = max(abs(x) for x in xs) <= 1e-6 and deepest < -5 and abs(ys[-1]) <= 0.5
-    known_or_check("pan.fits.small", ok, {"x_moved_most": round(max(abs(x) for x in xs), 3), "y_deepest": deepest,
-                                 "end": [round(xs[-1], 2), round(ys[-1], 2)]}, PATCH)
+    check("pan.fits.small", ok, {"x_moved_most": round(max(abs(x) for x in xs), 3), "y_deepest": deepest,
+                          "end": [round(xs[-1], 2), round(ys[-1], 2)]})
 
     s = trace(tool, dict(base, content=[400, 300], events=flick))
     xs = [v[1] for v in s]
-    known_or_check("pan.fits.small-flick", max(abs(x) for x in xs) <= 1e-6,
-                   {"x_moved_most": round(max(abs(x) for x in xs), 3)}, PATCH)
+    check("pan.fits.small-flick", max(abs(x) for x in xs) <= 1e-6,
+          {"x_moved_most": round(max(abs(x) for x in xs), 3)})
 
     s = trace(tool, dict(base, content=[1000, 300], events=pull))
     xs, ys = [v[1] for v in s], [v[2] for v in s]

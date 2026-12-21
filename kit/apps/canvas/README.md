@@ -294,7 +294,7 @@ KIT_SCROLL_RECORD=$PWD/build/scroll.jsonl kit/apps/canvas/dev/open-mac
 python3 kit/tests/bench/scroll_analyze.py build/scroll.jsonl
 ```
 
-The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. Other scrolling elements are recorded by their testIDs in `KIT_SCROLL_RECORD_KEYS` (comma-separated; for example `scroll-long,scroll-short,canvas-stage,canvas-list` adds the stage and the sidebar's list); without it the sidebar's events are recorded and its frames are not.
+The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. Other scrolling elements are recorded by their testIDs in `KIT_SCROLL_RECORD_KEYS` (comma-separated testIDs; the default, `scroll-long,scroll-short,canvas-list`, is the two lists and the sidebar's list; adding `canvas-stage` records the stage as well).
 
 The script reports each gesture:
 
