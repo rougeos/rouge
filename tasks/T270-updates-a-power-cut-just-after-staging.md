@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T06:07Z
+updated: 2026-12-21T06:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -209,3 +209,13 @@ Lean: 1
   - the cleaner now decides everything before its first removal, on a real image with both names on one folder it leaves everything, and it uses the system's checked mount and bootc's own repository lock
   - the UKI question is answered by reading: always written under a temporary name and renamed, never skipped
   - both outside readers are doing a second pass on the new patch, cleaner and unit while run 50740025544 runs; only a finding that breaks a start or loses data reopens the round
+- 2026-12-21T06:23Z Coordinator: second pass of both outside readers on round two, read and ruled on. The patch's order of writes and flushes holds for one writer on the success path, both say. The cleaner does not pass yet
+  - it can still free the live set: a rollback killed after its exchange and before its sync leaves the exchange in memory only; the cleaner in the same start then removes what is, on the disk, the live set. Fix: a flush before its first removal
+  - its unit pulls the partition's mount and check into the start-up transaction, so every start would wait for them before login and a check that hangs would stop the start. To be measured on our image first, then the mount is triggered by the program itself, off the start-up path
+  - the staged marker is checked before the lock; one disk query's error is taken as a pass
+  - documented, not fixed: two bootc commands at once; the exchange itself when the two names' entries lie in different sectors (to be measured on our disks: which sectors, how often)
+  - this is the last round for the cleaner. If it leaves anything of weight open, the patch merges alone and the cleaning becomes a step of the update command (T265) instead of a unit at start
+- 2026-12-21T06:25Z Round three (C1-C5, P1-P3) started on top of ddb8d2a2. C4's measurement first, then the checks seen to fail for C1-C4, then the fixes.
+- 2026-12-21T06:29Z Round three, unit tests first: 9 new checks (C1 sync before the first removal and leave if it fails; C2 marker read under the lock, an error on it leaves; C3 FIBMAP error or 0 on a non-empty file leaves; C4 /boot opened after the lock and checked by the descriptor's mount id, rw in both option sets; C5 .conf in capitals). Against the pushed cleaner: 6 failures, 4 errors. After the fix: 32 tests OK on macOS, and on Linux as a user and as root. Unit no longer Requires boot.mount. Next: images in a VM for C4's measurement (pushed unit vs fixed, with and without a hung check of the partition) and the C1 block trace.
+- 2026-12-21T06:32Z C1 seen to fail in a VM (block trace, cleaner as pushed): after an exchange of loader/entries and loader/entries.staged made in memory and not synced (renameat2 from a test program), the cleaner gives: x:renameat2 cleaner:unlinkat x2 cleaner:syncfs cleaner:W-fat x5 cleaner:W-esp x4 cleaner:fsync FLUSH. The FAT's frees are issued before the folder writes of the exchange, with no flush between. Fixed cleaner's trace running.
+- 2026-12-21T06:33Z C1 fixed and seen in the same VM trial (fixed cleaner): x:renameat2 cleaner:syncfs cleaner:W-esp x4 cleaner:fsync FLUSH, then cleaner:unlinkat x2 cleaner:syncfs cleaner:W-fat x5 cleaner:W-esp x3 cleaner:fsync FLUSH. The exchange's folder writes are on the disk and flushed before the first removal.
