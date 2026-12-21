@@ -360,6 +360,54 @@ pub enum Transition {
     Unknown,
 }
 
+/// How much an element blurs while it fades in or out (`blur_fade`): fully blurred when it is
+/// invisible and sharp when it is whole, on the same curve as its opacity. It applies to every
+/// entrance and exit of the element that fades (`enter`, `exit`, and its `child_exit`), a roll
+/// included; a backend that cannot blur fades alone, and reduced motion drops it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BlurFade {
+    /// By the element's size: an eighth of its smaller side, within
+    /// [`BlurFade::MIN`]..=[`BlurFade::MAX`] points (JSON `"auto"`).
+    BySize,
+    /// A fixed radius (the Gaussian's standard deviation) in points; 0 is a plain fade (JSON a
+    /// number, or `"none"` for 0).
+    Points(f32),
+}
+
+impl BlurFade {
+    /// The share of the element's smaller side that [`BlurFade::BySize`] blurs by.
+    pub const SHARE: f32 = 0.125;
+    pub const MIN: f32 = 2.0;
+    pub const MAX: f32 = 12.0;
+
+    /// The radius for an element of this size, in points.
+    pub fn radius(self, w: f32, h: f32) -> f32 {
+        match self {
+            BlurFade::BySize => {
+                let side = w.min(h);
+                if side.is_finite() && side > 0.0 { (side * Self::SHARE).clamp(Self::MIN, Self::MAX) } else { Self::MIN }
+            }
+            BlurFade::Points(p) => if p.is_finite() { p.clamp(0.0, Self::MAX) } else { 0.0 },
+        }
+    }
+
+    /// Whether it blurs at all.
+    pub fn blurs(self) -> bool {
+        !matches!(self, BlurFade::Points(p) if !(p > 0.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for BlurFade {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        match serde_json::Value::deserialize(d)? {
+            serde_json::Value::String(s) if s == "auto" => Ok(BlurFade::BySize),
+            serde_json::Value::String(s) if s == "none" => Ok(BlurFade::Points(0.0)),
+            serde_json::Value::Number(n) => Ok(BlurFade::Points(n.as_f64().unwrap_or(0.0) as f32)),
+            v => Err(serde::de::Error::custom(format!("blur_fade: \"auto\", \"none\" or points, not {v}"))),
+        }
+    }
+}
+
 /// A loop the renderer runs by itself, with no work from the interface per frame.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Loop {

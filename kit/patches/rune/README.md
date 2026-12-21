@@ -823,6 +823,33 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Upstream**: a candidate; winit exposes the same through `WindowExtWayland`, Rune keeps its
   windows private.
 
+### Motion: a blur fade with any presence, by the node's size
+
+- **What**: `presence-blur.patch` (this folder), written against 65f15ce8, in `rune-motion` only (about 100 lines changed in `transition.rs`, `lib.rs` and
+  `scene/{phase,frame,travel,tree,intern,storage/slab}.rs`). (1) `Effect::kit_rules` keeps a
+  presence blur on an effect that travels (it set it to 0: "sliding content stays sharp"), and
+  caps it at 12 points instead of 4. (2) A new lane, `Effect::sized_blur` (0 to 1): at 1 a blur
+  of an eighth of the node's smaller side within 2 to 12 points, resolved in each frame from the
+  size the node is drawn at (`sized_blur_sigma`) and added to `blur`. (3) The blur lanes follow
+  the opacity's fade window (`opacity_window`) as the opacity does, so a roll's leaving digit is
+  sharp while it is still whole. Reduced motion already drops a presence blur (`sample_fx_split`)
+  and so drops the new lane too.
+- **Why**: the owner, 2026-12-21, on the animated number: "It should blur fade and not just
+  fade. That will be the case for many animations, so let's make sure we support that." (T283).
+  A counter's digits roll (they travel), which the renderer's rule kept sharp; a panel's blur
+  fade wants more than 4 points; and a blur fixed in points cannot suit both a 13 pt digit and
+  a 300 pt panel without the framework knowing the size, which only the renderer knows.
+- **Used by**: `kit-backend-rune` (`paint::transition`), for `blur-fade*` and `enter-blur` /
+  `exit-blur`; the framework does not build against an earlier pin.
+- **Defaults**: an effect without `sized_blur` (every one the renderer builds) is unchanged, but
+  for (1): a renderer transition that both travels and blurs (none in the framework before this)
+  now blurs.
+- **Tests**: none in the renderer (its test binary is not built). In the framework:
+  `animated-number.blur.*` and `blur-fade.*` (`packages/components/test/animated_number.py`).
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: 3c837460 (tag pin-2026-12-21e), on 65f15ce8 (tag
+  pin-2026-12-21d), where it applied cleanly.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.

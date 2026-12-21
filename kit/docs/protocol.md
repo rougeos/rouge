@@ -70,8 +70,8 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   reply) does not matter.
 - **The element.** In an animated batch, an element moves only if it asks: a `spring` prop, a
   motion style (`motion`, from the `transition`, `duration-*`, `ease-*` and `spring-*` classes),
-  or the `layout` prop (on a default spring). Its size, place, colours, opacity and transforms
-  then move on that curve; everything else lands at once. The asking is not inherited, with one
+  or the `layout` prop (on a default spring). Its size, place, colours, opacity, blur and
+  transforms then move on that curve; everything else lands at once. The asking is not inherited, with one
   exception that keeps a layout whole while it moves (`motion::flow`): an element without motion
   of its own moves its size and place on the curve of the box it is in, or else of the first of
   its siblings that asks, so a dot pushed by a growing spacer travels with it instead of jumping
@@ -92,6 +92,15 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   curve), so a counter's old digit leaves the way the change that removes it goes, also when it
   came in on a roll and has no exit of its own. Children still present and children
   already leaving keep their own. A backend that cannot draw a roll fades instead.
+- **Blur fade.** `blur_fade` (`blur-fade`, `blur-fade-<points>`, `blur-fade-none`) adds a blur
+  to every entrance and exit of the element that fades (`enter`, `exit` and its `child_exit`, a
+  roll included): full when the element is invisible, none when it is whole, on the opacity's
+  curve and within its fade window (a roll's leaving digit is sharp while it is still whole).
+  `"auto"` blurs by the element's size, an eighth of its smaller side within 2 to 12 points (the
+  core's `BlurFade::radius`), read from the size it is drawn at; a number is a radius in points,
+  at most 12. `blur` (`enter-blur`, `exit-blur`) is a fade with a blur by size unless
+  `blur_fade` says otherwise. At rest nothing is blurred and no layer is kept for it. Reduced
+  motion drops the blur and keeps the fade; a backend that cannot blur fades alone.
 - **Curves.** A change moves on a spring: a CSS curve that settles inside 0..1 (ease-out,
   ease-in-out) becomes a spring of its duration with no bounce, and one that ends at speed
   (ease-in, linear) is a build error, since no spring draws it. A `cubic-bezier()` that leaves
@@ -174,6 +183,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
 | `inactive` | Draw the node and its subtree as in a window that is not the active one (`inactive` styles apply): a preview of an inactive window. A real window needs nothing. |
+| `appearance` | `"dark"` or `"light"`: draw the node and its subtree in that appearance, whatever the window's (`dark` styles and the matching value of every colour follow it). Overlays opened from inside the subtree (popovers, menus) take it too; the innermost node that names one wins. Absent: the window's. For content on a surface that is black in both appearances, such as the desktop's column on black (T225), or a light island in a dark window. |
 | `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. |
 | `mixed` | With `checked`: neither on nor off (a checkbox for some of a group); reported as mixed to assistive technology. |
 | `default_action` | The window's default action: Return presses it whatever has focus (classic macOS: Space presses the focused control, Return the default one), unless the focused element takes Return itself: a field with a submit handler, multi-line text, a link, a menu item or a list option. A focused button does not take Return. |
@@ -182,7 +192,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
 | `keys` | Key names this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. A name is the key as in the `keydown` event, for the key with no Command or Control held; a chord is named in the one notation (`Mod+a`: Command on macOS, Control elsewhere; `Ctrl+a`: Control on macOS), and the node claims only the chords it names, so any other Command or Control chord goes on to the window's `key` event and the app's commands ([commands.md](commands.md)). On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. |
 | `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
-| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536, focuswithin 131072. |
 | `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
@@ -268,7 +278,8 @@ The shape `@rouge-kit/style` emits, decoded by `crates/core/src/style.rs` (the f
 is the reference). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
 accepted for widths and heights. Colours are `"#rrggbbaa"` (or `#rgb`, `#rrggbb`), or
 `{"l": light, "d": dark}` for a colour that follows the appearance. Nested style objects apply
-conditionally and are resolved by the core: `dark`; `inactive`, while the window is not the
+conditionally and are resolved by the core: `dark`, in the dark appearance (the window's, or the
+one the nearest node with an `appearance` names); `inactive`, while the window is not the
 active one (the backend follows the platform's window activation) or inside a node marked
 `inactive`; the breakpoints `sm` (640), `md` (768),
 `lg` (1024), `xl` (1280), `xxl` (1536) by window width; `disabled`. The states `hover`, `press`
@@ -338,6 +349,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `dpress` | `id` |
 | `input`, `submit` | `id`, `v` (text), `seq` |
 | `focus`, `hover` | `id`, `on` |
+| `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
 | `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them |

@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T06:37Z
+updated: 2026-12-21T07:32Z
 ---
 
 ## Goal
@@ -330,3 +330,6 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - Release plan: rouge-dev-x86_64.raw.zst 1,802,234,640 bytes, rouge-dev-aarch64.raw.zst 1,874,783,853 bytes, with their .sha256 and the notes naming the commit and the digests. Prune: no package yet, nothing to prune.
   - arm64 start: emulated (no /dev/kvm), root login after 148 s, bootc status clean (latest, the pushed digest, nothing staged, no rollback), system running, no failed unit.
   - Level 19 on the arm64 disk took 8 min (497 s) and put the arm64 start 3.5 min after the last test. As the coordinator ruled: the start now takes a level-12 file and the Release's aarch64 file is made at 19 by a job beside it (release-aarch64), checked to decompress to the same bytes. Pushed as 9fb0605e; run 50744333408.
+- 2026-12-21T07:32Z Run 50744333408 green, 49.4 min. But the arm64 Release file finished 7.7 min after the last test: the dev jobs had waited for the lab job's slot (all of dev.yml needed it) and 5 min for runners, then 11 + 9 min.
+  - Release plan of that run: aarch64 1,878,370,300 bytes (level 19), x86_64 1,797,591,103 bytes (level 12).
+  - Fix: dev.yml is called once an architecture (base.yml jobs dev-x86_64 after the lab job, dev-aarch64 after its own image and lint); lab-tag's dev profile requires both (three new self-test cases, the first seen failing). Pushed as f1545022; run 50751939974.

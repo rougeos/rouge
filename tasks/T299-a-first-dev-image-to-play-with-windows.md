@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:31Z
+updated: 2026-12-21T08:03Z
 ---
 
 ## Goal
@@ -100,3 +100,17 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T06:31Z Kit CI on kit/t299-dev-strip at 2806f12c failed one check, shell.app-id, on both architectures
   - The cause: the test harness starts every app in the demo's folder, so once the demo declared io.rouge.Demo, that id replaced the shell test window's KIT_APP_ID.
   - The fix, fbeb0119: the shell check's window starts in its own folder, which declares nothing. Pushed; a waiter is on the new run.
+- 2026-12-21T06:44Z kit/play.bst drafted on the local branch base/kit-play (e68b5c7a, from main, not pushed)
+  - What it does: builds tasks, demo, dev-strip and the two prototypes at the module's commit (checked like the launcher's). It installs them under /usr/lib/rouge/apps, with the list, the opener, the sample task folder, dev-strip.shell (order 90), and rouge-dev-apps.service with its graphical-session wants link. It also installs Lucide's licence.
+  - It is listed in product-absent, the TEST stack and the cache list.
+  - Waits on: the strip landing on main, stage 4 on main, and the one main commit the coordinator names (after e2a5325d and the animated number's pin) for the module, the launcher and the play set together.
+- 2026-12-21T06:54Z Kit CI on kit/t299-dev-strip at fbeb0119 (run 50743666121) passed: every arm64 job, shell.app-id included. Head sent to the coordinator for landing.
+- 2026-12-21T07:01Z The development strip is on main as 844436bf (run 50743666121, 12 of 12, its code read by the coordinator). The play set's element is drafted on a local branch and waits for the background piece (after the session's default flips to our compositor, the base system's T301) and for one main commit to pin, after the renderer pin's move.
+- 2026-12-21T07:01Z The development strip is on main as 844436bf (landed by the coordinator).
+  - kit/play.bst now waits on the animated number's pin (the commit the coordinator names) and on stage 4 (T301 on main).
+- 2026-12-21T07:01Z For the painter's element: the TEST image (aarch64) has the Vulkan loader and lavapipe (lvp_icd.aarch64.json), so the painter has a Vulkan device in the VM.
+- 2026-12-21T07:15Z kit/painter.bst drafted on the local branch base/kit-play (83477498, not pushed), following the painter agent's notes.
+  - It builds kit/apps/shell-painter, checks its declaration, and writes painter.shell (order 5) with its exact command line.
+  - It is listed in product-absent, the TEST stack and the cache list.
+  - It waits on: stage 4, the compositor at 54089050 or later (T301), and the coordinator's main commit.
+- 2026-12-21T08:03Z The base system's session change is on main (bd70f9ac, T301): a session on the TEST/dev image starts our compositor by default, at the pin with maximize and fullscreen. Stage 4 (the background piece) is pushed now; the play set and the painter follow on one commit after the animated number's renderer pin. Added to the VM checks: fullscreen and its way out in a session (never exercised on the image), and a stale control socket after a stop.

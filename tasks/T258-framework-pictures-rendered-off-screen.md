@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T06:42Z
+updated: 2026-12-21T07:54Z
 ---
 
 ## Goal
@@ -189,3 +189,22 @@ Nothing of the renderer or of the protocol in what the app writes.
 - 2026-12-21T06:42Z The shape branch is on main as e2a5325d, on run 50740932460 read by the coordinator (14 of 14: arm64, x86_64, the macOS compile and the compositor job; the shape part 47 passes). The only conflicts were the two lists of behaviour parts, both sides kept (28 parts in 2 shards).
   - With it our apps state the region that moves their window, their controls' place and their corner radius, so the compositor draws no bar for them.
   - Next for this agent: the spinner kind (8) in our painter, against the compositor agent's branch, then the painter as a piece on the image (T299).
+- 2026-12-21T06:43Z Spinner (kind 8, D202) in kit's painter: started on kit/t258-spinner from main (after the shape branch landed as e2a5325d), against the compositor's kit/t120-d202 at cd400a3b.
+- 2026-12-21T06:47Z Spinner (kind 8, D202): kit/t258-spinner at c2b40744, with the compositor's kit/t120-d202 merged at cd400a3b.
+  - The compositor agent confirmed the form: cell i is i/116 of a turn clockwise from twelve; the wait cursor's 28-unit box fills the cell; always light, state 0; cells 116 to 120 are not read.
+  - Backend: kind 8 decoded with its rules (state 0, square, whole cells, at most 1012 px a side; otherwise failed); the request carries phases and columns.
+  - Painter app: spinnerPiece and spinnerPhase; the arc is drawn at its phase's angle, not as a turned picture. Canvas entries: Spinner sheet, 1x and 2x.
+  - Check, in the painter part: phase 0 and phase 29 sampled on the track's circle; a sheet at the bound painted, and one a cell larger never asked.
+  - Pushed; reading the run.
+- 2026-12-21T07:14Z Spinner: run 50745733232 on kit/t258-spinner (c2b40744) passed on arm64, including the compositor job and the macOS compile.
+  - painter.app.scale-1 and scale-2: spinner-sheet passes. Phase 0 is accent at 60° and grey at 150° and 240°; phase 29 is accent at 150° and grey at 60° and 330°.
+  - spinner-bound passes: a 1012 px sheet is painted, and one a cell larger is never asked.
+  - Painter resident size is unchanged (102 MB).
+  - Reported to the coordinator. The branch carries the compositor's kit/t120-d202 at cd400a3b, so it lands after that one.
+- 2026-12-21T07:15Z Spinner: waiting on the compositor's fix round (kit/t120-d202, still at cd400a3b). When it pushes: merge its head once, rerun the painter part, report the head and the run.
+  - T299: what the painter element needs was sent to the image agent over agentcom (build, declaration, pins, run-time needs, what to look at in the VM). I answer its questions.
+- 2026-12-21T07:27Z Spinner: kit/t120-d202 moved to a312c0dd (its fix round; the protocol XML is unchanged). Merged once into kit/t258-spinner as 70df13b2 and pushed; rerunning the painter part.
+- 2026-12-21T07:54Z Spinner: run 50751626664 on 70df13b2 (with kit/t120-d202 at a312c0dd) passed on arm64, the compositor job and the macOS compile.
+  - The painter part has 38 passes: spinner-sheet and spinner-bound pass at scale 1 and 2.
+  - The run was started with ci painter: a push touching only desktop/compositor starts no kit run.
+  - Reported to the coordinator. It lands after kit/t120-d202.

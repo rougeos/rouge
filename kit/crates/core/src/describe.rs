@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::overrides::Overrides;
 use crate::style::{
-    AlignItems, AlignSelf, BorderStyle, Color, ColorValue, CornerCurve, Direction, Edge, Env, Inherited, Justify, Length, Style, TextAlign,
+    AlignItems, AlignSelf, BlurFade, BorderStyle, Color, ColorValue, CornerCurve, Direction, Edge, Env, Inherited, Justify, Length, Style, TextAlign,
 };
 use crate::tree::Tree;
 use crate::{NodeId, ROOT};
@@ -193,6 +193,12 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     }
     if let Some(t) = s.child_exit {
         put("childExit", json!(format!("{t:?}")));
+    }
+    if let Some(b) = s.blur_fade {
+        put("blurFade", match b {
+            BlurFade::BySize => json!("auto"),
+            BlurFade::Points(p) => json!(p),
+        });
     }
     if let Some(l) = &s.loop_ {
         put("loop", json!({"kind": format!("{:?}", l.kind), "period": l.period}));

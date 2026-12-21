@@ -1,0 +1,25 @@
+{
+  "name": "@rouge-kit/dev-strip",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "A development aid for the dev/TEST image only (T299): a strip at the bottom of the screen with one plain button per app of the play set, each opening another window of it. Not the dock, and not designed",
+  "kit": {
+    "id": "io.rouge.DevStrip",
+    "name": "Development strip",
+    "hasWindow": false
+  },
+  "scripts": {
+    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
+    "start": "kit-react start --bundle dist/app.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "*"
+  }
+}

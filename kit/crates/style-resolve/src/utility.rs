@@ -196,6 +196,10 @@ impl Resolver {
                     "--ui-enter" => out.push(Set("enter", json!(v))),
                     "--ui-exit" => out.push(Set("exit", json!(v))),
                     "--ui-child-exit" => out.push(Set("child_exit", json!(v))),
+                    "--ui-blur-fade" => out.push(Set("blur_fade", match v.as_str() {
+                        "auto" | "none" => json!(v),
+                        _ => json!(f(0, 0.0)),
+                    })),
                     "--ui-loop" => out.push(Set("loop", if parts[0] == "slide" {
                         json!({"k": "slide", "p": f(1, 3.0), "to": [f(2, 0.5), f(3, 0.0)]})
                     } else {

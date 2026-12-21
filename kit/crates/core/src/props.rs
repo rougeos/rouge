@@ -6,6 +6,14 @@ use serde::Deserialize;
 use crate::role::Role;
 use crate::style::Style;
 
+/// A light or dark appearance for a part of a window (the `appearance` prop).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    Light,
+    Dark,
+}
+
 /// A property a binding drives.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
@@ -240,6 +248,12 @@ pub struct Props {
     /// Draw this element and everything in it as in a window that is not the active one
     /// (`inactive:` styles apply): a preview of an inactive window, or a window frame drawn so.
     pub inactive: bool,
+    /// Draw this element and everything in it in this appearance, whatever the window's: its
+    /// styles, the colours that follow the appearance and the `dark:` variants resolve as in it,
+    /// overlays opened from inside included; the innermost element that says wins
+    /// ([`crate::style::Env::within`]). Content on a surface that is black in both appearances
+    /// (the desktop's column on black), or a light island in a dark window.
+    pub appearance: Option<Appearance>,
     pub focusable: Option<bool>,
     /// Shown only with the row around it hovered or keyboard-focused, or only without ([`Reveal`]).
     pub reveal: Option<Reveal>,

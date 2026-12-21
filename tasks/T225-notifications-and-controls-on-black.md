@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T06:30Z
+updated: 2026-12-21T07:35Z
 parent: T203
 ---
 
@@ -113,3 +113,4 @@ One thing to look at: the controls and the notices are in cards that follow the 
   - motion softer with a zoom and fade reveal (checked frame by frame).
   - Pushed at 29e34d59 on kit/t203-notifications.
 - 2026-12-21T06:30Z Branch kit/t203-notifications at f9254aa8 passed its workflow run (50740186541): the column on black, its motion and reveal, and the Control Center in it.
+- 2026-12-21T07:35Z On main with T203 as 933c831f (D207). The owner's remaining choices are asked on T203 (the way in) and T193 (the Control Center's layout).

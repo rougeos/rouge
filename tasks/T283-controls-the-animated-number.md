@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:29Z
+updated: 2026-12-21T08:06Z
 ---
 
 ## Goal
@@ -78,3 +78,11 @@ A number whose digits move when it changes, as when counting down a time; an all
   - a failure on the way was the check's own: its new faders row shared a React key with the numbers, which kept the old numbers drawn; fixed by a distinct key.
   - cost per frame while it plays: GPU (macOS VM) frames stay 16.3 ms apart, +0.3-0.4 ms CPU work; software painter: digits +0.1 ms (Linux) / +1 ms (macOS), a 300x200 panel at 12 pt +7-13 ms (Linux), +7 ms on macOS with frames 25 -> 33 ms apart.
   - the coordinator put the renderer patch on the fork (pin-2026-12-21e, 3c837460); the branch is moved to it.
+- 2026-12-21T06:50Z Merged main with the lock screen (d3b4e083): head ddf0cd11, run 50745680266 (with x86_64 and macOS).
+  - lock screen at the new pin, on the remote machine (20261221-064649-5a87): its 8 scene tests pass; its 14 entries render at scale 1 and 2, none failed.
+  - the GPU cost was measured on the macOS VM with the element's own animated blur on the part-1 build (drawn by the same path as a presence blur), not with the new build: rebuilding the renderer there is not a light job.
+- 2026-12-21T07:15Z Run 50745680266 (ddf0cd11) failed on my side: the blur fade entry's sections were out of order (component-structure test). Fixed in 8cf4132b; full run 50749447131 started 07:14 UTC with x86_64 and macOS.
+- 2026-12-21T07:41Z Run 50749447131 on 8cf4132b: every arm64 job passed but conformance, on one line (canvas.switch: the Panning entry took 6.22 frames to show on its first round, on an unloaded runner; the same job passed on the commit before, which differs only in the order of two sections of one entry file). Read as the timing check's variance; the agent reruns the failed job once. For the weekly performance review: a switch-timing check that fails on an idle runner.
+- 2026-12-21T07:48Z Run 50749447131 (8cf4132b): everything passed but arm64 conformance, on canvas.switch (the scrolling 'Panning' entry took 6.22 frames on its first visit; the same job passed on ddf0cd11 and nothing it reads changed since). Re-running the failed job.
+- 2026-12-21T08:06Z Run 50749447131 on 8cf4132b passed, every job (arm64 conformance after one re-run of its timing line canvas.switch). Ready to land; the task's folder on the macOS VM is removed.
+- 2026-12-21T08:06Z Part 2 (blur fade, the leaving number animated) is on main as 3242d26a (run 50749447131 read by the coordinator, 13 of 13 after one rerun of a timing line; renderer pin 3c837460). Next: the Mac module rebuilt on the new pin, the entries looked at from main, then the owner.

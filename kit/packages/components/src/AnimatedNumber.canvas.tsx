@@ -1,12 +1,15 @@
 // The animated number (T283, D201): a counter, a countdown and a price, each with steady width
-// off and on side by side, and one at each size of the text ladder.
+// off and on side by side, and one at each size of the text ladder; knobs for the blur that goes
+// with the roll's fade.
 import { useEffect, useRef, useState, type FC } from "react";
-import { entry } from "@rouge-kit/canvas";
+import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { AnimatedNumber } from "./animatedNumber.tsx";
+import { AnimatedNumber, type AnimatedNumberProps } from "./animatedNumber.tsx";
 import { Button } from "./button.tsx";
 import { Column } from "./column.tsx";
 import { Row } from "./row.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
+import { Slider } from "./slider.tsx";
 import { Text } from "./text.tsx";
 
 //
@@ -17,11 +20,20 @@ const COUNTDOWN_MS = 2 * 60 * 1000;
 
 const SIZES = ["xs", "sm", "base", "lg", "xl"] as const;
 
+// The radii the blur knob steps through: by the text's size (the default), then points.
+const RADII = ["bySize", 1, 2, 3, 4, 6, 8, 12] as const;
+
+const FADES = [
+  { value: "blur", label: "Blur fade" },
+  { value: "plain", label: "Plain fade" },
+] as const;
+
 //
 // Props.
 //
 
 interface DemoProps {
+  readonly blurFade: NonNullable<AnimatedNumberProps["blurFade"]>;
   readonly hasSteadyWidth?: boolean;
   /** The number's test id; its buttons' are this with `-inc`, `-dec`, `-up`, `-down`, `-new`. */
   readonly testID?: string;
@@ -31,6 +43,7 @@ interface SideBySideProps {
   readonly title: string;
   /** The demos' test ids: this with `-off` and `-on`. */
   readonly testID: string;
+  readonly blurFade: NonNullable<AnimatedNumberProps["blurFade"]>;
   readonly demo: FC<DemoProps>;
 }
 
@@ -92,6 +105,16 @@ const SizeRow = tiwi(Row)`
   gap-4
 `;
 
+const Knobs = tiwi(Row)`
+  items-center
+  gap-6
+`;
+
+const RadiusKnob = tiwi(Column)`
+  gap-1
+  w-[240px]
+`;
+
 const SizeName = tiwi.text`
   text-xs
   text-tertiary
@@ -103,14 +126,14 @@ const SizeName = tiwi.text`
 //
 
 const Counter: FC<DemoProps> = props => {
-  const { hasSteadyWidth, testID } = props;
+  const { blurFade, hasSteadyWidth, testID } = props;
   const [count, setCount] = useState(8);
 
   return (
     <Demo>
       <Line>
         <Text $size="lg" $tone="inherit">Unread</Text>
-        <AnimatedNumber value={count} hasSteadyWidth={hasSteadyWidth} testID={testID} />
+        <AnimatedNumber value={count} blurFade={blurFade} hasSteadyWidth={hasSteadyWidth} testID={testID} />
         <Text $size="lg" $tone="inherit">messages</Text>
       </Line>
       <Controls>
@@ -126,7 +149,7 @@ const Counter: FC<DemoProps> = props => {
 // A countdown that keeps time from a deadline, not by counting ticks: each tick is scheduled for
 // the moment the shown second changes, so a late timer never makes the clock drift.
 const Countdown: FC<DemoProps> = props => {
-  const { hasSteadyWidth, testID } = props;
+  const { blurFade, hasSteadyWidth, testID } = props;
   const [left, setLeft] = useState(COUNTDOWN_MS);
   const [isRunning, setIsRunning] = useState(true);
   const deadline = useRef(performance.now() + COUNTDOWN_MS);
@@ -153,7 +176,7 @@ const Countdown: FC<DemoProps> = props => {
     <Demo>
       <Line>
         <Text $size="lg" $tone="inherit">Time left</Text>
-        <AnimatedNumber value={Math.ceil(left / 1000)} format={{ kind: "clock", pattern: "mm:ss" }} direction="down" hasSteadyWidth={hasSteadyWidth} testID={testID} />
+        <AnimatedNumber value={Math.ceil(left / 1000)} format={{ kind: "clock", pattern: "mm:ss" }} direction="down" blurFade={blurFade} hasSteadyWidth={hasSteadyWidth} testID={testID} />
       </Line>
       <Controls>
         <Button onPress={() => setIsRunning((r) => !r)}>{isRunning ? "Pause" : "Resume"}</Button>
@@ -164,14 +187,14 @@ const Countdown: FC<DemoProps> = props => {
 };
 
 const Price: FC<DemoProps> = props => {
-  const { hasSteadyWidth, testID } = props;
+  const { blurFade, hasSteadyWidth, testID } = props;
   const [price, setPrice] = useState(19.99);
 
   return (
     <Demo>
       <Line>
         <Text $size="lg" $tone="inherit">Total</Text>
-        <AnimatedNumber value={price} format={{ kind: "currency", currency: "USD", fractionDigits: 2 }} locale="en-US" hasSteadyWidth={hasSteadyWidth} testID={testID} />
+        <AnimatedNumber value={price} format={{ kind: "currency", currency: "USD", fractionDigits: 2 }} locale="en-US" blurFade={blurFade} hasSteadyWidth={hasSteadyWidth} testID={testID} />
       </Line>
       <Controls>
         <Button testID={testID && `${testID}-new`} onPress={() => setPrice(Math.round(Math.random() * 10 ** (1 + Math.floor(Math.random() * 4)) * 100) / 100)}>New price</Button>
@@ -181,7 +204,7 @@ const Price: FC<DemoProps> = props => {
 };
 
 const SideBySide: FC<SideBySideProps> = props => {
-  const { title, testID, demo: Shown } = props;
+  const { title, testID, blurFade, demo: Shown } = props;
 
   return (
     <Section>
@@ -189,11 +212,11 @@ const SideBySide: FC<SideBySideProps> = props => {
       <Columns>
         <Column>
           <Caption>Steady width off (the default)</Caption>
-          <Shown testID={`${testID}-off`} />
+          <Shown blurFade={blurFade} testID={`${testID}-off`} />
         </Column>
         <Column>
           <Caption>Steady width on</Caption>
-          <Shown hasSteadyWidth testID={`${testID}-on`} />
+          <Shown blurFade={blurFade} hasSteadyWidth testID={`${testID}-on`} />
         </Column>
       </Columns>
     </Section>
@@ -222,25 +245,45 @@ const AtEachSize: FC = () => {
   );
 };
 
+// The page, with its knobs: a blur fade or a plain one, and the blur's radius.
+const AnimatedNumbersPage: FC = () => {
+  const k = useKnobs({
+    fade: knob<"blur" | "plain">("blur", ["blur", "plain"]),
+    radius: knob<number>(0),
+  });
+  const radius = RADII[Math.round(k.radius)] ?? "bySize";
+  const blurFade = k.fade === "plain" ? "none" : radius;
+
+  return (
+    <Page>
+      <Notes>
+        <Note>What to look at: a digit that changes rolls out and its replacement rolls in, upward when the value grows and downward when it shrinks (the countdown always rolls down); digits that do not change stay still; a change in the count of digits (9 to 10, 1,000 to 999) slides the rest without a jump. Steady width off: the text's width follows each digit's own width, and the words after it slide. Steady width on (tabular figures): only a change in the count of digits moves anything. Nothing rolls when the number first appears. With reduced motion, nothing travels or blurs and the digits keep a short fade.</Note>
+        <Note>Proposals to judge, one a line:</Note>
+        <Note>1. The spring: the design's spring-settle, 0.35 s, overshoot under 1%.</Note>
+        <Note>2. The roll's fade points: the leaving digit now stays whole until it has travelled 30% of the line and fades out over the rest, and the entering one shows from 30% of its way in (before: the leaving one faded at once and was gone by 70% of its way, about 80 ms into the roll, and the entering one was hidden until 45%: the leaving digit read as not moving).</Note>
+        <Note>3. Steady width off by default.</Note>
+        <Note>4. The 350 ms window: a change less than 350 ms after the last one swaps the whole number at once, so a number changing faster than it can roll is readable in every frame (press +1 quickly to see it); rolling resumes when changes slow down.</Note>
+        <Note>5. The blur fade (the default): a digit blurs as it fades, the leaving one blurring as it goes and the entering one sharpening as it comes in, on the fade's own timing. Its radius by size is an eighth of a digit's smaller side, at least 2 points and at most 12, so every size on the ladder blurs by 2. Compare with a plain fade, and try other radii.</Note>
+      </Notes>
+      <Knobs>
+        <SegmentedControl label="Fade" options={[...FADES]} value={k.fade} size="small" testID="an-fade" onChange={(v) => setKnobs({ fade: v })} />
+        <RadiusKnob>
+          <Caption>{`Blur radius: ${radius === "bySize" ? "by size" : `${radius} pt`}`}</Caption>
+          <Slider label="Blur radius" value={k.radius} min={0} max={RADII.length - 1} step={1} size="small" isDisabled={k.fade === "plain"} testID="an-radius" onChange={(v) => setKnobs({ radius: v })} />
+        </RadiusKnob>
+      </Knobs>
+      <SideBySide title="A counter" testID="counter" blurFade={blurFade} demo={Counter} />
+      <SideBySide title="A countdown (mm:ss)" testID="countdown" blurFade={blurFade} demo={Countdown} />
+      <SideBySide title="A price" testID="price" blurFade={blurFade} demo={Price} />
+    </Page>
+  );
+};
+
 //
 // Entries.
 //
 
-export const AnimatedNumbers = entry("Animated number", () => (
-  <Page>
-    <Notes>
-      <Note>What to look at: a digit that changes rolls out and its replacement rolls in, upward when the value grows and downward when it shrinks (the countdown always rolls down); digits that do not change stay still; a change in the count of digits (9 to 10, 1,000 to 999) slides the rest without a jump. Steady width off: the text's width follows each digit's own width, and the words after it slide. Steady width on (tabular figures): only a change in the count of digits moves anything. Nothing rolls when the number first appears. With reduced motion, nothing travels and the digits keep a short fade.</Note>
-      <Note>Proposals to judge, one a line:</Note>
-      <Note>1. The spring: the design's spring-settle, 0.35 s, overshoot under 1%.</Note>
-      <Note>2. The roll's fade points: the leaving digit now stays whole until it has travelled 30% of the line and fades out over the rest, and the entering one shows from 30% of its way in (before: the leaving one faded at once and was gone by 70% of its way, about 80 ms into the roll, and the entering one was hidden until 45%: the leaving digit read as not moving).</Note>
-      <Note>3. Steady width off by default.</Note>
-      <Note>4. The 350 ms window: a change less than 350 ms after the last one swaps the whole number at once, so a number changing faster than it can roll is readable in every frame (press +1 quickly to see it); rolling resumes when changes slow down.</Note>
-    </Notes>
-    <SideBySide title="A counter" testID="counter" demo={Counter} />
-    <SideBySide title="A countdown (mm:ss)" testID="countdown" demo={Countdown} />
-    <SideBySide title="A price" testID="price" demo={Price} />
-  </Page>
-), { group: "Components/Animated number", size: "content" });
+export const AnimatedNumbers = entry("Animated number", () => <AnimatedNumbersPage />, { group: "Components/Animated number", size: "content" });
 
 export const AnimatedNumberSizes = entry("Animated number sizes", () => (
   <Page>

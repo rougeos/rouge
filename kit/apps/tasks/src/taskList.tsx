@@ -341,9 +341,12 @@ export const TaskList: FC<TaskListProps> = props => {
       const when = r.updated_at != null ? ago(r.updated_at, now, offset) : "";
       const status = strings.status[r.status ?? "queued"];
       out.push({
-        key: r.file, kind: "task", isHeader: false, isTask: true, isFirst: false, heading: "", count: "", title: r.title ?? "", meta: `${r.owner} · ${r.area_name ?? r.area}`,
+        // A design round with an iteration waiting for the owner's eyes says so first.
+        key: r.file, kind: "task", isHeader: false, isTask: true, isFirst: false, heading: "", count: "", title: r.title ?? "",
+        meta: [r.look != null && r.waiting ? strings.lookRow(r.look) : undefined, r.owner, r.area_name ?? r.area].filter(Boolean).join(" · "),
         tid: r.tid ?? "", when, glyph: MARKS[mark], mark, tint,
-        label: strings.rowLabel(r.title ?? "", r.tid ?? "", status, mark, r.owner ?? "", r.area_name ?? r.area ?? "", when),
+        label: strings.rowLabel(r.title ?? "", r.tid ?? "", status, mark, r.owner ?? "", r.area_name ?? r.area ?? "", when)
+          + (r.look != null && r.waiting ? `, ${strings.lookRow(r.look)}` : ""),
         isSelected: isOn, sel, ink, isWaiting: mark === "waiting",
       });
     }

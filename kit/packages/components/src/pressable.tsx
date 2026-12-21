@@ -33,6 +33,9 @@ export interface PressableProps {
   readonly isOpen?: boolean;
   /** The kind of popup it opens. */
   readonly popup?: "menu" | "listbox" | "dialog";
+  /** A toggle that is on: it reports pressed. No style state follows it (there is no `pressed:`
+   *  variant): its look comes from a `$` variant of its own. */
+  readonly isPressed?: boolean;
   /** Chosen among the elements beside it (a tile, a task in a list of them). */
   readonly isSelected?: boolean;
   /** Reached by Tab and by the arrows of its group (default); `false` for one that the keyboard
@@ -68,10 +71,10 @@ const Frame = tiwi.view``;
 /** An element that presses, in the look its `tiwi(Pressable)` gives it. */
 export const Pressable: FC<PressableProps> = props => {
   const {
-    label, role, isDisabled, isOpen, popup, isSelected, isFocusable = true, keys, style, testID, className, ref, children, onPress,
+    label, role, isDisabled, isOpen, popup, isPressed, isSelected, isFocusable = true, keys, style, testID, className, ref, children, onPress,
     onTrack, onKeyDown,
   } = props;
-  const host = usePressable({ label, role, isDisabled, isOpen, popup, testID, onPress, onTrack });
+  const host = usePressable({ label, role, isDisabled, isOpen, popup, isPressed, testID, onPress, onTrack });
   return (
     <Frame ref={ref} className={className} style={style} {...host} focusable={isFocusable && host.focusable} aria-selected={isSelected} keys={keys} onKeyDown={onKeyDown}>
       <PressableContext.Provider value={undefined}>{children}</PressableContext.Provider>

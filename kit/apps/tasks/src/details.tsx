@@ -10,6 +10,9 @@ import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triang
 import { useCallback, useMemo, type FC } from "react";
 import { Choice } from "./choice.tsx";
 import { splitChoice, type Answerer } from "./choice.ts";
+import { DesignRound } from "./designRound.tsx";
+import type { Previewer } from "./preview.ts";
+import { splitThread, type Replier } from "./thread.ts";
 import { dateSeconds } from "./parse.ts";
 import { fullDate, fullTime, logTime } from "./format.ts";
 import { Markdown } from "./markdown.tsx";
@@ -36,6 +39,8 @@ interface DetailsProps {
   readonly testID: string;
   readonly onSelect: (file: string) => void;
   readonly onAnswer?: Answerer;
+  readonly onReply?: Replier;
+  readonly onPreview?: Previewer;
 }
 
 //
@@ -175,12 +180,17 @@ const RawText = tiwi.text`
 //
 
 export const Details: FC<DetailsProps> = props => {
-  const { folder, file, now, offset, testID, onSelect, onAnswer } = props;
+  const { folder, file, now, offset, testID, onSelect, onAnswer, onReply, onPreview } = props;
   const { task: t, parent, area } = useTaskDetails(folder, file);
   // Log lines show their time in the reader's zone, as the rows do (the file keeps its UTC stamp).
   const time = useCallback((at: number) => logTime(at, now, offset), [now, offset]);
-  // A choice for the owner is drawn as a form, not as Markdown (choice.tsx).
-  const split = useMemo(() => splitChoice(t?.body ?? ""), [t?.body]);
+  // A choice for the owner is drawn as a form, and a design round's thread as a thread, not as
+  // Markdown (choice.tsx, designRound.tsx).
+  const split = useMemo(() => {
+    const c = splitChoice(t?.body ?? "");
+    const th = splitThread(c.body);
+    return { choice: c.choice, thread: th.thread, body: th.body };
+  }, [t?.body]);
   if (!t) return null;
 
   if (t.error != null) {
@@ -231,6 +241,10 @@ export const Details: FC<DetailsProps> = props => {
       {split.choice ? (
         <Choice choice={split.choice} tid={t.tid ?? ""} raw={t.body ?? ""} isDone={t.status === "done"} now={now} offset={offset}
           onAnswer={onAnswer} testID={`${testID}-choice`} />
+      ) : null}
+      {t.preview != null || split.thread !== undefined ? (
+        <DesignRound tid={t.tid ?? ""} raw={t.body ?? ""} preview={t.preview ?? undefined} thread={split.thread ?? []} isDone={t.status === "done"}
+          now={now} offset={offset} testID={`${testID}-round`} onPreview={onPreview} onReply={onReply} />
       ) : null}
       <Fields role="none">
         <Field role="none"><Label>{strings.owner}</Label><Value testID={`${testID}-owner`}>{t.owner ?? ""}</Value></Field>

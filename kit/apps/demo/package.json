@@ -5,6 +5,11 @@
   "type": "module",
   "license": "MIT",
   "description": "The proof's demo app: basics, a SQLite task list, 10,000 rows, text, motion and a measurement screen",
+  "kit": {
+    "id": "io.rouge.Demo",
+    "name": "Demo",
+    "hasWindow": true
+  },
   "scripts": {
     "dev": "kit-react dev --entry src/main.tsx --css src/app.css",
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",

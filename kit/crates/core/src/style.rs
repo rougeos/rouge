@@ -189,6 +189,8 @@ pub struct Style {
     /// `exit`, which was set before anyone knew why they would go. A counter's old digit leaves
     /// the way the change that removes it goes, which only that change knows.
     pub child_exit: Option<Transition>,
+    /// How much the element blurs as it fades in or out ([`BlurFade`]), in all three above.
+    pub blur_fade: Option<BlurFade>,
     #[serde(rename = "loop")]
     pub loop_: Option<Loop>,
     /// Descendants' `hover` states follow this element's hover (Tailwind's `group`).
@@ -261,7 +263,7 @@ impl Style {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
             blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e size weight lh lhr tracking color italic mono liga tabular ul align truncate
-            wrap_text lines select caret ph sel motion presence enter exit child_exit loop_ group ring_off);
+            wrap_text lines select caret ph sel motion presence enter exit child_exit blur_fade loop_ group ring_off);
         merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);
     }
@@ -366,6 +368,19 @@ pub struct Env {
 }
 
 impl Env {
+    /// The environment an element and its subtree resolve in, inside `self`: as in an inactive
+    /// window when the element is marked `inactive`, and in the appearance it names, if any (the
+    /// innermost that names one wins).
+    pub fn within(self, p: &crate::props::Props) -> Env {
+        use crate::props::Appearance;
+        let dark = match p.appearance {
+            Some(Appearance::Dark) => true,
+            Some(Appearance::Light) => false,
+            None => self.dark,
+        };
+        Env { dark, inactive: self.inactive || p.inactive, ..self }
+    }
+
     /// A number that changes only when a resolved style could: the breakpoint, the
     /// appearance and whether the window is active. A resize within one breakpoint keeps it, so cached subtrees stay valid.
     pub fn bucket(&self) -> u64 {

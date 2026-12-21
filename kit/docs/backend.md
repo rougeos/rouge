@@ -261,6 +261,13 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   commit). Without `child_exit_motion` the renderer keeps a removed child's own exit curve,
   which is instant for a child that has an entrance and no exit: every digit a change had
   brought in left at once (found 2026-12-21).
+- A blur fade (the core's `Presence::blur`) sets the effect's blur on both the insertion and the
+  removal: `Effect::blur` for a radius in points, `Effect::sized_blur = 1.0` for a radius by size
+  (the renderer reads the node's size each frame). `blur` is `Transition::opacity()` with that
+  blur. Both need the renderer patch `kit/patches/rune/presence-blur.patch` (in the pin since
+  3c837460): before it,
+  the renderer dropped a presence blur on anything that travels (a roll), capped it at 4 points,
+  and blurred linearly across the whole presence rather than within the fade window.
 - Press states: `press_fill`, `press_border`, `press_color` (and `press_scale` or
   `press_offset` only when the style asks), with `press_motion(Anim::INSTANT, Anim::INSTANT)`: a
   press lands and lifts in the frame it happens in. Rune's own press curves (a 0.1 s spring down,

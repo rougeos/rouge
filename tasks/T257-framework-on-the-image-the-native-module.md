@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T06:16Z
+updated: 2026-12-21T08:04Z
 ---
 
 ## Goal
@@ -424,3 +424,8 @@ Lean: 1
 - 2026-12-21T06:16Z Correction to the last entry: stage 4's local commit on base/kit-background-piece is 5a10fd88, not 5ee8a8c7.
 - 2026-12-21T06:16Z checked: The JavaScript side and the launcher as elements; kit-react start --app runs an installed app with no file copied by hand.
 - 2026-12-21T06:16Z On main: the base system's coordinator merged the branch as f2654580 (the module with the spell checker, the build tools from source, the launcher at /usr/bin/kit-react, D211), with its services brick; the branch and its cache entries are deleted. It reads main's run 50741342183. Stage 4 (the background piece) is ready on a local branch and waits for the session to start our compositor by default (its T301).
+- 2026-12-21T07:20Z Main's run 50741342183 at f2654580 (the module, the build tools and the launcher on main) is green on every job, 63.0 min, as read by the OS coordinator; the lab tag moved to it. Stage 4 (base/kit-background-piece, 5a10fd88) still waits on T301.
+- 2026-12-21T07:20Z From the base system's coordinator, 2026-12-21: main's run 50741342183 at f2654580 (the launcher and the build tools) is green on every job, 63 minutes; the lab tag moved to it.
+- 2026-12-21T08:04Z Stage 4: main (bd70f9ac, T301) merged into base/kit-background-piece as 3032313d. The framework's pin does not move.
+  - With T301, G6 became anvil's test, so the background's check moved into G3 (ours, the default).
+  - The files under os/ were sent to the OS coordinator; the push follows in a few minutes unless they object.

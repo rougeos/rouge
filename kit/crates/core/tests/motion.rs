@@ -2,7 +2,7 @@
 
 use kit_core::motion::{Curve, Plan, Presence, flow, plan};
 use kit_core::props::Props;
-use kit_core::style::{Style, Transition};
+use kit_core::style::{BlurFade, Style, Transition};
 use kit_core::theme;
 use serde_json::json;
 
@@ -53,7 +53,7 @@ fn an_ease_in_curve_times_the_entrance_and_exit_alone() {
     let s = style(json!({"exit": "fade", "presence": {"d": 0.12, "e": [0.4, 0, 1, 1]}}));
     let p = plan(&Props::default(), &s, None);
     assert_eq!(p.change, None);
-    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: theme::EXIT_CURVE }));
+    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: theme::EXIT_CURVE, blur: None }));
     // It wins over the element's own spring for the entrance and exit.
     let s = style(json!({"enter": "scale", "motion": {"d": 0.3, "b": 0}, "presence": {"d": 0.2, "e": [0, 0, 1, 1]}}));
     let p = plan(&Props::default(), &s, None);
@@ -75,14 +75,14 @@ fn enters_and_exits_play_only_when_asked() {
     // Enter only: it appears with its effect on the default entrance; it leaves at once.
     let s = style(json!({"enter": "fade"}));
     let p = plan(&Props::default(), &s, None);
-    assert_eq!(p.enter, Some(Presence { effect: Transition::Fade, curve: theme::ENTER_CURVE }));
+    assert_eq!(p.enter, Some(Presence { effect: Transition::Fade, curve: theme::ENTER_CURVE, blur: None }));
     assert_eq!(p.exit, None);
     assert_eq!(p.change, None);
     // Exit only.
     let s = style(json!({"exit": "scale"}));
     let p = plan(&Props::default(), &s, None);
     assert_eq!(p.enter, None);
-    assert_eq!(p.exit, Some(Presence { effect: Transition::Scale, curve: theme::EXIT_CURVE }));
+    assert_eq!(p.exit, Some(Presence { effect: Transition::Scale, curve: theme::EXIT_CURVE, blur: None }));
     // An unknown effect is no effect.
     let s = style(json!({"enter": "wobble"}));
     assert_eq!(plan(&Props::default(), &s, None).enter, None);
@@ -93,8 +93,8 @@ fn an_element_with_its_own_motion_enters_and_leaves_on_it() {
     let s = style(json!({"enter": "scale", "exit": "fade", "motion": {"d": 0.2, "b": 0.1}}));
     let p = plan(&Props::default(), &s, None);
     let c = Curve::Spring { duration: 0.2, bounce: 0.1 };
-    assert_eq!(p.enter, Some(Presence { effect: Transition::Scale, curve: c }));
-    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: c }));
+    assert_eq!(p.enter, Some(Presence { effect: Transition::Scale, curve: c, blur: None }));
+    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: c, blur: None }));
 }
 
 #[test]
@@ -127,9 +127,39 @@ fn children_removed_by_a_batch_leave_on_the_parent_s_curve() {
     // own exit (a digit that came in on a roll has none, and would leave at once).
     let s = style(json!({"motion": {"d": 0.35, "b": 0.15}, "child_exit": "roll-up"}));
     let p = plan(&Props::default(), &s, None);
-    assert_eq!(p.child_exit, Some(Presence { effect: Transition::RollUp, curve: Curve::Spring { duration: 0.35, bounce: 0.15 } }));
+    assert_eq!(p.child_exit, Some(Presence { effect: Transition::RollUp, curve: Curve::Spring { duration: 0.35, bounce: 0.15 }, blur: None }));
     // With no curve of its own, on the exit curve.
     let s = style(json!({"child_exit": "roll-down"}));
-    assert_eq!(plan(&Props::default(), &s, None).child_exit, Some(Presence { effect: Transition::RollDown, curve: theme::EXIT_CURVE }));
+    assert_eq!(plan(&Props::default(), &s, None).child_exit, Some(Presence { effect: Transition::RollDown, curve: theme::EXIT_CURVE, blur: None }));
     assert_eq!(plan(&Props::default(), &Style::default(), None).child_exit, None);
+}
+
+#[test]
+fn a_blur_fade_goes_with_every_presence_of_the_element() {
+    // Set on the element, it goes with its entrance, its exit and how its removed children leave,
+    // a roll included.
+    let s = style(json!({"enter": "roll-up", "exit": "fade", "child_exit": "roll-down", "blur_fade": "auto"}));
+    let p = plan(&Props::default(), &s, None);
+    for pr in [p.enter, p.exit, p.child_exit] {
+        assert_eq!(pr.unwrap().blur, Some(BlurFade::BySize));
+    }
+    let s = style(json!({"enter": "fade", "blur_fade": 4}));
+    assert_eq!(plan(&Props::default(), &s, None).enter.unwrap().blur, Some(BlurFade::Points(4.0)));
+    // `blur` is a fade with a blur by size, unless the style gives another radius or none.
+    let s = style(json!({"enter": "blur", "exit": "blur"}));
+    assert_eq!(plan(&Props::default(), &s, None).enter.unwrap().blur, Some(BlurFade::BySize));
+    let s = style(json!({"enter": "blur", "blur_fade": "none"}));
+    assert_eq!(plan(&Props::default(), &s, None).enter.unwrap().blur, None);
+    // Without it, a fade fades alone.
+    assert_eq!(plan(&Props::default(), &style(json!({"enter": "fade"})), None).enter.unwrap().blur, None);
+}
+
+#[test]
+fn a_blur_by_size_is_an_eighth_of_the_smaller_side_within_2_and_12_points() {
+    assert_eq!(BlurFade::BySize.radius(8.0, 16.0), 2.0);
+    assert_eq!(BlurFade::BySize.radius(40.0, 300.0), 5.0);
+    assert_eq!(BlurFade::BySize.radius(300.0, 100.0), 12.0);
+    assert_eq!(BlurFade::BySize.radius(0.0, 0.0), 2.0);
+    assert_eq!(BlurFade::Points(30.0).radius(1.0, 1.0), 12.0);
+    assert!(!BlurFade::Points(0.0).blurs());
 }
