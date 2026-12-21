@@ -36,9 +36,9 @@ worse than a late one, and the next green run of main moves it.
 
 The dev profile (D189): the tag `latest` of ghcr.io/rougeos/rouge-dev,
 DIGEST being the index of both architectures that base.yml's dev-tag job
-pushed as rouge-dev:SHA. It needs every job above and base.yml's dev job
-(dev.yml: both installer disks and the arm64 start); the move copies the
-whole index. The rule is the same.
+pushed as rouge-dev:SHA. It needs every job above and base.yml's jobs
+dev-x86_64 and dev-aarch64 (dev.yml: both installer disks, the arm64 start
+and its Release file); the move copies the whole index. The rule is the same.
 
 What it does not cover: a push to the commit's own tag happens in lab.yml
 before the tests (that tag names a commit, not a verdict); and the job can
@@ -64,11 +64,12 @@ class Profile:
 
 # lab: the lab's image, one x86_64 manifest. dev: the TEST/dev image (D189),
 # an index of both architectures whose x86_64 half is the lab job's image, so
-# it needs every job the lab tag needs and base.yml's dev job (the dev.yml
-# workflow: both disks and the arm64 start), and its move copies the index.
+# it needs every job the lab tag needs and base.yml's jobs dev-x86_64 and
+# dev-aarch64 (dev.yml: each disk, the arm64 start and Release file), and
+# its move copies the index.
 PROFILES = {
     "lab": Profile("ghcr.io/rougeos/rouge-lab", "lab", LAB_REQUIRED, False),
-    "dev": Profile("ghcr.io/rougeos/rouge-dev", "latest", LAB_REQUIRED + ("dev",), True),
+    "dev": Profile("ghcr.io/rougeos/rouge-dev", "latest", LAB_REQUIRED + ("dev-x86_64", "dev-aarch64"), True),
 }
 PROFILE = PROFILES["lab"]
 REF = PROFILE.ref
@@ -346,18 +347,24 @@ def self_test():
                             ("lab's image", lab.ref, "ghcr.io/rougeos/rouge-lab"), ("lab's tag", lab.tag, "lab")):
         fails += got != want
         print(f"{'ok  ' if got == want else 'FAIL'} profile: {name} is {got} (want {want})")
-    ok_dev = dict(ok_all, **{"dev": "success"})
+    ok_dev = dict(ok_all, **{"dev-x86_64": "success", "dev-aarch64": "success"})
     expect("dev: every job passed goes", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
            results=ok_dev, required=dev.required), "go")
     expect("dev: the dev jobs failed holds, every lab job passed", decide_run(event="push", ref="refs/heads/main",
-           sha=tip, main_tip=tip, results=dict(ok_all, dev="failure"), required=dev.required), "hold")
+           sha=tip, main_tip=tip, results=dict(ok_all, **{"dev-x86_64": "failure", "dev-aarch64": "failure"}),
+           required=dev.required), "hold")
+    expect("dev: the arm64 half failed holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results=dict(ok_dev, **{"dev-aarch64": "failure"}), required=dev.required), "hold")
+    expect("dev: the x86_64 half skipped holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results=dict(ok_dev, **{"dev-x86_64": "skipped"}), required=dev.required), "hold")
     expect("dev: the dev jobs absent hold", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
            results=ok_all, required=dev.required), "hold")
     expect("dev: the lab job skipped holds (its image is the x86_64 half)", decide_run(event="push",
            ref="refs/heads/main", sha=tip, main_tip=tip, results=dict(ok_dev, lab="skipped"), required=dev.required),
            "hold")
     expect("lab: a failed dev job does not hold the lab tag", decide_run(event="push", ref="refs/heads/main", sha=tip,
-           main_tip=tip, results=dict(ok_all, dev="failure"), required=lab.required), "go")
+           main_tip=tip, results=dict(ok_all, **{"dev-x86_64": "failure", "dev-aarch64": "failure"}),
+           required=lab.required), "go")
     for name, prof, want in (("dev copies the whole index", dev, True), ("lab copies its one manifest", lab, False)):
         got = "--all" in copy_args(prof, prof.ref, D(1))
         fails += got != want

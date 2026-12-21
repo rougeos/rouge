@@ -1252,18 +1252,19 @@ jobs:
         command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
         os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # The TEST/dev image for anyone (D189, task T214): dev.yml pushes
-  # rouge-dev:SHA-x86_64 (the lab job's image, copied) and rouge-dev:SHA-aarch64
-  # (sealed there with throwaway TEST keys), makes the installer disks and
-  # starts the arm64 one. On main after the lab job; on any other ref only
-  # with [dev] in the head commit's message, as a rehearsal against a
-  # registry on the runner (nothing is published from a branch).
-  dev:
-    needs: [image-x86_64, image-aarch64, lint-x86_64, lint-aarch64, lab]
+  # The TEST/dev image for anyone (D189, task T214): dev.yml, called once an
+  # architecture, pushes rouge-dev:SHA-x86_64 (the lab job's image, copied)
+  # and rouge-dev:SHA-aarch64 (sealed there with throwaway TEST keys), makes
+  # the installer disks, starts the arm64 one and makes its Release file.
+  # The arm64 half waits only for its image and lint, so that it is done by
+  # the time the tests are. On main (x86_64 after the lab job); on any other
+  # ref only with [dev] in the head commit's message, as a rehearsal against
+  # a registry on the runner (nothing is published from a branch).
+  dev-x86_64:
+    needs: [image-x86_64, lint-x86_64, lab]
     if: >-
       always() && !cancelled()
-      && needs.image-x86_64.result == 'success' && needs.image-aarch64.result == 'success'
-      && needs.lint-x86_64.result == 'success' && needs.lint-aarch64.result == 'success'
+      && needs.image-x86_64.result == 'success' && needs.lint-x86_64.result == 'success'
       && (inputs.kernel || 'rouge') == 'rouge'
       && ((github.ref == 'refs/heads/main' && needs.lab.result == 'success')
           || (github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[dev]')))
@@ -1274,7 +1275,22 @@ jobs:
     uses: ./.github/workflows/dev.yml
     with:
       run-id: ${{ github.run_id }}
+      arch: x86_64
       lab-digest: ${{ github.ref == 'refs/heads/main' && needs.lab.outputs.digest || '' }}
+
+  dev-aarch64:
+    needs: [image-aarch64, lint-aarch64]
+    if: >-
+      (inputs.kernel || 'rouge') == 'rouge'
+      && (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[dev]'))
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/dev.yml
+    with:
+      run-id: ${{ github.run_id }}
+      arch: aarch64
 
   # The dev image's moving tag and its Release (D189, task T214). On main:
   # the index rouge-dev:SHA of the two images; `latest` moved to it by
@@ -1288,8 +1304,8 @@ jobs:
   # Release and the pruning printed, not done. One at a time across runs.
   dev-tag:
     name: dev tag
-    needs: [image-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, updates, accounts, lab, dev]
-    if: always() && !cancelled() && needs.dev.result == 'success'
+    needs: [image-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, updates, accounts, lab, dev-x86_64, dev-aarch64]
+    if: always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
     concurrency:
       group: rouge-dev-tag
       cancel-in-progress: false
