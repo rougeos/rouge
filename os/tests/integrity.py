@@ -1877,6 +1877,8 @@ def t_session():
             "Our client (shared memory), started as a service of the user's "
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
+            "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
+            "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2. "
             "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the compositor's unit inactive with result success and no Wayland socket or lock in the runtime "
             "folder, no background process and nothing in the compositor's cgroup; "
@@ -2224,6 +2226,19 @@ def t_session():
         ev5.append(f"--- before the kill\n{r1}\n--- after\n{r2}\n--- the target's and the helper's journal\n{tj}")
         draw("restarted", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['restarted']} "
                           f"--size {size[0]}x{size[1]} --seconds 8", rchecks, ev5)
+
+        # T352: the display scale read and switched at run time through the
+        # session tool (a development aid of the TEST image, over our
+        # compositor's control socket, as the user): 1.5, the shrink way,
+        # the exact way, each answered as it is set; a scale that is not a
+        # number is refused before anything is sent.
+        sc = [rcrun(f"rouge-session scale {user} {a}", timeout=60, lines=4) for a in ("1.5", "shrink", "exact", "1.5x")]
+        checks["the display scale and its way switched at run time (rouge-session scale)"] = (
+            sc[0][0] == 0 and "scale 1.5, drawn the exact way" in sc[0][1]
+            and sc[1][0] == 0 and "scale 1.5, drawn the shrink way" in sc[1][1]
+            and sc[2][0] == 0 and "scale 1.5, drawn the exact way" in sc[2][1]
+            and sc[3][0] == 2)
+        ev.append("--- rouge-session scale 1.5, shrink, exact, 1.5x\n" + "\n".join(f"(rc {rc}) {out}" for rc, out in sc))
 
         rc, out = rcrun(f"rouge-session stop {user}", timeout=60)
         time.sleep(1)
