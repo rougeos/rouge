@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:48Z
+updated: 2026-12-21T16:49Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -162,3 +162,8 @@ Lean: 1
   - A word typed before they are loaded is left alone, never corrected late: the field asks only when the word ends (a test in the crate).
   - 53f6ed26 loads the lists ahead only on Linux (on macOS the rule cannot ask the checker, so it never reads them); run pending.
   - behaviour-2 arm64: 21m45s here against 21m11s on main's latest green run (50838123401): the autocorrect part adds about 45 s.
+- 2026-12-21T16:48Z A caution on Done-when 3, which I ticked: its example 'teh ' is corrected only by the variants (Common Slips Too, Common Typos Too), not by the default rule, which leaves 'teh' alone because the list knows it. The checks prove the item with 'becasue '. Whether the default changes is the owner's choice in the canvas.
+- 2026-12-21T16:49Z Stage 3 green: run 50844507533 on 93f772d8, every job on arm64, x86_64 and macOS, the autocorrect part through the real input path. The first run on the full pin had failed on a real fault: the first slip typed in a field was left alone because the lists and dictionaries began loading when the first word was asked about; fixed by loading ahead.
+  - Measured by the agent in the build machine (aarch64, release): English lists 16 to 17 ms and about 6 MB resident, German 19 ms and 7 MB; dictionaries en_US 3 ms and 3 to 5 MB, the German one 24 ms and 24 to 26 MB. A word typed while they load (20 to 50 ms) is left alone, never corrected late. The autocorrect part adds about 45 s to behaviour-2, which is itself now about 21 minutes on main, not 14 to 15.
+  - Ruled by the coordinator: the load ahead starts at the first keyboard focus of a field that corrects, not when it is drawn, so a window whose field is never used does not pay the memory.
+  - Found by the coordinator before setting up the preview: on macOS our rule never runs (D216: Apple's correction there), so the owner cannot choose a variant by typing in a preview on the Mac as the entry's note invites. Asked of the agent: the cheapest honest way to try the three variants on the Mac.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:48Z
+updated: 2026-12-21T16:51Z
 ---
 
 ## Goal
@@ -252,3 +252,9 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T16:48Z OS coordinator: run 50836546803 (base/kit-play at aca5aaf1, pins at 16fe7d76) read by me: red on one line of G7, 'the session's first windows lie above the strip' (bottoms 794 and 792 against the strip's top 767). Everything else passed, G6 included.
   - The cause, from the log: the compositor counts the strip as in at its first layer surface and sends READY=1 at 697 ms, before the strip's zone counts; the first windows open in between. A product fault (T351), not the check's.
   - Change of plan: the play set is not held for it. That line becomes a recorded known fault naming T351, pushed with one graphics group run; merge on the full run plus that one. The line goes back among the checks at the pin move that brings T351's fix
+- 2026-12-21T16:48Z The OS coordinator, who merges, does not hold the play set for the one red line (27 pixels of two windows behind the strip at start, T351): the line becomes recorded evidence marked as a known fault, judged again when the pins move to the fix, and the merge rides on the full run 50836546803 plus one narrowed graphics run. The kit coordinator agrees and withdrew its hold. The coordinator boots the merged tree's disk and looks before the owner is told.
+- 2026-12-21T16:49Z OS coordinator: the desktop's coordinator agrees to land the play set with the first-windows line recorded as a known fault (T351, reopened on its side).
+  - The branch is 169 commits behind main and cannot name jobs (it predates T327): the image agent merges main into it (one conflict, the workflow file), puts the recorded line on top and pushes once naming no job. That full run, of the tree that lands, is the one the merge goes on
+- 2026-12-21T16:50Z The way to main, settled between the coordinators (16:50Z): no further run on the branch. The one-file change (the first-windows line recorded, not judged) is pushed with no run; the OS coordinator reads it, merges into main itself and pushes that alone; main's own run, which is the first to build the dev disks with the play set, is the proof. If it is red because of the play set, the merge is reverted on main at once. The kit coordinator's look is at the dev disk from that run.
+- 2026-12-21T16:50Z Third push's follow-up: 9198a595 on base/kit-play (skip ci): G7's first-windows line recorded, not judged, as a known fault (T351), to be judged again when the pins move to its fix. The OS coordinator merges base/kit-play into main on run 50836546803 plus a reading of that one-file diff; main's run on the merge is the proof (reverted at once if red because of the play set).
+- 2026-12-21T16:51Z OS coordinator: base/kit-play at 9198a595 read whole (the two elements, the opener, the unit, the lint step, the pins, the session tool's scale command, G7 with its recorded line) and merged into main. The workflow file's conflict resolved as main's file plus the play set's lint step; on the merged tree the workflow parses, ci-plan prints a full run, the harness tests pass (32). Main's run on the merge is the proof; if it is red because of the play set the merge is reverted

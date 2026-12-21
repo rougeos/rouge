@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:48Z
+updated: 2026-12-21T16:49Z
 ---
 
 ## Goal
@@ -65,3 +65,4 @@ The coordinator's design: the compositor reports the session ready only when eve
   - Read by the coordinator in the code: a strip counts as in at the first commit that puts its layer surface in the layout (state.rs, ensure_initial_configure), on the claim that its exclusive zone is in the layout with or without a buffer. The image says that claim does not hold for our strip there.
   - The branch's own check (session_ready) passed in the workflow while the image fails, so the check does not reproduce what the image does; that gap is part of the fix.
   - Given to the compositor agent ahead of T357. No merge of the play image on this run.
+- 2026-12-21T16:49Z started

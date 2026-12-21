@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T16:39Z
+updated: 2026-12-21T16:50Z
 ---
 
 ## Goal
@@ -260,3 +260,6 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Hebrew text is now drawn at the Latin text's regular weight (main drew it bold): upstream's improvement. This covers fade-truncation and text-area selection.
   - A truncated label keeps one more letter (row-and-column): upstream's text measure.
   - The animated number's steady-width column sits 5 to 9 pt closer at scale 1: a real change whose cause has not been read.
+- 2026-12-21T16:50Z Port (t042-port), 17:40. First trace of the Messages thread (remote 20261221-164601-a91f): at the port the Show End request arrives in the same frame and finds the thread already at its end (offset 412 = max 412).
+  - The bad first frame is still about 120 pt short of the true end. So the extent is an underestimate in frame 1 (the template list's rows not yet measured), and the end moves in frame 2.
+  - A second trace, of the virtual list's passes in scroll_to_bottom and of the keep-end moves, is running.

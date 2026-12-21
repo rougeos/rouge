@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:34Z
+updated: 2026-12-21T16:49Z
 ---
 
 ## Goal
@@ -43,3 +43,5 @@ The check does a roundtrip before taking the click's serial, so it is not a coun
   - A popup made in that moment is dismissed at once ('ok done 1'). The second dismissal of the same popup, when the check really makes the client stop answering, gives 'done 1 -> 2'. All three CI failures show exactly that.
   - The check, written first: test_click takes slow_frame_ms (test input only), an idle callback that holds the loop after the click, before the flush. With 1000 ms on main: a 'did not answer a ping' line for a client that answered at once, on pixman and GLES (FAIL both).
   - The fix: the ping is flushed as it is sent (state.rs, ping_window). After it, both pass. The grab rule is not touched.
+- 2026-12-21T16:49Z The temporary repeat on the workflow's runner (run 50846416743): the stuck step on GLES 20 times, S1 passed all 20; at about 3 in 88 runs, 20 tries catch it less often than not. So the evidence is the mechanism and the check that shows it on main on both renderers, not a caught CI failure.
+  - The check and the fix are committed on kit/t357-popup-grab (2fae442f the check with the temporary repeat reverted, 7a90ffab the fix), not pushed yet: T351 came back first, by the coordinator's order. They will be pushed after T351's fix.
