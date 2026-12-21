@@ -166,15 +166,6 @@ impl Comp {
         self.cursor_arrow = crate::cursor::arrow(whole(new));
         tracing::info!("the output's scale: {old} to {new}");
 
-        // The pointer, in the new points.
-        let out = self.output_rect();
-        let p: Point<f64, Logical> = (
-            (at.x * old / new).clamp(0.0, (out.size.w - 1).max(0) as f64),
-            (at.y * old / new).clamp(0.0, (out.size.h - 1).max(0) as f64),
-        )
-            .into();
-        pointer.set_location(p);
-
         // The shell's layer surfaces laid out on the new size (each told its
         // new size), then the usable area, maximized and fullscreen windows.
         layer_map_for_output(&self.output).arrange();
@@ -218,6 +209,16 @@ impl Comp {
             }
         }
         each_surface(self, |s, d| self.tell_scale(s, d));
+
+        // The pointer on the same device pixel, in the new points; what is
+        // under it is told where it is now.
+        let out = self.output_rect();
+        let p: Point<f64, Logical> = (
+            (at.x * old / new).clamp(0.0, (out.size.w - 1).max(0) as f64),
+            (at.y * old / new).clamp(0.0, (out.size.h - 1).max(0) as f64),
+        )
+            .into();
+        self.pointer_to(p, smithay::backend::input::InputTime::now());
 
         // Drawn again in full.
         self.backend.redraw_all();

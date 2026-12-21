@@ -238,7 +238,7 @@ impl Comp {
         start: Instant,
     ) -> Result<Self, String> {
         let clock = Clock::<Monotonic>::new();
-        let compositor_state = CompositorState::new::<Self>(&dh);
+        let compositor_state = CompositorState::new_v6::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         // Layer-shell lets a client cover the screen and take the keyboard
         // for itself: offered to the shell's own processes only.
@@ -566,8 +566,6 @@ impl Comp {
     /// shown window holds (a window that closes frees its step).
     fn place(&mut self, window: &Window) -> Point<i32, Logical> {
         const STEPS: i32 = 8;
-        let out = self.usable_rect();
-        let size = crate::shape::geometry(window).size;
         let taken: Vec<i32> = self
             .space
             .elements()

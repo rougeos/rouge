@@ -70,6 +70,19 @@
 //!   pid                                          "pid N"
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
+//!   toplevel ... whole | fractional              draw at the scale the compositor tells (scale.rs): whole,
+//!                                                at wl_surface.preferred_buffer_scale (set_buffer_scale);
+//!                                                fractional, at wp_fractional_scale_v1's (a buffer of
+//!                                                round(size x scale), wp_viewporter to the size). Either
+//!                                                draws a pattern, not a color: the pixel at (x, y) of the
+//!                                                buffer is (x & 255, y & 255, RR), so that a picture shows
+//!                                                whether it is shown one for one. Without either, the
+//!                                                window draws at 1 whatever it is told (`pattern`: the
+//!                                                same pattern, at 1).
+//!   scale-told                                   "buffer B fractional F": the last preferred buffer scale
+//!                                                and fractional scale (in 120ths) told, 0 when none came
+//!   redraw                                       draw the window again at its size and the scale told now
+//!   layer-size                                   "size W H": the last layer surface configure's size
 //!   quit
 
 use std::{
@@ -119,6 +132,11 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    wp::fractional_scale::v1::client::{
+        wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        wp_fractional_scale_v1::{self, WpFractionalScaleV1},
+    },
+    wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
     wp::presentation_time::client::{
         wp_presentation::WpPresentation,
         wp_presentation_feedback::{self, WpPresentationFeedback},
@@ -186,6 +204,23 @@ struct State {
     kb_enters: u32,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
+    /// The last wl_surface.preferred_buffer_scale and fractional scale
+    /// (120ths) told; 0: none.
+    told_buffer: i32,
+    told_fractional: u32,
+}
+
+/// How a window draws (`toplevel ... whole | fractional`).
+#[derive(Clone, Copy, PartialEq)]
+enum Draw {
+    /// At 1, whatever it is told: one color.
+    One,
+    /// At 1, whatever it is told: the pattern.
+    OnePattern,
+    /// At the preferred buffer scale, a pattern.
+    Whole,
+    /// At the fractional scale, a pattern, through a viewport.
+    Fractional,
 }
 
 struct Win {
@@ -200,6 +235,9 @@ struct Win {
     kde: Option<wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration>,
     /// A child surface (`subsurface`), desynchronized.
     child: Option<(WlSurface, wayland_client::protocol::wl_subsurface::WlSubsurface)>,
+    draw: Draw,
+    /// For `fractional`: the objects that tell its scale and size it.
+    fractional: Option<(WpFractionalScaleV1, WpViewport)>,
 }
 
 struct Popup {
@@ -262,7 +300,21 @@ fn main() {
                 if flags.contains(&"fullscreen") {
                     toplevel.set_fullscreen(None);
                 }
-                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None };
+                let draw = if flags.contains(&"whole") {
+                    Draw::Whole
+                } else if flags.contains(&"fractional") {
+                    Draw::Fractional
+                } else if flags.contains(&"pattern") {
+                    Draw::OnePattern
+                } else {
+                    Draw::One
+                };
+                let fractional = (draw == Draw::Fractional).then(|| {
+                    let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                    let v: WpViewporter = cx.globals.bind(&cx.qh, 1..=1, ()).expect("viewporter");
+                    (m.get_fractional_scale(&surface, &cx.qh, ()), v.get_viewport(&surface, &cx.qh, ()))
+                });
+                let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, draw, fractional };
                 if flags.contains(&"nobuffer") {
                     cx.state.configured = false;
                     wn.surface.commit();
@@ -651,6 +703,23 @@ fn main() {
                 let (x, y) = cx.state.pointer_at;
                 format!("enter {} buttons {} at {} {}", cx.state.enters, cx.state.buttons, x.round(), y.round())
             }
+            ["scale-told"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                format!("buffer {} fractional {}", cx.state.told_buffer, cx.state.told_fractional)
+            }
+            ["layer-size"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let (w, h) = cx.state.layer_size.unwrap_or((0, 0));
+                format!("size {w} {h}")
+            }
+            ["redraw"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let wn = win.as_mut().unwrap();
+                cx.draw(wn);
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
                 (if found { "yes" } else { "no" }).to_string()
@@ -884,6 +953,59 @@ impl Ctx {
         pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &self.qh, ())
     }
 
+    /// The window's buffer attached, as it draws (`Draw`), at its size and
+    /// the scale told now; not committed.
+    fn draw(&mut self, wn: &mut Win) {
+        let (w, h) = (wn.w, wn.h);
+        let (buf, bw, bh) = match wn.draw {
+            Draw::One => {
+                wn.surface.set_buffer_scale(1);
+                (self.buffer(w, h, wn.rgb), w, h)
+            }
+            Draw::OnePattern => {
+                wn.surface.set_buffer_scale(1);
+                (self.pattern(w, h, wn.rgb), w, h)
+            }
+            Draw::Whole => {
+                let s = self.state.told_buffer.max(1);
+                wn.surface.set_buffer_scale(s);
+                (self.pattern(w * s, h * s, wn.rgb), w * s, h * s)
+            }
+            Draw::Fractional => {
+                let f = if self.state.told_fractional == 0 { 120 } else { self.state.told_fractional } as f64 / 120.0;
+                let (bw, bh) = ((w as f64 * f).round() as i32, (h as f64 * f).round() as i32);
+                if let Some((_, vp)) = &wn.fractional {
+                    vp.set_destination(w, h);
+                }
+                (self.pattern(bw, bh, wn.rgb), bw, bh)
+            }
+        };
+        wn.surface.attach(Some(&buf), 0, 0);
+        wn.surface.damage_buffer(0, 0, bw, bh);
+    }
+
+    /// A buffer whose pixel at (x, y) is (x & 255, y & 255, the color's
+    /// red as blue).
+    fn pattern(&self, w: i32, h: i32, rgb: u32) -> WlBuffer {
+        let stride = w * 4;
+        let len = (stride * h) as usize;
+        // SAFETY: memfd_create with a static name.
+        let fd = unsafe { libc::memfd_create(c"rouge-probe".as_ptr(), libc::MFD_CLOEXEC) };
+        assert!(fd >= 0, "memfd_create");
+        // SAFETY: a fresh fd we own.
+        let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        let mut data = Vec::with_capacity(len);
+        for y in 0..h {
+            for x in 0..w {
+                let px = 0xff00_0000 | ((x as u32 & 0xff) << 16) | ((y as u32 & 0xff) << 8) | (rgb >> 16 & 0xff);
+                data.extend_from_slice(&px.to_le_bytes());
+            }
+        }
+        std::io::Write::write_all(&mut &file, &data).expect("fill");
+        let pool = self.shm.create_pool(file.as_fd(), len as i32, &self.qh, ());
+        pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &self.qh, ())
+    }
+
     /// The initial commit, its configure, then a buffer of the configured
     /// size (or the window's own).
     fn map(&mut self, wn: &mut Win, feedback: bool) {
@@ -896,9 +1018,7 @@ impl Ctx {
         if cw > 0 && ch > 0 {
             (wn.w, wn.h) = (cw, ch);
         }
-        let buf = self.buffer(wn.w, wn.h, wn.rgb);
-        wn.surface.attach(Some(&buf), 0, 0);
-        wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+        self.draw(wn);
         if feedback {
             let p: WpPresentation = self.globals.bind(&self.qh, 1..=1, ()).expect("wp_presentation");
             p.feedback(&wn.surface, &self.qh, ());
@@ -915,7 +1035,25 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 delegate_noop!(State: WlCompositor);
 delegate_noop!(State: wayland_client::protocol::wl_subcompositor::WlSubcompositor);
 delegate_noop!(State: wayland_client::protocol::wl_subsurface::WlSubsurface);
-delegate_noop!(State: ignore WlSurface);
+delegate_noop!(State: WpFractionalScaleManagerV1);
+delegate_noop!(State: WpViewporter);
+delegate_noop!(State: WpViewport);
+
+impl Dispatch<WlSurface, ()> for State {
+    fn event(st: &mut Self, _: &WlSurface, ev: wayland_client::protocol::wl_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_surface::Event::PreferredBufferScale { factor } = ev {
+            st.told_buffer = factor;
+        }
+    }
+}
+
+impl Dispatch<WpFractionalScaleV1, ()> for State {
+    fn event(st: &mut Self, _: &WpFractionalScaleV1, ev: wp_fractional_scale_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = ev {
+            st.told_fractional = scale;
+        }
+    }
+}
 delegate_noop!(State: ignore WlShm);
 delegate_noop!(State: WlShmPool);
 delegate_noop!(State: ignore WlBuffer);
