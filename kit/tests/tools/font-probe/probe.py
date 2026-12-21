@@ -489,7 +489,8 @@ def main():
             # asked, which the probe does not know: it says how far it is instead.
             asked_fc = {400: 80, 500: 100, 600: 180}[w]
             got_fc = int(face["weight"]) if str(face["weight"]).isdigit() else asked_fc
-            off = "" if got_fc == asked_fc else f", {'heavier' if got_fc > asked_fc else 'lighter'} than asked"
+            weights_of_family = {c["weight"] for c in candidates.values() if c["family"] == face["family"]}
+            off = "" if got_fc == asked_fc or len(weights_of_family) < 2 else f", {'heavier' if got_fc > asked_fc else 'lighter'} than asked"
             is_intended = ("yes" if l["intended"] in families else "no") + off
             report.append({"line": l["key"], "weight": w, "drawn": ties, "how": how, "sure": sure,
                            "intended": l["intended"], "is_intended": is_intended, "fontconfig": said[l["key"]],
