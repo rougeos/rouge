@@ -1034,6 +1034,8 @@ A proof on branch `spike/kit-exact`, in `desktop/kit-spike-exact/`. Exact (githu
 
 **What worked on Linux:** more than its README's "a window, painting, basic input" suggests. Every step of the demo except the layer-shell panel: the window at scale 1.5 on its GPU and CPU painters; the basics; a SQLite task list and a virtualised 10,000-row list; every script, right-to-left editing and a Pinyin input method; rounded corners, shadows, gradients, transitions, a spring, a layout transition, keyframes and backdrop blur; the CPU painter in a rootless container.
 
+**Stuck windows, minimize, not answering (D202, owner, 2026-12-21).** No key chord moves any window. A window whose app has stopped answering (3 seconds without an answer) is darkened and shows a spinner, and can be dragged from anywhere in it unless it is fullscreen; our own apps' declared drag region is handled by the compositor and works when the app has hung; the dock and the window overview will be able to move any window. Minimize waits for the dock.
+
 **Measured** with the `desktop/bench` method, CPU painter (a development build at full optimisation without link-time optimisation):
 
 | | Minimal app | Task list |

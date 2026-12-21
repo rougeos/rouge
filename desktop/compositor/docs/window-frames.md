@@ -172,6 +172,8 @@ instead of doing nothing.
    Force Quit; (b) the same after 5 s, as GNOME; (c) after 3 s, and closing quits at once with no
    question. **Recommended: (a).**
 
+**Answered by the owner on 2026-12-21 (D202).** Choice 2: no chord. A window is moved from its frame, from the drag region its app declared, later from the dock and the window overview, and, when its app has stopped answering, by a drag anywhere in it (not in fullscreen). The Control-Command drag of stage 1 is no longer a feature; it stays only until there is another way to take a window out of fullscreen, then it is removed. Choice 3: minimize waits for the dock; until then its button is drawn disabled. Choice 4: a window that is not answering is darkened and shows a spinner, after 3 seconds; how it is closed when it draws its own frame is put to the owner with the Force Quit stage.
+
 ## Stage 2 in detail
 
 ### The measurement: shadows and corners on pixman and on GLES
