@@ -22,7 +22,8 @@
 //
 // The check is made up: PASSWORD (users.ts) is accepted after 0.7 s, anything else refused and the
 // field emptied; after ATTEMPTS refusals the field closes for 60 s, counted down.
-import { useEffect, useState, type FC } from "react";
+import { useEffect, useLayoutEffect, useState, type FC } from "react";
+import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, CrossFade, Text } from "@rouge-kit/components";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
@@ -49,11 +50,16 @@ export type LockDesign = "a" | "b" | "c" | "d";
 export type SessionPlace = "name" | "field";
 
 /** The lock screen leaving at sign-in (T232): it fades out over `length` seconds while, over the
- *  gold, the camera moves forward through the flakes (`travel`). `at` holds the move at that point
- *  of it, 0 to 1 (previews); `isReduced`, reduced motion: the fade alone. */
+ *  gold, the camera moves forward through the flakes (`travel`), and the whole screen grows to
+ *  `zoom` and blurs to `blur` points as it fades (T310: "it's not just the flakes, but everything
+ *  that should zoom in"). The move's progress, 0 to 1, is published as the value
+ *  `<testID>-leave`, so the desktop arriving behind can blur in step. `at` holds the move at that
+ *  point of it, 0 to 1 (previews); `isReduced`, reduced motion: the fade alone. */
 export interface LockLeaving {
   readonly length: number;
   readonly travel: number;
+  readonly zoom?: number;
+  readonly blur?: number;
   readonly at?: number;
   readonly isReduced?: boolean;
 }
@@ -304,7 +310,28 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const moves = !!leaving && !leaving.isReduced;
   const isEntering = moves && leaving.at === undefined;
   const enterAt = moves ? leaving.at : undefined;
-  const leaveStyle = leaving ? { opacity: 1 - (leaving.at ?? 1) } : {};
+  const zoom = moves ? leaving.zoom ?? 1 : 1;
+  const blur = moves ? leaving.blur ?? 0 : 0;
+  const leaveStyle = leaving ? { opacity: 1 - (leaving.at ?? 1), scale: 1 + (zoom - 1) * (leaving.at ?? 1) } : {};
+  const leaveValue = `${testID}-leave`;
+  const leaveBind = blur > 0 ? [{ p: "blur" as const, src: leaveValue, i: [0, 1] as [number, number], o: [0, blur] as [number, number] }] : undefined;
+  // The move's progress, set every frame while it runs, on the curve the fade and the zoom take
+  // (the renderer's spring of the move's length, without bounce); held, at that point; locked, 0.
+  const isLeaving = !!leaving;
+  const leaveAt = leaving?.at;
+  const leaveLength = leaving?.length ?? 0.7;
+  useLayoutEffect(() => {
+    if (!isLeaving) { native.setValue(leaveValue, 0); return; }
+    if (leaveAt !== undefined) { native.setValue(leaveValue, leaveAt); return; }
+    const start = Date.now();
+    const omega = (2 * Math.PI) / leaveLength;
+    const t = setInterval(() => {
+      const s = (Date.now() - start) / 1000;
+      native.setValue(leaveValue, s >= leaveLength ? 1 : 1 - (1 + omega * s) * Math.exp(-omega * s));
+      if (s >= leaveLength) clearInterval(t);
+    }, 16);
+    return () => clearInterval(t);
+  }, [isLeaving, leaveAt, leaveLength, leaveValue]);
 
   return (
     <Layout
@@ -313,6 +340,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
       testID={testID}
       spring={leaving && leaving.at === undefined ? [leaving.length, 0] : undefined}
       style={{ w, h, ...leaveStyle }}
+      bind={leaveBind}
     >
       <LockBackground kind={background} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isGold ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.length} travel={leaving?.travel} colorLength={colorLength} />
       {showsClock ? (

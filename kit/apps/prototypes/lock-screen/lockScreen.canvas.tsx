@@ -18,7 +18,7 @@ import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
-import { LockControls } from "./lockControls.tsx";
+import { LockControls, type LockMachine } from "./lockControls.tsx";
 import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
 import { BarPeople } from "./barPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
@@ -96,6 +96,10 @@ const TIME_CONTRAST = [1, 1.5, 2, 3, 4.5];
 const SIGN_IN_LENGTH: Record<string, number> = { "0.5 s": 0.5, "0.7 s": 0.7, "1 s": 1 };
 const TRAVEL: Record<string, number> = { short: 0.5, designed: 1, long: 1.6 };
 const DESKTOP_FROM: Record<string, number> = { smaller: 0.94, larger: 1.06, none: 1 };
+/** T310: the scale the whole lock screen grows to as it leaves, and the blur, in points, that it
+ *  fades out with and that the desktop fades in from. */
+const ZOOM: Record<string, number> = { none: 1, "1.05": 1.05, "1.1": 1.1, "1.2": 1.2, "1.4": 1.4 };
+const LEAVE_BLUR: Record<string, number> = { none: 0, "4 pt": 4, "8 pt": 8, "12 pt": 12, "20 pt": 20 };
 const HOLD_AT: Record<string, number | undefined> = { off: undefined, "0": 0, "0.25": 0.25, "0.5": 0.5, "0.75": 0.75, "1": 1 };
 
 type Phase = "locked" | "leaving" | "in";
@@ -112,6 +116,12 @@ const CLOCKS: Record<string, number | undefined> = { "a minute every 3 s": 3000,
 const SESSION_PLACES: { value: SessionPlace; label: string }[] = [
   { value: "field", label: "Under the field" },
   { value: "name", label: "Under the name" },
+];
+
+/** Layout D's bar (T310): a laptop's (battery, Wi-Fi) or a desktop's (a wired network). */
+const MACHINES: { value: LockMachine; label: string }[] = [
+  { value: "laptop", label: "Laptop" },
+  { value: "desktop", label: "Desktop" },
 ];
 
 const PEOPLE: { value: People; label: string }[] = [
@@ -311,6 +321,7 @@ const Live: FC = () => {
   const [background, setBackground] = useState<LockBackgroundKind>("gold");
   const [people, setPeople] = useState<People>("3");
   const [sessionPlace, setSessionPlace] = useState<SessionPlace>("field");
+  const [machine, setMachine] = useState<LockMachine>("laptop");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
@@ -326,10 +337,11 @@ const Live: FC = () => {
     signIn: knob<string>("0.7 s", Object.keys(SIGN_IN_LENGTH)),
     travel: knob<string>("designed", Object.keys(TRAVEL)),
     desktopFrom: knob<string>("smaller", Object.keys(DESKTOP_FROM)),
+    zoom: knob<string>("1.1", Object.keys(ZOOM)),
+    blur: knob<string>("8 pt", Object.keys(LEAVE_BLUR)),
     holdAt: knob<string>("off", Object.keys(HOLD_AT)),
     reduceMotion: knob<boolean>(false),
     colorChange: knob<number>(0.6, COLOR_LENGTHS),
-    machine: knob<string>("laptop", ["laptop", "desktop"]),
     clock: knob<string>("a minute every 3 s", Object.keys(CLOCKS)),
     timeTint: knob<number>(TIME_LOOK.tint, TIME_TINT),
     timeShade: knob<number>(TIME_LOOK.shade, TIME_SHADE),
@@ -364,6 +376,7 @@ const Live: FC = () => {
   };
   const from = k.reduceMotion ? 1 : DESKTOP_FROM[k.desktopFrom] ?? 1;
   const desktopScale = holdAt !== undefined ? from + (1 - from) * holdAt : hasArrived ? 1 : from;
+  const leaveBlur = k.reduceMotion ? 0 : LEAVE_BLUR[k.blur] ?? 0;
   const screen = (
     <LockScreen
       key={`${design}-${people}`}
@@ -391,14 +404,14 @@ const Live: FC = () => {
       onUnlock={() => setPhase("leaving")}
       sessionPlace={sessionPlace}
       minutes={minutes}
-      machine={k.machine === "desktop" ? "desktop" : "laptop"}
-      leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, at: holdAt, isReduced: k.reduceMotion } : undefined}
+      machine={machine}
+      leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, at: holdAt, isReduced: k.reduceMotion } : undefined}
     />
   );
   const stage = (
     <Stage style={{ w: W, h: H }}>
       {phase === "locked" ? null : (
-        <Behind role="none" spring={[length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale }}>
+        <Behind role="none" spring={[length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale }} bind={leaveBlur > 0 ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [leaveBlur, 0] }] : undefined}>
           <Desktop layout="bar-and-dock" testID="lock-desktop" />
         </Behind>
       )}
@@ -426,6 +439,12 @@ const Live: FC = () => {
           <Control>
             <ControlLabel>Signed in</ControlLabel>
             <SegmentedControl label="Signed in" options={SESSION_PLACES} value={sessionPlace} size="small" testID="lock-session-place" onChange={setSessionPlace} />
+          </Control>
+        ) : null}
+        {design === "d" ? (
+          <Control>
+            <ControlLabel>Machine</ControlLabel>
+            <SegmentedControl label="Machine" options={MACHINES} value={machine} size="small" testID="lock-machine" onChange={setMachine} />
           </Control>
         ) : null}
         {phase === "locked" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
@@ -601,11 +620,11 @@ export const LockScreenSignIn = entry("Lock screen: signing in over the gold, he
         {row.map(at => (
           <Shrunk key={at} scale={0.5} caption={`Signing in, ${at * 100}% of the move`}>
             <Box style={{ w: W, h: H }}>
-              <Behind role="none" style={{ abs: [0, 0], w: W, h: H, scale: DESKTOP_FROM.smaller! + (1 - DESKTOP_FROM.smaller!) * at }}>
+              <Behind role="none" style={{ abs: [0, 0], w: W, h: H, scale: DESKTOP_FROM.smaller! + (1 - DESKTOP_FROM.smaller!) * at }} bind={[{ p: "blur", src: `lock-${at}-leave`, i: [0, 1], o: [8, 0] }]}>
                 {/* The Files window alone: Messages' thread settles its scroll after it opens, so a held picture with it would not be still from its first frame. */}
                 <Desktop layout="bar-and-dock" initialFocus="files" showsFocusedOnly testID={`lock-desktop-${at}`} />
               </Behind>
-              <LockScreen design="c" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} leaving={{ length: 0.7, travel: 1, at }} testID={`lock-${at}`} />
+              <LockScreen design="c" users={usersOf(3)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} leaving={{ length: 0.7, travel: 1, zoom: 1.1, blur: 8, at }} testID={`lock-${at}`} />
             </Box>
           </Shrunk>
         ))}
