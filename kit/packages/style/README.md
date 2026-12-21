@@ -67,9 +67,9 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
-  `truncate` is one line, clipped, with an ellipsis; `underline` underlines in the text's colour
-  (at the font's own position: `underline-offset-*`, `decoration-*`, `overline` and
-  `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
+  `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead, below);
+  `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,
+  `decoration-*`, `overline` and `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
   is a run (`kit/docs/proposals/inline-text.md`): only the text classes apply there, and the core
   warns about the rest.
 - A scrolling element's scroll bar (ours, `utilities.css`), as a scroll indicator inset:
@@ -115,6 +115,40 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   second variant for opaque backgrounds, which paints the fade as the background's color over
   the content so that things pinned inside the scroller are not faded; it is the alternative if
   the mask proves expensive.
+- **Fade truncation** (ours, `utilities.css`; T315): `truncate-fade` keeps a text to one line
+  and, where it is cut, fades its last stretch to transparent in place of an ellipsis (a title
+  or a band name in a narrow row). A text that fits is drawn whole, with no fade. The fade is at
+  the end of the text's own direction, so a Hebrew or Arabic line fades at its left and keeps its
+  first words whole; it is 1.5 times the text's size long, or `truncate-fade-N` (spacing values
+  or `[24px]`). Like the scroll fade it is an alpha fade of the glyphs, so it is right over a
+  translucent material, and it is worked out with the text's layout, not each frame. The text
+  is not clipped down the page (descenders and accents keep their room), and the whole string
+  stays the element's: the accessible name, copying and the inspect tree have all of it. Later
+  wins between the modes: `truncate` or `text-ellipsis` after it brings back the ellipsis,
+  `text-clip` turns both off. Inline: `truncate: "fade"` (beside `true` for the ellipsis and
+  `false`), and `truncate_fade` for the length in points. With `line-clamp-*` the text wraps and
+  keeps that many lines, and when more would follow, the last line it keeps fades out over its
+  own last stretch (where that line ends, its left for a Hebrew or Arabic line) in place of the
+  ellipsis; the lines past it are not drawn but stay the element's text. Not on a text field.
+- **Edge fade** (ours, `utilities.css`; T315): on any element but a scroller (which has the scroll
+  fade), `edge-fade-*` makes what it contains (a box's children, a text's glyphs) fade to
+  transparent toward one or more of its sides, and clips it to its box at the others, as
+  `overflow-hidden` does. `edge-fade-N` fades all four sides over N; `edge-fade-s-N`, `-e-`,
+  `-t-`, `-b-` one side (start, end, top, bottom: the start and end mirror in right-to-left).
+  `edge-fade-inset-<side>-N` ends that side's clip and fade N before the edge, clear between: room
+  for something pinned over that edge. `edge-fade-band-<side>-<from>-N` limits that side's fade
+  and inset to a band N long of the other axis, measured from its top or bottom (`t`, `b`) for
+  the start and end sides and from its start or end (`s`, `e`) for the top and bottom ones;
+  elsewhere along that side the element clips hard at its box. A notification's text fading
+  under the controls on its last line: `edge-fade-e-6 edge-fade-inset-e-[60px]
+  edge-fade-band-e-b-5`. Whether a piece of the content is within a band is decided once for
+  the piece, by its centre, when the frame is built: a line of text, a row or an icon is in or
+  out whole, so **a single box that straddles the band's edge fades whole or not at all** (a
+  paragraph's lines are pieces; a box with a fill is one). Spacing values or `[24px]`;
+  `edge-fade-none` turns it off. Like the scroll fade, it is an alpha fade of the content, right
+  over a translucent material, computed when the frame is built, not by the app. Inline:
+  `edge_fade` (true or false), `edge_fade_s`, `_e`, `_t`, `_b`, `edge_fade_inset_*`,
+  `edge_fade_band_*` and `edge_fade_band_from_*` (`"t"`, `"b"`, `"s"` or `"e"`).
 - Motion is opt-in. An element without a motion class appears whole in the frame it is added,
   is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,

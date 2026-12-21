@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T09:44Z
+updated: 2026-12-21T10:18Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Real signing keys are not part of this task: they need the owner and are made wh
 
 ## Done when
 
-- [ ] From a published image to an installed machine in written steps that someone outside the OS part followed
+- [x] From a published image to an installed machine in written steps that someone outside the OS part followed
 - [ ] The tags a machine follows for updates are written and kept by CI: newest good build, and how a release will be named
 - [ ] The same for a work branch's image, for a team that needs to try a change of the image itself
 
@@ -352,3 +352,12 @@ Real signing keys are not part of this task: they need the owner and are made wh
   - one thing of that firmware: after the wipe it put the stick first in its order, so a restart with the stick in starts the stick again; the guide already says to remove the stick and names this case under what can go wrong
   - the services skeleton on hardware: rouge-example answered Count to root and to dev with their class, refused dev's Reset and nobody's Count, each with its log line; the service runs as its own user, started by its socket
   - NOT done: the steps followed by someone outside the OS part (the first Done-when item asks for that; I followed them myself); arm64 on real hardware (no such machine in the lab)
+- 2026-12-21T09:57Z Coordinator: the guide followed by someone outside the OS part: the desktop's image agent, in an aarch64 VM on the Mac, from the Release's download (its report; its picture of our session with the background read by me). Download 66 s, checksum OK, the stick up in about 60 s, the install in 116 s (image 67, install 47), a start from the disk with dev signed in, rouge-session start dev
+  - four places it found unclear or wrong: the VM section gives no command; how a key gets onto the stick, and what leaving --ssh-key out gives; the digest at the question against the Release's notes read earlier (latest had moved between the two); nothing says how to reach the desktop after the first start
+  - the last three fixed in os/docs/install.md; the first when I have its exact command, since I write no command I have not seen run
+- 2026-12-21T09:57Z checked: From a published image to an installed machine in written steps that someone outside the OS part followed
+- 2026-12-21T09:59Z Coordinator: the installed lab machine updated from the name it follows: bootc upgrade staged main's next image (d3345665, sha256:31d89717…) in 4 s with the dev account signed in and 4.1 GiB free; after the restart it runs that digest with the install's image (e5338134…) kept as the way back, state running, no failed unit, 16.1 s to start
+  - there, rouge-session start dev shows the desktop's first installed piece: our compositor on the RTX 5080 started the background by itself (kit-react with the framework's native module), and the picture through the KVM is its gradient across the whole 2560x1440 screen with the pointer
+  - the VM section of the guide now holds the command the outside reader ran (aarch64, HVF), under its evidence
+- 2026-12-21T10:16Z Coordinator: the owner, 2026-12-21, in the session: 'Also, let's re-use the [reference app's] versioning scheme.' (the app is named in the owner's sentence; it is another project of the owner's and is not named in this repository) It bears on this task's second item (how a release will be named). The scheme is not in this repository and neither coordinator knows it; asked of the owner in the session: its format, and what makes each part move. Nothing is named or numbered until then
+- 2026-12-21T10:18Z Coordinator: the scheme reached me through the desktop's coordinator, who read it at the owner's word; recorded as D194 (1.<UTC date>.<run number>), with how it applies to our images marked as mine: the version in the image's label, a registry tag and the Release's title, not in the image's files. Building it is T325, queued behind T262

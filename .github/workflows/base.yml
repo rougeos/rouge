@@ -14,16 +14,17 @@ name: base
 on:
   # main gets its own runs, so that it has a tested head and a warm cache
   # that every branch can restore from. A work branch that needs builds adds
-  # its own name here, on that branch only.
+  # its own name here, on that branch only. A push that changes only
+  # Markdown under os/ starts no run (the pattern with `!`).
   push:
     branches: [main, base/update-room]
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
+    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
+    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -71,15 +72,25 @@ defaults:
   run:
     shell: bash
 
-# A new push cancels the run in progress on a branch, but never on main:
-# every change to main gets a complete run. Runs on main do not wait for
-# one another either (the group is the commit there): on 2026-12-18 a merge
-# waited 52 minutes for the run of the merge before it to finish, and the
-# next one 35. Two runs at once share nothing but GitHub's cache, whose
-# entries are named by tree or by run, and the moving tag `lab`, which
-# lab.yml moves only for the newest commit.
+# A new push cancels the run in progress on a branch, but never on main.
+# On main, runs go one at a time, and at most one waits: a push that
+# arrives while a run is in progress waits for it, and a newer push
+# replaces the one that waits (GitHub shows the replaced run as cancelled;
+# the run that follows covers its changes). So main is built once per
+# state that matters, not once per push.
+#
+# Why (owner, 2026-12-21: "we should still take steps to ensure we don't
+# do builds for 0 reason"): from 2026-12-18 each commit of main had its
+# own run, side by side, because a merge had waited 52 minutes for the
+# run before it. Measured over the two days after: 22 of main's 31 runs
+# started while an earlier one was still going, 17 were followed by a
+# newer one within 45 minutes, and two runs side by side each compiled
+# the same heavy element cold (the aarch64 kernel, 87 to 122 minutes,
+# four runs in a row). What this costs: a merge's own verdict can come a
+# run later, and a red run may cover several merges; each branch's own
+# run says which.
 concurrency:
-  group: base-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
+  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -932,6 +943,9 @@ jobs:
     # The lab tag's decisions on each case (task T214), with no registry.
     - name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
+    # The Flatpak ceiling's lint (task T277): its verdict on each case.
+    - name: Self-test of os/tools/flatpak-ceiling-lint
+      run: python3 -I os/tools/flatpak-ceiling-lint self-test
     # rouge-install's decisions on each case, with no disk (task T214).
     - name: Unit tests of rouge-install
       run: python3 os/tests/rouge-install-unit.py
@@ -1230,6 +1244,22 @@ jobs:
             1) echo "initramfs_extensions_absent_$v=yes" | tee -a out/image-$arch.txt ;;
             *) echo "$v: could not read the initramfs file list" >&2; exit 1 ;;
           esac
+        done
+    # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md),
+    # a step of its own: "Lint and measure" is near GitHub's limit of 21,000
+    # characters for a step's script, past which the whole file is refused.
+    # The TEST image carries one, whose OPEN-ANY, #open and #yes lines are
+    # reported; a product image carries none (no app is granted anything)
+    # or one with none of them and no raw bus socket. On both, the folders
+    # above the ceiling and the grants' folders are root's alone.
+    - name: Flatpak ceiling of each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          kind=product; [ "$v" = rouge-test ] && kind=test
+          sudo podman run --rm -v "$PWD/os/tools/flatpak-ceiling-lint:/tmp/flatpak-ceiling-lint:ro" localhost/$v:${{ matrix.arch }} \
+            sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
+            2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
         done
     - name: Record time and disk
       if: always()

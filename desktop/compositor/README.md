@@ -202,7 +202,11 @@ shares no build with the renderer.
   carries it too; later configures do not repeat it (T299). When the area is shorter than a bar and a point, the output is used
   instead. Its first configure tells it that area's size as its bounds, less the bar when it asked
   for a server frame. It gets the keyboard (unless a menu
-  or a move holds the input), and is raised and focused on click. A null buffer unmaps it until
+  or a move holds the input), and is raised and focused on click: a press on an inactive window's
+  own surface is sent to its app first, while the window is still inactive, and the window comes
+  forward at that button's release; at once if the app answers the press with a popup grab, a move
+  or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). Our bar,
+  the app's drag region and the Control-Command chord raise at the press. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
@@ -228,18 +232,22 @@ shares no build with the renderer.
   copies each at once into a store keyed by the painter's *set* (its name for its look), and
   switches to a new set all at once, when every piece in use has come. Until a piece comes, and
   whenever a painter fails or goes, the compositor draws its own fallback, made in code (a plain
-  light bar, a gray disc for a button, no title, no shadow, square corners), and a painter that goes leaves
+  light bar, a gray disc for a button, no title, a plain shadow, square corners), and a painter that goes leaves
   its set on screen.
 - **Shadows and rounded corners** (task T120, stage 2 (ii); `src/frames.rs`), from the painter's
   pieces, for a window that has declared a corner radius (for now only through the check's
   `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
   the painter's nine-slice picture for the active or inactive state, placed as far outside the
-  window as the painter says. The corners: the window's surfaces are drawn cut to three
+  window as the painter says: each is asked with room for the design's largest reach,
+  `SHADOW_REACH_MAX` (104 points, the active window's token in light: `0 24px 80px`; T329), in the
+  protocol's 512 pixels a side (a radius up to 23 points at scale 2). Without a shadow piece (none
+  yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
+  16 points deep: a window is never left without one. The corners: the window's surfaces are drawn cut to three
   rectangles, and each corner from a copy of the client's pixels there multiplied by the
   painter's corner mask, remade when the window commits (neither renderer here can clip by a
   picture). A window whose buffer is not shared memory (dmabuf, on a real GPU only) or is cropped
   or scaled by a viewport keeps square corners until the GLES path that clips in a shader. Without
-  the pieces, no shadow and square corners. Subsurfaces outside the window's geometry are cut
+  the mask, square corners. Subsurfaces outside the window's geometry are cut
   away on a framed window; its popups are not cut.
 - **Server frames** (task T120, stage 3; `src/decorations.rs`), for a window that asks for them
   through xdg-decoration. A title bar 28 points high (`BAR`) is drawn above the client's surface,
@@ -273,7 +281,8 @@ shares no build with the renderer.
     may carry it later). The painter's shadow goes around the whole frame, bar and content, for the
     active or inactive state; the bar's top corners are cut through the painter's corner mask, and
     the content's bottom corners as for a rounded window (`src/frames.rs`). A maximized window's
-    frame is square and has no shadow. Until the mask and the shadow come, square and none.
+    frame is square and has no shadow. Until the mask and the shadow come, square, with the shadow
+    made in code.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -428,7 +437,8 @@ What a client can and cannot do today:
   hellos in 10 s; a second bind. Sizes are checked before a byte is read; the copy goes into
   memory allocated before the pool is touched, by raw copies, and the buffer is released at once.
   The painter has at most 32 questions open, closed after 5 s by one timer. The store holds at
-  most 96 MiB (its worst case: two sets of 48 pieces of 1 MiB; a desktop uses a few MiB), pieces
+  most 104 MiB (its worst case: two sets of 48 pieces of 1 MiB and a spinner's sheet each; a
+  desktop uses a few MiB), pieces
   not shown dropped first; a coming set it cannot hold is abandoned. Strings from the painter are
   logged escaped, then cut to 256 bytes; a title is at most 512 bytes and only ever drawn as text.
 - Reading a client's shared memory. Our code reads a client's pool in two places, both through
@@ -773,6 +783,15 @@ it, and one after does not; a client that keeps within its
 bounds opens fitted at its first frame; a geometry near `i32::MAX` with a server bar is placed
 without overflow; and with a usable area shorter than the bar, a window is placed on the output.
 
+Then the window shadow's reach (T329, `shadow_reach`), at scale 1 and 2, with the test painter's
+band: the design's reach (104 points) accepted and drawn all the way; a reach over the limit
+refused by the painter, and the window has the shadow made in code all the same; and with no
+painter, that shadow, reaching no further than its own 16 points. The control socket's
+`test_shadow` (test input only) shows a window's shadow piece asked exactly as a frame asks it
+(`frames::shadow_key`), and says whether it is painted: kit's painter check
+(`kit/packages/components/test/painter.py`) asks the real painter for every window shadow of the
+design's tokens that way.
+
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed
 by the frame it has committed; one configure for a decoration request; a configure held back is not
@@ -783,6 +802,12 @@ it goes and at the end of a move; a client's move on a maximized window takes it
 control socket's file taken over when stale, removed at a clean stop and at a death by SIGSEGV,
 SIGABRT and SIGBUS. In `stuck`, a translucent rounded window's corners and a rounded window smaller
 than the spinner.
+
+Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
+app before the window's keyboard enter and activation, and nothing is raised while it is held; at
+the release the window is raised and activated; a press on the active window brings nothing else;
+a popup grab and a move with the first press's serial raise and activate at once; a drag with it
+leaves the window behind and inactive through the drop.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

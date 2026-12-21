@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number dialogs motion-set prototype-windows shape blur)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -41,6 +41,8 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css 
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry selection.tsx --css app.css --out dist/selection.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry inlineText.tsx --css app.css --out dist/inlineText.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry truncateFade.tsx --css app.css --out dist/truncateFade.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry edgeFade.tsx --css app.css --out dist/edgeFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
@@ -48,6 +50,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.ts
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painter.tsx --css app.css --out dist/painter.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appWindow.tsx --css app.css --out dist/appWindow.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry animatedNumber.tsx --css app.css --out dist/animatedNumber.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry crossFade.tsx --css app.css --out dist/crossFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
@@ -90,6 +93,11 @@ if want motion-set; then timeout 300 node apps/canvas/test/motion-set.mjs || fai
 # Runs inside a text: links pressed and focused with real input, the accessibility tree, a refused
 # run's warning (T169).
 if want inline-text; then timeout 300 python3 packages/components/test/inline_text.py || failed=$((failed + $?)); fi
+# Fade truncation: the fade where a one-line text is cut, none where it fits, its side for a
+# Hebrew title, over an opaque and a translucent ground, light and dark; the whole string as
+# the accessible name (T315).
+if want truncate-fade; then timeout 300 python3 packages/components/test/truncate_fade.py || failed=$((failed + $?)); fi
+if want edge-fade; then timeout 300 python3 packages/components/test/edge_fade.py || failed=$((failed + $?)); fi
 # A table's pressed header and its resizable columns, with real pointer input (T191).
 if want table-columns; then timeout 300 python3 packages/components/test/table_columns.py || failed=$((failed + $?)); fi
 # Shell surfaces: a background, a bar that reserves its height, an overlay presses go through, a
@@ -110,6 +118,9 @@ if want shape; then timeout 300 python3 packages/components/test/shape.py || fai
 # The animated number: rolls up and down, clipped to its line, settled as drawn from nothing, steady
 # width, bursts that leave nothing behind, reduced motion (T283).
 if want animated-number; then timeout 300 python3 packages/components/test/animated_number.py || failed=$((failed + $?)); fi
+# The blur cross-fade: in place, the box's size on a spring or at once, alignment, streams that end
+# on the latest and leave nothing behind, the name, reduced motion (T318).
+if want cross-fade; then timeout 300 python3 packages/components/test/cross_fade.py || failed=$((failed + $?)); fi
 # A dialog's controls are large and its title one line; a popover's and the window's controls are
 # regular; a size written out wins (T286).
 if want dialogs; then timeout 300 python3 packages/components/test/dialogs.py || failed=$((failed + $?)); fi

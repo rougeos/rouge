@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:40Z
+updated: 2026-12-21T09:51Z
 ---
 
 ## Goal
@@ -60,3 +60,26 @@ Lean: 1
   - how a signature is made, what it is when a person went back by choice, who writes an image's list of fixes, and what bounds the wait when no image claims the fix.
   - Building: after T262, as one update command of ours used by people, Settings and the timer. The report itself depends on the reporting system (D138, Q129)
 - 2026-12-21T09:40Z Coordinator: two things arrive here from T270. (1) Removing a leftover entries.staged becomes a step of the update command, before it stages (the cleaner written for T270 is parked on base/staged-cleaner with its tests and its open findings). (2) After an updater command that failed, the update command refuses another try until a restart: both outside readers showed that a transient write error on the EFI partition during an exchange, followed by a second command in the same start, frees what the disk still names as the live entries
+- 2026-12-21T09:51Z From T270: what the parked cleaner already proves, and what is still open in it (branch base/staged-cleaner, head 4cc1ea05).
+  - Proven, in VMs (aarch64 trials; x86_64 in updates part P, run 50748802913):
+  - the order of its writes (block trace, round three, C1): it puts the partition on the disk before its first removal, so the exchange's writes are flushed before any frees; the form before that fix let the frees go out first
+  - it keeps the partition out of the start: boot.mount begins after local-fs.target (1608 > 1582, 1574 > 1541, 1673 > 1634 ms), start time unchanged (C4); its first unit had put the mount and its check before local-fs.target
+  - 32 unit tests (os/tests/test_staged_entries.py on that branch): it removes nothing unless every live entry names an existing non-empty file and the two folders are shown to be different folders, nothing while an update is staged or a bootc command holds the repository's lock; a case-only rename of .conf is handled
+  - P-clean: a planted empty entries.staged is gone at the next start and bootc works; with a real update staged it does nothing and the update runs after the restart
+  - Open findings of the outside readers on round three, as they gave them (both outputs are with the coordinator):
+  - first reader 3: an entry whose efi line names a file inside entries.staged passes its check, and that file is then deleted; the initrd line is not checked
+  - first reader 5: being ordered before bootc-fetch-apply-updates, with its time limits, can delay that unit; the comments should say so
+  - first reader 6: at shutdown it can overlap the partition's unmount, and JobTimeoutSec can cancel it before it runs
+  - first reader 8: it reads only the first MiB of an entry; a dangling link as the marker is not handled
+  - second reader 2: RemainAfterExit=no lets it run again during uptime
+  - second reader 3: it holds the repository's lock exclusively across the open of /boot, which can stall bootc behind the automount
+  - second reader 4: a mount that hangs leaves the unit failed (the system degraded); suggests a timeout around the open
+  - second reader 8: staged() should use lstat, not stat
+  - As a step of the update command, run before it stages and not as a unit at start, findings 5, 6, second 2, 3 and 4 go away by construction; 3, 8 and second 8 are in the program itself.
+  - The marker for a failed exchange (both readers' first finding), for item (2) above. The sequence both gave:
+  - a bootc command exchanges entries and entries.staged; its sync after the exchange fails with a write error (EIO) that clears; the command returns the error
+  - the failed buffers are no longer dirty, so the error is spent: a later command's sync succeeds without writing them
+  - that command (or the cleaner) removes entries.staged, which on the disk is still named entries: the live entries' clusters are freed in the FAT
+  - a cut after that: the boot loader finds no entry, the machine does not start
+  - fixes they proposed: a marker under /run written before an exchange and removed only after its sync succeeds, which makes every later command refuse until a restart (first reader); or exchanging back on a failed sync (second reader)
+  - Also read in the kernel's source, not measured: a write error on the short directory entries an exchange rewrites is recorded on the block device, not on the file system, and is reported once to the first sync of the device, which may be another process's (the patch's header on base/bootc-sync).

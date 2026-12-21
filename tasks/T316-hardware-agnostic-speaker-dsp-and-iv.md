@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T09:37Z
+updated: 2026-12-21T10:19Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
 - 2026-12-21T09:37Z checked: 11/11 unit/integration tests, --selftest, and --benchmark (<1% CPU at 48 kHz) pass with zero warnings
 - 2026-12-21T09:37Z Committed os/services/audio-dsp/ (zero-dep MIT Rust crate, hardened unit, sysusers.conf with proposed UID 851, README with Threat List and fail-safe analysis), os/elements/services/audio-dsp/audio-dsp.bst, and os/files/services/audio-dsp/allowed-paths on branch base/audio-dsp.
   - Verified: RUSTFLAGS=-D warnings cargo check --all-targets --offline PASS, 11/11 release tests PASS, --selftest PASS, --benchmark 0.198%/0.243%/0.257% CPU (506x/411x/389x realtime) at 48 kHz.
+- 2026-12-21T10:19Z Coordinator: the Mac work's first landing is planned in three stages on its task T324 (area mac): the kernel patches, the keeper of the machine's secret, then the rest, with Apple's sound profiles moved out of this service into hardware/apple/. Conditions given: each stage read for the rule on private notes before its first push (a pushed branch is public), the outside readings run by me at the merge, the kernel's base named and pinned

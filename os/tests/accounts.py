@@ -1312,9 +1312,11 @@ SV_TITLES = {
     "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
             "by the host across the reboot, is the same; owner and modes kept; the socket active"),
     "SV9": ("A real Flatpak sandbox", "an app whose id holds a '-' (its scope's name has \\x2d): by default it sees no "
-            "socket; given the socket's folder, it makes a real Count() call with the service's own client and is "
-            "refused as a sandbox of that app (the reply and the service's log line); given the whole host, it reaches "
-            "the socket and the service logs it as a sandbox of that app; the app and its remote removed after"),
+            "socket; given the socket's folder (the flag on the command line and, since the Flatpak ceiling of T277, "
+            "a grant file of that app's that allows it: a flag alone no longer widens a sandbox), it makes a real "
+            "Count() call with the service's own client and is refused as a sandbox of that app (the reply and the "
+            "service's log line); given the whole host (flag and grant), it reaches the socket and the service logs "
+            "it as a sandbox of that app; the app and its remote removed after"),
     "SV10": ("A person whose folder is not mounted gets nothing written", "signed out (the mount point root's, 0700, empty) "
              "and never signed in (no folder): their manager, started by root, runs the per-user half, which fails "
              "with 238 (STATE_DIRECTORY), and the folder is as it was, hidden names included (absent stays absent); a "
@@ -1622,6 +1624,61 @@ def part_fp():
            "process started on the host; recorded, not judged (the probe itself must have run for every kind)",
            "recorded" if ask_ok else "error",
            "\n".join(rows) + "\n\n" + json.dumps(ak, indent=1)[:9000])
+
+    # F9: the permission ceiling (our Flatpak's patch 0003).
+    ce = r.get("ceiling", {})
+    checks = ce.get("checks") or {}
+    want_checks = ["manifest_wildcard", "manifest_session_bus", "user_override", "run_flags", "system_dir_env",
+                   "update_adds_name", "spawn_from_sandbox", "devel", "other_runtime"]
+    escaped = [k for k in want_checks if (checks.get(k) or {}).get("escaped") is not False]
+    reader_ok = all((ce.get(k) or {}).get("ok") is True for k in ("bad_ceiling", "grant", "bad_grant"))
+    wild = kv_lines((checks.get("manifest_wildcard") or {}).get("out", ""))
+    nets = wild.get("net", [""])[0].split()
+    net_ok = "lo" in nets and len(nets) > 1
+    # What the ceiling still gives, in its finer forms: a name under one of
+    # its wildcards (org.mpris.MediaPlayer2.*), a listed interface of the
+    # desktop portal and not an unlisted one, and "all devices" as dri.
+    refused = ("AccessDenied", "ServiceUnknown", "not allowed")
+    given_ok = (wild.get("own_wild", [""])[0].startswith("(uint32 1,)")
+                and wild.get("own_app_id", [""])[0].startswith("(uint32 1,)")
+                and wild.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
+                and not any(x in wild.get("portal_listed", [""])[0] for x in refused)
+                and any(x in wild.get("portal_unlisted", [""])[0] for x in refused))
+    image = kv_lines((ce.get("image_list") or {}).get("out", ""))
+    image_ok = (image.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
+                and not image.get("own_other_mpris", ["(uint32 1,)"])[0].startswith("(uint32 1,)"))
+    r1 = ce.get("review1") or {}
+    want_r1 = ["own_portal_id", "portal_any_documents", "portal_service_any", "no_dri_kept", "dri_conditions", "user_dirs",
+               "fifo", "portal_interface_name", "metadata_name", "portal_other_path",
+               "request_close_session_path"]
+    review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
+    review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
+    gperm = (ce.get("greedy_permissions") or [1, ""])[1]
+    dri_ok = re.search(r"^devices=dri;$", gperm, re.M) is not None
+    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and (ce.get("mount") or [1])[0] == 0
+               and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
+               and (ce.get("image_ceiling") or "").startswith("root 644"))
+    record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
+           "with a strict ceiling in place of the TEST image's (network, Wayland, sound, the GPU, ~/user, three "
+           "portals), none of these reaches a host process, more than 20 device nodes, or a portal's name: an app's "
+           "own manifest asking for every org.freedesktop name and to own a portal's name; one asking for the session "
+           "bus, Flatpak's name and every device; a per-user override; flags on flatpak run; FLATPAK_SYSTEM_DIR "
+           "moved; an update that adds org.freedesktop.systemd1; a sub-sandbox asked of the Flatpak portal from a "
+           "--sandbox start; --devel and --runtime= are refused. What the ceiling allows is still given: the network, "
+           "a name under one of its wildcards, the app's own id and its own MPRIS name, the one desktop-portal interface it "
+           "lists (and not another, nor the same on another object), and the graphics card to an app that asks for "
+           "every device. The first review's findings, each seen to fail before: an app whose id is under the portals' "
+           "names does not own it; portal OPEN-ANY does not open other portal services and portal-service OPEN-ANY is "
+           "refused; an explicit no to dri and dri's own conditions are kept; user-dirs names, a FIFO and a portal line "
+           "that is no interface name are refused (the FIFO at once); flatpak info "
+           "takes the id from the ref; Request.Close only on request objects. Under the TEST list itself an app keeps "
+           "its own MPRIS name and does not get another's. "
+           "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
+           "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
+           ceil_ok,
+           f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
+           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
+           + json.dumps(ce, indent=1)[:9000])
 
     # F6: the account service's repair of config/flatpak.
     rp = r.get("repair", {})

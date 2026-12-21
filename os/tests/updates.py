@@ -23,6 +23,14 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                each, recording what /sysroot/state/deploy holds after every
                switch and restart. Built for the update back to an image a
                machine ran before (spec 08 section 10.1).
+  P (power)    with --cuts A,B,C (task T270): A power cuts 1 to 5 s after
+               `bootc switch` returned, B cuts 2 to 5 s after `bootc
+               rollback`, C resets from inside 0.3 to 1.5 s after bootc's
+               finalize began at an update restart; after each, the machine
+               must start (OVMF's own screen means it found nothing to start),
+               on the image expected, with `bootc status` working and nothing
+               left torn on the EFI partition; after the last A cut, the next
+               `bootc switch` must work. Needs the tag ours in the layout.
   I (install)  with --install: rouge-install (task T214) from A, run as an
                installer, onto blank NVMe disks, typed at its console: its
                refusals (whole-disk hashes unchanged), an install from the
@@ -47,7 +55,8 @@ the virt-firmware package (as os/tests/integrity.py).
 
     os/tests/updates.py --disk A.raw --keys KEYDIR --layout REGISTRY_LAYOUT \
         --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]] \
-        [--sequence NAME=TAG[?][,TAG[?]...]]... [--install] [--room T1,T2,T3]
+        [--sequence NAME=TAG[?][,TAG[?]...]]... [--install] [--cuts A,B,C [--seed S]]
+        [--room T1,T2,T3]
 """
 import argparse
 import base64
@@ -713,6 +722,246 @@ def t_room_cut(tag):
            "\n".join(ev), **extra)
 
 
+# -- power cuts on bootc's writes to the EFI partition (task T270) -------------
+
+# The firmware gave up on every boot entry: OVMF's own setup screen.
+STRANDED = r"BootManagerMenuApp|EFI Firmware Setup|Shell>|UEFI Interactive Shell|starting Boot[0-9A-F]+ \"UiApp\""
+# What the partition's check at start found (systemd-fsck runs fsck.fat
+# before /boot is mounted): a freed cluster still named, or a file's
+# clusters with no name. Either means a write had not reached the disk.
+FSCK_CMD = ("journalctl -b -o cat --no-pager -t systemd-fsck | grep -E 'Reclaimed|free cluster|Truncat|share' | head -4; "
+            "echo FSCK-END")
+# The machine is reset from inside, DELAY seconds after bootc's finalize
+# began at shutdown: the finalize unit's stop command is replaced, for this
+# start only (in /run), by one that runs the finalize in the background,
+# says on the kernel's console whether it is still running, then resets at
+# once (sysrq b: no sync, no unmount, the page cache lost, as a power cut).
+# The serial console is too slow to time such a cut from the host.
+CUT_DROPIN = ("printf '%s\\n' '/usr/bin/bootc composefs-finalize-staged &' 'p=$!' 'sleep {delay:.2f}' "
+              "'if kill -0 $p 2>/dev/null; then w=during; else w=after; fi' "
+              "'echo \"<0>rouge-cut: $w the finalize\" > /dev/kmsg' 'echo b > /proc/sysrq-trigger' > /run/rouge-cut.sh "
+              "&& mkdir -p /run/systemd/system/bootc-finalize-staged.service.d "
+              "&& printf '[Service]\\nExecStop=\\nExecStop=/bin/sh /run/rouge-cut.sh\\n' "
+              "> /run/systemd/system/bootc-finalize-staged.service.d/50-cut.conf "
+              "&& sysctl -q kernel.sysrq=1 && systemctl daemon-reload")
+
+
+def bootc_ok(v):
+    """(True when `bootc status` works, its error's last lines)."""
+    _, out = v.run("bootc status >/dev/null 2>/run/bootc.err; echo rc=$?; tail -2 /run/bootc.err")
+    return "rc=0" in out, " ".join(out.split())
+
+
+def started(m, v=None, since=0, timeout=400):
+    """After a cut: wait for a login, or for the firmware's own screen. With
+    V, on the running VM (a reset from inside); else QEMU is started again
+    on the same disk, variables and TPM. Returns (the VM or None, note)."""
+    if v is None:
+        v = m.start()
+    p, _ = v.wait([r"\(automatic login\)", r"login: root", STRANDED], timeout, since=since)
+    if p is None or p == STRANDED:
+        tail = " ".join(v.text()[-300:].split())
+        return None, ("STRANDED: the firmware found nothing to start: " if p else "no login: ") + tail[-160:]
+    if since:
+        # login() looks from the start of the console.
+        p, _ = v.wait([r"\(automatic login\)", r"login: root"], 60, since=since)
+    v.login(60)
+    return v, ""
+
+
+def fsck_found(v):
+    _, out = v.run(FSCK_CMD)
+    return " ".join(out.split("FSCK-END")[0].split())
+
+
+# The staged entries a cut after staging left: each .conf with its size.
+STAGED_CMD = ("ls /boot >/dev/null; for f in /boot/loader/entries.staged/*.conf; do test -e \"$f\" && "
+              "echo \"staged $(basename \"$f\") $(stat -c %s \"$f\")\"; done; echo STAGED-END")
+
+
+def staged_left(v):
+    """[(name, size)] of the .conf files in loader/entries.staged: what a
+    cut after `bootc switch` left (nothing removes them at start)."""
+    _, out = v.run(STAGED_CMD)
+    return [(n, int(z)) for n, z in re.findall(r"^staged (\S+) (\d+)\s*$", out.split("STAGED-END")[0], re.M)]
+
+
+def t_cut_a(n, rnd):
+    """Power cuts 1 to 5 s after `bootc switch` returned, /boot mounted;
+    then the next update, which removes what the cut left."""
+    tid = "P-a"
+    m = Machine(tid, overlay(tid))
+    ev, ok = [], True
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        for i in range(1, n + 2):
+            v.run(INSECURE)
+            v.run("ls /boot >/dev/null")
+            rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:ours 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
+            if "rc=0" not in sw:
+                ev.append(f"{'cut ' + str(i) if i <= n else 'the next update'}: switch failed"
+                          f"{' (after the cut before it)' if i > 1 else ''}: {' '.join(sw.split())[-200:]}")
+                ok = False
+                break
+            if i > n:
+                # The next update after the last cut: it removed the staged
+                # entries that cut left and staged its own, whole.
+                left = staged_left(v)
+                good = bool(left) and all(z > 0 for _, z in left)
+                ok &= good
+                ev.append(f"the next update after the last cut: switch ok; staged entries now "
+                          f"{', '.join(f'{nm} ({z} bytes)' for nm, z in left) or 'NONE'}: {'ok' if good else 'FAIL'}")
+                break
+            delay = rnd.uniform(1.0, 5.0)
+            time.sleep(delay)
+            m.vm.power_cut()
+            v, note = started(m)
+            if v is None:
+                ev.append(f"cut {i}, {delay:.2f} s after the switch: {note}")
+                ok = False
+                break
+            now = booted_digest(v)
+            works, err = bootc_ok(v)
+            fsck = fsck_found(v)
+            left = staged_left(v)
+            whole = bool(left) and all(z > 0 for _, z in left)
+            # The update was not applied (its finalize never ran): the
+            # machine runs A, with the staged entries left on the partition.
+            good = works and not fsck and whole and now == a
+            ok &= good
+            ev.append(f"cut {i}, {delay:.2f} s after the switch: {'ok' if good else 'FAIL'}; runs "
+                      f"{'A (the update not applied)' if now == a else now[:12]}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; partition check at start: {fsck or 'nothing found'}; "
+                      f"staged entries left: {', '.join(f'{nm} ({z} bytes)' for nm, z in left) or 'none'}")
+            if not works:
+                # What a person would type (os/docs/install.md, section 7).
+                v.run("rm -rf /boot/loader/entries.staged; sync")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Power cut 1 to 5 s after `bootc switch` ({n} cuts), then the next update",
+           "Each time the machine starts, on the image it ran (the update is not applied), `bootc status` works, "
+           "the partition's check at start finds no file left without its name (the staged UKI) or freed cluster, "
+           "and the staged entries left behind are whole; the next `bootc switch` succeeds and stages whole "
+           "entries in their place. bootc as built (run 50719866113, x86_64): 10 of 10 cuts left the staged UKI "
+           "nameless (fsck reclaimed it) and bootc failing; patched: 0 of 10",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_cut_b(n, rnd):
+    """Power cuts 2 to 5 s after `bootc rollback` returned, /boot mounted."""
+    tid = "P-b"
+    m = Machine(tid, overlay(tid))
+    ev, ok = [], True
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        v.run(INSECURE)
+        rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:ours 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
+        mk = v.mark()
+        v.send("\nsystemctl reboot\n")
+        v, note = started(m, v, since=mk)
+        if v is None:
+            raise RuntimeError(f"the update before the cuts did not start: {note}")
+        b = booted_digest(v)
+        names = {a: "A", b: "ours"}
+        ev.append(f"A {a[:12]}, ours {b[:12]}; runs ours with A to go back to")
+        for i in range(1, n + 1):
+            before = booted_digest(v)
+            v.run("ls /boot >/dev/null")
+            _, out = v.run("bootc rollback 2>&1 | tail -2; echo rc=${PIPESTATUS[0]}")
+            if "rc=0" not in out:
+                ev.append(f"cut {i}: rollback failed: {' '.join(out.split())[-200:]}")
+                ok = False
+                break
+            delay = rnd.uniform(2.0, 5.0)
+            time.sleep(delay)
+            m.vm.power_cut()
+            v, note = started(m)
+            if v is None:
+                ev.append(f"cut {i}, {delay:.2f} s after the rollback: {note}")
+                ok = False
+                break
+            now = booted_digest(v)
+            works, err = bootc_ok(v)
+            good = works and now != before and now in names
+            ok &= good
+            ev.append(f"cut {i}, {delay:.2f} s after the rollback: {'ok' if good else 'FAIL'}; runs "
+                      f"{names.get(now, now[:12])} (was {names.get(before, before[:12])}); bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; partition check at start: {fsck_found(v) or 'nothing found'}")
+            if not good:
+                break
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Power cut 2 to 5 s after `bootc rollback` ({n} cuts)",
+           "Each time the machine starts, on the image the rollback chose, and `bootc status` works. bootc as built: "
+           "8 of 8 cuts left a machine that does not start (OVMF's setup screen; run 50719866113), and 8 of 8 at "
+           "5, 15, 30 and 45 s (run 50730660452); patched: 10 of 10 started",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_cut_c(n, rnd):
+    """Resets from inside 0.3 to 1.5 s after bootc's finalize began at an
+    update restart; each on a fresh copy of A (B is staged only from A)."""
+    tid = "P-c"
+    ev, ok = [], True
+    for i in range(1, n + 1):
+        m = Machine(f"{tid}{i}", overlay(f"{tid}{i}"))
+        v = m.start()
+        try:
+            v.login(300)
+            a = booted_digest(v)
+            v.run(INSECURE)
+            rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:ours 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}",
+                           timeout=1800)
+            if "rc=0" not in sw:
+                raise RuntimeError(f"switch failed: {' '.join(sw.split())[-200:]}")
+            staged = verity_in(v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)"
+                                     "[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")[1])
+            delay = rnd.uniform(0.3, 1.5)
+            v.run(CUT_DROPIN.format(delay=delay), check=True)
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            p, mt = v.wait(r"rouge-cut: (during|after) the finalize", 300, since=mk)
+            where = f"{mt.group(1)} the finalize" if p else "no cut seen on the console"
+            v2, note = started(m, v, since=mk)
+            if v2 is None:
+                ev.append(f"cut {i}, {delay:.2f} s after the finalize began ({where}): {note}")
+                ok = False
+                continue
+            now = booted_digest(v2)
+            works, err = bootc_ok(v2)
+            # Cut after the finalize: the new image must run; during it,
+            # either may (the exchange may not have happened yet).
+            good = works and (now == staged if where.startswith("after") else now in (a, staged)) and p is not None
+            ok &= good
+            ev.append(f"cut {i}, {delay:.2f} s after the finalize began ({where}): {'ok' if good else 'FAIL'}; runs "
+                      f"{'ours' if now == staged else 'A' if now == a else now[:12]}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; partition check at start: {fsck_found(v2) or 'nothing found'}")
+            v2.poweroff()
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            ev.append(f"cut {i}: harness error: {e!r}")
+        finally:
+            m.stop()
+            os.unlink(m.disk)
+    record(tid, f"Reset 0.3 to 1.5 s after bootc's finalize began at an update restart ({n} cuts)",
+           "Each time the machine starts (on the new image when the cut came after the finalize) and `bootc status` "
+           "works. bootc as built: 10 of 10 cuts after the finalize left a machine that does not start (run "
+           "50730660452, x86_64; 9 of 9 on aarch64); patched: 10 of 10 started",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
 # -- rouge-install (task T214) --------------------------------------------------
 
 def file_hash(path):
@@ -1147,6 +1396,10 @@ def main():
     ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
     ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
     ap.add_argument("--room", default="", metavar="TAG1,TAG2,TAG3", help="R1 to R3: room for an update (task T262)")
+    ap.add_argument("--cuts", default="", metavar="A,B,C",
+                    help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
+                         "Needs the tag ours in the layout")
+    ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     A = ap.parse_args()
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
@@ -1164,6 +1417,19 @@ def main():
             t_sequence(spec)
         if A.install:
             t_install()
+        if A.cuts:
+            na, nb, nc = (int(x) for x in A.cuts.split(","))
+            seed = A.seed if A.seed is not None else int(time.time())
+            print(f"cuts: seed {seed}", flush=True)
+            import random
+            rnd = random.Random(seed)
+            for name, fn in (("P-b", lambda: t_cut_b(nb, rnd)), ("P-c", lambda: t_cut_c(nc, rnd)),
+                             ("P-a", lambda: t_cut_a(na, rnd))):
+                t0 = time.time()
+                fn()
+                RESULTS[-1]["seconds"] = round(time.time() - t0)
+                RESULTS[-1]["evidence"] += f"\n(seed {seed}; {RESULTS[-1]['seconds'] / 60:.1f} min)"
+                print(f"[{name}] {RESULTS[-1]['seconds'] / 60:.1f} min", flush=True)
         if A.room:
             t_room(*A.room.split(","))
     finally:

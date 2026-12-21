@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T00:47Z
+updated: 2026-12-21T10:15Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - [ ] The check is split so that no job is near the limit (for instance one pair of jobs per heavy element, compared separately), or made lighter in a way that still proves what it claims;
   - a run on main is green with Node and the module in it
 - [ ] os/docs/ci.md says how long it takes and when it runs
+
+## Log
+
+- 2026-12-21T10:15Z Coordinator: the run of the reproducibility check that a push started on 2026-12-21 at 06:14Z (50741342081, the services merge touched one of its tools) cancelled by me after four hours: it could only end at its 330-minute limit, as the one of 2026-12-19 did, and held two runners meanwhile
