@@ -31,7 +31,7 @@ serde_json = "1"
 # the form `rune-render/default` cannot be written in a dependency's features: they are the three
 # crates below, taken with their defaults (rune-render's own default covers rune-core, rune-gpu,
 # rune-image, rune-media and rune-text).
-rune = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122", default-features = false, features = [
+rune = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60", default-features = false, features = [
     "tooling",
     "accessibility",
     "bmp",
@@ -64,23 +64,23 @@ rune = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc
     "windows-media",
     "x11",
 ] }
-rune-render = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
-rune-edit = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
-rune-transfer = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
+rune-render = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
+rune-edit = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
+rune-transfer = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
 # Its scroll bar component (the overlay scroll bar, set to our theme's tokens); none of the rest.
-rune-kit-core = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122", default-features = false }
+rune-kit-core = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60", default-features = false }
 
 # The renderer's forks of these crates, as its root Cargo.toml lists them at the pinned commit.
 # Cargo does not inherit [patch.crates-io] from a dependency, so every workspace that builds the
 # renderer repeats them, at the same URL and revision.
 [patch.crates-io]
-wgpu = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
-wgpu-hal = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
-naga = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
-winit = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
-sctk-adwaita = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
-parley_engine = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
-accesskit_consumer = { git = "https://github.com/rougeos/rune", rev = "fa381538d8db1f7fb5f46bc518530e580c025122" }
+wgpu = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
+wgpu-hal = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
+naga = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
+winit = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
+sctk-adwaita = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
+parley_engine = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
+accesskit_consumer = { git = "https://github.com/rougeos/rune", rev = "d3689185aed307b354253c2f49095a31d9357f60" }
 
 # The renderer's own release profile, as the proofs used, so sizes and speed compare.
 [profile.release]
