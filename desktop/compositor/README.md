@@ -293,11 +293,13 @@ shares no build with the renderer.
   backdrop (the window's: presses there reach no client, the default pointer), and a too-large one
   is cropped (to the output, the usable area, or the saved size after leaving). A fullscreen window
   in front is above the top layer and below the overlay one; its popups are above it. The person
-  can always take a window out of fullscreen without the app: the modifier press, on the window or
-  its backdrop, acts at the press whatever the client does or holds (a popup grab, an unmap). That
-  window is then refused fullscreen until the person presses in it, and for ten seconds after the
-  take-out no other window may cover the screen unless the person has pressed in it since. A
-  reserved key for the same comes with the shortcuts.
+  can always take a window out of fullscreen without the app: the modifier press, anywhere, acts at
+  the press whatever is under the pointer and whatever the client does or holds (a popup grab, an
+  unmap, a window above, leaving fullscreen as the keys arrive). It ends every grab, brings every
+  fullscreen window out, and flags them with the windows under the pointer and with the keyboard:
+  each is then refused fullscreen until the person presses in it, and for ten seconds no other
+  window may cover the screen unless the person has pressed in it since. A reserved key for the
+  same comes with the shortcuts.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -704,6 +706,12 @@ another app's fullscreen window behind is brought out, a new connection's window
 start fullscreen maps normal and is refused once mapped, a window pressed in since may go
 fullscreen, and after ten seconds the other app is granted while the window taken out is still
 refused; a layer surface mapped under a still pointer gets the press, and the window's flag stays.
+Then the narrow reading of the take-out: a client that leaves fullscreen, plain or back to
+maximized, when the modifier keys arrive is flagged all the same and a new window maps normal; a
+screen-sized popup grabbed on a fullscreen window (with the Control key's serial) or on a normal
+one, answering or stopped, is dismissed by the press, the pointer reaches another window, and a grab
+asked again with a serial from before is refused; a normal window of the screen's size above a
+fullscreen one does not shield it, and both are flagged.
 Then rulings 3 to 5: a client's move or resize request on a maximized window is refused; the client
 maximizing during the person's resize ends it, the maximized size standing; a left-edge resize's
 last commit after the window went fullscreen moves nothing; an unmap during a resize sends nothing

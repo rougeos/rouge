@@ -775,7 +775,9 @@ impl Comp {
             self.ping_window(&w);
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        self.note_input(serial, kb.current_focus().as_ref());
+        if pressed {
+            self.note_input(serial, kb.current_focus().as_ref());
+        }
         kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
             let sym = keysym.modified_sym().raw();
             let code = keysym.raw_code();
@@ -809,19 +811,32 @@ impl Comp {
         if state == smithay::backend::input::ButtonState::Released && self.frame_release(button, pos) {
             return;
         }
-        // The way out (mode.rs, `mode_escape`): the modifier press on a
-        // window that is not `Normal`, on its surfaces, popups, frame or
-        // backdrop, takes it out here, at the press, whatever grab a client
-        // holds; the drag that may follow is an ordinary move.
+        // The modifier press is the person's way out (mode.rs, `take_out`),
+        // first, whatever grab a client holds and whatever is under the
+        // pointer; then it moves the window under the pointer (a popup's:
+        // its toplevel's), or resizes it from its edges if it was `Normal`.
+        // A maximized one comes out under the pointer and is moved. The
+        // press goes to no client.
         if state == smithay::backend::input::ButtonState::Pressed
             && self.seat.get_keyboard().is_some_and(|k| window_modifiers(&k.modifier_state()))
-            && let Some(w) = self.window_at(pos)
-            && crate::mode::mode_of(&w) != crate::mode::Mode::Normal
         {
-            self.mode_escape(&w, pos);
-            self.focus_window(&w);
-            self.ping_window(&w);
-            self.window_grab(&w, button, time, 0);
+            let under = self.window_at(pos);
+            let was_normal = under.as_ref().is_some_and(|w| crate::mode::mode_of(w) == crate::mode::Mode::Normal);
+            self.take_out();
+            if let Some(w) = under
+                && self.space.element_location(&w).is_some()
+            {
+                if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
+                    self.mode_take_out(&w, pos);
+                }
+                self.focus_window(&w);
+                self.ping_window(&w);
+                if was_normal {
+                    self.window_drag(&w, button, time);
+                } else {
+                    self.window_grab(&w, button, time, 0);
+                }
+            }
             return;
         }
         if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() {
@@ -836,11 +851,6 @@ impl Comp {
                 if let Some(w) = self.window_of(&s) {
                     self.focus_window(&w);
                     self.ping_window(&w);
-                    let held = self.seat.get_keyboard().is_some_and(|k| window_modifiers(&k.modifier_state()));
-                    if held {
-                        self.window_drag(&w, button, time);
-                        return;
-                    }
                     // The window's drag region (shape.rs): the compositor
                     // moves it, as a press on a bar does; the client sees none.
                     // The primary button alone, with no other held, and
@@ -875,7 +885,9 @@ impl Comp {
         let hit = if pressed && !grabbed { self.surface_under(pos).map(|(s, _)| s) } else { None };
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let target = pointer.current_focus();
-        self.note_input(serial, target.as_ref());
+        if pressed {
+            self.note_input(serial, target.as_ref());
+        }
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
         if let Some(s) = hit
@@ -943,7 +955,10 @@ impl Comp {
         self.schedule_redraw();
     }
 
-    /// Remember the serial of a key or button event and its client.
+    /// Remember the serial of a key or button press and its client: what a
+    /// popup grab may be asked with. Never a release, so that letting go of
+    /// the keys of the way out hands the client no new serial; and the way
+    /// out forgets all of them (`take_out`).
     pub fn note_input(&mut self, serial: Serial, surface: Option<&WlSurface>) {
         if let Some(c) = surface.and_then(|s| s.client()) {
             if self.recent_input.len() >= 16 {

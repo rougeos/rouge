@@ -28,25 +28,29 @@
 //! - **Saved** is written only on leaving `Normal`, from the effective
 //!   rectangle brought onto the usable area, and brought onto it again when
 //!   consumed.
-//! - **The way out** (`mode_escape`): the person's modifier press on a
-//!   fullscreen or maximized window, its frame or its backdrop takes it out
-//!   at the press, before any motion and whatever grab a client holds (its
-//!   popups are dismissed, any grab on the pointer or the keyboard ends);
-//!   nothing the client does afterwards undoes it. One function, needing no
-//!   motion: a reserved key will call it too.
-//! - **After a take-out of fullscreen**, two small states (`Escape` on the
-//!   toplevel, `Comp::last_take_out`): the window taken out is refused
-//!   fullscreen (the reply alone, one log line per take-out), through unmap
-//!   and map, until the person presses in it: a press the compositor itself
-//!   hit-tests, at the press, onto the window's own surfaces inside its
-//!   effective rectangle (not a popup, not the frame or backdrop, not read
-//!   from the pointer's focus), and delivers there. Keys lift nothing. And
-//!   for `QUIET` after any take-out, fullscreen goes only to a toplevel the
+//! - **The way out** (`take_out`): the person's modifier press, whatever
+//!   is under the pointer and whatever its mode, at the press, before any
+//!   motion and whatever grab a client holds. It depends on no hit test and
+//!   no mode: it dismisses the popups of the windows it touches, ends every
+//!   grab on the seat, forgets every serial a popup grab could be asked
+//!   with, brings every fullscreen window out, flags the windows it touches
+//!   (those brought out, the keyboard's, the one under the pointer) and
+//!   starts the quiet time. Nothing a client does before or after undoes
+//!   it; a reserved key will call it too, in one line.
+//! - **After a take-out**, two small states (`Escape` on the toplevel,
+//!   `Comp::last_take_out`): a flagged window is refused fullscreen (the
+//!   reply alone, one log line per take-out), through unmap and map, until
+//!   the person presses in it: a press the compositor itself hit-tests, at
+//!   the press, onto the window's own surfaces inside its effective
+//!   rectangle (not a popup, not the frame or backdrop, not read from the
+//!   pointer's focus), and delivers there. Keys lift nothing. And for
+//!   `QUIET` after any take-out, fullscreen goes only to a toplevel the
 //!   person pressed in since: every other request, from any client, mapped
-//!   or at its first map, is refused, and every other fullscreen window is
-//!   brought out at the take-out. The limit, stated in the design: an app
-//!   that asks again after `QUIET` from a new window or a new connection is
-//!   not stopped by this; it is ended with Force Quit.
+//!   or at its first map, is refused. The limits, stated in the design: an
+//!   app that asks again after `QUIET` from a new window or a new
+//!   connection is not stopped by this (it is ended with Force Quit); a
+//!   normal window of the screen's size, transparent or not, covers what is
+//!   under it like any window.
 //! - Room for minimize: the mode is an enum; no variant for it yet.
 
 use std::{
@@ -452,31 +456,71 @@ impl Comp {
         true
     }
 
-    /// The person's way out of fullscreen or maximized: the modifier press
-    /// now, a reserved key later. At once, with no motion and nothing asked
-    /// of the client: its popups on this window are dismissed, any grab on
-    /// the pointer or the keyboard ends (only clients' popup grabs hold the
-    /// keyboard), then the window is taken out with `at` kept under the
-    /// same point of it. Returns where the window is.
-    pub fn mode_escape(&mut self, w: &Window, at: Point<f64, Logical>) -> Point<i32, Logical> {
+    /// The person's way out: the modifier press now (`button_input`), a
+    /// reserved key later (one call of this). It depends on no hit test
+    /// and on no window's mode, needs no motion, asks nothing of a client,
+    /// and nothing a client did before or does after undoes it. In order:
+    /// the popups of every window it touches are dismissed; every grab on
+    /// the seat ends (a popup grab, our move or resize, a drag and drop,
+    /// which is cancelled, not dropped); no serial from before it can start
+    /// a popup grab; every fullscreen window is brought out (the one under
+    /// the pointer under the pointer, at the same point of it; the others
+    /// to where leaving goes); the windows it touches are flagged: those
+    /// brought out, the keyboard's and the one under the pointer, whatever
+    /// their mode; and the quiet time starts. One output, as today: with
+    /// several, "every fullscreen window" becomes those on the output where
+    /// it happened.
+    pub fn take_out(&mut self) {
         use smithay::desktop::PopupManager;
-        if let Some(tl) = w.toplevel() {
-            let root = tl.wl_surface().clone();
-            let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
-            for p in popups {
-                let _ = PopupManager::dismiss_popup(&root, &p);
+        let pointer = self.seat.get_pointer().unwrap();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let at = pointer.current_location();
+        let under = self.window_at(at);
+        let keyed = keyboard.current_focus().and_then(|f| self.window_of(&f));
+        let full: Vec<Window> = self
+            .space
+            .elements()
+            .chain(self.unmapped.iter())
+            .filter(|o| matches!(mode_of(o), Mode::Fullscreen { .. }))
+            .cloned()
+            .collect();
+        let mut touched = full.clone();
+        for w in [under.clone(), keyed].into_iter().flatten() {
+            if !touched.contains(&w) {
+                touched.push(w);
             }
         }
-        let time = smithay::backend::input::InputTime::now();
-        let pointer = self.seat.get_pointer().unwrap();
+        for w in &touched {
+            if let Some(tl) = w.toplevel() {
+                let root = tl.wl_surface().clone();
+                let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
+                for p in popups {
+                    let _ = PopupManager::dismiss_popup(&root, &p);
+                }
+            }
+        }
         if pointer.is_grabbed() {
+            let time = smithay::backend::input::InputTime::now();
             pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
         }
-        let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.is_grabbed() {
             keyboard.unset_grab(self);
         }
-        self.mode_take_out(w, at, true)
+        self.recent_input.clear();
+        for w in &full {
+            if under.as_ref() == Some(w) {
+                self.mode_take_out(w, at);
+            } else {
+                self.mode_demote(w);
+            }
+        }
+        self.last_take_out = Some(Instant::now());
+        for w in &touched {
+            if let Some(tl) = w.toplevel() {
+                escape(tl, |e| e.taken_out = true);
+                tracing::info!("window {}: taken out by the person", crate::state::win_id(w));
+            }
+        }
     }
 
     /// The zoom button, or a double press on a bar: maximized, or back.
@@ -492,11 +536,9 @@ impl Comp {
     /// A window taken out of maximized or fullscreen, whether its client
     /// answers or not: `Normal` at once, at its saved size, under the
     /// pointer at the same proportion across what was shown, on the usable
-    /// area with its bar reachable. `by_person` (`mode_escape`): out of
-    /// fullscreen, the window is flagged and the quiet time starts (the
-    /// module's notes); a bar drag of a maximized window, or a client's own
-    /// move request, flags nothing. Returns where the window is.
-    pub fn mode_take_out(&mut self, w: &Window, pointer_at: Point<f64, Logical>, by_person: bool) -> Point<i32, Logical> {
+    /// area with its bar reachable, and the point pressed on it. It flags
+    /// nothing (`take_out` does). Returns where the window is.
+    pub fn mode_take_out(&mut self, w: &Window, pointer_at: Point<f64, Logical>) -> Point<i32, Logical> {
         let Some(loc) = self.space.element_location(w) else { return Default::default() };
         let Some(tl) = w.toplevel().cloned() else { return loc };
         let cur = mode_of(w);
@@ -528,23 +570,6 @@ impl Comp {
         ));
         self.mode_apply(w, &tl, Some(size));
         self.space.relocate_element(w, at);
-        if by_person && matches!(cur, Mode::Fullscreen { .. }) {
-            tracing::info!("window {}: taken out of fullscreen by the person", crate::state::win_id(w));
-            escape(&tl, |e| e.taken_out = true);
-            self.last_take_out = Some(Instant::now());
-            // Nothing else covers the screen: every other fullscreen
-            // window, of any client, mapped or waiting to map, comes out.
-            let others: Vec<Window> = self
-                .space
-                .elements()
-                .chain(self.unmapped.iter())
-                .filter(|o| *o != w && matches!(mode_of(o), Mode::Fullscreen { .. }))
-                .cloned()
-                .collect();
-            for o in others {
-                self.mode_demote(&o);
-            }
-        }
         at
     }
 

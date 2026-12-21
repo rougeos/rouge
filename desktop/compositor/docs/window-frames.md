@@ -390,7 +390,7 @@ its buffer drawn as it is, cropped to the usable area.
 | Maximized | set_fullscreen | Fullscreen{back Maximized} | kept | yes |
 | Maximized | unset_maximized, zoom button | Normal at saved | consumed | yes, saved size |
 | Maximized | set_maximized, unset_fullscreen | Maximized | kept | one, unchanged |
-| Maximized | modifier press (at the press), reserved key | Normal under the pointer | consumed | yes, saved size |
+| Maximized | modifier press on it (at the press) | Normal under the pointer, **flagged**; the way out's other effects (below) | consumed | yes, saved size |
 | Maximized | bar drag (first motion) | Normal under the pointer | consumed | yes, saved size |
 | Maximized, Fullscreen{b} | client's move or resize request | unchanged (refused) | kept | none |
 | any | a mode change, unmap or destroy during a move or resize | the move or resize ends first | — | the resize's last one only if still Normal and mapped |
@@ -398,8 +398,10 @@ its buffer drawn as it is, cropped to the usable area.
 | Fullscreen{b} | set_maximized | Fullscreen{back Maximized} | kept | one, unchanged |
 | Fullscreen{b} | unset_maximized | Fullscreen{back Normal} | kept | one, unchanged |
 | Fullscreen{b} | set_fullscreen | unchanged | kept | one, unchanged |
-| Fullscreen{b} | modifier press (at the press), reserved key | Normal under the pointer, **taken out**; every other fullscreen window brought out; the quiet time starts | consumed | yes, saved size |
-| any | set_fullscreen, or a fullscreen grant at map, while taken out, or within the quiet time without a press since | unchanged (a grant at map: Normal) | kept | one, unchanged |
+| Fullscreen{b} | the way out (a modifier press anywhere, at the press; the reserved key later), this window under the pointer | Normal under the pointer, **flagged** | consumed | yes, saved size |
+| Fullscreen{b} | the way out, this window not under the pointer | b, **flagged** | consumed if b is Normal | yes |
+| any | the way out, this window the keyboard's or under the pointer | unchanged (a maximized one under the pointer: the row above), **flagged** | kept | none |
+| any | set_fullscreen, or a fullscreen grant at map, while flagged, or within the quiet time without a press since | unchanged (a grant at map: Normal) | kept | one, unchanged |
 | any | acknowledge, commit | unchanged | unchanged | none (the buffer size follows) |
 | any | client never answers | unchanged; drawn by the rules above | unchanged | none |
 | any | unmap (null buffer) | Normal, nothing saved; placed again at map | cleared | the initial one again |
@@ -411,38 +413,69 @@ of these requests; an earlier review's finding 8 holds it) and nothing moves or 
 requests before a commit are two mode changes, each complete.
 
 **The guarantee** (this replaces the per-app mark of the first two rounds). The person can always
-leave fullscreen at once with the compositor's own gesture: the modifier press on the window or its
-backdrop takes it out **at the press**, before any motion, whatever the client does or holds (a
-popup grab is ended and its popups dismissed; nothing the client does afterwards, an unmap, a
-destroy, a new request, undoes it). The window is `Normal` at once, never set from a commit, its
-too-large buffers cropped to the saved size. Two small states follow:
+leave fullscreen at once with the compositor's own gesture. **The way out** (`mode::take_out`) is
+one action that depends on no hit test and on no window's mode, needs no motion, and asks nothing of
+a client. The modifier press calls it first, wherever it is and before anything else of the press;
+the reserved key will call it too, in one line. In order, it:
 
-- *The window taken out stays out until the person clicks in it.* Its `set_fullscreen` is answered
+- dismisses the popups of every window it touches;
+- ends every grab on the seat: a client's popup grab, our own move or resize, and a drag and drop
+  in flight, which is **cancelled, not dropped** (its source is told so and no drop is delivered);
+- forgets every serial a popup grab could be asked with (and a key's or a button's release is never
+  one), so a client cannot take the pointer and keyboard back with one from before, or with the
+  release of the way out's own keys;
+- brings **every** fullscreen window out, of any app, mapped or waiting to map: the one under the
+  pointer to `Normal` under the pointer, at the same point of it; the others to where leaving goes;
+- flags each window it touches: those brought out, the window with the keyboard, and the window under
+  the pointer, whatever their mode;
+- starts the quiet time.
+
+Then the modifier press moves the window under the pointer (a popup's: its toplevel's), or resizes it
+from its edges if it was `Normal`; a maximized one comes out under the pointer and is moved. The
+window is `Normal` at once, never set from a commit, its too-large buffers cropped to the saved size.
+Nothing a client does before the press (it sees the modifier keys, and may leave fullscreen, take a
+popup grab, or put a window above) or after it (an unmap, a destroy, a new request) undoes it. This
+is for one output, as today; with several outputs it becomes "on the output where it happened". Two
+small states follow:
+
+- *A flagged window stays out until the person clicks in it.* Its `set_fullscreen` is answered
   with a configure without the state, also after it unmaps and maps again, until a pointer press
   that the compositor itself hit-tests, at the moment of the press, onto that window's own content
   (not its frame, its backdrop or a popup; not read from where the pointer's focus was left) and
   delivers there. Keys never lift it.
-- *Nothing else can cover the screen for ten seconds after an escape*, so the person always has the
-  desktop for that long. At the take-out every other fullscreen window, of any app, mapped or
-  waiting to map, is brought out. (This is for one output, as today; with several outputs it
-  becomes "on the output where the take-out happened".) For ten seconds (`mode::QUIET`) fullscreen is granted only to a
-  window the person has pressed in, as above, since the take-out; every other request, from any
-  app or connection, mapped or at its first map, is refused (a window that asked to start
-  fullscreen maps `Normal`). After the ten seconds every window not taken out is granted fullscreen
-  as on any desktop (a game that starts fullscreen does).
+- *Nothing else can cover the screen for ten seconds after the way out*, so the person always has
+  the desktop for that long. For ten seconds (`mode::QUIET`) fullscreen is granted only to a window
+  the person has pressed in, as above, since; every other request, from any app or connection,
+  mapped or at its first map, is refused (a window that asked to start fullscreen maps `Normal`).
+  After the ten seconds every window not flagged is granted fullscreen as on any desktop (a game that
+  starts fullscreen does).
+
+*What it costs an honest app,* as long as the way out is a pointer chord, which is also how a window
+is moved: after any modifier drag, the window dragged and the window with the keyboard cannot go
+fullscreen until the person clicks in them (a key does not do it, so an app's own fullscreen key
+right after moving its window is refused until a click); and for ten seconds after any modifier drag,
+no window anywhere goes fullscreen unless the person has pressed in it since (a game or a video
+started in that time opens in a window; a double-click into a player still makes it fullscreen,
+being a press in it). When the reserved key exists it calls the action, and the modifier drag goes
+back to being only a move, with no flag and no quiet time: the costs to honest apps end there.
 
 *Limits, stated.* An app that comes back every ten seconds with a new window or a second connection
 is not stopped by this; it is ended with Force Quit (stage 5). A rule tied to the app's identity,
 rather than to a window or a connection, waits for sandboxed apps, whose identity the compositor
-will know. And a client may make its window transparent: a press the person means for the desktop
-behind it is then a press in that window, which lifts its flag (or lets it go fullscreen within the
-ten seconds). Checked by: the press on a client that has stopped reading; on one that unmaps and
-maps again between the press and the release; under a popup grab; on one that keeps committing
-output-sized buffers and asking for fullscreen again; a new window, of that client and of a new
-connection, within and after the ten seconds; another app's fullscreen window behind; keys, a press
-on the bar, on a popup and under a layer mapped beneath a still pointer, which lift nothing, and a
-press on the content, which does; each read by picture and by `windows` (mode, place, size drawn,
-frame).
+will know. A normal window may be as large as the screen and transparent: a client that keeps
+mapping one on top covers what is under it as any window of that size does (its bar is visible, any
+fullscreen window is out and flagged); the reserved key and the overview answer it. And a press the
+person means for the desktop behind a transparent window is a press in that window, which lifts its
+flag (or lets it go fullscreen within the ten seconds). Checked by: the press on a client that has
+stopped reading; on one that unmaps and maps again between the press and the release; under a popup
+grab, on a fullscreen window and on a normal one (a screen-sized popup); on a client that leaves
+fullscreen, plain or back to maximized, when the modifier keys arrive and before the press; on a
+normal window of the screen's size above a fullscreen one; on one that keeps committing output-sized
+buffers and asking for fullscreen again; a new window, of that client and of a new connection,
+within and after the ten seconds; another app's fullscreen window behind; a popup grab asked again
+with a serial from before; keys, a press on the bar, on a popup and under a layer mapped beneath a
+still pointer, which lift nothing, and a press on the content, which does; each read by picture and
+by `windows` (mode, place, size drawn, frame).
 
 **What a fullscreen window covers.** The front window in `Fullscreen` is drawn and hit above the
 background, bottom and top layers (a future bar or dock is a top layer), and below the overlay layer
@@ -475,7 +508,7 @@ unmap resets the mode; an unsanitized size saved — sizes through `shape::geome
 kept on the output.
 
 **As built** (`src/mode.rs`, all of the mode's handling; the rest asks `mode_of`, `mode_clip`,
-`mode_backdrop` and hands requests to `mode_ask`, `mode_zoom`, `mode_take_out`): a window that never
+`mode_backdrop` and hands requests to `mode_ask`, `mode_zoom`, `take_out`, `mode_take_out`): a window that never
 was `Normal` on the output (mapped maximized or fullscreen) has nothing saved, and leaving goes to two
 thirds of the usable area, centered. A window maximized or fullscreen is taken out by the modifier
 press, then moved, never resized. Found on the way: what is under the pointer held the layer
@@ -510,13 +543,19 @@ geometry, or what was granted before the person took the window out).
 - *The take-out (third round; it replaces the mark).* The second reading found the mark leaky: the
   take-out waited for the first motion, so a client could unmap before it, and a popup grab made the
   press skip the modifier drag altogether (N1, N2); a key, or a press sent to a focus the scene had
-  left stale, lifted it (N3, N5, N12); and a second connection was never marked (N4). Now the
-  modifier press on a window that is not `Normal` is handled in `button_input` ahead of any grab:
-  `mode::mode_escape` dismisses the window's popups, ends any grab on the pointer or the keyboard,
-  and takes the window out (`mode_take_out`), with no motion needed, so a reserved key will call the
-  same function; then an ordinary move grab starts on the window, already `Normal`. Out of
-  fullscreen this flags the toplevel (`Escape`, kept in its surface's data so that it lasts through
-  unmap and map) and sets `last_take_out` (`QUIET` from then). A refused request is answered with
+  left stale, lifted it (N3, N5, N12); and a second connection was never marked (N4). The flag is
+  per toplevel (`Escape`, kept in its surface's data so that it lasts through unmap and map) and
+  `last_take_out` starts `QUIET`.
+- *The way out, fourth round (the narrow reading of the third).* As first built, the take-out was
+  hit-tested on one window and depended on that window's mode at the press, and the reading found
+  three ways around it: the modifier keys reach the focused client before the press, so it could
+  leave fullscreen just before and gain everything back after (N1, also with a popup grab taken on
+  the Control key's serial); a screen-sized popup grabbed on a normal window took the press, with no
+  bar to escape by (N2, the general trap, not a fullscreen one); and a normal window above a
+  fullscreen one took the press, which never reached the fullscreen window (N3). So the way out is
+  now `take_out`, which depends on neither, called first at every modifier press (the guarantee
+  above). Neon's finding 2 (after the way out the client kept the keyboard and its key serials, and
+  grabbed again at once) is closed by forgetting the serials and by recording presses only. A refused request is answered with
   the reply alone (what the last configure carried, unchanged; nothing redrawn), logged once per
   toplevel and take-out. The press that lifts the flag, or lets a window go fullscreen within the
   quiet time, is the one `button_input` finds under the pointer itself at the press, with no grab,

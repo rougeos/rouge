@@ -93,11 +93,11 @@ pub struct MoveGrab {
     pub window: Window,
     pub initial: Point<i32, Logical>,
     /// Started on a window that is not `Normal` (a bar drag of a maximized
-    /// window, a client's own move request): taken out at the first motion
-    /// of more than a few points (so that a double press on a bar is not a
-    /// drag), flagging nothing (mode.rs). The person's way out is taken at
-    /// the press instead (`mode_escape`) and starts this grab on a window
-    /// already `Normal`.
+    /// window; a client's own move request is refused on one): taken out at
+    /// the first motion of more than a few points (so that a double press
+    /// on a bar is not a drag), flagging nothing (mode.rs). The person's way
+    /// out is taken at the press instead (`take_out`) and starts this grab
+    /// on a window already `Normal`.
     pub take_out_first: bool,
     pub before_first: bool,
 }
@@ -130,7 +130,7 @@ impl PointerGrab<Comp> for MoveGrab {
             }
             self.before_first = false;
             if self.take_out_first {
-                self.initial = data.mode_take_out(&self.window, self.start_data.location, false);
+                self.initial = data.mode_take_out(&self.window, self.start_data.location);
             }
         }
         // A move exists only while the window is `Normal`: a mode it
