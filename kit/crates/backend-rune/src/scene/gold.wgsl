@@ -154,14 +154,14 @@ fn light_plane(p: vec3f, s: vec3f) -> vec2f {
 // camera, a tube of light whose place in the light's plane lies at an angle from the origin is a
 // shaft leaving the light's point on the screen at that angle: so the gaps are laid out by angle
 // and distance there, and the shafts fan out from that point as parallel sunlight does in
-// perspective. The pattern turns slowly and as one, as a window's frame or leaves would as the
-// light moves.
+// perspective. The pattern sways slowly and as one, a few degrees over minutes, as a window's
+// frame or leaves would as the light moves.
 fn reach(p: vec3f, t: f32) -> f32 {
     let s = sun(t);
     let q = light_plane(p, s);
     // The angle on the screen, 0 to the right, -1.57 straight down; the distance from the line
     // through the camera.
-    let th = atan2(q.y, q.x) + 0.0021 * t;
+    let th = atan2(q.y, q.x) + 0.08 * sin(t * 0.011);
     let rho = length(q);
     let drift = t * 0.0045;
     let kind = u.light.w;
@@ -392,11 +392,15 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     if (isNear) {
         // A mote near the lens is seen by the light it scatters, not by a flare: a faint disc,
         // the metal's color lightened, brighter inside a shaft.
-        tint = mix(u.light.rgb, u.metal.rgb, 0.45) * (0.10 + 0.9 * beam) * 0.7;
+        tint = mix(u.light.rgb, u.metal.rgb, 0.45) * (0.10 + 0.9 * beam) * 2.2;
         if (rnd(ii, 13u) < 0.25) {
-            tint = u.accent.rgb * (0.10 + 0.9 * beam) * 0.7;
+            tint = u.accent.rgb * (0.10 + 0.9 * beam) * 2.2;
         }
-        strength *= 1.0;
+        // Each comes and goes, as in the reference: seen for about a third of its cycle of 16 to
+        // 30 s, fading in and out over a few seconds, so that none stays over the clock or the
+        // field for long.
+        let life = 0.5 - 0.5 * cos(TAU * (t / (16.0 + 14.0 * rnd(ii, 14u)) + rnd(ii, 15u)));
+        strength *= life * life * life;
     }
     let energy = strength * dot(tint, vec3f(1.0));
 
@@ -528,13 +532,13 @@ fn ground_at(uv: vec2f) -> vec3f {
     let aspect = u.size.x / u.size.y;
     let src_uv = source_uv(u.time);
     let toward = length((uv - src_uv) * vec2f(aspect, 1.0));
-    var c = u.ground.rgb * mix(1.55, 0.35, smoothstep(0.4, 2.3, toward));
+    var c = u.ground.rgb * mix(1.3, 0.35, smoothstep(0.4, 2.3, toward));
     c += u.ground.rgb * 0.45 * smoothstep(0.72, 1.0, uv.y);
     return c * mix(1.8, 1.0, u.metal.w);
 }
 
 // How strong the shafts are drawn, for one unit of scattered light.
-const SHAFT: f32 = 0.0026;
+const SHAFT: f32 = 0.0021;
 
 fn place_of(fc: vec4f) -> vec2f {
     return fc.xy - u.place.xy;
@@ -581,13 +585,14 @@ fn mask_at(px: vec2f) -> f32 {
 }
 
 // The least contrast of the shape against what is behind it (WCAG 2's ratio of luminances).
-const CONTRAST: f32 = 4.5;
+const CONTRAST: f32 = 5.5;
 
 // The front layer: the flakes nearer than the shape, the air before it, and the shape itself (the
 // clock's time), drawn as a surface standing in the scene at `depth`: pale, tinted by the palette,
 // brighter where a shaft crosses it and dimmer in the shadow between shafts, its edges that face
 // the light catching it, and a little of the flakes' glow on it. Held at a contrast of at least
-// 4.5:1 against the ground and the shafts behind it.
+// 5.5:1 against the ground and the shafts behind it (4.5:1 is the rule for text; the margin is for
+// the flakes and their glow behind it, which this does not count).
 @fragment
 fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     if (fc.x < u.clip.x || fc.y < u.clip.y || fc.x >= u.clip.z || fc.y >= u.clip.w) {
