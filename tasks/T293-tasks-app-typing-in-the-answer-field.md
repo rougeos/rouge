@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:15Z
+updated: 2026-12-21T05:22Z
 ---
 
 ## Goal
@@ -81,3 +81,7 @@ To find, with measurements and not guesses: where the delay between a key and th
   - the worst of each case is its first key; a key now fits half a 60 Hz frame with a long task shown
   - the renderer's own split of a frame did not post in this run, so there is no node count after the fix on macOS
 - 2026-12-21T05:15Z Workflow run of kit/t293-typing started by hand at 05:16 UTC with the macOS job (the head commit changes no path, so the push started none).
+- 2026-12-21T05:22Z Measured after the fix, the long case (key sent to frame, median / p95 / worst, ms):
+  - macOS test VM, 1x, 60 Hz: 14.6 / 21.6 / 30.3 before, 7.7 / 8.3 / 31.1 after; the interface thread's work per key 10.9 before, 4.7 after. The worst is each case's first key.
+  - Linux, 1x: work per key 8.4 before, 5.1 after.
+  - The branch's run is in progress; landed when read green.

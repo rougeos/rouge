@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:22Z
+updated: 2026-12-21T05:23Z
 ---
 
 ## Goal
@@ -30,3 +30,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - [ ] Windows can be moved, resized, maximized, closed and taken in and out of fullscreen, with our frames
 - [ ] The owner is told how to put it on a machine, with what works and what does not
 - [ ] The owner has used it
+
+## Log
+
+- 2026-12-21T05:23Z Facts from the two other coordinators, 2026-12-21, as theirs:
+  - Base system: an installer (rouge-install, in the dev image, started from a USB stick) is on main since today, seen in VMs and CI, not yet on hardware; the public download (D189) is being built, roughly a day, then one install on the lab machine before it is called ready. Limits: Secure Boot off, a 16 GB stick, no sign-in screen. The session starts the example compositor by default today; the flip to ours is due and the base system's coordinator does it on its side today. The lab machine can be used through the KVM, with the KVM's delay; it follows main's green runs.
+  - Apple Silicon: its kernel is live on an M1 MacBook Air with the display, GPU, keyboard and trackpad; missing for our dev image there: its kernel repository published, the Apple variant in an arm64 dev build, and Mesa's driver for that GPU in the image; about one to two days after those, started over a cable with no installer. The panel is 2x: half size at scale 1.
+  - So display scale in the compositor (T292) is started now, stage one: a scale per output from the panel's density.
