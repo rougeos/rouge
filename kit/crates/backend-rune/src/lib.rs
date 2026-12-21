@@ -265,7 +265,8 @@ fn run_loop(w: WindowSpec) {
     // entrance or exit, ours or one the renderer builds for us, appears and leaves at once.
     // Scene elements are drawn by our own GPU code on the renderer's device (scene.rs); a frame
     // without one is the renderer's own pass.
-    let app = App::new(spec).presence_opt_in(true).effect_compositor(scene::Scenes::default());
+    // T356 probe (never merged): the renderer's option, on when KIT_T356_BEFORE_DRAWING is set.
+    let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(std::env::var_os("KIT_T356_BEFORE_DRAWING").is_some()).effect_compositor(scene::Scenes::default());
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };
