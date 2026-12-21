@@ -4,6 +4,7 @@ import json, os, subprocess, time
 from kitapp import App, NODE, RESULTS, find, ids, centre, pointer  # noqa: E402
 from verdicts import check
 from helpers import fresh_db, light, shot
+from atspi import Client
 
 
 # ---------------------------------------------------------------------------------------------
@@ -72,67 +73,9 @@ def t_accessibility():
 A11Y_TREE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "a11y", "basics.txt")
 
 
-def _gdbus(address, dest, path, method, *args):
-    """One call on the accessibility bus, through glib's `gdbus` (the session has no Python
-    bindings for AT-SPI); its reply as GVariant text."""
-    r = subprocess.run(["gdbus", "call", "--address", address, "--dest", dest, "--object-path", path,
-                        "--method", method, *args], capture_output=True, text=True, timeout=10)
-    if r.returncode != 0:
-        raise RuntimeError(f"{method} on {dest}{path}: {r.stderr.strip()}")
-    return r.stdout.strip()
-
-
-def _a11y_tree(pid):
-    """The tree an assistive client reads from the process `pid` over AT-SPI, one line an object,
-    depth-first: its role, name, state set and interfaces (no extents: the pictures judge layout).
-    LookupError while the process has no application on the bus."""
-    import re
-    bus = subprocess.run(["gdbus", "call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
-                          "--method", "org.a11y.Bus.GetAddress"], capture_output=True, text=True, timeout=10)
-    address = re.search(r"'([^']+)'", bus.stdout).group(1)
-    refs = lambda s: re.findall(r"\('([^']+)', (?:objectpath )?'([^']+)'\)", s)
-    app, seen = None, []
-    for dest, path in refs(_gdbus(address, "org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root",
-                                  "org.a11y.atspi.Accessible.GetChildren")):
-        owner = _gdbus(address, "org.freedesktop.DBus", "/org/freedesktop/DBus",
-                       "org.freedesktop.DBus.GetConnectionUnixProcessID", dest)
-        found = int(re.search(r"uint32 (\d+)", owner).group(1))
-        seen.append(found)
-        if found == pid:
-            app = (dest, path)
-    if app is None:
-        raise LookupError(f"no application of process {pid} on the accessibility bus (processes there: {seen})")
-    lines = []
-
-    def walk(dest, path, depth):
-        def call(m, *a):
-            # An object that does not answer a method (the application's root answers fewer)
-            # shows it in its line rather than ending the walk.
-            try:
-                return _gdbus(address, dest, path, m, *a)
-            except RuntimeError:
-                return ""
-        role = re.search(r"'(.*)'", call("org.a11y.atspi.Accessible.GetRoleName")) \
-            or re.search(r"uint32 (\d+)", call("org.a11y.atspi.Accessible.GetRole"))
-        role = role.group(1) if role else "?"
-        name = re.search(r"<(['\"])(.*)\1>", call("org.freedesktop.DBus.Properties.Get", "org.a11y.atspi.Accessible", "Name"))
-        # The reply is "([uint32 A, B],)": the type word's digits are not a state word, so only
-        # whole numbers count. Bit n of the two words is AT-SPI state n.
-        states = [int(x) for x in re.findall(r"\b\d+\b", call("org.a11y.atspi.Accessible.GetState"))]
-        bits = [i + 32 * w for w, s in enumerate(states) for i in range(32) if s >> i & 1]
-        ifaces = sorted(i.rsplit(".", 1)[-1] for i in re.findall(r"'org\.a11y\.atspi\.([^']+)'", call("org.a11y.atspi.Accessible.GetInterfaces")))
-        lines.append("  " * depth + f"{role} name={json.dumps(name.group(2) if name else '')} "
-                     f"states={','.join(map(str, bits))} ifaces={','.join(ifaces)}")
-        for d, p in refs(call("org.a11y.atspi.Accessible.GetChildren")):
-            walk(d, p, depth + 1)
-
-    walk(*app, 0)
-    return lines
-
-
 def t_accessibility_tree():
-    """What an assistive client reads (over AT-SPI, through AccessKit's filter and adapter) from
-    the demo's basics tab, against the tree stored in tests/data/a11y/basics.txt (T042): any
+    """What an assistive client reads (over AT-SPI, through the renderer's bridge; tests/lib/atspi.py)
+    from the demo's basics tab, against the tree stored in tests/data/a11y/basics.txt (T042): any
     change of the renderer's accessibility tree or of the library that exposes it shows here, so
     a renderer rebase lists what changed and someone sorts it before the stored tree moves. Run
     with an assistive client reading (the `assistive` group). KIT_A11Y_RECORD=1 writes the stored
@@ -143,17 +86,13 @@ def t_accessibility_tree():
         a.wait_sockets()
         light(a)
         a.inspect.idle(5)
-        lines, error, end = [], None, time.time() + 10
-        while time.time() < end:
-            try:
-                lines, error = _a11y_tree(a.p.pid), None
-                break
-            except (LookupError, RuntimeError, AttributeError) as e:
-                error = str(e)
-                time.sleep(0.5)
-        if not error:
+        lines, error = [], None
+        try:
+            c = Client(a.p.pid, wait=10)
             time.sleep(1.0)
-            lines = _a11y_tree(a.p.pid)
+            lines = c.tree()
+        except (LookupError, RuntimeError) as e:
+            error = str(e)
         out = os.path.join(RESULTS, "a11y-basics.txt")
         with open(out, "w") as f:
             f.write("\n".join(lines) + "\n")

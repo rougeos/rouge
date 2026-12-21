@@ -1,0 +1,139 @@
+"""What an assistive client on Linux reads and does over AT-SPI (T042). The renderer's bridge to
+AT-SPI is what a screen reader meets, and the other accessibility checks read the renderer's own
+tree through inspect, before that bridge. These go through it, with an assistive client marked as
+reading (tests/lib/session.sh assistive on):
+
+- `assistive.tree.controls`: the components test app (test/app/main.tsx) with "Hello" typed into
+  its Name field. Every object's role, name, states and interfaces, and where it has them, a
+  value's current, least and most, and a text with its caret. Compared with
+  tests/data/a11y/controls.txt.
+- `assistive.tree.tables`: the same for test/app/tables.tsx, whose table is sorted by its Name
+  column. Compared with tests/data/a11y/tables.txt.
+- `assistive.action.button`: the Press Me button's first action, invoked over AT-SPI, presses it
+  (the app counts one press).
+- `assistive.value.slider`: the Volume slider's value, set to 70 over AT-SPI, moves it (the app
+  reads 70, and so does the client).
+- `assistive.focus.tab`: Tab from the Name field puts the focus on the Search field, and the
+  client is told, by a focused state change on that object.
+
+A stored tree differs on any change of the renderer's accessibility or of its bridge. A renderer
+move lists each difference and judges it before the file moves
+(kit/patches/rune/README.md, step 4). KIT_A11Y_RECORD=1 writes the stored trees instead of
+comparing them.
+
+    python3 packages/components/test/assistive.py   # after building test/app
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import difflib, os, re, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, HERE)
+from atspi import Client  # noqa: E402
+from kitapp import App, RUN  # noqa: E402
+from behaviour import check, click, failures, key, out, typed, wait_for  # noqa: E402
+
+DATA = os.path.join(KIT, "tests", "data", "a11y")
+RESULTS = os.path.join(KIT, "tests", "results")
+RECORD = os.environ.get("KIT_A11Y_RECORD") == "1"
+
+
+def assistive(on):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if on else "off"],
+                   check=True, capture_output=True, timeout=10)
+
+
+def compare(name, lines):
+    """The tree read against its stored copy (or stored, when recording)."""
+    os.makedirs(RESULTS, exist_ok=True)
+    with open(os.path.join(RESULTS, f"a11y-{name}.txt"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    stored = os.path.join(DATA, f"{name}.txt")
+    if RECORD:
+        with open(stored, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        print(f"recorded {stored} ({len(lines)} objects)", flush=True)
+        return
+    want = open(stored).read().splitlines() if os.path.exists(stored) else []
+    diff = list(difflib.unified_diff(want, lines, "stored", "now", lineterm="", n=1))
+    check(f"assistive.tree.{name}", bool(lines) and not diff, {"objects": len(lines), "stored": len(want), "diff": diff[:80]})
+
+
+def controls():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        click(a, "field")
+        typed("Hello")
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        compare("controls", c.tree(details=True))
+
+        # An action invoked from outside presses the button.
+        b = c.find("Press Me")
+        actions = b and c.call(b["path"], "org.a11y.atspi.Action.GetActions")
+        done = b and c.call(b["path"], "org.a11y.atspi.Action.DoAction", "0")
+        presses = wait_for(lambda: out(a, "presses") if out(a, "presses") == "1" else None)
+        check("assistive.action.button", presses == "1",
+              {"found": bool(b), "actions": actions, "reply": done, "presses": out(a, "presses")})
+
+        # A value set from outside moves the slider.
+        s = c.find("Volume")
+        reply = None
+        if s:
+            try:
+                reply = c.set_prop(s["path"], "Value", "CurrentValue", "<70.0>")
+            except RuntimeError as e:
+                reply = str(e)[:300]
+        moved = wait_for(lambda: out(a, "slider") if out(a, "slider") == "70" else None)
+        read = s and c.prop(s["path"], "Value", "CurrentValue")
+        check("assistive.value.slider", moved == "70" and read and re.search(r"\b70(\.0+)?\b", read) is not None,
+              {"found": bool(s), "reply": reply, "app": out(a, "slider"), "read": read})
+
+        # Tab moves the focus to the next field, and the client hears it on that object.
+        search = c.find("Search")
+        click(a, "field")
+        with c.events() as ev:
+            key("Tab")
+            time.sleep(0.5)
+        focused = [l for l in ev.lines if "StateChanged" in l and "'focused', 1" in l]
+        at = [l.split(":", 1)[0] for l in focused]
+        check("assistive.focus.tab", bool(search) and search["path"] in at,
+              {"search": search and search["path"], "focused_at": at, "events": len(ev.lines),
+               "first": ev.lines[:6]})
+    finally:
+        a.stop()
+
+
+def tables():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x620")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        c = Client(a.p.pid)
+        time.sleep(1.0)
+        compare("tables", c.tree(details=True))
+    finally:
+        a.stop()
+
+
+def main():
+    assistive(True)
+    try:
+        for part in (controls, tables):
+            try:
+                part()
+            except Exception as e:  # noqa: BLE001
+                check(f"assistive.{part.__name__}", False, {"error": str(e)[:800]})
+    finally:
+        assistive(False)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
