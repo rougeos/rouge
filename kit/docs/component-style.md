@@ -7,6 +7,9 @@ through Tiwi: "It was part of the design to have tiwi in both TSX [and] rust."
 
 This file is the rule. A reviewer sends back a component that does not follow it. Where a rule here
 and a file disagree, the file is wrong, unless the difference is a measured exception (see Style).
+Where an app's logic lives, apart from its components (controller hooks, and fakes of them on the
+canvas), is in [app-structure.md](app-structure.md); the rules of both, one line each for a
+reviewer to answer, are in [review-checklist.md](review-checklist.md).
 
 ## The structure
 
@@ -85,7 +88,8 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   strings (`codeView.tsx`, ten of them), because a page of code is a thousand runs or more. With
   a styled component per run, the first visit of a code page took 131 ms against a budget of 6
   frames, and 40 ms with plain elements (T148); with a paragraph per line, the smallest example
-  is 304 elements instead of 1258, and its switch 29 ms instead of 38 (T190).
+  is 304 elements instead of 1258, and its switch 29 ms instead of 38 (T190). The owner accepted
+  it on 2026-12-21, answering T161: "Ok sure."
 - **One utility per line** in the template, related ones grouped by a blank line. Variants come
   last, in a `${{ … }}` block.
 - **Variants are `$` props.** A group (`size: { small: …, large: … }`) is set with `$size="small"`;
@@ -120,6 +124,10 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 - **Order from general to specific** by what the value is about, with every handler after every
   value. At a call site, `key` first, then the props in the order of the interface.
 - `undefined`, not `null`, for an absent value.
+- **A starting value that the component then keeps** (an uncontrolled prop) is named
+  `default…` (`defaultValue`, `defaultSelected`), and a starting boolean `isInitially…`
+  (`isInitiallyOpen`, `isInitiallyChecked`). The names were written in the conversion (T161) and
+  the owner accepted them on 2026-12-21: "Yes."
 - **No spreading.** `{...props}` and `{...rest}` are not written: a spread is an untyped hole in
   a component's interface. A helper that returns a set of host props for a behaviour (the
   pressable's role, name and activation) is one existing case; it is open for the owner (see the
@@ -165,16 +173,11 @@ examples show it as proposed. When it is built, it is built to this structure.
 
 ## Open, for the owner
 
-- **The uncontrolled props' names.** A starting value that the component then keeps is
-  `default…` (`defaultValue`, `defaultSelected`), and a starting boolean is `isInitially…`
-  (`isInitiallyOpen`, `isInitiallyChecked`). The names are ours, written in the conversion
-  (T161), and wait for the owner's word.
 - **Two spreads** (see Props): the pressable helper's (`{...pressable(…)}`) and a menu's trigger
   props (`trigger={(t) => <Button {...t}>…}`). The proposal for the second (T161's log): the menu
   gives its trigger through a context and a `useMenuTrigger()` hook that the button reads, so
-  nothing is spread; the exception goes when the interface changes.
-- **The code view's measured exception** (see Style): ten plain `<text>` elements with whole
-  class strings in `codeView.tsx`, kept for its first-visit and switch times.
+  nothing is spread; the exception goes when the interface changes. On 2026-12-21 the owner asked
+  for an actual example of both, and T161 shows them with the code of each, today and proposed.
 - **The accessible name** is `label`; the web's spelling would be `ariaLabel`. Ours is kept
   because nothing in our interface is the web's.
 - **`Text`** keeps variants for size, tone and weight (`<Text $tone="secondary">`), where the

@@ -98,6 +98,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"present","timeout":S}` | Draws one more frame, even with nothing changed, and answers once it is on screen: `frame` (its sequence number), `batch` (the last batch applied before it), and `shown`: `"display"` when the display system confirmed it (with `shownAt`, ms on the wall clock), `"sent"` when the platform only took it; `discarded: true` if the window hid first. A picture taken after the answer shows at least everything applied before the request: `kitapp.screenshot` asks for it before each capture, and returns the answer (T173). It sees only what the backend has applied: an app still answering an input commits later, so a check that acted waits for the app first. The software painter on Wayland answers `"sent"` until the renderer carries `patches/rune/proposed/cpu-presentation-feedback.patch`, then `"display"`. |
 | `{"op":"drawn","id":S}` or `{"op":"drawn","ids":[S…]}` | What is drawn now for a node (by `id`, else key), mid-animation included: `bounds` as drawn, `target` (where it is going), `opacity` (its own times its layer's), `scale`, `fill` (`#rrggbbaa`, absent when none), `moving`, `exiting` (removed and still drawn). `null` for a node not drawn. With `ids`, an object keyed by id, all read from the same frame. The motion checks sample it in wall time. |
 | `{"op":"appearance","dark":true\|false\|null}` | Draw the window light or dark, or follow the system again (`null`). |
+| `{"op":"reduced_motion","on":true\|false\|null}` | Tests only: draw as if the system asked for reduced motion, or did not, or follow the system again (`null`). Under it the renderer drops travel (slides, rolls, scales) and keeps a short fade. The interface cannot read the setting; nothing but tests should set it. |
 | `{"op":"lists"[,"record":B]}` | Each list's rows in the last presented frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns the recording (docs/lists.md, "Checking it"). |
 | `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"). Answered without the interface thread. |
 | `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
@@ -251,6 +252,9 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- `roll-up` and `roll-down` are `Transition::roll(Edge::Bottom)` and `roll(Edge::Top)`; a
+  `child_exit` style is `El::child_exit` with the same mapping, set on every build of the
+  element (the renderer uses it for the children removed in that commit).
 - Press states: `press_fill`, `press_border`, `press_color` (and `press_scale` or
   `press_offset` only when the style asks), with `press_motion(Anim::INSTANT, Anim::INSTANT)`: a
   press lands and lifts in the frame it happens in. Rune's own press curves (a 0.1 s spring down,
@@ -373,6 +377,9 @@ carry (`patches/rune/README.md`).
   2.5 times the distance) stays a switch away: the protocol's request (not an inspect one;
   docs/protocol.md) `{"op":"launch","launch":"native"|"chosen"}` (core `GlideLaunch`, default `Native`) sets it for
   the process, and the canvas's "Glide and stretch" entry has the switch.
+- **When a lift glides:** only when the last movement before the lift is at least 100 pt/s
+  (the renderer's `ScrollPhysics::min_lift_speed`), as macOS sends momentum (T220; scrolling.md,
+  "When a lift glides"; in the renderer since pin-2026-12-21d).
 - **Stretch while dragging:** `c x / (1 + c x / H)`, c 0.075, H the list's own visible length.
 - **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`: it starts at once, slows smoothly and never
   overshoots; `u` is the speed a glide reaches the end with, zero after a held drag.

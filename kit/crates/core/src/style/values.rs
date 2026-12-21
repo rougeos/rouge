@@ -350,6 +350,12 @@ pub enum Transition {
     /// The new element pushes the old one out, along the reading direction.
     Push,
     Blur,
+    /// A counter's roll upward: the element comes in from below by its own height and leaves
+    /// upward by its own height, the leaving one fading out before the entering one shows, so
+    /// that the two never read on top of each other.
+    RollUp,
+    /// The same roll downward: in from above, out below.
+    RollDown,
     #[serde(other)]
     Unknown,
 }

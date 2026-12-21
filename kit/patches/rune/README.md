@@ -733,6 +733,79 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **In the pin** since 2026-12-19: 51400f37 (tag pin-2026-12-19c). Who uses it:
   `kit-backend-rune`'s `picture.rs` (T258).
 
+### Text selection: a field's selection over several lines as one shape
+
+- **What**: `CaretStyle::selection_one_shape()`, an opt-in setting beside `selection_follows`.
+  With it, a field's selection over several lines is drawn as AppKit draws it in a text view:
+  every line the selection runs past the end of is highlighted to the text's edge on the side the
+  line ends (the right for a left-to-right paragraph, the left for a right-to-left one), every
+  line after the first from the edge it starts on, so a line in the middle, blank or not, spans
+  the text's width, and the last line stops at its last selected character unless its line break
+  is selected. Only the shape's outer corners are rounded: a box's top corners when no box on the
+  line above meets it, its bottom ones when none on the line below does, so the joins are square
+  and a selection within one line keeps its four rounded corners. The lines' boxes are the ones
+  the renderer drew before, on whole device pixels, so they touch without a gap or a doubled row.
+  About 140 lines in `runtime/selection/selectable/runs.rs` (`push_field_selection` and two
+  helpers, `one_shape` and `paragraph_at`), `el/selection_style.rs`,
+  `runtime/paint/content/text/field.rs` (the field's text edges passed in) and
+  `runtime/paint/helpers.rs`, and a changelog entry.
+- **Why**: the owner, on T207's question ("a selection over several lines has rounded corners on
+  every line (macOS squares the joins), and a selected line's highlight stops at its last
+  character (macOS runs it to the field's edge)"): "Round only at first and last line. Extend
+  hightlights to end of line." Each line's highlight was its own rounded box, so two lines met in
+  notches and the right side was ragged (kit/docs/caret.md, "Selection").
+- **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text field; only a field
+  whose selection spans lines (text areas, multi-line fields) changes.
+- **Defaults**: `selection_one_shape: false`, each line's boxes each rounded, unchanged.
+  Selectable text that is not a field (`push_selection`, which joins words flowed as separate
+  texts) does not read it.
+- **Tests**: none in the renderer (type-checked by building; its test literals use
+  `..CaretStyle::DEFAULT`, and the one full literal, `highlight_caret_style`, gains the field).
+  Checked on drawn pixels in the framework: `packages/components/test/selection_shape.py` at
+  scale 1 and 2, light and dark (three lines, a blank line, one line, right-to-left paragraphs, a
+  paragraph that wraps, Select All over a trailing line break).
+- **To drop it**: take `.selection_one_shape()` out of `paint::caret_style`; the renderer's
+  default is the earlier drawing.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+- **In the pin** since 2026-12-21: 64c5dbfc (tag pin-2026-12-21b), on 51400f37. The tag
+  pin-2026-12-21a points at the earlier tip, 51400f37, not at this commit (a tagging slip, left
+  as pushed): do not use it.
+
+### Scrolling: one path for every view, and when a lift glides
+
+- **What**: a pan locked to one axis and a free pan let go, glide, stop and return through the same
+  functions. (1) `scroll_touch::lift_speed`, used by `TouchEffect::Fling`, `free_pan_end` and
+  `trackpad_release_catch`, is the speed an axis goes on with when fingers let it go; it holds
+  `through_entry` (moved from `free_pan.rs`), so a flick back out of a stretch glides on into the
+  content on every view, not only on a free pan. (2) `TouchEffect::Coast` calls
+  `scroll_fling::step_elastic_coast` instead of its own copy; a new `CoastBrake::Trackpad` stops a
+  glide that trackpad fingers let go at `DEFAULT_END_COAST_VEL` (1 pt/s) on both paths, where a
+  free pan's stopped at the touchscreen's 10 (`ScrollState::coast_trackpad` says which).
+  (3) A return caught by fingers and let go without moving starts with the shaped return's kick,
+  as a free pan's and any still hold's do. (4) A free pan stretches horizontally only when the
+  content is wider than the view (or with `El::always_bounce_x`), vertically always
+  (`free_pan_stretches`). (5) `ScrollPhysics::min_lift_speed`: a trackpad lift whose last
+  movement is slower starts no glide; 100 pt/s in `APPKIT_NATIVE`, 0 in the other presets
+  (`VelocityTrack::release_for`, `last_speed`). About 160 lines changed in `touch.rs`,
+  `free_pan.rs`, `fling.rs`, `trackpad.rs`, `scroll_physics.rs`, `types.rs`, `x/overflow.rs`,
+  `motion/tracks/scrolling.rs`, and a changelog entry.
+- **Why**: the owner, 2026-12-21: the same behavior and the same values for a view that scrolls
+  one way and one that pans both ways, content that fits stretching "only vertically" as macOS,
+  and a list that "still feels a little bit off" (T220; kit/docs/scrolling.md, "One behavior, one
+  way or both", "When a lift glides").
+- **Used by**: `kit-backend-rune`, every scrolling element.
+- **Defaults**: (1) to (4) change every view under trackpad fingers as described; touchscreens
+  and `Tx::fling` keep their 10 pt/s stop; (5) only under `APPKIT_NATIVE`.
+- **Tests**: none in the renderer. In the framework: `scroll.same.*`, `pan.fits.*`
+  (`tests/lib/pan_same.py`) and `scroll.lift.*` (`tests/lib/scroll_lift.py`) printed KNOWN with
+  the earlier pin and pass with the patch; `scroll-replay`, `mac-list` (its headless part) and
+  the earlier `pan-both` checks pass unchanged with it.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: 65f15ce8 (tag pin-2026-12-21d), on 65c4b770 (tag
+  pin-2026-12-21c, a Linux-only `wayland_toplevel` patch), which is on 64c5dbfc (tag
+  pin-2026-12-21b, the selection shape above); written against 51400f37 and applied cleanly
+  there.
+
 ### Linux: the window's Wayland toplevel
 
 - **What**: `rune::wayland_toplevel()`, on Linux: the `wl_display` and the `xdg_toplevel` of the

@@ -10,7 +10,7 @@
 import { tiwi } from "@rouge-kit/style";
 import { pressable } from "./pressable.ts";
 import { useForced } from "./preview.tsx";
-import { useMetrics, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
 
 //
@@ -118,7 +118,8 @@ const Label = tiwi.text`
 //
 
 export function RadioGroup<V extends string>(props: RadioGroupProps<V>) {
-  const { label, options, value, defaultValue, isDisabled, size = "regular", forceOptionState, testID, onChange } = props;
+  const { label, options, value, defaultValue, isDisabled, size: sizeGiven, forceOptionState, testID, onChange } = props;
+  const size = useControlSize(sizeGiven);
   const [selected, setSelected] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
 
   return (

@@ -3,7 +3,7 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { useForced } from "./preview.tsx";
-import { useMetrics, fieldInset, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, fieldInset, type ControlSize } from "./scale.ts";
 
 //
 // Props.
@@ -75,9 +75,9 @@ const Area = tiwi.input`
 //
 
 export const TextArea: FC<TextAreaProps> = props => {
-  const { label, value, defaultValue, placeholder, size = "regular", isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
+  const { label, value, defaultValue, placeholder, size: sizeGiven, isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
   const forced = useForced(forceState);
-  const m = useMetrics(size);
+  const m = useMetrics(useControlSize(sizeGiven));
   // The size's line, the font's own (scale.ts `line`): the caret, each line's selection
   // highlight and the line are one height, so a selection over several lines is equal bands.
   const line = m.line;

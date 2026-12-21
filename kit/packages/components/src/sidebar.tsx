@@ -281,7 +281,9 @@ const Pill = tiwi.view`
 
   ${{
     tone: {
-      rest: "text-secondary",
+      // A resting row is the primary ink, as a selected one: the fill alone marks the selection
+      // (owner, T285: fewer shades of gray in the sidebar).
+      rest: "text-primary",
       // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING),
       // except in the accent, which shows the focus by itself (selection-look.ts,
       // selectionShowsFocus).

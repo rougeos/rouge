@@ -1,0 +1,66 @@
+---
+id: T293
+title: Tasks app: typing in the answer field lags
+status: in-progress
+owner: typing agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T04:58Z
+---
+
+## Goal
+
+The owner, 2026-12-21, using the Tasks app to answer questions: "typing in the field is a little laggy. Is that a controlled field?"
+
+What is known:
+
+- The fields are controlled in React (value and onChange): the answer's text area in choice.tsx, the New Task dialog's fields, the search field.
+- The framework is meant to draw a typed key in the frame of the key, before the app has answered (the accepted exception for typed keys), so a controlled field should not by itself be late.
+- The text's state is local to the answer form, so a key does not re-render the details' log.
+- On that day the board's files were being rewritten by the hundreds (a layout pass) and about fifteen agents were logging; the app reads each changed file again (2,100 such lines in its log).
+
+To find, with measurements and not guesses: where the delay between a key and the frame that shows it comes from, in the Tasks app, on a quiet board and on a busy one; then the fix.
+
+## Done when
+
+- [x] Measured: key to frame in the answer's text area, quiet board and busy board, on Linux and in the macOS test VM
+- [x] The cause named, with the measurement that shows it
+- [ ] Fixed, with a check that fails before and passes after
+- [ ] The owner has typed in the rebuilt app
+
+## Log
+
+- 2026-12-21T04:19Z started
+- 2026-12-21T04:23Z Measuring first. A bench added on kit/t293-typing: kit/apps/tasks/test/typing.py (and typing.sh)
+  - the Tasks app over a copy of the real tasks/ folder, two tasks waiting on the owner (a short question; 40 paragraphs and 400 log entries)
+  - keys through one virtual keyboard that stays, each key's time taken as it is handed over; each drawn frame recorded with the field's drawn text and the app's value
+  - cases: quiet, long, busy (5 files a second and bursts of 100 every 4 s), busy-long, fast (25 keys a second), a held key
+  - first run started on the remote build machine
+- 2026-12-21T04:33Z First measurements, Linux (remote machine, the Tasks app over a copy of the real tasks/ folder, real keys through the compositor):
+  - every case: the key is drawn by the interface thread before the app answers, about 3 ms after it is sent (median); the key reaches the app's thread as fast
+  - busy board (5 files a second, a burst of 100 every 4 s, 235 files read again during the run): the same; the app's worker kept up; not reproduced on Linux
+  - what grows is the interface thread's own work per key with what the details pane holds: short question 1.0 ms median (2.4 worst); 40 paragraphs and 400 log entries 6.9 ms (17 worst), busy 11.8 (20 worst)
+  - in the code: every ancestor of a text input is built again on every view (subtrees with inputs are never reused), and layout covers the whole pane
+  - next: macOS (module built in the macOS test VM; the screen asked of the coordinator), and the per-key frame broken down
+- 2026-12-21T04:52Z macOS measured (the macOS test VM, 1x, 60 Hz, a real window, keys posted through the system; key sent to frame encoded, median / p95 / worst ms):
+  - short question: 4.9 / 7.1 / 46.5; the frame's work per key 2.4 ms
+  - long question and 400 log entries: 14.6 / 21.6 / 30.3; work per key 10.9 ms median, 17 worst
+  - the same on the busy board: 12.2 / 21.5 / 34.3; the key reaches the app's thread in 2 ms (the worker is not the cause)
+  - the renderer's own split of a key's frame, long case: view 4.1, commit 10.0, layout 0.2, text 0.1, paint 3.9, apply 1.5 ms
+  - the window held 13,524 renderer nodes; a key reused 13,454: the cost per key follows the whole window's size, not what changed
+- 2026-12-21T04:52Z Cause named:
+  - the details pane draws every paragraph or log line that mixes styles as one text node per word (markdown.tsx, words(); every log line has a muted time), so a long task is thousands of nodes
+  - each key rebuilds the path from the root to the field (the field's element holds the editor's text and caret, so it must), and the renderer then walks every reused node in its commit (10 ms) and every memo nested in each reused sibling (2 to 4 ms of our view)
+  - layout is not the cost (0.2 ms)
+  - at 60 Hz the long case takes a whole frame per key; at 120 Hz and 2x it misses the refresh on most keys
+  - next: the app draws a paragraph as one text with inline runs (built since T169); the per-key cost that follows the window's size is the renderer's, proposed as a follow-up
+- 2026-12-21T04:52Z checked: Measured: key to frame in the answer's text area, quiet board and busy board, on Linux and in the macOS test VM
+- 2026-12-21T04:52Z checked: The cause named, with the measurement that shows it
+- 2026-12-21T04:58Z For T297 (the renderer's side), what the code shows:
+  - a memo hit walks every memo nested inside it (memo.rs keep_nested_rows: a string-keyed lookup per nested entry, recursively), and we make a memo of every element, so a hit on a long Markdown body costs 2 to 4 ms of our view per key
+  - the commit then walks every reused node: 10 ms for 13,524 nodes (13,454 reused) in the macOS test VM, about 0.7 microseconds a node
+  - layout and text are reused already (0.2 and 0.1 ms); paint 3.9 ms, apply 1.5 ms
+  - view.rs's rule is right: the field's element holds the editor's text, caret and selection, so the path from the root to the field must be built again on each key
+- 2026-12-21T04:58Z Fix (a), check first: tasks.body-line-one-text in apps/tasks/test/behaviour.py (a log line's time must not be a text of its own).
+  - before the fix, on the remote machine: FAIL (times alone: '3:30 ', '5:57 '); the other 95 checks pass
+  - the fix: markdown.tsx draws a paragraph or item as one text with its styled runs inside (inline runs), commit df1e9a48 on kit/t293-typing

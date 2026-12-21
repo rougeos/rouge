@@ -1,0 +1,70 @@
+---
+id: T295
+title: Design loop: a preview window with hot reload for visual work, verification only after the design is right
+status: in-progress
+owner: coordinator
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T04:53Z
+---
+
+## Goal
+
+The owner, 2026-12-21:
+
+"Not something we need right this second, but we're going to need a way for quick feedback iterations when it's things more visual like the lockscreen. I want the ability to have an agent work on something, see the result maybe in a new window through HMR, and have changes land in a matter of seconds, without needing CI/main/merge/etc."
+
+"That way we can validate the design and only THEN do the verification work."
+
+So, for visual work, two phases in this order: the design is settled with the owner in a loop of seconds, and only then come the checks, the workflow run and the landing.
+
+What exists already:
+
+- The canvas hot-reloads TSX and CSS in about a second, from the checkout it was opened from.
+- A git worktree gets a canvas of its own on the Mac (its own native module, run folder, state and log), so a window opened from an agent's worktree shows that agent's edits as it saves them, beside the owner's canvas and without touching it.
+
+What is missing:
+
+- A rule and a command for it: who opens the preview window (until now agents may open no window on the owner's Mac, and the owner had asked for no second canvas beside theirs; this request changes that for this use), on which entry, and how it is closed.
+- A way for the owner's remarks to reach the agent in seconds (through the coordinator today).
+- What is drawn in Rust (the lock screen's scene, the liquid pill) does not hot-reload: a change is a native build of one to several minutes. It needs its values adjustable live (sliders in the entry, written back to the code when settled) and, if it can be done, shaders loaded again without a rebuild.
+- The switch from the first phase to the second: what 'the design is right' hands to the verification work.
+
+## Done when
+
+- [ ] A written way of working for visual tasks: design in a preview window first, checks and landing after the owner says the design is right
+- [ ] One command opens a preview canvas from an agent's worktree on a named entry, and closes it
+- [ ] A Rust-drawn scene's values can be adjusted live in the preview, without a rebuild
+- [ ] Tried on one real round (the lock screen), with the time from a remark to the change on screen measured
+- [ ] The owner has used it
+
+## Log
+
+- 2026-12-21T04:34Z Owner, 2026-12-21, on how the remarks travel: 'For the fast feedback thing, I don't want to have to go into the subagents conversation. So maybe in that case we open a canvas that contains ONLY what we're working on, and we add a back and forth panel to the right (in the window) that lets me reply directly there and have some back and forth with the agent, but only within the context of that one change.'
+  - So the preview is a window of its own that shows only the entry being worked on, with a conversation panel at its right: the owner writes there, the agent answers there, and the exchange is limited to that one change.
+  - The coordinator's design for the first stage: the thread is a file under the gitignored build/ that the window appends to and the agent waits on (as the Tasks app writes an answer into a task file); what the owner decides in it is copied into the task's log, so it is not lost with the window; anything outside the change (another task, a permission, a landing) goes back to the coordinator.
+  - Started now as a first stage (the window, the panel, the thread, the commands); live values for scenes drawn in Rust are the second stage.
+- 2026-12-21T04:34Z started
+- 2026-12-21T04:36Z Owner, 2026-12-21, two more remarks on the design: 'Actually, can we make it part of the tasks app? Directly as part of a decision can be a built-in canvas that shows the thing interactively?', then: 'Or maybe a button to open that focused canvas. (So that we don't have to restart the tasks app)'.
+  - The design the coordinator takes from the three remarks: the decision lives in the Tasks app, as a task; that task has a button that opens the focused canvas, a window of its own showing only the entry being worked on, run from the agent's worktree with hot reload.
+  - The back and forth is one thread per task, shown in the task and as the panel at the right of the focused canvas, so the owner answers where they are looking.
+  - The owner opens the window with the button, which settles who opens it; a separate window also means work in progress cannot take the Tasks app down, and a change drawn in Rust can run on its own native module.
+  - The Tasks app is restarted once to gain the button, and not again for each design.
+- 2026-12-21T04:37Z Owner, 2026-12-21: 'And subagents can update the task directly as they make iterations.'
+  - So the thread is part of the task file itself, written by the agent at each iteration and by the app for the owner, and the task shows the latest iteration; given to the agent.
+  - An agent is at work on the first stage: the preview field and thread commands in the task tool, the focused canvas with the thread at its right, the Tasks app's button, the way of working written down.
+- 2026-12-21T04:38Z Owner, 2026-12-21: 'The button in the tasks app could just be a command to run. That way it can either start the canvas in the target worktree, or open a web page when it's a claude artifact (like for icons).'
+  - Taken as: the button opens the thing to look at, of whatever kind. The coordinator's two rulings on how: the task names a target of a known kind (a canvas entry on a branch, or a web page) and the app maps each kind to one fixed action, so that pressing the button never runs free text from a file that any agent can write; and a private page's address stays in an untracked local file, the task file holding only its name, since task files are public.
+  - Given to the agent.
+- 2026-12-21T04:39Z started by the design-loop agent (kit/t295-design-loop): reading the task tool, the canvas and the Tasks app.
+  - Folded in the coordinator's two rulings from the owner's later remarks: the thread is a section of the task file, written only through tools/task; the button opens a typed target (canvas: a branch and entry titles; page: a short name in the task, its address in an untracked file under build/).
+- 2026-12-21T04:53Z (a) the task tool: preview and thread, with tests (37 pass, python3 tools/task_test.py); pushed as 4318bbe0 on kit/t295-design-loop.
+  - The thread is the task's '## Thread' section (after Answer): owner, agent, 'agent, state' and 'agent, iteration N' entries, further lines as in the Log.
+  - An iteration sets waiting: the owner (the inbox); the owner's remark removes it unless a Choice is still open. No other field added; the only new field is preview.
+  - thread wait prints the owner's messages since the agent's last entry and posts the state 'seen', so a second wait does not print them again.
+  - A page's address is kept in build/preview/targets.json of the main checkout (mode 600), never in the task file.
+- 2026-12-21T04:53Z (a) the task tool: preview and thread, with tests (37 pass, python3 tools/task_test.py); pushed as 4318bbe0 on kit/t295-design-loop.
+  - The thread is the task's '## Thread' section (after Answer): owner, agent, 'agent, state' and 'agent, iteration N' entries, further lines as in the Log.
+  - An iteration sets waiting: the owner (the inbox); the owner's remark removes it unless a Choice is still open. No other field added; the only new field is preview.
+  - thread wait prints the owner's messages since the agent's last entry and posts the state 'seen', so a second wait does not print them again.
+  - A page's address is kept in build/preview/targets.json of the main checkout (mode 600), never in the task file.

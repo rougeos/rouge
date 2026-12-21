@@ -17,8 +17,9 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field |
 | SearchField | `searchField.tsx` | A text input with the magnifier and a clear button; Escape clears |
 | Menu, MenuBar, ContextMenu, Select | `menu.tsx`, `menuBar.tsx`, `contextMenu.tsx`, `select.tsx` (their list: `menuList.tsx`) | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select |
-| Tooltip, Popover, Dialog | `tooltip.tsx`, `popover.tsx`, `dialog.tsx` | On the core's overlay layer (`kit/docs/overlays.md`) |
+| Tooltip, Popover, Dialog | `tooltip.tsx`, `popover.tsx`, `dialog.tsx` | On the core's overlay layer (`kit/docs/overlays.md`). Controls in a dialog are large, in a popover regular; a dialog's title is a fixed phrase on one line, the variable part in its description (T286) |
 | Slider | `slider.tsx` | A range control: the core's adjust and track events |
+| AnimatedNumber | `animatedNumber.tsx` (its formatting and cells: `number-cells.ts`) | A number whose changed digits roll when its value changes (D201: the one lively piece agreed): `value`, a `format` (a number with fixed decimals, a prefix or suffix; a currency; a clock in seconds, `m:ss` to `hh:mm:ss`), the `locale`, the roll's `direction` (by the value, or always up or down), `hasSteadyWidth` (tabular figures, for a clock), `isLive` (announced as a status; off), and Text's size, tone and weight (inherited when absent). Digits are text elements keyed by their place from the end and their digit, in a row clipped to its line: a changed digit leaves on the core's roll (`exit-children-roll-*` on the row, since only the change knows its direction) and the new one enters on it (`enter-roll-*`); places and the row's width move on `spring-settle`, so neighbors slide. The first render draws the value at rest; a change less than 350 ms after the last swaps the whole number at once (new digits at rest, the old ones gone), so a number changing faster than it can roll is readable in every frame, and rolling resumes when changes slow; reduced motion keeps a short fade and no travel. Read by assistive technology as one element named by the text |
 | Toolbar, ToolbarTitle, ToolbarSpace | `toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
 | Sidebar | `sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
 | Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
@@ -29,8 +30,8 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | CommandMenu, CommandContextMenu, CommandMenuBar | `commandMenu.tsx`, `commandContextMenu.tsx`, `commandMenuBar.tsx` | Menu, ContextMenu and MenuBar drawn from a tree of commands (`command-menu.ts`); an item that cannot run is disabled, never hidden |
 | CodeView | `codeView.tsx` | Source text in the monospace font, colored by our own tokenizer for TSX and Rust (`syntax.ts`) with the `syntax-*` tokens; a header with a badge, a note and a Copy button when the caller gives `onCopy`; long lines scroll sideways. Its text is not selectable (a colored line is several text elements) |
 
-Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes and
-their metrics), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
+Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes,
+their metrics, and the size a control takes where it is given none), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
 keys and type-select a list and a table share), `strings.ts` (the library's text, for
 localization, D75). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
 (T041), not a control.
@@ -59,14 +60,16 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   notation), `test/selection.test.mjs` (the selection against sequences measured on AppKit),
   `test/spelling.test.mjs` (American spelling in every exported name), `test/style-rules.test.mjs`
   (static rules over the components' and apps' styles), `test/syntax.test.mjs` (the code view's
-  tokenizer).
+  tokenizer), `test/number-cells.test.mjs` (the animated number's formatting, cells and roll).
 - **Behaviour** (`test/behaviour.sh`, Linux, headless; `--list` names its parts, `--only` picks
   some): real pointer and keyboard input, read back through the inspect interface. The parts:
   `main`, `menus24`, `desktop`, `tables` (`test/behaviour.py`, with `interrupted.py`,
   `rings.py`, `chevron.py`, `spacepress.py`), `settled` (`settled.py`: popups open and close with
   no frame between), `lists` (`lists.py`: lists change in one frame), `caret`
   (`caret_height.py`), `inline-text` (`inline_text.py`: links pressed and focused, the
-  accessibility tree of a paragraph, a refused run's warning), `blur` (`blur.py`), and the prototypes' `prototypes` and
+  accessibility tree of a paragraph, a refused run's warning), `animated-number`
+  (`animated_number.py`: rolls frame by frame, clipping, the settled picture against one drawn
+  from nothing, steady width, bursts that leave nothing behind, reduced motion), `blur` (`blur.py`), and the prototypes' `prototypes` and
   `prototypes-settled` (`kit/apps/prototypes/test`). The test apps are in `test/app/`. In the
   workflow the parts are spread over shards (`kit/tests/ci/behaviour-shards`).
 - **Pictures** (`test/snapshots.sh`, in a session): every entry of this package, the prototypes

@@ -131,6 +131,26 @@ In dev mode an error nothing caught (a throw in a timer, a promise nobody awaite
 the worker: it is logged as `app-error` and the app goes on, as a page in a browser does
 (`packages/cli/node/dev-worker.mjs`). A built app ends on one, and its window shows it.
 
+**A program reload in dev mode** (T278). An update that no module accepts on its way up to the
+app's entry (an edit to a `.ts` module the entry imports, to the renderer, or a landing that
+changes many files at once) makes Vite's module runner load every module again and run the entry
+again, in the same worker, against the same window: it is logged as
+`{"event":"program-reload"}`. The renderer is then loaded a second time beside the first. What
+names nodes and batches is the thread's, not the module's (`packages/react/src/reconciler.ts`,
+"the thread's window"), so the second load never gives a number the host holds; and its
+`render` has the first load take its tree down before it mounts the app from nothing, logged as
+`{"event":"remount"}`. State kept on the global object (the canvas's selection and settings)
+carries over; React state does not, as on a page reload. Before this, the second load counted
+from 1 and rendered into the first's root: the host replaced the first's nodes with the second's
+and deleted them with the first's tree, and the window stayed blank (`insert: unknown child N`).
+
+When the host reports a node the renderer named and it does not hold (`unknown node`, `unknown
+parent`, `unknown child`), the two no longer agree, and every later batch is suspect. Each
+report is counted (`stats.hostFaults`) and logged. In dev mode the app is mounted again from
+nothing, once (`{"event":"remount"}`); a report again within 10 s of that is logged once
+(`{"event":"host-fault"}`) and left, so that a remount that does not cure it cannot loop. A
+built app only logs it: mounting it again would drop what its user has in hand.
+
 Not built: starting a new worker in the same window. The backend accepts a new `connect` (it
 clears the ended state), but the main thread cannot start one while it is held drawing; it would
 need the native module to ask the main thread's loop for it.

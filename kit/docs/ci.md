@@ -214,6 +214,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
+| `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
 | `tasks`, `worker` | 57 s and 42 s | 1 |
 
 Each of those times held 10 s per app started, the whole timeout of a wait for a socket that

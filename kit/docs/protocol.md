@@ -81,6 +81,15 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
+- **Rolls, and how removed children leave.** `roll-up` and `roll-down` (`enter-roll-up`,
+  `exit-roll-up`, `enter-roll-down`, `exit-roll-down`) are a counter's roll: the element comes in
+  from one side by its own height and leaves through the other by its own height, the leaving
+  one fading out before the entering one shows, so that the two never read on top of each other.
+  An element leaves with the `exit` it had when it was last drawn, before anyone knew why it
+  would go; a parent with `child_exit` (`exit-children-roll-up`, `exit-children-roll-down`) says
+  instead how the children a batch removes from it leave, on their own curves, so a counter's
+  old digit leaves the way the change that removes it goes. Children still present and children
+  already leaving keep their own. A backend that cannot draw a roll fades instead.
 - **Curves.** A change moves on a spring: a CSS curve that settles inside 0..1 (ease-out,
   ease-in-out) becomes a spring of its duration with no bounce, and one that ends at speed
   (ease-in, linear) is a build error, since no spring draws it. A `cubic-bezier()` that leaves
