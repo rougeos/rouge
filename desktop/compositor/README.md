@@ -209,8 +209,8 @@ shares no build with the renderer.
   a key to it, a move or resize request, a close), at most once a second a client (`PING_EVERY`),
   one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
   client *not answering*, in the log and in the control socket's `windows` (`answering`); its
-  pong unmarks it. Nothing is drawn for it yet (stage 5), and there is no minimize or window shade
-  yet.
+  pong unmarks it. Its look and its input are in "A window handled without its app" above; Force
+  Quit is stage 5.
 - **The painter** (task T120, stage 2 (i); the protocol in
   [protocols/rouge-painter-v1.xml](protocols/rouge-painter-v1.xml), all of its handling in
   `src/painter.rs`). One of the shell's processes paints the small pictures that frames, shadows,
@@ -251,8 +251,9 @@ shares no build with the renderer.
     drag on the bar moves the window; a press within 8 points outside the frame (`EDGE_BAND`), or on
     the bar's top 4 points, resizes from that edge or corner; a double press on the bar (within
     0.5 s) zooms it, or back; a button acts on a release inside it, and a release elsewhere does
-    nothing. Close asks the app to close; minimize does nothing yet (what it does before a dock
-    exists is an open question); zoom maximizes and back. The pointer over a frame is the
+    nothing. Close asks the app to close; minimize waits for the dock (D202): it is drawn
+    disabled (its inactive piece, on an active window too) and takes no press; zoom maximizes and
+    back. The pointer over a frame is the
     compositor's, so no window under it gets enter or motion.
   - *When the app does not answer*, moving, resizing and zooming still work, since they are the
     compositor's alone (the client's surface keeps its old size until it answers). Close on a
@@ -641,7 +642,8 @@ content (24 points and no further) and the frame's four corners rounded; the ina
 the focus is elsewhere, the inactive shadow reaching 12 points, and the active ones again; a drag on the bar moves the window and the app sees no
 press; a drag just outside the right edge, and on the bar's top edge, resize; a double press on
 the bar zooms with the bar inside the output and the frame square with no shadow, and a second one gives back the place and the size;
-the zoom button zooms and back; the minimize button does nothing; a held button shows its
+the zoom button zooms and back; the minimize button is drawn disabled and a press on it shows
+nothing and does nothing; a held button shows its
 pressed piece and a release outside it does nothing; the close button sends close; a window whose
 app does not answer is moved and zoomed by its frame, and its close is only logged; the painter
 killed changes nothing on screen; at scale 2 the pieces are where expected; with no painter the

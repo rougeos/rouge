@@ -23,9 +23,9 @@
 //!   `TOP_GRIP` points) resize it, a double press on the bar zooms it, a
 //!   button shows its pressed piece while held and acts on a release
 //!   inside it. Close asks the app to close (on an app marked not
-//!   answering it is only logged: Force Quit is stage 5); minimize does
-//!   nothing yet (what it does before a dock exists is the owner's open
-//!   question).
+//!   answering it is only logged: Force Quit is stage 5). Minimize waits
+//!   for the dock (D202): it is drawn disabled (its inactive piece, on an
+//!   active window too) and takes no press.
 
 use std::{cell::RefCell, time::Duration};
 
@@ -409,6 +409,8 @@ impl Comp {
                     self.window_grab(w, button, time, 0);
                 }
             }
+            // Minimize is disabled (D202): its press does nothing.
+            Part::Button(MINIMIZE) => {}
             Part::Button(i) => {
                 self.bar_held = Some(Held { window: win_id(w), part: i, button });
                 self.schedule_redraw();
@@ -436,8 +438,6 @@ impl Comp {
                 tl.send_close();
             }
             ZOOM => self.mode_zoom(&w),
-            // Minimize: to come (what it does before a dock exists is open).
-            MINIMIZE => {}
             _ => {}
         }
         true
@@ -498,7 +498,11 @@ impl Comp {
         }
         for (i, r) in (0u32..).zip(buttons).filter_map(|(i, r)| Some((i, r?))) {
             let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(r, p));
-            let look = if held {
+            // Minimize waits for the dock (D202): drawn disabled, as an
+            // inactive window's is, and it takes no press.
+            let look = if i == MINIMIZE {
+                INACTIVE
+            } else if held {
                 PRESSED
             } else if active {
                 NORMAL
