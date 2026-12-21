@@ -65,6 +65,10 @@ pub struct Plan {
     pub enter: Option<Presence>,
     /// How it leaves when it is removed; `None` removes it at once.
     pub exit: Option<Presence>,
+    /// How the children a batch removes from it leave (`child_exit`), in place of their own exit,
+    /// and on its curve rather than theirs: a child that came in on a roll and has no exit of its
+    /// own would otherwise leave at once.
+    pub child_exit: Option<Presence>,
 }
 
 /// The plan for an element with these props and resolved style. `flow` is the curve it
@@ -79,7 +83,8 @@ pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {
         .or(change);
     let enter = known(style.enter).map(|effect| Presence { effect, curve: own.unwrap_or(theme::ENTER_CURVE) });
     let exit = known(style.exit).map(|effect| Presence { effect, curve: own.unwrap_or(theme::EXIT_CURVE) });
-    Plan { change, layout: change.or(flow), enter, exit }
+    let child_exit = known(style.child_exit).map(|effect| Presence { effect, curve: own.unwrap_or(theme::EXIT_CURVE) });
+    Plan { change, layout: change.or(flow), enter, exit, child_exit }
 }
 
 /// The curve an element's children follow for their size and place when they have none of
