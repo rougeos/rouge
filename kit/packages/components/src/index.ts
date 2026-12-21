@@ -39,7 +39,7 @@ export { CommandMenuBar, type CommandMenuBarProps } from "./commandMenuBar.tsx";
 export { Popover, type PopoverProps } from "./popover.tsx";
 export { Dialog, type DialogProps } from "./dialog.tsx";
 export { Slider, type SliderProps } from "./slider.tsx";
-export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarTitleProps, type ToolbarSubtitleSize } from "./toolbar.tsx";
+export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarTitleProps } from "./toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./searchField.tsx";
 export { Sidebar, SIDEBAR_ROW_HEIGHT, scrollFadeStyle, type ScrollFadeSizes, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./sidebar.tsx";
 export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./table.tsx";
