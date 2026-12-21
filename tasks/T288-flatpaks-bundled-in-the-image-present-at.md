@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T23:33Z
+updated: 2026-12-21T23:46Z
 ---
 
 ## Goal
@@ -157,3 +157,5 @@ Lean: 1
   - The owner's question now is the installer's size: 1.7 GB to download today (x86_64, strongest compression, measured), about 2.2 GB with the runtime and framework (estimated)
 - 2026-12-21T04:57Z Coordinator: the owner on the installer's estimated size with the core apps' runtime and framework: '2.2 isn't too bad.' So the size is not an objection to D191; the trial still measures it
 - 2026-12-21T23:33Z Trial 1 agent: started. Reading D191, spec 03, D184/D190/D196, the ceiling doc; Flatpak 1.18.6 with our three patches checked out for reading (gitignored build/core-apps-trial/).
+- 2026-12-21T23:38Z Coordinator: a point for the image side when Flatpak apps arrive, from the desktop coordinator (D218): the image will carry a cursor theme of our own, and it must be visible inside app containers, or a container's own theme wins and those apps show its cursors. Not part of trial 1; to place with the work that builds core apps into the image
+- 2026-12-21T23:46Z Trial 1 agent: the first VM disk build collided with another agent's build of the same CI run (the tool's work folder is per run); about 15 min lost. Started again alone.

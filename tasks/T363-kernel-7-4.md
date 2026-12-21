@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T23:33Z
+updated: 2026-12-21T23:49Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
 - [ ] linux.bst pins v7.4 and a full run on its branch is green on both architectures, the Nvidia image and the 16K-pages variant included
 - [ ] What 7.4 changed for us is written down: configuration options that appeared or went, anything our scripts or tests had to change
 - [ ] The lab PC is started on the image and its graphics, sleep and update are checked by the coordinator
-- [ ] The Mac coordinator has said what moving its fork to 7.4 takes, and it is a task of its own on the board
+- [x] The Mac coordinator has said what moving its fork to 7.4 takes, and it is a task of its own on the board
 
 ## Log
 
@@ -33,3 +33,29 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
 - 2026-12-21T23:29Z Branch base/kernel-74 pushed: linux.bst and nvidia/kernel-modules.bst moved to v7.4 (tag commit 87b69755); pages16k includes linux.bst, no ref of its own; docs example updated. Full run started.
 - 2026-12-21T23:30Z Full base run 50925486778 started on ea4c9e2b
 - 2026-12-21T23:33Z Coordinator: the task is handed to a new agent on the larger model (the owner lifted the model limit); the first agent was stopped after its push. The branch and its run 50925486778 are kept. One fault of the first commit to put right: the comment in linux.bst now says the configuration was checked against 7.4, and it was not
+- 2026-12-21T23:33Z Taken over by a second agent: reading the configuration while run 50925486778 builds; the 7.4 recheck of the EXPERT comment in linux.bst is to be done, not assumed
+- 2026-12-21T23:35Z Coordinator: the Mac half, from the Mac coordinator (its figures, not checked by me); its task is T328
+  - the tree its fork is based on has already merged 7.4 final and tagged it on 2026-12-21, with our base as a direct ancestor, so the large difference is not ours to carry forward
+  - our 40 commits merged onto that tag: 87 of 111 touched files merge cleanly, 24 conflict; 2 patches drop, 2 shrink; no toolchain change; its estimate is one to two sessions
+  - order agreed: the keeper stage and the one after it land on 7.3.9 first, then the move, on a new branch, old tags kept, every commit read before its push
+- 2026-12-21T23:35Z checked: The Mac coordinator has said what moving its fork to 7.4 takes, and it is a task of its own on the board
+- 2026-12-21T23:38Z Configured 7.3.8 and 7.4 locally (fdsdk 26.08.6 scripts + our lines, both arches, configuration only): on 7.4 fdsdk's own expected-configs check fails
+  - MMC_VUB300: driver removed in 7.4 (both arches)
+  - SPI_AMD: needs X86 since 7.4 (aarch64)
+  - freedesktop-sdk master already drops the first and guards the second; 26.08.6 and release/26.08 do not
+  - So the kernel element of run 50925486778 is expected to fail at its configuration step
+- 2026-12-21T23:44Z Run 50925486778 failed as predicted, both arches, 35 s into the kernel's commands: fdsdk's check printed Missing MMC_VUB300 (both) and Missing SPI_AMD (aarch64). Nothing else was built or tested.
+- 2026-12-21T23:49Z Pushed dbaec68f: linux.bst takes MMC_VUB300 (both) and SPI_AMD (aarch64) out of fdsdk's expected list, with a check that fails once fdsdk stops expecting them; full run 50928728272 started
+- 2026-12-21T23:49Z Nvidia 620.85.02 built locally against 7.4 (x86_64, our configuration, Fedora's cross gcc, a stand-in Module.symvers from the source's exports): all five modules compile; only objtool warnings
+  - It already handles 7.4's API changes (vma_is_hugetlb, the atomic_create_state hooks), per its conftest
+  - The procfs and dma_fence_init changes reported against 620.73.04 on linux-next did not land in 7.4 final
+  - The CI build against the real kernel is still the verdict
+- 2026-12-21T23:49Z What 7.4 changes in our configuration (fdsdk 26.08.6 scripts + ours, both arches, compared with 7.3.8 configured the same way)
+  - Every option of ours keeps its value: module signing and MODULE_SIG_FORCE, lockdown, the certificate slot, LOG_BUF_SHIFT, the watchdog; the LSM list, EFI, btrfs, erofs, overlayfs, fs-verity, TPM, the DRM drivers we use and virtio are unchanged
+  - Gone from what fdsdk asks: MMC_VUB300 (driver removed); SPI_AMD on aarch64 (x86 only now)
+  - Renamed: DEBUG_WX is CHECK_WX, still on
+  - Defaults: arm64 ARCH_MMAP_RND_BITS 18 to 28; new DM_VERITY_VERIFY_ROOTHASH_SIG_FORCE and SCHED_PROXY_EXEC, both off
+  - Removed upstream and never enabled here: the C binder driver, BFS
+  - Minimum rustc 1.85 and bindgen 0.71.1 are unchanged; fdsdk has 1.100.0 and 0.73.2; RUST stays on
+  - os/tools/kernel-check: no required option missing on either arch
+- 2026-12-21T23:49Z The EXPERT recheck of linux.bst's comment is done for 7.4: x86_64 configured with and without the watchdog block differs only in EXPERT, the four DPM_WATCHDOG options, ARCH_HAS_ZONE_DMA_SET and MEDIA_HIDE_ANCILLARY_SUBDRV, as on 7.3.8; the comment saying 7.4 is now true

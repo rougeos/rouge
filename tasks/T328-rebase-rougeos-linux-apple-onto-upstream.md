@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T10:35Z
+updated: 2026-12-21T23:35Z
 ---
 
 ## Goal
@@ -26,3 +26,8 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
   - Upstream target: aurora-silicon/linux branch main (plus current Linux 7.3.x / 7.x stable point release).
   - Cadence: monthly (or sooner when upstream ships significant Apple Silicon fixes or M2-M5 SoC bring-up).
   - Branch & pin discipline: Rouge commits live on branch rouge-apple-<ver>; every commit pinned by os/elements/variants/apple/kernel.bst carries an immutable tag (e.g. rouge-apple-7.3.9-rev6g) so a rebase never orphans a pinned commit.
+- 2026-12-21T23:35Z Mac coordinator: measured Linux 7.4 upgrade target for rougeos/linux-apple (cross-linked with OS task T363).
+  - Upstream aurora-silicon/linux already merged Linux 7.4.0 final (87b69755cfd3) on its default branch and tagged dist-7.4.0-aurora2 (7c1909a8fe04, 2026-12-21): 28,619 commits ahead of our 647e0475e2eb base (25,616 Linux 7.3->7.4 + 3,003 Aurora commits across 810 PRs), zero diverged commits, zero min-tool-version.sh bump.
+  - Whole-stack 3-way merge of our 40 Rouge commits onto dist-7.4.0-aurora2: 87/111 files merge cleanly, 24 files conflict (10 SEP Rust, 7 PCIe/USB4/ATC/Type-C/dpxbar, 3 DCP, 4 isolated); 2 commits drop completely (v7.3.9 merge fixup + J815 ext DCP PMP), 2 shrink (SEP stack frames, T8142 dpxbar), 155/156 defconfig-fragment symbols intact (plus 12 new Apple Kconfig symbols including DRM_AURORA, APPLE_PMP_T8103, COMMON_CLK_APPLE_PMGR, DRM_APPLE_DPTX_AUX).
+  - Machine gains: M1 (30 PRs), M2 (16 PRs, M2 Ultra SEP + die-1 DP tunnels), M3 (24 PRs), M4 (49 PRs: GPU bring-up, M4 Pro live VRR, DWC3 USB3 LPM, CLPC idle), M5 (62 PRs: G17 GPU, T6050 sleep cluster power-down, T8142 ATC/dpxbar idle power-off, ISP 60fps, NVMe poweroff fix).
+  - Sequencing: land Stages B and C on 7.3.9 first, then execute T328 onto dist-7.4.0-aurora2 (or latest 7.4.x point release) on branch rouge-apple-7.4 with full pre-push D193 reading, old tags preserved, kernel-check, CI variant build, and M1 HIL gate.
