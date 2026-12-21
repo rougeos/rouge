@@ -1,7 +1,18 @@
-// What every pressable control shares: its props, and the host props they make (role, name,
-// states, activation, focus). Button, IconButton, the toggles, Select and the menus' triggers.
+// What every pressable control shares: its props, what a parent may give it through
+// PressableContext, and the hook that makes its element's props (role, name, states, activation,
+// focus). Button, IconButton, the toggles, Select and the menus' triggers.
+//
+// A parent that needs its pressable child to carry something (a menu: the press that opens it,
+// whether it is open, the kind of popup, the key it places the popup by) provides it around that
+// child. The first pressable control below takes it and provides nothing to its own children, so
+// it reaches that one control only (the owner, 2026-12-21, T161; docs/component-style.md).
 import type { TrackEvent } from "@rouge-kit/react";
-import type { useForced, ForcedState } from "./preview.tsx";
+import { createContext, useContext } from "react";
+import { useForced, type ForcedState } from "./preview.tsx";
+
+//
+// Types.
+//
 
 /** What every pressable control takes. */
 export interface PressableProps {
@@ -29,7 +40,7 @@ export interface PressableProps {
   readonly onTrack?: (e: TrackEvent) => void;
 }
 
-/** What `pressable` reads: a control's pressable props, its accessible name, whether it is a
+/** What `usePressable` reads: a control's pressable props, its accessible name, whether it is a
  *  toggle that is on, and its role. */
 export interface PressableInput extends PressableProps {
   readonly label?: string;
@@ -37,7 +48,97 @@ export interface PressableInput extends PressableProps {
   readonly role?: "button" | "switch" | "checkbox" | "radio" | "tab";
 }
 
-/** The host props of a pressable element: role, name, states, activation, focus. */
+/** What a parent gives the pressable control below it: the relationship between the two (a
+ *  popup it opens, whether that is open), a press and a held pointer to follow, a key, and
+ *  whether it may be pressed at all. Never its name, its role or its look. */
+export interface PressableInjection {
+  /** The parent's popup is open: the control looks open and reports expanded. */
+  readonly isOpen?: boolean;
+  /** The kind of popup the parent opens from the control. */
+  readonly popup?: "menu" | "listbox" | "dialog";
+  /** The control's key, which the parent places its popup by. */
+  readonly testID?: string;
+  /** The parent can not be used now: the control takes no input. */
+  readonly isDisabled?: boolean;
+  /** Runs after the control's own. */
+  readonly onPress?: () => void;
+  /** Runs after the control's own. */
+  readonly onTrack?: (e: TrackEvent) => void;
+}
+
+/** The props of a pressable control's own element. */
+export interface PressableHost {
+  readonly role: NonNullable<PressableInput["role"]>;
+  readonly "aria-label": string | undefined;
+  readonly "aria-pressed": boolean | undefined;
+  readonly "aria-expanded": boolean | undefined;
+  readonly "aria-haspopup": PressableProps["popup"];
+  readonly disabled: boolean | undefined;
+  readonly focusable: boolean;
+  readonly defaultAction: boolean | undefined;
+  readonly cancelAction: boolean | undefined;
+  readonly onPress: (() => void) | undefined;
+  readonly onTrack: ((e: TrackEvent) => void) | undefined;
+  readonly forceState: ("press" | "focus")[] | undefined;
+  readonly testID: string | undefined;
+}
+
+//
+// Constants.
+//
+
+/** What a parent gives the first pressable control below it. A control provides `undefined` to
+ *  its own children, so that nothing inside it takes the same again. */
+export const PressableContext = createContext<PressableInjection | undefined>(undefined);
+
+//
+// Hooks.
+//
+
+/**
+ * The props of a pressable control's own element: its own, with what a parent gave through
+ * PressableContext merged in.
+ *
+ * - The press and the held pointer: the control's own handler runs, then the parent's.
+ * - Disabled, by itself or by the parent: neither runs, and it is not focusable.
+ * - Open: by itself, by the parent, or forced in a preview.
+ * - The popup's kind and the key: the parent's, which describe the relationship, over the
+ *   control's own.
+ * - The name, the role, pressed, default and cancel: the control's own only.
+ */
+export function usePressable(p: PressableInput): PressableHost {
+  const given = useContext(PressableContext);
+  const forced = useForced(p.forceState);
+  const isDisabled = !!p.isDisabled || !!given?.isDisabled;
+  const isOpen = !!p.isOpen || !!given?.isOpen || forced.open;
+  const popup = given?.popup ?? p.popup;
+  const onPress = both(p.onPress, given?.onPress);
+  const onTrack = both(p.onTrack, given?.onTrack);
+  return {
+    role: p.role ?? "button",
+    "aria-label": p.label,
+    "aria-pressed": p.isPressed,
+    "aria-expanded": popup || isOpen ? isOpen : undefined,
+    "aria-haspopup": popup,
+    disabled: given?.isDisabled ? true : p.isDisabled,
+    focusable: !isDisabled,
+    defaultAction: p.isDefault,
+    cancelAction: p.isCancel,
+    onPress: isDisabled ? undefined : onPress,
+    onTrack: isDisabled ? undefined : onTrack,
+    forceState: forced.forceState,
+    testID: given?.testID ?? p.testID,
+  };
+}
+
+/** One handler that runs `first`, then `then`; either alone when the other is missing. */
+function both<A extends unknown[]>(first: ((...a: A) => void) | undefined, then: ((...a: A) => void) | undefined) {
+  if (!first || !then) return first ?? then;
+  return (...a: A) => { first(...a); then(...a); };
+}
+
+/** The host props of a pressable element, with nothing from a parent. Kept for the controls and
+ *  apps not yet moved to `usePressable` (T161, the next stage), then removed. */
 export function pressable(p: PressableInput, forced: ReturnType<typeof useForced>) {
   const isOpen = !!p.isOpen || forced.open;
   return {

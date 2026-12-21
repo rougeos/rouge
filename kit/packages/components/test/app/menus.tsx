@@ -181,14 +181,14 @@ const App: FC = () => {
       </BarRow>
       <Body>
         <Controls>
-          <Menu testID="menu" label="Actions" entries={EDIT} onAction={setMenu} trigger={(t) => <Button {...t}>Actions</Button>} />
+          <Menu testID="menu" label="Actions" entries={EDIT} onAction={setMenu} trigger={<Button>Actions</Button>} />
           <Select testID="sel" label="Size" options={SIZES} value={sel} onChange={setSel} width={110} />
           <Select testID="sm" label="Size, small" options={SIZES} value={sm} onChange={setSm} size="small" width={110} />
           <Tooltip label="New Folder" shortcut="Mod+Shift+N" testID="tip"><Button testID="tip-btn">Hover</Button></Tooltip>
         </Controls>
         <Edges>
-          <Menu testID="tri" label="Arrange" entries={TRI} onAction={setTri} trigger={(t) => <Button {...t}>Arrange</Button>} />
-          <Menu testID="trie" label="Arrange, end" entries={TRI} onAction={setTri} align="end" trigger={(t) => <Button {...t}>Arrange at the End</Button>} />
+          <Menu testID="tri" label="Arrange" entries={TRI} onAction={setTri} trigger={<Button>Arrange</Button>} />
+          <Menu testID="trie" label="Arrange, end" entries={TRI} onAction={setTri} align="end" trigger={<Button>Arrange at the End</Button>} />
         </Edges>
         <ContextMenu testID="ctx" label="Edit" entries={CTX} onAction={setCtx}>
           <ContextTarget />

@@ -376,7 +376,7 @@ export const MenuEntryOpen = entry("Menu", () => (
     <Note>Rows of 24 pt, a regular control's height and text (13 / 18), in every menu, context menu, submenu and menu bar menu; an icon, label, shortcut and check column; a separator, a group label, a disabled row and a destructive one. Shortcuts in the tertiary text tone, lighter than the label. The highlight follows the pointer and the arrow keys; typing a label's first letters moves to it; Return or Space chooses; Escape, Tab or a press outside closes.</Note>
     <Line4>
       <Menu label="File" entries={FILE} onAction={() => {}} isInitiallyOpen testID="file"
-        trigger={(t) => <Button {...t}>File</Button>} />
+        trigger={<Button>File</Button>} />
     </Line4>
     <MenuRoom />
   </Stage>
@@ -387,7 +387,7 @@ export const MenuSubmenu = entry("Menu: submenu", () => (
     <Note>{SUBMENU_NOTE}</Note>
     <Line4>
       <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="arrange"
-        trigger={(t) => <Button {...t}>Arrange</Button>} />
+        trigger={<Button>Arrange</Button>} />
     </Line4>
     <SubmenuRoom />
   </Stage>

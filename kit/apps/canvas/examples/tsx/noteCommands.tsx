@@ -103,7 +103,7 @@ const Notes: FC = () => {
         <Controls>
           <CommandButton command={NewNote} />
           <CommandIconButton command={ToggleStar} icon={star} />
-          <CommandMenu label="Color" items={COLORS} trigger={(props) => <Button {...props}>Color</Button>} />
+          <CommandMenu label="Color" items={COLORS} trigger={<Button>Color</Button>} />
         </Controls>
         <CommandContextMenu label="Note" items={CONTEXT}>
           <Area>

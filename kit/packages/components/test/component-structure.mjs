@@ -174,6 +174,10 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
   const propsTypes = []; // { name, optional: [field names] }
   const exportedNames = new Set();
   const pressableHolders = new Set();
+  // The one accepted spread (D212): a pressable control's own element takes what usePressable
+  // returned, inside the library's packages only. A props field typed PressableHost carries it
+  // from the control to the element it renders (the joined member).
+  const inLibrary = path.startsWith("packages/");
   const triggerScopes = []; // { name, start, end }: a menu's trigger props, spread where they are given
   for (const raw of program.body) {
     const exported = raw.type === "ExportNamedDeclaration" || raw.type === "ExportDefaultDeclaration";
@@ -183,6 +187,10 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
     const members = propsMembers(st);
     if (members && /Props$/.test(st.id.name)) {
       inSection("Props", raw.start, `${st.id.name}`);
+      if (inLibrary) for (const m of members) {
+        const t = m.typeAnnotation?.typeAnnotation;
+        if (m.type === "TSPropertySignature" && m.key.type === "Identifier" && t?.type === "TSTypeReference" && t.typeName?.name === "PressableHost") pressableHolders.add(m.key.name);
+      }
       const optional = [];
       for (const m of members) {
         if (m.type !== "TSPropertySignature" || m.key.type !== "Identifier") continue;
@@ -206,6 +214,7 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
   walk(program, (n) => {
     const init = n.type === "VariableDeclarator" && n.id.type === "Identifier" ? unwrap(n.init) : undefined;
     if (init?.type === "CallExpression" && calleeName(init.callee) === "pressable") pressableHolders.add(n.id.name);
+    if (inLibrary && init?.type === "CallExpression" && calleeName(init.callee) === "usePressable") pressableHolders.add(n.id.name);
   });
 
   // Placement, shape and templates.
@@ -288,13 +297,13 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
     }
     // A menu's trigger props: the parameters of a function given as `trigger` or `title` (the walk
     // visits the attribute before what it holds).
-    if (n.type === "JSXAttribute" && n.name.type === "JSXIdentifier" && ["trigger", "title"].includes(n.name.name)) {
+    if (n.type === "JSXAttribute" && n.name.type === "JSXIdentifier" && n.name.name === "title") {
       const f = n.value?.type === "JSXExpressionContainer" ? n.value.expression : undefined;
       if (f?.type === "ArrowFunctionExpression") for (const p of f.params) if (p.type === "Identifier") triggerScopes.push({ name: p.name, start: f.start, end: f.end, used: false });
     }
     if (n.type === "JSXSpreadAttribute" || n.type === "JSXSpreadChild") {
       const a = unwrap(n.expression ?? n.argument);
-      const fromPressable = (a.type === "CallExpression" && calleeName(a.callee) === "pressable") || (a.type === "Identifier" && pressableHolders.has(a.name));
+      const fromPressable = (a.type === "CallExpression" && (calleeName(a.callee) === "pressable" || (inLibrary && calleeName(a.callee) === "usePressable"))) || (a.type === "Identifier" && pressableHolders.has(a.name));
       // A menu's trigger props, spread the first time in their function (accepted while the menu's
       // trigger interface hands them over as one object; open for the owner).
       const scope = a.type === "Identifier" ? triggerScopes.find((sc) => sc.name === a.name && n.start >= sc.start && n.end <= sc.end && !sc.used) : undefined;
