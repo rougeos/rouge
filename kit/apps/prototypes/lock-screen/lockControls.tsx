@@ -6,8 +6,9 @@
 // hand stands in for it (named in kit/design/lock-screen.md).
 //
 // Layout D (T232, a trial asked for on T205) puts everything in one bar at the top right instead:
-// what it is given first (the other people's pictures), then the network and the battery, then
-// accessibility, the keyboard layout and power; nothing at the bottom.
+// the network and the battery, then accessibility, the keyboard layout and power; nothing at the
+// bottom. What it is given (the other people's pictures) stands to its left, outside it, as tall as
+// the bar, whose controls are as far from its top and bottom as from its ends (T310).
 import { useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryMedium, hand, power, wifi } from "@rouge-kit/icons";
@@ -21,7 +22,7 @@ import { strings } from "./strings.ts";
 interface LockControlsProps {
   /** Distance from the screen's edges (more on a screen with rounded corners). */
   readonly inset: number;
-  /** All in one bar at the top right (layout D), `children` at its start. */
+  /** All in one bar at the top right (layout D), `children` to its left. */
   readonly isOneBar: boolean;
   readonly children?: ReactNode;
 }
@@ -43,11 +44,26 @@ const Pill = tiwi(Row)`
   border-line-1
 `;
 
-const Divider = tiwi.view`
-  w-px
-  h-4
-  mx-1
-  bg-line-1
+// Layout D: the other people, then the bar, at the top right.
+const Corner = tiwi(Row)`
+  absolute
+  items-center
+  gap-2
+`;
+
+// The first status's own padding is the bar's at its start, so the icons are as far from the
+// bar's ends as from its top and bottom (8 pt).
+const OneBar = tiwi(Row)`
+  h-8
+  items-center
+  gap-1
+  pr-1
+  rounded-full
+  corner-continuous
+  bg-frosted-2
+  backdrop-blur-popup
+  border-hairline
+  border-line-1
 `;
 
 const Status = tiwi(Row)`
@@ -108,12 +124,13 @@ export const LockControls: FC<LockControlsProps> = props => {
 
   if (isOneBar) {
     return (
-      <Pill role="toolbar" aria-label={strings.controls} testID="lock-controls" style={{ abs: [null, inset, inset, null] }}>
+      <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
         {children}
-        {children ? <Divider role="none" /> : null}
-        {status}
-        {controls}
-      </Pill>
+        <OneBar role="toolbar" aria-label={strings.controls} testID="lock-controls">
+          {status}
+          {controls}
+        </OneBar>
+      </Corner>
     );
   }
   return (
