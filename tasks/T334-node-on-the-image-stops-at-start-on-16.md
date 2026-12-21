@@ -5,7 +5,7 @@ status: in-progress
 owner: image agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:53Z
+updated: 2026-12-21T11:04Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ Node on the image starts and runs our pieces on arm64 kernels with 4 KiB and wit
   - V8's compile-time minimum page size is not it: base/build_config.h already sets kMinimumOSPageSize to 64 KiB for Linux on arm64. The commit page size is read at run time.
   - Callers of the discard: the code range at Isolate set-up (kRecommitOnly, skipped when jitless, which fits --jitless passing), the sweeper, the memory allocator's guard page, the sandbox's array buffers.
   - Reproduction under way: a VM disk from the pages16k variant's artifact (run 50482997250, on main at 9ff26148, whose Node element is the current one) in its own VM folder and port; and an LD_PRELOAD shim that prints each failing madvise or mprotect with its arguments and a backtrace (Node exports V8's symbols).
+- 2026-12-21T11:04Z The first disk make failed after sealing (5 min), in make-disk-subvol: mknod /dev/loop1p1 'File exists', the partition node made again between its rm and its mknod (udev, most likely). Not this task's; noted for the OS side. Retried with the download kept.

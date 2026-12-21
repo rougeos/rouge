@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:35Z
+updated: 2026-12-21T11:06Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -89,6 +89,17 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T09:59Z agent: your turn: in the power menu, what looks off: the icons' size, their height against the text, the space between icon and label, or the menu's left edge? (It is the library's standard Menu, drawn the same as the File menu.)
 - 2026-12-21T10:35Z agent, iteration 11: The picture and name now use the new standard CrossFade component (300 ms), as you asked; the look should be the same as before
   - your turn: the power menu question above, and anything else
+- 2026-12-21T11:04Z owner: When we remove the "signed in", it moves to the right as part of the animation and looks glitchy. Might be a problem with the underlying component? investigate.
+  - Also, the +X pill to overflow avatars could be a circle with the same size as an avatar.
+  - Battery needs to be optional for desktops, and wifi could be replaced with just an non-clickable ethernet icon.
+  - Also: do a review of the gnome code for their login screen and see if we're forgetting some cases.
+  - For the animation on sign in, it's not just the flakes, but everthing that should zoom in. Also, let's add some blur to that zoom in fade in/out.
+- 2026-12-21T11:04Z agent, state: seen
+- 2026-12-21T11:05Z agent, state: working on it: the 'Signed in' glitch and the +n circle first, then battery/ethernet for desktops, then the sign-in zoom with blur; the GNOME login screen review is running in parallel
+- 2026-12-21T11:06Z agent, iteration 12: 'Signed in' no longer slides right as it leaves: the line under the field was a row as wide as its text, centered; when the text left, the row shrank and re-centered, and the leaving text (drawn inside its row) moved with it. The line is now as wide as the field. Not a fault of the fade itself: a leaving element stays where it stood inside its parent, so a parent that re-centers carries it along (I've told the coordinator)
+  - the '+n' is now a ringed circle the size of a picture (choose Eight people to see '+4')
+  - still coming: battery and ethernet for desktops, the sign-in zoom with blur, the GNOME review
+  - your turn: these two
 
 ## Done when
 

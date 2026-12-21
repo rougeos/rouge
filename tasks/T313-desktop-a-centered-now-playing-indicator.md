@@ -5,7 +5,8 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:00Z
+updated: 2026-12-21T11:04Z
+waiting: the owner
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -80,6 +81,16 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - On the way down, have the content in the bar start moving down and crossblurfade with the pill, opposite on the way back. Also, it takes too long to trigger when removing cursor.
 - 2026-12-21T10:59Z agent, state: seen
 - 2026-12-21T11:00Z agent, state: working on it: the notch's spacing and corners, the cross-blur-fade from the bar into the pill, a quicker close
+- 2026-12-21T11:04Z agent, iteration 6: Iteration 6, after your fourth note (commit be3867a6, no rebuild: close and reopen the preview, or it reloads by itself).
+  - Notch, track change:
+  - The pill under the notch is as wide as what it holds and no wider: 12 pt at each end, 10 pt between the artwork, the title and the level. A short title makes a narrow pill.
+  - Its inside curves now travel with its sides on the same spring and fade in and out with it, instead of popping in at their end place.
+  - The artwork and the level beside the notch no longer travel themselves: they start moving down 8 pt and cross-fade with a blur (0.2 s) into the pill's own. On the way back the pill's fade out as the bar's come back up.
+  - Hover panel, bar and notch:
+  - As the panel comes out, the item in the bar (or the notch's artwork and level) starts moving down toward it and fades with a blur, while the panel's content fades in with a blur. On the way back, the reverse.
+  - The panel now goes back 90 ms after the pointer has left the item and the panel, just enough to cross the 8 pt gap (it was 250 ms, and the whole middle of the bar kept it out).
+  - The stills entries show these moments held. The 8 and 10 pt moves, 0.2 s and 90 ms are proposals.
+  - your turn: does the notch's change and the panel's way in and out feel right now?
 
 ## Done when
 
@@ -134,3 +145,4 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - "For the notch: that's better. But there's too much space on each side of the text. There's no reason for that. Also, the animation is bugger (the black corners are glitchy, and we should crossblurfade the elements: they start moving down, but crossblurfade into the pill).
   - For the hover: we need better animations.
   - On the way down, have the content in the bar start moving down and crossblurfade with the pill, opposite on the way back. Also, it takes too long to trigger when removing cursor."
+- 2026-12-21T11:04Z Iteration 6 (be3867a6, local): notch pill hugs its content, its inside curves travel and fade with it, bar art and level move down and blur-fade into the pill; the bar item moves down and blur-fades into the panel and back; close after 90 ms (was 250). tsc clean; snapshots at scale 2, light and dark, looked at.
