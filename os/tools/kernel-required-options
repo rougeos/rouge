@@ -100,3 +100,22 @@ want DYNAMIC_FTRACE_WITH_DIRECT_CALLS y  BPF trampolines on arm64: without it an
 want RTC_CLASS              y   the clock at start-up; without a driver for the machine's RTC the time is the build's, and TLS fails until it is set
 want RTC_DRV_PL031          ym  the RTC of QEMU's virt machine (aarch64)
 want RTC_DRV_EFI            ym  the firmware's RTC
+
+# System calls and basics that a slimmed kernel can switch off (most sit
+# behind EXPERT). Seen 2026-12-21: a hand-made kernel without ADVISE_SYSCALLS
+# started our image, and Node ended at start on V8's first madvise (ENOSYS).
+need MULTIUSER              y   users and groups at all
+need PROC_FS                y   systemd, and everything else
+need SYSFS                  y   systemd, udev
+need FUTEX                  y   every threaded program (glibc)
+need POSIX_TIMERS           y   glibc's timers and clocks
+need EVENTFD                y   systemd, GLib's main loop, Node (libuv)
+need SHMEM                  y   tmpfs and shared memory; memfd for Wayland buffers
+need MEMFD_CREATE           y   Wayland clients, systemd
+need ADVISE_SYSCALLS        y   madvise: V8 (Node ends at start without it), glibc's allocator, Mesa
+need MEMBARRIER             y   V8 and other runtimes that patch code across threads
+want KCMP                   y   Mesa and systemd compare file descriptors with it
+want RSEQ                   y   glibc registers restartable sequences
+want IO_URING               y   programs that use it fall back without it
+want AIO                    y   the old asynchronous I/O calls
+want SYSVIPC                y   X11 clients' shared memory

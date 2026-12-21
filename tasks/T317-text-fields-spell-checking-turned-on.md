@@ -5,7 +5,7 @@ status: in-progress
 owner: spell checking agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T10:28Z
+updated: 2026-12-21T11:12Z
 ---
 
 ## Goal
@@ -63,3 +63,8 @@ A field says whether it is checked with a prop; the default follows the kind of 
 - 2026-12-21T10:19Z unchecked: Checks: a misspelled word is marked and a right one is not, in a prose field; no mark in a password, search or code field; the mark is in the inspect tree or a picture; on the image's module too (the dictionaries the image carries)
 - 2026-12-21T10:19Z Item 2 left open: the checks are true in the kit container (with the check's own dictionary), but nothing was run on the image's module with the image's dictionaries; that is for the coordinator with the OS coordinator, after the element's kit source moves past this change.
 - 2026-12-21T10:28Z The prop's final shape waits for the owner's answer on T314 (one prop, spelling off, check or correct, against two booleans; and whether a single-line input checks by default). The agent builds as agreed and keeps the shape in one place; the coordinator holds the landing until that answer.
+- 2026-12-21T10:46Z Run 50778918035 (17119027): every job passed but the pictures' checks, which now read the entry's search and email fields 0.9 pt off centre: the check finds a field's text by its cap height, and both values were lower case. Both now begin with a capital (31ad7dbd, run 50783468270). The spelling part passed again in behaviour-2.
+  - The coordinator's note (T314 has put one prop, spelling = off, check or correct, to the owner against two booleans): the boolean stays in the two components' props and one mapping each; the docs lines no longer name it.
+- 2026-12-21T11:12Z Green: workflow run 50783468270 on kit/t317-spell-check at 31ad7dbd, every arm64 job and the macOS compile passed (x86_64 not run: nothing architecture-specific changed). Ready for the coordinator's reading; landing held, by the coordinator, for the owner's answer on T314's prop shape.
+  - Not verified: macOS at run time (the system's checker; only compiled in CI), and the image's module with the image's dictionaries.
+  - A note for D70: the marks come from the checker's own thread, a frame or a few after a field is first drawn. In CI there is no dictionary, so no entry's first frame changes; on macOS and on the image, an entry whose text area holds a word the checker rejects will draw its mark shortly after its first frame.
