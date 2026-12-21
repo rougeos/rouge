@@ -5120,6 +5120,248 @@ def scale_follow_review(renderer, target, work):
             finish(comp, log, probes)
 
 
+def scale_after(renderer, target, work):
+    """T361: windows after a change of scale. A window moved or shrunk only
+    to fit a smaller usable area goes back to its earlier place and size
+    when the area allows again (each side on its own when only part of it
+    fits); one the person moved or resized meanwhile, or whose client took
+    a size of its own, stays as it is; a maximized or fullscreen window's
+    saved place is its home; a reserving piece that comes and goes while a
+    home is held leaves it. Each check names its case; written before the
+    change and seen to fail at the head it was written on."""
+    rt = os.path.join(work, renderer + "-scale-after")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    name = renderer
+    seq = [0]
+    PX = (1280, 800)
+
+    def q(ctl, req, timeout=10):
+        try:
+            return ask(ctl, req, timeout)
+        except Exception as e:
+            return {"ok": False, "error": f"({e})"}
+
+    def comp_at(args, shell=False):
+        seq[0] += 1
+        extra = ("--no-shell-folders", "--size", f"{PX[0]}x{PX[1]}", "--shell", f"{tp} --set s --styled --line") + tuple(args)
+        listener = None
+        if shell:
+            sock = os.path.join(rt, f"probe{seq[0]}.sock")
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener.bind(sock)
+            listener.listen(4)
+            extra += ("--shell", f"{probe_bin} --connect {sock}")
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-a{seq[0]}", env, extra)
+        sh = None
+        if shell:
+            try:
+                sh = ShellProbe(listener)
+            except OSError:
+                sh = lambda line, timeout=10: "(no shell probe)"
+                sh.close = lambda: None
+            finally:
+                listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def windows(ctl):
+        return q(ctl, {"cmd": "windows"}).get("windows", [])
+
+    def byid(ctl, i):
+        return next((w for w in windows(ctl) if w["id"] == i), None)
+
+    def open_probe(ctl, cenv, probes, line):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {w["id"] for w in windows(ctl)}
+        pr(line)
+        new = [w for w in windows(ctl) if w["id"] not in before]
+        return pr, (new[0] if new else None)
+
+    def finish(comp, log, probes, sh=None):
+        for pr in probes:
+            pr.close()
+        if sh:
+            sh.close()
+        stop(comp, log)
+
+    def mod_drag(ctl, x, y, dx, dy):
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        q(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + dx, "to_y": y + dy})
+        q(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        q(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+
+    def rect(w):
+        return (w["x"], w["y"], w["width"], w["height"]) if w else None
+
+    def usable(ctl):
+        a = q(ctl, {"cmd": "scale"})
+        o = (a.get("outputs") or [{}])[0] if a.get("ok") else {}
+        u = o.get("usable") or [0, 0, 0, 0]
+        return tuple(u)
+
+    def inside(r, area):
+        if not r:
+            return False
+        x, y, w, h = r
+        ax, ay, aw, ah = area
+        return x >= ax and y >= ay and x + w <= ax + aw and y + h <= ay + ah
+
+    def scale_to(ctl, prs, s):
+        """A change of scale, then each probe draws what it was asked."""
+        q(ctl, {"cmd": "set_scale", "scale": s})
+        for pr in prs:
+            pr("frame 500")
+
+    def moved_to(ctl, w, x, y):
+        if w:
+            mod_drag(ctl, w["x"] + 10, w["y"] + 10, x - w["x"], y - w["y"])
+        return byid(ctl, w["id"]) if w else None
+
+    # 1. A window nobody moved, larger than the room at 1.5, of a client
+    # that keeps within its bounds (as the framework's apps) and of one
+    # that does not: fitted at 1.5, back at its place and size at 1.
+    for flags in ("within", ""):
+        kind = "a client that keeps within its bounds" if flags else "a client that ignores its bounds"
+        comp, ctl, cenv, log, _ = comp_at(("--scale", "1"))
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel 980 640 3355aa {flags}".strip())
+            r0 = rect(w)
+            scale_to(ctl, [pr], 1.5)
+            r1, area1 = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            scale_to(ctl, [pr], 1)
+            r2 = rect(byid(ctl, w["id"]) if w else None)
+            check(inside(r1, area1), f"{name}: a 980x640 window of {kind}, placed at 1 at {r0}, is fitted to the room at 1.5 ({area1}): {r1} (T361 back, untouched {flags or 'plain'}, fitted)")
+            check(r0 and r2 == r0, f"{name}: the same window back at 1 is where and as large as it was: {r2}, was {r0} (T361 back, untouched {flags or 'plain'}, back)")
+        finally:
+            finish(comp, log, probes)
+
+    # 2. A window the person moved, then fitted at 1.5: back at 1 at the
+    # place they gave it and its size.
+    comp, ctl, cenv, log, _ = comp_at(("--scale", "1"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 900 500 3355aa within")
+        r0 = rect(moved_to(ctl, w, 300, 250))
+        scale_to(ctl, [pr], 1.5)
+        r1, area1 = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+        scale_to(ctl, [pr], 1)
+        r2 = rect(byid(ctl, w["id"]) if w else None)
+        check(r0 and r0[:2] == (300, 250) and inside(r1, area1) and r2 == r0,
+              f"{name}: a 900x500 window moved to (300, 250): {r0}; at 1.5 {r1} in {area1}; back at 1 {r2} (T361 back, moved)")
+    finally:
+        finish(comp, log, probes)
+
+    # 3. Moved, or resized, by the person while fitted; or resized by its
+    # client: it stays as it is then, at 1.
+    for how in ("moved", "resized", "client"):
+        comp, ctl, cenv, log, _ = comp_at(("--scale", "1"))
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 900 500 3355aa within")
+            r0 = rect(moved_to(ctl, w, 300, 250))
+            scale_to(ctl, [pr], 1.5)
+            w1 = byid(ctl, w["id"]) if w else None
+            if w1 and how == "moved":
+                mod_drag(ctl, w1["x"] + 20, w1["y"] + 20, 4, 7)
+            elif w1 and how == "resized":
+                cx, cy = w1["x"] + 100, w1["y"] + 100
+                q(ctl, {"cmd": "test_button", "x": cx, "y": cy, "state": "press"})
+                pr("serial")
+                pr("resize 10")
+                q(ctl, {"cmd": "test_motion", "x": cx - 60, "y": cy - 40})
+                pr("frame 500")
+                q(ctl, {"cmd": "test_button", "x": cx - 60, "y": cy - 40, "state": "release"})
+                pr("frame 500")
+            elif w1:
+                pr("buffer 700 400")
+            r1 = rect(byid(ctl, w["id"]) if w else None)
+            scale_to(ctl, [pr], 1)
+            r2 = rect(byid(ctl, w["id"]) if w else None)
+            changed = r1 and w1 and r1 != rect(w1)
+            check(changed and r2 and r2[2:] == r1[2:] and r2[:2] != r0[:2] if r0 else False,
+                  f"{name}: a window moved to {r0}, fitted at 1.5 to {rect(w1)}, then {how} there ({r1}), keeps that size and is not put back at 1: {r2} (T361 back, {how} meanwhile)")
+        finally:
+            finish(comp, log, probes)
+
+    # 4. Only part of it fits: each side on its own. 900x700 at (200, 50):
+    # at 1.25 (1024x640 points) its width fits and is kept, its height is
+    # fitted; at 1.5 both are; back at 1.25 as it was there; at 1, home.
+    comp, ctl, cenv, log, _ = comp_at(("--scale", "1"))
+    probes = []
+    try:
+        pr, w = open_probe(ctl, cenv, probes, "toplevel 900 700 3355aa")
+        r0 = rect(moved_to(ctl, w, 200, 50))
+        seen = []
+        for s in (1.25, 1.5, 1.25, 1):
+            scale_to(ctl, [pr], s)
+            seen.append((s, rect(byid(ctl, w["id"]) if w else None), usable(ctl)))
+        (_, a, aa), (_, b, ba), (_, c, _), (_, d, _) = seen
+        check(a and a[2] == 900 and inside(a, aa), f"{name}: 900x700 at {r0}, at 1.25 keeps its width and fits its height: {a} in {aa} (T361 part, 1.25)")
+        check(inside(b, ba), f"{name}: the same at 1.5 fits: {b} in {ba} (T361 part, 1.5)")
+        check(c == a, f"{name}: the same back at 1.25 is as it was there: {c}, was {a} (T361 part, 1.25 again)")
+        check(r0 and d == r0, f"{name}: the same back at 1 is home: {d}, was {r0} (T361 part, home)")
+    finally:
+        finish(comp, log, probes)
+
+    # 5. Maximized or fullscreen at the change: its saved place is its home.
+    # Taken out at 1.5, it is fitted; at 1 it goes home. Kept in its mode
+    # through 1.5 and back, it is taken out at home.
+    for mode, on, off in (("maximized", "maximize", "unmaximize"), ("fullscreen", "fullscreen on", "fullscreen off")):
+        for when in ("at 1.5", "at 1"):
+            comp, ctl, cenv, log, _ = comp_at(("--scale", "1"))
+            probes = []
+            try:
+                pr, w = open_probe(ctl, cenv, probes, "toplevel 980 640 3355aa")
+                r0 = rect(moved_to(ctl, w, 150, 80))
+                pr(on)
+                pr("frame 500")
+                scale_to(ctl, [pr], 1.5)
+                mid = None
+                if when == "at 1.5":
+                    pr(off)
+                    pr("frame 500")
+                    mid = rect(byid(ctl, w["id"]) if w else None)
+                    area = usable(ctl)
+                    check(inside(mid, area), f"{name}: {mode} at 1 from {r0}, out at 1.5: fitted, {mid} in {area} (T361 {mode} out {when}, fitted)")
+                scale_to(ctl, [pr], 1)
+                if when == "at 1":
+                    pr(off)
+                    pr("frame 500")
+                r2 = rect(byid(ctl, w["id"]) if w else None)
+                check(r0 and r2 == r0, f"{name}: a window moved to {r0}, {mode} through a change to 1.5 and back, out {when}: {r2} (T361 {mode} out {when}, home)")
+            finally:
+                finish(comp, log, probes)
+
+    # 6. A reserving piece that comes and goes while a home is held leaves
+    # it; one that stays: the window gets its size back, in the room left.
+    for stays in (False, True):
+        comp, ctl, cenv, log, sh = comp_at(("--scale", "1"), shell=True)
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, "toplevel 980 640 3355aa within")
+            r0 = rect(w)
+            scale_to(ctl, [pr], 1.5)
+            sh("layer bar top 0 30 cc0000 anchor=tlr exclusive=30")
+            wait_for(lambda: usable(ctl)[1] == 30, 5)
+            if not stays:
+                sh("layer-destroy bar")
+                wait_for(lambda: usable(ctl)[1] == 0, 5)
+            scale_to(ctl, [pr], 1)
+            r2, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            if stays:
+                check(r2 and r2[2:] == r0[2:] and inside(r2, area),
+                      f"{name}: a window fitted at 1.5, a reserving piece added meanwhile and kept, back at 1: its size again, in the room left: {r2}, was {r0}, room {area} (T361 piece stays)")
+            else:
+                check(r0 and r2 == r0, f"{name}: a window fitted at 1.5, a reserving piece added and gone meanwhile, back at 1: {r2}, was {r0} (T361 piece comes and goes)")
+        finally:
+            finish(comp, log, probes, sh)
+
+
 def scale_cost(renderer, target, work):
     """T292 stage 2: what the shrink way costs, measured and not judged
     (MEASURE lines): the time to draw a whole frame with two windows, one
@@ -7212,7 +7454,7 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:

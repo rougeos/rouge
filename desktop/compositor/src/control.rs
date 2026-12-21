@@ -733,6 +733,7 @@ fn scale_report(state: &Comp) -> Value {
     let scale = state.scale();
     let mode = state.output.current_mode();
     let logical = state.output_rect().size;
+    let usable = state.usable_rect();
     let d = state.output.user_data().get::<crate::scale::Defaults>();
     json!({
         "name": state.output.name(),
@@ -746,6 +747,7 @@ fn scale_report(state: &Comp) -> Value {
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),
         "logical": [logical.w, logical.h],
+        "usable": [usable.loc.x, usable.loc.y, usable.size.w, usable.size.h],
         "default": d.map(|d| d.default),
         "why": d.map(|d| d.why.clone()),
         "physical_mm": d.and_then(|d| d.panel.mm).map(|(w, h)| [w, h]),
