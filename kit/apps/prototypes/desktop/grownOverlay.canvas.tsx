@@ -39,8 +39,9 @@ interface Change {
 /** Which overlay is drawn: the now-playing motion's, or the liquid pill. */
 type Style = "grown" | "liquid";
 
-/** Where, in the bar, the pill starts: a pill of its own width, the bar's height, or a dot. */
-type Start = "width" | "dot";
+/** Where the pill starts: a circle around its icon, or its own width at the bar's height (around
+ *  the notch, the notch's own box). */
+type Start = "icon" | "width";
 
 //
 // Constants.
@@ -72,8 +73,8 @@ const STYLES: { value: Style; label: string }[] = [
 ];
 
 const STARTS: { value: Start; label: string }[] = [
+  { value: "icon", label: "From the icon" },
   { value: "width", label: "From its width" },
-  { value: "dot", label: "From a dot" },
 ];
 
 const OUTLINES: { value: string; label: string }[] = [
@@ -92,8 +93,9 @@ const CELL_W = 256;
 const NOTES = [
   "For the owner (T344): the volume and brightness overlay with the now-playing motion instead of the liquid pill, as you asked when you settled the now-playing panel. The same black pill as the liquid one, 232 by 44 pt, 8 pt under the bar, holding the icon and the level.",
   "The motion is the panel's, as you settled it: a black pill starts inside the bar, where it is not seen (black on black), and grows to its place on a spring of 0.3 s with a bounce of 0.15. Its content is inside it all the way, clipped by it, and fades in with a blur over 0.2 s from 0.1 s, as the panel's content does at 50% overlap (here nothing fades out in the bar). Going back, the content fades out first and the pill shrinks back into the bar.",
-  "In the bar, it starts as a pill of its own width at the bar's height (From its width), as the panel starts as a pill around the item; From a dot starts it as a round dot the bar's height, so it widens as it comes out. Around the notch, it grows out of the notch's own box, as the now-playing panel does there. Which start is a proposal.",
-  "Kept from T194 and the liquid pill: it stays 1.5 s after the last change and at least 1 s once at rest; a change while it is out updates it in place. It never takes the focus or a press, nothing changes on hover, and it is announced as a status (\"Volume, 56%\").",
+  "Changed after your note of 12:14: it grows from just the icon. It starts as a circle the bar's height around the icon, in the middle of the bar or of the notch; the icon keeps its size, at the circle's middle, and moves to its place as the pill widens, the level showing as it does. From its width, the first version, stays on the switch (in the bar, a pill of its own width at the bar's height; around the notch, the notch's own box).",
+  "Also from that note: going from volume to brightness while the pill is out, the content changes with the library's CrossFade as it ships (a blur fade, 250 ms); a new level of the same kind updates in place.",
+  "Kept from T194 and the liquid pill: it stays 1.5 s after the last change and at least 1 s once at rest. It never takes the focus or a press, nothing changes on hover, and it is announced as a status (\"Volume, 56%\").",
   "Press the buttons to change the volume or the brightness, or mute: both screens show it. The Overlay switch draws the liquid pill instead, unchanged, to compare; its own entries are as they were. The spring's time and bounce can be tried on the switches.",
 ];
 
@@ -106,6 +108,7 @@ interface StillProps {
   readonly isReturning: boolean;
   readonly change: Change;
   readonly isNotch: boolean;
+  readonly start: Start;
 }
 
 //
@@ -220,14 +223,15 @@ const said = (c: Change) => (c.kind === "brightness" ? S.brightness(percent(c)) 
 /** Where the pill rests on a screen this wide. */
 const restBox = (screenWidth: number): NowPlayingBox => ({ x: (screenWidth - PILL.w) / 2, y: BAR + PILL.gap, w: PILL.w, h: PILL.h });
 
-/** Where it starts: in the notch, the notch's own box; in the bar, its width or a dot. */
+/** Where it starts: a circle around its icon; or, in the bar, its own width, and around the
+ *  notch, the notch's own box. */
 const startBox = (screenWidth: number, isNotch: boolean, start: Start): NowPlayingBox => {
-  const w = isNotch ? NOTCH_W : start === "dot" ? BAR : PILL.w;
+  const w = start === "icon" ? BAR : isNotch ? NOTCH_W : PILL.w;
   return { x: (screenWidth - w) / 2, y: 0, w, h: BAR };
 };
 
 const Still: FC<StillProps> = props => {
-  const { at, isReturning, change, isNotch } = props;
+  const { at, isReturning, change, isNotch, start } = props;
 
   return (
     <StillBox role="none">
@@ -238,9 +242,11 @@ const Still: FC<StillProps> = props => {
           icon={iconOf(change)}
           level={change.step / STEPS}
           isMuted={change.isMuted}
+          contentKey={change.kind}
           isShown
-          from={startBox(CELL_W, isNotch, "width")}
+          from={startBox(CELL_W, isNotch, start)}
           to={restBox(CELL_W)}
+          isFromIcon={start === "icon"}
           grow={NOW_PLAYING_GROW}
           hold={{ at, isReturning }}
           testID="grown-still"
@@ -255,7 +261,7 @@ const Still: FC<StillProps> = props => {
 const Compare: FC = () => {
   const k = useKnobs({
     style: knob<Style>("grown", ["grown", "liquid"]),
-    start: knob<Start>("width", ["width", "dot"]),
+    start: knob<Start>("icon", ["icon", "width"]),
     time: knob<string>(String(NOW_PLAYING_GROW.duration), NOW_PLAYING_SPRING_DURATIONS.map(String)),
     bounce: knob<string>(String(NOW_PLAYING_GROW.bounce), NOW_PLAYING_SPRING_BOUNCES.map(String)),
     outline: knob<string>("on", ["on", "off"]),
@@ -316,9 +322,11 @@ const Compare: FC = () => {
         icon={iconOf(change)}
         level={change.step / STEPS}
         isMuted={change.isMuted}
+        contentKey={change.kind}
         isShown={isShown}
         from={startBox(screenWidth, isNotch, k.start)}
         to={restBox(screenWidth)}
+        isFromIcon={k.start === "icon"}
         grow={grow}
         hold={isSnapshot() ? { at: 1, isReturning: false } : undefined}
         testID={testID}
@@ -375,28 +383,32 @@ const Stills: FC = () => {
 
   return (
     <StillsLayout>
-      <StillsNote>Fixed moments of the now-playing motion for the overlay, in milliseconds of its 0.3 s spring (it settles a little after), on a slice of the desktop at the middle of the black bar's lower edge: in the bar it starts as a pill of its own width at the bar's height; around the notch, as the notch's own box. The content fades in from 0.1 s; going back it fades first. Then the pill at rest with each content.</StillsNote>
+      <StillsNote>Fixed moments of the now-playing motion for the overlay, in milliseconds of its 0.3 s spring (it settles a little after), on a slice of the desktop at the middle of the black bar's lower edge. It grows from just the icon: a circle the bar's height around it, the icon keeping its size and moving to its place as the pill widens. The content fades in from 0.1 s; going back it fades first. Then the first version, from the pill's own width, and the pill at rest with each content.</StillsNote>
       <Caption>In the bar, coming out</Caption>
       <Strip>
-        {MOMENTS.map(at => <Still key={at} at={at} isReturning={false} change={volume} isNotch={false} />)}
+        {MOMENTS.map(at => <Still key={at} at={at} isReturning={false} change={volume} isNotch={false} start="icon" />)}
       </Strip>
       <Caption>In the bar, going back</Caption>
       <Strip>
-        {MOMENTS.map(at => <Still key={at} at={at} isReturning change={volume} isNotch={false} />)}
+        {MOMENTS.map(at => <Still key={at} at={at} isReturning change={volume} isNotch={false} start="icon" />)}
       </Strip>
       <Caption>Around the notch, coming out</Caption>
       <Strip>
-        {MOMENTS.map(at => <Still key={at} at={at} isReturning={false} change={volume} isNotch />)}
+        {MOMENTS.map(at => <Still key={at} at={at} isReturning={false} change={volume} isNotch start="icon" />)}
       </Strip>
       <Caption>Around the notch, going back</Caption>
       <Strip>
-        {MOMENTS.map(at => <Still key={at} at={at} isReturning change={volume} isNotch />)}
+        {MOMENTS.map(at => <Still key={at} at={at} isReturning change={volume} isNotch start="icon" />)}
+      </Strip>
+      <Caption>The first version, from its own width, in the bar, coming out</Caption>
+      <Strip>
+        {MOMENTS.map(at => <Still key={at} at={at} isReturning={false} change={volume} isNotch={false} start="width" />)}
       </Strip>
       <Caption>At rest: volume, muted, brightness</Caption>
       <Strip>
-        <Still at={1} isReturning={false} change={volume} isNotch={false} />
-        <Still at={1} isReturning={false} change={{ kind: "volume", step: 9, isMuted: true }} isNotch={false} />
-        <Still at={1} isReturning={false} change={{ kind: "brightness", step: 12, isMuted: false }} isNotch={false} />
+        <Still at={1} isReturning={false} change={volume} isNotch={false} start="icon" />
+        <Still at={1} isReturning={false} change={{ kind: "volume", step: 9, isMuted: true }} isNotch={false} start="icon" />
+        <Still at={1} isReturning={false} change={{ kind: "brightness", step: 12, isMuted: false }} isNotch={false} start="icon" />
       </Strip>
     </StillsLayout>
   );
@@ -406,4 +418,4 @@ export const GrownOverlayCompare = entry("Desktop: overlay with the now-playing 
   { group: GROUP, size: [1904, 860], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
 export const GrownOverlayStills = entry("Desktop: overlay with the now-playing motion, in stills (compare)", () => <Stills />,
-  { group: GROUP, size: [1904, 900], padding: 24, background: "sunken" });
+  { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken" });

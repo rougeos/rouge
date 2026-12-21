@@ -3,8 +3,9 @@
 // black shape with continuous corners starts at a box inside the bar (black on black, so it is not
 // seen), is drawn there a moment, and grows to its place under the bar on the grow's curve
 // (NowPlayingMover); what it holds is in it, clipped by it, growing from the start's width to its
-// own, and fades in with a blur when the grow says. Let go, it shrinks back the other way round,
-// its content fading first. A picture can hold a moment of either way.
+// own (the panel) or kept at its size and moving from the start's middle to its place (the
+// overlay, from its icon), and fades in with a blur when the grow says. Let go, it shrinks back
+// the other way round, its content fading first. A picture can hold a moment of either way.
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { NowPlayingFade } from "./nowPlayingFade.tsx";
@@ -56,6 +57,10 @@ interface NowPlayingGrowthProps {
   readonly grow: NowPlayingGrow;
   /** Its corners: the panel's 22 pt, or fully rounded (a pill). */
   readonly corners: "panel" | "pill";
+  /** How the content grows with it: undefined, scaled from the start's width (the panel, from the
+   *  item); a number, kept at its own size, this far across it at the start's middle (the
+   *  overlay, from its icon), moving to its place as the shape grows. */
+  readonly startAnchor: number | undefined;
   /** Shown: it grows out (or stays); not shown: it shrinks back. */
   readonly isShown: boolean;
   readonly hold: NowPlayingHold | undefined;
@@ -122,7 +127,7 @@ export const nowPlayingFades = (hold: NowPlayingHold, grow: NowPlayingGrow) => {
 };
 
 export const NowPlayingGrowth: FC<NowPlayingGrowthProps> = props => {
-  const { from, to, grow, corners, isShown, hold, testID, onHoverChange, children } = props;
+  const { from, to, grow, corners, startAnchor, isShown, hold, testID, onHoverChange, children } = props;
   const [stage, setStage] = useState<Stage>(isShown ? "out" : "gone");
   const [isContentShown, setContentShown] = useState(isShown);
   const isHeld = hold !== undefined;
@@ -158,13 +163,17 @@ export const NowPlayingGrowth: FC<NowPlayingGrowthProps> = props => {
   const p = isHeld ? nowPlayingGrown(hold, grow) : stage === "out" ? 1 : 0;
   const shown = isHeld ? nowPlayingFades(hold, grow).content : isContentShown ? 1 : 0;
   const mix = (a: number, b: number) => a + (b - a) * p;
-  // The content grows from the start's width to its own.
-  const scale = mix(from.w / to.w, 1);
+  // The content grows from the start's width to its own, or keeps its size and moves from its
+  // anchor at the start's middle to its place.
+  const inner =
+    startAnchor === undefined
+      ? { w: to.w, h: to.h, scale: mix(from.w / to.w, 1) }
+      : { w: to.w, h: to.h, off: [(to.w / 2 - startAnchor) * (1 - p), 0] };
 
   return (
     <NowPlayingMover grow={grow} isMoving style={{ abs: [mix(from.x, to.x), mix(from.y, to.y)], w: mix(from.w, to.w), h: mix(from.h, to.h) }}>
       <Shape role="none" $corners={corners} testID={testID} onHoverChange={onHoverChange}>
-        <NowPlayingMover grow={grow} isMoving style={{ w: to.w, h: to.h, scale }}>
+        <NowPlayingMover grow={grow} isMoving style={inner}>
           <NowPlayingFade isMoving shown={shown} time={isContentShown ? grow.opening.in : grow.closing.out} blur={grow.hasBlur ? BLUR : 0}>
             {children}
           </NowPlayingFade>

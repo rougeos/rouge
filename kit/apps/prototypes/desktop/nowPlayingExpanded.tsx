@@ -71,6 +71,7 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
       to={nowPlayingPanelBox(screenWidth)}
       grow={grow}
       corners="panel"
+      startAnchor={undefined}
       isShown={isShown}
       hold={hold}
       testID={`${testID}-shape`}
