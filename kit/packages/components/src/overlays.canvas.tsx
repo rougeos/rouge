@@ -1,7 +1,7 @@
 // Overlays: menus, the menu bar, the select, the context menu, the tooltip, the popover
 // and the dialog, each shown open (components.md, sections 4 and 10 to 13; docs/overlays.md).
 import { useState, type FC, type ReactNode } from "react";
-import { entry } from "@rouge-kit/canvas";
+import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Row } from "./row.tsx";
@@ -21,6 +21,9 @@ import { Tooltip } from "./tooltip.tsx";
 import { TextInput } from "./textInput.tsx";
 import { Checkbox } from "./checkbox.tsx";
 import { Preview } from "./preview.tsx";
+import { Slider } from "./slider.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
+import { MENU_ROW_DEFAULTS, MenuRowTuningContext, type MenuRowTuning } from "./menu-row-tuning.ts";
 
 
 //
@@ -119,12 +122,74 @@ const EDIT: MenuEntry[] = [
   ] },
 ];
 
+// The Dropdowns page's menus (T337): every row with an icon, some rows with one, a check column
+// with icons, and a menu bar of the three.
+const DOC: MenuEntry[] = [
+  { value: "new", label: "New Folder", icon: icons.folderPlus, shortcut: "Mod+Shift+N" },
+  { value: "open", label: "Open", icon: icons.folderOpen, shortcut: "Mod+O" },
+  { value: "rename", label: "Rename", icon: icons.pencil },
+  { value: "duplicate", label: "Duplicate", icon: icons.copy, shortcut: "Mod+D" },
+  { separator: true },
+  { value: "share", label: "Share…", icon: icons.share },
+  { value: "print", label: "Print…", icon: icons.printer, shortcut: "Mod+P", isDisabled: true },
+  { separator: true },
+  { value: "delete", label: "Move to Trash", icon: icons.trash2, shortcut: "Mod+Backspace", isDestructive: true },
+];
+
+const SOME: MenuEntry[] = [
+  { value: "undo", label: "Undo", icon: icons.undo2, shortcut: "Mod+Z" },
+  { value: "redo", label: "Redo", icon: icons.redo2, shortcut: "Mod+Shift+Z" },
+  { separator: true },
+  { value: "cut", label: "Cut", icon: icons.scissors, shortcut: "Mod+X" },
+  { value: "copy", label: "Copy", icon: icons.copy, shortcut: "Mod+C" },
+  { value: "paste", label: "Paste", icon: icons.clipboard, shortcut: "Mod+V" },
+  { value: "match", label: "Paste and Match Style", shortcut: "Mod+Alt+Shift+V" },
+  { separator: true },
+  { value: "all", label: "Select All", shortcut: "Mod+A" },
+  { value: "find", label: "Find…", icon: icons.search, shortcut: "Mod+F" },
+];
+
+const CHECKED: MenuEntry[] = [
+  { value: "icons", label: "As Icons", icon: icons.layoutGrid, shortcut: "Mod+1", isChecked: false },
+  { value: "list", label: "As List", icon: icons.list, shortcut: "Mod+2", isChecked: true },
+  { value: "columns", label: "As Columns", icon: icons.columns3, shortcut: "Mod+3", isChecked: false },
+  { separator: true },
+  { value: "preview", label: "Show Preview", icon: icons.eye, isChecked: true },
+  { value: "path", label: "Show Path Bar", isChecked: false },
+  { value: "status", label: "Show Status Bar", isChecked: true },
+];
+
+const DROPDOWN_BAR: { title: string; entries: MenuEntry[] }[] = [
+  { title: "File", entries: DOC },
+  { title: "Edit", entries: SOME },
+  { title: "View", entries: VIEW },
+];
+
+// Where the page's context menu opens: a point in its target, in the stage's points.
+const CONTEXT_AT = [560, 520] as const;
+
+const ROW_SWITCH = [
+  { value: "label", label: "Labels line up" },
+  { value: "icon", label: "Label at the icon" },
+] as const;
+
 //
 // Props.
 //
 
 interface StageProps {
   readonly children: ReactNode;
+}
+
+interface SpacingKnobProps {
+  readonly label: string;
+  readonly value: number;
+  readonly today: number;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly testID: string;
+  readonly onChange: (value: number) => void;
 }
 
 interface BarTitleButtonProps {
@@ -255,6 +320,68 @@ const BarRow = tiwi.view`
 `;
 
 
+// The Dropdowns page (T337): the knobs in a line, then the open menus in two lines, each in a
+// column wide enough for its menu.
+const KnobLine = tiwi(Row)`
+  items-end
+  gap-6
+`;
+
+const KnobBox = tiwi(Column)`
+  gap-1
+
+  ${{
+    width: {
+      slider: "w-[196px]",
+      switch: "",
+    },
+  }}
+`;
+
+const Caption = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const DropdownLine = tiwi(Row)`
+  items-start
+  gap-8
+`;
+
+const DropdownColumn = tiwi(Column)`
+  gap-2
+
+  ${{
+    width: {
+      menu: "w-[250px]",
+      submenu: "w-[440px]",
+      bar: "w-[330px]",
+      context: "w-[400px]",
+    },
+  }}
+`;
+
+// Room for the open menus under each line (overlays take none of their own).
+const DropdownRoom = tiwi.view`
+  ${{
+    height: {
+      top: "h-[240px]",
+      bottom: "h-[200px]",
+    },
+  }}
+`;
+
+const ContextTarget = tiwi.view`
+  w-[380px]
+  h-24
+  rounded-xl
+  corner-continuous
+  p-3
+  bg-fill-1
+  items-start
+  justify-start
+`;
+
 // A dialog draws in place in a preview: over this box, the size of the entry's stage.
 const DialogStage = tiwi.view`
   relative
@@ -367,9 +494,103 @@ const ExportFields: FC<ExportFieldsProps> = props => {
   );
 };
 
+// One of the page's numbers: its value in points (and today's, once moved) over a slider.
+const SpacingKnob: FC<SpacingKnobProps> = props => {
+  const { label, value, today, min, max, step, testID, onChange } = props;
+  return (
+    <KnobBox $width="slider">
+      <Caption>{value === today ? `${label}: ${value} pt` : `${label}: ${value} pt (today ${today})`}</Caption>
+      <Slider label={label} value={value} min={min} max={max} step={step} size="small" testID={testID} onChange={onChange} />
+    </KnobBox>
+  );
+};
+
+// Every kind of dropdown open at once, with a row's icon numbers live (T337's design round). The
+// knobs act on the real rows through MenuRowTuningContext; untouched, nothing is changed.
+const DropdownsPage: FC = () => {
+  const d = MENU_ROW_DEFAULTS;
+  const k = useKnobs({
+    icon: knob<number>(d.icon),
+    gap: knob<number>(d.gap),
+    inset: knob<number>(d.inset),
+    check: knob<number>(d.check),
+    rows: knob<"label" | "icon">("label", ["label", "icon"]),
+  });
+  const tuning: MenuRowTuning = {
+    icon: k.icon !== d.icon ? k.icon : undefined,
+    gap: k.gap !== d.gap ? k.gap : undefined,
+    inset: k.inset !== d.inset ? k.inset : undefined,
+    check: k.check !== d.check ? k.check : undefined,
+    isLabelAligned: k.rows === "label" ? undefined : false,
+  };
+  return (
+    <Stage>
+      <Note>Every dropdown, open: menus, a submenu, a menu bar's menu, a context menu and a select, all drawn by the real components. The knobs change a row's icon on all of them at once; they start at today's values (regular rows, 24 pt).</Note>
+      <KnobLine>
+        <SpacingKnob label="Icon size" value={k.icon} today={d.icon} min={10} max={20} step={1} testID="dd-icon" onChange={(v) => setKnobs({ icon: v })} />
+        <SpacingKnob label="Icon to label" value={k.gap} today={d.gap} min={2} max={16} step={0.5} testID="dd-gap" onChange={(v) => setKnobs({ gap: v })} />
+        <SpacingKnob label="Inset before the icon" value={k.inset} today={d.inset} min={2} max={16} step={0.5} testID="dd-inset" onChange={(v) => setKnobs({ inset: v })} />
+        <SpacingKnob label="Check column" value={k.check} today={d.check} min={10} max={24} step={1} testID="dd-check" onChange={(v) => setKnobs({ check: v })} />
+        <KnobBox $width="switch">
+          <Caption>A row without an icon</Caption>
+          <SegmentedControl label="A row without an icon" options={[...ROW_SWITCH]} value={k.rows} size="small" testID="dd-rows" onChange={(v) => setKnobs({ rows: v })} />
+        </KnobBox>
+        <Button size="small" testID="dd-reset" onPress={() => setKnobs({}, true)}>Today's values</Button>
+      </KnobLine>
+      <MenuRowTuningContext.Provider value={tuning}>
+        <DropdownLine>
+          <DropdownColumn $width="menu">
+            <Caption>An icon on every row</Caption>
+            <Menu label="File" entries={DOC} onAction={() => {}} isInitiallyOpen testID="dd-all" trigger={<Button>File</Button>} />
+          </DropdownColumn>
+          <DropdownColumn $width="menu">
+            <Caption>Icons on some rows</Caption>
+            <Menu label="Edit" entries={SOME} onAction={() => {}} isInitiallyOpen testID="dd-some" trigger={<Button>Edit</Button>} />
+          </DropdownColumn>
+          <DropdownColumn $width="menu">
+            <Caption>A check column and icons</Caption>
+            <Menu label="View" entries={CHECKED} onAction={() => {}} isInitiallyOpen testID="dd-checks" trigger={<Button>View</Button>} />
+          </DropdownColumn>
+          <DropdownColumn $width="submenu">
+            <Caption>A submenu</Caption>
+            <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="dd-sub" trigger={<Button>Arrange</Button>} />
+          </DropdownColumn>
+        </DropdownLine>
+        <DropdownRoom $height="top" />
+        <DropdownLine>
+          <DropdownColumn $width="bar">
+            <Caption>A menu bar's menu</Caption>
+            <BarRow role="group" aria-label="Menu Bar">
+              <MenuBar menus={DROPDOWN_BAR} onAction={() => {}} defaultOpen="View" testID="dd-bar" title={(m) => <BarTitleButton label={m.title} />} />
+            </BarRow>
+          </DropdownColumn>
+          <DropdownColumn $width="context">
+            <Caption>A context menu</Caption>
+            <ContextMenu label="Edit" entries={EDIT} onAction={() => {}} defaultAt={[CONTEXT_AT[0], CONTEXT_AT[1]]} testID="dd-context">
+              <ContextTarget>
+                <Text $tone="secondary">Right-click here</Text>
+              </ContextTarget>
+            </ContextMenu>
+          </DropdownColumn>
+          <DropdownColumn $width="menu">
+            <Caption>A select</Caption>
+            <OpenRoom />
+            <Select label="Size" options={SIZES} defaultValue="medium" width={140} isInitiallyOpen testID="dd-select" />
+          </DropdownColumn>
+        </DropdownLine>
+        <DropdownRoom $height="bottom" />
+      </MenuRowTuningContext.Provider>
+    </Stage>
+  );
+};
+
 //
 // Entries.
 //
+
+// The one page for every dropdown (T337; the owner, 2026-12-21: "I want one page for dropdowns,
+// as I'm going to want to tweak the icon spacing.").
+export const Dropdowns = entry("Dropdowns", () => <DropdownsPage />, { group: "Components/Menu", size: [1300, 800] });
 
 export const MenuEntryOpen = entry("Menu", () => (
   <Stage>

@@ -47,10 +47,11 @@ import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
 import { native, type KeyDownEvent, type OverlaySpec } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
 import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
+import { MenuRowTuningContext } from "./menu-row-tuning.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
 
@@ -236,6 +237,16 @@ export const MenuList: FC<MenuListProps> = props => {
   const text = { size: m.text, lh: m.line };
   // An icon slot as large as the size's icon.
   const slotStyle = { w: m.icon, h: m.icon };
+  // T337's round: what the Dropdowns page has changed (nothing, everywhere else).
+  const tune = useContext(MenuRowTuningContext);
+  const leadSide = tune.icon ?? m.icon;
+  const leadStyle = { w: leadSide, h: leadSide, ...(tune.gap !== undefined ? { mr: tune.gap } : {}) };
+  const checkStyle = tune.check !== undefined ? { ...slotStyle, w: tune.check } : slotStyle;
+  const rowStyle = { ...text, h: m.height, ...(tune.inset !== undefined ? { pl: tune.inset } : {}) };
+  const isLabelAligned = tune.isLabelAligned ?? true;
+  // A group label and a separator start where a row's content does (the row's 4 pt inset and its padding).
+  const groupInset = tune.inset !== undefined ? { pl: 4 + tune.inset } : {};
+  const separatorInset = tune.inset !== undefined ? { ml: 4 + tune.inset } : undefined;
   const items = entries.filter(isMenuItem);
   const enabled = items.filter((i) => !i.isDisabled);
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
@@ -462,8 +473,8 @@ export const MenuList: FC<MenuListProps> = props => {
       >
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {entries.map((e, k) => {
-            if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
-            if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
+            if ("separator" in e) return <Separator key={`s${k}`} role="separator" style={separatorInset} />;
+            if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1, ...groupInset }}>{e.group}</GroupLabel>;
             const isOn = role === "listbox" ? e.value === selected : !!e.isChecked;
             return (
               <Row
@@ -483,13 +494,13 @@ export const MenuList: FC<MenuListProps> = props => {
                 testID={`${lk}-${e.value}`}
                 ref={(n: any) => { rows.current[e.value] = n; }}
                 measure
-                style={{ ...text, h: m.height }}
+                style={rowStyle}
               >
-                {hasIcons ? <Slot $at="lead" style={slotStyle}>{e.icon ? <Icon icon={e.icon} /> : undefined}</Slot> : undefined}
+                {hasIcons && (e.icon || isLabelAligned) ? <Slot $at="lead" style={leadStyle}>{e.icon ? <Icon icon={e.icon} size={tune.icon} /> : undefined}</Slot> : undefined}
                 <Label style={labelStyle(m)}>{e.label}</Label>
                 <Spacer />
                 {e.shortcut ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : undefined}
-                {hasChecks ? <Slot $at="trail" style={slotStyle}>{isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
+                {hasChecks ? <Slot $at="trail" style={checkStyle}>{isOn ? <Icon icon={check} /> : undefined}</Slot> : undefined}
                 {hasSubmenus ? <Slot $at="trail" style={slotStyle}>{e.submenu ? <Icon icon={chevronRight} /> : undefined}</Slot> : undefined}
                 {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : undefined}
               </Row>
