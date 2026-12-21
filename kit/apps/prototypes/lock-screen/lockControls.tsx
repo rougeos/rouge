@@ -12,8 +12,8 @@
 // the bar, whose controls are as far from its top and bottom as from its ends (T310).
 import { useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { batteryMedium, cable, ethernetPort, globe, moon, network as networkIcon, personArmsSpread, power, rotateCw, wifi } from "@rouge-kit/icons";
-import { Button, Icon, IconButton, Menu, Row, Text } from "@rouge-kit/components";
+import { batteryMedium, moon, network as networkIcon, personArmsSpread, power, rotateCw, wifi } from "@rouge-kit/icons";
+import { Button, Icon, IconButton, Menu, Row, Text, Tooltip } from "@rouge-kit/components";
 import { strings } from "./strings.ts";
 
 //
@@ -21,9 +21,6 @@ import { strings } from "./strings.ts";
 //
 
 export type LockMachine = "laptop" | "desktop";
-
-/** The wired network's icon, while it is being chosen (T310). */
-export type WiredIcon = "port" | "network" | "cable" | "globe";
 
 //
 // Props.
@@ -36,8 +33,6 @@ interface LockControlsProps {
   readonly isOneBar: boolean;
   /** Layout D: a laptop (a battery, Wi-Fi) or a desktop (no battery, a wired network). */
   readonly machine?: LockMachine;
-  /** A desktop's wired network: which icon draws it. */
-  readonly wiredIcon?: WiredIcon;
   readonly children?: ReactNode;
 }
 
@@ -102,8 +97,7 @@ const BarStatus = tiwi(Row)`
 //
 
 export const LockControls: FC<LockControlsProps> = props => {
-  const { inset, isOneBar, machine = "laptop", wiredIcon = "network", children } = props;
-  const wired = { port: ethernetPort, network: networkIcon, cable, globe }[wiredIcon];
+  const { inset, isOneBar, machine = "laptop", children } = props;
   const [layout, setLayout] = useState<string>(strings.layouts[0]);
   const [network, setNetwork] = useState<string>(strings.networks[0]);
   const [aids, setAids] = useState<readonly string[]>([]);
@@ -155,7 +149,7 @@ export const LockControls: FC<LockControlsProps> = props => {
       <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
         {children}
         <OneBar role="toolbar" aria-label={strings.controls} testID="lock-controls">
-          {machine === "laptop" ? <BarStatus role="image" aria-label={strings.battery}>{battery}</BarStatus> : <BarStatus role="image" aria-label={strings.wired}><Icon icon={wired} size={16} stroke={1.75} /></BarStatus>}
+          {machine === "laptop" ? <BarStatus role="image" aria-label={strings.battery}>{battery}</BarStatus> : <Tooltip label={strings.wired} side="bottom" testID="lock-wired-tip"><BarStatus role="image" aria-label={strings.wired}><Icon icon={networkIcon} size={16} stroke={1.75} /></BarStatus></Tooltip>}
           {machine === "desktop" ? null : <Menu
             label={strings.wifi}
             align="end"

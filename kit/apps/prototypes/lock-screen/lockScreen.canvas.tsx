@@ -18,7 +18,7 @@ import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
-import { LockControls, type LockMachine, type WiredIcon } from "./lockControls.tsx";
+import { LockControls, type LockMachine } from "./lockControls.tsx";
 import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
 import { BarPeople } from "./barPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
@@ -122,14 +122,6 @@ const SESSION_PLACES: { value: SessionPlace; label: string }[] = [
 const MACHINES: { value: LockMachine; label: string }[] = [
   { value: "laptop", label: "Laptop" },
   { value: "desktop", label: "Desktop" },
-];
-
-/** A desktop's wired network icon (T310: "Not sure that's a good icon for ethernet"). */
-const WIRED_ICONS: { value: WiredIcon; label: string }[] = [
-  { value: "network", label: "Network" },
-  { value: "cable", label: "Cable" },
-  { value: "port", label: "Port" },
-  { value: "globe", label: "Globe" },
 ];
 
 const PEOPLE: { value: People; label: string }[] = [
@@ -330,7 +322,6 @@ const Live: FC = () => {
   const [people, setPeople] = useState<People>("3");
   const [sessionPlace, setSessionPlace] = useState<SessionPlace>("field");
   const [machine, setMachine] = useState<LockMachine>("laptop");
-  const [wiredIcon, setWiredIcon] = useState<WiredIcon>("network");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
@@ -422,7 +413,6 @@ const Live: FC = () => {
       sessionPlace={sessionPlace}
       minutes={minutes}
       machine={machine}
-      wiredIcon={wiredIcon}
       leaving={phase === "leaving" ? { length, travel: TRAVEL[k.travel] ?? 1, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, at: holdAt, isReduced: k.reduceMotion } : phase === "locking" ? { length, travel: 0, zoom: ZOOM[k.zoom] ?? 1, blur: leaveBlur, isReduced: k.reduceMotion, isArriving: true } : undefined}
     />
   );
@@ -463,12 +453,6 @@ const Live: FC = () => {
           <Control>
             <ControlLabel>Machine</ControlLabel>
             <SegmentedControl label="Machine" options={MACHINES} value={machine} size="small" testID="lock-machine" onChange={setMachine} />
-          </Control>
-        ) : null}
-        {design === "d" && machine === "desktop" ? (
-          <Control>
-            <ControlLabel>Wired icon</ControlLabel>
-            <SegmentedControl label="Wired icon" options={WIRED_ICONS} value={wiredIcon} size="small" testID="lock-wired-icon" onChange={setWiredIcon} />
           </Control>
         ) : null}
         {phase === "locked" || phase === "locking" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}

@@ -38,7 +38,7 @@ export const strings = {
   wifi: "Wi-Fi",
   networks: ["Home", "Home 5G", "Corner Café", "Library"] as const,
   battery: "Battery: 82%",
-  wired: "Network: Wired",
+  wired: "Ethernet: Connected",
   power: "Power",
   sleep: "Sleep",
   restart: "Restart",
