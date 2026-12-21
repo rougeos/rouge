@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T04:49Z
+updated: 2026-12-21T04:55Z
 ---
 
 ## Goal
@@ -239,3 +239,7 @@ With a skeleton service that builds and passes.
   - the mpris-proxy stop drop-in (presets element) and the quick-stops measure in SV10;
   - the PE fix (8a538d68, T269);
   - the D183 lines in os/docs/service.md.
+- 2026-12-21T04:55Z Slow stop rate on the aarch64 VM, manager stopped at once after its start:
+  - without the drop-in: 3 of 120 stops took 90.6 s (by run of 30: 0, 2, 0, 1); every other stop 0.6 s at most;
+  - with the drop-in: 2 of 30 hit it and took 3.6 s, both mpris-proxy stop-sigterm timed out and killed;
+  - so about 1 in 40 quick sign-outs on this VM; with a wait of 0.5 s or more before the stop, none in 90.

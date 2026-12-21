@@ -52,7 +52,8 @@ Two things the coordinator had held against this form, and what became of them:
 - **This refines D34,** which gave each account its own installation and shared nothing between accounts: accounts now share what the image carries. What an account installs or updates itself stays in the account.
 - **"The most recent runs" is a rule we have to build.** Flatpak chooses by where a copy is installed, the account's first, and not by version; so after an OS update that brings a newer copy than the account's, the account's older copy would hide it. Something of ours must remove or skip the older copy.
 - **"Not removable, only hidden"** is then true of the image's copy by construction: removing an app can only remove the account's update of it.
-- **The space set aside for updates must grow.** An update is refused unless the whole compressed image fits in free space, and a 24 GiB disk has about 1 GiB of growth left (measured, task T262). The runtime, its graphics extension and the framework are about 0.5 GB compressed and 1.4 GB on disk by Flathub's published sizes (not measured in an image of ours). There is no separate partition to enlarge: the system and the accounts share one. What changes is the system's reserve (D155) and the smallest disk the installer accepts. Numbers come from the first trial.
+- **The room an update needs.** An update is refused unless the whole compressed image fits in free space, and with someone signed in the free space is the system's reserve: the smaller of 4 GiB and an eighth of the disk (D155), so 4 GiB on any disk of 32 GiB or more, whatever its size. The image is about 1.9 GiB compressed today; the runtime, its graphics extension and the framework add about 0.5 GB compressed by Flathub's published sizes (not measured in an image of ours). That still fits. The limit is the fixed reserve, not the size of the disk, and it is removed by having the update ask the account service for the room it needs (task T262), which is planned before this. The coordinator first told the owner that a 24 GiB disk "would no longer be enough": that was wrong. 24 GiB is only the size of the virtual disk in our tests, and by these numbers the update still fits there (2.87 GiB free against about 2.4 needed).
+- **The installer grows by the same amount.** The installer disk of the TEST/dev image is 1.7 GB to download at the strongest compression (x86_64, measured) and is written to a stick of 16 GB. With the core apps' runtime and framework it would be about 2.2 GB (estimated), before the apps themselves, of which a browser is the only large one and is not designed.
 
 ## The store
 
@@ -66,13 +67,13 @@ Whether that holds is the second trial. Until it does, the store's form is not d
 ## What it costs
 
 - Every image and every OS update carries the core apps and their runtime: a larger image, and a runtime update of some hundreds of megabytes fetched whole where Flatpak would have fetched a difference.
-- A larger reserve on every disk, or a larger smallest disk.
+- A larger installer to download, by about 0.5 GB before the apps themselves.
 - A rule and a mechanism of our own for "the most recent runs", on top of Flatpak.
 - Two copies of Node for as long as the image's own pieces are written in TSX (D203): one for them, one in the framework. That identical files are stored once is believed of the image's store and not checked.
 
 ## Trials before anything is built
 
-1. An image with a read-only installation holding the runtime, its graphics extension, the framework and a stand-in app: its compressed size and size on disk; free space before an update on small disks; that a new account runs the app with no network; that a newer copy in the account takes over; that an older copy in the account is set aside after an OS update; that removing the account's copy brings the image's back; an OS rollback.
+1. An image with a read-only installation holding the runtime, its graphics extension, the framework and a stand-in app: its compressed size and size on disk, and the installer's; free space before an update; that a new account runs the app with no network; that a newer copy in the account takes over; that an older copy in the account is set aside after an OS update; that removing the account's copy brings the image's back; an OS rollback.
 2. The store as a Flatpak: that one signed app can be given the installation's write access and no other app can, that it installs, updates and removes another app from inside its sandbox, and what happens to the permission when its own copy in the account is changed by hand.
 
 ## Links

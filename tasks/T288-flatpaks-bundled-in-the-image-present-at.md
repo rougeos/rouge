@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T04:52Z
+updated: 2026-12-21T04:57Z
 ---
 
 ## Goal
@@ -145,3 +145,4 @@ Lean: 1
   - 'the most recent runs' is ours to build: Flatpak chooses the account's copy whatever its version
   - there is no separate partition to enlarge: system and accounts share one, so what grows is the system's reserve (D155) and the smallest disk the installer accepts; numbers from trial 1, which also feeds T262
   - trial 1 (the image with the read-only installation: sizes, a new account offline, newer and older copies in the account, removal, rollback) and trial 2 (the store's permission, after the ceiling of T277 exists) are not started: the Mac has 7.6 GB of memory free with three test VMs running, so trial 1 starts when one of them ends
+- 2026-12-21T04:57Z Coordinator: a correction of mine. I told the owner that a 24 GiB disk would no longer be enough; that was wrong on two counts. 24 GiB is only the size of the virtual disk in our tests, not a size anyone has. And the limit is not the disk's size: with someone signed in, an update's room is the system's reserve, the smaller of 4 GiB and an eighth of the disk, so 4 GiB on every disk of 32 GiB or more; the image with the core apps' runtime would be about 2.4 GiB compressed and still fits, on the test disk too (2.87 GiB free). I had set the size on disk (1.4 GB) against a rule that counts the compressed size. T262 removes the limit. D191 and Q176 corrected. The owner's question now is the installer's size: 1.7 GB to download today (x86_64, strongest compression, measured), about 2.2 GB with the runtime and framework (estimated)
