@@ -5,7 +5,7 @@ status: in-progress
 owner: typing agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:01Z
+updated: 2026-12-21T06:25Z
 ---
 
 ## Goal
@@ -70,3 +70,4 @@ Given to the agent already working in this app on the typing lag (T293), after i
   - checked against the pressable rule from main (cd92f5df): the app's only element of its own that presses is the task row in its template list, which the library's List and Sidebar also press directly; nothing else presses outside a library control
   - remote machine: typecheck, unit 38 of 38, behaviour 96 of 96, no line-height warning
   - workflow run 50739428083 started by the push at 06:00 UTC
+- 2026-12-21T06:25Z Landed on main as e73febca, on run 50739428083 read by the coordinator (7 of 7). The owner's running Tasks app is restarted on it after the lock screen's landing, in one module build for both.

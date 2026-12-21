@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T06:08Z
+updated: 2026-12-21T06:23Z
 ---
 
 ## Goal
@@ -268,3 +268,14 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
   - Checks first: 3 of 4 failed before the change. The drag region check guards behavior that already held.
   - Pushed: kit/t120-d202 at 94139710 (points 1 to 3). The desktop run is 50740500079 and the kit run is 50740500106.
   - Next: the first-place item from the coordinator. A new window's frame stays inside the usable area, and a window too tall for it is configured down before it is shown.
+- 2026-12-21T06:23Z kit/t120-d202 for the outside reading: every new path a client or the painter can drive, with its bound.
+  - Becoming stuck. A client is marked not answering only when the person acts on one of its windows (a press, a key) and the ping goes unanswered for 3 s. It is at most one ping a client a second, and one outstanding at a time, as before. The state is the client's. The pong, the client's going, or its last window's destroy end it.
+  - The dark layer, per stuck window. One solid buffer per body rectangle: at most 3 (the body between rounded corners), else 1. Each is sized to the window's rectangle cut by its mode's clip. The corner copies are the same number as before, darkened in place. These buffers are dropped when the window answers again (or with the window). No allocation scales with anything a client sends.
+  - The spinner, per stuck window. One one-cell buffer, square, side round(32 x scale) clamped to 1..=92 px, so at most 92x92x4 = 33,856 bytes. It is copied from the sheet when (sheet number, phase) changes: at most one 92x92 copy per window per frame. It is dropped when the window answers, or freed with the window. An unmapped stuck window keeps it until it is mapped again or destroyed.
+  - Redraws. One global timer (spin_timer) of one frame's length. It is armed only while at least one stuck window's spinner is on the output, not under another window's rectangle, with reduced motion off and the sheet present. So a client that stops answering on purpose, after the person acted on it, keeps the compositor drawing at the output's rate while its window is visible. Measured on pixman with one: 0.10 ms a frame (median).
+  - Input to a stuck window. Content and popups are hit as Part::Stuck. A press starts the compositor's move; on a maximized window the first motion takes it out; on fullscreen, nothing. Pointer focus leaves the client, scrolling and buttons reach nobody, and keys still go to the client as before. Pointer focus is rechecked at the ping timeout and the pong (a flag plus one redraw each).
+  - The painter's new kind 8 (spinner). One piece, state 0 only. Width must equal height and be a multiple of 11, at most 11 x 92 = 1012 px a side (4 MiB); anything else is refused like any bad piece. It is asked per scale (s120) and counted in the store's cap: STORE_MAX = 2 x (WANTED_MAX x PIECE_MAX + SPINNER_MAX). A painter that fails it or never sends it leaves the still ring, drawn in code. 116 phases; cells beyond the 116th are never read.
+  - Minimize. Drawn with its inactive piece, and a press on it is dropped. No new state.
+  - First place. For each map of a window whose first size does not fit the usable area: one configure (through the existing bound of 64 outstanding), and one 1 s timer, at most one a window. That timer is removed when the client commits a null buffer and holds a clone of the window for that second. A window waiting this way is not in the space: no input, no drawing. It is shown when it commits the size asked, or acks and commits any size, or when the timer fires. The timer does nothing if the window was destroyed or mapped meanwhile. A client can repeat map, null buffer, map, each time with a too-big buffer, to get one configure and one short-lived timer per cycle. That is bounded by its own commits, with no more than one timer pending per window.
+  - Unmap or destroy while stuck. Frames are rebuilt each frame from the space's windows, so an unmapped or destroyed window draws nothing and arms no timer. Its per-window buffers go with the window. A destroy while waiting for its first size: the window leaves the waiting list, and the timer, if it fires within the second, finds nothing to map.
+- 2026-12-21T06:23Z Correction to the list above: the stuck state ends at the pong or when the client goes (its ping record is dropped once the client is gone). It does not end when its last window is destroyed; a new window of that client starts darkened until it answers.
