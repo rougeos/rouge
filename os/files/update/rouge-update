@@ -24,12 +24,15 @@ first that says so. Today:
              there is nothing to do: it stops here, before any room is asked
              (exit 0).
   3. room    ask the account service to make that much free (its `room`
-             request): it takes the space back from the folders of the people
-             signed in, never leaving one with less than its headroom, and
-             keeps folders from growing into it until this command ends (the
-             request lasts as long as its connection). If their files leave
-             too little, it says so and nothing is staged (exit 3).
-  4. stage   hand over to bootc: `bootc upgrade`, or `bootc switch IMAGE`.
+             request), aiming at WANT_FACTOR times the layers (what an update
+             writes, more than bootc checks): it takes the space back from
+             the folders of the people signed in, never leaving one with less
+             than its headroom, and keeps folders from growing into it until
+             this command ends (the request lasts as long as its connection).
+             If their files leave too little for what bootc checks, it says
+             so and nothing is staged (exit 3).
+  4. stage   hand over to bootc: `bootc upgrade`, or `bootc switch IMAGE`,
+             for STAGE_LIMIT at most; bootc never outlives this command.
 
 Exit status: 0 staged (or nothing new), 1 failed, 2 usage, 3 not enough space
 (the account service's refusal). Must run as root. One at a time (a lock in
@@ -40,12 +43,15 @@ import hashlib
 import json
 import os
 import platform
+import re
 import selectors
+import signal
 import socket
 import stat
 import subprocess
 import sys
 import time
+import unicodedata
 
 SOCKET = "/run/rouge/accounts/socket"
 LOCK = "/run/rouge/update.lock"
@@ -58,11 +64,24 @@ SKOPEO = "/usr/bin/skopeo"
 # takes back a piece of 64 MiB more than asked when it takes back at all.
 MARGIN = 256 << 20
 # Bounds on what is read from other programs (F12): an image's description is
-# a few KiB; ours has about 100 layers.
+# a few KiB; ours has about 100 layers and 2.1 GB.
 TIMEOUT = 120
 OUTPUT_MAX = 8 << 20
 LAYERS_MAX = 4096
 U64_MAX = (1 << 64) - 1
+LAYERS_TOTAL_MAX = 1 << 40
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+# What the room request aims at, as a multiple of the layers' sum (H5): one
+# measurement (2026-12-21, round 0 of T262) of an update that changes most of
+# the image wrote 4.4 GB where bootc's check asks 2.1 GB (2.1 times), with a
+# margin; T265 measures it on real updates. What bootc checks is still the
+# need, and a want that cannot be had refuses nothing.
+WANT_FACTOR = (9, 4)
+# The staging's end (U1): under the room's 4 h ceiling in the account service.
+STAGE_LIMIT = 3 * 3600 + 30 * 60
+# What a description from a registry, or bootc's state, can raise besides
+# ValueError when its shape is not the one expected (U2).
+SHAPE_ERRORS = (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError)
 # How long a Busy answer of the account service is asked again (F7), and how
 # long it is waited for when it does not answer (F14).
 BUSY_RETRY = 30
@@ -123,8 +142,11 @@ def bounded(cmd, timeout=TIMEOUT, limit=OUTPUT_MAX):
 
 
 def json_object(text, what):
-    """`text` read as a JSON object, or ValueError (F12)."""
-    v = json.loads(text)
+    """`text` read as a JSON object, or ValueError (F12, U2)."""
+    try:
+        v = json.loads(text)
+    except RecursionError:
+        raise ValueError(f"{what} is nested too deep")
     if not isinstance(v, dict):
         raise ValueError(f"{what} is not an object")
     return v
@@ -139,7 +161,7 @@ def bootc_status():
         raise Stop(1, f"Cannot read the system's state: {err.strip()[-400:] or out.decode(errors='replace')[-400:]}")
     try:
         return json_object(out, "the system's state")
-    except ValueError as e:
+    except SHAPE_ERRORS as e:
         raise Stop(1, f"Cannot read the system's state: {e}")
 
 
@@ -148,7 +170,10 @@ def followed(status):
     spec = ((status.get("spec") or {}).get("image") or {}) if isinstance(status.get("spec"), dict) else {}
     if not isinstance(spec, dict) or not isinstance(spec.get("image"), str) or not spec["image"]:
         raise Stop(1, "This system follows no published version, so there is nothing to update from.")
-    return spec.get("transport") or "registry", spec["image"]
+    transport = spec.get("transport") or "registry"
+    if not isinstance(transport, str):
+        raise Stop(1, "Cannot read the system's state: the image's transport is not a name.")
+    return transport, spec["image"]
 
 
 def digests(status):
@@ -184,11 +209,18 @@ def sha256(b):
 
 
 def pick(index, arch):
-    """The digest of the entry for linux/`arch` in an image index."""
-    for m in index.get("manifests") or []:
+    """The digest of the entry for linux/`arch` in an image index, checked to
+    be a sha256 digest before it is used as an argument (U2)."""
+    entries = index.get("manifests")
+    if not isinstance(entries, list):
+        raise ValueError("the image's index lists no versions")
+    for m in entries:
         p = m.get("platform") if isinstance(m, dict) else None
-        if isinstance(p, dict) and p.get("os") == "linux" and p.get("architecture") == arch and isinstance(m.get("digest"), str):
-            return m["digest"]
+        if isinstance(p, dict) and p.get("os") == "linux" and p.get("architecture") == arch:
+            d = m.get("digest")
+            if not isinstance(d, str) or not DIGEST.fullmatch(d):
+                raise ValueError(f"the version for linux/{arch} has no valid digest")
+            return d
     raise ValueError(f"no version for linux/{arch} in the image's index")
 
 
@@ -207,8 +239,8 @@ def layers_total(manifest):
         if not isinstance(size, int) or isinstance(size, bool) or size < 0:
             raise ValueError(f"a layer without a valid size: {str(layer)[:200]}")
         total += size
-    if total > U64_MAX - MARGIN:
-        raise ValueError("the layers' sizes add up to more than can be counted")
+    if total > LAYERS_TOTAL_MAX:
+        raise ValueError("the layers' sizes add up to more than 1 TiB")
     return total
 
 
@@ -255,16 +287,23 @@ def resolve(transport, name, arch, read=inspect_raw):
     return names, sha256(raw), top
 
 
+def wants(layers):
+    """What the room request aims at (H5): WANT_FACTOR times the layers'
+    sum, plus MARGIN."""
+    return layers * WANT_FACTOR[0] // WANT_FACTOR[1] + MARGIN
+
+
 def step_target(c):
     transport, name = c["target"]
     try:
-        c["names"], c["digest"], manifest = resolve(transport, name, c["arch"])
+        c["names"], c["digest"], manifest = resolve(transport, name, c["arch"], c.get("read", inspect_raw))
         c["layers"] = layers_total(manifest)
-    except ValueError as e:
-        raise Stop(1, f"Cannot read the update's description ({name}): {e}")
+    except SHAPE_ERRORS as e:
+        raise Stop(1, f"Cannot read the update's description ({name[:200]}): {str(e)[:400]}")
     c["need"] = c["layers"] + MARGIN
+    c["want"] = wants(c["layers"])
     print(f"rouge-update: {name} is {c['digest']}; it needs {c['need']} bytes free ({c['layers']} for its layers, "
-          f"{MARGIN} more kept)", flush=True)
+          f"{MARGIN} more kept), and asks for {c['want']} to write it", flush=True)
 
 
 # -- step 2: is there anything new --------------------------------------------
@@ -275,6 +314,9 @@ def nothing_new(names, booted, staged, same_name):
     if not same_name:
         return None
     if booted in names:
+        if staged is not None and staged not in names:
+            return (f"This computer already runs this version ({booted}); a different version is staged "
+                    f"and starts at the next restart ({staged}).")
         return f"This computer already runs this version ({booted}); there is nothing to update."
     if staged in names:
         return f"This version ({staged}) is already staged; it runs after the next restart."
@@ -326,12 +368,12 @@ def connect(path, wait):
             time.sleep(0.5)
 
 
-def ask_room(path, need, wait):
+def ask_room(path, need, want, wait):
     """(socket, answer) for one room request."""
     s = connect(path, wait)
     try:
         s.settimeout(FOLDER_ANSWER)
-        s.sendall((json.dumps({"op": "room", "bytes": need}) + "\n").encode())
+        s.sendall((json.dumps({"op": "room", "bytes": need, "want": max(want, need)}) + "\n").encode())
         line = s.makefile("rb").readline(65536)
         answer = json_object(line, "the account service's answer")
     except (OSError, ValueError) as e:
@@ -346,9 +388,9 @@ FOLDER_ANSWER = 90
 
 
 def step_room(c):
-    end = time.monotonic() + c.get("busy_retry", BUSY_RETRY)
+    first_busy = None
     while True:
-        s, answer = ask_room(c.get("socket", SOCKET), c["need"], c.get("connect_retry", CONNECT_RETRY))
+        s, answer = ask_room(c.get("socket", SOCKET), c["need"], c.get("want", c["need"]), c.get("connect_retry", CONNECT_RETRY))
         if answer.get("ok") is True:
             # Kept open, and nothing more sent on it, until the command ends:
             # the room is held as long (the service ends the hold if this end
@@ -356,12 +398,16 @@ def step_room(c):
             s.settimeout(None)
             c["room"] = s
             taken = answer.get("taken_back") if isinstance(answer.get("taken_back"), list) else []
-            print(f"rouge-update: {answer.get('partition_free')} bytes free and held for the update"
+            print(f"rouge-update: {answer.get('held')} bytes held for the update ({answer.get('partition_free')} free)"
                   f"{'; taken back: ' + ', '.join(str(t) for t in taken) if taken else ''}", flush=True)
             return
         s.close()
         error = str(answer.get("error", ""))
-        if error.startswith("Busy") and time.monotonic() < end:
+        # Asked again for BUSY_RETRY from the first Busy answer (U3): one
+        # answer may itself take the service's own 30 s for its lock.
+        if error.startswith("Busy") and first_busy is None:
+            first_busy = time.monotonic()
+        if error.startswith("Busy") and time.monotonic() - first_busy < c.get("busy_retry", BUSY_RETRY):
             print(f"rouge-update: {error}; asking again", flush=True)
             time.sleep(c.get("busy_pause", 2))
             continue
@@ -376,9 +422,58 @@ def stage_command(to):
     return [BOOTC, "switch", "--", to] if to is not None else [BOOTC, "upgrade"]
 
 
+def die_with_parent(parent):
+    """In the child, before it runs: ended (SIGTERM) when this command ends,
+    however it ends (PR_SET_PDEATHSIG), prctl being found here in the parent.
+    Without it (no ctypes), the limit and the signal handlers still end the
+    child, but a SIGKILL of this command would not."""
+    try:
+        import ctypes
+        prctl = ctypes.CDLL(None, use_errno=True).prctl
+    except (ImportError, OSError, AttributeError):
+        return None
+
+    def f():
+        if prctl(1, signal.SIGTERM) != 0 or os.getppid() != parent:
+            os._exit(127)
+    return f
+
+
+def staged(cmd, limit=STAGE_LIMIT):
+    """Run the staging command, at most `limit` seconds (U1): past it, or when
+    this command is asked to stop (SIGTERM, SIGINT), the program is ended
+    first (SIGTERM, then SIGKILL after 30 s) and the command stops (exit 1).
+    It never outlives this command."""
+    stop = []
+    old = {s: signal.signal(s, lambda sig, _: stop.append(sig)) for s in (signal.SIGTERM, signal.SIGINT)}
+    p = None
+    try:
+        p = subprocess.Popen(cmd, preexec_fn=die_with_parent(os.getpid()))
+        end = time.monotonic() + limit
+        while True:
+            try:
+                return p.wait(timeout=0.2)
+            except subprocess.TimeoutExpired:
+                pass
+            if stop:
+                raise Stop(1, f"The update was stopped ({signal.Signals(stop[0]).name}); the updater was ended first.")
+            if time.monotonic() >= end:
+                h, m = divmod(int(limit) // 60, 60)
+                raise Stop(1, f"The update did not complete within {h} h {m} min; the updater was ended.")
+    finally:
+        if p is not None and p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+        for s, h in old.items():
+            signal.signal(s, h)
+
+
 def step_stage(c):
-    r = subprocess.run(stage_command(c["to"]))
-    if r.returncode:
+    if staged(stage_command(c["to"])):
         raise Stop(1, "The update did not complete (see above).")
 
 
@@ -412,7 +507,8 @@ def parse_args(args):
         return "self-test", None
     if not args:
         return "run", None
-    if len(args) == 2 and args[0] == "--to" and args[1].strip() and args[1] == args[1].strip():
+    if (len(args) == 2 and args[0] == "--to" and args[1].strip() and args[1] == args[1].strip()
+            and not any(unicodedata.category(ch) == "Cc" for ch in args[1])):
         return "run", args[1]
     return None
 
@@ -476,6 +572,72 @@ def self_test():
     check("one person", lambda: "the person signed in (9.0 GB)" in msg())
     check("a refusal without numbers is still said", lambda: "not enough free space" in no_room_message(None))
     check("the steps, in order", lambda: [s.__name__ for s in STEPS] == ["step_target", "step_new", "step_room", "step_stage"])
+
+    # U1 (review round 2): before any thread of this test is started (fork).
+    with tempfile.TemporaryDirectory() as d:
+        pidf = os.path.join(d, "pid")
+        sleeper = ["/bin/sh", "-c", f"echo $$ > {pidf}; exec sleep 60"]
+
+        def alive(pid):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return False
+            # A zombie is not alive.
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    return f.read().split(") ")[-1][:1] != "Z"
+            except OSError:
+                return False
+
+        def child_pid():
+            for _ in range(100):
+                try:
+                    with open(pidf) as f:
+                        return int(f.read())
+                except (OSError, ValueError):
+                    time.sleep(0.05)
+            raise ValueError("no child")
+
+        def gone(pid, within=3):
+            end = time.monotonic() + within
+            while time.monotonic() < end:
+                if not alive(pid):
+                    return True
+                time.sleep(0.05)
+            return False
+
+        def limit_kept():
+            t0 = time.monotonic()
+            try:
+                os.remove(pidf)
+            except OSError:
+                pass
+            ok = stops(lambda: staged(sleeper, limit=1), 1)
+            return ok and time.monotonic() - t0 < 10 and gone(child_pid())
+        check("U1: the staging command has an end, then is ended", limit_kept)
+
+        def outlives(sig):
+            try:
+                os.remove(pidf)
+            except OSError:
+                pass
+            pid = os.fork()
+            if pid == 0:
+                try:
+                    staged(sleeper, limit=30)
+                finally:
+                    os._exit(0)
+            c = child_pid()
+            os.kill(pid, sig)
+            os.waitpid(pid, 0)
+            ok = gone(c)
+            if not ok:
+                os.kill(c, signal.SIGKILL)
+            return ok
+        check("U1: bootc does not outlive rouge-update killed", lambda: outlives(signal.SIGKILL))
+        check("U1: SIGTERM to rouge-update ends bootc first", lambda: outlives(signal.SIGTERM))
+        check("U1: SIGINT to rouge-update ends bootc first", lambda: outlives(signal.SIGINT))
 
     # F1: nothing new, nothing asked.
     idx = json.dumps({"mediaType": INDEX_TYPES[0], "manifests": [
@@ -579,6 +741,70 @@ def self_test():
         t0 = time.monotonic()
         check("F14: no account service stops the update", lambda: stops(lambda: step_room(c2), 1))
         check("F14: ... after trying for a while", lambda: time.monotonic() - t0 >= 1)
+    # Review round 2 (T262): one check per ruling, written before its fix.
+
+    def target_stops(raw, never=None):
+        refs = []
+
+        def read(ref):
+            refs.append(ref)
+            return raw
+        c2 = {"target": ("registry", "r/x:y"), "arch": "arm64", "read": read}
+        return stops(lambda: step_target(c2), 1) and not any(never in r for r in refs if never)
+    check("U2: manifests that are not a list stop plainly", lambda: target_stops(b'{"manifests": 1}'))
+    check("U2: manifests entries that are not objects stop plainly", lambda: target_stops(b'{"manifests": [1, "x"]}'))
+    check("U2: a description nested too deep stops plainly", lambda: target_stops(b"[" * 100000 + b"]" * 100000))
+    check("U2: a digest that is not sha256 and 64 hex digits is not used",
+          lambda: target_stops(json.dumps({"manifests": [{"digest": "sha256:" + "z" * 64,
+                                                          "platform": {"os": "linux", "architecture": "arm64"}}]}).encode(), "z" * 64))
+    check("U2: a digest of 200 KiB is not used",
+          lambda: target_stops(json.dumps({"manifests": [{"digest": "sha256:" + "a" * 204800,
+                                                          "platform": {"os": "linux", "architecture": "arm64"}}]}).encode(), "a" * 204800))
+    check("U2: layers past 1 TiB stop", lambda: target_stops(json.dumps(lay(1 << 40, 1)).encode()))
+    check("U2: a layer that is a list stops plainly", lambda: target_stops(b'{"layers": [[1]]}'))
+    check("U4: running the target with a different version staged says so",
+          lambda: "a different version is staged" in (nothing_new(names, mdig, "sha256:" + "9" * 64, True) or ""))
+    check("U4: ... and still stops with nothing to do", lambda: nothing_new(names, mdig, "sha256:" + "9" * 64, True) is not None)
+    check("U5: --to with a control character is a usage error", lambda: parse_args(["--to", "r/x\x1b[31m:y"]) is None)
+    check("U5: ... a tab inside", lambda: parse_args(["--to", "r/x\t:y"]) is None)
+    check("U5: ... a C1 control", lambda: parse_args(["--to", "r/x\x9b:y"]) is None)
+    check("H5: the room asked is 2.25 times the layers plus the margin", lambda: wants(4 << 30) == (9 << 30) + MARGIN)
+
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "socket")
+        plan, seen, held2 = [], [], []
+
+        def serve2(srv):
+            while True:
+                try:
+                    conn, _ = srv.accept()
+                except OSError:
+                    return
+                seen.append(json.loads(conn.makefile("rb").readline()))
+                delay, a = plan.pop(0) if plan else (0, {"ok": True, "held": 1})
+                time.sleep(delay)
+                conn.sendall((json.dumps(a) + "\n").encode())
+                if a.get("ok"):
+                    held2.append(conn)
+                else:
+                    conn.close()
+        srv = socket.socket(socket.AF_UNIX)
+        srv.bind(path)
+        srv.listen(4)
+        threading.Thread(target=serve2, args=(srv,), daemon=True).start()
+        c3 = {"need": 5, "want": 9, "socket": path, "busy_pause": 0.05, "busy_retry": 1}
+
+        def room3(seq):
+            plan[:] = seq
+            seen.clear()
+            c3["room"] = None
+            step_room(c3)
+            return c3["room"] is not None
+        check("U3: the time to ask again counts from the first Busy answer",
+              lambda: room3([(1.5, {"ok": False, "error": "Busy: x"}), (0, {"ok": True, "held": 9})]))
+        check("H5: the request carries bytes and want",
+              lambda: room3([]) and seen[-1].get("bytes") == 5 and seen[-1].get("want") == 9)
+        srv.close()
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
 

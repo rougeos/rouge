@@ -847,7 +847,8 @@ fn peer_uid(s: &UnixStream) -> Option<u32> {
 ///
 /// The hold lasts until the caller closes the connection, sends anything
 /// more (a protocol error: F15), or `space::HOLD_CEILING` from its start.
-/// The caller must not half-close its end (shutdown for writing): the
+/// Bytes after the request's line, even in the same write, are refused
+/// (H4). The caller must not half-close its end (shutdown for writing): the
 /// service reads that as the end of the hold.
 fn op_room(stream: &UnixStream, req: &Value) -> Result<(space::Hold, Value), Value> {
     match peer_uid(stream) {
@@ -855,9 +856,22 @@ fn op_room(stream: &UnixStream, req: &Value) -> Result<(space::Hold, Value), Val
         Some(u) => return Err(json!({"error": format!("NotAllowed: room is for root only (the caller is user {u})")})),
         None => return Err(json!({"error": "NotAllowed: the caller could not be identified"})),
     }
+    let (bytes, want) = room_args(req)?;
+    space::hold_room(bytes, want)
+}
+
+/// A room request's (bytes, want): `bytes` what must be free (what bootc
+/// checks); `want`, if given, at least `bytes`, what the take-back aims at
+/// (what the update is expected to write: H5).
+fn room_args(req: &Value) -> Result<(u64, u64), Value> {
     let bytes = req.get("bytes").and_then(Value::as_u64).filter(|b| *b > 0)
         .ok_or_else(|| json!({"error": "bad request: \"bytes\" must be a number more than 0"}))?;
-    space::hold_room(bytes)
+    let want = match req.get("want") {
+        None => bytes,
+        Some(w) => w.as_u64().filter(|w| *w >= bytes)
+            .ok_or_else(|| json!({"error": "bad request: \"want\" must be a number at least \"bytes\""}))?,
+    };
+    Ok((bytes, want))
 }
 
 /// Wait until the caller closes its end ("closed"), sends anything
@@ -896,6 +910,7 @@ fn read_request(s: &mut UnixStream, line: &mut Vec<u8>) -> bool {
     let ok = loop {
         let n = match s.read(&mut b) {
             Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => break false,
         };
         if n == 0 {
@@ -922,6 +937,8 @@ fn serve_one(mut stream: UnixStream) {
     let t0 = Instant::now();
     let started = util::now_ns();
     let end = line.iter().position(|&c| c == b'\n').unwrap_or(line.len());
+    // Anything after the first line (read with it, whatever the grouping).
+    let trailing = end + 1 < line.len();
     let parsed = serde_json::from_slice::<Value>(&line[..end]);
     let mut hold: Option<space::Hold> = None;
     util::zero_bytes(&mut line);
@@ -930,7 +947,11 @@ fn serve_one(mut stream: UnixStream) {
             let op = s(&req, "op").unwrap_or("").to_string();
             let user = s(&req, "user").unwrap_or("").to_string();
             util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
-            let r = if op == "room" {
+            let r = if op == "room" && trailing {
+                // A protocol error, however the reads were grouped: nothing
+                // is held (H4).
+                Err(json!({"error": "bad request: bytes after the room request's line (a caller that holds sends nothing more)"}))
+            } else if op == "room" {
                 op_room(&stream, &req).map(|(h, v)| {
                     hold = Some(h);
                     v
@@ -1047,5 +1068,31 @@ mod tests {
         assert_eq!(how, "sent");
         assert!(t.elapsed() < std::time::Duration::from_secs(1));
         drop(a);
+    }
+
+    // H4 (T262, review round 2): bytes after a room request's first line
+    // are a protocol error, however the reads were grouped: answered,
+    // nothing held.
+    #[test]
+    fn h4_bytes_after_the_first_line_of_a_room_request_hold_nothing() {
+        use std::io::{BufRead, Write};
+        let (mut a, b) = UnixStream::pair().unwrap();
+        a.write_all(b"{\"op\":\"room\",\"bytes\":1048576}\n{\"op\":\"ping\"}\n").unwrap();
+        let t = std::thread::spawn(move || serve_one(b));
+        let mut line = String::new();
+        std::io::BufReader::new(&a).read_line(&mut line).unwrap();
+        t.join().unwrap();
+        let v: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(v["ok"], json!(false), "{v}");
+        assert!(v["error"].as_str().unwrap_or("").starts_with("bad request"), "{v}");
+    }
+
+    // H5: `want`, at least `bytes`; without it, `bytes`.
+    #[test]
+    fn h5_a_room_request_may_want_more_than_it_needs() {
+        assert_eq!(room_args(&json!({"op": "room", "bytes": 5, "want": 12})).unwrap(), (5, 12));
+        assert_eq!(room_args(&json!({"op": "room", "bytes": 5})).unwrap(), (5, 5));
+        assert!(room_args(&json!({"op": "room", "bytes": 5, "want": 4})).is_err());
+        assert!(room_args(&json!({"op": "room", "bytes": 5, "want": "x"})).is_err());
     }
 }
