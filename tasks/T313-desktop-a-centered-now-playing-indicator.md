@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:21Z
+updated: 2026-12-21T11:30Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -139,6 +139,23 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T11:20Z agent, state: seen
 - 2026-12-21T11:21Z agent: working on it: fade to black between the item and the panel, and a shorter, snappier curve
 - 2026-12-21T11:21Z owner: The notch expanded state (next song) should have the same height as the menu bar, and a bit more space around the content.
+- 2026-12-21T11:22Z owner: During the zoom animation, the initial content doesn't appear to be growing at the same rate as the pill. Check the freeze frames to see what I mean.
+- 2026-12-21T11:22Z owner: The content should be inside the pill at all times.
+- 2026-12-21T11:26Z agent, iteration 10: Iteration 10, after your eighth note (commit f1b302a7, no rebuild).
+  - Fade to black:
+  - The item fades out with a blur in the first 0.1 s. The panel's content fades in with a blur only from halfway, so in between there is only black.
+  - On the way back it is the other way round: the panel's content fades first, and the item comes back from halfway.
+  - Snappier:
+  - The growth now takes 0.3 s, eased in and out strongly (it was a 0.5 s spring with a little bounce).
+  - A new Panel row of switches tries 0.2, 0.3 and 0.4 s, and three strengths of the curve: medium, strong (the default) and strongest.
+  - One thing to watch for:
+  - The eased curve is a stand-in until the framework has a real ease-in-out for moves (T339).
+  - Unlike the spring, it does not keep its speed when it is turned around half-way. So if the pointer goes in and out quickly, the panel may jump.
+  - The times and curves are proposals.
+  - your turn: which time and curve feel right, and is the fade to black what you meant?
+- 2026-12-21T11:30Z owner: Let's have a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap. Also, the curves are still not good. Look up the dynamic island curves online (and timing).
+  - Notch version is pretty good for now.
+- 2026-12-21T11:30Z agent, state: seen
 
 ## Done when
 
@@ -219,3 +236,11 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
 - 2026-12-21T11:21Z Owner, 2026-12-21 11:20Z, in the thread:
   - "That's much better for the animation, but it should be a fade to black instead of a cross fade."
   - "Also, the animation needs to be more snapping (shorter total time, and strong curve to ease in and out)."
+- 2026-12-21T11:26Z Iteration 10 (f1b302a7, local):
+  - fade to black: the item fades out first (0.1 s), the panel's content only from halfway; reversed on the way back
+  - grow on a timed ease-in-out, 0.3 s by default; Panel switches for 0.2/0.3/0.4 s and three curve strengths
+  - the curve is a stand-in with a hair of dip so the resolver plays it exactly; replaced when T339 lands (the coordinator's ruling, agentcom #624)
+  - checked that the resolver turns the curves into timed motion (d 0.3, e [0.8,-0.001,0.2,1]); tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:30Z Owner, 2026-12-21 11:30Z, in the thread:
+  - "Let's have a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap. Also, the curves are still not good. Look up the dynamic island curves online (and timing)."
+  - "Notch version is pretty good for now."

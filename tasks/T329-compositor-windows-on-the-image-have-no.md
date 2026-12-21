@@ -5,7 +5,7 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:07Z
+updated: 2026-12-21T11:29Z
 ---
 
 ## Goal
@@ -45,3 +45,5 @@ Windows on the image have the design's shadow, and a refused piece still leaves 
   - A larger radius at scale 2, or a larger scale, gets the shadow made in code.
   - So the store's worst case stays 104 MiB. A piece at radius 10: 205 KiB at 1x, 816 KiB at 2x (was 53 and 212).
   - Locally after it: clippy, unit tests, and the shadow, frames, painter and pieces steps on pixman and GLES, 0 failed.
+- 2026-12-21T11:29Z Runs on 33259ee2 green: desktop 50785640619 success; kit 50785640669 success, with the painter's job against our compositor. painter.app.scale-1 and scale-2 shadows-accepted PASS: every window shadow (light and dark, active and inactive, radius 10 and 18) painted, none refused (sides 229 and 245 at 1x, 457 and 489 at 2x).
+  - Pushed ba8dd278 (the bound kept at 512; touches only the compositor, so no kit run): desktop run 50790662174 going.

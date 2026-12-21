@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:20Z
+updated: 2026-12-21T11:29Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -136,6 +136,16 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - I'm not seeing the new animated text logic? Or at least it's still clipping, there should be an option for that now.
 - 2026-12-21T11:19Z agent, state: seen
 - 2026-12-21T11:20Z agent, state: working on it: the ethernet icon, the lock animation in reverse, the animated time's clipping, and a cheaper blur
+- 2026-12-21T11:22Z agent, iteration 15: Ethernet: a Wired icon switch beside the screen when Machine is Desktop, with four to compare: Network (now the default), Cable, Port (the one you saw), Globe
+  - locking: Lock again now plays the sign-in backward. The lock screen comes in from grown and blurred to its place while the desktop shrinks back and blurs under it. The flakes do not fly backward; that would need a change in the scene, and I can make it if you want it
+  - the lag: the blur was driven by a value sent from the app every frame. It is now set once and the renderer eases it on its own, so there is far less work per frame. The blur itself still costs a full-screen pass, scene included. The blur knob has none, for comparing with the plain fade
+  - the animated time's clipping: the option (isClipped) is in the animated number's work, which is being verified and lands on main within the hour; I'll bring it in then and turn the clipping off on the time
+  - your turn: the lock animation, the wired icon, and whether the lag is better
+- 2026-12-21T11:24Z owner: During the lock animation, the time text appears to be animated in full pixels only, so the animation aliases. We need to support subpixel positioning.
+  - The icon: let's go with the "network" icon, with a tooltip.
+- 2026-12-21T11:24Z agent, state: seen
+- 2026-12-21T11:24Z agent, state: working on it: the network icon with a tooltip first; the time's pixel snapping I'm looking into
+- 2026-12-21T11:29Z agent, state: network icon with tooltip done; the time's pixel stepping is in our scene's shader: needs a rebuild, about 3 minutes
 
 ## Done when
 
@@ -186,3 +196,6 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The choice was a knob; now a Machine switch beside the screen. Main merged (f6685701), the module rebuilt in the worktree (178 s).
   - Sign-in zoom and blur (11:04Z remark): the whole screen grows to 1.1 and blurs to 8 pt as it fades; the desktop comes in from the same blur. Iteration 14 (d5b1b60d).
   - GNOME login/lock screen review posted in the thread: 15 cases ranked; asked which to design now.
+- 2026-12-21T11:22Z Owner, 2026-12-21 11:19Z, in the thread: 'Not sure that's a good icon for ethernet. / Locking should play the opposite animation. / Right now it's very laggy now that we've added the blur, so we'll have to see how that behaves on a dedicated system, because that's not viable this slow. We might have to revert to just fade if it's not better. / I'm not seeing the new animated text logic? Or at least it's still clipping, there should be an option for that now.'
+  - Four wired icons to compare; reverse animation on lock; blur no longer driven per frame. Iteration 15.
+  - The clip option is on the animated number's branch (T283), not on main yet; the coordinator lands it within the hour, then it is merged here.

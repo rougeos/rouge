@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:15Z
+updated: 2026-12-21T11:31Z
 ---
 
 ## Goal
@@ -169,3 +169,14 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - TEST image against main's run 50771433539: +1.85 MB x86_64, +1.94 MB aarch64 (uncompressed tar). Product images the same size to the byte.
   - The report os-coordinator asked for (#430) is sent: the opener's launch line, the failing-unit case, absence by name and by file, the costs, the pictures.
   - The pin push is held for T329's shadow fix, by the kit coordinator's ruling.
+- 2026-12-21T11:29Z For T330 (the dark strip), asked by the painter agent, read in a session with ours on the play image (run 50780190681, VM):
+  - The image has xdg-desktop-portal 1.22.1 and no backend at all: no /usr/share/xdg-desktop-portal, no portals.conf, no impl.
+  - So the portal exports no org.freedesktop.portal.Settings: ReadOne of org.freedesktop.appearance color-scheme fails at once with 'No such interface'. Outside a session the portal does not start (it wants graphical-session.target) and the call times out after 25 s.
+  - The portal is started by D-Bus activation, asked for by a kit-react process of the shell, about 0.19 s after the strip's process started.
+  - A shell surface draws dark without an answer; a window falls back to light. Sent to the painter agent.
+- 2026-12-21T11:31Z By hand in the VM, on the image of run 50780190681 (compositor at 54089050, so the first click and the fit of a too-tall window wait for the pin push):
+  - Tasks opened as the coming list line opens it (--size 1100x720 --title-bar hidden): its own toolbar with the three controls, no second bar, radius 18, the drag region and controls declared. At this pin its bottom (row 775) is under the strip's top (767), which the compositor at main's head fits.
+  - Tasks' zoom control: maximized to the usable area, 0,0 1280x767, above the strip, no radius. The first press on an inactive window only activated it, as at this pin.
+  - Full screen: no app of ours can ask for it on Linux (the framework has no request for it), and zenity's dialog does not. A GTK 3 window from Python that asks for it: fullscreen at 0,0 1280x800 over the strip. The way out is a pointer press with Control and the logo key held (the keys alone do nothing): it came out at once to normal, 600x400 under the pointer, framed by the painter, flagged as taken out. Its close control then closed it.
+  - The control socket: none left after rouge-session stop (wayland-1, its .control and .lock all gone); after a kill of ours the restarted compositor makes wayland-1 again and the stop after leaves nothing.
+  - Pictures kept locally: Tasks without its bar, the GTK window in full screen and after the way out, Tasks zoomed.

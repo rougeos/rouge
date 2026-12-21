@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T11:21Z
+updated: 2026-12-21T11:33Z
 ---
 
 ## Goal
@@ -97,3 +97,15 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Method note: the picture suite stops at its first failing script (set -e), so a probe that breaks an early picture check hides the later ones; F reran the two scripts batch A never reached.
   - Caret hung from the baseline (fe37b7e2): no check fails without it; since T207 nothing sets --caret-extent: font. Coordinator: a fourth drop candidate, dropped at the port with the core's font value. tokens.md's stale line corrected on Part 1.
   - LayerOnly (ec0203aa): shell.unavailable-exits-69 passes without it. New check patches.layer-only (our compositor, ordinary client, exit 69); probe G runs it with the patch taken away (workflow, with the compositor). Workflow probe runs: A, B, D, G = 4 of 6.
+- 2026-12-21T11:31Z port: fork tip 2538886d35 (patched-2026-12-21, pushed). Since b3806dcfa2:
+  - ported by hand onto upstream's scroll rework: scroll physics (1a2b6c35), release timestamps (e1d0b2a4), cross_axis_inert (d210d68b), glide helpers (c10f12dc), APPKIT_NATIVE with rubber length and Release::Average (6e3aa6d1), keep_end_in_view (8816a847), selection_one_shape without selection_follows (64c5dbfc)
+  - always_bounce (97a83b24): upstream now has El::always_bounce_x/y for touch drags; its API is kept, only our precise trackpad pan part is carried
+  - free pan (5132c7ee, ecae9f02, 65f15ce8) as one commit: upstream already steps a pan's coast through the fling's function, so that part of 65f15ce8 is upstream's own; min_lift_speed carried without release_gain
+  - dropped by the coordinator's ruling: the caret hung from the baseline (fe37b7e2), reverted on the branch (0c1d5b3e06, no rewrite of a published branch); kit/t042-rebase drops --caret-extent: font from the core with it (3c8345e8)
+  - not ported, waiting on probe D: 78297903, 6b310427, 30d8d9a9; held: the accesskit pair, 5c1ddd2d (Metal); parked: 752c5e70
+  - next: c1e61dbb (T315 edge fade), then the first full compile; the remote compile check queued at 11:19 is still waiting for a slot (two kit jobs running there)
+- 2026-12-21T11:31Z Part 1: the table 'What proves each patch' is written (kit/patches/rune/README.md), with rebase steps 4 to 6 (the accessibility tree, the macOS checks by hand, the reading of upstream).
+  - First full run of kit/t042-patch-checks started (arm64, x86_64, macOS, our compositor). It cannot be green yet: the stored accessibility tree is not recorded, because the remote machine's queue has held that job for 25 minutes. The run prints the tree, so it can be stored from its log.
+  - Still open: probe C's second batch (scroll bar, presence opt-in), probes D and G on the workflow.
+- 2026-12-21T11:33Z port: c1e61dbb (T315 edge fade) ported last (91a388c56d, pushed). All patches up to 3c837460 plus c1e61dbb are now on the fork branch except the held, parked and probe-D ones.
+  - waiting on the remote machine: my compile check (queued 11:19) is behind five other kit runs, with two running (one since 11:06); 14 minutes so far. Meanwhile the kit side of the branch (pins, features) goes on without a compile.
