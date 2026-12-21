@@ -1,11 +1,11 @@
 ---
 id: T326
 title: Mac variant: where its kernel source comes from
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:35Z
+updated: 2026-12-21T10:37Z
 ---
 
 ## Goal
@@ -48,7 +48,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] The owner's choice recorded in D193 The Mac work's coordinator has it in writing, with where the patches live in the build
+- [x] The owner's choice recorded in D193 The Mac work's coordinator has it in writing, with where the patches live in the build
 
 ## Log
 
@@ -59,3 +59,6 @@ Lean: 1
 - 2026-12-21T10:34Z answered: option 1 (Our own fork, patches there)
 - 2026-12-21T10:34Z Coordinator: the owner's answer read in this file: option 1, our own fork, with the patches there. It replaces the first answer of T302 (no GPL folder in this repository) and is the go-ahead to create the public repository. Being recorded as D195; the Mac work's coordinator told
 - 2026-12-21T10:35Z started
+- 2026-12-21T10:37Z checked: The owner's choice recorded in D193 The Mac work's coordinator has it in writing, with where the patches live in the build
+- 2026-12-21T10:37Z Coordinator: recorded as D195 (refines D193 and D122), with the working rules, spec 28 and the tracker; the Mac work's coordinator has it in writing (the fork by a pinned commit with a tag on each pinned commit, the element in os/elements/variants/apple/, the reading before the first push)
+- 2026-12-21T10:37Z done

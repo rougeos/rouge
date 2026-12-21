@@ -1,18 +1,20 @@
 ---
 id: D193
 title: The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository
-status: decided
+status: refined
 date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D195]
 refines: [D122, D177, D186]
 specs:
   - specs/28-hardware-profiles.md
 ---
 
 # D193: The Mac hardware work lives in this repository
+
+> **Refined the same day by [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md):** the kernel patches do not come into this repository after all. They live as commits in a kernel fork of our own, and there is no folder under the GPL here. What this record says about `hardware/apple/kernel/` and about vendoring the kernel's patches is kept below as it was decided, and no longer holds. The rest stands.
 
 The work that makes Rouge run on Apple Silicon Macs moves into this repository, in a top-level folder `hardware/apple/` that its own coordinator owns. Its kernel patches come too, in a folder of their own under the GPL. Its written notes on how Apple's hardware interfaces behave do not: they stay in a private repository and are never put in a public one.
 

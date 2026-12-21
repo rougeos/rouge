@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:31Z
+updated: 2026-12-21T10:37Z
 ---
 
 ## Goal
@@ -25,3 +25,8 @@ The form: the head commit's message names the suites it wants with words in squa
 ## Log
 
 - 2026-12-21T10:31Z started
+- 2026-12-21T10:36Z os/tools/ci-plan written (Python, standard library), with its self-test (37 cases, and a check that base.yml reads exactly what it writes).
+  - Words: [integrity], [integrity:TEST,GROUP], [updates], [accounts], [lint], [aarch64], [image], [all]; none means everything.
+  - base.yml: a first job plan (self-test, then the plan, a table in the run's summary); image-aarch64, both lints and the three test workflows need it and read its outputs.
+  - actionlint finds nothing new against main's base.yml (the same four findings about YAML anchors).
+- 2026-12-21T10:37Z Commit e1466fa6 pushed to base/ci-select, naming [integrity:product]: run 50781884740 (proof 1 of 2, the selective run).
