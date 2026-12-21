@@ -21,7 +21,7 @@ import { instantly, notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row, SegmentedControl, Select, Switch } from "@rouge-kit/components";
 import {
-  PLACES, PURPOSES, SETS, SLOW, STAGE, TEMPOS, at, describe, isRendererCurve, reduced, restTime, scaled, setById, stats, summary,
+  PLACES, PURPOSES, SETS, SLOW, STAGE, TEMPOS, at, describe, isRendererCurve, reduced, scaled, setById, stats, summary,
   type Curve, type MotionSet, type PurposeId, type Tempo, type Use,
 } from "./motion-set.ts";
 
@@ -144,9 +144,9 @@ const Controls = tiwi(Row)`
 `;
 
 const Note = tiwi.text`
+  w-[960px]
   text-xs
   text-secondary
-  max-w-[1200px]
 `;
 
 const Grid = tiwi(Row)`
@@ -166,6 +166,7 @@ const CellTitle = tiwi.text`
 `;
 
 const CellWhat = tiwi.text`
+  w-[300px]
   text-xs
   text-tertiary
 `;
@@ -182,8 +183,19 @@ const Buttons = tiwi(Row)`
 `;
 
 const Readout = tiwi.text`
+  w-[300px]
   text-xs
   text-secondary
+`;
+
+const LegendText = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const NoticeText = tiwi.text`
+  text-xs
+  text-tertiary
 `;
 
 const Desk = tiwi.view`
@@ -566,7 +578,7 @@ const NoticeCell: FC<CellProps> = props => {
       <view testID="ms-notice" spring={springOf(m.curves.slide!)} style={{ abs: [x, 52], w: 220, h: 64 }}>
         <Notice testID="ms-notice-fade" spring={springOf(m.curves.fade!)} style={{ abs: [0, 0], w: 220, h: 64, opacity: m.p.fade }}>
           <Label>Build finished</Label>
-          <CellWhat>The nightly image is ready.</CellWhat>
+          <NoticeText>The nightly image is ready.</NoticeText>
         </Notice>
       </view>
     </MotionCell>
@@ -667,7 +679,7 @@ export const Curves = entry("Motion: the curves, plotted (compare)", () => {
         <Select label="Reference" options={[{ value: "none", label: "No reference" }, ...SETS.filter((s) => s.kind === "reference").map((s) => ({ value: s.id, label: s.label }))]} value={k.reference} size="small" width={300} testID="mc-reference" onChange={(v) => setKnobs({ reference: v })} />
         <SegmentedControl label="Tempo" options={TEMPO_OPTIONS} value={k.tempo} size="small" testID="mc-tempo" onChange={(v) => setKnobs({ tempo: v })} />
       </Controls>
-      <Note>{`${purpose.label}: ${purpose.what} Place against time, 0 to ${PLOT.ms} ms (a line every 100 ms); the line across is the target.`}</Note>
+      <Note>{`${purpose.label}: ${purpose.what} Place against time, 0 to ${PLOT.ms} ms (a line every 100 ms); the line across is the target. At rest means within 0.1% of the travel from then on. Where two sets share a curve, the later one is drawn over the earlier.`}</Note>
       <Plot curves={curves} lo={-0.05} hi={1.12} h={PLOT.h} testID="mc-plot" />
       <Note>{`The end, magnified: ${PLOT.end.lo} to ${PLOT.end.hi} of the travel. A soft end flattens onto the line; a curve that ends at speed meets it at an angle; one that passes it rises above.`}</Note>
       <Plot curves={curves} lo={PLOT.end.lo} hi={PLOT.end.hi} h={PLOT.end.h} testID="mc-end" />
@@ -677,7 +689,7 @@ export const Curves = entry("Motion: the curves, plotted (compare)", () => {
           return (
             <Legend key={c.id}>
               <Swatch $ink={c.ink} />
-              <Readout>{`${c.label}: ${describe(c.curve)} · 50% at ${s.t50} ms · ${summary(c.curve)}${c.curve.kind === "spring" ? ` · within 0.1% from ${Math.round(restTime(c.curve) * 1000)} ms` : ""}`}</Readout>
+              <LegendText>{`${c.label}: ${describe(c.curve)} · 50% at ${s.t50} ms · ${summary(c.curve)}`}</LegendText>
             </Legend>
           );
         })}

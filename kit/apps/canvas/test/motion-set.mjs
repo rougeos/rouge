@@ -17,6 +17,8 @@ import { PLACES, SETS, restTime, setById } from "../entries/motion-set.ts";
 
 const kit = resolve(import.meta.dirname, "../../..");
 const live = process.argv.includes("--live");
+// `--sets=a,today` plays only these sets (to look into one); every set by default.
+const only = process.argv.find((a) => a.startsWith("--sets="))?.slice(7).split(",");
 const ENTRY = "Foundations/Motion/Motion: the standard set (compare)";
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"} motion-set.${name}: ${detail}`); };
@@ -59,7 +61,7 @@ try {
   await c.open(ENTRY);
   await c.stage({ appearance: "light", scale: 1 });
 
-  for (const id of ["a", "b", "c", "today"]) {
+  for (const id of ["a", "b", "c", "today"].filter((x) => !only || only.includes(x))) {
     const set = setById(id);
     await c.knobs({ set: id, tempo: "proposed", slow: false, reduce: false, ...ALL_IN });
     await sleep(1200);
@@ -76,6 +78,9 @@ try {
           : Math.abs(after - m.read({ bounds: end.target })) < 0.01;
         const travelled = Math.abs(Math.abs(after - before) - m.travel) < (isScale ? 1e-4 : 0.01);
         const faded = !fade || Math.abs(fade.opacity - (isIn ? 1 : 0)) < 1e-4;
+        if (end.moving) {
+          console.log(`still moving: ${JSON.stringify(end)}; the inner element: ${JSON.stringify(fade ?? await c.drawn(`#${m.id}-fade`).catch(() => null))}`);
+        }
         check(`${name}.at-rest`, !end.moving && atTarget && travelled && faded,
           `from ${before} to ${after} (layout ${JSON.stringify(end.target)}, travel ${m.travel}); moving ${end.moving} ${waited + 200} ms after the sampling${fade ? `; opacity ${fade.opacity}` : ""}`);
         // It moved: some samples strictly between the start and the end.
