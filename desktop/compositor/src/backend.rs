@@ -19,7 +19,7 @@ use smithay::{
         pixman,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{Physical, Size, Transform},
+    utils::{Physical, Size},
     wayland::presentation::Refresh,
 };
 
@@ -78,6 +78,14 @@ impl Backend {
         }
     }
 
+    /// The next frame drawn in full (a change of scale).
+    pub fn redraw_all(&mut self) {
+        match self {
+            Backend::Headless(h) => h.age = 0,
+            Backend::Udev(u) => u.redraw_all(),
+        }
+    }
+
     pub fn describe(&self) -> String {
         match self {
             Backend::Headless(h) => format!("headless, {}", h.desc),
@@ -107,7 +115,8 @@ pub struct Headless {
 }
 
 impl Headless {
-    pub fn new(choice: RendererChoice, size: Size<i32, Physical>, scale: f64) -> Result<Headless, String> {
+    /// The output's damage follows its scale (`from_output`).
+    pub fn new(choice: RendererChoice, size: Size<i32, Physical>, output: &smithay::output::Output) -> Result<Headless, String> {
         let gfx = match choice {
             RendererChoice::Pixman => pixman_gfx(size)?,
             RendererChoice::Gles => gles_gfx(size)?,
@@ -125,7 +134,7 @@ impl Headless {
             gfx,
             desc,
             size,
-            damage: OutputDamageTracker::new(size, scale, Transform::Normal),
+            damage: OutputDamageTracker::from_output(output),
             age: 0,
             last_frame: None,
             seq: 0,

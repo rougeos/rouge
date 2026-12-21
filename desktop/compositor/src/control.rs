@@ -2,9 +2,10 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `test_click`, `test_drag`, `test_key` and `close`, which answer
-//! only on the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`,
-//! for the check.
+//! except `set_scale` (a development tool: the display's scale, until a
+//! setting exists), and `test_click`, `test_drag`, `test_key` and `close`,
+//! which answer only on the headless backend started with
+//! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
@@ -17,6 +18,11 @@
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames
+//!   {"cmd":"scale"}     each output's scale, its default and what that
+//!                       was made from (scale.rs)
+//!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
+//!                       from 0.25 to 8, kept in 120ths, or "default");
+//!                       `output` may name it (there is one)
 //!
 //! Test input only (the check's): `test_click`, `test_drag`, `test_key`,
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
@@ -71,6 +77,10 @@ enum Request {
     Windows,
     Picture,
     Frames,
+    /// Each output's scale, its default and why.
+    Scale,
+    /// An output's scale set: a number, or "default".
+    SetScale { scale: Value, output: Option<String> },
     /// Test input, refused unless the check turned it on (headless only).
     TestClick { x: f64, y: f64 },
     /// Press at (x, y), move to (to_x, to_y), release.
@@ -421,6 +431,20 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             })
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
+        Request::Scale => json!({"ok": true, "outputs": [scale_report(state)]}),
+        Request::SetScale { output: Some(name), .. } if name != state.output.name() => {
+            json!({"ok": false, "error": format!("no output {name:?}")})
+        }
+        Request::SetScale { scale, .. } => {
+            let want = match &scale {
+                Value::String(s) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                v => v.as_f64(),
+            };
+            match want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| state.set_scale(s)) {
+                Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state)}),
+                Err(e) => json!({"ok": false, "error": e}),
+            }
+        }
         Request::Frames => json!({"ok": true, "frames": state.frames, "uptime_ms": state.ms_since_start()}),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestPieceClear
@@ -553,6 +577,26 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
     };
     (answer, None)
+}
+
+/// What `scale` says of the output.
+fn scale_report(state: &Comp) -> Value {
+    let scale = state.scale();
+    let mode = state.output.current_mode();
+    let logical = state.output_rect().size;
+    let d = state.output.user_data().get::<crate::scale::Defaults>();
+    json!({
+        "name": state.output.name(),
+        "scale": scale,
+        "scale_120": (scale * 120.0).round() as u32,
+        "whole": crate::scale::whole(scale),
+        "size": mode.map(|m| [m.size.w, m.size.h]),
+        "logical": [logical.w, logical.h],
+        "default": d.map(|d| d.default),
+        "why": d.map(|d| d.why.clone()),
+        "physical_mm": d.and_then(|d| d.panel.mm).map(|(w, h)| [w, h]),
+        "internal": d.map(|d| d.panel.internal),
+    })
 }
 
 fn windows(state: &Comp) -> Vec<Value> {

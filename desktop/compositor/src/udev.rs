@@ -137,6 +137,9 @@ pub struct UdevOpen {
     drm_mode: smithay::reexports::drm::control::Mode,
     pub mode: Mode,
     pub connector_name: String,
+    /// The panel's pixels, physical size (from the EDID, through the
+    /// kernel) and kind, for the default scale (scale.rs).
+    pub panel: crate::scale::Panel,
 }
 
 /// GL_RENDERER of a GLES renderer ("llvmpipe (LLVM ...)", a GPU's name).
@@ -269,6 +272,11 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
     let drm_mode =
         info.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)).copied().unwrap_or(info.modes()[0]);
     let connector_name = format!("{}-{}", info.interface().as_str(), info.interface_id());
+    // A laptop's own panel: eDP, LVDS or DSI (D208's two densities).
+    let internal = matches!(info.interface(), connector::Interface::EmbeddedDisplayPort | connector::Interface::LVDS | connector::Interface::DSI);
+    let (w, h) = drm_mode.size();
+    let panel = crate::scale::Panel { px: (w as i32, h as i32), mm: info.size(), internal };
+    tracing::info!(connector = %connector_name, mm = ?info.size(), internal, "the panel");
     tracing::info!(connector = %connector_name, mode = ?drm_mode, renderer = %renderer_desc, "the screen");
 
     Ok(UdevOpen {
@@ -286,6 +294,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
         drm_mode,
         mode: Mode::from(drm_mode),
         connector_name,
+        panel,
     })
 }
 
@@ -396,6 +405,13 @@ impl UdevOpen {
             // activation draws the first frame.
             active,
         })
+    }
+}
+
+impl Udev {
+    /// The next frame drawn in full (a change of scale).
+    pub fn redraw_all(&mut self) {
+        on_screen!(&mut self.screen, |_m, o| o.reset_buffers());
     }
 }
 

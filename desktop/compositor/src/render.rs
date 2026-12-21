@@ -14,7 +14,7 @@ use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
-            Bind, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture,
+            Bind, ExportMem, ImportAll, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
             damage::OutputDamageTracker,
             element::{
                 AsRenderElements, Kind, RenderElementStates,
@@ -124,6 +124,15 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let scale = s.output.current_scale().fractional_scale();
+    // A buffer drawn at a lower scale than the output's is enlarged: at a
+    // whole scale by repeating its pixels (each becomes an exact block, so
+    // it stays sharp-edged and nothing is gained by smoothing), at a
+    // fractional one smoothed (a pixel cannot become a block of 1.5).
+    // Shrinking is always smoothed. (scale.rs; the proposal, section 6.)
+    let up = if scale.fract() == 0.0 { TextureFilter::Nearest } else { TextureFilter::Linear };
+    if let Err(e) = r.upscale_filter(up) {
+        tracing::warn!("the renderer's filter: {e:?}");
+    }
     let mut out = Vec::new();
     if let Some(pos) = s.pointer {
         match s.cursor {

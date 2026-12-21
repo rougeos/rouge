@@ -98,6 +98,14 @@ pub struct WinData {
     pub radius: Option<u32>,
     /// Its frame's own copies (frames.rs).
     pub frame: crate::frames::WinFrame,
+    /// Where the compositor last placed it (`place`): a window still there
+    /// when the scale changes is placed again by the same rule (scale.rs).
+    pub placed: Option<Point<i32, Logical>>,
+}
+
+/// Where the compositor last placed a window, if it did.
+pub fn placed_at(w: &Window) -> Option<Point<i32, Logical>> {
+    w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().placed)
 }
 
 // Some protocol states are only held so their globals live.
@@ -569,16 +577,36 @@ impl Comp {
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().step = Some(n);
         }
+        self.place_at_step(window, n)
+    }
+
+    /// A window still where it was placed, placed again by the same rule at
+    /// the same step (scale.rs, after a change of scale).
+    pub fn place_again(&mut self, window: &Window) -> Point<i32, Logical> {
+        match window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step) {
+            Some(n) => self.place_at_step(window, n),
+            None => self.place(window),
+        }
+    }
+
+    /// The place of a window at a step of the cascade: centred on the usable
+    /// area, never past its top or left edge, 32 points a step from there.
+    fn place_at_step(&mut self, window: &Window, n: i32) -> Point<i32, Logical> {
+        let out = self.usable_rect();
+        let size = crate::shape::geometry(window).size;
         // A server frame's bar is above the content, and on the output.
         let bar = if window.toplevel().is_some_and(crate::decorations::decorated) { crate::decorations::BAR } else { 0 };
         let x = out.loc.x + (out.size.w.saturating_sub(size.w) / 2).max(0) + 32 * n;
         let y = out.loc.y + bar + (out.size.h.saturating_sub(size.h + bar) / 2).max(0) + 32 * n;
+        if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+            d.borrow_mut().placed = Some((x, y).into());
+        }
         (x, y).into()
     }
 
     /// The output in the popup's parent's coordinates. The popup's offsets
     /// are the client's numbers: the sums saturate rather than overflow.
-    fn unconstrain_popup(&self, popup: &PopupSurface) {
+    pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
         fn sub(a: Point<i32, Logical>, b: Point<i32, Logical>) -> Point<i32, Logical> {
             (a.x.saturating_sub(b.x), a.y.saturating_sub(b.y)).into()
         }
@@ -1054,8 +1082,16 @@ impl CompositorHandler for Comp {
         &client.get_data::<ClientState>().unwrap().compositor_state
     }
 
+    /// Every surface is told the output's scale from the start (scale.rs),
+    /// so that its first buffer can be drawn at it.
+    fn new_surface(&mut self, surface: &WlSurface) {
+        self.tell_scale_one(surface);
+    }
+
     fn commit(&mut self, surface: &WlSurface) {
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        // (Sent only if it changed since the surface was last told.)
+        self.tell_scale_one(surface);
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
             root = parent;
@@ -1353,7 +1389,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), placed: None }));
         self.unmapped.push(window);
     }
 
