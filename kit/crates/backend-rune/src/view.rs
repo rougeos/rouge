@@ -339,10 +339,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     } else {
         e = motion::apply(e, &plan, p.matched.is_some());
     }
-    // How the children this batch removes leave, whatever their own exit (a counter's digits).
-    if let Some(t) = st.child_exit.and_then(paint::transition) {
-        e = e.child_exit(t)
-    }
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }

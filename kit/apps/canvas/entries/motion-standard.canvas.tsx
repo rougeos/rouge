@@ -485,10 +485,8 @@ const MotionCell: FC<MotionCellProps> = props => {
 
 const PanelCell: FC<CellProps> = props => {
   const { settings, isOn } = props;
-  // The panel fades only under reduced motion: a channel that is stepped but not drawn would make
-  // commits that change nothing, and an instant commit that changes nothing leaves the next
-  // commit instant too (packages/react/src/reconciler.ts: `flush` returns before it clears
-  // `pendingAnimate`), so the next motion pressed would jump.
+  // The panel fades only under reduced motion, so its fade is stepped only then: stepping a value
+  // nothing draws would only make commits that change nothing.
   const m = usePlayed("panel", isOn, settings, settings.isReduced
     ? { slide: { purpose: "move", part: "space" }, fade: { purpose: "move", part: "fade" } }
     : { slide: { purpose: "move", part: "space" } });

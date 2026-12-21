@@ -7,7 +7,8 @@
 // - in the sets proposed without bounce (the candidates), no sample passes the target;
 // - every reference set's popover opens and comes to rest;
 // - in slow motion a spring takes about five times as long;
-// - with reduced motion the panel does not travel: it fades in place.
+// - with reduced motion the panel does not travel: it fades in place;
+// - the first motion after an instant commit that changed nothing travels (it used to jump).
 //
 //   node apps/canvas/test/motion-set.mjs [--live]
 // The exit status is the number of failed checks.
@@ -74,6 +75,26 @@ try {
   await c.open(ENTRY);
   await c.stage({ appearance: "light", scale: 1 });
 
+  // The first motion after an instant commit that changed nothing travels (T291). The control
+  // API lands its changes at once (`instantly`); setting the stage to what it already is commits
+  // nothing. The React renderer used to keep that commit's "land at once" for the next batch,
+  // so the next motion jumped: the first motion of this check did, until the fault was fixed.
+  {
+    const m = MOTIONS[0];
+    current = "a";
+    await c.knobs({ set: "a", tempo: "proposed", slow: false, reduce: false, ...ALL_IN });
+    await sleep(1200);
+    await c.stage({ appearance: "light", scale: 1 });
+    const before = m.read(await c.drawn(`#${m.id}`));
+    const { values, end } = await play(c, m, false, span(setById("a"), m) + 400);
+    const after = m.read(end);
+    const lo = Math.min(before, after), hi = Math.max(before, after), margin = (hi - lo) * 0.03;
+    const between = values.filter((v) => v > lo + margin && v < hi - margin).length;
+    check("after-empty-instant.moves", hi - lo > 100 && between >= 2, `the panel from ${before} to ${after}: ${between} of ${values.length} samples between`);
+    await c.knobs({ panel: true });
+    await sleep(1000);
+  }
+
   for (const id of ["a", "b", "c", "today"].filter((x) => !only || only.includes(x))) {
     const set = setById(id);
     current = id;
@@ -81,22 +102,9 @@ try {
     await sleep(1200);
     for (const m of MOTIONS) {
       for (const isIn of [false, true]) {
-        let before = m.read(await c.drawn(`#${m.id}`));
-        let { values, end, fade, waited } = await play(c, m, isIn, span(set, m) + 400);
-        let after = m.read(end);
-        // The first motion after the entry opens is seen to jump: an instant commit that changed
-        // nothing leaves the next commit instant too (a fault of the React renderer's `flush`,
-        // reported with T291; the page avoids it otherwise). A motion with fewer than two frames
-        // between its ends is played once more (back, then again), and the check says so.
-        const lo0 = Math.min(before, after), hi0 = Math.max(before, after), margin0 = (hi0 - lo0) * 0.03;
-        let replayed = "";
-        if (values.filter((v) => v > lo0 + margin0 && v < hi0 - margin0).length < 2) {
-          await play(c, m, !isIn, span(set, m) + 400);
-          before = m.read(await c.drawn(`#${m.id}`));
-          ({ values, end, fade, waited } = await play(c, m, isIn, span(set, m) + 400));
-          after = m.read(end);
-          replayed = " (played a second time: the first jumped)";
-        }
+        const before = m.read(await c.drawn(`#${m.id}`));
+        const { values, end, fade, waited } = await play(c, m, isIn, span(set, m) + 400);
+        const after = m.read(end);
         const isScale = m.key === "popover";
         const tol = isScale ? TOL.scale : TOL.place;
         const name = `${id}.${m.key}.${isIn ? "in" : "out"}`;
@@ -113,7 +121,7 @@ try {
         // It moved: some samples strictly between the start and the end.
         const lo = Math.min(before, after), hi = Math.max(before, after), margin = (hi - lo) * 0.03;
         const between = values.filter((v) => v > lo + margin && v < hi - margin).length;
-        check(`${name}.moves`, between >= 2, `${between} of ${values.length} samples between ${before} and ${after}${replayed}`);
+        check(`${name}.moves`, between >= 2, `${between} of ${values.length} samples between ${before} and ${after}`);
         if (set.isSettledWithoutBounce) {
           const sign = Math.sign(after - before);
           const past = Math.max(0, ...values.map((v) => sign * (v - after)));

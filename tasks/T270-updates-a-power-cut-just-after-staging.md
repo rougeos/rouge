@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:24Z
+updated: 2026-12-21T05:26Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -171,3 +171,4 @@ Lean: 1
   - 9fe80ca2 base.yml builds this branch (drop at merge).
   - Base run 50734787378, waited on with an end at 110 minutes.
 - 2026-12-21T05:24Z Window after rollback on aarch64, second watch: the same (writes reach the partition at 27, 63 and 158 s after bootc rollback; at 63 and 158 s after bootc switch); n=2 each.
+- 2026-12-21T05:26Z Coordinator: base/bootc-sync is pushed by the agent (9fe80ca2; 11 files, +779/-13; run 50734787378): the patch with its four places, the cleaner with its unit and tests, part P of the updates tests (3 cuts after a rollback, 3 resets inside the finalize, 2 cuts after a switch, and the cleaner's VM check), and the ordering-cycle check on every test start. Both outside readers are started on the patch and the cleaner, from an empty folder outside the repository holding only the prompt, with the project's name replaced in it

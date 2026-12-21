@@ -69,7 +69,7 @@ export const LockControls: FC<LockControlsProps> = props => {
           align="end"
           entries={[strings.screenReader, strings.largerText, strings.highContrast, strings.onScreenKeyboard].map(v => ({ value: v, label: v, isChecked: aids.includes(v) }))}
           testID="lock-accessibility"
-          trigger={t => <IconButton icon={hand} label={strings.accessibility} isRound {...t} />}
+          trigger={<IconButton icon={hand} label={strings.accessibility} isRound />}
           onAction={toggle}
         />
         <Menu
@@ -77,7 +77,7 @@ export const LockControls: FC<LockControlsProps> = props => {
           align="end"
           entries={strings.layouts.map(v => ({ value: v, label: v, isChecked: v === layout }))}
           testID="lock-layout"
-          trigger={t => <Button isPill label={`${strings.keyboardLayout}: ${layout}`} {...t}>{layout}</Button>}
+          trigger={<Button isPill label={`${strings.keyboardLayout}: ${layout}`}>{layout}</Button>}
           onAction={setLayout}
         />
         <Menu
@@ -85,7 +85,7 @@ export const LockControls: FC<LockControlsProps> = props => {
           align="end"
           entries={[{ value: "sleep", label: strings.sleep }, { value: "restart", label: strings.restart }, { value: "off", label: strings.shutDown }]}
           testID="lock-power"
-          trigger={t => <IconButton icon={power} label={strings.power} isRound {...t} />}
+          trigger={<IconButton icon={power} label={strings.power} isRound />}
           onAction={() => undefined}
         />
       </Pill>
