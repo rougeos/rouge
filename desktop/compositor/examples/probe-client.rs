@@ -39,6 +39,7 @@
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
 //!                                                `extra ... newbind` windows stay)
 //!   nopong on|off                                stop (or go on) answering pings, even while reading
+//!   pong-delay MS                                answer each ping MS after it came (0: at once)
 //!   input-empty                                  an empty input region on the toplevel's surface
 //!   noack on|off                                 stop (or go on) acknowledging configures
 //!   ack-last                                     acknowledge the last configure once: the configures that follow
@@ -273,6 +274,8 @@ struct State {
     drag: Option<(WlDataSource, WlDataDevice, WlDataDeviceManager)>,
     /// Do not answer pings (`nopong on`), even while reading.
     nopong: bool,
+    /// Answer a ping this long after it came (`pong-delay`).
+    pong_delay: Duration,
     /// The last xdg_toplevel.configure_bounds, and whether a new window
     /// takes it (`toplevel ... bounds`).
     bounds: Option<(i32, i32)>,
@@ -861,6 +864,10 @@ fn main() {
             }
             ["nopong", on] => {
                 cx.state.nopong = *on == "on";
+                "ok".into()
+            }
+            ["pong-delay", ms] => {
+                cx.state.pong_delay = Duration::from_millis(ms.parse().unwrap());
                 "ok".into()
             }
             ["move"] => {
@@ -1640,6 +1647,7 @@ impl Dispatch<XdgWmBase, ()> for State {
         if let xdg_wm_base::Event::Ping { serial } = ev {
             st.pings += 1;
             if !st.nopong {
+                std::thread::sleep(st.pong_delay);
                 wm.pong(serial);
             }
         }
