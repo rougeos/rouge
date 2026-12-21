@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T23:14Z
+updated: 2026-12-21T23:30Z
 ---
 
 ## Goal
@@ -351,3 +351,13 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Merged main (a626c3c8, T360; T356's backend line) into kit/t042-rebase as 669deb60.
   - The port keeps its own pin, 8f5f1541, which carries 922c13dc as ceb4dedd.
   - Pushed with x86_64, macos and painter asked for.
+- 2026-12-21T23:30Z Port (t042-port), 23:35. VoiceOver check on the macOS test VM, kit's demo, at both pins: nothing is less at the new pin.
+  - Basics, tasks and the 10,000-row list: every caption is identical, except three where the new pin is more exact.
+  - Typing into an empty field no longer says 'selection replaced'.
+  - Extending a selection by a letter says 'h, selected'.
+  - A task's checkbox now toggles through VoiceOver at both pins (it did not on 2026-12-15).
+  - The AX trees are identical but for one field's selected range, which the new pin reports.
+  - Spelling on macOS at the port: marks are drawn on the VM in a real window, in the offscreen host and in kit-canvas snapshot (13 runs), identical to the old pin. The loss seen on the owner's Mac is not reproduced.
+  - Candidate causes: upstream's new main-thread guard on the system spell checker, or a reply later than the picture.
+  - Right-click suggestions: none at either pin, as the entry's note says.
+  - VoiceOver was turned off afterwards and the session ended.

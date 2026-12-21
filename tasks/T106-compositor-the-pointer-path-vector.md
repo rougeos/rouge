@@ -5,7 +5,9 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:15Z
+updated: 2026-12-21T23:29Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T101
 ---
 
@@ -21,9 +23,27 @@ D83 (owner, 2026-12-17): the compositor
 
 For when the shell's compositor is built (D66); not started. Before it: measure which toolkits rescale a theme's cursor bitmaps, which settles Q98.
 
+## Choice
+
+Cursors for programs that send pixels instead of naming a cursor (older toolkits, GTK3's old cursor names, every X11 program). You proposed a theme of colored squares that the compositor recognizes and replaces with our vector cursor.
+
+Measured (GTK3, GTK4, Qt 6 and SDL3 against our compositor at 1, 1.5 and 2):
+- Current toolkits name their cursor, and already get our vector set. Nothing to do there.
+- A program that sends pixels shows, on today's image, a tiny blocky two-color arrow (10 by 16 pixels, half size on a 2x screen), because the image has no cursor theme.
+- Nothing rescales a theme's pictures on the way: they arrive exact. So recognizing them works with real pictures too, and squares are not needed for it.
+- With squares, any miss (an app container with its own theme copy, a size we did not ship) shows the person a colored square instead of a cursor.
+
+Which way?
+
+1. Our real cursors as a bitmap theme on the image (24, 36, 48, 72 px). No compositor change. Recognizing them to draw the vector one is added later, only if the blur at 1.5 or the spinner's rate bothers you
+2. Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews)
+3. Colored squares as first proposed, recognized and replaced
+
+Lean: 1
+
 ## Done when
 
-- [ ] A measurement of what X11 programs and the common toolkits send for a themed cursor (exact pixels or rescaled), with Q98 put to the owner.
+- [x] A measurement of what X11 programs and the common toolkits send for a themed cursor (exact pixels or rescaled), with Q98 put to the owner.
 - [ ] The compositor draws the standard kinds from the vector set at scale 1, 1.5 and 2, the busy cursors turning at the display's rate.
 - [ ] A program's bitmap of a standard cursor is replaced; a custom picture and a hidden pointer are honoured.
 - [ ] Checked by the coordinator and on main.
@@ -35,3 +55,17 @@ For when the shell's compositor is built (D66); not started. Before it: measure 
 - 2026-12-21T23:14Z started
 - 2026-12-21T23:14Z Started by the compositor agent, as the coordinator ordered (2026-12-21): first the measurement for Q98 (what X11 programs and the common toolkits send for a themed cursor: the theme's exact pixels, or rescaled), half a day at most; then a proposal for how the compositor draws the vector set, for the coordinator's ruling, before any building. Branch kit/t106-cursors when building starts.
 - 2026-12-21T23:15Z Started 2026-12-21. The compositor agent's correction, accepted: most of the second item is on main since T312 (the vector set drawn by the painter at the output's scale, kinds taken by name, the compositor's own states, the busy cursors from the painter's sheet, a client's own surface drawn as it is, hidden honoured). What is left there is listed and closed small (scale 1.5, the spinner's rate, a stale README paragraph). The measurement is of Wayland clients without the cursor-shape protocol (no X11 program reaches our compositor before T346), then Q98 goes to the owner.
+- 2026-12-21T23:26Z The measurement (item 1), in the build machine: gtk3 3.24.52, gtk4 4.22.5, Qt 6.11, SDL3 3.4.22 against our compositor, headless, at scale 1, 2 and 1.5.
+  - With cursor-shape offered (as on the image today), all four send set_shape for the arrow and the text cursor, and no pixels: they get our set.
+  - With cursor-shape hidden and the Adwaita theme: GTK3, Qt and SDL3 send exact theme frames (24 px; 48 px at scale 2 for Qt and SDL3, 36 px under a viewport at 1.5 for SDL3; GTK3 stays 24 px at buffer scale 1). GTK4 ignores themes and sends its own 32 px picture under a viewport.
+  - With no theme (the image today): libwayland-cursor's built-in fallback, a 10x16 two-colour X11-style arrow and I-beam at buffer scale 1, so half-sized at scale 2; SDL3 at scale 2 squashes it to 5x5.
+  - Source reading: nothing rescales theme frames (libwayland-cursor never; libXcursor only with XCURSOR_RESIZED, off by default, nearest neighbour). Xwayland copies the X cursor 1:1 and never uses cursor-shape.
+  - Who still sends pixels: GTK3 for legacy names and before 3.24.49, GTK4 4.14 to 4.16, Qt before 6.6, SDL2 before 2.32, Chromium before M122 and Electron before 29, every X11 program, and any app's own bitmap cursor.
+- 2026-12-21T23:26Z Item 2's gaps, on kit/t106-cursors (11a69472):
+  - the cursors check runs at scale 1.5 too (pass on pixman and gles; its first failures were the check's own rounding, not the compositor);
+  - the spinner cursor's rate check asks for 20 frames in 0.5 s at 60 Hz, where 10 were asked (25 to 27 seen);
+  - the README's stale paragraph on the pointer is rewritten.
+- 2026-12-21T23:26Z checked: A measurement of what X11 programs and the common toolkits send for a themed cursor (exact pixels or rescaled), with Q98 put to the owner.
+- 2026-12-21T23:26Z Item 1 was ticked early: its measurement is done, but Q98 is not yet put to the owner. The coordinator puts it (the recommendation is in the report), so read the tick as half true until then.
+- 2026-12-21T23:29Z asked: Cursors for programs that send pixels instead of naming a cursor (older toolkits, GTK3's old cursor names, every X11 program). You proposed a theme of colored squares that the compositor recognizes and replaces with our vector cursor. Measured (GTK3, GTK4, Qt 6 and SDL3 against our compositor at 1, 1.5 and 2): - Current toolkits name their cursor, and already get our vector set. Nothing to do there. - A program that sends pixels shows, on today's image, a tiny blocky two-color arrow (10 by 16 pixels, half size on a 2x screen), because the image has no cursor theme. - Nothing rescales a theme's pictures on the way: they arrive exact. So recognizing them works with real pictures too, and squares are not needed for it. - With squares, any miss (an app container with its own theme copy, a size we did not ship) shows the person a colored square instead of a cursor. Which way? (1: Our real cursors as a bitmap theme on the image (24, 36, 48, 72 px). No compositor change. Recognizing them to draw the vector one is added later, only if the blur at 1.5 or the spinner's rate bothers you; 2: Real bitmaps, and recognition built right away (crisp at 1.5, spinners at the display's rate; a compositor change that needs both outside reviews); 3: Colored squares as first proposed, recognized and replaced)
+- 2026-12-21T23:29Z The compositor agent's measurement and recommendation, read by the coordinator with its pictures (today's case is a 10 by 16 two-colour arrow, blocky at scale 2). Q98 put to the owner with the recommendation: our real cursors as a bitmap theme on the image, recognition later if needed. The theme's files are installed by an image element, the base system's; its coordinator is told when the owner has answered. The three small gaps of the second item are on kit/t106-cursors (11a69472) and land on its desktop run.

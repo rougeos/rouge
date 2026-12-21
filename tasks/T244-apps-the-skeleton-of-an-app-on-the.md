@@ -2,10 +2,10 @@
 id: T244
 title: Apps: the skeleton of an app on the framework, and how it is packaged for our OS (proposal first)
 status: in-progress
-owner: app skeleton agent
+owner: app skeleton agent (the prototype windows agent)
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T03:31Z
+updated: 2026-12-21T23:30Z
 ---
 
 ## Goal
@@ -194,3 +194,6 @@ Lean: 1
 - 2026-12-21T03:31Z D203 (how our apps are built and delivered) and D204 (a reason beside each permission) are on main, with specs 03, 13 and 17, both indexes, the proposal's status notes and one line in the plan;
   - read by the coordinator (the record's statement, the owner's words, the reasons labeled as the proposal's, what is not decided). Open: Q212, the store's delivery, with the base system's T288.
   - Still to do on this task: the skeleton itself (a template, the command, the test package, Tasks moved to apps/).
+- 2026-12-21T23:30Z checked: A proposal read by the coordinator: where an app lives (in this repository or its own), its layout and declaration (id, name, icon, windows), the commands to create, run, check and build it;
+- 2026-12-21T23:30Z assigned: app skeleton agent (the prototype windows agent)
+- 2026-12-21T23:30Z The owner's choices are made (D203, D204; Q212 stays open and does not block the build). The build starts 2026-12-21: the template app, the command that creates one and the doc for the apps' coordinator first, on kit/t244-skeleton; the Tasks app's move onto it is a second stage, landed on its own between other work, because it moves a folder that branches in flight and the workflow's paths depend on.

@@ -1,11 +1,11 @@
 ---
 id: T170
 title: Localization, stage 1: write localized (the package, the transform, the Tasks app)
-status: queued
-owner: queued
+status: in-progress
+owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:35Z
+updated: 2026-12-21T23:30Z
 parent: T165
 ---
 
@@ -20,3 +20,9 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
 - [ ] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
 - [ ] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
 - [ ] AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-21T23:30Z assigned: localization build agent (the checks agent)
+- 2026-12-21T23:30Z started
+- 2026-12-21T23:30Z Unblocked by the owner's four choices (D217, 2026-12-21). Started; branch kit/t170-intl.

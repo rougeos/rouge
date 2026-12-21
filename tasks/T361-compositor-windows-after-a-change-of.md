@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:21Z
+updated: 2026-12-21T23:28Z
 ---
 
 ## Goal
@@ -35,3 +35,7 @@ Not in this task: where a new window opens (the placement rule itself), and whet
   - Part 2 is not built now, ruled by the coordinator: a client's buffer is its length rounded and drawn 1:1 from its origin's pixel, so with places in whole points two neighbours cannot always meet at 1.5; the remedy is places held in device pixels, which changes what every hit test, drag and damage rectangle starts from. Nothing places two windows edge to edge today (no snapping, no tiling). It waits for the feature that needs it and is written down in the compositor's docs meanwhile. The task's second item is to be read as: the finding written down, with a worked example.
 - 2026-12-21T23:21Z Coordinator (#973): part 1 is built as planned, in one push of its own; its checks also cover a window maximized or full screen at the change (its saved place is its home) and the usable area changing for another reason while a home is held (the home survives).
   - Part 2 is not built now: nothing places two windows edge to edge today. Instead, a short section in the compositor's docs: the arithmetic with an example at 1.5, what it would take, and that it is unbuilt on purpose.
+- 2026-12-21T23:28Z Checks for part 1 written first (headless-check step scale_after; the probe's new flag within, a client that keeps within its bounds as the framework's apps do; the scale answer now reports the usable area).
+  - At the head, unchanged compositor: 22 of 40 fail, on both renderers (11 each): the untouched window of a bounds-keeping client stays at the corner at the fitted size; a client that ignores its bounds is not fitted at 1.5; a moved window, a window of which only a side fits, a maximized or fullscreen window taken out at 1.5, and a window through a reserving piece that comes and goes or stays, are not back at 1.
+  - The checks that a window moved or resized by the person, or resized by its client, stays as it is pass at the head too, as they should: the head never puts a window back.
+  - With the change: 40 of 40 pass on both renderers, on the remote machine.
