@@ -313,6 +313,8 @@ def main():
             candidates.setdefault((f["file"], f["index"]), f)
 
     print(f"font-probe: {len(candidates)} candidate faces for {len(LINES)} lines", flush=True)
+    # Which run drew which face (runs/face-<n>/<line>.png).
+    json.dump([dict(f, run=n) for n, f in enumerate(candidates.values())], open(os.path.join(out, "faces.json"), "w"), indent=1)
 
     # The app as it starts.
     first = App(args, appdir, runs, "as-started", None)
@@ -363,8 +365,8 @@ def main():
             report.append({"line": l["key"], "weight": w, "drawn": face, "exact": exact,
                            "difference": best[0] if best else None, "intended": l["intended"],
                            "fontconfig": said[l["key"]],
-                           "runner_up": ([ranked[1][1]["family"] + " " + ranked[1][1]["style"], ranked[1][0]]
-                                         if len(ranked) > 1 else None)})
+                           "closest": [[f["family"] + " " + f["style"], os.path.basename(f["file"]), f["index"], round(s, 4)]
+                                       for s, f in ranked[:4]]})
             rows.append((l["name"], str(w), drawn_in + ("" if exact else f" [closest, {best[0]:.3f}]" if best else ""),
                          os.path.basename(face["file"]) + (f"#{face['index']}" if face and face["index"] else "") if face else "",
                          said[l["key"]]["first"].split("\t")[0], l["intended"]))
