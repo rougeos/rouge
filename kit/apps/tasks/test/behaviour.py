@@ -709,7 +709,9 @@ def shortcut_checks(folder):
         got = settle(lambda: answer_lines(folder, f), 1)
         check("shortcut.sent-from-field-once", got[1:] == ["wrote: Thirteen in the end"], got)
 
-        # New Task is modal for commands: the key in its field never sends the answer behind it.
+        # New Task is modal for commands: the key in it never sends the answer behind it. Not from
+        # a field (a multi-line field keeps the key), but from its Area menu, where the key would
+        # otherwise reach the window.
         click(a, f"{C}-change")
         click(a, f"{C}-options-1")
         click(a, "tasks-new")
@@ -717,10 +719,12 @@ def shortcut_checks(folder):
             if node(a, "tasks-new-task"):
                 break
             time.sleep(0.02)
-        click(a, "tasks-new-task-goal")
+        key("Tab")
+        on = focused(a)
         key("ctrl+Return")
         got = settle(lambda: answer_lines(folder, f), 2, 1.0)
-        check("shortcut.not-from-new-task", len(got) == 2 and bool(node(a, "tasks-new-task")), got)
+        check("shortcut.not-from-new-task", len(got) == 2 and bool(node(a, "tasks-new-task")) and on and all(i.startswith("tasks-new-task-") for i in on),
+              {"answers": got, "focused": on})
         click(a, "tasks-new-task-cancel")
         time.sleep(0.3)
 
