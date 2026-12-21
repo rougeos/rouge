@@ -9,6 +9,16 @@ build-depends:
 - rouge/system.bst
 - rouge/initial-scripts.bst
 
+# A hardware variant's small config element (dracut.conf.d and modprobe.d
+# files, not its full stack.bst so service changes never rebuild the
+# initramfs; os/docs/hardware-variant.md, fourth place that names a variant
+# beside rouge/system.bst, rouge/firmware.bst and rouge/seal-tools.bst).
+(?):
+- variant == "apple":
+    build-depends:
+      (>):
+      - variants/apple/config.bst
+
 environment:
   LD_PRELOAD: /usr/libexec/fakecap/fakecap.so
   FAKECAP_DB: /fakecap

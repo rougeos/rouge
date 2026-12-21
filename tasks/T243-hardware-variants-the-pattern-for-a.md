@@ -5,7 +5,7 @@ status: in-progress
 owner: agent
 area: os
 created: 2026-12-19
-updated: 2026-12-21T04:14Z
+updated: 2026-12-21T16:37Z
 ---
 
 ## Goal
@@ -220,3 +220,5 @@ Lean: 1
   - GitHub's are macOS virtual machines without nested virtualization, so not enough;
   - what would be is a start in a VM on our arm64 runners and a Mac kept for tests (Q173).
   - All seven calls of this task are now answered
+- 2026-12-21T16:37Z Coordinator: a gap in the variant mechanism, found by the Mac coordinator on its first full variant build (run 50834666387): the guide says a variant's dracut.conf.d file puts its drivers into the initramfs, but rouge/initramfs.bst is built from rouge/system.bst alone and never sees a variant's files; only the initramfs that sealing makes again does. The guard, which reads the first, failed on two modules.
+  - The fix rides on base/variant-apple: rouge/initramfs.bst depends by a conditional on the variant's small config element (the fourth place that names a variant), and the guide says so

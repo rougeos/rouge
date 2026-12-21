@@ -451,9 +451,12 @@ impl Comp {
         let mut failed = None;
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
-                let mut c = compose_gles(r, &input, &mut u.shrink);
+                let mut c = compose_gles(r, &input, &mut u.shrink, true);
                 failed = c.failed.take();
                 let inner = c.inner.take();
+                if c.whole {
+                    output.reset_buffers();
+                }
                 output
                     .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
                     .map(|f| {
@@ -475,9 +478,12 @@ impl Comp {
                 // (the picture's element has no storage to scan out; the
                 // damage tracker keeps ids and commits), and it is dropped
                 // before `u.shrink` is used again.
-                let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink) };
+                let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink, true) };
                 failed = c.failed.take();
                 let inner = c.inner.take();
+                if c.whole {
+                    output.reset_buffers();
+                }
                 output
                     .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
                     .map(|f| (!f.is_empty, crate::render::merged(f.states, inner)))
@@ -485,6 +491,7 @@ impl Comp {
             }
             _ => Err("renderer and screen do not match".to_string()),
         };
+        self.frames.sharp = u.shrink.sharp_seen();
         if let Some(why) = failed {
             self.shrink_failed(why);
             // The next frame, at the exact scale; a failed frame's own retry

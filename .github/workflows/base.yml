@@ -68,7 +68,7 @@ on:
       variant:
         description: 'Hardware variant (os/docs/hardware-variant.md): one more aarch64 job builds its TEST image, checks it against the generic one, seals it with throwaway keys and uploads it. none: no variant job'
         type: choice
-        options: [none, pages16k]
+        options: [none, pages16k, apple]
         default: none
 
 permissions:
@@ -1299,6 +1299,20 @@ jobs:
             sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
             2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
+        done
+    # The play set and the painter (task T299, kit/play.bst and
+    # kit/painter.bst) in the TEST/dev image only: by file, beside the
+    # element names in os/files/product-absent. A step of its own: the step
+    # above is at GitHub's limit for one run block with expressions.
+    - name: The play set and the painter, TEST image only
+      run: |
+        products="$PRODUCTS"
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps/* /usr/lib/rouge/dev/apps.list /usr/libexec/rouge-dev/rouge-dev-app /usr/share/rouge/shell.d/* /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/graphical-session.target.wants/rouge-dev-apps.service' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $products; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/*.wants/rouge-dev-apps.service 2>/dev/null' | grep .; then
+            echo "the product image $v carries the play set or the painter" >&2; exit 1
+          fi
+          echo "play_set_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
     - name: Record time and disk
       if: always()

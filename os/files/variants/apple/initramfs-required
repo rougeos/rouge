@@ -1,0 +1,26 @@
+# Kernel modules the initramfs of the variant apple must hold, used in place
+# of os/files/bootc/initramfs-required-aarch64 by sealing (os/tools/seal-image)
+# and by the variant job in base.yml (os/docs/hardware-variant.md).
+#
+# Covers the root filesystems, modular NVMe/USB4/Type-C/SMC/HID drivers, and
+# QEMU/virtio drivers (nvme_apple, nvme_core, and pcie_apple are built into the
+# kernel image directly and asserted in variants/apple/kernel.bst).
+
+# Root filesystems: btrfs and composefs (erofs + overlay).
+btrfs
+erofs
+overlay
+
+# Standard NVMe over PCIe/USB4 (nvme_core is built-in via CONFIG_NVME_APPLE=y).
+nvme
+
+# Thunderbolt/USB4, Type-C, SMC, and internal SPI transport modules
+# (hid-apple is omitted in the initramfs by 10-rouge.conf's hid_.* rule
+# and loads in the real root; hid-generic covers basic USB input).
+thunderbolt
+thunderbolt_apple
+phy_apple_atc
+dwc3_apple
+tps6598x
+macsmc
+spi_hid_apple_of

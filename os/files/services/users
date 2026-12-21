@@ -25,6 +25,7 @@ rouge-example      850     services/example/example.bst
 reserved rouge-accounts
 reserved rouge-compositor
 reserved rouge-crash-logs
+reserved rouge-dev-apps
 reserved rouge-dev-keys
 reserved rouge-dev-user
 reserved rouge-flatpak-remotes

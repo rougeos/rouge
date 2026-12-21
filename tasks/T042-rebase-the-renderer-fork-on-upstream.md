@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T16:36Z
+updated: 2026-12-21T22:31Z
 ---
 
 ## Goal
@@ -253,3 +253,53 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - kit/t042-rebase 865a3510: main merged (focus-at-start; focus_when_shown is unchanged at the port); the shards keep both new parts; the reading notes upstream's draw-now fonts (T356).
   - A second gate run was started with [x86_64] [macos] [painter]: the first compile of the corrector at the port.
   - Now: the first-frame failure, read as the Messages thread's Show End applied one frame late (frame 1 shows the thread at its top). Then the picture sorting.
+- 2026-12-21T16:39Z Port (t042-port), 17:15.
+  - main merged again (kit/t042-check-fixes landed, 37 parts), the port's trees kept; gate run on d1bc0a51 in flight.
+  - first-frame is now a gate item (coordinator). A trace probe of the Messages thread's scroll to its end is pushed (ff-trace.sh). It waits on the remote: both slots have been busy since 16:27, with other branches' jobs.
+  - Pictures, arm64, main against the port: 352 identical, 598 within 2 levels (noise), 32 real. Looked at:
+  - Hebrew text is now drawn at the Latin text's regular weight (main drew it bold): upstream's improvement. This covers fade-truncation and text-area selection.
+  - A truncated label keeps one more letter (row-and-column): upstream's text measure.
+  - The animated number's steady-width column sits 5 to 9 pt closer at scale 1: a real change whose cause has not been read.
+- 2026-12-21T16:50Z Port (t042-port), 17:40. First trace of the Messages thread (remote 20261221-164601-a91f): at the port the Show End request arrives in the same frame and finds the thread already at its end (offset 412 = max 412).
+  - The bad first frame is still about 120 pt short of the true end. So the extent is an underestimate in frame 1 (the template list's rows not yet measured), and the end moves in frame 2.
+  - A second trace, of the virtual list's passes in scroll_to_bottom and of the keep-end moves, is running.
+- 2026-12-21T17:08Z Port (t042-port), 18:15.
+  - Gate run 2 (50847982062 on d1bc0a51): every build is green (arm64, x86_64, macOS), so the corrector compiles at the port.
+  - window-motion.turn-back passed this time, so it was a sampling stall.
+  - Still failing: first-frame on the taskbar entry (both architectures), and inline-text's 60 s limit on arm64 unit-pictures.
+  - Second trace (remote 20261221-165253-056c): the commit lays the thread out at its true extent (412). The scroll-to-end's virtual pass then remounts it as a fresh bottom-pinned window (upstream's PinnedFirst budget): extent 236, then the rows above are filled in over the next frames (236 to 412, upstream's PinnedFill), with keep-end following.
+  - Probe running: a following template list mounted in one pass (VirtualFill::Eager, a backend-only change).
+  - Fork: the port branch is at ceb4dedd, with the fallback-fonts patch ported from T356's file; the kit pin follows (81f318e3).
+- 2026-12-21T17:09Z Gate run 2 (50847982062 on d1bc0a51): builds green on arm64, x86_64 and macOS with the spelling corrector at the port; window-motion's timing term passed (a sampler stall the first time). Failing: the first frame of the desktop entry with a Messages thread, on both architectures, and one inline-text 60 s case on arm64 (Node's lock-up after exit, T356).
+  - The first-frame difference traced by the agent: at the port the scroll to the thread's end remounts the list under upstream's budget for a pinned list (visible rows plus a guard), and upstream then fills the rows above over about eight frames; so the first frame is not the settled one. It is upstream's budgeted fill meeting D70, not a patch of ours. The agent is trying the renderer's own eager fill for a list that follows its end, from the backend, with no fork change.
+- 2026-12-21T17:19Z Port (t042-port), 18:30.
+  - The eager probe failed 4 of 4 (remote 20261221-171031-8a22): VirtualFill::Eager on a following list does not fix the desktop's first frame. So the budgeted fill is not the cause, and that change is dropped.
+  - The extent's growth after frame 1 (236 to 412 over about 8 frames, in uneven steps) looks like an eased change.
+  - A trace with a backtrace at the growth is running (remote 20261221-171903-eede).
+  - For the coordinator's cost question: a 10,000-message thread probe (longthread) is on the port and on kit/t042-check-fixes (main's pin, as a probe vehicle). It is not run, since Eager is dropped.
+- 2026-12-21T17:25Z Port (t042-port), 18:40. Backtrace (remote 20261221-171903-eede): after frame 1 the thread's extent grows from step_motion, through step_scroll_by.
+  - So rows are animating their layout after the scroll-to-end's virtual pass remounts them; it is not a measurement.
+  - That pass commits with the default (animated) Tx.
+  - Probe running (remote 20261221-172546-a8ed): the passes committed with Commit::Instant, a candidate fork patch.
+- 2026-12-21T17:32Z Port (t042-port), 18:55. first-frame found and fixed.
+  - Cause: Tx::scroll_to_bottom_instant's virtual passes committed with the default (animated) transaction. At upstream's head the rows remounted around the end then move to their places over the next frames (traced to step_motion), so the first frame is short of the end.
+  - Fix: a new fork commit, 8f5f1541 on patched-2026-12-21. When every request is instant, the passes commit with Commit::Instant; a glide is unchanged.
+  - Proof: first-frame passed 4 of 4 with it (remote 20261221-172546-a8ed), against 4 of 4 failing without.
+  - Not a fix: Eager fill, ruled out by a probe.
+  - Recorded in the README table and in the reading doc (a second place where upstream settles over several frames).
+  - kit/t042-port/ removed; main merged.
+  - Gate run 3 started on 303d7e7a with [x86_64] [macos] [painter].
+- 2026-12-21T17:32Z The first-frame difference at the port, found and fixed by the agent: the scroll to a list's end commits its passes with the default transaction, which animates at upstream's head, so the rows remounted around the end glide to their places over about eight frames. Fix on the dated branch (8f5f1541, ten lines): when every request in the batch is instant, the passes commit instantly; a glide to the end is unchanged. The check on the desktop entries passed 4 of 4 with it, against every run failing without it; eager fill had been tried first and failed 4 of 4.
+  - Gate run 3 on 303d7e7a, with main merged, on arm64, x86_64, macOS and the compositor job.
+- 2026-12-21T17:33Z Port (t042-port), 19:10.
+  - A measurement on the remote is running at both pins: the port on kit/t042-rebase, and main's pin through kit/t042-check-fixes (main plus a probe file, used only as a vehicle).
+  - It measures the module size, the Tasks app's bundle, the first frame's time and CPU, and memory at rest for the Tasks app and the canvas, three starts each.
+  - Gate run 3 is in flight.
+- 2026-12-21T22:31Z Port (t042-port), 22:35. Resumed after a usage stop at about 17:47.
+  - Gate run 3 (50858930926 on 303d7e7a: main merged, probes removed, pin 8f5f1541, [x86_64] [macos] [painter]) PASSED: every job green on arm64, x86_64 and macOS.
+  - Measured on the remote, the port against main's pin:
+  - Tasks app at rest: 169 MB against 177 MB.
+  - Tasks first frame: about 50 ms after launch at both pins.
+  - Canvas at rest: a median of 1,223 MB against 1,360 MB (noisy, ±120 MB).
+  - Canvas first frame: about 2.9 s warm at both pins.
+  - Now: run 3's pictures against main's, and the gate report.
