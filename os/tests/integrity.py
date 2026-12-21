@@ -1863,7 +1863,7 @@ def t_session():
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. The background's piece (/usr/share/rouge/shell.d/"
             "background.shell, root's, 644) is started by ours as the user, and the screen shows its gradient "
-            "(#3d4a5c at the top left, #8a6a52 at the bottom right, within 14 a channel). "
+            "(#3d4a5c at the top left, #8a6a52 at the bottom right, read 80 rows up, within 14 a channel). "
             "Our client (shared memory), started as a service of the user's "
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
@@ -2087,11 +2087,14 @@ def t_session():
 
         def near(c, want, tol=14):
             return all(abs(a - b) <= tol for a, b in zip(c, want))
-        tl, br = at(4, 4), at(bw - 5, bh - 5)
+        # The bottom right is read 80 rows up: on the dev/TEST image the
+        # development strip (kit/play.bst, T299) covers the screen's bottom
+        # edge. The gradient there is #856755, within 14 of its corner's.
+        tl, br = at(4, 4), at(bw - 5, bh - 80)
         checks["the background, a piece of the shell, drawn by ours"] = (
             bg.get("piece") == "root:644" and bool(bg.get("bg_pid")) and bg.get("bg_ppid_is_ours") == "yes"
             and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
-        ev.append(f"--- the background: top left {bytes(tl).hex()}, bottom right {bytes(br).hex()} "
+        ev.append(f"--- the background: top left {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
                   f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{bg}")
 
         if checks["session starts"]:
@@ -2516,6 +2519,210 @@ def t_session_anvil():
             v.stop()
     ok = all(checks.values()) and bool(checks)
     record("G6", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
+
+
+# What the compositor's control socket says about the windows, read as the
+# session's user (desktop/compositor/README.md, "control"): one JSON line.
+G7_WINDOWS = """import json, os, socket, sys
+rt = os.environ["XDG_RUNTIME_DIR"]
+names = sorted(n for n in os.listdir(rt) if n.startswith("wayland-") and n.endswith(".control"))
+if not names:
+    print("[]"); sys.exit(0)
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(10)
+s.connect(os.path.join(rt, names[0]))
+s.sendall(b'{"cmd":"windows"}\\n')
+d = b""
+while not d.endswith(b"\\n"):
+    c = s.recv(65536)
+    if not c:
+        break
+    d += c
+r = json.loads(d)
+ws = r.get("windows", []) if isinstance(r, dict) else r
+print(json.dumps([{k: w.get(k) for k in ("app_id", "title", "x", "y", "width", "height")} for w in ws]))
+"""
+
+
+def t_play():
+    """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
+    desktop's painter (kit/painter.bst) in a user's session with ours. The
+    session opens one window of Tasks and one of the demo by itself
+    (rouge-dev-apps.service); the development strip and the painter are
+    pieces of the shell, started by ours; the opener the strip uses opens
+    the Files and Messages prototypes and GTK's dialog, each as
+    app-<id>@<random>.service in app.slice. Then the opener made to fail:
+    the session starts all the same and the unit is failed. Moving,
+    resizing, maximizing and fullscreen are looked at by hand (T299's log),
+    not here."""
+    import random
+    title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
+    crit = ("`rouge-session start USER` succeeds; within 120 s our control socket lists a window of io.rouge.Tasks and "
+            "one of io.rouge.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
+            "rouge-dev-apps.service has ended with result success. The development strip (kit-react start --app "
+            "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
+            "ours' child, and ours' journal says it switched to the painter's set. The opener run as the user "
+            "(/usr/libexec/rouge-dev/rouge-dev-app files, messages, gtk) exits 0 each time and, within 120 s, the "
+            "control socket lists io.rouge.prototypes.Files, io.rouge.prototypes.Messages and a window titled "
+            "'A GTK 3 window', run by app-io.rouge.prototypes.Files@..., app-io.rouge.prototypes.Messages@... and "
+            "app-org.gnome.Zenity@... in app.slice. With the opener replaced by one that fails, `rouge-session start` "
+            "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed; stop "
+            "and sign-out exit 0. Recorded: pictures G7-play.png and G7-opened.png, and the journal's 'could not paint' lines")
+    u = "s1"
+    pw = f"{u}-{random.getrandbits(32):08x}"
+    ours = "/usr/libexec/rouge-compositor"
+    opener = "/usr/libexec/rouge-dev/rouge-dev-app"
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g7-"), "qmp.sock")
+    d = overlay("G7")
+    v = vm(d, "G7", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+                                "-qmp", f"unix:{qsock},server=on,wait=off"])
+    ev, checks = [], {}
+    uid = mgr = ""
+
+    def rcrun(cmd, timeout=300, lines=8):
+        _, out = v.run(f"{{ {cmd} ; }} > /run/g7/out 2>&1; echo rc=$?; cut -c1-300 /run/g7/out | tail -{lines}",
+                       timeout=timeout)
+        m = re.search(r"^rc=(\d+)$", out, re.M)
+        return (int(m.group(1)) if m else -1), out
+
+    def windows():
+        _, out = v.run(f"{mgr} python3 /run/g7/windows.py 2>&1 | tail -1", timeout=60)
+        try:
+            return json.loads(out.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return []
+
+    def wait_windows(want, seconds=120):
+        """Until every predicate in `want` (name -> test of a window) has a window."""
+        end, ws = time.time() + seconds, []
+        while time.time() < end:
+            ws = windows()
+            if all(any(t(w) for w in ws) for t in want.values()):
+                break
+            time.sleep(3)
+        return {n: any(t(w) for w in ws) for n, t in want.items()}, ws
+
+    def unit_of(appid):
+        """The user's app-<appid>@*.service units: their names, states and slices."""
+        _, out = v.run(f"for n in $({mgr} systemctl --user list-units --plain --no-legend 'app-{appid}@*.service' | "
+                       f"awk '{{print $1}}'); do echo \"$n $({mgr} systemctl --user show -P ActiveState $n) "
+                       f"$({mgr} systemctl --user show -P Slice $n)\"; done", timeout=60)
+        return [line.split() for line in out.splitlines() if line.startswith(f"app-{appid}@")]
+
+    def unit_ok(appid):
+        us = unit_of(appid)
+        return bool(us) and all(len(x) == 3 and re.fullmatch(rf"app-{re.escape(appid)}@[0-9a-f]+\.service", x[0])
+                                and x[1] == "active" and x[2] == "app.slice" for x in us)
+
+    def piece(app):
+        """A piece of the shell from /usr/lib/rouge/apps/APP: its process, and whether ours is its parent."""
+        _, out = v.run(
+            f"pid=$(pgrep -u {uid} -f 'kit-react.mjs start --app /usr/lib/rouge/apps/{app} ' | head -1); echo pid=$pid; "
+            f"[ -n \"$pid\" ] && echo parent_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
+            f"\"$(pgrep -u {uid} -f '^{ours}' | head -1)\" ] && echo yes || echo no)")
+        return dict(re.findall(r"^(\w+)=(.*)$", out, re.M))
+
+    try:
+        v.start()
+        v.login(300)
+        rc, out = v.run(f"command -v rouge-session && ls -l {ours} {opener} /usr/lib/rouge/dev/apps.list "
+                        f"/usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/shell.d/painter.shell")
+        if rc != 0:
+            v.poweroff()
+            record("G7", title, crit, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            return
+        v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as t:
+            t.write(G7_WINDOWS)
+        push_file(v, t.name, "/run/g7/windows.py")
+        os.unlink(t.name)
+        v.run("chmod 644 /run/g7/windows.py")
+        rc1, out1 = rcrun(f"NEWPASSWORD='{pw}' rouge-accounts create {u} --size 1G", lines=3)
+        rc2, out2 = rcrun(f"PASSWORD='{pw}' rouge-accounts signin {u}", lines=3)
+        checks["created and signed in"] = rc1 == 0 and rc2 == 0
+        ev.append(f"--- create (rc {rc1})\n{out1}\n--- sign-in (rc {rc2})\n{out2}")
+        _, o = v.run(f"id -u {u}; id -g {u}")
+        uid, gid = o.split()[:2]
+        mgr = (f"setpriv --reuid={uid} --regid={gid} --init-groups -- env -i PATH=/usr/bin:/bin "
+               f"HOME=/home/{u} XDG_RUNTIME_DIR=/run/user/{uid} DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus "
+               f"LANG=en_US.UTF-8")
+
+        rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=6)
+        checks["session starts"] = rc == 0
+        ev.append(f"--- rouge-session start (rc {rc})\n{out}")
+
+        # The two windows the session opens by itself.
+        found, ws = wait_windows({"tasks": lambda w: w.get("app_id") == "io.rouge.Tasks",
+                                  "demo": lambda w: w.get("app_id") == "io.rouge.Demo"})
+        _, ds = v.run(f"{mgr} systemctl --user show -P ActiveState -P Result rouge-dev-apps.service | tr '\\n' ' '")
+        checks["Tasks and the demo open by themselves"] = (
+            found["tasks"] and found["demo"] and unit_ok("io.rouge.Tasks") and unit_ok("io.rouge.Demo")
+            and ds.split()[:2] == ["inactive", "success"])
+        ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
+                  f"--- units: {unit_of('io.rouge.Tasks')} {unit_of('io.rouge.Demo')}")
+
+        # The pieces of the shell: the strip and the painter.
+        strip, painter = piece("dev-strip"), piece("painter")
+        _, cj = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -c 'switched to set rouge-1'; "
+                      f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'could not paint' | cut -c1-200 | tail -5")
+        cjl = cj.splitlines()
+        checks["the strip and the painter, pieces of the shell"] = (
+            bool(strip.get("pid")) and strip.get("parent_is_ours") == "yes"
+            and bool(painter.get("pid")) and painter.get("parent_is_ours") == "yes"
+            and bool(cjl) and cjl[0].strip().isdigit() and int(cjl[0]) >= 1)
+        ev.append(f"--- strip {strip}; painter {painter}\n--- 'switched to set rouge-1' lines, then "
+                  f"'could not paint' (recorded):\n{cj}")
+        time.sleep(5)
+        screendump(qsock, "G7-play")
+
+        # What the strip's buttons run: the opener, as the user.
+        rcs = {}
+        for name in ("files", "messages", "gtk"):
+            rcs[name], o = rcrun(f"{mgr} {opener} {name}", timeout=60, lines=3)
+            ev.append(f"--- {opener} {name} (rc {rcs[name]})\n{o}")
+        found, ws = wait_windows({"files": lambda w: w.get("app_id") == "io.rouge.prototypes.Files",
+                                  "messages": lambda w: w.get("app_id") == "io.rouge.prototypes.Messages",
+                                  "gtk": lambda w: w.get("title") == "A GTK 3 window"})
+        checks["the opener opens Files, Messages and GTK's dialog"] = (
+            all(r == 0 for r in rcs.values()) and all(found.values())
+            and unit_ok("io.rouge.prototypes.Files") and unit_ok("io.rouge.prototypes.Messages")
+            and unit_ok("org.gnome.Zenity"))
+        ev.append(f"--- windows after the opener: {ws}\n--- units: {unit_of('io.rouge.prototypes.Files')} "
+                  f"{unit_of('io.rouge.prototypes.Messages')} {unit_of('org.gnome.Zenity')}")
+        time.sleep(5)
+        screendump(qsock, "G7-opened")
+        rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
+        ev.append(f"--- stop (rc {rc})\n{out}")
+
+        # The opener failing neither ends nor holds the session.
+        v.run(f"printf '#!/bin/sh\\necho g7: the opener fails >&2\\nexit 1\\n' > /run/g7/fail && chmod 755 /run/g7/fail && "
+              f"mount --bind /run/g7/fail {opener}", check=True)
+        rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
+        end = time.time() + 30
+        while time.time() < end:
+            _, st = v.run(f"echo dev=$({mgr} systemctl --user show -P ActiveState rouge-dev-apps.service); "
+                          f"echo comp=$({mgr} systemctl --user is-active rouge-compositor.service); "
+                          f"echo target=$({mgr} systemctl --user is-active graphical-session.target)")
+            f = dict(re.findall(r"^(\w+)=(.*)$", st, re.M))
+            if f.get("dev") == "failed":
+                break
+            time.sleep(2)
+        v.run(f"umount {opener}")
+        checks["the opener failing neither ends nor holds the session"] = (
+            rc == 0 and f.get("dev") == "failed" and f.get("comp") == "active" and f.get("target") == "active")
+        ev.append(f"--- start with the opener failing (rc {rc})\n{out}\n{f}")
+        rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
+        rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
+        checks["stop and sign-out"] = rc == 0 and rc2 == 0
+        ev.append(f"--- stop (rc {rc}), sign-out (rc {rc2})\n{so}")
+        v.poweroff()
+    except Exception:  # noqa: BLE001
+        ev.append(traceback.format_exc())
+        checks["harness"] = False
+        with contextlib.suppress(Exception):
+            v.stop()
+    ok = all(checks.values()) and bool(checks)
+    record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -3686,6 +3893,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
