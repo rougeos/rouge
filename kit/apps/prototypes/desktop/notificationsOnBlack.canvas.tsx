@@ -584,7 +584,7 @@ const Case: FC<CaseProps> = props => {
 const OPTIONS = { group: GROUP, size: [1488, 980] as [number, number], padding: 24, background: "sunken" as const, db: FIXTURE, now: NOW };
 
 export const OnBlackCompare = entry("Desktop: notifications and controls on black (compare)", () => <Compare />,
-  { ...OPTIONS, size: [1904, 1064] });
+  { ...OPTIONS, size: [1904, 1120] });
 
 export const OnBlackClosed = entry("Desktop: notifications and controls on black, closed, a banner in the area (compare)", () => (
   <Case caption="Closed: the full rounded area, one banner at its top end (A)." isOpen={false} banners={[NOTICES.message]} />

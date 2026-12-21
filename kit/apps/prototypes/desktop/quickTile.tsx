@@ -97,9 +97,9 @@ const Toggle = tiwi(Row)`
   shrink
   min-w-0
   items-center
-  gap-2
+  gap-1.5
   ps-2
-  pe-1
+  pe-0.5
 
   ${{
     look: {
