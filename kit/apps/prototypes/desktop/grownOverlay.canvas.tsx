@@ -359,14 +359,14 @@ const Compare: FC = () => {
         </Controls>
         <ScreenCaption>The black bar, 1440 pt</ScreenCaption>
         <Screen role="none" style={{ w: BAR_W, h: SHOWN_H }}>
-          <ScreenMask corner="r16" w={BAR_W} h={900}>
+          <ScreenMask corner="r16" w={BAR_W} h={900} shownHeight={SHOWN_H}>
             <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: BAR_W })} hasDock={false} testID="grown-desktop" />
           </ScreenMask>
           {overlay(BAR_W, false, "grown-bar")}
         </Screen>
         <ScreenCaption>A 14-inch laptop's screen with its notch, 1512 pt</ScreenCaption>
         <Screen role="none" style={{ w: NOTCH_SCREEN_W, h: SHOWN_H }}>
-          <ScreenMask corner="r16" w={NOTCH_SCREEN_W} h={982}>
+          <ScreenMask corner="r16" w={NOTCH_SCREEN_W} h={982} shownHeight={SHOWN_H}>
             <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: NOTCH_SCREEN_W })} hasDock={false} testID="grown-notch-desktop" />
           </ScreenMask>
           {overlay(NOTCH_SCREEN_W, true, "grown-notch")}
