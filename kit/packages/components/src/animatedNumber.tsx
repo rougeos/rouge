@@ -15,7 +15,7 @@
 // digits does, the digits slide to their new places and the row's width follows on the same
 // spring, and so does whatever sits beside it in the same row (the core's layout flow). The first
 // render, and a hot reload, draw the value at rest: a digit enters on a roll only when a change
-// made it. As a digit rolls it fades with a blur (`blur-fade`, by its size unless
+// made it. As a digit rolls it fades with a blur (`blur-fade-text`, by the text's size unless
 // `blurFade` says otherwise): the leaving one blurs as it fades out, the entering one sharpens as
 // it comes in (the owner, 2026-12-21: "It should blur fade and not just fade"). Under reduced
 // motion the roll drops its travel and its blur and keeps a short fade (kit/docs/backend.md).
@@ -84,9 +84,9 @@ export interface AnimatedNumberProps {
   readonly tone?: "primary" | "secondary" | "tertiary" | "danger";
   readonly weight?: "normal" | "medium" | "semibold";
   /** How much a digit blurs as it fades in or out of its roll: by the text's size (the
-   *  default: an eighth of a digit's smaller side, at least 2 points), a radius in points, or
-   *  `none` for a plain fade. */
-  readonly blurFade?: "bySize" | "none" | 1 | 2 | 3 | 4 | 6 | 8 | 12;
+   *  default: two thirds of its font size, 2 to 12 points), by the digit's box (an eighth of its
+   *  smaller side, at least 2 points), a radius in points, or `none` for a plain fade. */
+  readonly blurFade?: "byText" | "bySize" | "none" | 1 | 2 | 3 | 4 | 6 | 8 | 12;
   /** Clip the roll to the line: a digit is seen only inside the text's bounds. Off, the digits
    *  roll and blur beyond the line, over what is around it, which does not move. */
   readonly isClipped?: boolean;
@@ -110,6 +110,7 @@ const Layout = tiwi(Row)`
       down: `exit-children-roll-down`,
     },
     blur: {
+      byText: `blur-fade-text`,
       bySize: `blur-fade`,
       none: `blur-fade-none`,
       pt1: `blur-fade-1`,
@@ -152,6 +153,7 @@ const Digit = tiwi.text`
       down: `enter-roll-down`,
     },
     blur: {
+      byText: `blur-fade-text`,
       bySize: `blur-fade`,
       none: `blur-fade-none`,
       pt1: `blur-fade-1`,
@@ -176,7 +178,7 @@ const Mark = tiwi.text`
 //
 
 export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
-  const { value, format = { kind: "number" }, locale, direction = "byValue", whileRolling = "retarget", blurFade = "bySize", isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
+  const { value, format = { kind: "number" }, locale, direction = "byValue", whileRolling = "retarget", blurFade = "byText", isClipped = false, hasSteadyWidth, isLive, size, tone, weight, testID } = props;
   const text = formatNumber(value, format, locale);
   const blur = typeof blurFade === "number" ? (`pt${blurFade}` as const) : blurFade;
   const cells = numberCells(text);

@@ -197,7 +197,7 @@ impl Resolver {
                     "--ui-exit" => out.push(Set("exit", json!(v))),
                     "--ui-child-exit" => out.push(Set("child_exit", json!(v))),
                     "--ui-blur-fade" => out.push(Set("blur_fade", match v.as_str() {
-                        "auto" | "none" => json!(v),
+                        "auto" | "none" | "text" => json!(v),
                         _ => json!(f(0, 0.0)),
                     })),
                     "--ui-loop" => out.push(Set("loop", if parts[0] == "slide" {

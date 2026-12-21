@@ -74,6 +74,17 @@ pub struct Plan {
     pub child_exit: Option<Presence>,
 }
 
+impl Plan {
+    /// The plan with the element's font size known (inherited, in points): a blur fade by the
+    /// text's size becomes its radius.
+    pub fn with_text_size(mut self, size: f32) -> Self {
+        for p in [&mut self.enter, &mut self.exit, &mut self.child_exit].into_iter().flatten() {
+            p.blur = p.blur.map(|b| b.for_text(size));
+        }
+        self
+    }
+}
+
 /// The plan for an element with these props and resolved style. `flow` is the curve it
 /// follows when it has none of its own (from [`flow`]).
 pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {

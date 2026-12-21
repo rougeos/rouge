@@ -20,8 +20,11 @@ const COUNTDOWN_MS = 2 * 60 * 1000;
 
 const SIZES = ["xs", "sm", "base", "lg", "xl"] as const;
 
-// The radii the blur knob steps through: by the text's size (the default), then points.
-const RADII = ["bySize", 1, 2, 3, 4, 6, 8, 12] as const;
+// The radii the blur knob steps through: by the text's size (the default), by the digit's box
+// (the rule before), then points.
+const RADII = ["byText", "bySize", 1, 2, 3, 4, 6, 8, 12] as const;
+
+const RADIUS_NAMES = { byText: "by the text's size", bySize: "by the digit's box" } as const;
 
 const FADES = [
   { value: "blur", label: "Blur fade" },
@@ -299,7 +302,7 @@ const AnimatedNumbersPage: FC = () => {
     clip: knob<"unclipped" | "clipped">("unclipped", ["unclipped", "clipped"]),
     whileRolling: knob<"retarget" | "queue">("retarget", ["retarget", "queue"]),
   });
-  const radius = RADII[Math.round(k.radius)] ?? "bySize";
+  const radius = RADII[Math.round(k.radius)] ?? "byText";
   const blurFade = k.fade === "plain" ? "none" : radius;
   const isClipped = k.clip === "clipped";
 
@@ -312,13 +315,13 @@ const AnimatedNumbersPage: FC = () => {
         <Note>2. The roll's fade points: the leaving digit now stays whole until it has travelled 30% of the line and fades out over the rest, and the entering one shows from 30% of its way in (before: the leaving one faded at once and was gone by 70% of its way, about 80 ms into the roll, and the entering one was hidden until 45%: the leaving digit read as not moving).</Note>
         <Note>3. Steady width off by default.</Note>
         <Note>4. Each digit rolls on its own: changes to different digits run together, whatever the others are doing (the 350 ms window that swapped the whole number is gone). A digit that changes again while it is still rolling: Retarget (shown first) puts the new digit on the digit rolling in, so the number is always the latest; Queue lets the roll finish, then rolls to the latest digit (only the latest is kept, so it is never more than one roll behind and ends on the value; meanwhile the digits may show a mix of two values, 19 for an instant between 9 and 10). Press +1 quickly, or run the fast counter.</Note>
-        <Note>5. The blur fade (the default): a digit blurs as it fades, the leaving one blurring as it goes and the entering one sharpening as it comes in, on the fade's own timing. Its radius by size is an eighth of a digit's smaller side, at least 2 points and at most 12, so every size on the ladder blurs by 2. Compare with a plain fade, and try other radii (12 points is the slider's right end).</Note>
+        <Note>5. The blur fade (the default): a digit blurs as it fades, the leaving one blurring as it goes and the entering one sharpening as it comes in, on the fade's own timing. New, proposed: by the text's size, two thirds of the font size (12 points for these 18-point numbers, the strength you found right; 8.7 points at 13-point text; never more than 12). The rule before, by the digit's box (an eighth of its smaller side, at least 2 points), gave every size on the ladder 2 points. Compare them on the slider (by the text's size, by the digit's box, then fixed radii), and with a plain fade.</Note>
         <Note>6. Unclipped (shown first; which is the default is yours to say): the digits roll and blur beyond the line, over what is above and below it; nothing around them moves. Clipped: a digit is seen only inside the line, as before.</Note>
       </Notes>
       <Knobs>
         <SegmentedControl label="Fade" options={[...FADES]} value={k.fade} size="small" testID="an-fade" onChange={(v) => setKnobs({ fade: v })} />
         <RadiusKnob>
-          <Caption>{`Blur radius: ${radius === "bySize" ? "by size" : `${radius} pt`}`}</Caption>
+          <Caption>{`Blur radius: ${typeof radius === "number" ? `${radius} pt` : RADIUS_NAMES[radius]}`}</Caption>
           <Slider label="Blur radius" value={k.radius} min={0} max={RADII.length - 1} step={1} size="small" isDisabled={k.fade === "plain"} testID="an-radius" onChange={(v) => setKnobs({ radius: v })} />
         </RadiusKnob>
         <SegmentedControl label="While rolling" options={[...WHILE_ROLLING]} value={k.whileRolling} size="small" testID="an-while" onChange={(v) => setKnobs({ whileRolling: v })} />

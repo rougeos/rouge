@@ -197,6 +197,7 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(b) = s.blur_fade {
         put("blurFade", match b {
             BlurFade::BySize => json!("auto"),
+            BlurFade::ByText => json!("text"),
             BlurFade::Points(p) => json!(p),
         });
     }

@@ -38,9 +38,11 @@
 /* A blur fade: the element blurs as it fades, in every entrance and exit above that fades (a
    roll included, and how its removed children leave): fully blurred when invisible, sharp when
    whole, on the opacity's curve. blur-fade blurs by the element's size (an eighth of its
-   smaller side, 2 to 12 points); blur-fade-N by N points; blur-fade-none fades alone (and turns
+   smaller side, 2 to 12 points); blur-fade-text by its font size (two thirds of it, 2 to 12
+   points: for text); blur-fade-N by N points; blur-fade-none fades alone (and turns
    off enter-blur's blur). Reduced motion drops the blur and keeps the fade. */
 @utility blur-fade { --ui-blur-fade: auto; }
+@utility blur-fade-text { --ui-blur-fade: text; }
 @utility blur-fade-none { --ui-blur-fade: none; }
 @utility blur-fade-1 { --ui-blur-fade: 1; }
 @utility blur-fade-2 { --ui-blur-fade: 2; }
