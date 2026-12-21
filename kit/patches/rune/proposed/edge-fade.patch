@@ -505,7 +505,7 @@ index 000000000..8b355e374
 +    }
 +}
 diff --git a/crates/rune/src/runtime/paint/content/clip.rs b/crates/rune/src/runtime/paint/content/clip.rs
-index 925dfe950..4c4802d54 100644
+index 925dfe950..cd7d9efec 100644
 --- a/crates/rune/src/runtime/paint/content/clip.rs
 +++ b/crates/rune/src/runtime/paint/content/clip.rs
 @@ -130,7 +130,12 @@ impl RuntimeCore {
@@ -585,7 +585,7 @@ index 925dfe950..4c4802d54 100644
      /// Conservative device-pixel bounds covering all ink a text leaf clipped to `tc` can paint.
      /// Used by rounded-clip isolation to test whether a text leaf whose `text_clip` inherits
      /// outer bounds on an unclipped axis still sits clear of an ancestor rounded clip's corners.
-@@ -281,13 +342,124 @@ impl RuntimeCore {
+@@ -281,13 +342,129 @@ impl RuntimeCore {
          fade_origin: [f32; 4],
      ) {
          let Some(text_start) = text_start else { return };
@@ -680,6 +680,11 @@ index 925dfe950..4c4802d54 100644
              let mut widths = fade;
              let mut origins = fade_origin;
 -            if spec.truncate_fade && overflows {
++            if std::env::var_os("RUNE_DEBUG_BANDS").is_some() && spec.truncate_fade {
++                eprintln!("CLAMP node={} kind={} max_lines={} r={:?} text_clip={:?} overflows={} line={:?}", i,
++                    match self.tree.nodes[i].text_layout() { Some(TextLayout::Single(l)) => format!("single lines={} rtl={}", l.len(), l.is_rtl()), Some(TextLayout::Custom(c)) => format!("custom lines={}", c.measured.lines.len()), Some(_) => "other".into(), None => "none".into() },
++                    spec.max_lines, r, text_clip, overflows, self.clamp_fade_line(i, (r, r_exact), sc));
++            }
 +            if let Some((band, end, rtl)) = self.clamp_fade_line(i, (r, r_exact), sc) {
 +                // The last line kept by a fading clamp fades over its own end; the lines above it
 +                // are whole. Each glyph is on that line or not by its centre.
