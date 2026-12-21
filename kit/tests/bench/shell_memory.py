@@ -295,7 +295,7 @@ def summary(r):
     if "icu_resident_kb" in r:
         print(f"  ICU data in the node binary ({r['icu_size_kb']} kB): resident per piece {r['icu_resident_kb']}")
     print(f"  picture: {r.get('picture')}")
-    if r.get("alive", 0) < len(r["shells"]):
+    if r.get("alive", 0) < len(r["shells"]) or "heaptrack" in r["scenario"]:
         print("  LOG: " + "\n  LOG: ".join(r.get("log_tail", [])))
 
 
