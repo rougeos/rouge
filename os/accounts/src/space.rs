@@ -114,118 +114,376 @@ pub fn band(partition: u64) -> u64 {
 }
 
 // --- room held for an update (task T262) ------------------------------------
+//
+// A hold does two things and no more (the coordinator's ruling after the
+// first review, 2026-12-21):
+// 1. once, at the request: make BYTES free (what bootc checks before it
+//    fetches), taking it back from the open folders, down to `headroom`
+//    free in each;
+// 2. while held: no folder grows into the partition's free space below
+//    BYTES. The space manager does not restore BYTES as the update writes
+//    (it takes back only by the ordinary rule, the partition below its
+//    reserve), so a person's data is not moved again and again under them.
+// Account operations come first: a sign-in, an adoption and an account's
+// creation get what they need to be usable as if no hold existed (`min_free`,
+// every block set aside); the hold limits optional growth only. An update
+// whose room is spent that way fails its own check, or its fetch, and is
+// tried again later.
 
-/// Floors of free space held for callers of the `room` request, each while
-/// its caller keeps its connection open. In memory only: nothing is written,
-/// and a restart of the service drops them (the caller's update then meets
-/// the plain reserve, which is today's behaviour).
-static HOLDS: Mutex<BTreeMap<u64, u64>> = Mutex::new(BTreeMap::new());
+/// How long a hold lasts at most, counted from its start, whatever its
+/// connection does (F15).
+pub const HOLD_CEILING: Duration = Duration::from_secs(4 * 3600);
 
-fn holds() -> MutexGuard<'static, BTreeMap<u64, u64>> {
+/// The whole take-back of one room request, from the moment it has the
+/// space lock: under the 30 s a sign-in waits for that lock (`FOLDER_WAIT`),
+/// so that a sign-in meanwhile waits and goes on, never refused. Measured
+/// (2026-12-21, VM on the Mac, 16 GiB disk): 2 GiB of data at the top of a
+/// folder moved by one shrink in 2.4 s. A take-back that reaches it answers
+/// Busy, keeping what it took; rouge-update asks again.
+pub const ROOM_BUDGET: Duration = Duration::from_secs(25);
+
+/// Floors held for callers of the `room` request: id to (bytes, end). In
+/// memory only: nothing is written, and a restart of the service drops them
+/// (folders may then grow into the space; the update may fail for room and
+/// is tried again).
+static HOLDS: Mutex<BTreeMap<u64, (u64, Instant)>> = Mutex::new(BTreeMap::new());
+
+fn holds() -> MutexGuard<'static, BTreeMap<u64, (u64, Instant)>> {
     HOLDS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The largest floor held now, 0 when none.
+/// The largest floor held now, 0 when none. A hold past its end counts for
+/// nothing, even before its connection's thread has dropped it.
 pub fn held() -> u64 {
-    holds().values().copied().max().unwrap_or(0)
+    let now = Instant::now();
+    holds().values().filter(|(_, end)| *end > now).map(|(b, _)| *b).max().unwrap_or(0)
 }
 
-/// What the partition keeps free from the folders: the reserve, or a floor
-/// held for an update when that is larger. Every plan that gives folders
-/// space uses it, so an open folder never grows into a held floor.
-pub fn kept(partition: u64) -> u64 {
-    reserve(partition).max(held())
+/// What a plan keeps free, read once for the whole plan (F4): the reserve,
+/// the largest floor held, and the least free space a folder keeps
+/// (`headroom` while a floor is held, `min_free` otherwise). A hold that
+/// ends half-way through a plan cannot mix one's floor with the other's
+/// minimum.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Floor {
+    pub reserve: u64,
+    pub held: u64,
+    pub keep: u64,
 }
 
-/// The least free space a folder keeps when space is taken back from it for
-/// an update: never into the `warning` level (spec 31 section 3: min(5 %,
-/// 2 GiB) of the partition), and never less than `min_free`. An update must
-/// not leave a person signed in with a nearly full folder (the coordinator,
-/// 2026-12-21, after the measurement in which a take-back to `min_free` left
-/// a writer's folder full 10 s later).
-pub fn headroom(partition: u64) -> u64 {
-    settings().min_free.max((partition / 20).min(2 << 30)) & !(PIECE - 1)
-}
+impl Floor {
+    pub fn now(partition: u64) -> Floor {
+        Floor::with(partition, held())
+    }
 
-/// The least free space a plan leaves a folder: `headroom` while a floor is
-/// held, `min_free` otherwise.
-fn keep_now(partition: u64) -> u64 {
-    if held() > 0 {
-        headroom(partition)
-    } else {
-        settings().min_free
+    pub fn with(partition: u64, held: u64) -> Floor {
+        Floor { reserve: reserve(partition), held, keep: if held > 0 { headroom(partition) } else { settings().min_free } }
+    }
+
+    /// What no folder grows into: the reserve, or the floor held.
+    pub fn kept(&self) -> u64 {
+        self.reserve.max(self.held)
+    }
+
+    /// What a plan may give the folders (positive) or must take back from
+    /// them (negative), with `free` bytes free on the partition: above the
+    /// floor, what is above it; between the reserve and the floor, nothing
+    /// either way (the update is writing into its room: F2); below the
+    /// reserve, the ordinary rule.
+    pub fn avail(&self, free: i64) -> i64 {
+        let (r, k) = (self.reserve as i64, self.kept() as i64);
+        if free >= k {
+            free - k
+        } else if free >= r {
+            0
+        } else {
+            free - r
+        }
     }
 }
 
-/// Whether the open folders, each kept at `head` free at least, can give
-/// back enough for `bytes` to be free on a partition with `pfree` free now.
-/// `extra` is what the take-back loses to rounding (the image is punched
-/// only from a multiple of `STEP` beyond each folder's new end).
-pub fn room_possible(bytes: u64, pfree: u64, have: &[Have], head: u64, extra: u64) -> (bool, u64) {
-    let give: u64 = have.iter().map(|h| h.free.saturating_sub(head) & !(PIECE - 1)).sum();
-    let short = have.iter().filter(|h| h.free > head).count() as u64 * extra;
-    (pfree.saturating_add(give.saturating_sub(short)) >= bytes, give)
+/// What the partition keeps free from the folders now (an account's
+/// creation reads it once).
+pub fn kept(partition: u64) -> u64 {
+    Floor::now(partition).kept()
 }
 
-/// A floor held while this lives.
-pub struct Hold(u64);
+/// The least free space a folder keeps when space is taken back from it
+/// while an update holds room: out of the `warning` level of spec 31
+/// section 3 (min(5 %, 2 GiB) of the partition, rounded up to a whole
+/// piece: F10), and never less than `min_free`. So an update does not put a
+/// signed-in person into a warning (the coordinator, 2026-12-21). On a
+/// partition under 10 GiB, 5 % is under the fixed 512 MiB of `urgent`:
+/// there a folder taken back to its headroom reads `urgent`, with
+/// `min_free` at least.
+pub fn headroom(partition: u64) -> u64 {
+    round_up(settings().min_free.max((partition / 20).min(2 << 30)))
+}
+
+/// What shrinking a folder's file system from `size` to `to` gives back to
+/// the partition at least: its image is allocated to the file system's end
+/// at least (the rule), and is punched from the next `STEP` beyond the new
+/// end (F6).
+pub fn released(size: u64, to: u64) -> u64 {
+    (DATA_OFFSET + size).saturating_sub(punch_from(DATA_OFFSET + to))
+}
+
+/// The smallest a take-back brings a folder to: its data plus `keep`, at
+/// least `MIN_FS`, in whole pieces.
+fn lowest(h: &Have, keep: u64) -> u64 {
+    round_up(h.size.saturating_sub(h.free).saturating_add(keep).max(MIN_FS))
+}
+
+/// What a folder can give back while keeping `keep` free, rounding counted.
+pub fn can_give(h: &Have, keep: u64) -> u64 {
+    let lo = lowest(h, keep);
+    if lo >= h.size { 0 } else { released(h.size, lo) }
+}
+
+/// Whether the open folders, each keeping `keep` free, can give back enough
+/// for `bytes` to be free on a partition with `pfree` free now; and what
+/// they can give.
+pub fn room_possible(bytes: u64, pfree: u64, have: &[Have], keep: u64) -> (bool, u64) {
+    let give = have.iter().fold(0u64, |a, h| a.saturating_add(can_give(h, keep)));
+    (pfree.saturating_add(give) >= bytes, give)
+}
+
+/// The sizes to shrink the folders to so that `short` bytes come back
+/// (0: not touched). Shrinks only (F5): the folders with the most free
+/// space give first, their free space lowered to one level and never below
+/// `keep`; each new end is placed on a `STEP` boundary of the image where it
+/// can be, so that its punch loses nothing (F6). A folder that would give
+/// nothing is left alone. When the folders cannot give `short`, each gives
+/// what it can.
+pub fn take_back(short: u64, have: &[Have], keep: u64) -> Vec<u64> {
+    let target = |h: &Have, level: u64| -> u64 {
+        let lo = lowest(h, keep);
+        let want = h.size.saturating_sub(h.free.saturating_sub(level.max(keep)));
+        if lo >= h.size || want >= h.size {
+            return 0;
+        }
+        let aligned = ((DATA_OFFSET + want) / STEP * STEP).saturating_sub(DATA_OFFSET);
+        let t = aligned.max(lo);
+        if t >= h.size || released(h.size, t) == 0 { 0 } else { t }
+    };
+    let gives = |level: u64| -> u64 {
+        have.iter()
+            .map(|h| match target(h, level) {
+                0 => 0,
+                t => released(h.size, t),
+            })
+            .fold(0u64, |a, b| a.saturating_add(b))
+    };
+    if short == 0 {
+        return vec![0; have.len()];
+    }
+    // The highest level, in pieces, at which the folders give `short`.
+    let (mut lo, mut hi) = (0u64, have.iter().map(|h| h.free).max().unwrap_or(0) / PIECE + 1);
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if gives(mid * PIECE) >= short {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
+    }
+    have.iter().map(|h| target(h, lo * PIECE)).collect()
+}
+
+/// A shrink planned from a measurement taken earlier keeps `keep` free of
+/// what the folder holds now (F9): `size` and `free` read under the
+/// folder's lock, just before it.
+pub fn clamp_shrink(to: u64, size: u64, free: u64, keep: u64) -> u64 {
+    to.max(size.saturating_sub(free).saturating_add(keep))
+}
+
+/// Whether a room request takes back: whenever the partition is not a piece
+/// of `STEP` above what is asked (F11), so that the journal's next write
+/// does not make it short before bootc reads it.
+pub fn take_back_wanted(pfree: u64, bytes: u64) -> bool {
+    pfree < bytes.saturating_add(STEP)
+}
+
+/// The answer to a room request once its take-back has ended (F7): a
+/// folder that was busy, or a take-back that ran out of its time, is not a
+/// shortage (Busy: ask again); a failed resize is a storage error; NoRoom
+/// only when every folder was measured and gave what it could.
+pub fn room_verdict(now: u64, bytes: u64, busy: bool, failed: bool, late: bool) -> &'static str {
+    if now >= bytes {
+        "ok"
+    } else if failed {
+        "Failed"
+    } else if busy || late {
+        "Busy"
+    } else {
+        "NoRoom"
+    }
+}
+
+/// A sign-in's rooms (F3), with `free0` and `free1` the partition's free
+/// space less the folder's holes, before and after the others' shrinks:
+/// (for its optional growth, which a floor held for an update limits; for
+/// what it needs, `min_free`, as if no hold existed).
+pub fn signin_rooms(fl: &Floor, free0: i64, free1: i64) -> (i64, i64) {
+    let line = free0 - fl.avail(free0);
+    (free1 - line, free1 - fl.reserve as i64)
+}
+
+/// A sign-in's growth: its share where the room allows it, and at least
+/// what it needs where the reserve allows that.
+pub fn signin_growth(want: u64, need: u64, rooms: (i64, i64)) -> u64 {
+    want.min(rooms.0.max(0) as u64).max(need.min(rooms.1.max(0) as u64))
+}
+
+/// A floor held while this lives (and until `end` at most).
+pub struct Hold {
+    id: u64,
+    pub end: Instant,
+}
+
+impl Hold {
+    fn insert(bytes: u64, end: Instant) -> Hold {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        holds().insert(id, (bytes, end));
+        Hold { id, end }
+    }
+}
 
 #[cfg(test)]
 fn hold_for_test(bytes: u64) -> Hold {
-    let id = u64::MAX - bytes;
-    holds().insert(id, bytes);
-    Hold(id)
+    Hold::insert(bytes, Instant::now() + HOLD_CEILING)
+}
+
+#[cfg(test)]
+fn hold_until_for_test(bytes: u64, end: Instant) -> Hold {
+    Hold::insert(bytes, end)
 }
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        holds().remove(&self.0);
+        holds().remove(&self.id);
     }
 }
 
-/// The `room` request (task T262): from now until the returned `Hold` is
-/// dropped, keep at least `bytes` of the partition free, taking it back from
-/// the open folders now, down to `headroom` free in each, and giving them
-/// none of it while held. Refused, with the numbers and nothing held, when
-/// the folders cannot give that much (their files take the space), or when
-/// the take-back did not reach it.
-pub fn hold_room(bytes: u64) -> Result<(Hold, serde_json::Value), String> {
+/// Each open folder's numbers, its lock waited for until `until`: Busy when
+/// one cannot be had in time (it is being resized or closed), Failed when
+/// one cannot be read (F7). A folder signed out meanwhile is left out.
+fn measure_all(until: Instant) -> Result<Vec<(String, u64, Have)>, (&'static str, String)> {
+    let mut out = Vec::new();
+    for (u, id) in listed(None) {
+        let wait = until.saturating_duration_since(Instant::now());
+        match with_folder_within(&u, id, wait, try_have_of) {
+            Some(Ok(h)) => out.push((u, id, h)),
+            Some(Err(e)) => return Err(("Failed", format!("the folder of {u} cannot be measured: {e}"))),
+            None if fetch(&u, id).is_some() => return Err(("Busy", format!("the folder of {u} is being resized or closed"))),
+            None => {}
+        }
+    }
+    Ok(out)
+}
+
+/// The `room` request (task T262): make `bytes` of the partition free now,
+/// taking it back from the open folders down to `headroom` free in each,
+/// and keep folders from growing into it until the returned `Hold` is
+/// dropped (or `HOLD_CEILING` from now). Refused with the numbers as fields
+/// and nothing held: `NoRoom` when the folders' files leave too little,
+/// `Busy` when a folder could not be had or measured in time, or the
+/// take-back ran out of `ROOM_BUDGET` (what it took stays taken), `Failed`
+/// on a storage error.
+pub fn hold_room(bytes: u64) -> Result<(Hold, serde_json::Value), serde_json::Value> {
     use serde_json::json;
     let t0 = Instant::now();
-    let _g = lock_within(FOLDER_WAIT).ok_or("Busy: the space of the partition is being rearranged; try again")?;
-    let (psize, pfree) = partition()?;
-    if bytes > psize {
-        return Err(format!("NoRoom: {bytes} bytes asked for, on a partition of {psize} bytes"));
+    let end = t0 + HOLD_CEILING;
+    let err = |kind: &str, why: String, numbers: serde_json::Value| json!({"error": format!("{kind}: {why}"), "numbers": numbers});
+    if bytes == 0 {
+        return Err(json!({"error": "bad request: \"bytes\" must be more than 0"}));
     }
+    let _g = lock_within(FOLDER_WAIT).ok_or_else(|| err("Busy", "the space of the partition is being rearranged; try again".into(), json!({})))?;
+    let deadline = Instant::now() + ROOM_BUDGET;
+    let (psize, pfree) = partition().map_err(|e| err("Failed", format!("the partition cannot be read: {e}"), json!({})))?;
     let head = headroom(psize);
-    let open = listed(None);
-    let have: Vec<Have> = open.iter().map(|(u, id)| with_folder(u, *id, have_of).unwrap_or(NO_HAVE)).collect();
-    let (possible, give) = room_possible(bytes, pfree, &have, head, STEP);
-    let numbers = json!({"needed": bytes, "partition_free": pfree, "folders_can_give": give, "headroom": head,
-                         "open_count": open.len(), "folders_used": have.iter().map(|h| h.size.saturating_sub(h.free)).sum::<u64>()});
-    if !possible {
-        return Err(format!("NoRoom: {bytes} bytes must be free; the partition has {pfree} free, and the open folders \
-                            can give back {give} while each keeps {head} free: {numbers}"));
-    }
-    let id = {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        holds().insert(id, bytes);
-        id
+    let numbers = |pfree: u64, have: &[(String, u64, Have)], give: u64| {
+        json!({"needed": bytes, "partition_free": pfree, "folders_can_give": give, "headroom": head, "open_count": have.len(),
+               "folders_used": have.iter().fold(0u64, |a, (_, _, h)| a.saturating_add(h.size.saturating_sub(h.free)))})
     };
-    let hold = Hold(id);
-    // One pass with no band, asking a piece of STEP more than the floor so
-    // that the punch's rounding does not leave it short.
-    let taken = if pfree >= bytes { Vec::new() } else { rebalance_pass(STEP, Some(0)) };
-    let (_, now) = partition()?;
-    if now < bytes {
-        // `hold` is dropped on return: nothing stays held.
-        return Err(format!("NoRoom: {bytes} bytes must be free and the open folders gave back only enough for {now}: \
-                            {taken:?}; {numbers}"));
+    if bytes > psize {
+        return Err(err("NoRoom", format!("{bytes} bytes asked for, on a partition of {psize} bytes"), numbers(pfree, &[], 0)));
     }
-    eprintln!("space: {bytes} bytes held free for an update ({now} free; {taken:?})");
-    Ok((hold, json!({"held": bytes, "partition_free": now, "taken_back": taken, "headroom": head,
-                     "seconds": t0.elapsed().as_secs_f64()})))
+    let have = measure_all(deadline).map_err(|(k, why)| err(k, why, json!({})))?;
+    let hv: Vec<Have> = have.iter().map(|(_, _, h)| *h).collect();
+    let (possible, give) = room_possible(bytes, pfree, &hv, head);
+    if !possible {
+        return Err(err(
+            "NoRoom",
+            format!("{bytes} bytes must be free; the partition has {pfree} free, and the open folders can give back {give} while each keeps {head} free"),
+            numbers(pfree, &have, give),
+        ));
+    }
+    let hold = Hold::insert(bytes, end);
+    let (mut taken, mut busy, mut failed) = (Vec::new(), false, false);
+    // At most three passes, while they make progress (F6): a shrink can end
+    // above its target (btrfs's chunks), and the punch rounds.
+    for _ in 0..3 {
+        let now = partition().map(|p| p.1).unwrap_or(0);
+        if !take_back_wanted(now, bytes) || Instant::now() >= deadline {
+            break;
+        }
+        let have = match measure_all(deadline) {
+            Ok(h) => h,
+            Err((k, why)) => {
+                taken.push(why);
+                busy |= k == "Busy";
+                failed |= k == "Failed";
+                break;
+            }
+        };
+        let hv: Vec<Have> = have.iter().map(|(_, _, h)| *h).collect();
+        let targets = take_back(bytes.saturating_add(STEP).saturating_sub(now), &hv, head);
+        let mut progress = false;
+        for ((u, id, h), to) in have.iter().zip(targets).filter(|(_, t)| *t > 0) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left < Duration::from_millis(100) {
+                break;
+            }
+            match with_folder_within(u, *id, left, |o| shrink_watched(u, o, to, head, left)) {
+                Some(Ok(n)) => {
+                    progress |= n < h.size;
+                    taken.push(format!("{u}: {} -> {} MiB", h.size >> 20, n >> 20));
+                }
+                Some(Err(e)) => {
+                    failed = true;
+                    taken.push(format!("{u}: shrink failed: {e}"));
+                }
+                None => {
+                    busy |= fetch(u, *id).is_some();
+                    taken.push(format!("{u}: busy or signed out, not shrunk"));
+                }
+            }
+        }
+        if !progress || busy || failed {
+            break;
+        }
+    }
+    let now = partition().map(|p| p.1).unwrap_or(0);
+    match room_verdict(now, bytes, busy, failed, Instant::now() >= deadline) {
+        "ok" => {
+            eprintln!("space: {bytes} bytes held free for an update ({now} free; {taken:?})");
+            Ok((hold, json!({"held": bytes, "partition_free": now, "taken_back": taken, "headroom": head,
+                             "seconds": t0.elapsed().as_secs_f64()})))
+        }
+        kind => {
+            // `hold` is dropped on return: nothing stays held.
+            let mut n = numbers(now, &have, give);
+            n["taken_back"] = json!(taken);
+            let why = match kind {
+                "Failed" => "a folder could not be resized".to_string(),
+                "Busy" => "the room could not be made in time; try again".to_string(),
+                _ => format!("{bytes} bytes must be free and the open folders gave back only enough for {now}"),
+            };
+            Err(err(kind, why, n))
+        }
+    }
 }
 
 fn round_down(x: u64) -> u64 {
@@ -1244,24 +1502,32 @@ pub fn make_room_locked(need: u64) -> Vec<String> {
 }
 
 fn rebalance_with(need: u64) -> Vec<String> {
-    rebalance_pass(need, None)
+    rebalance_pass(need)
 }
 
 /// What the plan needs to know of each open folder (ioctls only, read
 /// without the state mutex, under the folder's lock, tried: a busy folder
 /// counts as nothing this pass).
 fn have_of(o: &Open) -> Have {
-    match (dev_info(&o.dir), statfs(&o.dir), max_fs(&o.image)) {
-        (Ok((size, _)), Ok((_, free)), Ok(max)) => Have { size, free, max },
-        _ => NO_HAVE,
-    }
+    try_have_of(o).unwrap_or(NO_HAVE)
+}
+
+fn try_have_of(o: &Open) -> Res<Have> {
+    let (size, _) = dev_info(&o.dir)?;
+    let (_, free) = statfs(&o.dir)?;
+    Ok(Have { size, free, max: max_fs(&o.image)? })
 }
 
 const NO_HAVE: Have = Have { size: 0, free: 0, max: 0 };
 
-/// A shrink by the space manager, stopped by the folder's leaving mark.
-fn shrink_watched(u: &str, o: &Open, to: u64) -> Res<u64> {
-    let r = shrink_open(u, &o.image, &o.dir, to, settings().shrink_budget, &|| o.is_leaving() || o.has_failed());
+/// A shrink by the space manager, stopped by the folder's leaving mark. Its
+/// target is moved up so that the folder keeps `keep` free of what it holds
+/// now, which its user may have written since the plan was made (F9).
+fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration) -> Res<u64> {
+    let (size, _) = dev_info(&o.dir)?;
+    let (_, free) = statfs(&o.dir)?;
+    let to = clamp_shrink(to, size, free, keep);
+    let r = shrink_open(u, &o.image, &o.dir, to, budget, &|| o.is_leaving() || o.has_failed());
     if let Err(e) = &r {
         o.note(u, e);
     }
@@ -1269,22 +1535,23 @@ fn shrink_watched(u: &str, o: &Open, to: u64) -> Res<u64> {
 }
 
 /// One rebalance with the space lock held by the caller: `need` bytes
-/// counted as taken, folders within `band` of their share left alone (the
-/// partition's `band` when None). What
-/// the partition keeps free is `kept` (the reserve, or a floor held for an
-/// update), and each folder keeps `keep_now` free.
-fn rebalance_pass(need: u64, within: Option<u64>) -> Vec<String> {
+/// counted as taken, folders within the partition's `band` of their share
+/// left alone. What it may give or must take back is the `Floor`'s, read
+/// once (the reserve, or a floor held for an update: F2, F4).
+fn rebalance_pass(need: u64) -> Vec<String> {
     let mut done = Vec::new();
     let Ok((psize, pfree)) = partition() else { return done };
-    let pfree = pfree.saturating_sub(need);
-    let r = kept(psize);
+    let fl = Floor::now(psize);
+    let free = pfree as i64 - need as i64;
+    let avail = fl.avail(free);
+    // Grows only from above this line.
+    let line = free - avail;
     let open = listed(None);
     let have: Vec<Have> = open.iter().map(|(u, id)| with_folder(u, *id, have_of).unwrap_or(NO_HAVE)).collect();
-    let avail = pfree as i64 - r as i64;
-    let d = plan(avail, &have, within.unwrap_or_else(|| band(psize)), keep_now(psize));
+    let d = plan(avail, &have, band(psize), fl.keep);
     for (i, (u, id)) in open.iter().enumerate().filter(|(i, _)| d[*i] < 0) {
         let to = have[i].size.saturating_sub(d[i].unsigned_abs());
-        match with_folder(u, *id, |o| shrink_watched(u, o, to)) {
+        match with_folder(u, *id, |o| shrink_watched(u, o, to, fl.keep, settings().shrink_budget)) {
             Some(Ok(n)) => done.push(format!("{u}: {} -> {} MiB", have[i].size >> 20, n >> 20)),
             Some(Err(e)) => done.push(format!("{u}: shrink failed: {e}")),
             None => done.push(format!("{u}: busy or signed out, not shrunk")),
@@ -1293,8 +1560,8 @@ fn rebalance_pass(need: u64, within: Option<u64>) -> Vec<String> {
     for (i, (u, id)) in open.iter().enumerate().filter(|(i, _)| d[*i] > 0) {
         // Recomputed: a shrink may have given back less than planned.
         let Ok((_, f)) = partition() else { break };
-        let f = f.saturating_sub(need);
-        let by = round_down((d[i] as u64).min((f as i64 - r as i64).max(0) as u64));
+        let f = f as i64 - need as i64;
+        let by = round_down((d[i] as u64).min((f - line).max(0) as u64));
         if by < PIECE {
             continue;
         }
@@ -1355,8 +1622,9 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
                            sb.size, file_len(image)? >> 20));
     }
     let (psize, pfree) = partition()?;
-    // Growth leaves `kept` free (the reserve, or a floor held for an update).
-    let r = kept(psize);
+    // Read once (F4): the reserve, a floor held for an update, the least a
+    // folder keeps.
+    let fl = Floor::now(psize);
     // Decided (T227): written back if anything is pending. Nothing is
     // mounted, so nothing should write the image now: what is still pending
     // after the write-backs is an anomaly, refused rather than planned
@@ -1371,6 +1639,9 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     let holes_now = g.holes;
     let min_free = min_free_for(max);
     let my_free = sb.size.saturating_sub(sb.used);
+    // The partition's free space less this folder's holes, before the
+    // others' shrinks.
+    let free0 = pfree as i64 - holes_now as i64;
     // This folder's share, taking back from the open ones what is over
     // theirs (equal weights).
     let mut taken_back = Vec::new();
@@ -1378,30 +1649,49 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         let others = listed(Some(user));
         let mut have: Vec<Have> = others.iter().map(|(u, id)| with_folder(u, *id, have_of).unwrap_or(NO_HAVE)).collect();
         have.push(Have { size: sb.size, free: my_free, max });
-        let avail = pfree as i64 - r as i64 - holes_now as i64;
-        let d = plan(avail, &have, band(psize), keep_now(psize));
+        let avail = fl.avail(free0);
+        let d = plan(avail, &have, band(psize), fl.keep);
         for (i, (u, id)) in others.iter().enumerate().filter(|(i, _)| d[*i] < 0) {
             let to = have[i].size.saturating_sub(d[i].unsigned_abs());
-            match with_folder(u, *id, |o| shrink_watched(u, o, to)) {
+            match with_folder(u, *id, |o| shrink_watched(u, o, to, fl.keep, settings().shrink_budget)) {
                 Some(Ok(n)) => taken_back.push(format!("{u}: {} -> {} MiB", have[i].size >> 20, n >> 20)),
                 Some(Err(e)) => taken_back.push(format!("{u}: shrink failed: {e}")),
                 None => taken_back.push(format!("{u}: busy or signed out, not shrunk")),
             }
         }
-        // What the plan gives this folder if it could have its share, and
-        // at least enough for min_free.
-        let mine = *d.last().unwrap_or(&0);
-        mine.max(min_free as i64 - my_free as i64).max(0) as u64
+        // What the plan gives this folder if it could have its share.
+        d.last().copied().unwrap_or(0).max(0) as u64
     };
-    let (_, pfree) = partition()?;
-    let room = pfree as i64 - r as i64;
+    // What it needs to be usable: min_free (F3: as if no hold existed).
+    let need = min_free.saturating_sub(my_free);
+    let (_, mut pfree) = partition()?;
+    // While an update holds room the others kept their headroom above: what
+    // this folder needs, and the reserve cannot give, comes out of them as
+    // if no hold existed, down to `min_free` in each, shrinks only (F3).
+    let short = (need as i64 - (pfree as i64 - holes_now as i64 - fl.reserve as i64)).max(0) as u64;
+    if fl.held > 0 && short > 0 {
+        let others = listed(Some(user));
+        let have: Vec<Have> = others.iter().map(|(u, id)| with_folder(u, *id, have_of).unwrap_or(NO_HAVE)).collect();
+        let min = settings().min_free;
+        for ((u, id), (h, to)) in others.iter().zip(have.iter().zip(take_back(short, &have, min))).filter(|(_, (_, t))| *t > 0) {
+            match with_folder(u, *id, |o| shrink_watched(u, o, to, min, settings().shrink_budget)) {
+                Some(Ok(n)) => taken_back.push(format!("{u}: {} -> {} MiB (for what {user}'s folder needs)", h.size >> 20, n >> 20)),
+                Some(Err(e)) => taken_back.push(format!("{u}: shrink failed: {e}")),
+                None => taken_back.push(format!("{u}: busy or signed out, not shrunk")),
+            }
+        }
+        pfree = partition()?.1;
+    }
+    let rooms = signin_rooms(&fl, free0, pfree as i64 - holes_now as i64);
+    // Above the reserve, for what it needs, and for the upgrade path below.
+    let room = pfree as i64 - fl.reserve as i64;
     let mut plan_ = Plan { found: sb.size, shrink_to: None, grow_to: sb.size, taken_back, allocated: 0, seconds: 0.0 };
     // Setting aside the folder's own file system, as it was at its last
     // sign-out, may draw on up to half the reserve: a user whose folder is
     // full must still be able to sign in and delete files. Growth comes only
     // from above the reserve. (Our choice; spec 26 section 15.)
-    if holes_now == 0 || pfree as i64 - (reserve(psize) / 2) as i64 >= holes_now as i64 {
-        let grow = round_down(want.min((room - holes_now as i64).max(0) as u64).min(max.saturating_sub(sb.size)));
+    if holes_now == 0 || pfree as i64 - (fl.reserve / 2) as i64 >= holes_now as i64 {
+        let grow = round_down(signin_growth(want, need, rooms).min(max.saturating_sub(sb.size)));
         if my_free.saturating_add(grow) < min_free {
             eprintln!("{user:?}: signed in with {} MiB free, less than {} MiB: the partition has no more above its reserve",
                       my_free.saturating_add(grow) >> 20, min_free >> 20);
@@ -1409,7 +1699,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         if my_free.saturating_add(grow) < min_free.min(FULL) {
             return Err(format!("NoDiskSpace: the folder of {user} would have {} MiB free \
                                 (the partition has {} MiB free above its reserve of {} MiB)",
-                               my_free.saturating_add(grow) >> 20, room.max(0) >> 20, r >> 20));
+                               my_free.saturating_add(grow) >> 20, room.max(0) >> 20, fl.reserve >> 20));
         }
         plan_.allocated = allocate(image, DATA_OFFSET, DATA_OFFSET + sb.size).map_err(|e| format!("NoDiskSpace: {e}"))?;
         let (more, reached) = allocate_upto(image, DATA_OFFSET + sb.size, DATA_OFFSET + sb.size + grow)?;
@@ -1441,7 +1731,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
         if n < floor {
             let need = hole_bytes(image, DATA_OFFSET, DATA_OFFSET + floor.min(sb.size))?;
             return Err(format!("NoDiskSpace: the folder of {user} needs {} MiB more set aside and the partition has {} MiB free above its reserve of {} MiB",
-                               need >> 20, room >> 20, r >> 20));
+                               need >> 20, room >> 20, fl.reserve >> 20));
         }
         let (more, reached) = allocate_upto(image, DATA_OFFSET, DATA_OFFSET + n)?;
         let n = round_down(reached - DATA_OFFSET);
@@ -1772,12 +2062,14 @@ pub fn report_with(check: bool, only: Option<&str>) -> serde_json::Value {
     let until = Instant::now() + if check { FOLDER_WAIT } else { Duration::ZERO };
     use serde_json::json;
     let (psize, pfree) = partition().unwrap_or((0, 0));
-    let r = reserve(psize);
+    // Read once (F4).
+    let fl = Floor::now(psize);
+    let r = fl.reserve;
     let open = listed(None);
     let n = open.len().max(1) as u64;
     // What folders could still be given: above the reserve, or above a floor
     // held for an update.
-    let above = pfree.saturating_sub(kept(psize));
+    let above = pfree.saturating_sub(fl.kept());
     let mut users = serde_json::Map::new();
     // One measurement per image, used for both its own number and the
     // others' total (review 6, item 8).
@@ -1826,7 +2118,7 @@ pub fn report_with(check: bool, only: Option<&str>) -> serde_json::Value {
     }
     json!({"partition_size": psize, "partition_free": pfree, "reserve": r, "free_above_reserve": above,
            "band": band(psize), "min_free": settings().min_free, "open": users, "open_count": open.len(),
-           "held_by_open_folders": held, "held_for_update": self::held(), "machine_level": if pfree < r { "below_reserve" } else { "ok" }})
+           "held_by_open_folders": held, "held_for_update": fl.held, "kept_from_folders": fl.kept(), "machine_level": if pfree < r { "below_reserve" } else { "ok" }})
 }
 
 /// Logs (service log and operations log) every change of level since the
@@ -1911,52 +2203,179 @@ mod tests {
         Have { size, free, max: 1000 * G }
     }
 
+    /// Tests that hold or read the floors held run one at a time (the
+    /// holds are the process's).
+    static HOLDS_TEST: Mutex<()> = Mutex::new(());
+
+    fn holds_test() -> MutexGuard<'static, ()> {
+        HOLDS_TEST.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     #[test]
     fn room_for_an_update_leaves_each_folder_its_headroom() {
         let p = 16 * G;
         let head = headroom(p);
-        // 5 % of a 16 GiB partition, above min_free; 2 GiB at most.
-        assert_eq!(head, (p / 20) & !(M - 1));
+        // 5 % of a 16 GiB partition, rounded up, above min_free; 2 GiB at most.
+        assert_eq!(head, (p / 20).div_ceil(M) * M);
         assert_eq!(headroom(1000 * G), 2 * G);
         assert_eq!(headroom(2 * G), settings().min_free);
-        // A folder of 8 GiB with 6 GiB free gives 6 GiB less its headroom.
-        let (ok, give) = room_possible(2 * G + 100 * M, 2 * G, &[h(8 * G, 6 * G)], head, 64 * M);
+        // A folder of 8 GiB with 6 GiB free gives 6 GiB less its headroom,
+        // less what the punch's rounding keeps (under a STEP).
+        let (ok, give) = room_possible(2 * G + 100 * M, 2 * G, &[h(8 * G, 6 * G)], head);
         assert!(ok);
-        assert_eq!(give, 6 * G - head);
+        assert!(give <= 6 * G - head && give + STEP > 6 * G - head, "{give}");
         // A folder whose files leave it only its headroom gives nothing:
         // the plain refusal.
-        let (ok, give) = room_possible(2 * G + 100 * M, 2 * G, &[h(8 * G, head)], head, 64 * M);
+        let (ok, give) = room_possible(2 * G + 100 * M, 2 * G, &[h(8 * G, head)], head);
         assert!(!ok);
         assert_eq!(give, 0);
-        // The punch's rounding (up to a STEP per folder) counts against it.
-        assert!(!room_possible(2 * G + 64 * M, 2 * G, &[h(8 * G, head + 64 * M)], head, 64 * M).0);
         // Enough free already: nothing to give.
-        assert!(room_possible(G, 2 * G, &[], head, 64 * M).0);
+        assert!(room_possible(G, 2 * G, &[], head).0);
     }
 
     #[test]
     fn a_held_floor_is_kept_from_the_folders_until_it_is_dropped() {
+        let _t = holds_test();
         let p = 16 * G;
         let r = reserve(p);
         assert_eq!(kept(p), r);
-        assert_eq!(keep_now(p), settings().min_free);
+        assert_eq!(Floor::now(p).keep, settings().min_free);
         {
             let _h = hold_for_test(3 * G);
-            assert_eq!(kept(p), 3 * G);
-            assert_eq!(keep_now(p), headroom(p));
-            // The plan of the loop while held: the partition has the
-            // reserve free; the folder gives back down to the floor, and
-            // keeps its headroom.
-            let avail = r as i64 - kept(p) as i64;
-            let d = plan(avail, &[h(8 * G, 6 * G)], 0, keep_now(p));
-            assert_eq!(d, vec![avail]);
-            let d = plan(avail, &[h(8 * G, G)], 0, keep_now(p));
-            assert_eq!(d, vec![-((G - headroom(p)) as i64)]);
-            // And nothing grows into it.
-            assert_eq!(plan(0, &[h(8 * G, G)], 0, keep_now(p)), vec![0]);
+            let fl = Floor::now(p);
+            assert_eq!(fl.kept(), 3 * G);
+            assert_eq!(fl.keep, headroom(p));
+            // Above the floor, only what is above it may be given; nothing
+            // grows into it.
+            assert_eq!(plan(fl.avail(3 * G as i64), &[h(8 * G, G)], 0, fl.keep), vec![0]);
+            assert_eq!(plan(fl.avail(4 * G as i64), &[h(8 * G, G)], 0, fl.keep), vec![G as i64]);
         }
         assert_eq!(kept(p), r);
-        assert_eq!(keep_now(p), settings().min_free);
+        assert_eq!(Floor::now(p).keep, settings().min_free);
+    }
+
+    // --- fix round 1 (T262): one check per finding, written before its fix.
+
+    #[test]
+    fn f2_while_held_the_loop_does_not_chase_the_updates_writes() {
+        let p = 16 * G;
+        let r = reserve(p) as i64;
+        let fl = Floor::with(p, 3 * G);
+        // bootc has written: the partition is between the reserve and the
+        // floor. Nothing is taken back, nothing given.
+        assert_eq!(fl.avail(r + 512 * M as i64), 0);
+        assert_eq!(plan(fl.avail(r + 512 * M as i64), &[h(8 * G, 4 * G)], 0, fl.keep), vec![0]);
+        // Below the reserve: the ordinary rule, keeping the headroom.
+        assert_eq!(fl.avail(r - 512 * M as i64), -(512 * M as i64));
+        // Above the floor: only what is above it may be given.
+        assert_eq!(fl.avail(4 * G as i64), (G) as i64);
+        // No hold: as before.
+        assert_eq!(Floor::with(p, 0).avail(r + 512 * M as i64), 512 * M as i64);
+    }
+
+    #[test]
+    fn f3_a_sign_in_during_a_hold_gets_what_it_needs() {
+        let p = 16 * G;
+        let fl = Floor::with(p, 3584 * M);
+        // The case measured on 2026-12-21: the hold took all the folders
+        // could give; the partition holds the floor and a little more.
+        let free0 = 3650 * M as i64;
+        let rooms = signin_rooms(&fl, free0, free0);
+        // A full folder (2 MiB free) needs min_free; nothing optional.
+        let need = settings().min_free - 2 * M;
+        assert_eq!(signin_growth(0, need, rooms), need);
+        // Its optional share stays limited by the floor.
+        assert!(signin_growth(G, 0, rooms) <= (free0 - fl.kept() as i64) as u64);
+        // Without a hold, as before.
+        let fl0 = Floor::with(p, 0);
+        let rooms0 = signin_rooms(&fl0, free0, free0);
+        assert_eq!(signin_growth(G, need, rooms0), G);
+    }
+
+    #[test]
+    fn f4_a_plan_reads_the_holds_once() {
+        let _t = holds_test();
+        let p = 16 * G;
+        let fl = {
+            let _h = hold_for_test(3 * G);
+            Floor::now(p)
+        };
+        // The hold is gone; the snapshot still says one thing.
+        assert_eq!(fl.held, 3 * G);
+        assert_eq!(fl.keep, headroom(p));
+        assert_eq!(fl.kept(), 3 * G);
+        assert_eq!(Floor::now(p), Floor::with(p, 0));
+    }
+
+    #[test]
+    fn f5_the_take_back_only_shrinks_and_only_what_is_needed() {
+        let keep = headroom(16 * G);
+        let have = [h(8 * G, 6 * G), h(8 * G, G)];
+        let t = take_back(G, &have, keep);
+        // No folder grows.
+        for (x, hv) in t.iter().zip(&have) {
+            assert!(*x == 0 || *x < hv.size, "{t:?}");
+        }
+        // The one with most free gives; the other is not touched.
+        assert_eq!(t[1], 0, "{t:?}");
+        let got: u64 = t.iter().zip(&have).filter(|(x, _)| **x > 0).map(|(x, hv)| released(hv.size, *x)).sum();
+        assert!(got >= G && got < G + STEP, "{got}");
+    }
+
+    #[test]
+    fn f6_rounding_does_not_refuse_room_that_exists() {
+        let keep = headroom(16 * G);
+        // An image end on a STEP boundary: a folder whose free space is its
+        // headroom plus one STEP gives exactly that STEP.
+        let size = 8 * G - DATA_OFFSET;
+        let one = h(size, keep + STEP);
+        assert!(room_possible(2 * G + STEP, 2 * G, &[one], keep).0);
+        // Two folders with plenty: 160 MiB is reached in one take-back.
+        let have = [h(size, 4 * G), h(size, 4 * G)];
+        let t = take_back(160 * M, &have, keep);
+        let got: u64 = t.iter().zip(&have).filter(|(x, _)| **x > 0).map(|(x, hv)| released(hv.size, *x)).sum();
+        assert!(got >= 160 * M, "{t:?} gives {got}");
+    }
+
+    #[test]
+    fn f7_busy_and_failed_are_not_a_shortage() {
+        assert_eq!(room_verdict(G, 2 * G, true, false, false), "Busy");
+        assert_eq!(room_verdict(G, 2 * G, false, false, true), "Busy");
+        assert_eq!(room_verdict(G, 2 * G, false, true, false), "Failed");
+        assert_eq!(room_verdict(G, 2 * G, false, false, false), "NoRoom");
+        assert_eq!(room_verdict(2 * G, 2 * G, true, true, true), "ok");
+    }
+
+    #[test]
+    fn f9_a_shrink_keeps_the_headroom_of_what_was_written_since() {
+        // Planned with 2 GiB free; 512 MiB written since: the target moves up.
+        let keep = headroom(16 * G);
+        let (size, free_now) = (8 * G, 1536 * M);
+        let to = clamp_shrink(size - (2 * G - keep), size, free_now, keep);
+        assert_eq!(to, size - free_now + keep);
+    }
+
+    #[test]
+    fn f10_the_headroom_is_out_of_warning() {
+        for gib in [10u64, 16, 24, 32, 64, 100, 1000] {
+            let p = gib * G;
+            assert_ne!(level(headroom(p), p), "warning", "{gib} GiB");
+            assert_eq!(headroom(p) % PIECE, 0);
+        }
+    }
+
+    #[test]
+    fn f11_free_exactly_at_the_need_is_taken_back_a_little_more() {
+        assert!(take_back_wanted(2 * G, 2 * G));
+        assert!(take_back_wanted(2 * G + STEP - 1, 2 * G));
+        assert!(!take_back_wanted(2 * G + STEP, 2 * G));
+    }
+
+    #[test]
+    fn f15_a_hold_ends_at_its_ceiling_whatever_its_connection() {
+        let _t = holds_test();
+        let _h = hold_until_for_test(3 * G, Instant::now());
+        assert_eq!(held(), 0);
     }
 
     #[test]
@@ -2520,7 +2939,7 @@ mod root {
                 let o = opened("ra");
                 tx.send(()).unwrap();
                 // Stopped by the sign-out's leaving mark, or done first.
-                let r = shrink_watched("ra", &o, size0 - (256 << 20));
+                let r = shrink_watched("ra", &o, size0 - (256 << 20), 0, settings().shrink_budget);
                 eprintln!("the other resize: {r:?}");
                 dev_info(&o.dir).unwrap().0
             };

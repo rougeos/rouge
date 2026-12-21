@@ -824,10 +824,6 @@ fn dispatch(req: &Value) -> R {
     }
 }
 
-/// How long a floor asked for by `room` is held at most: a fetch of a whole
-/// image on a slow line (2 GB at 2 Mbit/s takes 2.2 h) fits.
-const ROOM_CEILING: std::time::Duration = std::time::Duration::from_secs(4 * 3600);
-
 /// The user ID of the process at the other end, as the kernel recorded it
 /// when it connected (`SO_PEERCRED`); None if it cannot be read.
 fn peer_uid(s: &UnixStream) -> Option<u32> {
@@ -848,30 +844,40 @@ fn peer_uid(s: &UnixStream) -> Option<u32> {
 /// cannot open this request to others. Where a root caller runs is not
 /// checked: root can be anywhere and claim anything (os/peer, "What it
 /// cannot tell").
-fn op_room(stream: &UnixStream, req: &Value) -> Result<(space::Hold, Value), String> {
+///
+/// The hold lasts until the caller closes the connection, sends anything
+/// more (a protocol error: F15), or `space::HOLD_CEILING` from its start.
+/// The caller must not half-close its end (shutdown for writing): the
+/// service reads that as the end of the hold.
+fn op_room(stream: &UnixStream, req: &Value) -> Result<(space::Hold, Value), Value> {
     match peer_uid(stream) {
         Some(0) => {}
-        Some(u) => return Err(format!("NotAllowed: room is for root only (the caller is user {u})")),
-        None => return Err("NotAllowed: the caller could not be identified".into()),
+        Some(u) => return Err(json!({"error": format!("NotAllowed: room is for root only (the caller is user {u})")})),
+        None => return Err(json!({"error": "NotAllowed: the caller could not be identified"})),
     }
-    let bytes = req.get("bytes").and_then(Value::as_u64).ok_or("missing \"bytes\" (a number)")?;
+    let bytes = req.get("bytes").and_then(Value::as_u64).filter(|b| *b > 0)
+        .ok_or_else(|| json!({"error": "bad request: \"bytes\" must be a number more than 0"}))?;
     space::hold_room(bytes)
 }
 
-/// Wait until the caller closes its end, or the ceiling. Anything it sends
-/// meanwhile is read and dropped.
+/// Wait until the caller closes its end ("closed"), sends anything
+/// ("sent": the hold ends at once, F15), or `until` ("ceiling").
 fn wait_closed(s: &mut UnixStream, until: Instant) -> &'static str {
     use std::io::Read;
-    let mut b = [0u8; 256];
+    let mut b = [0u8; 1];
     loop {
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return "ceiling";
         }
-        let _ = s.set_read_timeout(Some(left.min(std::time::Duration::from_secs(60))));
+        // A timeout that cannot be set would make the read below wait past
+        // the ceiling: the hold ends instead.
+        if s.set_read_timeout(Some(left.min(std::time::Duration::from_secs(60)))).is_err() {
+            return "error";
+        }
         match s.read(&mut b) {
             Ok(0) => return "closed",
-            Ok(_) => {}
+            Ok(_) => return "sent",
             Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
             Err(_) => return "closed",
         }
@@ -930,12 +936,16 @@ fn serve_one(mut stream: UnixStream) {
                     v
                 })
             } else {
-                dispatch(&req)
+                dispatch(&req).map_err(Value::String)
             };
             let r = match r {
                 Ok(mut v) => {
                     v["ok"] = json!(true);
                     v
+                }
+                Err(Value::Object(mut m)) => {
+                    m.insert("ok".into(), json!(false));
+                    Value::Object(m)
                 }
                 Err(e) => json!({"ok": false, "error": e}),
             };
@@ -954,13 +964,18 @@ fn serve_one(mut stream: UnixStream) {
     util::log_line("ops.log", &log.to_string());
     let mut w = stream;
     let mut text = format!("{resp}\n");
-    let _ = w.write_all(text.as_bytes());
+    if hold.is_some() {
+        // A caller that does not read its answer does not keep the floor.
+        let _ = w.set_write_timeout(Some(std::time::Duration::from_secs(10)));
+    }
+    let wrote = w.write_all(text.as_bytes()).is_ok();
     util::zero(&mut text);
     util::scrub(&mut resp);
-    // A floor held for an update lasts as long as the caller's connection.
+    // A floor held for an update lasts as long as the caller's connection,
+    // and `HOLD_CEILING` from its start at most.
     if let Some(h) = hold {
         let t = Instant::now();
-        let how = wait_closed(&mut w, t + ROOM_CEILING);
+        let how = if wrote { wait_closed(&mut w, h.end) } else { "unanswered" };
         drop(h);
         eprintln!("space: the floor held for an update is released ({how}, after {:.0} s)", t.elapsed().as_secs_f64());
         util::log_line("ops.log", &json!({"t": util::now_ns().to_string(), "event": "room_released", "how": how,
@@ -1013,5 +1028,24 @@ pub fn run() {
             // Out of descriptors or memory: wait instead of spinning.
             Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // F15 (T262): bytes from a caller that holds are a protocol error: the
+    // hold ends at once, not at the ceiling.
+    #[test]
+    fn f15_a_caller_that_sends_while_holding_is_released_at_once() {
+        use std::io::Write;
+        let (mut a, mut b) = UnixStream::pair().unwrap();
+        a.write_all(b"more").unwrap();
+        let t = Instant::now();
+        let how = wait_closed(&mut b, t + std::time::Duration::from_secs(3));
+        assert_eq!(how, "sent");
+        assert!(t.elapsed() < std::time::Duration::from_secs(1));
+        drop(a);
     }
 }
