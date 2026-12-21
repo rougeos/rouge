@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T15:06Z
+updated: 2026-12-21T16:36Z
 ---
 
 ## Goal
@@ -239,3 +239,17 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Accessibility at the port: the new trees differ only for the better (Collection, Table, Text and EditableText added). 29 out-of-view objects are no longer called showing, checked by their extents. The live cases pass at both pins.
   - first-frame (Desktop taskbar entry): still unsorted. Upstream's instant-pose cap and idle overscan gate are both ruled out by ablation, 4 of 4 failing each.
   - Next: read the gate run, sort its pictures, send the gate report.
+- 2026-12-21T16:34Z The port agent's turn hung at 15:40Z on reading a picture and stayed so for 56 minutes; found by the coordinator's stalled-agent watch at 16:10Z (a message was queued, which could not reach a hung turn) and again at 16:34Z, then stopped and resumed by the coordinator at 16:36Z. Meanwhile the gate run 50829498376 on c0ceb996 ended with failures in behaviour and behaviour-2 on arm64 and conformance on both architectures; its reading is asked of the agent.
+- 2026-12-21T16:35Z Port (t042-port), 16:45. Stalled 15:40 to 16:36 on reading a picture; resumed by the coordinator.
+  - Gate run 50829498376 (c0ceb996) read. Two failing cases: first-frame on the Desktop taskbar entry, both architectures (known since run 50813559230), and window-motion.turn-back, arm64 only (new; its only failing term is one 268 ms gap between samples against 250).
+  - Groups closed by this run: shell.overlay, zoomed, cap-centring, a11y.tree-unchanged and the assistive part all pass on both architectures.
+  - kit/t042-check-fixes x86_64 run 50833127130 on 68b5e3f3: green on both architectures.
+  - Pictures, arm64, main 50823728912 against the port: 352 identical, 598 within 2 levels, 4 within 32, 28 above. Their sorting is in progress.
+  - Fork patched-2026-12-21 at 9f58fe70 (corrector 6e15acfd ported); 4aa22e07 to follow. Repin commit 263c6d22 held locally until the next push.
+- 2026-12-21T16:36Z The checks landed on main as a21162a0 (branch kit/t042-check-fixes at 68b5e3f3, run 50833127130 green on arm64 and x86_64, the stored assistive trees holding on both): the assistive part over AT-SPI on controls and tables, the tree check's state words, the shape check's zoom. The two lists of behaviour parts were merged by hand with main's focus-at-start part; the partition check passes (37 parts in 2 shards).
+  - Gate run 50829498376 on c0ceb996, the agent's reading: conformance on both architectures fails one case, the first frame of the desktop entry with a Messages thread, where the scroll to the thread's end is applied one frame late at the port (a difference of the port, 8 of 8 before; not the font cause); behaviour-2 on arm64 fails one timing term of window-motion (a 268 ms gap between samples against 250, every motion term passing); nothing else. Next gate push after main is merged and the two spelling patches are on the dated branch.
+- 2026-12-21T16:36Z Port (t042-port), 16:55.
+  - Fork patched-2026-12-21 now at 525c3242, with the three spelling patches from patched (abdd0afa, 9f58fe70, 525c3242), each applied clean.
+  - kit/t042-rebase 865a3510: main merged (focus-at-start; focus_when_shown is unchanged at the port); the shards keep both new parts; the reading notes upstream's draw-now fonts (T356).
+  - A second gate run was started with [x86_64] [macos] [painter]: the first compile of the corrector at the port.
+  - Now: the first-frame failure, read as the Messages thread's Show End applied one frame late (frame 1 shows the thread at its top). Then the picture sorting.
