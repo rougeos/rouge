@@ -622,6 +622,56 @@ geometry, or what was granted before the person took the window out).
   woken at the earliest deadline, a failed wake-up registration logged and tried again at the next
   frame.
 
+### A window whose app is not answering (D202 point 2, as built)
+
+**When.** The compositor pings a client when the person acts on one of its windows (a press, a
+key), at most once a second; no pong within 3 s and the client is *not answering*. A hung app
+nobody touches is not marked, as on macOS, where the spinning cursor appears only when you use the
+app. The state belongs to the client, so all of its windows show it. It ends at the pong
+(`client_pong`): the layer and the spinner go at the next frame, and a drag already in progress
+runs until the release.
+
+**What is drawn** (`frames::stuck_prepare`). Over the window's content, a black layer at 35%
+(`STUCK_DIM`), drawn by the compositor and asking nothing of the app: one solid element for each
+rectangle the window's surfaces are cut to (its body between rounded corners, or its effective
+rectangle, cut by its mode's clip), and its rounded corners' copies darkened the same way, so the
+layer follows the round corners. Our own bar and buttons on a server-framed window are not
+darkened, because they still work; a window that draws its own frame is darkened whole, because
+its controls are dead. Its popups are not darkened. A spinner, 32 points square, is centered on
+the content: the system's ring-and-arc (kit/design/cursors/ours/draw.mjs, `SPIN`), one clockwise
+turn every 960 ms. The painter draws it as one piece, kind `spinner`: a sheet of its 116 phases,
+11 cells a row, at most 92 pixels a cell (about 2.9 pixels a point; at a higher scale the cell is
+drawn scaled), so the sheet stays under 4 MiB. Each window keeps its own one-cell buffer, and the
+phase shown is the clock's (`start` elapsed, modulo the turn), copied into it when it changes: one
+phase a frame at most, so up to 120 a second at 120 Hz and fewer at a lower rate, the turn's speed
+the same. Smithay's elements cannot turn a picture by an arbitrary angle (only quarter turns), so
+the turning is in the sheet. With reduced motion (`ROUGE_REDUCED_MOTION=1`, until the desktop's
+settings reach the compositor) it holds the first phase. When the painter has no sheet (absent,
+late, or a painter that does not know the kind and answers `failed`), a still ring drawn in code
+takes its place, as the cursor's arrow does: nothing turns without the painter. The darkening never
+waits on the painter. The spinner turns only when it is on the output and not under another
+window's rectangle; a timer of its own (`spin_timer`) asks for the next frame, and nothing is asked
+when no spinner turns.
+
+**Input meant for the app while it is stuck.** The window's content and popups are no client's,
+as a frame is (`Part::Stuck` in `window_hit`): the pointer over them is the default arrow (its focus
+leaves the app), a press goes to no client and starts the compositor's move, as a press on a bar
+does; on a maximized window by the bar's rule (taken out at the first motion); on a fullscreen
+window a press does nothing (the way out is the take-out). Scrolling over it reaches nobody. Keys
+still go to the app and queue in its connection, as macOS queues typing for a busy app; dropping
+them would lose what the person typed ahead into an app that was only slow. Each press pings, so
+the state lifts as soon as the app answers. None of this input lifts a fullscreen flag, because
+none of it is delivered. The pointer's focus is checked again when the state starts and ends.
+
+**Checks** (`stuck` in test/headless-check.py; each seen failing before the change): a probe that
+stops reading, acted on: its content is darker by the layer, its center is the spinner, and two
+pictures 200 ms apart differ round it; a drag from anywhere in it moves it, and the app sees no
+button but the press that pinged it, and the three keys typed meanwhile; when it reads again, the
+layer and the spinner are gone within a second. A server-framed window: its content darkened, its
+bar not, and the bar still moves it. A rounded window: its corners darkened as the rest. Maximized:
+a drag in it takes it out; fullscreen: nothing moves. With no painter, a still ring; with reduced
+motion, one phase held.
+
 ### Open points
 
 - **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the

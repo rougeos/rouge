@@ -39,12 +39,13 @@ use smithay::{
     },
     desktop::Window,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
+    backend::renderer::element::solid::SolidColorBuffer,
     utils::{Logical, Point, Rectangle, Transform},
     wayland::shm::with_buffer_contents,
 };
 
 use crate::{
-    painter::{Appearance, CORNER_MASK, Key, RADIUS_MAX, SHADOW},
+    painter::{Appearance, CORNER_MASK, Key, RADIUS_MAX, SHADOW, SPINNER, SPINNER_CELL_MAX, SPINNER_COLUMNS, SPINNER_PHASES},
     state::{Comp, WinData},
 };
 
@@ -76,7 +77,42 @@ pub struct Frame {
     /// frame).
     pub offset: Point<i32, Logical>,
     /// A fullscreen window's black backdrop (mode.rs), behind it.
-    pub backdrop: Option<(Rectangle<i32, Logical>, smithay::backend::renderer::element::solid::SolidColorBuffer)>,
+    pub backdrop: Option<(Rectangle<i32, Logical>, SolidColorBuffer)>,
+    /// A window whose app is not answering (D202; `stuck_prepare`): the
+    /// dark layer over its content, cut as its surfaces are, in front of
+    /// them and behind its corners (themselves darkened) and its bar.
+    pub dim: Vec<(Rectangle<i32, Logical>, SolidColorBuffer)>,
+    /// Its spinner, in front of the dark layer.
+    pub spinner: Option<Slice>,
+}
+
+/// How dark the layer over a window that is not answering is.
+pub const STUCK_DIM: f32 = 0.35;
+/// The spinner's side, in points.
+pub const SPINNER_SIDE: i32 = 32;
+/// One turn of the spinner (the system's, kit/design/cursors).
+pub const SPINNER_PERIOD_MS: u128 = 960;
+
+impl Frame {
+    /// Whether it draws anything (a window with none is drawn plainly).
+    pub fn draws(&self) -> bool {
+        !self.shadow.is_empty()
+            || !self.corners.is_empty()
+            || !self.bar.is_empty()
+            || !self.body.is_empty()
+            || self.clip.is_some()
+            || self.backdrop.is_some()
+            || !self.dim.is_empty()
+            || self.spinner.is_some()
+    }
+}
+
+/// A window's spinner: its own buffer of one cell, and what it holds (the
+/// sheet's number and the phase; None: the still ring drawn in code).
+struct SpinnerCopy {
+    buf: MemoryRenderBuffer,
+    side: i32,
+    holds: Option<Option<(u64, u32)>>,
 }
 
 /// What a window is rounded and shadowed by: its radius, the rectangle the
@@ -86,6 +122,8 @@ pub struct Shape {
     pub radius: u32,
     pub shadow: Rectangle<i32, Logical>,
     pub bottom_only: bool,
+    /// Its app is not answering: the corners are darkened (D202).
+    pub dim: bool,
 }
 
 /// A window's own copies, kept between frames.
@@ -97,10 +135,15 @@ pub struct WinFrame {
     shadow_a: i32,
     shadow_b: i32,
     /// Which mask and which commit the corners were copied from.
-    corners_from: Option<(Key, u64, CommitCounter)>,
+    /// (And whether they were darkened: its app not answering.)
+    corners_from: Option<(Key, u64, CommitCounter, bool)>,
     corners: Option<([MemoryRenderBuffer; 4], i32)>,
     /// A server frame's pieces.
     pub(crate) bar: crate::decorations::BarCopies,
+    /// The dark layer's buffers, one a rectangle, kept so that they keep
+    /// their ids; and the spinner's copy.
+    dim: Vec<SolidColorBuffer>,
+    spinner: Option<SpinnerCopy>,
 }
 
 impl Comp {
@@ -111,15 +154,17 @@ impl Comp {
         let scale = self.output.current_scale().fractional_scale();
         let s120 = (scale * 120.0).round() as u32;
         let windows: Vec<Window> = self.space.elements().cloned().collect();
+        let mut spinning = false;
         for w in &windows {
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
             let mut frame = Frame::default();
             self.bar_prepare(w, data, &mut frame);
+            let stuck = !self.answering(w);
             // A server frame: our radius, the shadow around the whole frame,
             // the content's bottom corners (the bar rounds its own top).
             // Otherwise the radius the window declared, around its content.
             let shape = match self.frame_rect(w).filter(|_| !frame.bar.is_empty()) {
-                Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true }),
+                Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true, dim: stuck }),
                 // A shape object's radius (0: square, no shadow), else the
                 // check's test radius.
                 None => match self.shape_radius(w) {
@@ -127,7 +172,7 @@ impl Comp {
                     None => data.borrow().radius,
                 }
                 .and_then(|radius| {
-                    Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size), bottom_only: false })
+                    Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size), bottom_only: false, dim: stuck })
                 }),
             };
             if let Some(shape) = shape {
@@ -136,15 +181,109 @@ impl Comp {
             frame.clip = self.mode_clip(w);
             frame.backdrop = self.mode_backdrop_draw(w);
             frame.offset = self.mode_offset(w);
-            if !frame.shadow.is_empty() || !frame.corners.is_empty() || !frame.bar.is_empty() || frame.clip.is_some() || frame.backdrop.is_some() {
+            if stuck {
+                spinning |= self.stuck_prepare(w, data, scale, s120, &windows, &mut frame);
+            } else {
+                let mut wd = data.borrow_mut();
+                wd.frame.dim.clear();
+                wd.frame.spinner = None;
+            }
+            if frame.draws() {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
         }
+        // The spinner turns: the next frame is asked for, by a timer of
+        // its own (asking from here would be undone by the frame being
+        // drawn); never while nothing is spinning.
+        if spinning && !self.spin_timer {
+            let wait = self.frame_duration();
+            let timer = smithay::reexports::calloop::timer::Timer::from_duration(wait);
+            self.spin_timer = self
+                .handle
+                .insert_source(timer, |_, _, state| {
+                    state.spin_timer = false;
+                    state.schedule_redraw();
+                    smithay::reexports::calloop::timer::TimeoutAction::Drop
+                })
+                .is_ok();
+        }
+    }
+
+    /// A window whose app is not answering (D202; docs/window-frames.md):
+    /// the dark layer over its content, cut to the body as its surfaces
+    /// are (its corners are darkened copies), and the spinner centered on
+    /// it: the painter's sheet, one phase a frame by the clock, the still
+    /// ring drawn in code when there is none. Nothing here waits on the
+    /// painter. True if the spinner turns this frame: not with reduced
+    /// motion, not when it is off the output or under a window above.
+    fn stuck_prepare(&mut self, w: &Window, data: &RefCell<WinData>, scale: f64, s120: u32, windows: &[Window], frame: &mut Frame) -> bool {
+        let Some(loc) = self.space.element_location(w) else { return false };
+        let content = Rectangle::new(loc + frame.offset, crate::shape::geometry(w).size);
+        let content = match frame.clip {
+            Some(c) => content.intersection(c).unwrap_or(Rectangle::new(c.loc, Default::default())),
+            None => content,
+        };
+        let mut rects: Vec<Rectangle<i32, Logical>> = if frame.body.is_empty() { vec![content] } else { frame.body.clone() };
+        if let Some(c) = frame.clip {
+            rects = rects.iter().filter_map(|r| r.intersection(c)).collect();
+        }
+        rects.retain(|r| !r.is_empty());
+        let mut wd = data.borrow_mut();
+        let wf = &mut wd.frame;
+        let color = [0.0, 0.0, 0.0, STUCK_DIM];
+        wf.dim.resize_with(rects.len(), || SolidColorBuffer::new((0, 0), color));
+        for (r, b) in rects.iter().zip(wf.dim.iter_mut()) {
+            b.update(r.size, color);
+            frame.dim.push((*r, b.clone()));
+        }
+
+        // The spinner: one cell of `side` pixels, drawn on 32 points.
+        let side = ((SPINNER_SIDE as f64 * scale).round() as u32).clamp(1, SPINNER_CELL_MAX);
+        let at = Rectangle::new(
+            (content.loc.x + (content.size.w - SPINNER_SIDE) / 2, content.loc.y + (content.size.h - SPINNER_SIDE) / 2).into(),
+            (SPINNER_SIDE, SPINNER_SIDE).into(),
+        );
+        let above = windows.iter().skip_while(|o| *o != w).skip(1);
+        let covered = above.filter_map(|o| Some(Rectangle::new(self.space.element_location(o)?, crate::shape::geometry(o).size))).any(|r| r.contains_rect(at));
+        let turning = !self.reduced_motion && !covered && self.output_rect().overlaps(at);
+        let phase = if turning { ((self.start.elapsed().as_millis() % SPINNER_PERIOD_MS) * SPINNER_PHASES as u128 / SPINNER_PERIOD_MS) as u32 } else { 0 };
+        let key = Key::new(SPINNER, 0, side * SPINNER_COLUMNS, side * SPINNER_COLUMNS, s120, Appearance::Light, "");
+        let sheet = key.as_ref().and_then(|k| {
+            self.painter.want(k);
+            self.painter.current(k).and_then(|p| Some((p.number, p.px()?)))
+        });
+        let n = side as i32;
+        if wf.spinner.as_ref().is_none_or(|c| c.side != n) {
+            let buf = MemoryRenderBuffer::new(Fourcc::Argb8888, (n, n), 1, Transform::Normal, None);
+            wf.spinner = Some(SpinnerCopy { buf, side: n, holds: None });
+        }
+        let Some(copy) = wf.spinner.as_mut() else { return false };
+        let want = sheet.map(|(number, _)| (number, phase));
+        if copy.holds != Some(want) {
+            let row = (n * 4) as usize;
+            let _ = copy.buf.render().draw(|dst: &mut [u8]| -> Result<_, ()> {
+                match sheet {
+                    Some((_, px)) => {
+                        let (cx, cy) = ((phase % SPINNER_COLUMNS) as usize, (phase / SPINNER_COLUMNS) as usize);
+                        let sheet_row = row * SPINNER_COLUMNS as usize;
+                        for y in 0..n as usize {
+                            let from = (cy * n as usize + y) * sheet_row + cx * row;
+                            dst[y * row..(y + 1) * row].copy_from_slice(&px[from..from + row]);
+                        }
+                    }
+                    None => still_ring(dst, n),
+                }
+                Ok(vec![Rectangle::from_size((n, n).into())])
+            });
+            copy.holds = Some(want);
+        }
+        frame.spinner = Some((copy.buf.clone(), Rectangle::from_size((n as f64, n as f64).into()), at));
+        turning && sheet.is_some()
     }
 
     /// A rounded window's shadow and corners.
     fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, scale: f64, s120: u32, frame: &mut Frame) {
-        let Shape { radius, shadow: around, bottom_only } = shape;
+        let Shape { radius, shadow: around, bottom_only, dim: stuck } = shape;
         let Some(tl) = w.toplevel() else { return };
         let full = crate::mode::mode_of(w) != crate::mode::Mode::Normal;
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
@@ -197,9 +336,9 @@ impl Comp {
             let commit = with_renderer_surface_state(&surface, |s| s.current_commit()).unwrap_or_default();
             match mask {
                 Some((mask, number)) => {
-                    let from = (key.clone(), number, commit);
+                    let from = (key.clone(), number, commit, stuck);
                     if wf.corners_from.as_ref() != Some(&from) {
-                        wf.corners = corner_copies(&surface, geo.loc, geo.size, r as i32, &mask, side as i32);
+                        wf.corners = corner_copies(&surface, geo.loc, geo.size, r as i32, &mask, side as i32, stuck);
                         wf.corners_from = Some(from);
                     }
                     if let Some((bufs, n)) = &wf.corners {
@@ -300,7 +439,8 @@ fn place_slices(slices: &[(MemoryRenderBuffer, i32, i32)], _n: i32, a: i32, b: i
 
 /// The client's pixels at the four corners of its geometry, multiplied by
 /// the mask (the top-left corner's, `ms` pixels a side, mirrored for the
-/// others); with their side in the buffer's pixels. None when the buffer is
+/// others), and darkened by `STUCK_DIM` when `dim` (as the dark layer over
+/// the rest of the window); with their side in the buffer's pixels. None when the buffer is
 /// not shared memory, is transformed or cropped by a viewport, or is too
 /// small.
 fn corner_copies(
@@ -310,6 +450,7 @@ fn corner_copies(
     r: i32,
     mask: &[u8],
     ms: i32,
+    dim: bool,
 ) -> Option<([MemoryRenderBuffer; 4], i32)> {
     let (buffer, bs, view, size) = with_renderer_surface_state(surface, |s| {
         let size = s.buffer_size()?;
@@ -381,6 +522,8 @@ fn corner_copies(
                 let o = ((y * n + x) * 4) as usize;
                 for c in 0..4 {
                     let v = if opaque && c == 3 { 255 } else { src[o + c] as u32 };
+                    // The color channels under black at STUCK_DIM: 65%.
+                    let v = if dim && c < 3 { v * 65 / 100 } else { v };
                     px[o + c] = ((v * m + 127) / 255) as u8;
                 }
             }
@@ -393,3 +536,24 @@ fn corner_copies(
 
 /// Frames by window id, for the scene.
 pub type Draws = HashMap<u64, Frame>;
+
+/// The spinner when the painter has none: one still ring (no arc: nothing
+/// turns without the painter), light gray on a dark disc, drawn in code into
+/// `dst`, `n` pixels a side (premultiplied ARGB).
+fn still_ring(dst: &mut [u8], n: i32) {
+    let c = n as f32 / 2.0;
+    let disc = c;
+    let (track, width) = (0.5875 * disc, (0.2375 * disc).max(1.0));
+    for y in 0..n {
+        for x in 0..n {
+            let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
+            let a_disc = (disc - d + 0.5).clamp(0.0, 1.0);
+            let a_ring = (width / 2.0 - (d - track).abs() + 0.5).clamp(0.0, 1.0);
+            // A dark disc at 80%, the ring over it light gray.
+            let (v, a) = (0xd0 as f32 * a_ring, (0.8 * a_disc) * (1.0 - a_ring) + a_ring * a_disc);
+            let v = (v * a_disc).round() as u8;
+            let i = ((y * n + x) * 4) as usize;
+            dst[i..i + 4].copy_from_slice(&[v, v, v, (a * 255.0).round() as u8]);
+        }
+    }
+}

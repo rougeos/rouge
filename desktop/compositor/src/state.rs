@@ -209,6 +209,12 @@ pub struct Comp {
     pub shape_global: crate::shape::ShapeGlobal,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
+    /// Reduced motion: a stuck window's spinner holds one phase (frames.rs).
+    /// From `ROUGE_REDUCED_MOTION=1` until the desktop's settings reach the
+    /// compositor.
+    pub reduced_motion: bool,
+    /// A timer is set to draw the spinner's next phase (frames.rs).
+    pub spin_timer: bool,
     /// A server frame's button held, and the last press on a bar
     /// (decorations.rs).
     pub bar_held: Option<crate::decorations::Held>,
@@ -332,6 +338,8 @@ impl Comp {
             painter,
             shape_global,
             frame_draws: Default::default(),
+            reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
+            spin_timer: false,
             bar_held: None,
             buttons_down: Vec::new(),
             bar_last: None,
@@ -681,6 +689,10 @@ impl Comp {
             {
                 p.answering = false;
                 tracing::warn!("windows {ids:?}: their client did not answer a ping within {} ms: not answering", delay.as_millis());
+                // Its windows are drawn stuck and their content is no
+                // longer the client's (D202): the pointer leaves it.
+                state.pointer_recheck = true;
+                state.schedule_redraw();
             }
             smithay::reexports::calloop::timer::TimeoutAction::Drop
         });
@@ -1334,6 +1346,8 @@ impl XdgShellHandler for Comp {
             if !p.answering {
                 p.answering = true;
                 tracing::info!("windows {ids:?}: their client answers again");
+                self.pointer_recheck = true;
+                self.schedule_redraw();
             }
         }
     }

@@ -3843,7 +3843,9 @@ def stuck(renderer, target, work):
         check(marked and ok and len(spin) >= 6,
               f"{name}: a window whose app stops answering is darkened ({pixel(rows, x + 20, y + 20)}, {DARK} wanted) and has a spinner at its centre "
               f"({len(spin)} of 24 points round it not the layer) (D202 2, look)")
-        r1 = ring(rows, cx, cy)
+        # The painter's sheet, once it has come (the still ring until then).
+        wait_for(lambda: any(p[0] > 0xf0 for p in ring(pic(ctl), cx, cy)), 3)
+        r1 = ring(pic(ctl), cx, cy)
         time.sleep(0.2)
         r2 = ring(pic(ctl), cx, cy)
         check(r1 != r2, f"{name}: the spinner turns: two pictures 200 ms apart differ round it (D202 2, spinner)")

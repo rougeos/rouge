@@ -200,7 +200,11 @@ shares no build with the renderer.
 - **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
   A window is moved from its frame, and from the drag region its app declared, which the
   compositor handles itself, so both work on a window whose app reads nothing. There is no key
-  chord for moving a window (D202).
+  chord for moving a window (D202). A window whose app is not answering (below) is darkened, with
+  a turning spinner over it (the painter's, or a still ring drawn in code), and a press anywhere
+  in it moves it (taken out at the first motion when maximized; nothing when fullscreen); our own
+  bar stays live, keys still queue to the app, and its content gets no pointer events until it
+  answers again.
 - **Ping and pong.** The compositor pings a window's client when the person acts on it (a press,
   a key to it, a move or resize request, a close), at most once a second a client (`PING_EVERY`),
   one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
