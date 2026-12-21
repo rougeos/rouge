@@ -1,0 +1,573 @@
+diff --git a/crates/rune/src/el.rs b/crates/rune/src/el.rs
+index df0208808..4479eb886 100644
+--- a/crates/rune/src/el.rs
++++ b/crates/rune/src/el.rs
+@@ -142,7 +142,7 @@ pub use virtual_rows::{GridSection, GridSectionItem};
+ pub(crate) use visual::{ClipAxes, DEFAULT_PERSPECTIVE_PT, PaintContain, PassiveShapeMode, ShapeBuilder, SubtreeTransform, Transform3d, VisualColdSlot, VisualFlags, shape_has_unquantized_op, shape_has_unshiftable_ops};
+ pub use visual::{Visual, VisualCold, VisualRare};
+ pub(crate) use visuals::{GradientGeometry, LinearMask, RadialGradient, ScreenUnitOverride};
+-pub use visuals::{DotCycle, DotCycleDot, Outline, RadialRadius, ScaleMode, ScreenScale, Shadow, lottie, lottie_fit, lottie_static};
++pub use visuals::{ClipBand, DotCycle, DotCycleDot, Outline, RadialRadius, ScaleMode, ScreenScale, Shadow, lottie, lottie_fit, lottie_static};
+ 
+ /// Transparent glyph-less text layer backed by app-placed character boxes
+ /// ([`PositionedText`](crate::PositionedText)), for selectable, copyable, and accessible text over
+diff --git a/crates/rune/src/el/direction.rs b/crates/rune/src/el/direction.rs
+index 9b740e1bf..48dfe0584 100644
+--- a/crates/rune/src/el/direction.rs
++++ b/crates/rune/src/el/direction.rs
+@@ -219,6 +219,7 @@ pub(crate) fn mirror_visual(vis: &mut Visual, pin: Pin) {
+     let turns = cold.mirror_rtl && (cold.rotate != 0.0 || cold.icon_turn != 0.0);
+     let shadows = pin == Pin::Flowing && cold.shadows.iter().any(|sh| sh.x != 0.0);
+     let flips = turns || shadows || cold.border_sides.is_some() || cold.clip.is_some() || cold.clip_corners.is_some()
++        || cold.clip_inset.is_some() || cold.clip_bands.is_some()
+         || cold.mask.is_some()
+         || cold.radial.as_ref().is_some_and(|r| matches!(r.geometry, GradientGeometry::Linear { .. } | GradientGeometry::LinearToCorner { .. }));
+     if !flips {
+@@ -253,6 +254,14 @@ pub(crate) fn mirror_visual(vis: &mut Visual, pin: Pin) {
+     if let Some([tl, tr, br, bl]) = cold.clip_corners {
+         cold.clip_corners = Some([tr, tl, bl, br]);
+     }
++    if let Some([l, t, r, b]) = cold.clip_inset {
++        cold.clip_inset = Some([r, t, l, b]);
++    }
++    // The left and right sides swap; the top and bottom sides' bands run along the other way.
++    if let Some([l, t, r, b]) = cold.clip_bands {
++        let turn = |band: Option<crate::el::ClipBand>| band.map(|b| crate::el::ClipBand { from_end: !b.from_end, ..b });
++        cold.clip_bands = Some([r, turn(t), l, turn(b)]);
++    }
+ }
+ /// Mirrors `Side::Left` and `Side::Right` in right-to-left layout.
+ pub(crate) fn mirror_side(s: Side) -> Side {
+diff --git a/crates/rune/src/el/text/wrap.rs b/crates/rune/src/el/text/wrap.rs
+index 79123f765..65cd22e9f 100644
+--- a/crates/rune/src/el/text/wrap.rs
++++ b/crates/rune/src/el/text/wrap.rs
+@@ -355,6 +355,34 @@ impl El {
+         self
+     }
+ 
++    /// [`El::max_lines`] that shows the cut by a fade in place of an ellipsis: wrapped text that
++    /// stops after `lines` lines and, when more would follow, fades out over the last 1.5 em of
++    /// the last line it shows (at the line's end: its left for a right-to-left line). The lines
++    /// past it stay in the layout and are clipped away below the box, so copying, the
++    /// accessibility text and [`El::help_when_truncated`] keep and see the whole string. A text
++    /// that fits in `lines` lines is drawn whole. 0 shows every line. A [`text_input`] ignores it.
++    pub fn max_lines_fade(self, lines: usize) -> Self {
++        self.max_lines_fade_width(lines, TRUNCATE_FADE_EM)
++    }
++
++    /// [`El::max_lines_fade`] with a fade `em` ems wide.
++    pub fn max_lines_fade_width(mut self, lines: usize, em: f32) -> Self {
++        if self.cold.input.is_some() {
++            return self;
++        }
++        if let Some(t) = &mut self.text {
++            t.wrap = true;
++            t.max_lines = lines.min(u32::MAX as usize) as u32;
++            t.truncate = false;
++            t.truncate_fade = lines > 0;
++            let em = em.max(0.0);
++            if t.cold.fade_em != em {
++                t.cold.fade_em = em;
++            }
++        }
++        self
++    }
++
+     fn with_static_elide(mut self, elide: Elide, f: impl FnOnce(&mut TextSpec)) -> Self {
+         if self.cold.input.is_none()
+             && let Some(t) = &mut self.text
+diff --git a/crates/rune/src/el/visual/cold.rs b/crates/rune/src/el/visual/cold.rs
+index 7a9fff5ce..7cf8f07a7 100644
+--- a/crates/rune/src/el/visual/cold.rs
++++ b/crates/rune/src/el/visual/cold.rs
+@@ -99,6 +99,12 @@ pub struct VisualRare {
+     pub blur_motion: Option<Box<Anim>>,
+     /// Per-corner clip radii override (`[tl, tr, br, bl]`, in points).
+     pub(crate) clip_corners: Option<[f32; 4]>,
++    /// How far the soft clip's edges sit in from the box, left, top, right, bottom, in points
++    /// (`El::clip_inset`): the clip and the fade ending at it move in, clear between.
++    pub(crate) clip_inset: Option<[f32; 4]>,
++    /// Per side (left, top, right, bottom), the part of the other axis that side's fade and
++    /// inset apply to (`El::clip_band`); elsewhere that side clips hard at the box.
++    pub(crate) clip_bands: Option<[Option<crate::el::ClipBand>; 4]>,
+     /// Round holes through this element and its subtree (`El::cutout_circle`,
+     /// `El::cutout_circles`): centre x and y from the element's top-left, and the radii clear
+     /// within and whole from, in points.
+@@ -414,6 +420,8 @@ impl Empty for VisualRare {
+         shadow_outside: false,
+         blur_motion: None,
+         clip_corners: None,
++        clip_inset: None,
++        clip_bands: None,
+         cutouts: Vec::new(),
+         icon_stroke_scale: 1.0,
+         icon_anim_rate: crate::AnimRate::ICON_DEFAULT,
+diff --git a/crates/rune/src/el/visuals/mod.rs b/crates/rune/src/el/visuals/mod.rs
+index 0c43be56a..88d78e803 100644
+--- a/crates/rune/src/el/visuals/mod.rs
++++ b/crates/rune/src/el/visuals/mod.rs
+@@ -92,6 +92,16 @@ fn normalize_gradient_stops(geometry: GradientGeometry, raw: &[(f32, Color)]) ->
+     Some(RadialGradient { geometry, stops: stops.into_boxed_slice() })
+ }
+ 
++/// The part of the other axis one side of a soft clip applies to ([`El::clip_band`](crate::El::clip_band)):
++/// `length` points measured from that axis's start (the top for the left and right sides, the
++/// left for the top and bottom ones), or from its end when `from_end`. Elsewhere along that side
++/// the element clips hard at its box, with no fade and no inset.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct ClipBand {
++    pub from_end: bool,
++    pub length: f32,
++}
++
+ /// A linear-gradient alpha mask over an element and its subtree (`El::mask_linear`,
+ /// `El::mask_fade_x`, `El::mask_fade_y`).
+ #[derive(Clone, Debug, PartialEq)]
+diff --git a/crates/rune/src/el/visuals/paint.rs b/crates/rune/src/el/visuals/paint.rs
+index fd8cf8f78..850c40b32 100644
+--- a/crates/rune/src/el/visuals/paint.rs
++++ b/crates/rune/src/el/visuals/paint.rs
+@@ -507,6 +507,40 @@ impl El {
+         self.clip_fade_x_edges(width, width)
+     }
+ 
++    /// Moves this element's soft clip ([`Self::clip_fade`], [`Self::clip_fade_linear`]) in from
++    /// its box by `left`, `top`, `right` and `bottom` points: the clip's edge on that side, and the
++    /// fade that ends at it, sit that far inside the box, with nothing drawn between (room for
++    /// controls pinned over that edge). Mirrors in right-to-left elements. Negative and `NaN`
++    /// values are 0; all zero removes it.
++    pub fn clip_inset(mut self, left: f32, top: f32, right: f32, bottom: f32) -> Self {
++        let inset = [left, top, right, bottom].map(|v| if v > 0.0 { v.min(65504.0) } else { 0.0 });
++        if inset == [0.0; 4] {
++            if let Some(rare) = self.vis.cold.rare_get_mut_if_some() { rare.clip_inset = None; }
++            return self;
++        }
++        self.vis.cold_mut().clip_inset = Some(inset);
++        self
++    }
++
++    /// Limits each side of this element's soft clip ([`Self::clip_fade`], [`Self::clip_inset`]),
++    /// left, top, right, bottom, to a band of the other axis ([`ClipBand`](crate::ClipBand)): on
++    /// that side, a piece of the subtree drawn within the band takes the side's fade and inset,
++    /// and one drawn outside it clips hard at the element's box. Whether a piece is within is
++    /// decided once for the piece, by its centre on the other axis, when the frame is built: a
++    /// line of text, a row or an icon is in or out whole, so a single box that straddles the
++    /// band's edge fades whole or not at all. `None` leaves that side whole. Mirrors in
++    /// right-to-left elements. Pieces drawn inside a cached layer (`El::cache`) or a turned
++    /// subtree are judged as the layer they are drawn into.
++    pub fn clip_band(mut self, bands: [Option<crate::el::ClipBand>; 4]) -> Self {
++        let bands = bands.map(|b| b.filter(|b| b.length.is_finite() && b.length >= 0.0));
++        if bands.iter().all(Option::is_none) {
++            if let Some(rare) = self.vis.cold.rare_get_mut_if_some() { rare.clip_bands = None; }
++            return self;
++        }
++        self.vis.cold_mut().clip_bands = Some(bands);
++        self
++    }
++
+     /// Clip this element and its descendants to its presented rounded rectangle. Follows
+     /// [`El::corners`] and [`El::continuous_corners`] when set on this element; otherwise rounds
+     /// all four corners by `radius` points (capped at half the shorter edge). Descendants clip
+diff --git a/crates/rune/src/lib.rs b/crates/rune/src/lib.rs
+index 9deb8af25..fafd27227 100644
+--- a/crates/rune/src/lib.rs
++++ b/crates/rune/src/lib.rs
+@@ -147,7 +147,7 @@ pub use el::{
+     AlignContent, Anchor, AnyPressHandler, AutoComplete, Autofill, BackdropBlur, BoolHandler,
+     ButtonHandler, CaretCycle, CaretStyle, Current, Cursor, CursorImage, Cycle, Direction, DotCycle,
+     DotCycleDot, Drag, DragAutoScroll, DragEndHandler, DragHandler, DragPayloadHandler,
+-    DragPreviewHandler, DropDescription, DropDescriptionKind, DropFeedback, DropFileHandlesHandler,
++    ClipBand, DragPreviewHandler, DropDescription, DropDescriptionKind, DropFeedback, DropFileHandlesHandler,
+     DropFilesHandler, DropInfo, DropTextHandler, EditLens, El, ElementShader, EnterKeyHint,
+     EscapeBand, FieldMenuBuildHandler, FieldMenuPickHandler, FileDragId, GestureArenaHandler,
+     GridAutoFlow, GridRow, GridSection, GridSectionItem, GridTrack, GrowthSpec, HasPopup, HelpKey,
+diff --git a/crates/rune/src/memo/verify/diff.rs b/crates/rune/src/memo/verify/diff.rs
+index 98e576a15..887a37e5a 100644
+--- a/crates/rune/src/memo/verify/diff.rs
++++ b/crates/rune/src/memo/verify/diff.rs
+@@ -254,6 +254,8 @@ fn same_visual_rare_semantic(a: &crate::el::VisualRare, b: &crate::el::VisualRar
+         shadow_outside,
+         blur_motion,
+         clip_corners,
++        clip_inset,
++        clip_bands,
+         cutouts,
+         icon_stroke_scale,
+         icon_anim_rate,
+@@ -368,6 +370,8 @@ fn same_visual_rare_semantic(a: &crate::el::VisualRare, b: &crate::el::VisualRar
+         && a.shadow_outside == *shadow_outside
+         && opt_box_eq(&a.blur_motion, blur_motion)
+         && a.clip_corners == *clip_corners
++        && a.clip_inset == *clip_inset
++        && a.clip_bands == *clip_bands
+         && a.cutouts == *cutouts
+         && f32_eq(a.icon_stroke_scale, *icon_stroke_scale)
+         && a.icon_anim_rate == *icon_anim_rate
+diff --git a/crates/rune/src/runtime/commit/memo_reuse/same.rs b/crates/rune/src/runtime/commit/memo_reuse/same.rs
+index dcc1f57bc..fb9a16d06 100644
+--- a/crates/rune/src/runtime/commit/memo_reuse/same.rs
++++ b/crates/rune/src/runtime/commit/memo_reuse/same.rs
+@@ -71,6 +71,8 @@ fn same_visual_rare(a: &crate::el::VisualRare, b: &crate::el::VisualRare) -> boo
+         shadow_outside,
+         blur_motion,
+         clip_corners,
++        clip_inset,
++        clip_bands,
+         cutouts,
+         icon_stroke_scale,
+         icon_anim_rate,
+@@ -174,7 +176,7 @@ fn same_visual_rare(a: &crate::el::VisualRare, b: &crate::el::VisualRare) -> boo
+         { true }
+     }) && a.surface_place == *surface_place && a.border_bottom == *border_bottom && a.border_sides == *border_sides && a.border_layout == *border_layout && a.border_dash == *border_dash
+         && a.border_dash_phase == *border_dash_phase && a.shadows == *shadows && a.alpha_cast == *alpha_cast && a.shadow_outside == *shadow_outside
+-        && opt_box_eq(&a.blur_motion, blur_motion) && a.clip_corners == *clip_corners && a.cutouts == *cutouts
++        && opt_box_eq(&a.blur_motion, blur_motion) && a.clip_corners == *clip_corners && a.clip_inset == *clip_inset && a.clip_bands == *clip_bands && a.cutouts == *cutouts
+         && a.icon_stroke_scale == *icon_stroke_scale && a.icon_anim_rate == *icon_anim_rate && a.icon_playback == *icon_playback
+         && opt_box_eq(&a.gradient, gradient) && opt_box_eq(&a.radial, radial)
+         && a.outline == *outline && opt_rc_eq(&a.shape, shape)
+diff --git a/crates/rune/src/runtime/commit/text_layout.rs b/crates/rune/src/runtime/commit/text_layout.rs
+index 1852a43e6..c6b282338 100644
+--- a/crates/rune/src/runtime/commit/text_layout.rs
++++ b/crates/rune/src/runtime/commit/text_layout.rs
+@@ -206,6 +206,13 @@ impl Node {
+             let ins = tables.node_inset(self);
+             self.text().is_some_and(|t| t.truncate || t.truncate_fade) && self.run_layout.is_none()
+                 && self.text_layout().is_some_and(|l| l.view().full_width() > (self.local.w - ins[0] - ins[2]).max(0.0) * scale + 0.5)
++        } || {
++            // A clamp shown by a fade (`El::max_lines_fade`) keeps every line in its layout.
++            self.text().is_some_and(|t| t.truncate_fade && t.max_lines > 0) && self.text_layout().is_some_and(|l| match l {
++                TextLayout::Single(l) => l.len() > self.text().map_or(0, |t| t.max_lines as usize),
++                TextLayout::Custom(c) => c.measured.lines.len() > self.text().map_or(0, |t| t.max_lines as usize),
++                _ => false,
++            })
+         }
+     }
+ }
+diff --git a/crates/rune/src/runtime/paint.rs b/crates/rune/src/runtime/paint.rs
+index bd8ed52c0..b4ae4d9b7 100644
+--- a/crates/rune/src/runtime/paint.rs
++++ b/crates/rune/src/runtime/paint.rs
+@@ -24,6 +24,7 @@ pub(super) mod retained;
+ pub(super) mod shadow;
+ pub(super) mod shape;
+ pub(super) mod slots;
++pub(super) mod clip_band;
+ pub(super) mod soft_edges;
+ pub(super) mod state;
+ pub(super) mod text_flights;
+diff --git a/crates/rune/src/runtime/paint/build/drag_preview/paint_carry.rs b/crates/rune/src/runtime/paint/build/drag_preview/paint_carry.rs
+index a0b6cac36..9806a148e 100644
+--- a/crates/rune/src/runtime/paint/build/drag_preview/paint_carry.rs
++++ b/crates/rune/src/runtime/paint/build/drag_preview/paint_carry.rs
+@@ -38,6 +38,7 @@ pub(crate) struct PaintCarry<'a> {
+     layer_drop_shadows_len: usize,
+     backdrop_filters_len: usize,
+     open_sfb_exempt: Vec<(usize, usize, u32, u8)>,
++    open_bands: Vec<crate::runtime::paint::clip_band::OpenBand>,
+     shader_clocks_active: bool,
+     icon_aprons_len: usize,
+     scale_frame: Option<AnotherFrame>,
+@@ -135,6 +136,7 @@ impl Drop for PaintCarry<'_> {
+         #[cfg(any(feature = "devtools", all(debug_assertions, feature = "json"), test))]
+         { paint.pixel_probes = std::mem::take(&mut self.pixel_probes); }
+         paint.open_sfb_exempt = std::mem::take(&mut self.open_sfb_exempt);
++        paint.open_bands = std::mem::take(&mut self.open_bands);
+     }
+ }
+ 
+@@ -172,6 +174,7 @@ impl RuntimeCore {
+             layer_drop_shadows_len: self.paint.layer_drop_shadows.len(),
+             backdrop_filters_len: self.paint.backdrop_filters.len(),
+             open_sfb_exempt: std::mem::take(&mut self.paint.open_sfb_exempt),
++            open_bands: std::mem::take(&mut self.paint.open_bands),
+             shader_clocks_active: self.paint.shader_clocks_active,
+             icon_aprons_len: self.paint.icon_aprons.len(),
+             scale_frame: self.paint.scale_frame,
+diff --git a/crates/rune/src/runtime/paint/build/finish/frame.rs b/crates/rune/src/runtime/paint/build/finish/frame.rs
+index 21670d8f6..8fbd7b921 100644
+--- a/crates/rune/src/runtime/paint/build/finish/frame.rs
++++ b/crates/rune/src/runtime/paint/build/finish/frame.rs
+@@ -54,7 +54,7 @@ impl RuntimeCore {
+             self.paint.scale_frame = None;
+             self.paint.videos_active = false;
+             self.paint.shader_clocks_active = false;
+-            self.paint.element_shaders.clear(); self.paint.layer_masks.clear(); self.paint.layer_motion_blurs.clear(); self.paint.layer_scroll_fade_blurs.clear(); self.paint.layer_drop_shadows.clear(); self.paint.backdrop_filters.clear(); self.paint.presence_blur_cohort.clear(); self.paint.open_sfb_exempt.clear();
++            self.paint.element_shaders.clear(); self.paint.layer_masks.clear(); self.paint.layer_motion_blurs.clear(); self.paint.layer_scroll_fade_blurs.clear(); self.paint.layer_drop_shadows.clear(); self.paint.backdrop_filters.clear(); self.paint.presence_blur_cohort.clear(); self.paint.open_sfb_exempt.clear(); self.paint.open_bands.clear();
+             self.paint.has_compositor_markers = false;
+             self.paint.animated_icons = false;
+             self.paint.animated_icons_shown = false;
+diff --git a/crates/rune/src/runtime/paint/build/layers.rs b/crates/rune/src/runtime/paint/build/layers.rs
+index b2bab3e35..ebe797194 100644
+--- a/crates/rune/src/runtime/paint/build/layers.rs
++++ b/crates/rune/src/runtime/paint/build/layers.rs
+@@ -202,6 +202,9 @@ impl RuntimeCore {
+         active_cache: &mut Option<ActiveCache>,
+         glyph_count: &mut usize,
+     ) {
++        if !self.paint.open_bands.is_empty() {
++            self.close_clip_bands(to_parent);
++        }
+         if layers.is_empty()
+             && !self.paint.is_snapshot()
+             && self.paint.open_sfb_exempt.is_empty()
+diff --git a/crates/rune/src/runtime/paint/build/layers/scroll_fade_blur.rs b/crates/rune/src/runtime/paint/build/layers/scroll_fade_blur.rs
+index 280199987..a886d9eef 100644
+--- a/crates/rune/src/runtime/paint/build/layers/scroll_fade_blur.rs
++++ b/crates/rune/src/runtime/paint/build/layers/scroll_fade_blur.rs
+@@ -184,7 +184,8 @@ impl RuntimeCore {
+         (clip, fade, fade_origin): (&mut [f32; 4], &mut [f32; 4], &mut [f32; 4]),
+         layers: &mut Vec<(usize, usize, usize)>,
+     ) -> [f32; 4] {
+-        let rs = self.scroll_fade_inset(i, rs, k);
++        let (box_rs, outer) = (rs, (*clip, *fade, *fade_origin));
++        let rs = self.scroll_fade_inset(i, self.clip_inset_rect(i, rs, k), k);
+         let next_clip = if skip_clip { *clip } else { axes.intersect(*clip, rs) };
+         let (mut own, mut origin, blur_spec) = if allow_sfb {
+             self.scroll_edge_fade_with_blur(i, f, rs, k, bottom)
+@@ -194,6 +195,7 @@ impl RuntimeCore {
+         };
+         if own == [0.0; 4] && blur_spec.is_none() {
+             *clip = next_clip;
++            self.open_clip_bands(i, axes, box_rs, k, outer, *clip);
+             return own;
+         }
+         let mut isolated_mask = self.maybe_isolate_mixed_fade_layer(
+@@ -226,6 +228,7 @@ impl RuntimeCore {
+         }
+         *clip = resolve_clip(*clip, isolated_mask);
+         inherit_fade(fade, fade_origin, *clip, origin, own);
++        self.open_clip_bands(i, axes, box_rs, k, outer, *clip);
+         own
+     }
+ 
+diff --git a/crates/rune/src/runtime/paint/clip_band.rs b/crates/rune/src/runtime/paint/clip_band.rs
+new file mode 100644
+index 000000000..3ee3b9b8b
+--- /dev/null
++++ b/crates/rune/src/runtime/paint/clip_band.rs
+@@ -0,0 +1,107 @@
++//! A soft clip's inset and bands (`El::clip_inset`, `El::clip_band`).
++//!
++//! The inset moves the clip rectangle a node gives its subtree in from its box. A band limits a
++//! side's fade and inset to part of the other axis: the node gives its whole subtree the inset,
++//! faded clip as usual, and when the walk leaves the subtree each piece drawn outside the band
++//! gets that side back as it would have been without the node's soft edge there, clipped hard at
++//! the box. A piece is judged once, by its centre on the other axis, so a piece straddling the
++//! band's edge is in or out whole. A side a descendant tightened is the descendant's and is left
++//! alone.
++use super::*;
++
++/// What a piece drawn outside a band gets back on one side.
++#[derive(Clone, Copy, Debug)]
++pub(in crate::runtime) struct BandSide {
++    /// The band on the other axis, device pixels.
++    lo: f32,
++    hi: f32,
++    /// The side's clip edge the node gave its subtree.
++    inner: f32,
++    /// The side's clip edge without the node's soft edge, and its fade packed against it: the
++    /// 16-bit width and the offset byte of `pack_fade`'s word for that side.
++    outer: f32,
++    half: u32,
++    byte: u32,
++}
++
++/// A node whose bands wait for the walk to leave its subtree.
++#[derive(Clone, Copy, Debug)]
++pub(in crate::runtime) struct OpenBand {
++    node: usize,
++    start: usize,
++    sides: [Option<BandSide>; 4],
++}
++
++impl RuntimeCore {
++    /// Node `i`'s child clip rect `r` (edges, device px) moved in by its `El::clip_inset`.
++    #[inline]
++    pub(in crate::runtime::paint) fn clip_inset_rect(&self, i: usize, r: [f32; 4], k: f32) -> [f32; 4] {
++        let Some(inset) = self.tree.nodes[i].vis.cold.get().and_then(|vc| vc.clip_inset) else { return r };
++        let x0 = (r[0] + inset[0] * k).min(r[2]);
++        let y0 = (r[1] + inset[1] * k).min(r[3]);
++        [x0, y0, (r[2] - inset[2] * k).max(x0), (r[3] - inset[3] * k).max(y0)]
++    }
++
++    /// Opens node `i`'s bands, if it has any, over the instances its subtree draws from here on:
++    /// `outer` is the clip, fade and fade origin before the node's own soft edge, `box_rs` its
++    /// child clip rect before the inset, `inner` the clip it gives its subtree.
++    pub(in crate::runtime::paint) fn open_clip_bands(
++        &mut self,
++        i: usize,
++        axes: crate::el::ClipAxes,
++        box_rs: [f32; 4],
++        k: f32,
++        (outer_clip, outer_fade, outer_origin): ([f32; 4], [f32; 4], [f32; 4]),
++        inner: [f32; 4],
++    ) {
++        if self.paint.is_snapshot() { return; }
++        let Some(bands) = self.tree.nodes[i].vis.cold.get().and_then(|vc| vc.clip_bands) else { return };
++        let plain = axes.intersect(outer_clip, box_rs);
++        let packed = crate::render::pack_fade(outer_fade, outer_origin, plain);
++        let mut sides = [None; 4];
++        for (side, band) in bands.iter().enumerate() {
++            let Some(band) = band else { continue };
++            // The other axis: the top and bottom for the left and right sides, else left and right.
++            let (a0, a1) = if side % 2 == 0 { (box_rs[1], box_rs[3]) } else { (box_rs[0], box_rs[2]) };
++            let len = (band.length * k).min(a1 - a0).max(0.0);
++            let (lo, hi) = if band.from_end { (a1 - len, a1) } else { (a0, a0 + len) };
++            let half = (packed[side / 2] >> ((side % 2) * 16)) & 0xffff;
++            let byte = (packed[2] >> (side * 8)) & 0xff;
++            sides[side] = Some(BandSide { lo, hi, inner: inner[side], outer: plain[side], half, byte });
++        }
++        if sides.iter().any(Option::is_some) {
++            let start = self.instances.len();
++            self.paint.open_bands.push(OpenBand { node: i, start, sides });
++        }
++    }
++
++    /// Closes the open bands outside `to_parent` (all of them for `None` or a root), as the walk
++    /// leaves their subtrees: see the module's notes.
++    pub(in crate::runtime::paint) fn close_clip_bands(&mut self, to_parent: Option<Option<usize>>) {
++        while let Some(&band) = self.paint.open_bands.last() {
++            if let Some(Some(mut p)) = to_parent {
++                let inside = loop {
++                    if p == band.node { break true; }
++                    match self.tree.nodes.get(p).and_then(|n| n.parent()) {
++                        Some(q) => p = q,
++                        None => break false,
++                    }
++                };
++                if inside { break; }
++            }
++            self.paint.open_bands.pop();
++            let end = self.instances.len();
++            for inst in &mut self.instances[band.start.min(end)..] {
++                for (side, b) in band.sides.iter().enumerate() {
++                    let Some(b) = b else { continue };
++                    let c = if side % 2 == 0 { inst.rect[1] + inst.rect[3] * 0.5 } else { inst.rect[0] + inst.rect[2] * 0.5 };
++                    if (b.lo..=b.hi).contains(&c) || inst.clip[side] != b.inner { continue; }
++                    inst.clip[side] = b.outer;
++                    let shift = (side % 2) * 16;
++                    inst.fade[side / 2] = (inst.fade[side / 2] & !(0xffff << shift)) | (b.half << shift);
++                    inst.fade[2] = (inst.fade[2] & !(0xff << (side * 8))) | (b.byte << (side * 8));
++                }
++            }
++        }
++    }
++}
+diff --git a/crates/rune/src/runtime/paint/content/clip.rs b/crates/rune/src/runtime/paint/content/clip.rs
+index 925dfe950..cc8bb4c10 100644
+--- a/crates/rune/src/runtime/paint/content/clip.rs
++++ b/crates/rune/src/runtime/paint/content/clip.rs
+@@ -130,7 +130,12 @@ impl RuntimeCore {
+             TextLayout::Custom(c) => c.measured.lines.len(),
+             _ => 0,
+         };
+-        let overflows_y = if laid_out_h <= 0.0 {
++        // A clamp shown by a fade (`El::max_lines_fade`) keeps every line in its layout: the box
++        // holds the first `max_lines`, and the rest is clipped away below it.
++        let clamp_cut = spec.truncate_fade && spec.max_lines > 0 && line_count > spec.max_lines as usize;
++        let overflows_y = if clamp_cut {
++            true
++        } else if laid_out_h <= 0.0 {
+             text_height(spec, laid.view(), s) > 0.0
+         } else if is_live && line_count > 1 {
+             let content_h = text_height(spec, laid.view(), s);
+@@ -148,6 +153,44 @@ impl RuntimeCore {
+         Some((intersect(clip, bounds), bounds, x_cut.is_some()))
+     }
+ 
++    /// For a text clamped by a fade (`El::max_lines_fade`) that has more lines than it shows: the
++    /// last line it shows, as its top and bottom (device px), where that line ends (its right, or
++    /// its left for a right-to-left line), and whether it reads right to left.
++    pub(in crate::runtime) fn clamp_fade_line(&self, i: usize, (r, r_exact): ([f32; 4], [f32; 4]), sc: f32) -> Option<([f32; 2], f32, bool)> {
++        let s = self.env.scale;
++        let n = &self.tree.nodes[i];
++        let (Some(spec), Some(laid)) = (&n.text(), n.text_layout()) else { return None };
++        if !spec.truncate_fade || spec.max_lines == 0 || n.input.is_some() { return None; }
++        let last = spec.max_lines as usize - 1;
++        let ins = self.tree.tables.node_inset(n).map(|v| v * sc * s);
++        let (x0, x1, y0, y1) = (r[0] + ins[0], r[2] - ins[2], r[1] + ins[1], r[3] - ins[3]);
++        let _ = r_exact;
++        match laid {
++            TextLayout::Single(l) => {
++                if l.len() <= spec.max_lines as usize { return None; }
++                let line = l.get(last)?;
++                let m = line.metrics();
++                let flow = TextFlow::Single(l);
++                let w = text_width(l.full_width() * sc);
++                let ox = text_x_flow(spec, x0, x1, w, flow, sc);
++                let oy = text_y(spec, y0, y1, text_height(spec, flow, s) * sc);
++                let start = ox + (m.inline_min_coord + m.indent) * sc;
++                let rtl = l.is_rtl();
++                let end = if rtl { start } else { start + m.advance * sc };
++                Some(([oy + m.block_min_coord * sc, oy + m.block_max_coord * sc], end, rtl))
++            }
++            TextLayout::Custom(c) => {
++                let lines = &c.measured.lines;
++                if lines.len() <= spec.max_lines as usize { return None; }
++                let line = lines.get(last)?;
++                let k = s * sc;
++                let oy = text_y(spec, y0, y1, text_height(spec, laid.view(), s) * sc);
++                Some(([oy + line.top * k, oy + (line.top + line.height) * k], x0 + line.advance * k, false))
++            }
++            _ => None,
++        }
++    }
++
+     /// Conservative device-pixel bounds covering all ink a text leaf clipped to `tc` can paint.
+     /// Used by rounded-clip isolation to test whether a text leaf whose `text_clip` inherits
+     /// outer bounds on an unclipped axis still sits clear of an ancestor rounded clip's corners.
+@@ -287,6 +330,32 @@ impl RuntimeCore {
+         {
+             let mut widths = fade;
+             let mut origins = fade_origin;
++            if let Some((band, end, rtl)) = self.clamp_fade_line(i, (r, r_exact), sc) {
++                // The last line kept by a fading clamp fades over its own end; the lines above it
++                // are whole. Each glyph is on that line or not by its centre.
++                let width = (spec.style.size * spec.cold.fade_em * sc * s).clamp(0.0, 65504.0);
++                let base = crate::render::pack_fade(widths, origins, text_clip);
++                let (mut lw, mut lo) = (widths, origins);
++                let (last_clip, own) = if rtl {
++                    ([text_clip[0].max(end), text_clip[1], text_clip[2], text_clip[3]], [width, 0.0, 0.0, 0.0])
++                } else {
++                    ([text_clip[0], text_clip[1], text_clip[2].min(end), text_clip[3]], [0.0, 0.0, width, 0.0])
++                };
++                let last_bounds = if rtl { [end, bounds[1], bounds[2], bounds[3]] } else { [bounds[0], bounds[1], end, bounds[3]] };
++                inherit_fade(&mut lw, &mut lo, last_clip, last_bounds, own);
++                let last = crate::render::pack_fade(lw, lo, last_clip);
++                for instance in &mut self.instances[text_start..] {
++                    let cy = instance.rect[1] + instance.rect[3] * 0.5;
++                    if (band[0]..=band[1]).contains(&cy) {
++                        instance.clip = last_clip;
++                        instance.fade = last;
++                    } else {
++                        instance.clip = text_clip;
++                        instance.fade = base;
++                    }
++                }
++                return;
++            }
+             if spec.truncate_fade && overflows {
+                 let width = (spec.style.size * spec.cold.fade_em * sc * s).min((bounds[2] - bounds[0]).max(0.0)).clamp(0.0, 65504.0);
+                 // The fade is where the text is cut: the end of its own paragraph, which runs out
+diff --git a/crates/rune/src/runtime/paint/state.rs b/crates/rune/src/runtime/paint/state.rs
+index 4f5af86c1..8d56ad540 100644
+--- a/crates/rune/src/runtime/paint/state.rs
++++ b/crates/rune/src/runtime/paint/state.rs
+@@ -64,6 +64,8 @@ pub(crate) struct PaintState {
+     pub(super) layer_scroll_fade_blurs: Vec<crate::render::LayerScrollFadeBlurDraw>, pub(super) layer_drop_shadows: Vec<crate::render::LayerDropShadowDraw>, pub(super) backdrop_filters: Vec<crate::render::BackdropFilterDraw>, pub(super) presence_blur_cohort: Vec<crate::render::BlurCohortSlot>,
+     /// Open nested sticky subtrees inside an active scroll-fade-blur layer: `(sticky_node, draw_idx, inst_start, edge_mask)`.
+     pub(super) open_sfb_exempt: Vec<(usize, usize, u32, u8)>,
++    /// Nodes whose soft-clip bands wait for the walk to leave their subtrees (`El::clip_band`).
++    pub(super) open_bands: Vec<super::clip_band::OpenBand>,
+     /// A drawn animated SVG icon is advancing right now: keep drawing frames.
+     pub(super) animated_icons: bool,
+     /// A painted animated SVG icon is active (moving or waiting on a flat hold), even while the
+@@ -275,6 +277,7 @@ impl PaintState {
+             layer_motion_blurs: Vec::new(),
+             layer_scroll_fade_blurs: Vec::new(), layer_drop_shadows: Vec::new(), backdrop_filters: Vec::new(), presence_blur_cohort: Vec::new(),
+             open_sfb_exempt: Vec::new(),
++            open_bands: Vec::new(),
+             animated_icons: false,
+             animated_icons_shown: false,
+             node_animated_icon: false,
