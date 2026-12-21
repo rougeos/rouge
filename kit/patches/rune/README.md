@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves). `spell-accepted-in.patch` (T343, 2026-12-21) adds `rune::spell::accepted_in`, which tells kit's autocorrect rule (`crates/autocorrect`) which of its candidates the user's loaded dictionary of a language accepts, without loading one or waiting: one file that applies to both `patched` and `patched-2026-12-21`, since it names neither tip's dictionary crate; its header says what was checked.
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -150,6 +150,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A soft clip's inset and bands, a clamp that fades its last line (`c1e61dbb`) | behaviour `edge-fade` (`ef.*`), `truncate-fade` (`tf.*.clamp`) | T315 |
 | A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier` | T331 |
 | A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
+| Spelling: whether loaded dictionaries accept a list of words (`87c72d6d`) | build: `kit-backend-rune` calls `rune::spell::accepted_in` for the autocorrect rule; the floors and behaviour checks of T343's stage 3 once the field corrects | T343 |
 
 ## Worth offering upstream
 
@@ -179,6 +180,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A layer surface or nothing (`ec0203aa`) | yes | an option any shell built on the renderer needs |
 | A view tree painted off screen on the CPU; a scope for a windowless runtime (`e997ebc3`, `51400f37`) | yes, if upstream's head has nothing like it | general for tests and thumbnails |
 | The window's Wayland toplevel (`65c4b770`) | yes | exposes a handle any Wayland protocol on a window needs |
+| Whether loaded dictionaries accept a list of words (`87c72d6d`) | maybe, with the corrector it serves | a small read-only question any correction rule outside the renderer needs; alone it is of little use |
 | Free pan, its edges, one scroll path (`5132c7ee`, `ecae9f02`, `65f15ce8`) | no | AppKit's model of panning |
 | Edge fade that grows with the scroll; the soft clip's inset and bands (`94b58ee9`, `c1e61dbb`) | no | our look |
 | Selection over several lines as one shape (`64c5dbfc`) | no | AppKit's look |
@@ -1117,6 +1119,28 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours.
 - **In the pin** since 2026-12-21: b928a1ff (tag pin-2026-12-21j), on fa381538 (tag
   pin-2026-12-21i). Written against fa381538; it applied to d4eb1a3f as well.
+
+### Spelling: whether loaded dictionaries accept a list of words
+
+- **What**: `rune::spell::accepted_in(language, words) -> Option<Vec<bool>>`, beside `suggest`
+  (`lib.rs`), and its Linux part (`linux.rs`). On Linux with the `hunspell` feature it reads the
+  dictionaries the checker has already loaded for that language (a tag, `en-US`, or a bare
+  language, `en`, which matches every regional one), learned words included. It never loads or
+  parses a dictionary and takes no lock it would wait for (`try_lock`, `try_read`): `None` when
+  none is loaded, when one is busy, and on every other platform. About 40 lines, additive. The
+  file is `spell-accepted-in.patch`.
+- **Why**: T343. Kit's autocorrect rule (`crates/autocorrect`, D216) is ours and names no
+  dictionary; it asks which of its candidates the user's dictionary accepts. Only the renderer
+  holds the loaded dictionaries.
+- **Used by**: `kit-backend-rune`, for the field's corrections (T343, stage 3).
+- **Ports**: it names neither dictionary crate (`spellbook` here, `rune-hunspell` on
+  `patched-2026-12-21`), and its context is common to both: `git apply --check` passed on
+  b928a1ff and on 43560130.
+- **Tests**: none in the renderer. Its body was type-checked against `spellbook` 0.4.2 in a
+  stand-in with the same types before it was pushed; kit's build compiles it on every platform.
+- **Upstream**: ours, with the corrector it serves.
+- **In the pin** since 2026-12-21: 87c72d6d (tag pin-2026-12-21k), on b928a1ff (tag
+  pin-2026-12-21j).
 
 ## Open
 

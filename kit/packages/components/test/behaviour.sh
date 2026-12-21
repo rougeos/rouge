@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size)
+  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling autocorrect shell-appearance patches blur min-size)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -54,6 +54,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry animatedNumber.t
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry crossFade.tsx --css app.css --out dist/crossFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry spelling.tsx --css app.css --out dist/spelling.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry autocorrect.tsx --css app.css --out dist/autocorrect.mjs
 (cd "$kit/apps/shell-background" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 (cd "$kit/apps/shell-painter" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
@@ -138,6 +139,10 @@ if want prototype-windows; then timeout 300 python3 apps/prototypes/test/windows
 # Spell checking: a prose field marks a misspelled word and only it; a password, a search field,
 # a token field and a field turned off mark none; turned off and on again (T317).
 if want spelling; then timeout 300 python3 packages/components/test/spelling.py || failed=$((failed + $?)); fi
+# Autocorrect: a prose field corrects a slip when its word ends; Undo and Backspace right after
+# restore it, and it is not corrected again there; fields that check, are off, secure or search
+# never correct (T343).
+if want autocorrect; then timeout 300 python3 packages/components/test/autocorrect.py || failed=$((failed + $?)); fi
 # Checks that exist only to prove a patch we carry on the renderer that nothing else sees: a
 # frame's presentation confirmed by the compositor (T042; patches/rune/README.md, "What proves
 # each patch").
