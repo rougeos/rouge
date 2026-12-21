@@ -354,8 +354,8 @@ impl Comp {
     /// fullscreen; None without a shape.
     pub fn shape_radius(&self, w: &Window) -> Option<u32> {
         let r = self.with_shape(w, |s| s.radius)?;
-        let now = crate::decorations::current(w.toplevel()?);
-        let (max, full) = (now.maximized, now.fullscreen);
+        let mode = crate::mode::mode_of(w);
+        let (max, full) = (mode == crate::mode::Mode::Maximized, matches!(mode, crate::mode::Mode::Fullscreen { .. }));
         let (gw, gh) = size_of(w);
         Some(if max || full { 0 } else { (r as i64).min(gw / 2).min(gh / 2).max(0) as u32 })
     }
@@ -365,7 +365,7 @@ impl Comp {
     /// fullscreen, or asked for none.
     pub fn controls_rect(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
         let (x, y) = self.with_shape(w, |s| s.controls)??;
-        if crate::decorations::current(w.toplevel()?).fullscreen {
+        if matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. }) {
             return None;
         }
         let (gw, gh) = size_of(w);
@@ -382,8 +382,7 @@ impl Comp {
     /// inside its window geometry as it is now, and its region; never while
     /// it is fullscreen.
     pub fn in_drag_region(&self, w: &Window, pos: Point<f64, Logical>) -> bool {
-        let Some(tl) = w.toplevel() else { return false };
-        if crate::decorations::current(tl).fullscreen {
+        if w.toplevel().is_none() || matches!(crate::mode::mode_of(w), crate::mode::Mode::Fullscreen { .. }) {
             return false;
         }
         let Some(loc) = self.space.element_location(w) else { return false };

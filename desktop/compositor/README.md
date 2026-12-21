@@ -282,11 +282,21 @@ shares no build with the renderer.
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
-- **What is drawn and hit follows the state a client committed.** A server frame, the buttons, the
-  drag region and the radius read the decoration mode and the maximized and fullscreen states the
-  client acknowledged and committed (`decorations::current`), never the ones only asked for: a
-  client asked to change that does not commit keeps what it had. Fullscreen is answered with a
-  configure and nothing more for now (task T263).
+- **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
+  buttons, the drag region and the radius read the decoration mode the client acknowledged and
+  committed (`decorations::decorated`), never the one only asked for: a client asked to change that
+  does not commit keeps what it had. Maximized and fullscreen are the window's mode, below.
+- **The window's mode** (task T263, `src/mode.rs`; docs/window-frames.md): normal, maximized or
+  fullscreen, with one saved place and size, changed only by the compositor, at a request it grants
+  or at the person's act, and never at a commit. A client's acknowledge and commit only decide when
+  its buffer's size follows: until then a fullscreen window's smaller buffer is centered on a black
+  backdrop (the window's: presses there reach no client, the default pointer), and a too-large one
+  is cropped (to the output, the usable area, or the saved size after leaving). A fullscreen window
+  in front is above the top layer and below the overlay one; its popups are above it. The person
+  can always take a window out of fullscreen without the app: the modifier drag, from the window or
+  its backdrop, whether the client answers or not; the client's fullscreen requests are then refused
+  until the person presses or types in one of its windows (the mark is the client's, for the
+  connection's life). A reserved key for the same comes with the shortcuts.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
@@ -634,6 +644,14 @@ region and a geometry of 4000x4000 getting no buttons, a press there reaching th
 and our bar as wide as the surface; a geometry starting at (70000, 0) still hit at its surface;
 and a client asking to switch between our frame and its own without committing keeping what it
 had.
+Then the window's mode (task T263, `modes`), each check naming its row of the design's table: every
+request in every mode, with what is sent; the zoom button; every order of maximize and fullscreen
+and back to the saved place; two requests before one commit; the person's drag out of maximized and
+of fullscreen on a client that does not read; the guarantee (output-sized buffers cropped, fullscreen
+refused again, after unmap and map, for a new window of the client, lifted by a press); unmap in
+each mode; a subsurface at the limits; a fullscreen window over a top layer and under an overlay
+one, the overlay keeping the pointer; the backdrop (no client's press, the default pointer, the drag
+from it); a popup above a fullscreen window; and the frame time with six windows, one fullscreen.
 `--only STEP,...` runs some steps by name, for a quick local run.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own

@@ -7,6 +7,7 @@ mod control;
 mod cursor;
 mod decorations;
 mod frames;
+mod mode;
 mod grabs;
 mod painter;
 mod pieces;

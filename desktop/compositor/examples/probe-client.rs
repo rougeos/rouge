@@ -20,6 +20,10 @@
 //!   shape commit | second | destroy | flood N    commit the surface; a second shape object; destroy it;
 //!                                                N set_corner_radius(N % 33) without a commit
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
+//!   states                                       the last configure: "states max M full F size W H"
+//!   buffer W H                                   commit a buffer of this size, whatever was configured
+//!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
+//!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   input-empty                                  an empty input region on the toplevel's surface
 //!   noack on|off                                 stop (or go on) acknowledging configures
 //!   geometry X Y W H                             set_window_geometry and commit; "ok" or "dead ..."
@@ -131,6 +135,11 @@ struct State {
     buttons: u32,
     /// Do not acknowledge configures (`noack on`).
     noack: bool,
+    /// The last toplevel configure's maximized and fullscreen states.
+    last_states: (bool, bool),
+    /// A cursor of our own (`cursor`), set at each pointer enter.
+    cursor: Option<WlSurface>,
+    enter_serial: u32,
     pings: u32,
     closes: u32,
     presented: u32,
@@ -219,6 +228,9 @@ fn main() {
                 if flags.contains(&"maximized") {
                     toplevel.set_maximized();
                 }
+                if flags.contains(&"fullscreen") {
+                    toplevel.set_fullscreen(None);
+                }
                 let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None };
                 if flags.contains(&"nobuffer") {
                     cx.state.configured = false;
@@ -285,6 +297,36 @@ fn main() {
                 cx.roundtrip();
                 cx.dispatch_for(Duration::from_millis(200));
                 format!("configures {}", cx.state.configures - before)
+            }
+            ["states"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let (m, f) = cx.state.last_states;
+                format!("states max {} full {} size {} {}", m as u8, f as u8, cx.state.size.0, cx.state.size.1)
+            }
+            ["buffer", w, h] => {
+                // A buffer of this size, whatever the configure said.
+                let (w, h): (i32, i32) = (w.parse().unwrap(), h.parse().unwrap());
+                let wn = win.as_mut().unwrap();
+                (wn.w, wn.h) = (w, h);
+                let buf = cx.buffer(w, h, wn.rgb);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, w, h);
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor", rgb] => {
+                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let buf = cx.buffer(16, 16, u32::from_str_radix(rgb, 16).unwrap());
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, 16, 16);
+                surface.commit();
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&surface), 0, 0);
+                }
+                cx.state.cursor = Some(surface);
+                cx.roundtrip();
+                "ok".into()
             }
             ["input-empty"] => {
                 let wn = win.as_ref().unwrap();
@@ -779,7 +821,13 @@ impl Dispatch<WlKeyboard, ()> for State {
 impl Dispatch<WlPointer, ()> for State {
     fn event(st: &mut Self, _: &WlPointer, ev: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            wl_pointer::Event::Enter { .. } => st.enters += 1,
+            wl_pointer::Event::Enter { serial, .. } => {
+                st.enters += 1;
+                st.enter_serial = serial;
+                if let (Some(c), Some(p)) = (&st.cursor, &st.pointer) {
+                    p.set_cursor(serial, Some(c), 0, 0);
+                }
+            }
             wl_pointer::Event::Button { serial, .. } => {
                 st.buttons += 1;
                 st.input_serial = serial;
@@ -843,7 +891,12 @@ impl State {
 impl Dispatch<XdgToplevel, ()> for State {
     fn event(st: &mut Self, _: &XdgToplevel, ev: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            xdg_toplevel::Event::Configure { width, height, .. } => st.size = (width, height),
+            xdg_toplevel::Event::Configure { width, height, states } => {
+                st.size = (width, height);
+                let has = |v: u32| states.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == v);
+                // xdg_toplevel.state: maximized 1, fullscreen 2.
+                st.last_states = (has(1), has(2));
+            }
             xdg_toplevel::Event::Close => st.closes += 1,
             _ => {}
         }

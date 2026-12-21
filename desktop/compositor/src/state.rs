@@ -98,8 +98,6 @@ pub struct WinData {
     pub radius: Option<u32>,
     /// Its frame's own copies (frames.rs).
     pub frame: crate::frames::WinFrame,
-    /// Where it was and how large (its content) before it was maximized.
-    pub restore: Option<Rectangle<i32, Logical>>,
 }
 
 // Some protocol states are only held so their globals live.
@@ -140,6 +138,8 @@ pub struct Comp {
     pub seat: Seat<Comp>,
 
     pub cursor_status: CursorImageStatus,
+    /// The default pointer, over no client's surface.
+    pub cursor_default: CursorImageStatus,
     pub cursor_arrow: MemoryRenderBuffer,
     pub backend: Backend,
     pub frames: FrameLog,
@@ -289,6 +289,7 @@ impl Comp {
             cursor_shape_state,
             seat,
             cursor_status: CursorImageStatus::default_named(),
+            cursor_default: CursorImageStatus::default_named(),
             cursor_arrow: crate::cursor::arrow(scale),
             backend,
             frames: FrameLog::default(),
@@ -453,22 +454,7 @@ impl Comp {
     pub fn layers_changed(&mut self) {
         self.note_layer_zones();
         // Maximized windows fill what is left.
-        let maximized: Vec<Window> = self
-            .space
-            .elements()
-            .filter(|w| w.toplevel().is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized))))
-            .cloned()
-            .collect();
-        for w in maximized {
-            let tl = w.toplevel().unwrap();
-            let usable = self.zoomed_rect(tl);
-            let size = tl.with_pending_state(|s| s.size);
-            if size != Some(usable.size) || self.space.element_location(&w) != Some(usable.loc) {
-                self.space.relocate_element(&w, usable.loc);
-                tl.with_pending_state(|s| s.size = Some(usable.size));
-                tl.send_pending_configure();
-            }
-        }
+        self.mode_refit();
         // The keyboard: an exclusive layer surface takes it; when the layer
         // surface that has it can no longer take it, it goes back.
         let kb = self.seat.get_keyboard().unwrap();
@@ -500,14 +486,22 @@ impl Comp {
     /// The surface under a point, front to back: overlay and top layers,
     /// windows, bottom and background layers.
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let map = layer_map_for_output(&self.output);
+        // The layer map is locked for each look only: what is under a
+        // window asks for it too (the usable area), and it is not reentrant.
         let layer_hit = |layer: Layer| {
+            let map = layer_map_for_output(&self.output);
             let l = map.layer_under(layer, pos)?;
             let geo = map.layer_geometry(l)?;
             l.surface_under(pos - geo.loc.to_f64(), WindowSurfaceType::ALL)
                 .map(|(s, p)| (s, (p + geo.loc).to_f64()))
         };
-        if let Some(hit) = layer_hit(Layer::Overlay).or_else(|| layer_hit(Layer::Top)) {
+        // The overlay layer is above everything; the top layer is above
+        // windows unless the front window is fullscreen (mode.rs).
+        if let Some(hit) = layer_hit(Layer::Overlay) {
+            return Some(hit);
+        }
+        let front_full = self.mode_front_fullscreen();
+        if !front_full && let Some(hit) = layer_hit(Layer::Top) {
             return Some(hit);
         }
         // A server frame is no client's: nothing under it gets the pointer.
@@ -515,6 +509,9 @@ impl Comp {
             crate::decorations::WinHit::Surface(s, p) => return Some((s, p)),
             crate::decorations::WinHit::Frame(..) => return None,
             crate::decorations::WinHit::Nothing => {}
+        }
+        if front_full && let Some(hit) = layer_hit(Layer::Top) {
+            return Some(hit);
         }
         layer_hit(Layer::Bottom).or_else(|| layer_hit(Layer::Background))
     }
@@ -724,7 +721,9 @@ impl Comp {
         let rect = Rectangle::new(loc, crate::shape::geometry(w).size);
         let start_data = GrabStartData { focus: None, button, location: pos };
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        let tl = w.toplevel().unwrap().clone();
+        // A window maximized or fullscreen is moved, not resized: the move
+        // takes it out (mode.rs).
+        let edges = if crate::mode::mode_of(w) == crate::mode::Mode::Normal { edges } else { 0 };
         match xdg_toplevel::ResizeEdge::try_from(edges) {
             Ok(e) if edges != 0 => {
                 let grab = ResizeGrab::start(start_data, w.clone(), e, rect);
@@ -734,7 +733,7 @@ impl Comp {
                 // A maximized window leaves it, as a drag of its title bar would.
                 // A maximized window leaves that state once the pointer moves
                 // (so that a double press on a bar is not a drag).
-                let zoomed = crate::decorations::current(&tl).maximized;
+                let zoomed = crate::mode::mode_of(w) != crate::mode::Mode::Normal;
                 pointer.set_grab(self, MoveGrab { start_data, window: w.clone(), initial: loc, zoomed }, serial, Focus::Clear);
             }
         }
@@ -744,25 +743,11 @@ impl Comp {
         pointer.frame(self);
     }
 
-    /// A move that starts on a maximized window takes it out of that state,
-    /// and it stays under the pointer (not back at its saved place): a
-    /// server-framed window gets its saved width back at once, so it keeps
-    /// the pointer at the same fraction of its width. Where it now is.
+    /// A move that starts on a maximized or fullscreen window takes it out
+    /// of that state (mode.rs), and it stays under the pointer. Where it
+    /// now is.
     pub fn leave_zoom_for_move(&mut self, w: &Window, pointer_at: Point<f64, Logical>) -> Point<i32, Logical> {
-        let Some(loc) = self.space.element_location(w) else { return Default::default() };
-        let Some(tl) = w.toplevel().cloned() else { return loc };
-        let mut at = loc;
-        let width = crate::shape::geometry(w).size.w;
-        let saved = w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().restore);
-        if let Some(r) = saved.filter(|_| crate::decorations::decorated(&tl))
-            && width > 0
-        {
-            let off = (pointer_at.x - loc.x as f64) * r.size.w as f64 / width as f64;
-            at.x = (pointer_at.x - off).round() as i32;
-        }
-        self.unmaximize_request(tl);
-        self.space.relocate_element(w, at);
-        at
+        self.mode_take_out(w, pointer_at)
     }
 
     /// A key from the seat (the screen backend, or the check's test input):
@@ -782,6 +767,9 @@ impl Comp {
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.note_input(serial, kb.current_focus().as_ref());
+        if pressed && let Some(f) = kb.current_focus() {
+            self.mode_input_reached(&f);
+        }
         kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
             let sym = keysym.modified_sym().raw();
             let code = keysym.raw_code();
@@ -855,6 +843,13 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let target = pointer.current_focus();
         self.note_input(serial, target.as_ref());
+        // A press the person gave that reaches a client: its taken-out
+        // mark goes (mode.rs).
+        if state == smithay::backend::input::ButtonState::Pressed
+            && let Some(t) = &target
+        {
+            self.mode_input_reached(t);
+        }
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
     }
@@ -945,6 +940,8 @@ pub struct ClientState {
     /// The client has bound the painter's global, once in its life
     /// (painter.rs: a second bind is a protocol error).
     pub painter_bound: AtomicBool,
+    /// Taken out of fullscreen by the person (mode.rs).
+    pub mode_mark: crate::mode::ClientMark,
 }
 
 impl ClientData for ClientState {
@@ -981,6 +978,7 @@ impl CompositorHandler for Comp {
                 self.shape_commit(&window);
                 if has_buffer(surface) {
                     self.map_if_ready(&window);
+                    self.mode_commit(&window);
                 } else {
                     unmapped = self.unmap_window(&window);
                 }
@@ -1023,12 +1021,10 @@ impl Comp {
             return;
         }
         self.unmapped.remove(idx);
-        let maximized = window
-            .toplevel()
-            .is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized)));
-        let loc = match window.toplevel() {
-            Some(tl) if maximized => self.zoomed_rect(tl).loc,
-            _ => self.place(window),
+        // Maximized or fullscreen before it mapped: where its mode puts it.
+        let loc = match self.mode_place_at_map(window) {
+            Some(at) => at,
+            None => self.place(window),
         };
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = true;
@@ -1054,6 +1050,7 @@ impl Comp {
             return false;
         }
         self.space.unmap_elem(window);
+        self.mode_unmapped(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             let mut d = d.borrow_mut();
             d.mapped = false;
@@ -1240,7 +1237,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), restore: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default() }));
         self.unmapped.push(window);
     }
 
@@ -1330,55 +1327,21 @@ impl XdgShellHandler for Comp {
         pointer.set_grab(self, grab, serial, Focus::Clear);
     }
 
+    // Requests from the client: the window's mode decides (mode.rs).
     fn maximize_request(&mut self, surface: ToplevelSurface) {
-        // Moved to the usable area's corner (the output less the layer
-        // surfaces' exclusive zones), but neither raised nor activated: a
-        // window in the background may not come forward by asking.
-        let out = self.zoomed_rect(&surface);
-        let was = surface.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized));
-        if let Some(w) = self.window_for_surface(surface.wl_surface())
-            && let Some(loc) = self.space.element_location(&w)
-        {
-            if !was && let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                d.borrow_mut().restore = Some(Rectangle::new(loc, crate::shape::geometry(&w).size));
-            }
-            self.space.relocate_element(&w, out.loc);
-            self.schedule_redraw();
-        }
-        surface.with_pending_state(|s| {
-            s.size = Some(out.size);
-            s.states.set(xdg_toplevel::State::Maximized);
-        });
-        // The protocol wants a configure for every request, changed or not.
-        if surface.is_initial_configure_sent() {
-            surface.send_configure();
-        }
+        self.mode_ask(&surface, crate::mode::Ask::Maximize);
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
-        // Back where it was; a server-framed window also to its size (a
-        // client framing itself chooses its own, as before).
-        let was = surface.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized));
-        let window = self.window_for_surface(surface.wl_surface());
-        let restore = window
-            .as_ref()
-            .and_then(|w| w.user_data().get::<RefCell<WinData>>())
-            .and_then(|d| d.borrow_mut().restore.take())
-            .filter(|_| was);
-        if let (Some(w), Some(r)) = (&window, restore)
-            && self.space.element_location(w).is_some()
-        {
-            self.space.relocate_element(w, r.loc);
-            self.schedule_redraw();
-        }
-        let size = restore.map(|r| r.size).filter(|_| crate::decorations::frame_asked(&surface));
-        surface.with_pending_state(|s| {
-            s.size = size;
-            s.states.unset(xdg_toplevel::State::Maximized);
-        });
-        if surface.is_initial_configure_sent() {
-            surface.send_configure();
-        }
+        self.mode_ask(&surface, crate::mode::Ask::Unmaximize);
+    }
+
+    fn fullscreen_request(&mut self, surface: ToplevelSurface, _output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>) {
+        self.mode_ask(&surface, crate::mode::Ask::Fullscreen);
+    }
+
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        self.mode_ask(&surface, crate::mode::Ask::Unfullscreen);
     }
 
     fn title_changed(&mut self, _surface: ToplevelSurface) {

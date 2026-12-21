@@ -386,38 +386,51 @@ its buffer drawn as it is, cropped to the usable area.
 |---|---|---|---|---|
 | Normal | set_fullscreen | Fullscreen{back Normal} | written | yes |
 | Normal | set_maximized, zoom button | Maximized | written | yes |
-| Normal | unset_fullscreen, unset_maximized | Normal | kept | none |
+| Normal | unset_fullscreen, unset_maximized | Normal | kept | one, unchanged |
 | Maximized | set_fullscreen | Fullscreen{back Maximized} | kept | yes |
 | Maximized | unset_maximized, zoom button | Normal at saved | consumed | yes, saved size |
-| Maximized | set_maximized, unset_fullscreen | Maximized | kept | none |
+| Maximized | set_maximized, unset_fullscreen | Maximized | kept | one, unchanged |
 | Maximized | modifier drag (first motion), reserved key | Normal under the pointer | consumed | yes, saved size |
 | Fullscreen{b} | unset_fullscreen | b (Normal at saved, or Maximized) | consumed if b is Normal | yes |
-| Fullscreen{b} | set_maximized | Fullscreen{back Maximized} | kept | none |
-| Fullscreen{b} | unset_maximized | Fullscreen{back Normal} | kept | none |
-| Fullscreen{b} | set_fullscreen | unchanged | kept | none |
+| Fullscreen{b} | set_maximized | Fullscreen{back Maximized} | kept | one, unchanged |
+| Fullscreen{b} | unset_maximized | Fullscreen{back Normal} | kept | one, unchanged |
+| Fullscreen{b} | set_fullscreen | unchanged | kept | one, unchanged |
 | Fullscreen{b} | modifier drag (first motion), reserved key | Normal under the pointer, **taken out** | consumed | yes, saved size |
 | any | acknowledge, commit | unchanged | unchanged | none (the buffer size follows) |
 | any | client never answers | unchanged; drawn by the rules above | unchanged | none |
 | any | unmap (null buffer) | Normal, nothing saved; placed again at map | cleared | the initial one again |
 | any | toplevel or client destroyed | gone with the window | gone | none |
 
-Every order of maximize and fullscreen goes through these rows; a request that changes nothing
-sends nothing, and two requests before a commit are two mode changes, each complete.
+Every order of maximize and fullscreen goes through these rows; a request that changes nothing is
+answered with one configure carrying the states unchanged (xdg-shell has the compositor answer each
+of these requests; an earlier review's finding 8 holds it) and nothing moves or is redrawn; two
+requests before a commit are two mode changes, each complete.
 
 **The guarantee.** A window the compositor took out of fullscreen is out and stays out whatever the
 client does: its mode is `Normal` at once and never set from a commit, its too-large buffers stay
-cropped to the saved size, and the **taken out** mark refuses its set_fullscreen (answered with a
-configure without the state) until the person next presses or types in that window; unmapping does
-not clear the mark. Checked by: the drag on a client that has stopped reading; on one that keeps
-committing output-sized buffers and asking for fullscreen again; on one that unmaps and maps again;
-each read by picture and by `windows` (mode, place, size drawn, frame).
+cropped to the saved size, and the **taken out** mark refuses fullscreen (answered with a configure
+without the state) until the person next presses or types in one of that client's windows (input
+that reaches the client). The mark is the client's, kept on its connection for the connection's
+life, also once its last window has gone: no toplevel of that client, existing or new, is granted
+fullscreen while it is set, and a new one asking for it at map is mapped `Normal`. A client never
+taken out may open a window that starts fullscreen (a game does). Checked by: the drag on a client
+that has stopped reading; on one that keeps committing output-sized buffers and asking for
+fullscreen again; on one that unmaps and maps again; a new window of that client; a press that
+lifts the mark; each read by picture and by `windows` (mode, place, size drawn, frame).
 
 **What a fullscreen window covers.** The front window in `Fullscreen` is drawn and hit above the
 background, bottom and top layers (a future bar or dock is a top layer), and below the overlay layer
-(the lock screen, critical notices, the volume display); a layer surface holding the keyboard
-exclusively keeps it. A fullscreen window that is not in front covers nothing it would not cover
-otherwise. The desktop's own layers will be placed when the pieces come; until then this is the
-proposal.
+(the lock screen, critical notices, the volume display), which always keeps the pointer; a layer
+surface holding the keyboard exclusively keeps it. Its popups are drawn and hit above it, as any
+window's. A fullscreen window that is not in front covers nothing it would not cover otherwise. The
+desktop's own layers will be placed when the pieces come.
+
+**The backdrop** is black and the window's: a press on it reaches no client, the pointer over it is
+the default one (not the client's last cursor; so over every part that is no client's: a frame,
+nothing), and the modifier drag from it takes the window out as from anywhere else.
+
+Minimize has no variant and no row: what it does is the owner's open question; the mode is an enum
+so that it can be added.
 
 **What each rule answers in the two outside readings.** First reading: decisions read from pending
 state (a client that never acknowledges loses its frame and buttons) — the mode is the truth, not
@@ -435,6 +448,14 @@ a commit, the crop, and the taken-out mark; unmap and map leaving a placement fl
 unmap resets the mode; an unsanitized size saved — sizes through `shape::geometry`, the rectangle
 kept on the output.
 
+**As built** (`src/mode.rs`, all of the mode's handling; the rest asks `mode_of`, `mode_clip`,
+`mode_backdrop` and hands requests to `mode_ask`, `mode_zoom`, `mode_take_out`): a window that never
+was `Normal` on the output (mapped maximized or fullscreen) has nothing saved, and leaving goes to two
+thirds of the usable area, centered. A window maximized or fullscreen is moved by the modifier
+drag, not resized: the move takes it out. Found on the way: what is under the pointer held the layer
+map's lock while hitting windows, and a maximized window's clip asks for the usable area, which
+takes that lock (a deadlock, seen with a debugger); the map is now locked for each look only.
+
 **Checks first**: each row of the table on a client that answers and on one that has stopped
 reading; maximize and fullscreen in every order of two and three, the saved rectangle compared at
 the end; two requests before one commit; the guarantee's three clients; unmap and map again in each
@@ -446,11 +467,7 @@ the frame time with six windows, one of them fullscreen.
 - **An event giving the controls' block's size.** In version 1 the block (54 by 14 points) is the
   compositor's and the client takes its size from its own theme, the numbers the painter draws
   with. A later version may tell it.
-- **Fullscreen is T263** (design above; today a fullscreen request is answered with a configure and
-  nothing more). The reserved key to leave it comes with the shortcuts.
-- **A new window that starts fullscreen.** The taken-out mark holds for one toplevel; a client can
-  open a new one asking for fullscreen. It is left to the person to leave again (the drag, the key);
-  whether a new window may start fullscreen only after recent input of its client is open.
+- **The reserved key to leave fullscreen** (T263, above) comes with the shortcuts.
 
 - **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,

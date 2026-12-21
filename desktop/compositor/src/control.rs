@@ -563,9 +563,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "decorated": crate::decorations::decorated(tl),
                 "shape": state.shape_report(w),
                 "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),
-                "maximized": tl.with_pending_state(|s| {
-                    s.states.contains(smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::State::Maximized)
-                }),
+                "maximized": crate::mode::mode_of(w) == crate::mode::Mode::Maximized,
+                "mode": crate::mode::report(w),
             })
         })
         .collect()

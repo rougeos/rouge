@@ -68,6 +68,11 @@ pub struct Frame {
     /// The rectangles the window's own surfaces are cut to (logical,
     /// absolute); empty: drawn whole.
     pub body: Vec<Rectangle<i32, Logical>>,
+    /// What the window's mode lets be seen of its surfaces (mode.rs;
+    /// logical, absolute): a too-large buffer cropped.
+    pub clip: Option<Rectangle<i32, Logical>>,
+    /// A fullscreen window's black backdrop (mode.rs), behind it.
+    pub backdrop: Option<(Rectangle<i32, Logical>, smithay::backend::renderer::element::solid::SolidColorBuffer)>,
 }
 
 /// What a window is rounded and shadowed by: its radius, the rectangle the
@@ -124,7 +129,9 @@ impl Comp {
             if let Some(shape) = shape {
                 self.shadow_and_corners(w, data, shape, scale, s120, &mut frame);
             }
-            if !frame.shadow.is_empty() || !frame.corners.is_empty() || !frame.bar.is_empty() {
+            frame.clip = self.mode_clip(w);
+            frame.backdrop = self.mode_backdrop_draw(w);
+            if !frame.shadow.is_empty() || !frame.corners.is_empty() || !frame.bar.is_empty() || frame.clip.is_some() || frame.backdrop.is_some() {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
         }
@@ -134,8 +141,7 @@ impl Comp {
     fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, scale: f64, s120: u32, frame: &mut Frame) {
         let Shape { radius, shadow: around, bottom_only } = shape;
         let Some(tl) = w.toplevel() else { return };
-        let now = crate::decorations::current(tl);
-        let full = now.maximized || now.fullscreen;
+        let full = crate::mode::mode_of(w) != crate::mode::Mode::Normal;
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         if full {
             return;

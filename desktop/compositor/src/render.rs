@@ -18,6 +18,7 @@ use smithay::{
             damage::OutputDamageTracker,
             element::{
                 AsRenderElements, Kind, RenderElementStates,
+                solid::SolidColorRenderElement,
                 utils::CropRenderElement,
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
@@ -53,6 +54,8 @@ smithay::backend::renderer::element::render_elements! {
     Surface=WaylandSurfaceRenderElement<R>,
     /// A framed window's surfaces, cut to its body (frames.rs).
     Crop=CropRenderElement<WaylandSurfaceRenderElement<R>>,
+    /// A fullscreen window's black backdrop (mode.rs).
+    Solid=SolidColorRenderElement,
 }
 
 /// The scene's elements for a renderer.
@@ -82,6 +85,8 @@ macro_rules! scene_input {
             space: &$c.space,
             output: &$c.output,
             pointer: $pointer,
+            // Over no client's surface (a frame, a backdrop, nothing): the
+            // default pointer, not the last client's cursor.
             cursor: &$c.cursor_status,
             arrow: &$c.cursor_arrow,
             pieces: &$c.painter.ready,
@@ -156,14 +161,23 @@ where
     let map = layer_map_for_output(s.output);
     let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
         map.layers().rev().partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
+    // The overlay above everything; the top layer above the windows, unless
+    // the front window is fullscreen (mode.rs): then below it.
+    let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper.into_iter().partition(|l| l.layer() == Layer::Overlay);
+    let front_full = s.space.elements().last().and_then(|w| s.frames.get(&crate::state::win_id(w))).is_some_and(|f| f.backdrop.is_some());
     let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
         }
     };
-    for l in upper {
+    for l in &overlay {
         layer(r, &mut out, l);
+    }
+    if !front_full {
+        for l in &top {
+            layer(r, &mut out, l);
+        }
     }
     for w in s.space.elements().rev() {
         let Some(loc) = s.space.element_location(w) else { continue };
@@ -172,14 +186,22 @@ where
         let (geo, wbox) = (crate::shape::geometry(w), crate::shape::sane_rect(w.bbox()));
         let bbox = Rectangle::new(loc - geo.loc + wbox.loc, wbox.size);
         let frame = s.frames.get(&crate::state::win_id(w));
-        let reach = frame.map(|f| f.shadow.iter().chain(&f.bar).fold(bbox, |b, (_, _, at)| b.merge(*at))).unwrap_or(bbox);
+        let reach = frame
+            .map(|f| f.shadow.iter().chain(&f.bar).fold(bbox, |b, (_, _, at)| b.merge(*at)))
+            .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
+            .unwrap_or(bbox);
         if !out_geo.overlaps(reach) {
             continue;
         }
         let render_loc = (loc - geo.loc - out_geo.loc).to_physical_precise_round(scale);
-        match frame.filter(|f| !f.body.is_empty() || !f.shadow.is_empty() || !f.bar.is_empty()) {
+        match frame.filter(|f| !f.body.is_empty() || !f.shadow.is_empty() || !f.bar.is_empty() || f.clip.is_some() || f.backdrop.is_some()) {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
             Some(f) => window_framed(r, &mut out, w, f, render_loc, out_geo.loc, scale),
+        }
+    }
+    if front_full {
+        for l in &top {
+            layer(r, &mut out, l);
         }
     }
     for l in lower {
@@ -227,17 +249,29 @@ fn window_framed<R>(
     let tree = |r: &mut R| -> Vec<WaylandSurfaceRenderElement<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, scale, 1.0, Kind::Unspecified)
     };
-    if f.body.is_empty() {
+    // Cut to the body (round corners), and to what the mode lets be seen.
+    let mut cuts: Vec<Rectangle<i32, Logical>> = f.body.clone();
+    if let Some(c) = f.clip {
+        cuts = if cuts.is_empty() { vec![c] } else { cuts.iter().filter_map(|b| b.intersection(c)).collect() };
+        if cuts.is_empty() {
+            cuts.push(Rectangle::new(c.loc, Size::default()));
+        }
+    }
+    if cuts.is_empty() {
         out.extend(tree(r).into_iter().map(OutElems::Surface));
     } else {
         // The elements are not Clone: the tree is taken once a rectangle
         // (each element only refers to its surface's texture).
-        for b in &f.body {
+        for b in &cuts {
             let rect = Rectangle::new(b.loc - origin, b.size).to_physical_precise_round(scale);
             out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(OutElems::Crop));
         }
     }
     memory(r, out, &f.shadow);
+    if let Some((at, buf)) = &f.backdrop {
+        let loc = (at.loc - origin).to_physical_precise_round(scale);
+        out.push(OutElems::Solid(SolidColorRenderElement::from_buffer(buf, loc, scale, 1.0, Kind::Unspecified)));
+    }
 }
 
 /// What the control socket reports as the frame log.
