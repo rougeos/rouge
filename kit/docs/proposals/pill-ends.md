@@ -126,3 +126,28 @@ and `rune-fx`; `common.wgsl` and `glass.wgsl` in `rune-light`; `video.wgsl` in
 So: constants if one end serves all pills; otherwise the tagged radius, written as a documented
 encoding of `rune-paint` (one place that encodes, one that tests the round trip) rather than a
 trick, is the least change. The coordinator decides with the owner's answer.
+
+## The other pills, in the round
+
+The entry's second section, "Other pills with this end", shows the library's other pill-shaped
+things at their real sizes, today's end beside the new one, on the same controls. None of these
+components takes a style from its caller where its shape is drawn, so every one is a stand-in
+drawn in the entry with the component's own size, fill and label:
+
+- the pill button, regular (76 by 24 pt) and large (88 by 28), `button.tsx` with `isPill`;
+- the switch's track (38 by 20, off and on) and its thumb (22 by 16, without its shadow, which the
+  round's patch does not reach), `switch.tsx`;
+- the slider's track (4 pt high), `slider.tsx`;
+- the list badge with one digit (16 by 16) and three (about 28 by 16), `list.tsx`;
+- a plain short pill (40 by 16).
+
+The search field and the segmented control are not pills today (corners of 9 pt on 24 pt), so
+they are not shown.
+
+A short pill: the run is held to half the width, so a pill shorter than 1 + s times its height
+loses its straight edge, and the two ends meet in an oval with flatter sides. That is the thumb
+from s of about 0.4, the three-digit badge from 0.75 and the track from 0.9. A shape as wide as
+high (the one-digit badge) is held on its long axis only, so it is no longer a circle under the
+new end: with s = 0.5 it is a rounded square, exponent 3 across and 2 down. If the end is to serve
+every pill, phase 2 has to decide what such shapes get (most likely today's end, or the end
+scaled evenly on both axes).

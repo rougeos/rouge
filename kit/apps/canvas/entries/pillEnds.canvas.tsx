@@ -17,6 +17,8 @@ import { Button, Column, Row, SegmentedControl, Slider } from "@rouge-kit/compon
 
 type Mode = (typeof MODES)[number]["value"];
 
+type Other = (typeof OTHERS)[number];
+
 interface End {
   readonly run: number;
   readonly exponent: number;
@@ -41,6 +43,12 @@ const ZOOMS = [
   { value: "4", label: "4×" },
 ] as const;
 
+const SHOWS = [
+  { value: "all", label: "All" },
+  { value: "bar", label: "The bar's pills" },
+  { value: "others", label: "Other pills" },
+] as const;
+
 const PRESETS = [
   { name: "Half circle", smoothing: 0 },
   { name: "Moderate", smoothing: 0.5 },
@@ -49,6 +57,24 @@ const PRESETS = [
 
 // Today's end: a superellipse of the half height with this exponent (2^1.1), running the half height.
 const TODAY_EXPONENT = 2.14;
+
+// The library's other pill-shaped things, at their real sizes (packages/components/src). None of
+// them takes a style from its caller where its shape is drawn, so each is a stand-in: the same
+// size, fill and content, drawn here. The thumb's shadow is left out: the round's patch does not
+// reach a blurred shadow yet, so it would keep today's end.
+const OTHERS = [
+  { kind: "button", name: "Button, pill, regular", w: 76, h: 24, label: "Continue" },
+  { kind: "button", name: "Button, pill, large", w: 88, h: 28, label: "Continue" },
+  { kind: "track", name: "Switch's track, off and on", w: 38, h: 20, label: "" },
+  { kind: "thumb", name: "Switch's thumb", w: 22, h: 16, label: "" },
+  { kind: "slider", name: "Slider's track", w: 160, h: 4, label: "" },
+  { kind: "badge", name: "List badge, one digit", w: 16, h: 16, label: "3" },
+  { kind: "badge", name: "List badge, three digits", w: 28, h: 16, label: "128" },
+  { kind: "plain", name: "A short pill, under three times its height", w: 40, h: 16, label: "" },
+] as const;
+
+// The outlines of the other pills are drawn at this zoom, to see the small ones.
+const OTHERS_ZOOM = 4;
 
 //
 // Props.
@@ -60,6 +86,20 @@ interface PillsProps {
   readonly end: End;
   // Zoomed: the new pill and both outlines only (today's is in the outlines), to fit the stage.
   readonly isZoomed: boolean;
+  readonly testID: string;
+}
+
+interface StandInProps {
+  readonly item: Other;
+  // The new end, or today's when absent.
+  readonly smoothing?: readonly number[];
+  readonly isOn: boolean;
+  readonly testID: string;
+}
+
+interface OtherRowProps {
+  readonly item: Other;
+  readonly end: End;
   readonly testID: string;
 }
 
@@ -158,6 +198,76 @@ const Overlay = tiwi.view`
   relative
 `;
 
+const OtherCells = tiwi(Row)`
+  items-start
+  gap-8
+`;
+
+// The stand-ins: the components' own fills and sizes (button.tsx, switch.tsx, slider.tsx, list.tsx).
+const ButtonShape = tiwi(Row)`
+  items-center
+  justify-center
+  rounded-full
+  corner-continuous
+  bg-fill-2
+`;
+
+const ButtonLabel = tiwi.text`
+  text-primary
+
+  ${{
+    size: {
+      regular: `text-[13px]`,
+      large: `text-[14px]`,
+    },
+  }}
+`;
+
+const TrackShape = tiwi.view`
+  relative
+  rounded-full
+  corner-continuous
+
+  ${{
+    state: {
+      off: `bg-fill-4`,
+      on: `bg-accent`,
+    },
+  }}
+`;
+
+const ThumbShape = tiwi.view`
+  absolute
+  rounded-full
+  corner-continuous
+  bg-knob
+`;
+
+const SliderShape = tiwi.view`
+  rounded-full
+  corner-continuous
+  bg-fill-3
+`;
+
+const BadgeShape = tiwi(Row)`
+  items-center
+  justify-center
+  rounded-full
+  corner-continuous
+  bg-accent
+`;
+
+const BadgeLabel = tiwi.text`
+  text-on-accent
+  font-semibold
+  text-[11px]
+  leading-[14px]
+`;
+
+const Switches = tiwi(Row)`
+  gap-2
+`;
+
 //
 // Component.
 //
@@ -196,6 +306,101 @@ const Pills: FC<PillsProps> = props => {
   );
 };
 
+// One of the other pills, with today's end or the new one.
+const StandIn: FC<StandInProps> = props => {
+  const { item, smoothing, isOn, testID } = props;
+  const { w, h } = item;
+  const style = smoothing ? { w, h, cornerSmoothing: smoothing } : { w, h };
+
+  switch (item.kind) {
+    case "button":
+      return (
+        <ButtonShape role="none" testID={testID} style={style}>
+          <ButtonLabel $size={h === 24 ? "regular" : "large"}>{item.label}</ButtonLabel>
+        </ButtonShape>
+      );
+    case "track":
+      return (
+        <TrackShape role="none" $state={isOn ? "on" : "off"} testID={testID} style={style}>
+          <ThumbShape role="none" style={smoothing ? { abs: [isOn ? 14 : 2, 2], w: 22, h: 16, cornerSmoothing: smoothing } : { abs: [isOn ? 14 : 2, 2], w: 22, h: 16 }} />
+        </TrackShape>
+      );
+    case "thumb":
+      return (
+        <TrackShape role="none" $state="off" style={{ w: 38, h: 20 }}>
+          <ThumbShape role="none" testID={testID} style={{ abs: [2, 2], ...style }} />
+        </TrackShape>
+      );
+    case "slider":
+      return <SliderShape role="none" testID={testID} style={style} />;
+    case "badge":
+      return (
+        <BadgeShape role="none" testID={testID} style={style}>
+          <BadgeLabel>{item.label}</BadgeLabel>
+        </BadgeShape>
+      );
+    case "plain":
+      return <Pill role="none" testID={testID} style={style} />;
+  }
+};
+
+// One of the other pills: today's end and the new one at their size, both outlines over each other
+// at four times, and what the new end does on it.
+const OtherRow: FC<OtherRowProps> = props => {
+  const { item, end, testID } = props;
+  const smoothing = [end.run, end.exponent];
+  const run = (end.run * item.h) / 2;
+  const half = item.w / 2;
+  const isClamped = run >= half;
+  const straight = Math.max(0, item.w - 2 * run);
+  const zw = item.w * OTHERS_ZOOM;
+  const zh = item.h * OTHERS_ZOOM;
+  const reading = item.w === item.h
+    ? `as wide as high: the end is held to half the width, so the circle becomes a rounded square, longer across than down (exponent ${end.exponent.toFixed(1)} across, 2 down)`
+    : isClamped
+      ? `the end would run ${run.toFixed(1)} pt, more than half the width (${half} pt): held to ${half} pt, the two ends meet and no straight edge is left`
+      : `each end runs ${run.toFixed(1)} pt (today ${(item.h / 2).toFixed(0)}), leaving ${straight.toFixed(1)} pt of straight edge of ${item.w}`;
+
+  return (
+    <Block>
+      <Title>{`${item.name}, ${item.w} × ${item.h} pt: ${reading}`}</Title>
+      <OtherCells>
+        <Cell>
+          <Caption>Today</Caption>
+          <Backdrop>
+            {item.kind === "track" ? (
+              <Switches>
+                <StandIn item={item} isOn={false} testID={`${testID}-today`} />
+                <StandIn item={item} isOn testID={`${testID}-today-on`} />
+              </Switches>
+            ) : <StandIn item={item} isOn={false} testID={`${testID}-today`} />}
+          </Backdrop>
+        </Cell>
+        <Cell>
+          <Caption>New</Caption>
+          <Backdrop>
+            {item.kind === "track" ? (
+              <Switches>
+                <StandIn item={item} smoothing={smoothing} isOn={false} testID={`${testID}-new`} />
+                <StandIn item={item} smoothing={smoothing} isOn testID={`${testID}-new-on`} />
+              </Switches>
+            ) : <StandIn item={item} smoothing={smoothing} isOn={false} testID={`${testID}-new`} />}
+          </Backdrop>
+        </Cell>
+        <Cell>
+          <Caption>{`Outlines at ${OTHERS_ZOOM}×: today grey, new blue`}</Caption>
+          <Backdrop>
+            <Overlay role="none" style={{ w: zw, h: zh }}>
+              <Outline role="none" $tone="today" testID={`${testID}-outline-today`} style={{ w: zw, h: zh }} />
+              <Outline role="none" $tone="new" testID={`${testID}-outline-new`} style={{ w: zw, h: zh, cornerSmoothing: smoothing }} />
+            </Overlay>
+          </Backdrop>
+        </Cell>
+      </OtherCells>
+    </Block>
+  );
+};
+
 const PillEndsPage: FC = () => {
   const k = useKnobs({
     mode: knob<Mode>("linked", MODES.map(m => m.value)),
@@ -203,6 +408,7 @@ const PillEndsPage: FC = () => {
     run: knob<number>(1.5),
     exponent: knob<number>(3),
     zoom: knob<string>("2", ZOOMS.map(z => z.value)),
+    show: knob<string>("all", SHOWS.map(s => s.value)),
   });
   const isLinked = k.mode === "linked";
   const end: End = isLinked ? { run: 1 + k.smoothing, exponent: 2 + 2 * k.smoothing } : { run: k.run, exponent: k.exponent };
@@ -240,8 +446,12 @@ const PillEndsPage: FC = () => {
           <Caption>Zoom of the second row</Caption>
           <SegmentedControl label="Zoom" options={[...ZOOMS]} value={k.zoom} size="small" testID="pe-zoom" onChange={v => setKnobs({ zoom: v })} />
         </Knob>
+        <Knob>
+          <Caption>Show</Caption>
+          <SegmentedControl label="Show" options={[...SHOWS]} value={k.show} size="small" testID="pe-show" onChange={v => setKnobs({ show: v })} />
+        </Knob>
       </Knobs>
-      {SIZES.map((s, i) => (
+      {k.show !== "others" && SIZES.map((s, i) => (
         <Block key={s.name}>
           <Title>{`${s.name}: the new end runs ${(end.run * s.h * 0.5).toFixed(1)} pt along the edge, today's ${(s.h * 0.5).toFixed(0)} pt (exponent ${TODAY_EXPONENT})`}</Title>
           <Caption>1×</Caption>
@@ -250,6 +460,9 @@ const PillEndsPage: FC = () => {
           <Pills w={s.w * zoom} h={s.h * zoom} end={end} isZoomed testID={`pe-${i}-zoom`} />
         </Block>
       ))}
+      {k.show !== "bar" && <Title>Other pills with this end</Title>}
+      {k.show !== "bar" && <Note>{`The library's other pill-shaped things, at their real sizes, with today's end and the new one, driven by the same controls. Each is a stand-in drawn here with the component's own size, fill and label (none of them yet takes the end from outside); the thumb is shown without its shadow. On a pill shorter than 1 + s times its height, the new end cannot run its full length: it is held to half the width, the two ends meet, and the shape becomes an oval with flatter sides rather than a pill. That is the switch's thumb from a smoothing of about 0.4, the three-digit badge from 0.75, the switch's track from 0.9; the one-digit badge, as wide as high, is never a circle under the new end. The search field and the segmented control are not pills today (their corners are 9 pt on 24), so they are not here.`}</Note>}
+      {k.show !== "bar" && OTHERS.map((o, i) => <OtherRow key={o.name} item={o} end={end} testID={`pe-other-${i}`} />)}
     </Page>
   );
 };
