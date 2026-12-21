@@ -42,6 +42,8 @@ Placed by the owner after window frames and the desktop's first pieces are on th
 
 Owed to the base system when its scheduler tuning starts (D182, the base system's T274; later work): figures from the real compositor and launcher under load (missed frames, input to picture, the launcher's opening time), and what a game mode is on the compositor's side (a game's picture straight to the screen, what is paused, how it is entered and left).
 
+Later, not placed (D203, 2026-12-21): the Rust interface, and moving the image's pieces (the desktop's, Settings, Files) and the core components to it; until then they are written in TSX with Node in the image. The owner: "let's keep things TSX for now, with Node in the image. We'll move things to Rust later when we've built confidence."
+
 Not started on purpose, because nothing builds on them yet: scrolling refinements (T080, T098, T134), list animations (T045), the software painter's gaps (T105, T156), the emoji font (T131), the remaining cursors (T160), the agent mode (T116), windows across monitors (T121, T122). The apps (`apps` area) are held for their own coordinator.
 
 ## Standing

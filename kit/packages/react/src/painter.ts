@@ -116,4 +116,36 @@ function use(set: string): void {
   host.painterSet(set);
 }
 
-export const painter = { serve, use };
+/** Alpha of a compiled shadow color (`#rrggbbaa`, or `{l, d}` by appearance) in `appearance`. */
+function alphaOf(color: unknown, appearance: "light" | "dark"): number {
+  const c = typeof color === "object" && color !== null ? (color as Record<string, string>)[appearance === "dark" ? "d" : "l"] : color;
+  if (typeof c !== "string" || !c.startsWith("#")) return 1;
+  return c.length === 9 ? parseInt(c.slice(7, 9), 16) / 255 : 1;
+}
+
+/** How far, in points, the outer shadows in `element`'s styles reach outside the box that casts
+ *  them, on its farthest side, in `appearance`: a shadow piece's reach, derived from the tokens
+ *  its tree uses rather than written twice. Each layer reaches its blur and spread past the box,
+ *  moved by its offset; a layer transparent in that appearance reaches nothing. */
+function shadowReach(element: ReactNode, appearance: "light" | "dark"): number {
+  let reach = 0;
+  const visit = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(visit);
+    if (typeof v !== "object" || v === null) return;
+    for (const [k, x] of Object.entries(v)) {
+      if (k === "shadow" && Array.isArray(x)) {
+        for (const layer of x) {
+          if (!Array.isArray(layer) || layer[5] === true || alphaOf(layer[4], appearance) === 0) continue;
+          const [dx, dy, blur, spread] = layer.map(Number);
+          const out = (blur || 0) + (spread || 0);
+          reach = Math.max(reach, out + Math.abs(dx || 0), out + Math.abs(dy || 0));
+        }
+      } else visit(x);
+    }
+  };
+  // Read, never sent: its styles stay inline (batchOf's `isRead`).
+  visit(JSON.parse(batchOf(element, { isRead: true })).ops);
+  return reach;
+}
+
+export const painter = { serve, use, shadowReach };

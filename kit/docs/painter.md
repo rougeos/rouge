@@ -10,7 +10,7 @@ together for every window; the app never sees how the pieces travel.
 
 Linux only, and only in a process the shell started as its painter (the compositor's side, its
 rules and its fallbacks are in `desktop/compositor/README.md`, "The painter"). T258, stage 2;
-the painter app itself is stage 3 (`kit/apps/shell-painter`).
+the painter app itself is stage 3 (`kit/apps/shell-painter`, below).
 
 ## Use
 
@@ -48,6 +48,54 @@ painter.serve("rouge", request => {
   standard error, which the compositor's log shows.
 - **The end of the link**: `onEnded` (option). By default the process exits with status 1, and the
   shell starts it again (three ends in 60 seconds stop it). Nothing reconnects in the process.
+- **A shadow's reach from its tokens**: `painter.shadowReach(element, appearance)` is how far, in
+  points, the outer shadows in a tree's styles reach outside the box that casts them, on their
+  farthest side (each layer's blur and spread past the box, moved by its offset; a layer
+  transparent in that appearance reaches nothing), so that a shadow piece's `reach` comes from the
+  token it draws rather than a number written twice.
+- **Starting it**: a painter is an app whose declaration (its package.json's `kit` section) has
+  `"hasWindow": false, "hasSurfaces": false`: `kit-react start` then runs its script with no
+  drawing loop, so the connection the shell hands it is the painter's own
+  ([shell-surfaces.md](shell-surfaces.md) for the shell's declaration of a piece).
+
+## The desktop's painter app
+
+`kit/apps/shell-painter` (`io.rouge.Painter`, set `rouge-1`) paints the frame of the window frame
+our apps draw for themselves (`packages/components/src/windowFrame.tsx`), from the same parts: the
+controls are `WindowControl` and the title `WindowTitle` (both taken out of the window frame,
+which uses them), the bar is the divided layout's bar (its tone, the line under it, the frame's
+hairline edge along its top and outer side), the shadow is the window's own token
+(`shadow-window`, `shadow-window-inactive`) cast by a box with the window's continuous corners,
+and the corner mask is that corner. It paints at whatever size it is asked: the geometry is the
+compositor's. `src/paint.tsx` answers each request; the app serves it, and the canvas entries
+"Window frame: pieces" (light and dark, 1x and 2x) show it, each piece beside the frame assembled
+from them as the compositor assembles it, at the design's geometry, with a long title and a
+right-to-left one.
+
+Where it and the compositor on `main` still differ (2026-12-21; the compositor's follow-up changes
+them):
+
+- **Geometry**: the compositor asks for a 28-point bar, 14-point buttons 8 in and 20 apart, and a
+  corner radius of 10; the design's are a 38-point bar, 12-point lights in 20-point squares with
+  the first one's center 19 in from the corner, and a radius of 18.
+- **Shadow reach**: the compositor takes a shadow reaching at most 48 points, in a piece of at most
+  512 pixels a side. The token's reach, from `painter.shadowReach`: light, 104 points active and 22
+  inactive; dark, 59 active and 24 inactive. So the active light shadow is refused here
+  (`badNumbers`) and the compositor draws its own in its place, until its limit is raised (to 104,
+  the largest; at scale 2 its square is 2 × (104 + 18) × 2 + 1 = 489 pixels with radius 18).
+- **Hover**: the window frame shows the three glyphs while the pointer is over the group; the
+  compositor asks for hover per button. The painter paints each as asked.
+- **Appearance**: the compositor asks for light only. Dark is judged in the canvas.
+
+Cursors are T106's: the app answers them as failed, and the compositor keeps its own.
+
+To declare it as a piece of the shell, as the background is ([shell-surfaces.md](shell-surfaces.md)):
+
+```
+cd apps/shell-painter
+kit-react shell-piece --name painter --installed /usr/lib/rouge/apps/painter --order 5 \
+  --out "$DESTDIR/usr/share/rouge/shell.d/painter.shell"
+```
 
 ## Rules kept on our side
 
@@ -67,7 +115,8 @@ dropped.
   shared-memory buffers, and the rules above. Nothing else in kit names the protocol.
 - `crates/backend-rune/src/picture.rs`: the pictures thread, which renders the pieces.
 - `crates/node-host/src/lib.rs`: `painterServe`, `painterSet`, `painterAnswer`.
-- `packages/react/src/painter.ts`: `painter.serve` and `painter.use`.
+- `packages/react/src/painter.ts`: `painter.serve`, `painter.use` and `painter.shadowReach`.
+- `apps/shell-painter`: the desktop's painter app.
 
 The Rust interface for apps (`crates/kit`) is not started; until it is, the backend's
 `painter_serve`, `painter_set` and `painter_answer` (`kit_core::backend::Backend`) are what Rust
@@ -86,3 +135,11 @@ compositor's binary (`KIT_COMPOSITOR`, or `target/compositor/rouge-compositor`),
 workflow's `compositor (arm64)` job builds on runs that touch the painter ([ci.md](ci.md)); without
 it the part prints an UNJUDGED line (in the run's summary, never a pass), except on `main`,
 where a missing binary is a FAIL.
+
+The same part then starts the desktop's painter app as the shell starts it (`kit-react start
+--app`), at scale 1 and 2, and reads its pieces back: its set named; the bar's hairline edge above
+its tone and the line under it; the controls in the accent, each a step darker, grey when
+inactive; a title's ink; a corner mask; the active shadow refused (`badNumbers`) and the inactive
+one painted, at the compositor's size on `main`; the active one painted when asked large enough;
+a cursor refused. It reports the app's resident size (`painter.app.scale-N.painter-rss-kb`) with
+the C library's defaults, and once more with `MALLOC_MMAP_THRESHOLD_=65536`.

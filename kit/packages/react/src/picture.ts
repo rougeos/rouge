@@ -39,6 +39,9 @@ const KINDS: readonly string[] = ["tooLarge", "needsGpu", "busy", "failed"];
 export async function renderPicture(element: ReactNode, spec: PictureSpec): Promise<Picture> {
   const host = loadHost();
   if (!host.renderPicture) throw new PictureError("failed", "this native module cannot render pictures");
+  // Asked from an effect, React is still committing: the tree is rendered once it has finished
+  // (a microtask later), in the order the pictures were asked.
+  await Promise.resolve();
   const batch = batchOf(element);
   try {
     const p = await host.renderPicture(JSON.stringify({ appearance: "light", ...spec }), batch);

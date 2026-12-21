@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
+updated: 2026-12-21T03:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -16,13 +16,31 @@ The owner, 2026-12-18: "For localization, I want to review the API before we shi
 
 ## Choice
 
-The localization proposal is ready for your review: kit/docs/proposals/localization.md (section 1 is the short version, section 3 the TSX interface case by case, section 8 your sixteen choices with a recommendation each).
-Nothing is built.
-Which way on the main ones?
+Localization: the four choices that block the first stage, here in full. The names are already yours (Tr, t, and t! in Rust). The other choices come to you here the same way, each when its stage needs it.
 
-1. Go with the recommendations (Tr / tr / tr!, generated ids, JSON files per language, formatting in the core)
-2. I will read it and answer in detail
-3. Use Trans / t as the names, the rest as recommended
+(1) The syntax of a message in the translation files. Developers do not write it (they write Tr, t and a Plural component); translators and agents read and write it.
+(a) MessageFormat 2, the current Unicode standard. A plural reads: .input {$count :number} .match $count one {{{$count} task}} * {{{$count} tasks}}. Longer, but it carries markup inside a sentence (a bold word, a link) and several choices at once without tricks.
+(b) ICU MessageFormat, the older one that Lingui and most tools use. The same plural: {count, plural, one {# task} other {# tasks}}. Shorter and widely known; markup inside a sentence and several choices at once are awkward.
+Recommended: (a). This cannot change later without redoing every id.
+
+(2) Ids. As you described it: an id is generated from the English text (and its context note when there is one), and Tr takes an explicit id where one makes sense. The detail to confirm: the generated id is 8 characters, and editing the English text makes a new id, so that sentence is translated again.
+Recommended: yes.
+
+(3) A computed value inside a message, such as Tr around Total: {a + b}.
+(a) A build error that asks for a named value first (const total = a + b), so a translator always sees {total}.
+(b) Allowed, and the translator sees a numbered {0}, as Lingui does.
+Recommended: (a).
+
+(4) What t gives back.
+(a) A message value that is turned into text where it is shown. Text then follows a change of language by itself, and TSX and Rust work the same. Where plain text is needed at once (a file name, a log line) there is t.string.
+(b) A plain string, as Lingui does. Simpler to reason about, but text already on screen does not follow a change of language unless the app redraws it.
+Recommended: (a).
+
+1. All four as recommended: 1a, 2 yes, 3a, 4a
+2. As recommended, but the older, shorter message syntax (1b)
+3. Something else (I'll write it)
+
+Lean: 1
 
 ## Done when
 
@@ -58,3 +76,6 @@ Which way on the main ones?
 - 2026-12-18T07:34Z Pushed kit/t165-2 (8e428019, signed, Markdown only): names Tr/t/t! and D95 marked decided; 3.12 the shadowed t (binding resolved, build error); Rust section opens with why a macro, the three forms side by side, what Rust projects use (crates.io 2026-12-18 and each toolkit's source); section 7, Lingui as run: 6.13.0 macro needed (bundle fails without it), Babel and SWC run in our esbuild build in one combined onLoad, Tasks sources 117-170 ms style alone, 264-438 with Babel, 231-297 with SWC; ids reproduced exactly; 126 deps, none copyleft; what we reuse (id scheme, JSX text rules, its test cases, MIT). Section 9, the build plan in eight stages, four choices that block stage 1, the OS coordinator's five needs (a Msg names its domain and crosses processes as JSON; the compiled file carries CLDR plural rules for a small reader; ICU4X data measured 1.31 MB for plurals, decimals, dates, lists and relative time, every compiled locale). Lingui run time in our renderer stopped at D95.
 - 2026-12-18T07:35Z The reworked proposal landed on main as a782c892: the owner's decisions marked (D95), why a macro in Rust, what was run of the existing library, the base system's five needs (section 9.3, sent to the OS coordinator), and a build plan in eight stages (section 9). Four choices of the owner's block stage 1 (section 9.1): the message syntax (MessageFormat 2), ids generated from the message and its context, a value that is not a plain name is a build error, and t returns a message value and not a string. Leftovers for the owner to delete or keep: build/t165/ (223 MB, gitignored) and a Cargo target folder inside the build machine, outside the project.
 - 2026-12-21T02:07Z reworded: The localization proposal is ready for your review: kit/docs/proposals/localization.md (section 1 is the short version, section 3 the TSX interface case by case, section 8 your sixteen choices with a recommendation each). Nothing is built. Which way on the main ones? (1: Go with the recommendations (Tr / tr / tr!, generated ids, JSON files per language, formatting in the core); 2: I will read it and answer in detail; 3: Use Trans / t as the names, the rest as recommended)
+- 2026-12-21T03:06Z answered: Give me the choices directly here, not in a different doc.
+- 2026-12-21T03:09Z asked: Localization: the four choices that block the first stage, here in full. The names are already yours (Tr, t, and t! in Rust). The other choices come to you here the same way, each when its stage needs it. (1) The syntax of a message in the translation files. Developers do not write it (they write Tr, t and a Plural component); translators and agents read and write it. (a) MessageFormat 2, the current Unicode standard. A plural reads: .input {$count :number} .match $count one {{{$count} task}} * {{{$count} tasks}}. Longer, but it carries markup inside a sentence (a bold word, a link) and several choices at once without tricks. (b) ICU MessageFormat, the older one that Lingui and most tools use. The same plural: {count, plural, one {# task} other {# tasks}}. Shorter and widely known; markup inside a sentence and several choices at once are awkward. Recommended: (a). This cannot change later without redoing every id. (2) Ids. As you described it: an id is generated from the English text (and its context note when there is one), and Tr takes an explicit id where one makes sense. The detail to confirm: the generated id is 8 characters, and editing the English text makes a new id, so that sentence is translated again. Recommended: yes. (3) A computed value inside a message, such as Tr around Total: {a + b}. (a) A build error that asks for a named value first (const total = a + b), so a translator always sees {total}. (b) Allowed, and the translator sees a numbered {0}, as Lingui does. Recommended: (a). (4) What t gives back. (a) A message value that is turned into text where it is shown. Text then follows a change of language by itself, and TSX and Rust work the same. Where plain text is needed at once (a file name, a log line) there is t.string. (b) A plain string, as Lingui does. Simpler to reason about, but text already on screen does not follow a change of language unless the app redraws it. Recommended: (a). (1: All four as recommended: 1a, 2 yes, 3a, 4a; 2: As recommended, but the older, shorter message syntax (1b); 3: Something else (I'll write it))
+- 2026-12-21T03:09Z The owner: 'Give me the choices directly here, not in a different doc.' Asked again with the four choices that block stage 1 written out in the inbox (message syntax, generated ids, computed values, what t returns); the later choices will come the same way, each with its stage.

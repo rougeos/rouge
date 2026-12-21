@@ -69,6 +69,15 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     process.env.KIT_TITLE_BAR = titleBar;
   }
 
+  // A piece of the desktop that draws nothing (kit.hasSurfaces false, the painter): its script
+  // runs here, with no drawing loop to open a connection of its own.
+  if (readDeclaration().hasSurfaces === false) {
+    if (dev) throw new Error("an app that draws nothing has no dev mode; build it and start the bundle");
+    globalThis.__kitHost = host; // the platform module reuses it
+    await import(pathToFileURL(resolve(bundle)).href);
+    return;
+  }
+
   if (thread === "interface") {
     if (dev) throw new Error("dev mode runs the app in a worker for now (docs/threads.md)");
     globalThis.__kitHost = host; // the platform module reuses it

@@ -103,9 +103,9 @@ def main():
         check("pictures.after-a-panic", r.get("kind") == "failed" and "panicked" in r.get("detail", "") and dropped == 1 and made == 2,
               {"panic": r, "runtimes made": made, "dropped": dropped})
 
-        # The block: size, inside, border depth by scale, opaque.
-        for scale in (1, 2):
-            name = "block-%d" % scale
+        # The block: size, inside, border depth by scale, opaque; and once more, asked from the
+        # window's effect while React was committing.
+        for name, scale in (("block-1", 1), ("block-2", 2), ("from-an-effect", 1)):
             r = res.get(name, {})
             ok_size = r.get("width") == 40 * scale and r.get("height") == 20 * scale
             check("pictures.%s-size" % name, ok_size, r)

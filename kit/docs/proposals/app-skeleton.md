@@ -5,6 +5,16 @@ coordinator has a written path on its first day. Nothing here is built. Spec 13 
 an app (a Node app as a Flatpak, spec 03)" as not designed; this is that design's first draft,
 with the rest of what an app needs around it.
 
+**The owner's answers (2026-12-21), recorded in [D203](../../../decisions/D203-how-our-apps-are-built-and-delivered.md)
+and [D204](../../../decisions/D204-an-app-may-give-a-reason-for-each-permission.md):** our apps live in
+this repository, in a top-level `apps` folder; installed apps share one framework Flatpak that we
+deliver and sign; the desktop's pieces, Settings and Files ship in the OS image, written in TSX for
+now with Node in the image and moved to Rust later; the first-launch dialog shows an app's reason
+for a permission when the app gives one. **Still open:** the app store (Q212: perhaps one of the Flatpaks
+shipped with the installer and installed after the OS, updating on its own, and how a person is
+kept from being stuck without it; it waits on the base system). Each question in section 7 carries its answer. The rest of this document
+is the proposal as it was put, not rewritten.
+
 How a line was checked: **measured** means read from a file or a run, with where; **read** means
 read in our code, our specs, freedesktop-sdk's elements at our pin or Flatpak's documentation or
 source (each named); **assumed** means believed and not checked, and says what would check it.
@@ -705,6 +715,9 @@ a repository of its own.
 - Each app in its own repository: cleaner separation, but every framework change would need a
   release and an update in every app's repository, and nothing is published yet.
 
+> **Decided (D203), the owner, 2026-12-21:** "1. Yes." This repository, in a top-level `apps`
+> folder. (How the npm workspace is shared, section 1, is the coordinator's to settle.)
+
 **2. How should our installed apps get the framework?**
 Each app made with our framework needs Node and our drawing engine, about 200 MB (45 to 70 MB to
 download). An app itself is tiny (the Tasks app is a third of a megabyte).
@@ -717,6 +730,11 @@ download). An app itself is tiny (the Tasks app is a third of a megabyte).
   an OS update or wait for one, and every app would see the whole system read-only, which weakens
   the sandbox. Not recommended.
 
+> **Decided (D203), the owner, 2026-12-21:** "2. Yes, we can have a core framework flatpak that
+> apps depend on and share." The form (a whole runtime of ours or an extension over the stock
+> platform), its name, remote and signing are still the base system's to propose with numbers
+> (T245).
+
 **3. Which of our apps are part of the OS rather than installed apps?**
 Apps built into the OS are always there, update with the OS, cannot be removed, start without a
 sandbox and may run in the background unseen (as you said for Files). Installed apps come from the
@@ -727,6 +745,22 @@ store, update on their own and run in the sandbox.
 - Built in: the desktop's pieces only; Files and Settings as installed apps too.
 - Built in: all of our apps.
 
+> **Decided in part (D203), the owner, 2026-12-21:** "3. I think it makes sense for OS + Settings
+> + DE to be shipped with the desktop. We can also make these in pure Rust so that we don't need a
+> copy of Node outside of flatpak deps." Read as: the desktop's own pieces and Settings ship in the
+> OS image ("with the desktop" taken to mean with the OS, which carries the desktop), and what
+> ships in the image is to be written in pure Rust, so that Node exists only as a dependency of
+> the framework Flatpak. Asked back on T244, the owner answered the same day: "1. Files yes. Store
+> I'm not sure. We will be bundling some flatpaks in the image anyway. I'm just unsure about tying
+> store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in
+> the UI, like on iOS), so that users can't get stuck. 2. I think we'll move the core components
+> to Rust anyway, so that shouldn't be a problem. And Node will end up in the image as the flatpak
+> shared layer, but if we can avoid having 2 copies of it it's probably for the better. But yes,
+> let's keep things TSX for now, with Node in the image. We'll move things to Rust later when
+> we've built confidence." So Files ships in the image too, and the image's pieces are TSX for now
+> with Node in the image (D203). The owner later corrected the base system's reading of the
+> "bundling" sentence: "For flatpaks: I don't think we should ship them as part of OS updates. What I meant is more that some could ship with the base installer. (So that they can be installed as a post-install step)" (the owner, 2026-12-21, as relayed by the base system's coordinator). **Open:** the app store (Q212).
+
 **4. Should an app say why it wants each permission?**
 Your first-launch dialog (one dialog listing what the app asks for) could show a short reason
 from the app next to each permission, for example "Camera: to scan a document". The app's
@@ -734,6 +768,9 @@ developer would write it in the app's settings file.
 - **Yes, a reason for each permission, shown in the dialog** (recommended): it costs one line per
   permission for developers, and it helps people decide.
 - No, the permission names only.
+
+> **Decided (D204), the owner, 2026-12-21:** "4. Yes, when provided." The dialog shows the app's
+> reason beside a permission when the app gives one, and works without one.
 
 The namespace of our apps' ids (`org.rougeos.Files` or another) is T242's question 1 and is not
 repeated here.

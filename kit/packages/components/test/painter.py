@@ -14,6 +14,16 @@ at scale 1 and 2:
 - a set named while serving: the compositor switches to it; five at once: the fifth in ten seconds
   refused on our side, with no protocol error.
 
+Then the desktop's own painter (apps/shell-painter), started as the shell starts it, at scale 1
+and 2: it names its set; its bar has the frame's hairline edge above the bar's tone and the line
+below it; the three controls are the accent, each a step darker, and grey when inactive; a title
+has ink; a corner mask is painted; its shadow is the window token's own: the active one reaches
+104 points in light, further than the compositor on main allows (48), so it is refused on our side
+(`badNumbers`) until the compositor's reach is raised, while the inactive one (22) is painted, and
+the active one too when asked large enough; cursors are answered as not in its set. Its resident
+size is reported with the C library's defaults and with MALLOC_MMAP_THRESHOLD_ set (stage 4's
+memory decision).
+
 The compositor's binary: KIT_COMPOSITOR, or target/compositor/rouge-compositor (the kit workflow's
 `compositor (arm64)` job builds it on runs that touch the painter, and the behaviour job puts it
 there). Without one, the part prints an UNJUDGED line (listed in the run's summary, never a
@@ -21,7 +31,7 @@ pass), except on main, where the workflow always builds it and a missing one is 
 
 Linux:
 
-    python3 packages/components/test/painter.py     # after building test/app/painter.tsx
+    python3 packages/components/test/painter.py     # after building test/app/painter.tsx and apps/shell-painter
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time, zlib
@@ -32,6 +42,9 @@ sys.path.insert(0, HERE)
 from behaviour import check, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "painter.mjs")
+APP = os.path.join(KIT, "apps", "shell-painter")
+APP_BUNDLE = os.path.join(APP, "dist", "app.mjs")
+CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
 SIZE = (480, 240)  # points; the compositor's --size is in pixels
 BLUE, RED, NAVY = (0x20, 0x60, 0xC0), (0xE0, 0x30, 0x30), (0x10, 0x20, 0x40)
@@ -128,22 +141,48 @@ def show(ctl, piece):
     return ask(ctl, {"cmd": "test_piece", "kind": kind, "state": state, "width": w, "height": h, "text": text, "x": x, "y": y, "dark": dark})
 
 
-def run(scale, work):
-    name = f"kit-painter-{scale}"
+def start(scale, work, name, shell, extra_env=None):
+    """The compositor, headless at `scale`, with `shell` as its one shell process."""
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", **(extra_env or {}))
     env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log_path = os.path.join(rt, "compositor.log")
     log = open(log_path, "w")
-    node = shutil.which("node") or "node"
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{SIZE[0] * scale}x{SIZE[1] * scale}", "--scale", str(scale), "--renderer", "pixman",
-         "--socket", name, "--control", "--no-shell-folders", "--shell", f"{node} {BUNDLE}"],
+         "--socket", name, "--control", "--no-shell-folders", "--shell", shell],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
-    ctl = os.path.join(rt, name + ".control")
+    return comp, log, log_path, os.path.join(rt, name + ".control")
+
+
+def stop(comp, log, log_path, saved_as):
+    comp.send_signal(signal.SIGTERM)
+    try:
+        comp.wait(10)
+    except subprocess.TimeoutExpired:
+        comp.kill()
+    log.close()
+    saved = os.path.join(KIT, "tests", "results", "painter")
+    os.makedirs(saved, exist_ok=True)
+    shutil.copy(log_path, os.path.join(saved, saved_as))
+
+
+def rss_of(pid):
+    """A process's resident size in kB, or None."""
+    try:
+        status = open(f"/proc/{pid}/status").read()
+        return int(next(l.split()[1] for l in status.splitlines() if l.startswith("VmRSS:")))
+    except (OSError, StopIteration, TypeError, ValueError):
+        return None
+
+
+def run(scale, work):
+    name = f"kit-painter-{scale}"
+    node = shutil.which("node") or "node"
+    comp, log, log_path, ctl = start(scale, work, name, f"{node} {BUNDLE}")
 
     def text():
         return open(log_path, errors="replace").read()
@@ -192,12 +231,7 @@ def run(scale, work):
 
         # The painter's resident size once it has painted (stage 4's memory decision).
         pid = next((int(l.split("(pid ")[1].split(")")[0]) for l in lines("shell process", "started (pid")), None)
-        try:
-            status = open(f"/proc/{pid}/status").read()
-            rss = int(next(l.split()[1] for l in status.splitlines() if l.startswith("VmRSS:")))
-        except (OSError, StopIteration, TypeError, ValueError):
-            rss = None
-        print(f"REPORT {tag}.painter-rss-kb: {json.dumps(rss)}")
+        print(f"REPORT {tag}.painter-rss-kb: {json.dumps(rss_of(pid))}")
 
         # Refused on our side, answered failed: the painter stays.
         show(ctl, SHADOW)
@@ -223,15 +257,121 @@ def run(scale, work):
         check(f"{tag}.flood", bool(flood) and not errors, {"refused": (flood or [""])[0][-160:], "protocol errors": errors[:3]})
         check(f"{tag}.one-painter", len(starts) == 1 and comp.poll() is None, {"starts": len(starts), "ended": lines("shell process", "ended")[:3]})
     finally:
-        comp.send_signal(signal.SIGTERM)
-        try:
-            comp.wait(10)
-        except subprocess.TimeoutExpired:
-            comp.kill()
-        log.close()
-        saved = os.path.join(KIT, "tests", "results", "painter")
-        os.makedirs(saved, exist_ok=True)
-        shutil.copy(log_path, os.path.join(saved, f"compositor-{scale}.log"))
+        stop(comp, log, log_path, f"compositor-{scale}.log")
+
+
+# The desktop's painter: pieces at the compositor's geometry on main (decorations.rs).
+APP_BAR = (1, 0, 120, 28, "", 20, 20, False)
+APP_BAR_INACTIVE = (1, 1, 120, 28, "", 20, 60, False)
+APP_BUTTONS = [(3, b * 4 + look, 20, 20, "", 160 + 24 * i, y, False)
+               for y, look in ((20, 0), (60, 3)) for i, b in enumerate(range(3))]
+APP_TITLE = (6, 0, 160, 28, "Documents", 240, 20, False)
+APP_MASK = (5, 18, 18, 18, "", 160, 100, False)
+APP_CURSOR = (7, 0, 24, 24, "default", 20, 180, False)
+
+
+def app_shadow(inactive):
+    """A shadow about as the compositor on main asks it: a square of 2 × (reach max + radius) + 1
+    (the reach max 48 points, the radius 18; the control socket takes whole points)."""
+    side = 2 * (48 + 18) + 1
+    return (4, (18 << 1) | int(inactive), side, side, "", 240, 100, False)
+
+
+def run_app(scale, work, tag, extra_env=None, judge=True):
+    """The desktop's painter, started as the shell starts it; its pieces read back. With `judge`
+    false, only its resident size is reported (a second run under another setting)."""
+    name = f"kit-app-{scale}{'-b' if not judge else ''}"  # short: the control socket's path has a limit
+    node = shutil.which("node") or "node"
+    comp, log, log_path, ctl = start(scale, work, name, f"{node} {CLI} start --app {APP} --bundle {APP_BUNDLE}", extra_env)
+
+    def text():
+        return open(log_path, errors="replace").read()
+
+    def lines(*words):
+        return [l for l in text().splitlines() if all(w in l for w in words)]
+
+    def at(rows, x, y):
+        return pixel(rows, int(x * scale), int(y * scale))
+
+    t = f"painter.app.scale-{scale}"
+    try:
+        wait_for(lambda: os.path.exists(ctl))
+        named = wait_for(lambda: lines("switched to set `rouge-1`"), 30)
+        if judge:
+            check(f"{t}.names-its-set", bool(named), (named or lines("shell process") or text().splitlines()[-8:])[:8])
+        if not named:
+            return
+        for p in [APP_BAR, APP_BAR_INACTIVE, *APP_BUTTONS, APP_TITLE, APP_MASK]:
+            r = show(ctl, p)
+            if judge and not r.get("ok"):
+                check(f"{t}.shown", False, {"piece": p, "answer": r})
+        bx, by, bw, bh = APP_BAR[5], APP_BAR[6], APP_BAR[2], APP_BAR[3]
+
+        def drawn():
+            rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+            return rows if min(at(rows, APP_BUTTONS[0][5] + 10, APP_BUTTONS[0][6] + 10)) < 200 else None
+        rows = wait_for(drawn, 15) or png_rows(ask(ctl, {"cmd": "picture"})["png"])
+        time.sleep(0.5)
+        rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+        pid = next((int(l.split("(pid ")[1].split(")")[0]) for l in lines("shell process", "started (pid")), None)
+        print(f"REPORT {t}.painter-rss-kb{'-' + tag if tag else ''}: {json.dumps(rss_of(pid))}")
+        if not judge:
+            return
+
+        mid = int((bx + bw / 2) * scale)
+        top, bottom = int(by * scale), int((by + bh) * scale) - 1
+        tone = pixel(rows, mid, top + bh * scale // 2)
+        edge, line = pixel(rows, mid, top), pixel(rows, mid, bottom)
+        check(f"{t}.bar", sum(edge) < sum(tone) and sum(line) < sum(tone) and min(tone) > 200,
+              {"top edge": edge, "tone": tone, "line under": line})
+        lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        sat = lambda c: max(c) - min(c)
+        active = [at(rows, p[5] + 10, p[6] + 10) for p in APP_BUTTONS[:3]]
+        inactive = [at(rows, p[5] + 10, p[6] + 10) for p in APP_BUTTONS[3:]]
+        check(f"{t}.controls", sat(active[0]) > 40 and lum(active[0]) > lum(active[1]) > lum(active[2])
+              and all(sat(c) < 16 for c in inactive),
+              {"close, minimize, zoom": active, "inactive": inactive})
+        tx, ty, tw, th = APP_TITLE[5], APP_TITLE[6], APP_TITLE[2], APP_TITLE[3]
+        # Shown over the output's own ground: ink is what is darker than it.
+        ground = at(rows, tx + 1, ty + 1)
+        region = [at(rows, tx + i * 0.5, ty + j) for i in range(int(tw * 2)) for j in range(6, th - 6)]
+        inked = sum(1 for c in region if sum(c) < sum(ground) - 45)
+        check(f"{t}.title", 20 < inked < len(region) // 3, {"inked": inked, "of": len(region), "ground": ground})
+        # The mask is drawn as its alpha over the output: clear at its outer corner, opaque inside.
+        mx, my, ms = APP_MASK[5], APP_MASK[6], APP_MASK[2]
+        corner, inside = at(rows, mx, my), at(rows, mx + ms - 1, my + ms - 1)
+        unpainted = lines("could not paint")
+        check(f"{t}.corner-mask", corner != inside and not unpainted, {"outer corner": corner, "inside": inside, "not painted": unpainted[:3]})
+
+        # The token's shadow, refused on our side while the compositor's reach is 48; a cursor,
+        # answered as not in the set. Both leave the painter running.
+        asked = [show(ctl, app_shadow(False)), show(ctl, app_shadow(True)), show(ctl, APP_CURSOR)]
+        # Active, the light token reaches 104 points: refused. Inactive it reaches 22: painted.
+        refused = wait_for(lambda: len(lines("could not paint", "badNumbers")) == 1 and lines("could not paint", "not in this set"), 10)
+        errors = lines("protocol error")
+        check(f"{t}.shadow-and-cursor-refused", all(a.get("ok") for a in asked) and bool(refused) and not errors and comp.poll() is None,
+              {"refused": [l.split("could not paint")[1][:150] for l in lines("could not paint")][:4], "asked": asked, "protocol errors": errors[:3]})
+
+        # Asked large enough for the token's reach (2 × (104 + 18) + 1 points, within the piece's
+        # bound at both scales), the shadow is painted: dark under the window's box.
+        before = len(lines("could not paint"))
+        ask(ctl, {"cmd": "test_piece_clear"})
+        side, sx, sy = 2 * (104 + 18) + 1, 230, -60
+        shown = show(ctl, (4, 18 << 1, side, side, "", sx, sy, False))
+        # The column under the box's middle, from its bottom edge down: the darkest of it.
+        column = [(sx + side // 2, y) for y in range(sy + side - 104, min(SIZE[1], sy + side - 104 + 64), 4)]
+
+        def shadowed():
+            rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+            darkest = min((at(rows, x, y) for x, y in column), key=sum)
+            return darkest if sum(darkest) < sum(ground) - 12 else None
+        dark = wait_for(shadowed, 10)
+        rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+        check(f"{t}.shadow-painted", shown.get("ok") and bool(dark) and len(lines("could not paint")) == before,
+              {"darkest under the box": dark, "ground": ground, "column": [at(rows, x, y) for x, y in column][::2], "asked": shown,
+               "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:]})
+    finally:
+        stop(comp, log, log_path, f"shell-painter-{scale}{'-' + tag if tag else ''}.log")
 
 
 def main():
@@ -249,6 +389,12 @@ def main():
     try:
         for scale in (1, 2):
             run(scale, work)
+        if not os.path.exists(APP_BUNDLE):
+            check("painter.app", False, f"no bundle at {os.path.relpath(APP_BUNDLE, KIT)} (behaviour.sh builds it)")
+        else:
+            for scale in (1, 2):
+                run_app(scale, work, "")
+            run_app(1, work, "mmap-threshold-65536", {"MALLOC_MMAP_THRESHOLD_": "65536"}, judge=False)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return len(failures)
