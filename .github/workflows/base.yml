@@ -1683,6 +1683,9 @@ jobs:
         python3 -I os/tests/test_machine_secret.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
+        # A variant's boot pieces on the EFI partition (T261): the manifest,
+        # the paths, the choice of the next entry, the write's steps.
+        python3 -I os/tests/test_esp_pieces.py
         # The node_modules the desktop's elements lay out in the build sandbox
         # from the repository's npm workspace (os/files/kit-launcher/
         # node-modules.mjs; T257, T244): folders, one trailing /*, refusals.
