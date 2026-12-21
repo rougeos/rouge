@@ -14,12 +14,13 @@ overlay
 # Standard NVMe over PCIe/USB4 (nvme_core is built-in via CONFIG_NVME_APPLE=y).
 nvme
 
-# Thunderbolt/USB4, Type-C, SMC, and internal keyboard/trackpad modules.
+# Thunderbolt/USB4, Type-C, SMC, and internal SPI transport modules
+# (hid-apple is omitted in the initramfs by 10-rouge.conf's hid_.* rule
+# and loads in the real root; hid-generic covers basic USB input).
 thunderbolt
 thunderbolt_apple
 phy_apple_atc
 dwc3_apple
 tps6598x
 macsmc
-hid_apple
 spi_hid_apple_of
