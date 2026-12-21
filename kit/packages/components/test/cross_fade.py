@@ -100,6 +100,12 @@ def seen_layers(frame, box):
     return {k: v for k, v in layers(frame, box).items() if v["opacity"] > 0.05}
 
 
+def is_settled(frame, box):
+    """Whether the frame draws one layer of `box`, whole."""
+    ids = sorted(layers(frame, box), key=layer_n)
+    return bool(ids) and frame[ids[-1]]["opacity"] > 0.99 and len(ids) == 1
+
+
 def xs_of(frames, id):
     return [round(f[id]["rect"][0], 2) for _, f in frames if id in f]
 
@@ -311,7 +317,14 @@ def main():
             shown = len({k for _, f in frames for k in layers(f, "cf")})
             last = frames[-1][1] if frames else {}
             at_rest = [k for k, v in layers(last, "cf").items() if not v["exiting"]]
-            print(f"MEASURE cross-fade.{name}: frames {len(frames)}, layers made {shown}, most drawn in one frame {most}, most seen (over 5% opacity) {seen}, exit {exit_len} ms, bound {bound}", flush=True)
+            # How readable the stream is while it runs: in each frame before the last change has
+            # settled, the most opaque layer (a frame where none passes half is a faint or blank box).
+            tops = [max((v["opacity"] for v in layers(f, "cf").values()), default=0) for _, f in frames]
+            start = next((n for n, (_, f) in enumerate(frames) if len(layers(f, "cf")) > 1), len(frames))
+            end = next((n for n in range(start, len(frames)) if is_settled(frames[n][1], "cf")), len(frames))
+            run = tops[start:end]
+            faint = sum(1 for t in run if t < 0.5)
+            print(f"MEASURE cross-fade.{name}: frames {len(frames)}, layers made {shown}, most drawn in one frame {most}, most seen (over 5% opacity) {seen}, exit {exit_len} ms, bound {bound}; while it runs ({len(run)} frames) the most opaque layer is under half in {faint}, median {sorted(run)[len(run) // 2] if run else None}", flush=True)
             check(f"cross-fade.{name}", bool(bound) and most <= bound and label_of(a, "cf") == LAST and len(layers(last, "cf")) == 1 and len(at_rest) == 1,
                   {"most": most, "bound": bound, "label": label_of(a, "cf"), "last frame": {k: [round(v["opacity"], 2), v["exiting"]] for k, v in layers(last, "cf").items()}})
             if name == "flood":
