@@ -7,7 +7,9 @@
 #      come back on the previous image with nobody involved;
 #   S  updates in sequence, back to an image the machine ran before (A, B,
 #      C, then A's files again), with what bootc keeps under state/deploy
-#      after each step (spec 08 section 10.1).
+#      after each step (spec 08 section 10.1);
+#   E  a hardware variant's boot pieces on the EFI partition (T261,
+#      os/tests/esp-pieces.py): the write protocol under power cuts.
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 #
@@ -65,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","MS"]' || '["MS"]') }}
+        part: ${{ fromJSON((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","MS","E"]' || '["MS","E"]') }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -123,6 +125,8 @@ jobs:
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/ours \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# update-test variant\n' | tee out/variant-ours.txt
           variants=(a ours)
+        elif [ "$PART" = E ]; then
+          variants=(a)
         else
           # Images that do not boot (F tests). hang: the new image's init
           # never returns, so the machine never answers (needs the power cut);
@@ -154,6 +158,8 @@ jobs:
         if [ "$PART" = MS ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
           seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel
+        elif [ "$PART" = E ]; then
+          :
         else
           seal localhost/rouge-test:unsigned-hang localhost/rouge-test:hang "$k" hang
           seal localhost/rouge-test:unsigned-noroot localhost/rouge-test:noroot "$k" noroot
@@ -194,6 +200,12 @@ jobs:
         df -h / /var/tmp | tee -a out/images.txt
     - name: Update tests
       run: |
+        if [ "$PART" = E ]; then
+          sudo env PATH="$PATH" python3 os/tests/esp-pieces.py --disk out/a.raw --keys "$RUNNER_TEMP/keys" \
+            --out out/results --cuts 5 2>&1 | tee out/esp-pieces.log && rc=0 || rc=$?
+          cat out/results/results.md >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$rc"
+        fi
         if [ "$PART" = F ]; then
           args=(--fail hang,noroot)
         else
@@ -244,7 +256,7 @@ jobs:
       run: |
         mkdir -p out/results out/parts
         for d in parts/report-updates-x86_64-*; do cp -r "$d" "out/parts/${d#parts/report-updates-x86_64-}"; done
-        want="S-ABCA S-ABCA-same-manifest S-ABA"
+        want="S-ABCA S-ABCA-same-manifest S-ABA C-cuts"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         set +e

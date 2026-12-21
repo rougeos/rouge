@@ -25,6 +25,8 @@ config:
   - install -Dm755 rouge-data-mounts "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-data-mounts"
   # The machine ID of a machine without a TPM, kept on @machine (T260).
   - install -Dm755 rouge-machine-id-keep "%{install-root}%{libexecdir}/rouge/machine-id-keep"
+  # A hardware variant's boot pieces on the EFI partition (T261).
+  - install -Dm755 rouge-esp-pieces "%{install-root}%{libexecdir}/rouge/esp-pieces"
   - install -Dm644 rouge-machine-id-keep.service "%{install-root}%{indep-libdir}/systemd/system/rouge-machine-id-keep.service"
   - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
   - ln -s ../rouge-machine-id-keep.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-machine-id-keep.service"

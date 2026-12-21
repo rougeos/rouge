@@ -1,0 +1,667 @@
+#!/usr/bin/python3 -I
+"""rouge-esp-pieces: a hardware variant's boot pieces on the EFI system
+partition, kept in step with the image that starts (task T261; the variant
+author's side is os/docs/hardware-variant.md, "Boot pieces on the EFI
+partition").
+
+THE CONTRACT
+
+Some machine families run a chain of their own before our systemd-boot, and
+that chain reads files at fixed paths on the EFI system partition (ESP); on
+Apple Silicon, /m1n1/boot.bin, which carries the device trees of the
+kernel. A variant declares such files in its image, and this tool, ours,
+copies them. Nothing of a variant is executed, at any moment: the manifest
+and the pieces are data, and may be wrong.
+
+  Declaration  /usr/lib/rouge/variants/<name>/esp/manifest.toml, at most
+               one in an image, beside the pieces' files:
+
+                 format = 1
+                 [[piece]]
+                 path = "m1n1/boot.bin"     # where on the ESP
+                 class = "image"            # kept in step with the image
+                 file = "boot.bin"          # in esp/, beside the manifest
+                 size = 14680064
+                 sha256 = "<64 hex digits>"
+                 [[piece]]
+                 path = "vendorfw/firmware.cpio"
+                 class = "machine"          # the machine's own: never written
+
+               Rules (manifest_errors below): format 1, at most 16 pieces,
+               the manifest at most 64 KiB, the `image` pieces at most
+               32 MiB together, each 1 byte or more. An ESP path is
+               relative, of 2 to 4 parts of [A-Za-z0-9._-] not starting
+               with a dot, never ending in ".new", never under EFI/BOOT,
+               EFI/systemd, EFI/Linux or loader (compared without case, as
+               FAT does), one piece per folder.
+
+  Which image  The pieces on the ESP are those of the deployment that
+               starts next, or, between a write and the restart, of a
+               newer one: the variant promises that the pieces of image N
+               start the kernel of image N-1.
+               - At shutdown (`shutdown`, the unit's ExecStop, which runs
+                 before bootc-finalize-staged.service's: the unit is ordered
+                 after it): if a deployment is staged and will be finalized,
+                 its pieces are written; if that write fails or cannot be
+                 read back whole, the staged deployment is held back (bootc's
+                 own download-only state, finalization_locked in
+                 /run/composefs/staged-deployment), so that the machine
+                 starts the running image again, on a piece it promised to
+                 start. Otherwise the pieces of the entry systemd-boot will
+                 start (the one-shot entry, else the default entry, else
+                 bootc's first by sort key) are written; this covers
+                 `bootc rollback`.
+               - At start (`start`, ExecStart): when the entry systemd-boot
+                 will start next is the running image, its pieces are
+                 written if the ESP does not hold them. This puts back the
+                 running image's pieces after a fallback or a cut.
+               - A piece whose hash is already on the ESP is not written.
+               Whatever cannot be read for certain (the entries, the
+               variables, a manifest) writes nothing, and says why.
+
+  The write    put(): the ESP mounted in this process's own mount namespace,
+               its superblock synchronous (`sync`, set by a remount and
+               checked: it orders a rename's directory writes as dirsync
+               does, and unlike dirsync can be set on a partition that is
+               already mounted, which /boot often is);
+               the piece must be the first entry of its folder (an empty or
+               missing folder gets the folder, then an empty piece, then
+               the content); a leftover "<piece>.new" is removed; free
+               space is checked before the first write; then
+               "<piece>.new" written and fsynced, renamed over the piece,
+               the piece and its folder fsynced, the file system synced,
+               and the piece read back and compared with the manifest's
+               hash. On FAT no replacement is atomic: with synchronous
+               directory updates and the piece first in its folder, a power cut leaves the old or the
+               new piece whole (T261: 0 of 7 cuts lost it, against 6 of 6
+               for a rename without dirsync), but this is not proven for
+               every instant (build/esp-pieces/proposal.md, section 4).
+
+  Not done     The `machine` pieces are never written, moved or removed;
+               their presence is logged. Orphans (FSCK*.REC, bootc's UKIs)
+               are not cleaned.
+
+Commands (root):
+    rouge-esp-pieces start | shutdown
+    rouge-esp-pieces put SOURCE ESP_PATH [SHA256]    one piece, for tests
+    rouge-esp-pieces check DIR                       a manifest and its files
+Exit status 0 on success or nothing to do, 1 on a failure, 2 on a usage
+error. Every line it prints goes to the journal through its unit.
+"""
+import contextlib
+import fcntl
+import glob
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+MANIFEST_MAX = 64 << 10
+PIECES_MAX = 16
+IMAGE_BYTES_MAX = 32 << 20
+FORBIDDEN = ("efi/boot/", "efi/systemd/", "efi/linux/", "loader/")
+PART = r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}"
+LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+EFIVARS = "/sys/firmware/efi/efivars"
+STAGED = "/run/composefs/staged-deployment"
+VERITY = r"[0-9a-f]{128}"
+LOCK = "/run/rouge-esp-pieces.lock"
+
+
+def say(msg, level=6):
+    """One line to the journal, at a syslog level (3 error, 4 warning)."""
+    print(f"<{level}>rouge-esp-pieces: {msg}", file=sys.stderr if level <= 4 else sys.stdout, flush=True)
+
+
+class Refused(Exception):
+    pass
+
+
+# The declaration.
+
+def esp_path_errors(p):
+    if not isinstance(p, str) or len(p) > 200:
+        return ["not a string of at most 200 characters"]
+    parts = p.split("/")
+    errs = []
+    if not 2 <= len(parts) <= 4:
+        errs.append("must be 2 to 4 parts: a piece lives in a folder of its own")
+    if not all(re.fullmatch(PART, x) for x in parts):
+        errs.append("each part is 1 to 64 of [A-Za-z0-9._-], not starting with a dot")
+    if p.lower().endswith(".new"):
+        errs.append("must not end in .new (the copy's temporary name)")
+    if any((p.lower() + "/").startswith(f) for f in FORBIDDEN):
+        errs.append("under a folder of ours (EFI/BOOT, EFI/systemd, EFI/Linux, loader)")
+    return errs
+
+
+def tree_path_errors(p):
+    if not isinstance(p, str) or len(p) > 200:
+        return ["not a string of at most 200 characters"]
+    parts = p.split("/")
+    if not 1 <= len(parts) <= 4 or not all(re.fullmatch(PART, x) for x in parts):
+        return ["1 to 4 parts of [A-Za-z0-9._-], not starting with a dot"]
+    if p == "manifest.toml":
+        return ["is the manifest"]
+    return []
+
+
+def manifest_errors(m):
+    """Every rule broken by a parsed manifest (a dict); [] when it is good."""
+    errs = []
+    if set(m) - {"format", "piece"}:
+        errs.append(f"unknown keys {sorted(set(m) - {'format', 'piece'})}")
+    if m.get("format") != 1:
+        errs.append("format must be 1")
+    pieces = m.get("piece", [])
+    if not isinstance(pieces, list) or not 1 <= len(pieces) <= PIECES_MAX:
+        return errs + [f"piece: 1 to {PIECES_MAX} entries"]
+    folders, total = set(), 0
+    for i, p in enumerate(pieces):
+        w = f"piece {i + 1}"
+        if not isinstance(p, dict):
+            errs.append(f"{w}: not a table")
+            continue
+        cls = p.get("class")
+        keys = {"image": {"path", "class", "file", "size", "sha256"}, "machine": {"path", "class"}}.get(cls)
+        if keys is None:
+            errs.append(f"{w}: class must be image or machine")
+            continue
+        if set(p) != keys:
+            errs.append(f"{w}: keys must be {sorted(keys)}, are {sorted(p)}")
+            continue
+        errs += [f"{w}: path {p['path']!r}: {e}" for e in esp_path_errors(p["path"])]
+        folder = p["path"].lower().rsplit("/", 1)[0] if isinstance(p["path"], str) else ""
+        if folder in folders:
+            errs.append(f"{w}: a second piece in the folder {folder!r} (one piece per folder)")
+        folders.add(folder)
+        if cls == "image":
+            errs += [f"{w}: file {p['file']!r}: {e}" for e in tree_path_errors(p["file"])]
+            if not isinstance(p["size"], int) or isinstance(p["size"], bool) or not 1 <= p["size"] <= IMAGE_BYTES_MAX:
+                errs.append(f"{w}: size must be 1 to {IMAGE_BYTES_MAX}")
+            else:
+                total += p["size"]
+            if not isinstance(p["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", p["sha256"]):
+                errs.append(f"{w}: sha256 must be 64 lowercase hex digits")
+    for a in folders:
+        for b in folders:
+            if a != b and b.startswith(a + "/"):
+                errs.append(f"the folder {b!r} is inside the folder {a!r} of another piece")
+    if total > IMAGE_BYTES_MAX:
+        errs.append(f"image pieces are {total} bytes together, more than {IMAGE_BYTES_MAX}")
+    return errs
+
+
+def open_beneath(dirfd, rel, flags=os.O_RDONLY):
+    """Open REL under DIRFD, following no link at any step."""
+    parts = rel.split("/")
+    fd = os.dup(dirfd)
+    try:
+        for x in parts[:-1]:
+            nfd = os.open(x, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = nfd
+        return os.open(parts[-1], flags | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
+def read_regular(fd, limit):
+    """The content of a regular file, at most LIMIT bytes, or None."""
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
+        return None
+    data = b""
+    while len(data) <= limit:
+        b = os.read(fd, 1 << 20)
+        if not b:
+            return data
+        data += b
+    return None
+
+
+def load(esp_dir_fd, where):
+    """The manifest and the image pieces' contents, all checked, from an
+    esp/ folder opened as ESP_DIR_FD. Raises Refused."""
+    try:
+        fd = open_beneath(esp_dir_fd, "manifest.toml")
+    except OSError as e:
+        raise Refused(f"{where}/manifest.toml: {e.strerror}")
+    try:
+        raw = read_regular(fd, MANIFEST_MAX)
+    finally:
+        os.close(fd)
+    if raw is None:
+        raise Refused(f"{where}/manifest.toml: not a regular file of at most {MANIFEST_MAX} bytes")
+    try:
+        m = tomllib.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        raise Refused(f"{where}/manifest.toml: {e}")
+    errs = manifest_errors(m)
+    if errs:
+        raise Refused(f"{where}/manifest.toml: " + "; ".join(errs))
+    out = []
+    for p in m["piece"]:
+        if p["class"] != "image":
+            out.append((p, None))
+            continue
+        try:
+            fd = open_beneath(esp_dir_fd, p["file"])
+        except OSError as e:
+            raise Refused(f"{where}/{p['file']}: {e.strerror}")
+        try:
+            data = read_regular(fd, p["size"])
+        finally:
+            os.close(fd)
+        if data is None or len(data) != p["size"]:
+            raise Refused(f"{where}/{p['file']}: not a regular file of {p['size']} bytes")
+        if hashlib.sha256(data).hexdigest() != p["sha256"]:
+            raise Refused(f"{where}/{p['file']}: its sha256 is not the manifest's")
+        out.append((p, data))
+    return out
+
+
+def tree_pieces(root):
+    """(variant name, [(piece, data)]) of the image whose root is ROOT, or
+    (None, []) when it declares none."""
+    found = sorted(glob.glob(os.path.join(root, "usr/lib/rouge/variants/*/esp/manifest.toml")))
+    if not found:
+        return None, []
+    if len(found) > 1:
+        raise Refused(f"{len(found)} manifests in one image: {found}")
+    name = found[0].split("/")[-3]
+    where = f"/usr/lib/rouge/variants/{name}/esp"
+    rootfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        d = open_beneath(rootfd, where.lstrip("/"), os.O_RDONLY | os.O_DIRECTORY)
+    finally:
+        os.close(rootfd)
+    try:
+        return name, load(d, where)
+    finally:
+        os.close(d)
+
+
+# The ESP.
+
+def first_entry_rule(entries, name):
+    """THE rule of the folder that holds a piece (one function: it may change
+    with what other files a variant's loader keeps there). ENTRIES are the
+    folder's names in on-disk order, the piece's leftover ".new" already
+    removed. True when the piece is the first entry, or the folder is empty
+    (the piece is then made first)."""
+    return not entries or entries[0] == name
+
+
+def efivar(name):
+    try:
+        with open(f"{EFIVARS}/{name}-{LOADER_GUID}", "rb") as f:
+            raw = f.read()[4:]
+    except FileNotFoundError:
+        return None
+    return raw.decode("utf-16-le").rstrip("\0")
+
+
+def esp_device():
+    uuid = efivar("LoaderDevicePartUUID")
+    if not uuid or not re.fullmatch(r"[0-9A-Fa-f-]{36}", uuid):
+        raise Refused("the boot loader did not say which partition it started from (LoaderDevicePartUUID)")
+    dev = f"/dev/disk/by-partuuid/{uuid.lower()}"
+    if not os.path.exists(dev):
+        raise Refused(f"{dev} does not exist")
+    return os.path.realpath(dev)
+
+
+def super_options(mnt):
+    with open("/proc/self/mountinfo") as f:
+        for line in f:
+            left, right = line.split(" - ", 1)
+            if left.split()[4] == mnt:
+                return right.split()[2].split(",")
+    return []
+
+
+@contextlib.contextmanager
+def esp_mounted(for_writing=True):
+    """The ESP, mounted in this process's own namespace; synchronous (`sync`)
+    when FOR_WRITING. When the partition is mounted elsewhere already (the
+    /boot automount), this mount shares its superblock, and so its flags:
+    `dirsync` cannot be set by a remount (Linux leaves it out of what a
+    remount may change), `sync` can, and makes directory updates
+    synchronous as dirsync does (IS_DIRSYNC). The superblock is put back
+    to asynchronous after, unless it was synchronous before."""
+    dev = esp_device()
+    mnt = tempfile.mkdtemp(prefix="rouge-esp.", dir="/run")
+    subprocess.run(["mount", "-t", "vfat", "-o", "nodev,nosuid,noexec,fmask=0177,dmask=0077", dev, mnt], check=True)
+    was_sync = "sync" in super_options(mnt)
+    try:
+        if for_writing and not was_sync:
+            subprocess.run(["mount", "-o", "remount,sync", mnt], check=True)
+            if "sync" not in super_options(mnt):
+                raise Refused("the ESP's superblock is not synchronous, even after a remount")
+        yield mnt
+    finally:
+        if for_writing and not was_sync:
+            subprocess.run(["mount", "-o", "remount,async", mnt], check=False)
+        subprocess.run(["umount", mnt], check=False)
+        os.rmdir(mnt)
+
+
+def file_sha256(dirfd, name):
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dirfd)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise Refused(f"{name} on the ESP is not a regular file")
+        h = hashlib.sha256()
+        while b := f.read(1 << 20):
+            h.update(b)
+        return h.hexdigest()
+
+
+def fsync_path(dirfd, name):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dirfd)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def open_folder(mnt, folder):
+    """The piece's folder on the ESP, made (and each new parent fsynced)
+    when missing; links are not followed."""
+    fd = os.open(mnt, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    for x in folder.split("/"):
+        try:
+            nfd = os.open(x, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+        except FileNotFoundError:
+            os.mkdir(x, 0o700, dir_fd=fd)
+            os.fsync(fd)
+            nfd = os.open(x, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+        os.close(fd)
+        fd = nfd
+    return fd
+
+
+def put(mnt, path, data, sha256):
+    """Write DATA at PATH on the ESP mounted at MNT (see the contract)."""
+    folder, name = path.rsplit("/", 1)
+    d = open_folder(mnt, folder)
+    try:
+        new = name + ".new"
+        if new in os.listdir(d):
+            os.unlink(new, dir_fd=d)
+            say(f"{path}: removed the {new} a cut left")
+        entries = os.listdir(d)
+        if not first_entry_rule(entries, name):
+            raise Refused(f"{path} is not the first entry of its folder ({entries[:4]}): not written")
+        if not entries:
+            # The folder's first entry, made empty before the content, so
+            # that the content's temporary file comes after it.
+            os.close(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=d))
+            os.fsync(d)
+        fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=d)
+        try:
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.rename(new, name, src_dir_fd=d, dst_dir_fd=d)
+        fsync_path(d, name)
+        os.fsync(d)
+        os.sync()
+        got = file_sha256(d, name)
+        if got != sha256:
+            raise Refused(f"{path}: read back with sha256 {got}, not {sha256}")
+    finally:
+        os.close(d)
+
+
+def free_bytes(mnt):
+    s = os.statvfs(mnt)
+    return s.f_bavail * s.f_frsize
+
+
+def sync_pieces(verity, root):
+    """Make the ESP hold the pieces of the deployment VERITY whose tree is
+    at ROOT. True when the ESP holds them afterwards."""
+    name, pieces = tree_pieces(root)
+    if name is None:
+        say(f"image {verity[:12]} declares no boot pieces: nothing to do")
+        return True
+    with esp_mounted() as mnt:
+        mfd = os.open(mnt, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        todo = []
+        try:
+            for p, data in pieces:
+                if p["class"] == "machine":
+                    try:
+                        os.close(open_beneath(mfd, p["path"]))
+                        say(f"{p['path']} (the machine's own, never written): present")
+                    except FileNotFoundError:
+                        say(f"{p['path']} (the machine's own, never written): MISSING", 4)
+                    continue
+                folder, base = p["path"].rsplit("/", 1)
+                try:
+                    dfd = open_beneath(mfd, folder, os.O_RDONLY | os.O_DIRECTORY)
+                except FileNotFoundError:
+                    dfd = None
+                try:
+                    have = file_sha256(dfd, base) if dfd is not None else None
+                finally:
+                    if dfd is not None:
+                        os.close(dfd)
+                if have == p["sha256"]:
+                    say(f"{p['path']}: already image {verity[:12]}'s ({have[:12]}): nothing written")
+                else:
+                    todo.append((p, data))
+        finally:
+            os.close(mfd)
+        need = sum(len(d) for _, d in todo) + (1 << 20)
+        if todo and free_bytes(mnt) < need:
+            raise Refused(f"{free_bytes(mnt)} bytes free on the EFI partition, {need} needed: nothing written. "
+                          "To make room: UKIs under EFI/Linux/bootc that no file in loader/entries names "
+                          "(left by a power cut while an update was staged), and FSCK*.REC files at its top "
+                          "(clusters a file system check recovered)")
+        for p, data in todo:
+            put(mnt, p["path"], data, p["sha256"])
+            say(f"{p['path']}: wrote image {verity[:12]}'s piece ({p['sha256'][:12]}, {len(data)} bytes) of variant {name}")
+    return True
+
+
+@contextlib.contextmanager
+def deployment_tree(verity):
+    """The root of the deployment VERITY: / when it runs, else its composefs
+    image mounted read-only with fs-verity required."""
+    if verity == booted():
+        yield "/"
+        return
+    mnt = tempfile.mkdtemp(prefix="rouge-esp-tree.", dir="/run")
+    subprocess.run(["bootc", "internals", "cfs", "--system", "mount", "--fuse", "no", verity, mnt],
+                   check=True, stdout=subprocess.DEVNULL)
+    try:
+        yield mnt
+    finally:
+        subprocess.run(["umount", mnt], check=False)
+        os.rmdir(mnt)
+
+
+# Which deployment starts next.
+
+def booted():
+    with open("/proc/cmdline") as f:
+        m = re.search(rf"(?:^|\s)composefs\.digest=v1-sha512-12:({VERITY})(?:\s|$)", f.read())
+    if not m:
+        raise Refused("the running image's composefs digest is not on the command line")
+    return m.group(1)
+
+
+def staged():
+    """(verity, will it be finalized) of the staged deployment, or None."""
+    try:
+        with open(STAGED) as f:
+            s = json.load(f)
+    except FileNotFoundError:
+        return None
+    if not re.fullmatch(VERITY, str(s.get("depl_id"))) or not isinstance(s.get("finalization_locked"), bool):
+        raise Refused(f"{STAGED} is not what bootc 1.17.6 writes: {s}")
+    return s["depl_id"], not s["finalization_locked"]
+
+
+def hold_back(verity):
+    """Keep bootc from finalizing the staged deployment at this shutdown."""
+    tmp = STAGED + ".rouge-esp-pieces"
+    with open(tmp, "w") as f:
+        json.dump({"depl_id": verity, "finalization_locked": True}, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.rename(tmp, STAGED)
+
+
+def parse_entry(text):
+    """(verity, sort key) of a bootc entry's text; either may be None."""
+    v = re.search(rf"^uki\s+/EFI/Linux/bootc/bootc_composefs-({VERITY})\.efi\s*$", text, re.M | re.I)
+    k = re.search(r"^sort-key\s+(\S+)\s*$", text, re.M)
+    return (v.group(1) if v else None, k.group(1) if k else None)
+
+
+def choose_next(entries, conf, oneshot, default):
+    """(verity, why) of the entry systemd-boot starts next, given ENTRIES
+    {file name: (verity, sort key)}, loader.conf's text and the two
+    variables; raises Refused when that cannot be told for certain."""
+    if re.search(r"^\s*default\s", conf, re.M):
+        raise Refused("loader.conf names a default entry: not read by this tool")
+    for var, want in (("LoaderEntryOneShot", oneshot), ("LoaderEntryDefault", default)):
+        if want:
+            if want not in entries or entries[want][0] is None:
+                raise Refused(f"{var} is {want!r}, which is not one of bootc's entries")
+            return entries[want][0], f"{var} {want}"
+    keyed = sorted((k, n) for n, (v, k) in entries.items() if v and k)
+    if not keyed or len(keyed) != len(entries) or (len(keyed) > 1 and keyed[0][0] == keyed[1][0]):
+        raise Refused(f"cannot tell the first entry: {entries}")
+    return entries[keyed[0][1]][0], f"first entry {keyed[0][1]} (sort key {keyed[0][0]})"
+
+
+def next_entry():
+    """choose_next() on this machine's ESP and loader variables."""
+    with esp_mounted(for_writing=False) as mnt:
+        entries = {}
+        for path in glob.glob(os.path.join(mnt, "loader/entries/*.conf")):
+            if os.path.islink(path):
+                continue
+            with open(path, errors="replace") as f:
+                entries[os.path.basename(path)] = parse_entry(f.read(8192))
+        conf = ""
+        with contextlib.suppress(FileNotFoundError):
+            with open(os.path.join(mnt, "loader/loader.conf"), errors="replace") as f:
+                conf = f.read(8192)
+    return choose_next(entries, conf, efivar("LoaderEntryOneShot"), efivar("LoaderEntryDefault"))
+
+
+# Commands.
+
+def cmd_start():
+    me = booted()
+    if tree_pieces("/")[0] is None:
+        say(f"the running image {me[:12]} declares no boot pieces: nothing to do")
+        return 0
+    nxt, why = next_entry()
+    if nxt != me:
+        say(f"the next start is image {nxt[:12]} ({why}), not the running {me[:12]}: nothing written")
+        return 0
+    with deployment_tree(me) as root:
+        sync_pieces(me, root)
+    return 0
+
+
+def cmd_shutdown():
+    s = staged()
+    if s and s[1]:
+        verity = s[0]
+        say(f"image {verity[:12]} is staged and will be finalized: its pieces first")
+        try:
+            with deployment_tree(verity) as root:
+                sync_pieces(verity, root)
+            return 0
+        except (Refused, OSError, subprocess.CalledProcessError) as e:
+            say(f"FAILED to write the pieces of the staged image {verity[:12]}: {e}", 3)
+            hold_back(verity)
+            say(f"the staged image {verity[:12]} is held back: this machine starts the running image again", 3)
+            return 1
+    if s:
+        say(f"image {s[0][:12]} is staged but held back (download only): not finalized at this shutdown")
+    verity, why = next_entry()
+    say(f"the next start is image {verity[:12]} ({why})")
+    with deployment_tree(verity) as root:
+        sync_pieces(verity, root)
+    return 0
+
+
+def cmd_put(src, path, sha=None):
+    errs = esp_path_errors(path)
+    if errs:
+        raise Refused(f"{path}: " + "; ".join(errs))
+    with open(src, "rb") as f:
+        data = f.read(IMAGE_BYTES_MAX + 1)
+    if not 1 <= len(data) <= IMAGE_BYTES_MAX:
+        raise Refused(f"{src}: 1 to {IMAGE_BYTES_MAX} bytes")
+    h = hashlib.sha256(data).hexdigest()
+    if sha and sha != h:
+        raise Refused(f"{src}: sha256 {h}, not {sha}")
+    with esp_mounted() as mnt:
+        put(mnt, path, data, h)
+    say(f"{path}: wrote {len(data)} bytes ({h[:12]})")
+    return 0
+
+
+def cmd_check(d):
+    fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        pieces = load(fd, d)
+    finally:
+        os.close(fd)
+    for p, data in pieces:
+        print(f"{p['class']:8} {p['path']}" + (f"  {p['sha256']}  {p['size']}" if data is not None else ""))
+    return 0
+
+
+def private_namespace():
+    """Run in a mount namespace of our own, so that nothing this tool mounts
+    is seen by another process, and all of it goes with the process."""
+    if os.environ.get("ROUGE_ESP_PIECES_NS") != "1":
+        os.environ["ROUGE_ESP_PIECES_NS"] = "1"
+        os.execvp("unshare", ["unshare", "--mount", "--propagation", "private", sys.executable, "-I", *sys.argv])
+
+
+def main(argv):
+    cmds = {"start": ((0,), cmd_start), "shutdown": ((0,), cmd_shutdown), "put": ((2, 3), cmd_put), "check": ((1,), cmd_check)}
+    if len(argv) < 2 or argv[1] not in cmds or len(argv) - 2 not in cmds[argv[1]][0]:
+        print(__doc__.split("Commands (root):")[1].split("Exit status")[0], file=sys.stderr)
+        return 2
+    if argv[1] == "check":
+        try:
+            return cmd_check(argv[2])
+        except Refused as e:
+            print(f"rouge-esp-pieces: {e}", file=sys.stderr)
+            return 1
+    private_namespace()
+    with open(LOCK, "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        try:
+            return cmds[argv[1]][1](*argv[2:])
+        except (Refused, OSError, subprocess.CalledProcessError) as e:
+            say(f"{argv[1]}: {e}", 3)
+            return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
