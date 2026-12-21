@@ -1314,7 +1314,9 @@ def painter(renderer, target, work):
     rt = os.path.join(work, renderer + "-painter")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
-    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    # The pointer starts off the output: its cursor is a piece on screen
+    # (T312), and these checks count the pieces shown.
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_POINTER": "off"}
     BLUE, RED, GREY, BACK = (0x33, 0x66, 0xcc), (0xcc, 0x33, 0x33), (0x80, 0x80, 0x80), (40, 46, 58)
     # The fallback made in code: a plain bar, a disc, no title.
     FALLBACK = [(0xd8, 0xd8, 0xd8), GREY, BACK]
@@ -4256,8 +4258,9 @@ def cursors(renderer, target, work):
         def shows(cursor, x, y, settle=True):
             """Whether the stand-in of `cursor` is drawn with its hot spot at
             the pointer (x, y), in points: the white pixel under it, its
-            color beside it, its box's left and right edges where its size
-            and hot spot put them. Returns (ok, what was seen)."""
+            color beside it, nothing of it left of the pointer (the stand-in
+            is clear there), and its box's right edge where its size and hot
+            spot put it. Returns (ok, what was seen)."""
             if settle:
                 time.sleep(0.25)
             rows = pic()
@@ -4265,8 +4268,8 @@ def cursors(renderer, target, work):
             bw = BOX.get(cursor, (24, 24))[0] * scale
             hx = bw // 4
             c = cursor_color(cursor)
-            got = [pixel(rows, px, py), pixel(rows, px + 1, py), pixel(rows, px - hx, py), pixel(rows, px - hx + bw - 1, py), pixel(rows, px - hx - 1, py), pixel(rows, px - hx + bw, py)]
-            ok = near(got[0], WHITE) and all(near(g, c) for g in got[1:4]) and not near(got[4], c) and not near(got[5], c)
+            got = [pixel(rows, px, py), pixel(rows, px + 1, py), pixel(rows, px - hx + bw - 1, py), pixel(rows, px - 1, py), pixel(rows, px - hx + bw, py)]
+            ok = near(got[0], WHITE) and all(near(g, c) for g in got[1:3]) and not near(got[3], c) and not near(got[4], c)
             return ok, got
 
         try:
@@ -4315,16 +4318,21 @@ def cursors(renderer, target, work):
             pr("cursor-shape wait")
             time.sleep(0.4)
             px, py = int(mx * scale), int(my * scale)
-            ring = lambda rows: [pixel(rows, px + int(6 * scale * math.cos(k * math.tau / 12)), py + int(6 * scale * math.sin(k * math.tau / 12))) for k in range(12)]
-            r1 = ring(pic())
-            time.sleep(0.3)
-            r2 = ring(pic())
+            # Round the middle of the arc's band (the test painter's arc is
+            # from a fifth of the cell's side to its edge: 5.6 to 14 points).
+            ring = lambda rows: [pixel(rows, px + int(10 * scale * math.cos(k * math.tau / 24)), py + int(10 * scale * math.sin(k * math.tau / 24))) for k in range(24)]
+            # Several pictures at uneven times: two taken a whole turn
+            # apart (960 ms; reading a picture takes a while) look the same.
+            rings = []
+            for pause in (0.13, 0.21, 0.08, 0.17):
+                rings.append(tuple(ring(pic())))
+                time.sleep(pause)
             n0 = frames(ctl)
             time.sleep(0.5)
             n1 = frames(ctl)
             centre = pixel(pic(), px, py)
-            check(r1 != r2 and n1 - n0 >= 10 and near(centre, (0x20, 0x20, 0x20)),
-                  f"{at}: wait: the painter's spinner centered on the pointer, turning ({n1 - n0} frames in 0.5 s, the centre {centre})")
+            check(len(set(rings)) > 1 and n1 - n0 >= 10 and near(centre, (0x20, 0x20, 0x20)),
+                  f"{at}: wait: the painter's spinner centered on the pointer, turning ({len(set(rings))} different of 4 pictures, {n1 - n0} frames in 0.5 s, the centre {centre})")
             pr("cursor-shape progress")
             time.sleep(0.3)
             ok, got = shows("progress", mx, my, False)
@@ -4338,6 +4346,26 @@ def cursors(renderer, target, work):
             time.sleep(0.5)
             n1 = frames(ctl)
             check(n1 - n0 <= 2, f"{at}: back to text: nothing turns ({n1 - n0} frames in 0.5 s)")
+            # The client's shape is the client's: off its surface, over
+            # nothing, the arrow again.
+            move(lw - 30, lh - 30)
+            ok = wait_for(lambda: shows("default", lw - 30, lh - 30)[0], 3)
+            check(ok, f"{at}: the client asked for text; off its window, over nothing: the arrow: {shows('default', lw - 30, lh - 30, False)[1]}")
+            # Our frame's edges show their resize shape before any press.
+            pr("decoration server")
+            pr("frame 300")
+            f = wait_for(lambda: (window(ctl) or {}).get("frame"), 3) or {}
+            if f:
+                ex, ey = f["x"] - 3, f["y"] + f["height"] // 2
+                move(ex, ey)
+                ok = wait_for(lambda: shows("ew-resize", ex, ey)[0], 3)
+                check(ok, f"{at}: over our frame's left edge: ew-resize: {shows('ew-resize', ex, ey, False)[1]}")
+                cx, cy = f["x"] - 3, f["y"] + f["height"] + 3
+                move(cx, cy)
+                ok = wait_for(lambda: shows("nesw-resize", cx, cy)[0], 3)
+                check(ok, f"{at}: over our frame's bottom-left corner: nesw-resize: {shows('nesw-resize', cx, cy, False)[1]}")
+            else:
+                check(False, f"{at}: a server frame for the edges' check: {window(ctl)}")
         finally:
             for pr in probes:
                 pr.close()

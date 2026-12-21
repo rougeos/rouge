@@ -19,7 +19,8 @@
 //!
 //! A cursor is its box in a color of its name's own (FNV-1a of the name,
 //! each channel 64 to 191), its hot spot a quarter of the way in on each
-//! side, marked by one white pixel.
+//! side, marked by one white pixel, and clear above and left of the hot
+//! spot (as an arrow is: nothing up and left of its tip).
 //!
 //! Modes: `normal`; `silent` (answers nothing); `fail` (answers `failed`);
 //! `back` (names its set, then within 300 ms the set `--back`, then answers
@@ -274,12 +275,21 @@ fn main() {
                     (buf, file, 0, 0)
                 }
                 // A cursor's stand-in: its box in the name's own color
-                // (`cursor_color`), opaque, its hot spot a quarter of the
-                // way in on each side and marked by one white pixel.
+                // (`cursor_color`), its hot spot a quarter of the way in on
+                // each side and marked by one white pixel, clear above and
+                // left of it.
                 CURSOR => {
                     let [cr, cg, cb] = cursor_color(&p.text);
                     let (hx, hy) = (w / 4, h / 4);
-                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| if (x, y) == (hx, hy) { [255, 255, 255, 255] } else { [cb, cg, cr, 255] });
+                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
+                        if (x, y) == (hx, hy) {
+                            [255, 255, 255, 255]
+                        } else if x < hx || y < hy {
+                            [0, 0, 0, 0]
+                        } else {
+                            [cb, cg, cr, 255]
+                        }
+                    });
                     (buf, file, hx, hy)
                 }
                 CORNER_MASK => {

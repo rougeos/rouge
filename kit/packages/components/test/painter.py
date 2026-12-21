@@ -20,7 +20,9 @@ below it; the three controls are the accent, each a step darker, and grey when i
 has ink; a corner mask is painted; its shadow is the window token's own: the active one reaches
 104 points in light, further than the compositor on main allows (48), so it is refused on our side
 (`badNumbers`) until the compositor's reach is raised, while the inactive one (22) is painted, and
-the active one too when asked large enough; cursors are answered as not in its set. Its resident
+the active one too when asked large enough; our cursors (T312): over nothing the pointer is the
+set's arrow, its tip (the hot spot) at the pointer, black inside with its white edge (the
+compositor's built-in arrow is the other way round), and a cursor shown by name is painted. Its resident
 size is reported with the C library's defaults and with MALLOC_MMAP_THRESHOLD_ set (stage 4's
 memory decision).
 
@@ -306,6 +308,23 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
             check(f"{t}.names-its-set", bool(named), (named or lines("shell process") or text().splitlines()[-8:])[:8])
         if not named:
             return
+
+        # Our arrow under the pointer (T312): the set's `default`, its hot spot (6, 4 in its
+        # 24-point box) at the pointer: black inside the arrow, its white edge left of it, the
+        # ground above-left of the tip. Then the pointer goes to a corner where nothing is judged.
+        if judge:
+            px, py = 100, 150
+            ask(ctl, {"cmd": "test_motion", "x": px, "y": py})
+
+            def arrow():
+                rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+                got = {"inside": at(rows, px + 2.5, py + 5.5), "tip": at(rows, px + 0.5, py + 3.5), "edge": at(rows, px - 0.5, py + 5.5),
+                       "above-left": at(rows, px - 3, py - 3), "ground": at(rows, px + 60, py + 40)}
+                ok = max(got["inside"]) < 40 and max(got["tip"]) < 80 and min(got["edge"]) > 215 and near(got["above-left"], got["ground"], 6)
+                return (ok, got)
+            seen = wait_for(lambda: (lambda r: r if r[0] else None)(arrow()), 10) or arrow()
+            check(f"{t}.cursor-under-pointer", seen[0], seen[1])
+            ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 1, "y": SIZE[1] - 1})
         for p in [APP_BAR, APP_BAR_INACTIVE, *APP_BUTTONS, APP_TITLE, APP_MASK]:
             r = show(ctl, p)
             if judge and not r.get("ok"):
@@ -348,14 +367,18 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         unpainted = lines("could not paint")
         check(f"{t}.corner-mask", corner != inside and not unpainted, {"outer corner": corner, "inside": inside, "not painted": unpainted[:3]})
 
-        # The token's shadow, refused on our side while the compositor's reach is 48; a cursor,
-        # answered as not in the set. Both leave the painter running.
+        # The token's shadow, refused on our side while the compositor's reach is 48, leaves the
+        # painter running; a cursor shown by name is painted (T312): black at the arrow's inside.
         asked = [show(ctl, app_shadow(False)), show(ctl, app_shadow(True)), show(ctl, APP_CURSOR)]
         # Active, the light token reaches 104 points: refused. Inactive it reaches 22: painted.
-        refused = wait_for(lambda: len(lines("could not paint", "badNumbers")) == 1 and lines("could not paint", "not in this set"), 10)
+        refused = wait_for(lambda: len(lines("could not paint", "badNumbers")) == 1, 10)
+        cx, cy = APP_CURSOR[5], APP_CURSOR[6]
+        painted = wait_for(lambda: max(at(png_rows(ask(ctl, {"cmd": "picture"})["png"]), cx + 8.5, cy + 9.5)) < 40, 10)
         errors = lines("protocol error")
-        check(f"{t}.shadow-and-cursor-refused", all(a.get("ok") for a in asked) and bool(refused) and not errors and comp.poll() is None,
-              {"refused": [l.split("could not paint")[1][:150] for l in lines("could not paint")][:4], "asked": asked, "protocol errors": errors[:3]})
+        check(f"{t}.shadow-refused-cursor-painted", all(a.get("ok") for a in asked) and bool(refused) and bool(painted) and not lines("could not paint", "cursor")
+              and not errors and comp.poll() is None,
+              {"refused": [l.split("could not paint")[1][:150] for l in lines("could not paint")][:4], "asked": asked, "protocol errors": errors[:3],
+               "inside the cursor": at(png_rows(ask(ctl, {"cmd": "picture"})["png"]), cx + 8.5, cy + 9.5)})
 
         # Asked large enough for the token's reach (2 × (104 + 18) + 1 points, within the piece's
         # bound at both scales), the shadow is painted: dark under the window's box.
