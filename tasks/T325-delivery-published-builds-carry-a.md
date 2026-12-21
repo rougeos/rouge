@@ -42,7 +42,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] bootc status on an installed machine shows the version of the running and of the staged image, for both architectures The registry holds a tag with the version for each published build, and the Release's title and notes show it Two builds of one commit still give the same composefs digest: the version is in no file of the image A helper that parses and orders versions, with its self-test, for T265 to use
+- [ ] bootc status on an installed machine shows the version of the running and of the staged image, for both architectures
+- [ ] The registry holds a tag with the version for each published build, and the Release's title and notes show it
+- [ ] Two builds of one commit still give the same composefs digest: the version is in no file of the image
+- [ ] A helper that parses and orders versions, with its self-test, for T265 to use
 
 ## Log
 
