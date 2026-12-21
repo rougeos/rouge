@@ -23,6 +23,8 @@ interface BarFilletProps {
   /** Where its box's top-left corner is, in the parent's points. */
   readonly x: number;
   readonly y: number;
+  /** Shown while the shape hangs below the bar; it fades out as the shape goes back into it. */
+  readonly isShown: boolean;
 }
 
 //
@@ -49,13 +51,13 @@ const Ring = tiwi.view`
 //
 
 export const BarFillet: FC<BarFilletProps> = props => {
-  const { side, x, y } = props;
+  const { side, x, y, isShown } = props;
   const r = BAR_FILLET;
   // The hole's middle at the box's bottom corner away from the shape.
   const cx = side === "start" ? 0 : r;
 
   return (
-    <Box role="none" style={{ abs: [x, y], w: r, h: r }}>
+    <Box role="none" style={{ abs: [x, y], w: r, h: r, opacity: isShown ? 1 : 0 }}>
       <Ring role="none" style={{ abs: [cx - 2 * r, r - 2 * r], w: 4 * r, h: 4 * r }} />
     </Box>
   );

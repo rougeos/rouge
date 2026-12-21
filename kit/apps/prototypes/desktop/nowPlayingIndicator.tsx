@@ -15,6 +15,7 @@ import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
+import { LIQUID_MOTION } from "./liquid-motion.ts";
 import type { NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
 import { strings } from "./strings.ts";
 
@@ -29,6 +30,12 @@ const BAR = 28;
 
 /** The widest the item is in the bar. */
 const ITEM_MAX = 380;
+
+/** How far the item moves down while it fades, and how much it blurs, in points. */
+const AWAY_Y = 10;
+const AWAY_BLUR = 6;
+/** How long that takes, in seconds (the item's `duration-200`). */
+const AWAY_S = 0.2;
 
 //
 // Props.
@@ -64,9 +71,8 @@ const Layer = tiwi.view`
   start-0
 `;
 
-// The middle of the bar, where the item is centered; it keeps the panel out while the pointer is
-// in it, once the item has left.
-const Band = tiwi.view`
+// The middle of the bar, where the item is centered.
+const Middle = tiwi.view`
   absolute
   flex
   flex-row
@@ -74,10 +80,15 @@ const Band = tiwi.view`
   justify-center
 `;
 
-const Hover = tiwi.view`
+// The item's place: it comes and goes with a blur fade; while the panel is out it moves down
+// toward it, fading with a blur, and comes back up the same way (the owner, 2026-12-21: "have the
+// content in the bar start moving down and crossblurfade with the pill, opposite on the way
+// back"). It stays where it is, so the pointer over it keeps the panel out.
+const Place = tiwi.view`
   enter-fade
   exit-fade
   blur-fade
+  transition
   duration-200
   ease-out
 `;
@@ -100,10 +111,14 @@ const Item = tiwi(Pressable)`
 
 export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   const { state, track, elapsed, screenWidth, isAnimated, rate, change, hold, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, onItemHover, onBandHover, onPanelHover, onPress } = useNowPlayingHover();
+  const { isHovered, onItemHover, onPanelHover, onPress } = useNowPlayingHover();
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const isExpanded = isShown && (hold ? !hold.isReturning : isHovered);
+  // How far the item has gone toward the panel, 0 in the bar to 1 gone: live, its end, which its
+  // curve moves it to; in a picture, the share of its 0.2 s reached at the held moment.
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  const away = hold ? (hold.isReturning ? 1 - clamp((hold.at * LIQUID_MOTION.backDuration) / AWAY_S) : clamp((hold.at * LIQUID_MOTION.duration) / AWAY_S)) : isExpanded ? 1 : 0;
   const label = isPlaying ? S.playing(track.title, track.artist) : S.paused(track.title, track.artist);
 
   return (
@@ -123,17 +138,17 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
           onNext={onNext}
         />
       ) : null}
-      <Band role="none" style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }} onHoverChange={onBandHover}>
-        {isShown && !isExpanded ? (
-          <Hover role="none" onHoverChange={onItemHover}>
-            <Item label={label} popup="dialog" isOpen={false} testID={`${testID}-item`} onPress={onPress}>
+      <Middle role="none" style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }}>
+        {isShown ? (
+          <Place role="none" style={{ off: [0, AWAY_Y * away], opacity: 1 - away, blur: AWAY_BLUR * away }} onHoverChange={onItemHover}>
+            <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
               <NowPlayingArtwork track={track} size={16} flip={change} />
               <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />
               <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
             </Item>
-          </Hover>
+          </Place>
         ) : null}
-      </Band>
+      </Middle>
     </Layer>
   );
 };

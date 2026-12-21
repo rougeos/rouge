@@ -3,21 +3,23 @@
 // on the left of the notch and the visualizer on the right"). The notch is the camera's housing in
 // the middle of the screen's top edge: black, as the bar is, so it is not seen. The artwork sits
 // just before it and the level just after it, the two ends of one item that the notch cuts in
-// two. When the track changes, the black under the notch grows down a little, joined to the bar,
-// and the artwork and the level move down into it on either side of the new title and artist, for
-// three seconds, then all go back up (the owner: "something more subtle, maybe the option 'title
-// under notch' you have, but with the art and visualizer moved too"). With the pointer over either
-// side (or pressed) the panel comes out under the notch with the overlays' liquid motion, as in
-// the bar, and the artwork and the level leave.
+// two. When the track changes, the black under the notch grows down into a pill joined to the
+// bar, as wide as what it holds (the artwork, the new title and artist, the level) and no wider,
+// for three seconds, then goes back up. The artwork and the level in the bar start moving down
+// and cross-fade with a blur into the pill's own (the owner: "the black corners are glitchy, and
+// we should crossblurfade the elements: they start moving down, but crossblurfade into the
+// pill"), and the other way on the way back. With the pointer over either side (or pressed) the
+// panel comes out under the notch with the overlays' liquid motion, as in the bar.
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Pressable } from "@rouge-kit/components";
+import { Pressable, Row } from "@rouge-kit/components";
 import { BarFillet, BAR_FILLET } from "./barFillet.tsx";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
+import { LIQUID_MOTION } from "./liquid-motion.ts";
 import type { NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
 import { strings } from "./strings.ts";
 
@@ -39,15 +41,23 @@ const LEVEL_W = BANDS * 2 + (BANDS - 1) * 2;
 /** Each side's width beside the notch. */
 const SIDE = GAP + ART + 8;
 
-/** How far the black under the notch reaches below the bar while it shows the title, and the
- *  inset of the artwork and the level from its ends there. */
+/** How far the pill reaches below the bar while it shows the title. */
 const DROP = 26;
-const INSET = 12;
-/** How much wider than the notch with its two sides it is then, for the title. */
-const WIDEN = 32;
+
+/** The widest the title is in the pill. */
+const TITLE_MAX = 300;
 
 /** How long it shows the title after a change, in milliseconds. */
 const SHOW_MS = 3000;
+
+/** How far the artwork and the level in the bar move down as they fade, how much they blur, and
+ *  how long that takes (the `duration-200` of their place). */
+const AWAY_Y = 8;
+const AWAY_BLUR = 5;
+const AWAY_S = 0.2;
+
+/** The box the pill is centered in: wide enough for the widest pill. */
+const BOX_W = 640;
 
 //
 // Props.
@@ -97,10 +107,30 @@ const Outline = tiwi.view`
   border-white/25
 `;
 
-// The black that grows down under the notch: as wide as the notch and in the bar while still,
-// so it is not seen; down and a little wider than the notch with its two sides while it shows the title.
-const Drop = tiwi.view`
+// The box that centers the pill under the notch.
+const Center = tiwi(Row)`
   absolute
+  justify-center
+  items-start
+`;
+
+// The pill and the inside curves that join it to the bar, which travel with its sides.
+const Shape = tiwi(Row)`
+  items-start
+  transition
+  spring-smooth
+`;
+
+const Corner = tiwi.view`
+  relative
+  w-[10px]
+`;
+
+// The black under the notch: as wide as the notch and inside the bar while nothing shows, so it
+// is not seen; down, and as wide as what it holds, while it shows the title. Its size moves on a
+// spring with no bounce.
+const Pill = tiwi.view`
+  overflow-hidden
   bg-black
   rounded-b-[16px]
   corner-continuous
@@ -108,22 +138,15 @@ const Drop = tiwi.view`
   spring-smooth
 `;
 
-const Title = tiwi.view`
-  absolute
-  flex
-  flex-row
+const Content = tiwi(Row)`
   items-center
-  justify-center
+  gap-2.5
+  px-3
   enter-fade
   exit-fade
   blur-fade
   duration-200
   ease-out
-`;
-
-// The notch and its two sides: once the panel is out, the pointer here keeps it out.
-const Band = tiwi.view`
-  absolute
 `;
 
 // A side of the notch: the pointer over it brings the panel out, and so does a press.
@@ -136,20 +159,14 @@ const SidePress = tiwi(Pressable)`
   h-full
 `;
 
-// The artwork and the level: beside the notch in the bar, or down in the black under it.
-const Mover = tiwi.view`
+// The artwork or the level in the bar, beside the notch: it stays, faded, moved down a little,
+// while the pill or the panel holds it.
+const Place = tiwi.view`
   absolute
   flex
   items-center
   justify-center
   transition
-  spring-smooth
-`;
-
-const Fade = tiwi.view`
-  enter-fade
-  exit-fade
-  blur-fade
   duration-200
   ease-out
 `;
@@ -160,7 +177,7 @@ const Fade = tiwi.view`
 
 export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   const { state, track, elapsed, screenWidth, notchWidth, hasOutline, isAnimated, rate, still, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, onItemHover, onBandHover, onPanelHover, onPress } = useNowPlayingHover();
+  const { isHovered, onItemHover, onPanelHover, onPress } = useNowPlayingHover();
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   const hold = still?.hold;
@@ -180,12 +197,18 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   }, [track.id]);
   const isShowingTitle = isShown && !isExpanded && (still ? still.isShowingTitle : isShowing);
 
+  // How far the bar's artwork and level have gone, 0 in the bar to 1 gone: live, their end, which
+  // their curve moves them to; in a picture of the panel, the share reached at the held moment.
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  const away = hold
+    ? hold.isReturning
+      ? 1 - clamp((hold.at * LIQUID_MOTION.backDuration) / AWAY_S)
+      : clamp((hold.at * LIQUID_MOTION.duration) / AWAY_S)
+    : isShowingTitle || isExpanded
+      ? 1
+      : 0;
+  const placeStyle = (x: number, y: number, w: number, h: number) => ({ abs: [x, y + AWAY_Y * away] as [number, number], w, h, opacity: 1 - away, blur: AWAY_BLUR * away });
   const sides = notchWidth + 2 * SIDE;
-  const wide = sides + WIDEN;
-  const drop = isShowingTitle ? { w: wide, h: BAR + DROP } : { w: notchWidth, h: BAR };
-  const art: [number, number] = isShowingTitle ? [mid - wide / 2 + INSET, BAR + (DROP - ART) / 2] : [mid - notchWidth / 2 - GAP - ART, (BAR - ART) / 2];
-  const level: [number, number] = isShowingTitle ? [mid + wide / 2 - INSET - LEVEL_W, BAR + (DROP - LEVEL_H) / 2] : [mid + notchWidth / 2 + GAP, (BAR - LEVEL_H) / 2];
-  const titleW = wide - 2 * (INSET + ART + 10);
 
   return (
     <Layer role="none" testID={testID}>
@@ -204,41 +227,46 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
           onNext={onNext}
         />
       ) : null}
-      {isShowingTitle ? (
-        <>
-          <BarFillet side="start" x={mid - drop.w / 2 - BAR_FILLET} y={BAR} />
-          <BarFillet side="end" x={mid + drop.w / 2} y={BAR} />
-        </>
-      ) : null}
-      <Drop role="none" style={{ abs: [mid - drop.w / 2, 0], w: drop.w, h: drop.h }} />
-      {isShowingTitle ? (
-        <Title role="none" style={{ abs: [mid - titleW / 2, BAR + (DROP - 18) / 2], w: titleW, h: 18 }}>
-          <NowPlayingTitle track={track} lines="one" maxWidth={titleW} change={still?.change} />
-        </Title>
-      ) : null}
+      <Center role="none" style={{ abs: [mid - BOX_W / 2, 0], w: BOX_W }}>
+        <Shape role="none">
+          <Corner role="none" style={{ h: BAR + BAR_FILLET }}>
+            <BarFillet side="start" x={0} y={BAR} isShown={isShowingTitle} />
+          </Corner>
+          <Pill role="none" style={isShowingTitle ? { h: BAR + DROP } : { w: notchWidth, h: BAR }}>
+            {isShowingTitle ? (
+              <Content role="none" style={{ h: DROP, off: [0, BAR] }}>
+                <NowPlayingArtwork track={track} size={ART} flip={still?.change} />
+                <NowPlayingTitle track={track} lines="one" maxWidth={TITLE_MAX} change={still?.change} />
+                <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
+              </Content>
+            ) : null}
+          </Pill>
+          <Corner role="none" style={{ h: BAR + BAR_FILLET }}>
+            <BarFillet side="end" x={0} y={BAR} isShown={isShowingTitle} />
+          </Corner>
+        </Shape>
+      </Center>
       {isShown ? (
         <>
-          <Mover role="none" style={{ abs: art, w: ART, h: ART }}>
-            {!isExpanded ? <Fade role="none"><NowPlayingArtwork track={track} size={ART} flip={still?.change} /></Fade> : null}
-          </Mover>
-          <Mover role="none" style={{ abs: level, w: LEVEL_W, h: LEVEL_H }}>
-            {!isExpanded ? <Fade role="none"><NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} /></Fade> : null}
-          </Mover>
+          <Place role="none" style={placeStyle(mid - notchWidth / 2 - GAP - ART, (BAR - ART) / 2, ART, ART)}>
+            <NowPlayingArtwork track={track} size={ART} />
+          </Place>
+          <Place role="none" style={placeStyle(mid + notchWidth / 2 + GAP, (BAR - LEVEL_H) / 2, LEVEL_W, LEVEL_H)}>
+            <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
+          </Place>
         </>
       ) : null}
       {hasOutline ? <Outline role="none" style={{ abs: [mid - notchWidth / 2, -1], w: notchWidth, h: BAR + 1 }} /> : null}
-      <Band role="none" style={{ abs: [mid - sides / 2, 0], w: sides, h: BAR }} onHoverChange={onBandHover}>
-        {isShown && !isExpanded ? (
-          <>
-            <Side role="none" style={{ abs: [0, 0], w: SIDE, h: BAR }} onHoverChange={onItemHover}>
-              <SidePress label={label} popup="dialog" isOpen={false} testID={`${testID}-art`} onPress={onPress} />
-            </Side>
-            <Side role="none" style={{ abs: [sides - SIDE, 0], w: SIDE, h: BAR }} onHoverChange={onItemHover}>
-              <SidePress label={label} popup="dialog" isOpen={false} testID={`${testID}-level`} onPress={onPress} />
-            </Side>
-          </>
-        ) : null}
-      </Band>
+      {isShown ? (
+        <>
+          <Side role="none" style={{ abs: [mid - sides / 2, 0], w: SIDE, h: BAR }} onHoverChange={onItemHover}>
+            <SidePress label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-art`} onPress={onPress} />
+          </Side>
+          <Side role="none" style={{ abs: [mid + sides / 2 - SIDE, 0], w: SIDE, h: BAR }} onHoverChange={onItemHover}>
+            <SidePress label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-level`} onPress={onPress} />
+          </Side>
+        </>
+      ) : null}
     </Layer>
   );
 };
