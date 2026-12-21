@@ -164,17 +164,18 @@ const TileRow = tiwi(Row)`
   }}
 `;
 
-// A wide tile on the grid of four (`sizes`): two slots and the gap between them.
+// A wide tile on the grid of four (`sizes`): two slots and the gap between them (the gap as its
+// own width, the slots' share as twice a slot's, so it lines up with two squares below it).
 const Span = tiwi(Row)`
-  grow-[2]
-  basis-[8px]
+  w-2
+  grow-2
   min-w-0
 `;
 
-// An empty slot of the grid of four.
+// An empty slot of the grid of four: no width of its own, a slot's share of the row.
 const Slot = tiwi.view`
+  w-0
   grow
-  basis-0
 `;
 
 const Bars = tiwi(Column)`

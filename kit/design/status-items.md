@@ -1,6 +1,6 @@
 # Status items: an inventory to choose from
 
-Status: **a proposal, nothing decided** (task T193, first item; written 2026-12-18). The controls at the end of the menu bar and what each one opens: for each candidate, what macOS shows, what Windows 11 and GNOME do where they differ in a way worth knowing, what we would show (named with kit's components, and what is missing), and what it needs from the base system. A recommendation and a proposed question for the owner close it. No panel is built in this stage.
+Status: **decided in part** (2026-12-21): the owner chose option 2 of section 6, classic items with their own menus plus a Control Center (`decisions/D210-status-items-classic-plus-a-control-center.md`, a draft for the coordinator's review). The Control Center is designed with the notifications' column, `notifications.md` section 14. What follows is the inventory as written (task T193, first item; written 2026-12-18). The controls at the end of the menu bar and what each one opens: for each candidate, what macOS shows, what Windows 11 and GNOME do where they differ in a way worth knowing, what we would show (named with kit's components, and what is missing), and what it needs from the base system. A recommendation and a proposed question for the owner close it. No panel is built in this stage.
 
 What binds this document, from decisions already made:
 

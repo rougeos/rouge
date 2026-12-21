@@ -58,8 +58,8 @@ interface QuickTileProps {
 //
 
 const Wide = tiwi(Row)`
+  w-0
   grow
-  basis-0
   items-stretch
   h-14
   rounded-[18px]
@@ -221,8 +221,8 @@ const Square = tiwi.view`
   items-center
   justify-center
   h-14
+  w-0
   grow
-  basis-0
   rounded-[18px]
   corner-continuous
 
