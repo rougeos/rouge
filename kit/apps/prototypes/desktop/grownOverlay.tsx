@@ -4,9 +4,10 @@
 // same motion as the now-playing panel (NowPlayingGrowth): a black pill starts inside the bar, or
 // inside the notch, and grows to its place under it on the grow's spring, its content (the icon and
 // the level, white) inside it and clipped by it, fading in with a blur; it goes back the other way,
-// the content fading first. Started from a circle around the icon (the owner: "Let's have it grow
-// from a smaller size, as if it was growing from just the icon"), the content keeps its size, the
-// icon at the circle's middle, and moves to its place as the pill widens. A change to another kind
+// the content fading first. Its start is its caller's: from a smaller box its content grows with
+// it, as the panel's does (the owner: "Maybe something that's 50% of the size?"); started from a
+// circle around the icon ("as if it was growing from just the icon"), the content keeps its size,
+// the icon at the circle's middle, and moves to its place as the pill widens. A change to another kind
 // while it is out (volume to brightness) cross-fades its content with the library's CrossFade ("when
 // going from volume to brightness while the pill is open, let's use the standard crossblurfade
 // control"); a new level of the same kind updates in place. The pill's size and its place are the
@@ -48,7 +49,8 @@ interface GrownOverlayProps {
   /** Where it grows from, inside the bar or the notch, and where it rests. */
   readonly from: NowPlayingBox;
   readonly to: NowPlayingBox;
-  /** Grown from its icon (a circle around it) or from its own width (or the notch). */
+  /** Grown from its icon (a circle around it: the content keeps its size), or from `from` with
+   *  its content growing with it. */
   readonly isFromIcon: boolean;
   readonly grow: NowPlayingGrow;
   /** A moment held still, for looking at: a share of the way out or of the way back. */
