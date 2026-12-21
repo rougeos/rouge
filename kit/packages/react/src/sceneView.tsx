@@ -11,12 +11,14 @@ import type { CompiledStyle } from "./elements.ts";
 //
 
 export interface SceneViewProps {
-  /** The scene: `dust` or `gold`. */
+  /** The scene: `dust`, `gold` or `liquid`. */
   readonly name: string;
   /** The scene's numbers, by name (docs/scenes.md); a number the scene does not read is ignored. */
   readonly params?: Readonly<Record<string, number>>;
   /** The id (`testID`) of an element whose shape the scene takes: the gold's flakes part around
-   *  it, light it and pass behind and in front of it (docs/scenes.md, "A scene around text"). */
+   *  it, light it and pass behind and in front of it (docs/scenes.md, "A scene around text"); the
+   *  liquid's pill, which the scene moves through the shared value of that name and draws its
+   *  neck to (docs/scenes.md, `liquid`). */
   readonly shapeOf?: string;
   /** By default the scene fills its parent (`w-full h-full`): put it in a box of the size wanted. */
   readonly className?: string;

@@ -299,8 +299,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     };
     e = e.key(n.key.clone());
     // An element a scene takes the shape of: its instances carry a mark the scene finds.
-    if crate::scene::is_shape(&n.key) {
-        e = e.mark(crate::scene::SHAPE_MARK);
+    if let Some(mark) = crate::scene::shape_mark(&n.key) {
+        e = e.mark(mark);
     }
     if p.id.is_some() {
         e = e.test_id(n.key.clone())
@@ -349,7 +349,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let slot = match sh.targets.get(&k) {
                 Some((old, slot)) if old == b => slot.clone(),
                 _ => {
-                    let slot = if matches!(b.target, BindTarget::X | BindTarget::Y) { Slot::Offset(sh.offset(id)) } else { Slot::Scalar(Live::new(scalar(b, cur))) };
+                    // A new binding starts at its source's current value, as if it had been there
+                    // when the source last moved: an element bound to a value set before it was
+                    // built is drawn there from its first frame, not at its place and then moved.
+                    let slot = if matches!(b.target, BindTarget::X | BindTarget::Y) {
+                        let l = sh.offset(id);
+                        if sh.values.contains_key(&b.src) {
+                            let out = kit_core::bindings::interpolate(b, cur);
+                            let c = l.get();
+                            l.snap(if b.target == BindTarget::X { [out, c[1]] } else { [c[0], out] });
+                        }
+                        Slot::Offset(l)
+                    } else {
+                        Slot::Scalar(Live::new(scalar(b, cur)))
+                    };
                     sh.targets.insert(k, (b.clone(), slot.clone()));
                     slot
                 }
@@ -659,6 +672,11 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     h.built.set(0);
     let (width, height) = cx.window_size();
     let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height };
+    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
+    // renderer then drops travel and keeps a short fade, as it does for the real setting.
+    if let Some(on) = h.reduced_motion_override {
+        cx.reduced_motion(on);
+    }
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));

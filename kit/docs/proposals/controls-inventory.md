@@ -368,6 +368,15 @@ and Liquid Glass of Part 2 are one item there, as are share and its previews).
 
 ### The animated number, in full
 
+> **Built** (T283) as `AnimatedNumber` (`packages/components/src/animatedNumber.tsx`; its props
+> and how it is built are in `packages/components/README.md`). What changed from this proposal:
+> the format is a typed object (a number, a currency, a clock) rather than a function, so the
+> component knows which characters are digits; digits are not wrapped in cells, the row clips to
+> its line and each digit is keyed by its place and its digit; the direction of a leaving digit
+> comes from the row (`exit-children-roll-*`, the core's answer to the question at the end of
+> "What the core needs first"); tabular figures are a prop, off by default; the spring is
+> `spring-settle`. The text below is the proposal as it was.
+
 `NumberText` shows a number whose changed digits roll, the rest staying still: a countdown, a
 count of items, a price, a one-time code's seconds.
 

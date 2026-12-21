@@ -5,7 +5,7 @@
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, ContextMenu, Menu, MenuBar, Select, Tooltip, pressable, useForced, type MenuEntry, type MenuTriggerProps } from "../../src/index.ts";
+import { Button, ContextMenu, Menu, MenuBar, Select, Tooltip, usePressable, type MenuEntry } from "../../src/index.ts";
 
 //
 // Constants.
@@ -68,7 +68,6 @@ interface OutProps {
 
 interface TitleProps {
   readonly label: string;
-  readonly t: MenuTriggerProps;
 }
 
 //
@@ -155,9 +154,10 @@ const Out: FC<OutProps> = props => {
 };
 
 const Title: FC<TitleProps> = props => {
-  const { label, t } = props;
+  const { label } = props;
+  const host = usePressable({ label });
   return (
-    <TitleBox {...pressable({ ...t, label }, useForced(undefined))}>
+    <TitleBox {...host}>
       <text>{label}</text>
     </TitleBox>
   );
@@ -175,20 +175,20 @@ const App: FC = () => {
   return (
     <Page>
       <BarRow testID="bar" role="group" aria-label="Menu Bar">
-        <MenuBar menus={BAR} onAction={setBar} testID="bar" title={(m, t) => <Title label={m.title} t={t} />} />
+        <MenuBar menus={BAR} onAction={setBar} testID="bar" title={(m) => <Title label={m.title} />} />
         <Spacer />
         <Select testID="top" label="Top" options={MANY} value={top} onChange={setTop} width={120} />
       </BarRow>
       <Body>
         <Controls>
-          <Menu testID="menu" label="Actions" entries={EDIT} onAction={setMenu} trigger={(t) => <Button {...t}>Actions</Button>} />
+          <Menu testID="menu" label="Actions" entries={EDIT} onAction={setMenu} trigger={<Button>Actions</Button>} />
           <Select testID="sel" label="Size" options={SIZES} value={sel} onChange={setSel} width={110} />
           <Select testID="sm" label="Size, small" options={SIZES} value={sm} onChange={setSm} size="small" width={110} />
           <Tooltip label="New Folder" shortcut="Mod+Shift+N" testID="tip"><Button testID="tip-btn">Hover</Button></Tooltip>
         </Controls>
         <Edges>
-          <Menu testID="tri" label="Arrange" entries={TRI} onAction={setTri} trigger={(t) => <Button {...t}>Arrange</Button>} />
-          <Menu testID="trie" label="Arrange, end" entries={TRI} onAction={setTri} align="end" trigger={(t) => <Button {...t}>Arrange at the End</Button>} />
+          <Menu testID="tri" label="Arrange" entries={TRI} onAction={setTri} trigger={<Button>Arrange</Button>} />
+          <Menu testID="trie" label="Arrange, end" entries={TRI} onAction={setTri} align="end" trigger={<Button>Arrange at the End</Button>} />
         </Edges>
         <ContextMenu testID="ctx" label="Edit" entries={CTX} onAction={setCtx}>
           <ContextTarget />

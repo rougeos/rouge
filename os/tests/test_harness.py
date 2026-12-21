@@ -27,6 +27,8 @@ def load(name, file):
 
 guest = load("accounts_guest", "accounts-guest.py")
 host = load("accounts_host", "accounts.py")
+sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own folder
+integ = load("integrity_host", "integrity.py")
 
 
 class Replies(unittest.TestCase):
@@ -60,6 +62,29 @@ class Replies(unittest.TestCase):
         r = guest.parse_reply('{"ok": true, "seconds": 1.2}', 0)
         self.assertTrue(r.get("parsed"))
         self.assertFalse(guest.wrong_password(r))
+
+
+class NoTpmWaits(unittest.TestCase):
+    """D3's limit on the waits (integrity.py, no_tpm_waits_ok)."""
+
+    def test_the_start_that_makes_the_area_may_take_its_time(self):
+        # Base run 50729738121: the first start, with no wait for a TPM,
+        # took 2.55 s in the area's unit because it made the area.
+        self.assertTrue(integ.no_tpm_waits_ok({"wait-id": 0.04, "wait-area": 2.55}, creates=True))
+
+    def test_a_later_start_may_not(self):
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": 0.04, "wait-area": 2.55}, creates=False))
+        self.assertTrue(integ.no_tpm_waits_ok({"wait-id": 0.04, "wait-area": 0.56}, creates=False))
+
+    def test_a_wait_for_a_tpm_fails_at_any_start(self):
+        # What the image did before: 5 s in the machine ID's step, 10 s in the area's.
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": 5.03, "wait-area": 0.5}, creates=True))
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": 0.04, "wait-area": 12.1}, creates=True))
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": 0.04, "wait-area": 10.2}, creates=False))
+
+    def test_a_wait_that_was_not_measured_fails(self):
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": None, "wait-area": 0.5}, creates=False))
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": 0.04}, creates=True))
 
 
 class Landing(unittest.TestCase):
@@ -123,6 +148,30 @@ class Landing(unittest.TestCase):
         self.assertEqual([e["kind"] for e in host.cut_events(True, self.cut(0, 1), "Ppower-1")], ["info-cut-not-in-flight"])
         self.assertEqual(host.cut_events(True, self.cut(1, 1), "Ppower-1"), [])
         self.assertEqual([e["kind"] for e in host.cut_events(False, b"", "Ppower-1")], ["harness-no-cut-mark"])
+
+    def test_what_a_random_cut_says_about_the_password(self):
+        ended = b"AGMARK 3 OP END Ppower-1 ok 4.8\n"
+        # The change was answered "done" before the cut: the new password
+        # must open, whatever the mark says.
+        for mark in (self.cut(1, 1), self.cut(0, 1), self.cut(0, 0)):
+            self.assertEqual(host.expect_after_random_cut(True, mark + ended, "Ppower-1"), "new")
+        # In flight and frozen: either password may be the one that opens.
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(1, 1), "Ppower-1"), "either")
+        # Frozen and not in flight, with no answer seen: the request had
+        # ended, or had not reached the service yet. Not known which.
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(0, 1), "Ppower-1"), "either")
+        # The freeze failed: the service went on running until the cut, so
+        # nothing is known about where the change was (base run 50715503741
+        # expected the new password here, and the old one opened).
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(1, 0), "Ppower-1"), "either")
+        # No mark, or a mark that cannot be read: nothing is known.
+        self.assertEqual(host.expect_after_random_cut(False, b"", "Ppower-1"), "either")
+        self.assertEqual(host.expect_after_random_cut(True, b"", "Ppower-1"), "either")
+        # A change answered "failed", and another request's answer, say nothing.
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(0, 1) + b"AGMARK 3 OP END Ppower-1 fail 4.8\n",
+                                                      "Ppower-1"), "either")
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(0, 1) + b"AGMARK 3 OP END Ppower-10 ok 1\n",
+                                                      "Ppower-1"), "either")
 
     def test_another_requests_cut_mark_is_not_this_ones(self):
         self.assertFalse(host.power_landed(self.cut(1, 1, "Ppower-10"), "Ppower-1"))

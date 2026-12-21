@@ -68,6 +68,15 @@ pub struct Frame {
     /// The rectangles the window's own surfaces are cut to (logical,
     /// absolute); empty: drawn whole.
     pub body: Vec<Rectangle<i32, Logical>>,
+    /// What the window's mode lets be seen of its surfaces (mode.rs;
+    /// logical, absolute): a too-large buffer cropped.
+    pub clip: Option<Rectangle<i32, Logical>>,
+    /// Where its surfaces are drawn from its place (mode.rs: a fullscreen
+    /// window's smaller buffer centered; it then has a backdrop, so a
+    /// frame).
+    pub offset: Point<i32, Logical>,
+    /// A fullscreen window's black backdrop (mode.rs), behind it.
+    pub backdrop: Option<(Rectangle<i32, Logical>, smithay::backend::renderer::element::solid::SolidColorBuffer)>,
 }
 
 /// What a window is rounded and shadowed by: its radius, the rectangle the
@@ -124,7 +133,10 @@ impl Comp {
             if let Some(shape) = shape {
                 self.shadow_and_corners(w, data, shape, scale, s120, &mut frame);
             }
-            if !frame.shadow.is_empty() || !frame.corners.is_empty() || !frame.bar.is_empty() {
+            frame.clip = self.mode_clip(w);
+            frame.backdrop = self.mode_backdrop_draw(w);
+            frame.offset = self.mode_offset(w);
+            if !frame.shadow.is_empty() || !frame.corners.is_empty() || !frame.bar.is_empty() || frame.clip.is_some() || frame.backdrop.is_some() {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
         }
@@ -134,8 +146,7 @@ impl Comp {
     fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, scale: f64, s120: u32, frame: &mut Frame) {
         let Shape { radius, shadow: around, bottom_only } = shape;
         let Some(tl) = w.toplevel() else { return };
-        let now = crate::decorations::current(tl);
-        let full = now.maximized || now.fullscreen;
+        let full = crate::mode::mode_of(w) != crate::mode::Mode::Normal;
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
         if full {
             return;
@@ -315,48 +326,69 @@ fn corner_copies(
         return None;
     }
     let n = r * bs;
-    with_buffer_contents(&buffer, |ptr, len, d| {
+    let corners = [(false, false), (true, false), (false, true), (true, true)];
+    // The four corners' pixels, copied raw out of the client's memory
+    // (painter::pool_read); everything else is computed from these copies,
+    // after Smithay has said the pool was read whole. Their memory is made
+    // before: nothing is allocated while the pool is read.
+    let row = (n * 4) as usize;
+    let mut raw = vec![vec![0u8; row * n as usize]; 4];
+    let opaque = with_buffer_contents(&buffer, |ptr, len, d| {
         let opaque = match d.format {
             smithay::reexports::wayland_server::protocol::wl_shm::Format::Argb8888 => false,
             smithay::reexports::wayland_server::protocol::wl_shm::Format::Xrgb8888 => true,
             _ => return None,
         };
-        let (w, h, stride, offset) = (d.width, d.height, d.stride as usize, usize::try_from(d.offset).ok()?);
-        // Smithay checked the buffer against its pool when it was made.
-        if stride < (w as usize) * 4 || offset + stride * (h as usize) > len {
+        let (w, h) = (d.width, d.height);
+        let (stride, offset) = (usize::try_from(d.stride).ok()?, usize::try_from(d.offset).ok()?);
+        // (Smithay checked the buffer against its pool when it was made;
+        // checked again, on what is mapped now.)
+        let end = stride.checked_mul(usize::try_from(h).ok()?).and_then(|v| v.checked_add(offset))?;
+        if stride < usize::try_from(w).ok()?.checked_mul(4)? || end > len {
             return None;
         }
-        let corners = [(false, false), (true, false), (false, true), (true, true)];
-        let mut out = Vec::with_capacity(4);
-        for (right, bottom) in corners {
+        let mut at = [(0usize, 0usize); 4];
+        for (k, (right, bottom)) in corners.into_iter().enumerate() {
             let x0 = if right { (geo_loc.x + geo_size.w - r) * bs } else { geo_loc.x * bs };
             let y0 = if bottom { (geo_loc.y + geo_size.h - r) * bs } else { geo_loc.y * bs };
             if x0 < 0 || y0 < 0 || x0 + n > w || y0 + n > h {
                 return None;
             }
-            let mut px = vec![0u8; (n * n * 4) as usize];
-            for y in 0..n {
-                let row = offset + (y0 + y) as usize * stride + x0 as usize * 4;
-                // SAFETY: row + n * 4 <= offset + stride * h <= len, checked above.
-                let src = unsafe { std::slice::from_raw_parts(ptr.add(row), (n * 4) as usize) };
-                let my = if bottom { n - 1 - y } else { y } * ms / n;
-                for x in 0..n {
-                    let mx = if right { n - 1 - x } else { x } * ms / n;
-                    let m = mask[((my * ms + mx) * 4 + 3) as usize] as u32;
-                    let i = (x * 4) as usize;
-                    let o = ((y * n + x) * 4) as usize;
-                    for c in 0..4 {
-                        let v = if opaque && c == 3 { 255 } else { src[i + c] as u32 };
-                        px[o + c] = ((v * m + 127) / 255) as u8;
-                    }
+            at[k] = (x0 as usize, y0 as usize);
+        }
+        crate::painter::pool_read(&mut raw[..], |raw| {
+            for (dst, (x0, y0)) in raw.iter_mut().zip(&at) {
+                for y in 0..n as usize {
+                    let src = offset + (y0 + y) * stride + x0 * 4;
+                    // SAFETY: src + row <= offset + stride * h <= len
+                    // (checked above, x0 + n <= w, stride >= w * 4), and dst
+                    // holds n rows of `row` bytes.
+                    unsafe { std::ptr::copy_nonoverlapping(ptr.add(src), dst.as_mut_ptr().add(y * row), row) };
                 }
             }
-            out.push(MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (n, n), 1, Transform::Normal, None));
-        }
-        let arr: [MemoryRenderBuffer; 4] = out.try_into().ok()?;
-        Some((arr, n))
+        });
+        Some(opaque)
     })
-    .ok()?
+    .ok()??;
+    let mut out = Vec::with_capacity(4);
+    for ((right, bottom), src) in corners.into_iter().zip(&raw) {
+        let mut px = vec![0u8; (n * n * 4) as usize];
+        for y in 0..n {
+            let my = if bottom { n - 1 - y } else { y } * ms / n;
+            for x in 0..n {
+                let mx = if right { n - 1 - x } else { x } * ms / n;
+                let m = mask[((my * ms + mx) * 4 + 3) as usize] as u32;
+                let o = ((y * n + x) * 4) as usize;
+                for c in 0..4 {
+                    let v = if opaque && c == 3 { 255 } else { src[o + c] as u32 };
+                    px[o + c] = ((v * m + 127) / 255) as u8;
+                }
+            }
+        }
+        out.push(MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (n, n), 1, Transform::Normal, None));
+    }
+    let arr: [MemoryRenderBuffer; 4] = out.try_into().ok()?;
+    Some((arr, n))
 }
 
 /// Frames by window id, for the scene.

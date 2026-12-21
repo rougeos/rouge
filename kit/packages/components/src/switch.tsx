@@ -14,9 +14,9 @@
 // their press (`group-active:`, group_press in the core).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { pressable } from "./pressable.ts";
+import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
 
 //
@@ -110,11 +110,11 @@ const Label = tiwi.text`
 //
 
 export const Switch: FC<SwitchProps> = props => {
-  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isDisabled, size = "regular", forceState, testID, onChange } = props;
+  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isDisabled, size: sizeGiven, forceState, testID, onChange } = props;
   const [isChecked, setIsChecked] = useControlled(isCheckedGiven, isInitiallyChecked, onChange);
   const forced = useForced(forceState);
-  const m = useMetrics(size);
-  const host = pressable({ isDisabled, forceState, testID, label: label ?? children, role: "switch", onPress: () => setIsChecked(!isChecked) }, forced);
+  const m = useMetrics(useControlSize(sizeGiven));
+  const host = usePressable({ isDisabled, forceState, testID, label: label ?? children, role: "switch", onPress: () => setIsChecked(!isChecked) });
 
   if (!children) {
     return (
@@ -126,7 +126,9 @@ export const Switch: FC<SwitchProps> = props => {
 
   return (
     <LabelledRow style={controlStyle(m, { pad: false })} {...host} forceState={undefined} aria-checked={isChecked}>
-      <Label style={labelStyle(m)}>{children}</Label>
+      <PressableContext.Provider value={undefined}>
+        <Label style={labelStyle(m)}>{children}</Label>
+      </PressableContext.Provider>
       <Track aria-checked={isChecked} role="none" forceState={forced.forceState} testID={testID && `${testID}-track`}>
         <Thumb $on={isChecked} testID={testID && `${testID}-thumb`} />
       </Track>

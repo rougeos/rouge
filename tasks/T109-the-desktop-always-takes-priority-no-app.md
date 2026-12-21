@@ -10,7 +10,18 @@ updated: 2026-12-18T05:45Z
 
 ## Goal
 
-D86 (owner, 2026-12-17): "It's all about predictability. A single app should never be able to crash or take over the DE. The DE itself always takes priority." First a design (Q201) that names each way an app could break that today or later, and what holds against it: no app code in the compositor's or the shell's process (the menu bar gets an app's menus as data, D80); the shell never waits on an app to draw a frame or answer input; the compositor and shell ahead of apps for processor, memory and graphics time, and the last to be stopped when memory runs out; an app that floods requests, opens windows without end or holds a grab; the return to the desktop (D84). Resource limits are the base system's, so that part is agreed with the OS coordinator. Each guarantee ends as a check that tries to break it.
+D86 (owner, 2026-12-17): "It's all about predictability. A single app should never be able to crash or take over the DE. The DE itself always takes priority."
+
+First a design (Q201) that names each way an app could break that today or later, and what holds against it:
+- no app code in the compositor's or the shell's process (the menu bar gets an app's menus as data, D80);
+- the shell never waits on an app to draw a frame or answer input;
+- the compositor and shell ahead of apps for processor, memory and graphics time, and the last to be stopped when memory runs out;
+- an app that floods requests, opens windows without end or holds a grab;
+- the return to the desktop (D84).
+
+Resource limits are the base system's, so that part is agreed with the OS coordinator.
+
+Each guarantee ends as a check that tries to break it.
 
 ## Done when
 
@@ -20,6 +31,13 @@ D86 (owner, 2026-12-17): "It's all about predictability. A single app should nev
 
 ## Log
 
-- 2026-12-18T00:26Z The owner, 2026-12-17, of the guiding principles: "Actually yeah, all of these are meant more for the OS coordinator." The principle, its open question and the design put to the owner go to the OS coordinator (T114). This task is narrowed to what is built in the compositor, the shell and the app framework, following that design; its first Done-when item (the design or proposal put to the owner) moves to T114.
-- 2026-12-18T02:43Z From the OS coordinator (D173, 2026-12-18): a desktop that stops answering is ended and restarted automatically after a deadline (the owner: "It is paramount that we build the desktop in a way that this doesn't happen"): the base system runs the watchdog and the compositor answers a heartbeat; the deadline and whether apps survive the restart are open. Out of memory: "We pause apps and open a dialog to ask the user what to kill, like on macOS." The dialog is the desktop's and must be drawable with apps frozen and no memory to spare; the base system pauses apps and keeps memory aside for the session.
-- 2026-12-18T05:45Z From the OS coordinator, for the session's units (memory layout on main since 03caf727, spec 32 section 2.2.1 and spec 24): the compositor, the shell and the portals belong in session.slice (CPUWeight 1000, never ended by oomd); every app in its own scope named app-<something>.scope under app.slice (oomd ends the heaviest scope on swap or sustained pressure; each scope is limited to 4096 tasks); helpers that can wait in background.slice (CPUWeight 30). logind is the only seat owner in the product image: seatd is in the TEST image only and will be removed from the product (T140). Checked on the lab machine on 2026-12-18
+- 2026-12-18T00:26Z The owner, 2026-12-17, of the guiding principles: "Actually yeah, all of these are meant more for the OS coordinator."
+  - The principle, its open question and the design put to the owner go to the OS coordinator (T114).
+  - This task is narrowed to what is built in the compositor, the shell and the app framework, following that design; its first Done-when item (the design or proposal put to the owner) moves to T114.
+- 2026-12-18T02:43Z From the OS coordinator (D173, 2026-12-18): a desktop that stops answering is ended and restarted automatically after a deadline (the owner: "It is paramount that we build the desktop in a way that this doesn't happen"): the base system runs the watchdog and the compositor answers a heartbeat;
+  - the deadline and whether apps survive the restart are open. Out of memory: "We pause apps and open a dialog to ask the user what to kill, like on macOS."
+  - The dialog is the desktop's and must be drawable with apps frozen and no memory to spare; the base system pauses apps and keeps memory aside for the session.
+- 2026-12-18T05:45Z From the OS coordinator, for the session's units (memory layout on main since 03caf727, spec 32 section 2.2.1 and spec 24): the compositor, the shell and the portals belong in session.slice (CPUWeight 1000, never ended by oomd);
+  - every app in its own scope named app-<something>.scope under app.slice (oomd ends the heaviest scope on swap or sustained pressure; each scope is limited to 4096 tasks);
+  - helpers that can wait in background.slice (CPUWeight 30). logind is the only seat owner in the product image: seatd is in the TEST image only and will be removed from the product (T140).
+  - Checked on the lab machine on 2026-12-18

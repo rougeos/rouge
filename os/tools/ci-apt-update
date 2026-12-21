@@ -1,0 +1,44 @@
+#!/bin/sh
+# apt-get update for a job on a GitHub-hosted Ubuntu runner, from Ubuntu's
+# own package sources only.
+#
+# The runner image also lists sources that are not Ubuntu's (Microsoft's
+# among them). We install nothing from them, and one of them answering
+# badly fails `apt-get update`, and with it a job before any test: on
+# 2026-12-21 packages.microsoft.com answered 403 for its InRelease file and
+# base run 50729951239 lost a test job to it in 15 seconds (task T259).
+#
+# So: every file under /etc/apt/sources.list.d that names no ubuntu.com
+# host is set aside (moved to /etc/apt/sources.set-aside, not deleted), then
+# the lists are fetched, three tries, 20 s apart. Exits non-zero only when
+# Ubuntu's own sources could not be fetched three times.
+#
+#   os/tools/ci-apt-update        (uses sudo unless it is root)
+set -u
+
+SUDO=sudo
+[ "$(id -u)" = 0 ] && SUDO=
+
+$SUDO mkdir -p /etc/apt/sources.set-aside
+for f in /etc/apt/sources.list.d/*; do
+  [ -f "$f" ] || continue
+  if ! grep -q 'ubuntu\.com' "$f"; then
+    echo "ci-apt-update: set aside $f (not one of Ubuntu's sources)"
+    $SUDO mv "$f" /etc/apt/sources.set-aside/
+  fi
+done
+
+try=1
+while :; do
+  # Without this option apt-get update exits 0 when a source fails.
+  if $SUDO apt-get update -q -o APT::Update::Error-Mode=any; then
+    exit 0
+  fi
+  if [ "$try" -ge 3 ]; then
+    echo "ci-apt-update: Ubuntu's package lists could not be fetched, three tries" >&2
+    exit 1
+  fi
+  echo "ci-apt-update: apt-get update failed (try $try of 3); again in 20 s"
+  try=$((try + 1))
+  sleep 20
+done

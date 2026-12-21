@@ -10,7 +10,13 @@ updated: 2026-12-18T21:02Z
 
 ## Goal
 
-From the kit coordinator's inventory of the menu bar's status items (kit/design/status-items.md section 7, task T193; nothing decided, the owner has a question open on how the items work). It lists what each panel would need from the base system, with four findings read from os/elements/rouge/system.bst and freedesktop-sdk's element list and not checked on a running image: the image runs systemd-networkd and wpa_supplicant while spec 04 designs on NetworkManager; BlueZ and geoclue exist in freedesktop-sdk but are not in our image; there is no power-mode service and no input-method daemon in either; nothing in freedesktop-sdk sets an external display's brightness.
+From the kit coordinator's inventory of the menu bar's status items (kit/design/status-items.md section 7, task T193; nothing decided, the owner has a question open on how the items work).
+
+It lists what each panel would need from the base system, with four findings read from os/elements/rouge/system.bst and freedesktop-sdk's element list and not checked on a running image:
+- the image runs systemd-networkd and wpa_supplicant while spec 04 designs on NetworkManager;
+- BlueZ and geoclue exist in freedesktop-sdk but are not in our image;
+- there is no power-mode service and no input-method daemon in either;
+- nothing in freedesktop-sdk sets an external display's brightness.
 
 ## Done when
 
@@ -20,5 +26,9 @@ From the kit coordinator's inventory of the menu bar's status items (kit/design/
 
 ## Log
 
-- 2026-12-18T12:59Z Added from the kit coordinator's overlays for a system change (T194; the owner's choice of overlay is open): the shell will also need, from the base system, the sound server's volume, mute state and default output device with a notice when they change, and the microphone's mute; the screen's and the keyboard's brightness levels with the right to set them from the session (logind's SetBrightness for the session's seat is the candidate: to check on our image); and the image must ship what delivers the volume, mute, brightness, keyboard-light, microphone-mute and eject keys as key events (kernel and udev key maps: to check on the lab machine and a laptop). The key events' delivery to the shell while a full-screen app has the focus, the caps lock state, and the shell layer above every window with an empty input region are the compositor's, not the base system's
-- 2026-12-18T21:02Z For the shell, from T113: the who service's Holder keeps its shape (subject, how, pids) and 'how' gains one value, 'unexamined': a program that could not be examined (over its work budget, or holding something whose place cannot be established) and may hold the thing. The shell shows it as such ('could not check X'), not as a holder for certain
+- 2026-12-18T12:59Z Added from the kit coordinator's overlays for a system change (T194; the owner's choice of overlay is open): the shell will also need, from the base system, the sound server's volume, mute state and default output device with a notice when they change, and the microphone's mute;
+  - the screen's and the keyboard's brightness levels with the right to set them from the session (logind's SetBrightness for the session's seat is the candidate: to check on our image);
+  - and the image must ship what delivers the volume, mute, brightness, keyboard-light, microphone-mute and eject keys as key events (kernel and udev key maps: to check on the lab machine and a laptop).
+  - The key events' delivery to the shell while a full-screen app has the focus, the caps lock state, and the shell layer above every window with an empty input region are the compositor's, not the base system's
+- 2026-12-18T21:02Z For the shell, from T113: the who service's Holder keeps its shape (subject, how, pids) and 'how' gains one value, 'unexamined': a program that could not be examined (over its work budget, or holding something whose place cannot be established) and may hold the thing.
+  - The shell shows it as such ('could not check X'), not as a holder for certain

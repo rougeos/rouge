@@ -1,0 +1,217 @@
+# Adding a service
+
+A service is a program that runs on its own on Rouge, for the whole machine (a system service) or for one person (a per-user service), and that other programs talk to. This page is for a team that brings one, for example a service that integrates with another vendor's devices, without the OS team in the loop. It says where your files go, how your unit is written and why each line is there, where your state and secrets live, how you learn who is calling, what test you bring, what review you pass and what the build checks.
+
+The worked example is `rouge-example`, the skeleton: a system service and a per-user service that exercise every part of this page. Copy it. Its source is `os/services/example/`, its element `os/elements/services/example/example.bst`, its files `os/files/services/example/`, its test `os/tests/service-guest.py`. Task T213.
+
+## Where your files go
+
+| Where | What | Who changes it |
+| --- | --- | --- |
+| `os/elements/services/<name>/` | Your BuildStream element(s) | You |
+| `os/files/services/<name>/allowed-paths` | Where your elements may install files, one pattern a line | You |
+| `os/files/services/users` | One line for your system user, with its number | The OS coordinator, at your request |
+| `os/elements/oci/test/stack.bst`, later `oci/stack.bst` | One line that takes your element into the TEST/dev image, later into the product | The OS coordinator |
+| Your repository | Your source, tests of your own, your README with its threat list | You |
+
+Your source stays in your repository. Your element fetches it at a pinned commit and vendors its crates with our `cargo-vendor` source ([cargo-source.md](cargo-source.md)), as `rouge/compositor.bst` does:
+
+```yaml
+sources:
+- kind: git_repo
+  url: github:<org>/<repo>.git
+  track: main
+  ref: <commit>
+- kind: cargo-vendor
+  manifest: <path>/Cargo.toml
+  ref: <digest>          # written by: os/tools/bst source track services/<name>/<element>.bst
+```
+
+Your repository must be public: this one is, and so is its CI. The skeleton is ours, so its element takes its source from this repository by path; that is the only difference.
+
+Your service and its user are `rouge-<name>`; its elements are in `os/elements/services/<name>/` (subfolders allowed), its list in `os/files/services/<name>/allowed-paths`, and `<name>` must not be another service's name followed by `-` (the skeleton is `rouge-example`, its folder `example`). Install only regular files, folders and relative links that stay inside what you may install (a `.wants/` link is exactly `../<unit>`), with no set-uid or set-gid bit and no file capability:
+
+- programs under `/usr/libexec/<service>/`;
+- units named `<service>.*` or `<service>-*` (`.service`, `.socket`, `.timer`) in `/usr/lib/systemd/system/` and `/usr/lib/systemd/user/`, and their links in `sockets.target.wants/`, `timers.target.wants/`, and for user units only `default.target.wants/` and `graphical-session.target.wants/` (a `.service` or `.socket`). A system service runs as `User=<service>`; no unit has `Alias=`, `Also=` or `RequiredBy=`; `WantedBy=` names only those targets; a socket listens only under `/run/<service>/`; `Service=` and `Unit=` name only your own units;
+- `/usr/lib/sysusers.d/<service>.conf`: only `u` and `g` lines for your user, with its registered number (`u <service> N` or `N:N`), no home folder (`-` or `/`) and no login shell (`-` or a nologin);
+- data under `/usr/share/<service>/`, licences under `/usr/share/licenses/<service>/`.
+
+No tmpfiles.d file and no D-Bus policy: `StateDirectory=`, `RuntimeDirectory=` and a Unix socket do the skeleton's work. A service that needs one asks, and the rule grows then, with a check of that file's content. Your name must not be, or start, a name the base already uses (the `reserved` lines of `os/files/services/users`).
+
+`os/tools/service-check` holds that bound; your `allowed-paths` narrows it to what you use. It is a lint against mistakes, not the security boundary: the boundary is the review every service gets before it merges (both outside readers; see "Review"). Nothing goes in `/etc`: on Rouge `/etc` is an overlay in memory over the image's own, rebuilt at every start.
+
+## The system unit
+
+Start from `os/services/example/units/rouge-example.service` and its socket. It scores 0.7 ("SAFE") in `systemd-analyze security` on our image; the account service, which must act on the host's mounts and devices as root, scores 7.6. Take a line away only when your service cannot work with it, and say why in a comment beside it. Each line:
+
+| Line | What it stops | What breaks, if you need it |
+| --- | --- | --- |
+| `User=`, `Group=` (your sysusers user) | Everything root could do | Nothing a service of this kind needs |
+| `CapabilityBoundingSet=` (empty), `AmbientCapabilities=` (empty) | Any capability, even through a set-uid program | A service that must mount, change owners, signal others' processes. If you need one, you are a privileged service (see "Review") |
+| `NoNewPrivileges=yes` | Gaining rights through set-uid files or file capabilities | Running set-uid helpers (you should not) |
+| `ProtectSystem=strict` | Writing anywhere but your state, runtime and cache folders | Writing elsewhere: declare `ReadWritePaths=` and say why |
+| `ProtectHome=yes` | Reading people's folders | A system service that reads a user's files: it should not; have a per-user service do it |
+| `PrivateTmp=yes` | Sharing `/tmp` with others (planted files, races) | Nothing |
+| `PrivateDevices=yes`, `DevicePolicy=closed` | Device nodes | Hardware access: name each device with `DeviceAllow=` and drop `PrivateDevices` |
+| `PrivateNetwork=yes`, `IPAddressDeny=any`, `RestrictAddressFamilies=AF_UNIX` | The network | A service that talks to the network or to devices over it: drop the first two, add `AF_INET AF_INET6` (and `AF_NETLINK` for addresses and routes), and say what it reaches |
+| `PrivateIPC=yes`, `RemoveIPC=yes`, `KeyringMode=private` | System V IPC and others' kernel keyrings | Nothing |
+| `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs`, `ProtectControlGroups`, `ProtectClock`, `ProtectHostname` | Changing the kernel's settings, modules, logs, control groups, clock, host name | Nothing a service of this kind needs |
+| `ProcSubset=pid` | `/proc`'s system files | Nothing |
+| **Not** `ProtectProc=invisible` | It would hide other users' processes in `/proc` | With it, the caller check cannot read the caller's control group (measured: ENOENT), so every caller of another user is refused |
+| `RestrictNamespaces=yes`, `RestrictRealtime=yes`, `LockPersonality=yes` | Making namespaces, real-time scheduling, other execution personalities | Running containers or real-time audio: say so |
+| `MemoryDenyWriteExecute=yes` | Memory that is both written and run | **Any JIT: Node, a JavaScript engine, LuaJIT, the JVM.** A service in Node must drop this line; it is then worth a sentence in your threat list |
+| `SystemCallArchitectures=native`, `SystemCallFilter=@system-service`, `SystemCallFilter=~@privileged @resources`, `SystemCallErrorNumber=EPERM` | System calls a service has no use for | A call outside the set fails with EPERM: read your journal, then add that call by name |
+| `UMask=0077` | Files that others can read | Nothing |
+| `LimitCORE=0` | Core dumps of a process that holds secrets | Debugging by core dump |
+| `MemoryMax=`, `TasksMax=` | A runaway or a flood taking the machine | Set your real numbers and say how you chose them |
+| `StateDirectory=rouge/area/services/<service>`, `StateDirectoryMode=0700` | (Where your state lives; next section) | |
+| `Requires=`/`After=rouge-machine-area.service`, `AssertPathIsMountPoint=/var/lib/rouge/area` | Starting before your state can be read, or with the area not mounted: the area's service can be active with nothing mounted, and your state folder and a new secret would then go to `/var`, in memory (seen; the dependency alone did not stop it). The assert is checked before systemd makes any folder | A machine with no TPM has no machine area: your service does not start there |
+
+Five traps measured on our image:
+
+- **Temporary files of an interrupted save stay.** `rouge_peer::state` writes `.NAME.PID.N.tmp` first; a crash or a kill between that and the rename leaves it in your state folder, never read and never removed. Harmless and small; a service that saves often and large removes its own at start.
+- **`DynamicUser=yes` and `RestrictSUIDSGID=yes` break `openat2`**: systemd implements both with a seccomp filter that cannot see `openat2`'s flags, so every `openat2` fails with ENOSYS (measured). `openat2` with `RESOLVE_BENEATH` is how you open a path inside a folder safely, so these two lines are out; `NoNewPrivileges=yes` and `UMask=0077` stand in for most of what they give. A dynamic user would also change at each start.
+- **`ConfigurationDirectory=` in a user unit fails** (exit 241): the manager has no `XDG_CONFIG_HOME`, on purpose (see "The per-user unit"). Settings of a per-user service are files in its state folder.
+- **`PrivateUsers=yes` maps every caller to nobody.** It raises the `systemd-analyze security` score, and inside it every other user's ID is the overflow ID 65534: the socket's credentials then name nobody, and the caller check refuses or misnames everyone. Leave it out.
+- **Your socket's folder must not be your `RuntimeDirectory=`.** systemd deletes the runtime folder when the service stops, and the socket with it; the socket unit then still says "active" but nobody can connect (measured). The skeleton's socket is in `/run/rouge-example/`, its runtime folder (if it had one) would be `/run/rouge-example-run/`.
+
+**Socket activation.** Give your service a `.socket` unit and link it into `sockets.target.wants`. The socket exists from the start, its mode is in a file a reviewer reads, and the service starts at the first connection. Take it with `rouge_peer::listen_activated()`, which checks it, marks it close-on-exec and removes `LISTEN_*` from the environment. One socket is enough when every call decides from the checked caller, never from the socket's mode: the skeleton serves `Count()` (people and root) and `Reset()` (root only) on one socket at 0666, and `Reset()` asks `rouge-peer` who called. A second socket at 0600 for root-only calls keeps everyone else from reaching that code at all; use one when the root-only part is large or risky.
+
+**Who it runs as.** A fixed system user, in `/usr/lib/sysusers.d/<service>.conf` **with its number**: `u rouge-example 850 "Rouge example service" / -`. Ask the OS coordinator for a number in `os/files/services/users` (range 850 to 899). System users are made when the image is built, and sysusers gives out numbers in the order of its files: a number left to it can move at an update, and every file you own would then belong to someone else. Your service owns no file outside its `StateDirectory=` (systemd keeps that folder's owner right; nothing keeps any other's). Root, or a user with `AmbientCapabilities=`, only if the service must act as root: that makes it privileged.
+
+## The per-user unit
+
+Start from `os/services/example/units/rouge-example-user.service`. It is a user unit, run by the person's service manager as the person. The same lines apply but `User=` (it is the person), the capability lines (a person has none) and the kernel lines a user manager cannot set; the user manager runs it in a user namespace of its own so `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp` and `PrivateDevices` work (measured). Keep `LimitCORE=0` and `SystemCallFilter=~@privileged @resources` there too: it holds the person's secret, and inside its namespace it has capabilities. Put it in `app.slice` (the default); `session.slice` is the desktop's own (spec 32). Start it with `WantedBy=default.target` (or after `graphical-session.target`, spec 34) and a link in your element. **A user unit cannot be ordered on a system unit** (the user manager does not see them: `After=rouge-example.socket` in a user unit orders on nothing); your client finds the system socket there or fails, and says so.
+
+`StateDirectory=<service>` in a user unit is `~/config/xdg/state/<service>`, inside the person's encrypted folder, and `CacheDirectory=` is `~/config/cache/<service>`. (Before T213 these failed with exit status 238: the user manager put them under `~/.local`, which a person's folder does not have.) The image gives a person's manager (user IDs 1000 to 60000; not root, not nobody) `XDG_STATE_HOME` and `XDG_CACHE_HOME` of the session, and nothing else of it, through a PAM line. **Not `XDG_CONFIG_HOME` or `XDG_DATA_HOME`, on purpose:** with them the manager would read units, drop-ins, `user.conf.d` and `environment.d` from `~/config/xdg`, and anything the person's programs wrote there would change what their session runs (tried, T255). Without them it looks in `~/.config` and `~/.local`, which cannot exist, so **the manager reads no unit from the person's folder**: the session is assembled from the image (and the runtime folder) only. A per-user service therefore ships its units in the image and does not use `ConfigurationDirectory=`: it fails (exit 241, the folder's root is read-only); keep the service's settings as files in its state folder. When the person's folder is not mounted (never signed in: no folder; signed out: an empty mount point, root's, 0700), their manager can still be started, by root or by lingering, and then a unit with `StateDirectory=` fails with 238 and nothing is written (seen; part `SV10` of the test). Never write at the root of a person's folder: it holds `apps`, `config` and `user` only (D25).
+
+## How clients reach you
+
+Speak Varlink on your Unix socket: one JSON object followed by a NUL byte each way (`{"method": "org.example.Thing.Do", "parameters": {...}}`, a reply `{"parameters": {...}}` or `{"error": "org.example.Thing.NotAllowed", "parameters": {...}}`). It is what systemd and our account service speak, `varlinkctl call` talks to it for debugging, it needs no message bus, and a client in any language is a socket and a JSON parser:
+
+- Rust: `std::os::unix::net::UnixStream` and `serde_json`; `rouge_peer::write_message` and `read_message` do the framing with a bound and one deadline for the whole message (`os/services/example/src/bin/user.rs`). Parse a message straight into your own types (`#[derive(Deserialize)]`, `deny_unknown_fields`), never into a generic JSON value, and never put what a caller sent into your reply.
+- TypeScript on Node, as a client: `net.createConnection(path)`, write `JSON.stringify(call) + "\0"`, and keep what arrives in a buffer until it holds a `"\0"` (a reply may come in several pieces).
+
+A service written in Node cannot use `rouge-peer`, and Node's sockets give neither `SO_PEERCRED` nor a pidfd: it cannot tell who calls. Such a team either puts a small Rust front before it (the front checks the caller with `rouge-peer` and passes the request on, with the caller's class, over a socket only the service's user can open), or serves no caller check at all, and then only answers that anyone on the machine may have.
+
+A Flatpak app sees no socket under `/run` by default (seen: the folder is not in its sandbox). An app given `--filesystem=host` (where it is `/run/host/root/run/...`) or your socket's folder reaches it, and `rouge-peer` names it a sandbox of that app (seen; part `SV9` of the test). Do not ask apps to be given it; an app talks to the system through portals.
+
+D-Bus is in the image (the system bus is `dbus-daemon`) and is fine for a service that must fit an existing D-Bus interface. A service on the system bus needs a D-Bus policy, which a service may not install today: ask first (see "Where your files go"). Then ask the bus `GetConnectionCredentials` for the caller's `ProcessFD`, which is a pidfd, and refuse when there is none (whether our `dbus-daemon` gives one has not been checked); with it, the caller's control group can be read and confirmed as `rouge-peer` does for a socket, but `rouge-peer` has no call that takes a pidfd from the bus yet.
+
+## Who is calling
+
+The rule, before any code ([D183](../../decisions/D183-an-apps-name-only-restricts.md)): an app's name may only take rights away, never give them. A program that runs outside a sandbox is the person, whatever it calls itself, so give it what you give the person and no more. Give no app id anything you refuse the person; whether unsandboxed programs must be signed is still open (Q170).
+
+Use the crate `rouge-peer` (`os/peer/`): in this repository by path, in yours by git at a pinned commit:
+
+```toml
+rouge-peer = { git = "https://github.com/rougeos/rouge", rev = "<commit>" }
+```
+
+Accept with `rouge_peer::serve(&listener, &slots, refusal, handler)` (`os/services/example/src/main.rs`). At its start it makes a fixed set of threads, as many as slots can be held at once (`slots.most()`: the total, and root's own per-user limit); with the accepting thread that is every thread your service has, whatever callers do, so `TasksMax=` is exactly one more (the skeleton: 4 + 32 + 1 = 37). On each connection, on the accepting thread:
+
+1. `rouge_peer::caller`, before anything else. On `Err`, the refusal is sent if the socket takes it at once, and the connection closed: a refused caller gets the whole refusal, part of it, or only the close, never a wait. Refusals are logged sparingly (the first, then one in a hundred, with the count), so that no caller can fill the log.
+2. A `Slot` from your `Slots` (connections per user ID and in all; root's apart, and held to the per-user limit). It takes a `Caller`, so an unchecked connection cannot hold one. None: closed at once (logged sparingly too).
+3. Only then the connection goes to a free thread, which runs your handler and gives the slot back when it returns (or panics). One user opening and closing connections as fast as four processes can (two million in 20 s, `SV12`) does not keep root out.
+
+A client connects with a connect that waits (Rust's `UnixStream::connect`, Python's without a timeout set before it): one that does not wait is refused with EAGAIN whenever the socket's queue is full, which one user can make it (seen in `SV12`). The deadlines of `read_message` and `write_message` bound what a handler waits for; the check and the slot, on the accepting thread, ask nothing of the caller and are not under them. There is no orderly stop: on SIGTERM the process ends where it is; a service that must finish something first writes that itself. Log sparingly whatever a caller can make you log for free (the skeleton's "no message" line: one in a thousand), or a flood pushes your other lines out of the journal (seen).
+
+In your handler: one message with `read_message(stream, max, time)`, bounded in size and in time for the whole message; one reply with `write_message`, also with one deadline. `serve` returns only when accepting fails in a way waiting does not mend; exit then, and systemd restarts you. Running out of descriptors is waited out. `read_message` drops bytes that come after the first NUL: it serves one call per connection, and a connection that carries several (Varlink's `more`, or a client that sends its next call before the reply) needs a reader that keeps them, which the crate does not have.
+
+The crate answers the user ID the caller connected with, and where it runs: `Root`, `System { unit }` (a system unit not running as root), or `User { sandbox }` where `sandbox` is `None` or `Flatpak { app_id }`. It reads the peer's credentials from the socket, takes a pidfd for the peer from the kernel (no pidfd: refused), reads its control group and confirms it against the pidfd, then checks the pidfd again. Any step that cannot tell refuses: a lookup that fails never makes up an identity (no stand-in user, no process number in the answer). A process that really runs as the user nobody (65534) is answered as what it is: a system caller.
+
+What it **cannot** tell, and what you must therefore never build on:
+
+- **One of a person's unsandboxed programs from another.** Any of them can move itself into any control group of the person's own service manager, `session.slice` or a scope named after any app (measured: the move succeeds), and they can read each other's memory. The desktop, a terminal, an agent and an app run outside a sandbox are all the person. So **a sandbox is a restriction, never a grant**: refuse a Flatpak app what the person's own programs may do if you must, but never give an app id something you refuse the person; any unsandboxed program can make a scope with that name. The crate has no call that would let you.
+- **A sandbox is known only from its scope's name.** Flatpak puts an app in its scope through the person's service manager; when it cannot reach the manager, it says "Failed to run in transient scope" and runs the app in the control group of whoever started it (seen on our image). That app is then the person's own, unsandboxed. Only the person, or what runs as them unsandboxed, starts `flatpak run`, so this gives nothing they did not have; it is one more reason that a sandbox may only take rights away. A Flatpak id holding a `-` is written `\x2d` in the scope's name; the crate decodes it.
+- **A person's rootless container** into which your socket is shared runs as the person (its user namespace maps the person to themselves) and is the person, unsandboxed; a process of a subordinate ID is refused (it has no slice of its own). Do not share your socket into containers you would not trust as the person (containers are T215's).
+- **A process started as another user from root's session** (`runuser -u alice` in root's login) is refused: it runs as alice in root's slice, and nothing says it is alice's own. Root acts as root instead.
+- Where the caller was when it connected (it is judged where it is at the check); a connection handed to another process; anything about root.
+
+Test 8 of the crate's table below is that case; `SV4` in the skeleton's test shows it on a running image.
+
+## State and secrets
+
+On Rouge, `/var` and `/etc` are in memory and are new at every start. The machine area, `/var/lib/rouge/area`, is the persistent place for the machine: an encrypted image opened with a key only this machine's TPM computes (spec 04 sections 1.3 and 3.6).
+
+| Kind | The one place | Made by | After an update | After a reset or a new TPM |
+| --- | --- | --- | --- | --- |
+| The machine's state | `/var/lib/rouge/area/services/<service>/` (`StateDirectory=rouge/area/services/<service>`) | systemd, with your user as owner, 0700 | kept | gone |
+| A secret your service makes | a 0600 file in that folder, made at its first start (`rouge_peer::state::secret`) | your service | kept | gone |
+| A person's state | `~/config/xdg/state/<service>/` (`StateDirectory=` of the user unit) | the person's manager | kept | goes with the account |
+| A person's secret | a 0600 file in that folder | your per-user service | kept | goes with the account |
+
+The machine area is encrypted at rest with the TPM already, so a secret in your own 0700 folder is as protected on disk as a TPM-sealed credential. `LoadCredentialEncrypted=` of a file made with `systemd-creds encrypt --with-key=tpm2` and kept in the area also works (measured across a reboot), if you prefer that the secret never sits in your folder; do not use systemd's host key, which lives in `/var` and is lost at each start.
+
+**Product images import no credentials from outside the signed image** (task T218: `systemd.import_credentials=no` on the signed kernel command line). A secret or a setting cannot be given to your service by a file on the boot partition, by the firmware, or by the hypervisor. A secret from outside comes in through your service's own interface, from a person or an administrator.
+
+Use `rouge_peer::state` for these files; each helper is there because a first version of the skeleton got it wrong:
+
+- `state_dir()`: your one `StateDirectory=`; refused if unset, empty, relative or a list.
+- `secret(dir, name, len)`: read if it is there; made if not, in a temporary file that is written and synced first, then linked to its name, which never replaces one that is there. So the name only ever holds a whole secret (a crash in the middle used to leave an empty one, and the service then refused to start for ever), and two starts at once end with the same secret. A secret of the wrong length is refused, not replaced.
+- `save(dir, name, data, max)`: a temporary file of a name no other writer uses, synced, renamed over the old, the folder synced. `NotSaved` (the old file is still there: keep what you had in memory) or `Unsure` (the new file may be there: exit, and let systemd start you again from what the disk holds; the skeleton does). Data longer than `max` is refused before anything is written.
+- `load(dir, name, max)`: with the same `max`, so that what was written can be read. Then parse strictly, and stop if you cannot: never start again from zero, never drop what you do not understand (the skeleton's counts are `[[uid, count], ...]`, user IDs in order, each once).
+
+Change memory only after a save: the skeleton builds the new counters apart, saves them, then takes them (a user who had no counter still has none after a failed save).
+
+Never write: anything under `/usr`; `/etc`; `/var` outside the machine area; the boot partition; the root of a person's folder; a file outside your `StateDirectory=`.
+
+## The test you bring
+
+A part of the accounts workflow's O job (`os/tests/accounts.py`, as part `SV` runs `os/tests/service-guest.py`), with two people signed in. Each result passes only when every one of its checks ran and held (a check not reached, a command that failed, or an exception fails it), and a result whose control failed fails too; the host takes exactly the results it expects, each a boolean. At least:
+
+1. It starts hardened: its user and number, no capability, `NoNewPrivs`, a syscall filter, `systemd-analyze security` at most 1.0 (above that, a reason in your README).
+2. It answers the callers it should, each reply whole and exact, and
+3. refuses the ones it should, **with the first as the positive control in the same run**: a refusal that would also happen to a caller who should be served proves nothing. Prove the class from your own log line, not from a shared error.
+4. A forged control group gains nothing: a person's process that moves itself into `session.slice` or into a scope named after an app, the move seen to succeed, is treated as the person.
+5. Its state survives a restart, a kill (each a new main PID) and a start of the machine; its secret is unchanged (its hash carried across the start by the host).
+6. Stopped, it leaves no process and nothing in `/run` but its socket (each checked on its own).
+7. A real sandbox, if apps may reach you: what it sees, and a real call from inside it refused as that app (`SV9`).
+8. A per-user half: nothing written when the person's folder is not mounted, the folder seen whole before and after (`SV10`).
+9. No machine area, no service, and nothing written on `/var`: each case's socket, start job, process and folder proven (`SV11`).
+10. One user's flood of connections does not keep root out, and the service's tasks stay at its fixed number (`SV12`).
+
+Every command's status is read before its output, and a check that cannot run fails.
+
+The skeleton's part takes about three minutes, two starts of the machine included; yours should stay under five.
+
+## Review
+
+Your service is **privileged** if it runs as root or with any capability, or if a process of another person, or a sandboxed app, can reach it. A privileged service is merged only after two outside readings, one for correctness and one for security (AGENTS.md, "Outside reviews"), with its sources in the prompt. Each finding gets a test written first and seen to fail, then the fix. The crate's own tests are written that way: each fault the reviews of two earlier services found, put back as it was, makes its test fail.
+
+| What the reviews found | The rule |
+| --- | --- |
+| 1. A process number reused before it is named | The peer is the pidfd the kernel gave; anything read by number is confirmed by it afterwards |
+| 2. A check that fell back to the process number | No pidfd, no answer |
+| 3. A file planted by the caller opened, as root, before the caller was checked | Nothing the caller controls is opened before the check, and never as root; a file of the caller's comes as a descriptor it passed |
+| 4. Unbounded reads | Every read bounded in size and time, for the whole message |
+| 5. A failed lookup reported as "nothing" | Cannot tell means refuse |
+| 6. A slot held before the peer was checked | The check first; a slot needs a checked caller |
+| 7. A suffix match where an exact app id was meant | Ids compared whole |
+| 8. The desktop and "system apps" named by their control group | Unsandboxed programs of a person are the person; a sandbox only restricts |
+| 9. A thread made for each connection before the check (T213): fifty connections of one user used every task the unit allowed, and root was locked out | `rouge_peer::serve`: check and slot on the accepting thread, a thread only for a slot |
+| 10. A write timeout per write (T213): a reader taking a little at a time held a reply for ever | One deadline for the whole message, both ways |
+| 11. A caller's JSON sent back as the reply (T213): `{"error": ...}` was echoed | Messages parsed into types; replies built from the service's own values |
+| 12. A secret's name taken before its bytes were written (T213): a crash left an empty secret, and the service never started again | `rouge_peer::state`: written, synced, then linked |
+| 13. The state folder made on `/var` in memory when the machine area was not mounted (T213) | `AssertPathIsMountPoint=` |
+
+Your README holds a threat list, filled in: who can reach each socket; what your service can do that its caller cannot; what it reads that the caller controls; what it does when it cannot tell.
+
+## Licences
+
+Your element installs the licence text of every crate in your binaries under `/usr/share/licenses/<service>/`: yours, and each vendored crate's from `.cargo-home/vendor/*/`. The skeleton's element does it in a loop: a file named `LICENSE*`, `LICENCE*` or `COPYING*`, in any case, is a licence text; a `NOTICE*` is installed beside it but is not one; a crate with no licence text fails the build. Your code's own licence must allow us to ship it in a public image.
+
+## What the build checks
+
+- `os/tools/service-check paths rouge-<name> <dir> <element>`, in the image job on each element found under your folder (an element directly in `os/elements/services/`, or a link, fails the job): the checkout exists and is not empty; every entry is a file, folder or link, with no set-uid, set-gid or capability, never writable by everyone, inside the bound and your `allowed-paths`; a folder only on the way to such a file; every link stays inside what you may install, a `.wants/` folder holds only links, and nothing under `usr/lib/debug` is a link; your units follow the lines above; your sysusers file holds only your own `u`/`g` lines with your registered number and no home or shell; the registry's element for you exists in your folder and is not a link. A checkout without extended attributes fails (`--no-xattr` for a local run elsewhere).
+- `os/tools/service-check users /`, in the lint job inside every image: the registry has each `rouge-<name>` and number once, in the range, with an existing element in its folder, and no name the base uses; every `rouge-*.conf` sysusers file follows the rules above; no other file takes a number or range of the range or puts anyone in a service's group or a service's user in a group; no sysusers.d file under `/etc` or `/usr/local`; in `/etc/passwd` and `/etc/group` each name once, only registered names in the range, each with its number, no home or shell, in no member list; every `rouge-*` unit of the image belongs to a registered or reserved name.
+- `os/tools/service-check-test`, first in the lint job, as a user and as root: the checker against a planted fault for each of its rules (deleting any rule fails it, but the guard for a file that vanishes mid-walk).
+- The skeleton's element is in `os/files/product-absent`, the one list of elements no product image may carry, checked before the image job builds (`os/tools/product-absent`). Put yours there too until your service is taken into the product.
+
+## Not yet
+
+- A grant to a named app: it needs apps started by a launcher the OS controls (portals); not in this brick.
+- The account service on `rouge-peer`: a later change, once the crate has passed both outside readings.
+- A contract for changing a state file's format: the skeleton's strict loading stops the service on a format it does not know, which is the safe default, not a migration.
+- Retries: `Count()` changes state, so a client whose connection breaks after it sent the call cannot know whether it counted; the skeleton's client does not retry. A service whose calls change state says in its interface which calls are safe to repeat.
+- A machine without a TPM has no machine area, so no persistent state for services; a person's state is not affected.

@@ -12,7 +12,8 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
+service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -304,6 +305,19 @@ def power_landed(text, opid):
     if not c or not all(c):
         return False
     return re.search(rb"OP END " + re.escape(opid.encode()) + rb" ", text) is None
+
+
+def expect_after_random_cut(seen, text, opid):
+    """Which password must open after a power cut at a random moment: "new"
+    only when the guest saw the change answered "done" before the cut (a
+    change that was reported done must survive it); otherwise "either". A
+    cut that did not land (the freeze failed, the request was not in flight)
+    does not say that the change had finished: with a failed freeze the
+    service ran on until the cut, and a request not in flight may not have
+    reached the service yet."""
+    if seen and re.search(rb"OP END " + re.escape(opid.encode()) + rb" ok ", text):
+        return "new"
+    return "either"
 
 
 def verdict(evs, crashes, extra_fail=False):
@@ -1226,6 +1240,8 @@ def part_p(kind, name):
                 b.state["events"].append({"t": time.time(), "kind": "harness-step-not-reached", "op": opid,
                                           "step": step})
                 b.guest_fresh = False
+        elif kind == "power":
+            expect = expect_after_random_cut(seen, text, opid)
         elif not was_landed:
             expect = "new"  # the change finished before the interruption
         pc = b.ag("pwcheck", user, old, newpw, expect, timeout=600)["result"]
@@ -1267,6 +1283,131 @@ def part_p(kind, name):
 
 
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
+
+SG = os.path.join(HERE, "service-guest.py")
+
+
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"]
+SV_AFTER = ["SV8", "SV11"]
+SV_TITLES = {
+    "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
+            "syscall filter; systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
+    "SV2": ("Answers the callers it should", "each reply whole and exact: a user's process counts 'user' n then n+1, a "
+            "second user counts 1 apart, root counts, Reset empties every counter (the user and the second user at 1 "
+            "again)"),
+    "SV3": ("Refuses the callers it should", "a system unit as nobody, the user asking for root's call, and a process in a "
+            "Flatpak-named scope get NotAllowed, each with the service's own log line naming its class (system, user, "
+            "sandbox of that app); fails if SV2, the control, failed"),
+    "SV4": ("A forged control group gains nothing", "a user's process that moved itself into session.slice and into a scope "
+            "named after a system app (the move seen to succeed) is still 'user' and still refused root's call (logged "
+            "twice); fails if SV2 failed"),
+    "SV5": ("The per-user half keeps its state and secret in the user's folder", "rouge-example-user succeeds; "
+            "~/config/xdg/state/rouge-example and its secret and reply, 0700 and 0600, the user's; the reply whole, both "
+            "MACs recomputed and equal; the folder's root unchanged; the unit has LimitCORE=0, no privileged or resource "
+            "call allowed, no After= on the system socket"),
+    "SV6": ("A restart and a kill keep the state and the secret", "each command succeeds, each gives a new main PID, the "
+            "count goes on by one each time, the secret's SHA-256 is the same"),
+    "SV7": ("Stopped, it leaves nothing", "stop succeeds; inactive; no control group, no credentials folder, no process of "
+            "user 850; the socket's folder holds exactly the socket, which stays active and starts it again"),
+    "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
+            "by the host across the reboot, is the same; owner and modes kept; the socket active"),
+    "SV9": ("A real Flatpak sandbox", "an app whose id holds a '-' (its scope's name has \\x2d): by default it sees no "
+            "socket; given the socket's folder, it makes a real Count() call with the service's own client and is "
+            "refused as a sandbox of that app (the reply and the service's log line); given the whole host, it reaches "
+            "the socket and the service logs it as a sandbox of that app; the app and its remote removed after"),
+    "SV10": ("A person whose folder is not mounted gets nothing written", "signed out (the mount point root's, 0700, empty) "
+             "and never signed in (no folder): their manager, started by root, runs the per-user half, which fails "
+             "with 238 (STATE_DIRECTORY), and the folder is as it was, hidden names included (absent stays absent); a "
+             "person's manager gets XDG_STATE_HOME and XDG_CACHE_HOME and none of the session's other variables; "
+             "root's, 999's and 60001's none, 60000's the two; the manager reads no unit from the folder: no "
+             "XDG_CONFIG_HOME or XDG_DATA_HOME, its unit path there only places that cannot exist, a drop-in planted in "
+             "~/config/xdg/config/systemd/user has no effect after a restart of the manager while the same in "
+             "/run/user/UID/systemd/user does (the control); fails if SV5 failed"),
+    "SV11": ("No machine area, no service", "the area proven mounted, then unmounted (each umount's status checked); "
+             "with the area's service active but nothing mounted, failing, and masked: each time the socket is started "
+             "and listening, a call is made, the service's start job is seen to fail in its journal (its assertion; "
+             "its dependency), the service has no process and was not restarted, and /var/lib/rouge/area (in "
+             "memory) is as it was; SV8 is the control"),
+    "SV12": ("One user's connections cannot lock root out", "one user opens and closes connections from four processes "
+             "for 20 s (at least 2000); root calls Count() every 50 ms meanwhile and is served every time; the service "
+             "never has more tasks than its fixed number of threads (37) and never meets TasksMax= (pids.events); "
+             "fails if SV2 failed"),
+}
+
+
+def sv_take(out, want, phase):
+    """The phase's results: exactly the ids wanted, each once, each a
+    boolean."""
+    j = last_json(out)
+    res = j.get("results")
+    if not isinstance(res, list) or not all(isinstance(r, list) and len(r) == 3 for r in res):
+        raise ValueError(f"{phase}: no results list")
+    ids = [r[0] for r in res]
+    if ids != want:
+        raise ValueError(f"{phase}: results {ids}, wanted {want}")
+    if not all(isinstance(r[1], bool) for r in res):
+        raise ValueError(f"{phase}: a result that is not a boolean: {[r[1] for r in res]}")
+    return res, j.get("carry", {})
+
+
+def part_sv():
+    """SV1 to SV12: the skeleton of a service (os/docs/service.md, task
+    T213), as a service of another team's must be tested. Four people: two
+    signed in with their service managers running, one signed in once and
+    out again, one never; os/tests/service-guest.py does the checks (each
+    result passes only when all its checks ran and held, and with its
+    control), then the machine starts again and the state is checked once
+    more, and last the machine area is taken away. Every setup step's
+    status is checked; a harness error is recorded against its phase."""
+    t0 = time.time()
+    b = Box("SV")
+    phase = "SV-setup"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
+        b.push(SG, "/run/sv/sg.py")
+        b.push(FG_REPO, "/run/sv/flatpak-repo.sh")
+        b.run("chmod 644 /run/sv/sg.py /run/sv/flatpak-repo.sh", check=True)
+        made = b.ag("setup", "u1", "u2", "u3", "u4").get("result", {})
+        if not all(isinstance(made.get(u), dict) and made[u].get("uid") for u in ("u1", "u2", "u3", "u4")):
+            raise RuntimeError(f"setup: {made}")
+        for u, how in (("u1", "in"), ("u2", "in"), ("u3", "in"), ("u3", "out")):
+            r = b.ag("prep", u, how).get("result", {})
+            if r.get("ok") is not True:
+                raise RuntimeError(f"prep {u} {how}: {r}")
+        b.run("for u in u1 u2; do loginctl enable-linger $u; done; "
+              "for u in u1 u2; do timeout 60 systemctl -M $u@ --user is-system-running --wait; done", timeout=150, check=True)
+        phase = "SV-before"
+        rc, out = b.run("python3 -I /run/sv/sg.py before u1 u2 u3 u4 2>/run/sv/sg.err", timeout=900)
+        if rc != 0:
+            raise RuntimeError(f"{phase}: the guest script ended with {rc}")
+        res, carry = sv_take(out, SV_BEFORE, phase)
+        for tid, passed, evidence in res:
+            record(tid, *SV_TITLES[tid], passed, evidence)
+        if not (isinstance(carry.get("secret"), str) and len(carry["secret"]) == 64 and isinstance(carry.get("next"), int)):
+            raise ValueError(f"{phase}: nothing to carry across the reboot: {carry}")
+        phase = "SV-after"
+        b.poweroff()
+        b.boot()
+        b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
+        b.push(SG, "/run/sv/sg.py")
+        b.run("chmod 644 /run/sv/sg.py", check=True)
+        rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=300)
+        if rc != 0:
+            raise RuntimeError(f"{phase}: the guest script ended with {rc}")
+        res, _ = sv_take(out, SV_AFTER, phase)
+        for tid, passed, evidence in res:
+            record(tid, *SV_TITLES[tid], passed, evidence)
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/sv/sg.err", timeout=60)
+        record(phase, f"Service skeleton, {phase[3:]} (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("SV-time", "Part SV's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
 
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
@@ -1682,7 +1823,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1728,8 +1869,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4") else None
+            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

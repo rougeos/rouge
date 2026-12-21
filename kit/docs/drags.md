@@ -4,13 +4,16 @@ An element can declare that it follows a drag (`follow`). While the drag is held
 thread draws the element where the app will put it, in the frame of each pointer input. The app
 still receives every `track` event and still places the element. Built in T135 as an opt-in.
 
-**Open: D70.** D70 prefers a late frame to a frame that shows what the app has not produced. A
-followed element shows, for one trip to the app and back, a place the app has not produced
-yet. Whether that is acceptable under D70, and so whether components declare `follow` by
-default, is the owner's decision. Until it is made, nothing declares `follow` by default but the
-Materials desktop example, which has a switch to turn it off. The slider declares it only with
-its `shouldFollowPointer` prop, which is shown beside today's slider in the canvas ("Slider: follows the
-pointer / today").
+**D206 (2026-12-21).** D70 prefers a late frame to a frame that shows what the app has not
+produced. A followed element shows, for one trip to the app and back, a place the app has not
+produced yet. The owner has accepted that for drags, within constraints the app declares, as an
+exception of the same kind as typed keys (D206). How the constraints are declared is a proposal
+for the owner ([proposals/drag-constraints.md](proposals/drag-constraints.md)), and so is code
+on the interface thread ([proposals/interface-thread-code.md](proposals/interface-thread-code.md)).
+Until the first is chosen and built, the form below stays: nothing declares `follow` by default
+but the Materials desktop example, which has a switch to turn it off, and the slider declares it
+only with its `shouldFollowPointer` prop, shown beside today's slider in the canvas ("Slider:
+follows the pointer / today").
 
 ## The problem
 
@@ -122,13 +125,10 @@ element, and it is bounded:
 frame from the input the commit names. So no frame shows the app's new place with the old
 offset.
 
-**What the owner decides (open).** Two options:
-
-- **(A) Opt-in per element.** The desktop's windows, the slider's knob and later the split
-  view's divider declare it. The recommendation.
-- **(B) As (A), with the components opting in only on macOS.** Our compositor would move whole
-  windows itself on our OS, as the window server does on macOS. The cost is a second path to
-  keep.
+**What the owner decided (D206).** Drags may follow the pointer, within declared constraints,
+and the constraints API is to take inspiration from Floating UI. The two options first put
+(opt-in per element, or opting in only on macOS) were overtaken by that answer; how components
+opt in follows the choice on the constraints proposal.
 
 ## What follows with it
 

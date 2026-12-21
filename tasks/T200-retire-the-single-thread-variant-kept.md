@@ -11,7 +11,16 @@ parent: T123
 
 ## Goal
 
-Since the thread model was decided (D76: the interface on its own thread, the app's JavaScript on a worker), the single-thread variant has been kept 'for comparison': a branch in launch.mjs, the --single flag of the cli, run_on_thread in the node host, a conformance test that no CI shard runs, and a patch on our renderer fork ('single-context variant'). Nothing uses it, it is not tested, and the fork patch is carried through every weekly rebase. Retire it: remove the variant from kit and the patch from the fork, and record it as a refinement of D76. The coordinator decides and writes the record; the fork change is the coordinator's commit.
+Since the thread model was decided (D76: the interface on its own thread, the app's JavaScript on a worker), the single-thread variant has been kept 'for comparison':
+- a branch in launch.mjs,
+- the --single flag of the cli,
+- run_on_thread in the node host,
+- a conformance test that no CI shard runs,
+- and a patch on our renderer fork ('single-context variant').
+
+Nothing uses it, it is not tested, and the fork patch is carried through every weekly rebase.
+
+Retire it: remove the variant from kit and the patch from the fork, and record it as a refinement of D76. The coordinator decides and writes the record; the fork change is the coordinator's commit.
 
 ## Done when
 

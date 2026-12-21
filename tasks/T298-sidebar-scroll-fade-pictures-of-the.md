@@ -1,0 +1,51 @@
+---
+id: T298
+title: Sidebar scroll fade: pictures of the scroll bar at the very top and the very bottom, to measure
+status: in-progress
+owner: scroll bar pictures agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T05:29Z
+---
+
+## Goal
+
+The owner, 2026-12-21:
+
+"Also, the new scrollfade options look 90% good. I just still don't like the scrollbar end state. Can you take screenshots with the scrollbar all the way to the top and all the way to the bottom so that I can measure and decide?"
+
+So: pictures of the sidebar with the scroll fade (the entries 'Sidebar: scroll fade (compare)' and '... scrolled to the end'), with the scroll bar showing, at rest at the very top and at the very bottom, exact to the pixel so that the owner can measure on them.
+
+For each: the opaque and the translucent sidebar, light and dark, at scale 2, from our renderer in a real window (the bar only shows after a scroll, so a still picture of the entry does not have it).
+
+With them, the numbers read from the same frames: the thumb's top and bottom against the content panel's top and bottom, against the first and last row, and against the window's edge and corner.
+
+Nothing is changed in the look by this task: it is pictures and measurements for the owner's decision.
+
+## Done when
+
+- [x] Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
+- [x] A table of the measured distances beside them
+- [ ] The owner has looked and said what the end state should be
+
+## Log
+
+- 2026-12-21T05:18Z started
+- 2026-12-21T05:21Z Method: the agent canvas (headless sway, our software painter) in the workflow's container on the remote build machine, on main.
+  - The entry opened, the stage at scale 2 (then 1), light and dark.
+  - Each sidebar list moved away and then to offset 0 or to its maximum through the inspect interface's scroll (as fade.edges does), which shows the bar; the window pictured 0.12 s later from the renderer, again a moment later, and once more after the bar has gone (to find the thumb by difference).
+- 2026-12-21T05:24Z First pictures read on the remote build machine (main at 180d000bc5): the thumb in each picture is black at alpha 0.50 over the sidebar (the token's full strength), and two pictures 0.07 s apart are identical in the bar's strip, so it is not mid-fade.
+  - At each end, a further scroll past it leaves every row where it was: the list is truly at offset 0 or at its maximum.
+- 2026-12-21T05:29Z Pictures and table delivered in the main checkout's gitignored build/t298/ (index.html, measurements.md, results.json; 38 window pictures with top and bottom crops, exact and x4).
+  - Set: scroll fade and today, opaque and translucent, top and bottom, light and dark, at scale 2 and at scale 1; and the fade's three other length options (opaque, light, scale 2).
+  - The length options do not move the bar: thumb at the same device pixels with all four.
+  - Faded sidebar, scale 2: thumb top on the panel's top (0), thumb bottom on the panel's bottom (0), 8 above the window's bottom edge; last row's bottom on the panel's bottom; thumb 6 wide, 3 in from the sidebar's right edge, 81 long. As the docs say (T167, T176).
+  - Today's sidebar: thumb top 8.5 below the panel's top, its bottom 4.5 above the window's bottom (3.5 below the panel's bottom). As the docs say.
+  - AppKit, for comparison (scrolling.md): 3 from the list's top, 10.5 above a window's bottom edge.
+  - Made on the remote build machine with the agent canvas, nothing on the owner's Mac; no commit, no branch.
+- 2026-12-21T05:29Z checked: Pictures at the top and at the bottom, light and dark, opaque and translucent, with the bar showing, in a folder the owner can open
+- 2026-12-21T05:29Z checked: A table of the measured distances beside them
+- 2026-12-21T05:29Z The pictures are in the main checkout's build/t298/ (index.html, measurements.md, results.json): 38 window pictures from our renderer with crops of each end. The coordinator opened the top and the bottom pictures and the table: the bar is drawn at its full strength and at the true ends.
+  - With the fade: the thumb's top is on the panel's top and its bottom on the panel's bottom (0 and 0), 8 points above the window's bottom; 6 wide, 3 from the sidebar's right edge.
+  - Today's sidebar: the thumb starts 8.5 points below the panel's top and ends 3.5 points below the panel's bottom (4.5 above the window's bottom).
+  - AppKit, for comparison: 3 from the top, 10.5 from the window's bottom.

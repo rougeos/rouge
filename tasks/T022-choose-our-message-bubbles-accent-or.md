@@ -23,13 +23,13 @@ Lean: 1
 
 ## Answer
 
-- 2026-12-17T01:43Z wrote: Check what is done in Studio. We use a variant of the accent. But also, we might change the accent per app, like Apple does, so that they have more personality.
+- 2026-12-17T01:43Z wrote: Check what is done in [the reference app]. We use a variant of the accent. But also, we might change the accent per app, like Apple does, so that they have more personality.
 
 ## Log
 
 - 2026-12-16T22:45Z blocked: waiting for the owner's choice
 - 2026-12-17T01:01Z choice: How are your own messages drawn in a thread?
-- 2026-12-17T01:43Z answered: Check what is done in Studio. We use a variant of the accent. But also, we might change the accent per app, like Apple does, so that they have more personality.
+- 2026-12-17T01:43Z answered: Check what is done in [the reference app]. We use a variant of the accent. But also, we might change the accent per app, like Apple does, so that they have more personality.
 - 2026-12-17T01:45Z done
 
 ## Result

@@ -21,7 +21,7 @@ import { createContext, useContext, useRef, useState, type FC, type ReactNode, t
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryFull, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
-import { CommandMenuBar, Icon, MenuBar, Text, pressable, useForced, type IconProps, type MenuTriggerProps } from "@rouge-kit/components";
+import { CommandMenuBar, Icon, MenuBar, Pressable, Text, type IconProps } from "@rouge-kit/components";
 import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { FILES_KEYMAP, FILES_MENUS } from "../files/commands.ts";
 import { Files } from "../files/files.tsx";
@@ -54,7 +54,6 @@ const OnBlack = createContext(false);
 interface MenuTitleProps {
   readonly label: string;
   readonly isBold?: boolean;
-  readonly t: MenuTriggerProps;
 }
 
 interface MenuTitlesProps {
@@ -242,7 +241,7 @@ const Cover = tiwi.view`
   inset-0
 `;
 
-const MenuTitleBox = tiwi.view`
+const MenuTitleBox = tiwi(Pressable)`
   flex
   flex-row
   items-center
@@ -253,15 +252,13 @@ const MenuTitleBox = tiwi.view`
 
   ${{
     look: {
-      plain: "active:bg-fill-2",
-      "plain-open": `
+      plain: `
         active:bg-fill-2
-        bg-fill-2
+        open:bg-fill-2
       `,
-      black: "active:bg-white/12",
-      "black-open": `
+      black: `
         active:bg-white/12
-        bg-white/12
+        open:bg-white/12
       `,
     },
   }}
@@ -369,7 +366,7 @@ const DockItem = tiwi.view`
   gap-1
 `;
 
-const Tile = tiwi.view`
+const Tile = tiwi(Pressable)`
   flex
   items-center
   justify-center
@@ -415,7 +412,7 @@ const TaskBar = tiwi.view`
   border-line-1
 `;
 
-const TaskButton = tiwi.view`
+const TaskButton = tiwi(Pressable)`
   flex
   flex-row
   items-center
@@ -462,11 +459,11 @@ const AppsIcon = tiwi.view`
 //
 
 const MenuTitle: FC<MenuTitleProps> = props => {
-  const { label, isBold, t } = props;
-  const forced = useForced(undefined);
+  const { label, isBold } = props;
   const isBlack = useContext(OnBlack);
+  // The press that opens its menu, its open state and its key come from the menu bar.
   return (
-    <MenuTitleBox {...pressable({ ...t, label }, forced)} $look={`${isBlack ? "black" : "plain"}${t.isOpen ? "-open" : ""}`}>
+    <MenuTitleBox label={label} $look={isBlack ? "black" : "plain"}>
       <Text $weight={isBold ? "semibold" : "normal"} $tone={isBlack ? "inherit" : undefined}>{label}</Text>
     </MenuTitleBox>
   );
@@ -477,15 +474,14 @@ const MenuTitle: FC<MenuTitleProps> = props => {
 const MenuTitles: FC<MenuTitlesProps> = props => {
   const { app, menus, commands, testID, defaultOpen, onAction } = props;
   if (commands) {
-    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m, t) => <MenuTitle label={m.title} t={t} />} />;
+    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={m.title} />} />;
   }
-  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m, t) => <MenuTitle label={m.title} t={t} />} />;
+  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={m.title} />} />;
 };
 
 const Status: FC<StatusProps> = props => {
   const { clock, end, testID } = props;
   const isBlack = useContext(OnBlack);
-  const forced = useForced(undefined);
   return (
     <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"}>
       <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} stroke={1.75} /></view>
@@ -493,7 +489,7 @@ const Status: FC<StatusProps> = props => {
       <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
       {clock?.isDoNotDisturb ? <view role="image" aria-label={strings.notifications.doNotDisturbOn}><Icon icon={bellOff} size={16} stroke={1.75} /></view> : null}
       {clock ? (
-        <MenuTitleBox ref={clock.focusRef} {...pressable({ onPress: clock.onPress, label: strings.notifications.center, isOpen: clock.isOpen, popup: "dialog", testID: `${testID}-clock` }, forced)} $look={`${isBlack ? "black" : "plain"}${clock.isOpen ? "-open" : ""}`}>
+        <MenuTitleBox ref={clock.focusRef} label={strings.notifications.center} isOpen={clock.isOpen} popup="dialog" testID={`${testID}-clock`} $look={isBlack ? "black" : "plain"} onPress={clock.onPress}>
           <Text $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
         </MenuTitleBox>
       ) : (
@@ -506,19 +502,17 @@ const Status: FC<StatusProps> = props => {
 
 const AppButton: FC<AppButtonProps> = props => {
   const { app, kind, isFocused, onPress } = props;
-  const forced = useForced(undefined);
   const name = MENUS[app].name;
-  const host = pressable({ onPress, label: name, testID: `desktop-${kind}-${app}` }, forced);
   if (kind === "dock") {
     return (
       <DockItem role="none">
-        <Tile {...host} $app={app}><Icon icon={ICON[app]} size={26} stroke={1.75} /></Tile>
+        <Tile label={name} testID={`desktop-${kind}-${app}`} $app={app} onPress={onPress}><Icon icon={ICON[app]} size={26} stroke={1.75} /></Tile>
         <Dot role="none" $on />
       </DockItem>
     );
   }
   return (
-    <TaskButton {...host} $focused={isFocused} aria-selected={isFocused}>
+    <TaskButton label={name} isSelected={isFocused} testID={`desktop-${kind}-${app}`} $focused={isFocused} onPress={onPress}>
       <TaskIcon role="none" $app={app}><Icon icon={ICON[app]} size={14} stroke={2} /></TaskIcon>
       <Text>{name}</Text>
     </TaskButton>

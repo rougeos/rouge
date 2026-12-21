@@ -11,7 +11,15 @@ parent: T101
 
 ## Goal
 
-D83 (owner, 2026-12-17): the compositor draws each cursor kind from its vector drawing at the display's scale, animates the busy cursors with the renderer at the display's rate, takes a kind by name from programs that use the cursor-shape protocol, recognises a standard cursor sent as pixels by programs that do not (how: Q98) and draws the vector one in its place, shows a program's own picture only when it is not a standard cursor, and always lets a program hide the pointer. For when the shell's compositor is built (D66); not started. Before it: measure which toolkits rescale a theme's cursor bitmaps, which settles Q98.
+D83 (owner, 2026-12-17): the compositor
+- draws each cursor kind from its vector drawing at the display's scale,
+- animates the busy cursors with the renderer at the display's rate,
+- takes a kind by name from programs that use the cursor-shape protocol,
+- recognises a standard cursor sent as pixels by programs that do not (how: Q98) and draws the vector one in its place,
+- shows a program's own picture only when it is not a standard cursor,
+- and always lets a program hide the pointer.
+
+For when the shell's compositor is built (D66); not started. Before it: measure which toolkits rescale a theme's cursor bitmaps, which settles Q98.
 
 ## Done when
 

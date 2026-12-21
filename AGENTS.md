@@ -39,6 +39,7 @@ Every piece of work has a task file in `tasks/`, and the board in the main check
 - While you work on a task, keep its file current with `tools/task`: `start` when you begin, `log` at each real step (a finding, a commit, a result of a check, a change of plan), `block` the moment you are waiting on someone, `check` as its "Done when" items become true. Do it as you go, not at the end: the point is that the board is true while the work is happening.
 - Always go through `tools/task`. It writes to the main checkout's `tasks/` folder; the copy of `tasks/` in your own worktree is not the board, so do not edit it.
 - Only the area's coordinator marks a task `done` (`--by coordinator`), after checking the work and landing it on `main`. A delegated agent that has finished logs its result and says so in its report.
+- A task's text is written to be read in the app, never as one block (owner, 2026-12-21: "I see some tasks that have big blobs of text with no new lines. Can you update them so that they're more readable?", and later that day: "I just need more newlines in the .md files."). A goal, a question and a result are short paragraphs and lists, one or two sentences a paragraph; the owner's words are their own paragraph, with who said them and when; a long log entry or `Done when` item goes on as `  - ` lines under its first line (`tools/task log` with text of several lines writes that). An old text is laid out with `tools/task reflow`, which refuses any change of words. The form is in [specs/14-task-board.md](specs/14-task-board.md), "How a task's text is written".
 - Task files are public like the rest of the repository: no secrets, personal details or local machine paths; name people by role.
 - The orchestrator commits `tasks/` to `main` when a task is created or done.
 
@@ -82,9 +83,12 @@ How a component is written, in `kit/` and in every app built on it (owner, 2026-
 - Every element's look is a named Tiwi component declared in the Style section (`tiwi.view`, `tiwi.text`, `tiwi(Base)`), one utility a line. No class strings in JSX: `className` is only for a single adjustment where a component from another module is used.
 - An arranging element starts from `Row` or `Column` and adds its own classes with `tiwi(Row)`; a variant is a `$` prop.
 - Props are an interface of `readonly` fields, required unless a caller truly has nothing to pass. Every boolean is a predicate (`isDisabled`, `hasSubmenu`), never a bare adjective. Values before handlers, general before specific. `undefined`, not `null`.
-- No spreading of props. No exported pieces of a component's styling. Parts are standalone prefixed exports (`DialogTitle`), never static properties.
+- No spreading of props, but one case inside the library: a control's own element takes what `usePressable` returned (D212). What a parent gives a pressable control (a menu's trigger) goes through `PressableContext`, and an app's own pressable element starts from `tiwi(Pressable)`. No exported pieces of a component's styling. Parts are standalone prefixed exports (`DialogTitle`), never static properties.
 - One component a file, the file named after it in lower camel case (`iconButton.tsx` exports `IconButton`). No helper, wrapper or file that is used once.
 - Rust follows the same three parts, with `tiwi!` as its style section.
+- An app's logic (data, live queries, writes, commands, the state of a request) is in controller hooks, `export const useName = controller(function useName(…) { … })` in `useName.ts` beside its component; components keep the UI logic (owner, 2026-12-21, D209: "let's also keep the idea of having the business logic in hooks that can be mocked, like in [the reference app]"). Rules and template: [kit/docs/app-structure.md](kit/docs/app-structure.md).
+- A canvas entry shows a whole screen over fake data by wrapping it in `<Fakes fakes={[fake(useName, …)]}>`; every component stays the app's own.
+- New component and app code is reviewed against [kit/docs/review-checklist.md](kit/docs/review-checklist.md).
 
 ## The owner's machine
 
