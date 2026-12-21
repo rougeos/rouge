@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:32Z
+updated: 2026-12-21T22:36Z
 ---
 
 ## Goal
@@ -281,3 +281,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
 - 2026-12-21T22:32Z OS coordinator: main's run 50850819379 on the play set's merge (583fd0dd) is green: every job, 84.5 min, the dev and lab tags moved. base/kit-play and its four cache entries (1.9 GB) deleted
 - 2026-12-21T22:32Z Making the Mac VM disk (build/mac-vm-kit) from main's run 50850819379, artifact image-aarch64.
   - That artifact is the TEST/dev image (os/docs/dev-image.md: the TEST image is the development image); dev-disk-aarch64 is the installer disk made from the same image.
+- 2026-12-21T22:36Z OS coordinator: on the lab PC (the RTX 5080 machine), updated to the image of main's run on the merge and restarted: 0 failed units, start in 15.8 s; the session shows the background, Tasks over the demo, and the development strip along the bottom with its five buttons (picture read through the KVM); the compositor's journal has the painter, the background and the strip in and READY=1 at 755 ms. On that 2560x1440 screen the first windows are smaller than the space above the strip, so the known fault (T351) does not show there

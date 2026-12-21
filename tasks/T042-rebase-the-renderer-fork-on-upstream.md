@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T22:31Z
+updated: 2026-12-21T22:35Z
 ---
 
 ## Goal
@@ -303,3 +303,21 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
   - Canvas at rest: a median of 1,223 MB against 1,360 MB (noisy, ±120 MB).
   - Canvas first frame: about 2.9 s warm at both pins.
   - Now: run 3's pictures against main's, and the gate report.
+- 2026-12-21T22:34Z Port (t042-port), 22:50. Gate run 3 read and sorted.
+  - 50858930926 on 303d7e7a: green on arm64, x86_64 and macOS, with the painter's job.
+  - Module size: arm64 37.88 MB (main 41.03), x86_64 43.11 MB (main 46.46), macOS 33.95 MB (main 34.93).
+  - Revert-proven checks: 29 rows; none failed; 25 had their checks found by name, passing. Of the other four, two are dropped patches and two are picture checks inside the green unit-pictures job.
+  - Pictures (arm64, against main's run 50823728912): 332 identical, 596 within 2 levels, 2 within 8, 32 real.
+  - The gate report goes to the coordinator now.
+- 2026-12-21T22:35Z Port (t042-port), 23:00. Gate report sent to the coordinator and to the T042 agent.
+  - Three of its claims were withdrawn in a follow-up because I could not back them: what each turned-off feature saves, the cause of the inline-runs change, and the exact label text.
+  - One finding is open for the coordinator: the animated-number column at scale 1.
+- 2026-12-21T22:35Z Gate report from the port agent, read by the coordinator (run verified: 50858930926 on 303d7e7a, 16 jobs, all green on arm64, x86_64 and macOS with the compositor job).
+  - Against main's pin:
+  - Native module: arm64 37.9 MB against 41.0 (7.7% smaller), x86_64 43.1 against 46.5, macOS 33.9 against 34.9.
+  - Tasks app at rest 169 to 170 MB against 175 to 178; its first frame 46 to 51 ms warm against 47 to 49 (77 ms on the cold first start). Canvas at rest and first frame: no worse, noisy.
+  - A cold build of the module on the workflow: 4m43s at 3.15 GB; on the remote machine 1m32s at 3.25 GB against 1m54s at 5.93 GB at main's pin.
+  - Pictures (962 on arm64): 332 identical, 598 within anti-aliasing noise, 32 real differences in 9 entries.
+  - Pictures looked at by the coordinator from crops: Hebrew text is drawn at regular weight at the port where main draws it bold beside regular Latin (an improvement); the animated number entries have the steady-width column 5 to 9 pt closer to the plain one, and the whole row a few points left: not explained yet, and it is a component designed with the owner, so its cause is found before any reference moves.
+  - The 29 proven-by-revert rows: 25 pass by name, 2 are dropped patches, 2 are picture checks inside the green pictures job.
+  - Remaining before the gate is put to the owner: the cause of the animated number difference; main merged; VoiceOver on the macOS test machine at both pins; the coordinator's own start on the Mac.

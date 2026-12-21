@@ -5,7 +5,7 @@ status: in-progress
 owner: checks agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:32Z
+updated: 2026-12-21T22:35Z
 ---
 
 ## Goal
@@ -111,3 +111,4 @@ Three checks failed once each in main's two kit runs of 2026-12-21 afternoon (50
   - The other test scripts that end with process.exit, run 300 times each on the remote machine, niced: 0 stalls each for window-corner, toolbar-size, shadows-elevation, shadows-window-macos, gradients, code-view and window-layout (each as CI runs it), and for gray and icons-at-1x-drawn (CI runs neither). checks.mjs already ends by itself (0 of 300; its comment records the same lock-up, found before). cap-centring did not run as CI runs it under my harness (exit 1, no session), so it is not measured. corners-vs-reference and shadows-vs-browser need resvg and a Chromium, and CI runs neither. So no other script is converted.
   - With --no-concurrent-recompilation, inline-text.mjs stalled on every run (36 of 36 before I stopped it).
   - Panning on the remote machine (18 cores, 6 runs of the switch bench): no revisit slowdown. Round 1 took 1.97 to 2.61 frames against 2.13 to 2.54 for round 0, and React's render is about half of each switch (16 to 22 ms). Now on 4 held cores with Node's GC traced (remote 20261221-223216-8ec4).
+- 2026-12-21T22:35Z Main merged into kit/t356-flaky-checks after T359's three shards. fallback-fonts is last in shard 3; shards.py check passes (38 parts in 3 shards). Head 9c6a9910 with x86_64; its run replaces the one on 42ffe0e3. cap-centring is not measured in the process.exit pass: under my harness it did not run as CI runs it.
