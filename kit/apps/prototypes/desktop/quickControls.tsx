@@ -32,7 +32,7 @@ import {
   headphones, keyboard, leaf, lock, monitor, moon, mouse, plane, speaker, sunDim, sunset, volume2, wifi as wifiIcon, wifiHigh, wifiLow,
 } from "@rouge-kit/icons";
 import { Button, Column, Icon, Pressable, Row, Switch } from "@rouge-kit/components";
-import { LevelBar } from "./levelBar.tsx";
+import { LevelBar, type LevelBarLook } from "./levelBar.tsx";
 import { QuickTile, type QuickTileShape, type QuickTileState } from "./quickTile.tsx";
 import { strings } from "./strings.ts";
 
@@ -84,6 +84,13 @@ const S = strings.quick;
 /** How long turning a radio on stays busy in this prototype (ms). */
 const BUSY = 1200;
 
+/** The height of the tiles and the bars in each layout (pt), which a detail keeps so that the
+ *  notices under it do not move (the owner, 2026-12-21: "When click on the wifi arrow (or
+ *  bluetooth, or other), don't shift the notifications up. Keep the same space that the control
+ *  center occupied."). Measured when a detail opens; these stand in for a detail open from the
+ *  start, before anything was drawn. */
+const HEIGHT: Record<QuickControlsLayout, number> = { pairs: 404, round: 396, sizes: 340 };
+
 const NETWORKS: readonly Choice[] = [
   { id: "Home", label: "Home", note: "", icon: wifiHigh, isLocked: true },
   { id: "Studio 5G", label: "Studio 5G", note: "", icon: wifiHigh, isLocked: true },
@@ -121,6 +128,8 @@ const OUTPUTS: readonly Choice[] = [
 
 interface QuickControlsProps {
   readonly layout: QuickControlsLayout;
+  /** How the brightness and volume bars look (levelBar.tsx). */
+  readonly sliderLook: LevelBarLook;
   readonly isDoNotDisturb: boolean;
   /** Still pictures: a detail open from the start. */
   readonly initialDetail?: QuickDetailKind;
@@ -135,6 +144,8 @@ interface QuickControlsProps {
 
 interface QuickControlsDetailProps {
   readonly detail: Detail;
+  /** The space the tiles and the bars took (pt), which the detail keeps. */
+  readonly height: number;
   readonly backRef: RefObject<HostNode | null>;
   readonly testID: string;
   readonly onBack: () => void;
@@ -211,6 +222,12 @@ const OutputButton = tiwi(Pressable)`
 
 const DetailBox = tiwi(Column)`
   gap-1
+`;
+
+// The choices scroll when they need more than the space the tiles left.
+const ChoicesScroll = tiwi.scroll`
+  grow
+  min-h-0
 `;
 
 const DetailHeader = tiwi(Row)`
@@ -318,11 +335,11 @@ const DetailFooter = tiwi(Row)`
 /** A detail in place of the tiles: a way back with its title, the setting's switch, the choices,
  *  and the setting's page in Settings. */
 const QuickControlsDetail: FC<QuickControlsDetailProps> = props => {
-  const { detail, backRef, testID, onBack } = props;
+  const { detail, height, backRef, testID, onBack } = props;
   const { title, isOn, choices, chosen, settings, onSwitch, onChoose } = detail;
 
   return (
-    <DetailBox role="group" aria-label={title} keys={["Escape"]} onKeyDown={() => onBack()} testID={testID}>
+    <DetailBox role="group" aria-label={title} keys={["Escape"]} style={{ h: height }} onKeyDown={() => onBack()} testID={testID}>
       <DetailHeader role="none">
         <Back ref={backRef} label={S.back(title)} testID={`${testID}-back`} onPress={onBack}>
           <Icon icon={chevronLeft} size={16} stroke={2} />
@@ -330,26 +347,28 @@ const QuickControlsDetail: FC<QuickControlsDetailProps> = props => {
         <DetailTitle role="heading">{title}</DetailTitle>
         {isOn === undefined ? null : <Switch label={title} isChecked={isOn} size="small" testID={`${testID}-switch`} onChange={onSwitch} />}
       </DetailHeader>
-      {isOn === false ? null : (
-        <Choices role="list" aria-label={title}>
-          {choices.map(c => {
-            const isChosen = chosen.includes(c.id);
-            return (
-              <ChoiceRow key={c.id} label={c.note ? `${c.label}, ${c.note}` : c.label} isPressed={isChosen} testID={`${testID}-${c.id}`} onPress={() => onChoose(c.id)}>
-                <ChoiceIcon role="none" $look={isChosen ? "chosen" : "plain"}><Icon icon={c.icon} size={14} stroke={2} /></ChoiceIcon>
-                <ChoiceTexts role="none">
-                  <ChoiceName>{c.label}</ChoiceName>
-                  {c.note ? <ChoiceNote>{c.note}</ChoiceNote> : null}
-                </ChoiceTexts>
-                <Mark role="none">
-                  {c.isLocked ? <Icon icon={lock} size={12} stroke={2} /> : null}
-                  {isChosen ? <Icon icon={check} size={14} stroke={2.25} /> : null}
-                </Mark>
-              </ChoiceRow>
-            );
-          })}
-        </Choices>
-      )}
+      <ChoicesScroll scrollBar testID={`${testID}-choices`}>
+        {isOn === false ? null : (
+          <Choices role="list" aria-label={title}>
+            {choices.map(c => {
+              const isChosen = chosen.includes(c.id);
+              return (
+                <ChoiceRow key={c.id} label={c.note ? `${c.label}, ${c.note}` : c.label} isPressed={isChosen} testID={`${testID}-${c.id}`} onPress={() => onChoose(c.id)}>
+                  <ChoiceIcon role="none" $look={isChosen ? "chosen" : "plain"}><Icon icon={c.icon} size={14} stroke={2} /></ChoiceIcon>
+                  <ChoiceTexts role="none">
+                    <ChoiceName>{c.label}</ChoiceName>
+                    {c.note ? <ChoiceNote>{c.note}</ChoiceNote> : null}
+                  </ChoiceTexts>
+                  <Mark role="none">
+                    {c.isLocked ? <Icon icon={lock} size={12} stroke={2} /> : null}
+                    {isChosen ? <Icon icon={check} size={14} stroke={2.25} /> : null}
+                  </Mark>
+                </ChoiceRow>
+              );
+            })}
+          </Choices>
+        )}
+      </ChoicesScroll>
       <DetailFooter role="none">
         <Button size="small" variant="light" testID={`${testID}-settings`}>{settings}</Button>
       </DetailFooter>
@@ -358,7 +377,7 @@ const QuickControlsDetail: FC<QuickControlsDetailProps> = props => {
 };
 
 export const QuickControls: FC<QuickControlsProps> = props => {
-  const { layout, isDoNotDisturb, initialDetail, forcedStates, tilesRef, testID, onDoNotDisturb } = props;
+  const { layout, sliderLook, isDoNotDisturb, initialDetail, forcedStates, tilesRef, testID, onDoNotDisturb } = props;
   const [wifi, setWifi] = useState<"on" | "off" | "busy">("on");
   const [network, setNetwork] = useState("Home");
   const [bluetooth, setBluetooth] = useState<"on" | "off" | "busy">("on");
@@ -374,6 +393,9 @@ export const QuickControls: FC<QuickControlsProps> = props => {
   const [volume, setVolume] = useState(0.56);
   const [output, setOutput] = useState("speakers");
   const [detail, setDetail] = useState<QuickDetailKind | undefined>(initialDetail);
+  // The space the tiles and the bars take, kept by a detail.
+  const layoutRef = useRef<HostNode | null>(null);
+  const [held, setHeld] = useState(HEIGHT[layout]);
 
   // Turning a radio on: busy for a moment, then on.
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -405,7 +427,12 @@ export const QuickControls: FC<QuickControlsProps> = props => {
       setFocusTo(undefined);
     }
   }, [focusTo, detail]);
-  const open = (d: QuickDetailKind) => { setDetail(d); setFocusTo("back"); };
+  const open = (d: QuickDetailKind) => {
+    const r = layoutRef.current ? native.rect(layoutRef.current) : null;
+    setHeld(r ? r[3] : HEIGHT[layout]);
+    setDetail(d);
+    setFocusTo("back");
+  };
   const back = () => { setFocusTo(detail); setDetail(undefined); };
 
   const airplane = () => {
@@ -523,19 +550,19 @@ export const QuickControls: FC<QuickControlsProps> = props => {
   const out = OUTPUTS.find(o => o.id === output)!;
 
   return (
-    <Layout role="group" aria-label={S.controlCenter} testID={testID}>
+    <Layout ref={layoutRef} role="group" aria-label={S.controlCenter} measure testID={testID}>
       {detail ? (
-        <QuickControlsDetail detail={details[detail]} backRef={backRef} testID={`${testID}-detail`} onBack={back} />
+        <QuickControlsDetail detail={details[detail]} height={held} backRef={backRef} testID={`${testID}-detail`} onBack={back} />
       ) : (
         <>
           <Tiles role="group" aria-label={S.tiles} focusGroup testID={`${testID}-tiles`}>
             {grid}
           </Tiles>
           <Bars role="none">
-            <LevelBar label={S.brightness} icon={sunDim} value={brightness} testID={`${testID}-brightness`} onChange={setBrightness} />
+            <LevelBar label={S.brightness} icon={sunDim} value={brightness} look={sliderLook} testID={`${testID}-brightness`} onChange={setBrightness} />
             <SoundRow role="none">
               <VolumeBox role="none">
-                <LevelBar label={S.volume} icon={volume2} value={volume} testID={`${testID}-volume`} onChange={setVolume} />
+                <LevelBar label={S.volume} icon={volume2} value={volume} look={sliderLook} testID={`${testID}-volume`} onChange={setVolume} />
               </VolumeBox>
               <OutputButton ref={openers.output} label={S.outputOf(out.label)} popup="dialog" testID={`${testID}-output`} onPress={() => open("output")}>
                 <Icon icon={out.icon} size={16} stroke={1.75} />

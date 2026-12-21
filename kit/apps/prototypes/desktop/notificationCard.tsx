@@ -30,12 +30,15 @@ import { Poster } from "../materials/poster.tsx";
 //
 
 /** Where the card is drawn: floating over the screen, a row of a center's list on its material,
- *  or a notice straight on the black column (T225: no card, separated by space and type). */
+ *  or a notice in its own box on the black column (T225; the owner, 2026-12-21: "The
+ *  notifications themselves should have their background and box around, not directly the black
+ *  background. It's the sections that I didn't want to have their own box."). */
 export type NotificationCardPlace = "banner" | "center" | "column";
 
-/** When the controls (the close control and the actions) show: always, or only under the pointer
- *  and while the keyboard is in the card. */
-export type NotificationCardControls = "always" | "hover";
+/** When the controls (the close control and the actions) show: always, under the text; or only
+ *  under the pointer and while the keyboard is in the card, laid over the card's end (`hover`);
+ *  or laid over as under the pointer, for a still picture (`shown`). */
+export type NotificationCardControls = "always" | "hover" | "shown";
 
 //
 // Constants.
@@ -102,10 +105,8 @@ const Card = tiwi(Column)`
       `,
       column: `
         w-full
-        py-1
-        ps-3
-        pe-0
-        rounded-none
+        ps-4
+        bg-surface-2
       `,
     },
     critical: `
@@ -114,16 +115,22 @@ const Card = tiwi(Column)`
   }}
 `;
 
-// A Row that presses: Row's own classes, then its own.
+// A Row that presses: Row's own classes, then its own. With the controls always there, room is
+// kept at its end for the close control; under the pointer, they lie over its end instead.
 const Main = tiwi(Pressable)`
   flex
   flex-row
   min-w-0
   items-start
   gap-2.5
-  pe-6
   rounded-lg
   corner-continuous
+
+  ${{
+    reserved: `
+      pe-6
+    `,
+  }}
 `;
 
 const Tile = tiwi.view`
@@ -215,11 +222,11 @@ const Body = tiwi.text`
   }}
 `;
 
-// Not yet seen (T225's column): a dot in the start gutter, level with the first line.
+// Not yet seen (T225's column): a dot in the box's start padding, level with the first line.
 const Unread = tiwi.view`
   absolute
-  top-[9px]
-  start-0
+  top-[17px]
+  start-[3px]
   size-1.5
   rounded-full
   bg-accent
@@ -274,6 +281,64 @@ const ReplyField = tiwi.view`
   grow
 `;
 
+// The controls under the pointer (the owner, 2026-12-21: "The controls on hover shouldn't change
+// the layout. Let's have them be on the right, and have them fade the last line of text to their
+// left."): laid over the card's end, the close control at the top (over the time) and the actions
+// at the bottom (over the last line), each on the card's own color, which a ramp at its start
+// fades the text into. Nothing under them moves.
+const OverTop = tiwi(Row)`
+  absolute
+  top-2
+  end-2
+  items-center
+`;
+
+const OverBottom = tiwi(Row)`
+  absolute
+  bottom-2
+  end-2
+  items-end
+`;
+
+const Ramp = tiwi.view`
+  self-stretch
+  w-8
+
+  ${{
+    place: {
+      banner: `
+        bg-linear-to-r
+        from-frosted-2/0
+        to-frosted-2
+      `,
+      center: `
+        bg-linear-to-r
+        from-frosted-2/0
+        to-frosted-2
+      `,
+      column: `
+        bg-linear-to-r
+        from-surface-2/0
+        to-surface-2
+      `,
+    },
+  }}
+`;
+
+const Cover = tiwi(Row)`
+  items-center
+  gap-1.5
+  ps-1
+
+  ${{
+    place: {
+      banner: `bg-frosted-2`,
+      center: `bg-frosted-2`,
+      column: `bg-surface-2`,
+    },
+  }}
+`;
+
 //
 // Component.
 //
@@ -288,7 +353,8 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
   const source = SOURCES[notice.source];
   const name = S.named(source.name, notice.title);
   const role = !isAnnounced ? "listitem" : notice.isCritical ? "alert" : "status";
-  const isShown = controls === "always" || isOver || hasKeyboard || isReplying;
+  const isOverlaid = controls !== "always";
+  const isShown = controls !== "hover" || isOver || hasKeyboard || isReplying;
   const act = (id: string) => (id === "reply" && notice.replyTo !== undefined ? setIsReplying(true) : onAction(id, undefined));
   const send = (text: string) => { if (text.trim()) onAction("reply", text.trim()); };
   // From the keyboard: Delete clears a row or closes a banner; Escape also closes a banner (in
@@ -313,6 +379,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
         testID={`${testID}-open`}
         onPress={onOpen}
         onKeyDown={onMainKey}
+        $reserved={!isOverlaid}
       >
         {isSourceHidden ? null : (
           <Tile role="none" $source={notice.isCritical ? "critical" : notice.source}>
@@ -346,17 +413,35 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
           </ReplyField>
           <Button size="small" variant="primary" isDisabled={!reply.trim()} testID={`${testID}-send`} onPress={() => send(reply)}>{S.send}</Button>
         </Reply>
-      ) : notice.actions.length === 0 || !isShown ? null : (
+      ) : notice.actions.length === 0 || !isShown || isOverlaid ? null : (
         <Actions role="none" $flush={isSourceHidden} testID={`${testID}-actions`}>
           {notice.actions.map(a => (
             <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
           ))}
         </Actions>
       )}
-      {isShown ? (
+      {isShown && !isOverlaid ? (
         <CloseSpot role="none" $tight={place === "column"}>
           <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
         </CloseSpot>
+      ) : null}
+      {isShown && isOverlaid && !isReplying && notice.actions.length > 0 ? (
+        <OverBottom role="none" testID={`${testID}-actions`}>
+          <Ramp role="none" $place={place} />
+          <Cover role="none" $place={place}>
+            {notice.actions.map(a => (
+              <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
+            ))}
+          </Cover>
+        </OverBottom>
+      ) : null}
+      {isShown && isOverlaid ? (
+        <OverTop role="none">
+          <Ramp role="none" $place={place} />
+          <Cover role="none" $place={place}>
+            <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
+          </Cover>
+        </OverTop>
       ) : null}
     </Card>
   );

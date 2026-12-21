@@ -8,10 +8,11 @@
 // - `controls`: the side panel with T193's quick controls above the list, opened from the
 //   clock, for the case the owner picks a gathered panel there (Windows 11 and GNOME gather the
 //   controls in a panel of their own; this puts the two in one).
-// - `column`: the controls and the list straight on the black beside the cropped desktop (T225),
-//   the owner's choice of 2026-12-21: no cards or boxes, always in the dark treatment (as the
-//   bar), each notice separated from the next by space and type, not by a box; `noticeLook`
-//   says whether each notice keeps its app's tile or sits under its app's name.
+// - `column`: the controls and the list on the black beside the cropped desktop (T225), the
+//   owner's choice of 2026-12-21, always in the dark treatment (as the bar): the sections (the
+//   Control Center, the headings, an app's name) straight on the black with no box, each notice
+//   in a box of its own; `noticeLook` says whether each notice keeps its app's tile or sits under
+//   its app's name.
 // It is drawn on the popup material (frosted-2 over the popup blur, a hairline, the menu
 // shadow), and appears and goes without motion. A group of two or more notices from one app shows
 // the newest, with a button for the others; its header clears the group. Clear All clears
@@ -178,12 +179,15 @@ const Scroller = tiwi.scroll`
   min-h-0
 `;
 
+// On the black, each notice in its own box (the owner, 2026-12-21), the boxes in line with the
+// Control Center's tiles; the sections (the headings, an app's name) have none.
 const Items = tiwi(Column)`
   gap-2
 
   ${{
     spaced: `
-      gap-4
+      gap-3
+      ps-3
     `,
   }}
 `;
@@ -200,7 +204,7 @@ const GroupHeader = tiwi(Row)`
 
   ${{
     gutter: `
-      ps-3
+      ps-0
       gap-1.5
     `,
   }}

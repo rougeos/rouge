@@ -44,11 +44,13 @@ const APPS: AppId[] = ["files", "messages"];
 const ICON: Record<AppId, IconProps["icon"]> = { files: folder, messages: messageCircle };
 
 /** The crop's motion as proposed (T225, after the owner's "I want a softer end for the curve of
- *  the movement, and I want the control under to be revealed with a zoom + fade in"). PROVISIONAL:
- *  the curve stands until the system's standard curves are set (T291). A critically damped
- *  spring of 0.45 s: the edge leaves at once and eases into rest, its steps shrinking to nothing
- *  (95% of the way at 0.34 s, the last half point at 0.68 s); the content from 96%, 60 ms behind. */
-export const CROP_MOTION: DesktopCropMotion = { edge: [0.45, 0], zoomFrom: 0.96, revealDelay: 60 };
+ *  the movement, and I want the control under to be revealed with a zoom + fade in", then, T193:
+ *  "Let's try changing the transition to 0.3s, and also, let's try using a blur-fade on the
+ *  content instead of just fade"). PROVISIONAL: the curve stands until the system's standard
+ *  curves are set (T291). A critically damped spring of 0.3 s: the edge leaves at once and eases
+ *  into rest, its steps shrinking to nothing; the content zooms from 96% on the same spring and
+ *  comes in with a blur fade of 0.3 s, 60 ms behind. */
+export const CROP_MOTION: DesktopCropMotion = { edge: [0.3, 0], zoomFrom: 0.96, revealDelay: 60 };
 
 // On the black bar, the menu titles and the status take the dark appearance's inks: primary
 // (white at 90%), the open title on fill-2 (white at 12%).
@@ -99,6 +101,10 @@ interface AppButtonProps {
 export interface DesktopClock {
   readonly isOpen: boolean;
   readonly isDoNotDisturb: boolean;
+  /** One button for the clock and the Control Center (the owner, 2026-12-21: "Let's have a
+   *  combined center + clock button"): the Control Center's icon before the time, opening the
+   *  one column of the controls and the notifications. Without it, the clock alone. */
+  readonly hasControls?: boolean;
   /** The clock's control, for the focus to go back to when its panel closes (T225). */
   readonly focusRef?: RefObject<HostNode | null>;
   readonly onPress: () => void;
@@ -141,6 +147,8 @@ export interface DesktopCrop {
   /** Drawn on the black beside the area, under the bar: mounted while open, and while closing
    *  until the edge has covered it. */
   readonly panel: ReactNode;
+  /** The panel's content has appeared (after the reveal's delay): the focus may move into it. */
+  readonly onReveal?: () => void;
   /** While open, a press anywhere on the area: on the wallpaper, a window or the dock. The press
    *  goes to nothing under it (the owner, 2026-12-21: "Escape and click anywhere on desktop
    *  closes: yes (doesn't give the click to an app)"); the panel closes. */
@@ -226,11 +234,28 @@ const CropPanel = tiwi.view`
   absolute
 `;
 
-// What the panel shows, revealed by a zoom and a fade (the values in style, they follow the crop's
-// motion), growing from its top, under the bar.
+// What the panel shows, revealed by a zoom (the scale in style, on the crop's spring), growing
+// from its top, under the bar; and, inside it, a blur fade as the content comes and goes (the
+// owner, 2026-12-21, T193: "let's try using a blur-fade on the content instead of just fade"),
+// in the 0.3 s they asked for the transition.
 const CropReveal = tiwi.view`
   w-full
   h-full
+`;
+
+const CropAppear = tiwi.view`
+  w-full
+  h-full
+
+  ${{
+    moves: `
+      enter-fade
+      exit-fade
+      blur-fade
+      duration-300
+      ease-out
+    `,
+  }}
 `;
 
 // Over the cropped area while the panel is open: a press anywhere on the area closes the panel
@@ -315,6 +340,13 @@ const MenuTitleBox = tiwi(Pressable)`
       `,
     },
   }}
+`;
+
+// The Control Center's icon at the start of the combined clock button, a little apart from the time.
+const ClockIcon = tiwi.view`
+  flex
+  items-center
+  me-2
 `;
 
 // The global menu bar: the focused app's name and menus at the start, the status at the end.
@@ -547,7 +579,8 @@ const Status: FC<StatusProps> = props => {
       ) : null}
       {clock?.isDoNotDisturb ? <view role="image" aria-label={strings.notifications.doNotDisturbOn}><Icon icon={bellOff} size={16} stroke={1.75} /></view> : null}
       {clock ? (
-        <MenuTitleBox ref={clock.focusRef} label={strings.notifications.center} isOpen={clock.isOpen} popup="dialog" testID={`${testID}-clock`} $look={isBlack ? "black" : "plain"} onPress={clock.onPress}>
+        <MenuTitleBox ref={clock.focusRef} label={clock.hasControls ? strings.notifications.centerAndControls : strings.notifications.center} isOpen={clock.isOpen} popup="dialog" testID={`${testID}-clock`} $look={isBlack ? "black" : "plain"} onPress={clock.onPress}>
+          {clock.hasControls ? <ClockIcon role="none"><Icon icon={slidersHorizontal} size={16} stroke={1.75} /></ClockIcon> : null}
           <Text $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
         </MenuTitleBox>
       ) : (
@@ -563,7 +596,7 @@ const Status: FC<StatusProps> = props => {
  *  hidden at once when closing, on the same spring. Without motion, everything lands at once. */
 const CropColumn: FC<CropColumnProps> = props => {
   const { crop, top, testID } = props;
-  const { width, isOpen, screenWidth, screenHeight, motion, panel } = crop;
+  const { width, isOpen, screenWidth, screenHeight, motion, panel, onReveal } = crop;
   const [isShown, setIsShown] = useState(isOpen);
   const [isRevealed, setIsRevealed] = useState(isOpen);
   useEffect(() => {
@@ -578,24 +611,21 @@ const CropColumn: FC<CropColumnProps> = props => {
     const t = setTimeout(() => setIsShown(false), motion ? motion.edge[0] * 1500 : 0);
     return () => clearTimeout(t);
   }, [isOpen]);
+  const isFull = motion ? isRevealed && isOpen : isOpen;
+  useEffect(() => {
+    if (isFull) {
+      onReveal?.();
+    }
+  }, [isFull]);
   if (!isOpen && !(motion && isShown)) {
     return null;
   }
-  const isFull = motion ? isRevealed && isOpen : isOpen;
   const zoom = motion ? motion.zoomFrom : 1;
-  // The fade starts from 1%, not from nothing: an element at no opacity cannot take the focus,
-  // and the column takes it as it opens, before the fade has begun. 1% of the column's ink on
-  // the black is under three levels of 255, not seen.
 
   return (
     <CropPanel role="none" style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top }}>
-      <CropReveal
-        role="none"
-        spring={motion?.edge}
-        style={{ opacity: isFull ? 1 : 0.01, scale: isFull ? 1 : zoom, transformOrigin: "top" }}
-        testID={`${testID}-reveal`}
-      >
-        {panel}
+      <CropReveal role="none" spring={motion?.edge} style={{ scale: isFull ? 1 : zoom, transformOrigin: "top" }} testID={`${testID}-reveal`}>
+        {isFull ? <CropAppear role="none" testID={`${testID}-appear`} $moves={!!motion}>{panel}</CropAppear> : null}
       </CropReveal>
     </CropPanel>
   );

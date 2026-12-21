@@ -146,7 +146,7 @@ const Layouts: FC = () => {
           <Pane key={l.value}>
             <Caption>{l.label}</Caption>
             <Black appearance="dark" testID={`cc-${l.value}`}>
-              <QuickControls layout={l.value} isDoNotDisturb={isDoNotDisturb} testID={`cc-${l.value}-controls`} onDoNotDisturb={setIsDoNotDisturb} />
+              <QuickControls layout={l.value} sliderLook="overlay" isDoNotDisturb={isDoNotDisturb} testID={`cc-${l.value}-controls`} onDoNotDisturb={setIsDoNotDisturb} />
             </Black>
             <Caption>{l.note}</Caption>
           </Pane>
@@ -190,7 +190,7 @@ const Details: FC = () => (
     {DETAILS.map(d => (
       <Pane key={d.detail}>
         <Black appearance="dark">
-          <QuickControls layout="pairs" isDoNotDisturb={false} initialDetail={d.detail} testID={`cc-detail-${d.detail}`} onDoNotDisturb={noop} />
+          <QuickControls layout="pairs" sliderLook="overlay" isDoNotDisturb={false} initialDetail={d.detail} testID={`cc-detail-${d.detail}`} onDoNotDisturb={noop} />
         </Black>
         <Caption>{d.caption}</Caption>
       </Pane>

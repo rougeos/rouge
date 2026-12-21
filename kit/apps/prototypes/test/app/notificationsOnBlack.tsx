@@ -54,10 +54,12 @@ const App: FC = () => {
   const panelRef = useRef<HostNode | null>(null);
   const controlCenterRef = useRef<HostNode | null>(null);
   const tilesRef = useRef<HostNode | null>(null);
+  // The column's content comes in a moment after it opens (its blur fade): the focus moves then.
+  const [revealed, setRevealed] = useState(0);
   useEffect(() => {
     const target = opener === "controls" ? tilesRef.current : panelRef.current;
     if (isOpen && target) native.focus(target);
-  }, [isOpen, opener]);
+  }, [isOpen, opener, revealed]);
   const close = () => {
     setIsOpen(false);
     const back = opener === "controls" ? controlCenterRef.current : clockRef.current;
@@ -74,7 +76,7 @@ const App: FC = () => {
       isDoNotDisturb={isDoNotDisturb}
       noticeControls="always"
       noticeLook="under-app"
-      quickControls={<QuickControls layout="pairs" isDoNotDisturb={isDoNotDisturb} tilesRef={tilesRef} testID="ob-cc" onDoNotDisturb={setIsDoNotDisturb} />}
+      quickControls={<QuickControls layout="pairs" sliderLook="overlay" isDoNotDisturb={isDoNotDisturb} tilesRef={tilesRef} testID="ob-cc" onDoNotDisturb={setIsDoNotDisturb} />}
       height={H - FRAME.h}
       testID="ob-panel"
       focusRef={panelRef}
@@ -97,7 +99,7 @@ const App: FC = () => {
         barFrame={FRAME}
         clock={{ isOpen: isOpen && opener === "clock", isDoNotDisturb, focusRef: clockRef, onPress: () => press("clock") }}
         controlCenter={{ isOpen: isOpen && opener === "controls", focusRef: controlCenterRef, onPress: () => press("controls") }}
-        crop={{ width: PANEL, isOpen, screenWidth: W, screenHeight: H, edgeRadius: 16, motion: CROP_MOTION, isDockRecentered: false, panel, onDesktopPress: () => setIsOpen(false) }}
+        crop={{ width: PANEL, isOpen, screenWidth: W, screenHeight: H, edgeRadius: 16, motion: CROP_MOTION, isDockRecentered: false, panel, onReveal: () => setRevealed(n => n + 1), onDesktopPress: () => setIsOpen(false) }}
         testID="ob"
       />
     </Screen>
