@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T08:56Z
+updated: 2026-12-21T09:04Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -93,3 +93,5 @@ A number whose digits move when it changes, as when counting down a time; an all
   - We should have an option to clip the animation or not. Right now it's clipped to the text bounds, but this is an effect that we'll often want to not clip.'
   - What the coordinator found before answering: the blur is in the build the owner runs, but for digits the by-size rule gives its floor, 2 points, and the row clips to its line, which cuts what blur there is; and the check reads the radius a digit is drawn with, not pixels, and the new build was never seen moving on the Mac's GPU. So 'not seeing it' is most likely real. Handled as a design round on this task.
 - 2026-12-21T08:56Z preview: canvas kit/t283-round3: Animated number; Blur fade
+- 2026-12-21T09:02Z Round 3, step 1: the blur is drawn on the Mac's GPU path. An off-screen render (snapshot-mac) held in the middle of a 6 s roll and fade shows the 300 pt panel leaving blurred by about 12 pt beside a sharp plain fade, and 48 pt digits blurred as they roll (about 3.5 pt by size), sharp with the plain fade; clipped to the line, most of both digits is cut away.
+- 2026-12-21T09:04Z Owner, 2026-12-21, after trying the radius control in the canvas: 'With a 12pt blur it's not bad. But I won't be able to fully judge until we get the unclip option.' Passed to the agent: the clip option first.

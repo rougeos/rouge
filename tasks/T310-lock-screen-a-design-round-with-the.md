@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T09:01Z
+updated: 2026-12-21T09:05Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -36,6 +36,14 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-21T09:01Z agent, iteration 2: The person, name and field are now centered in the space under the time; 'Signed in' has a switch in the panel: under the field (shown now) or under the name, with its space taken back when nobody is signed in
   - choose Tomás (TR) in the bar to see a person with no session; the bar and the time are still to come
   - waiting for: which place for 'Signed in', and whether the height is right
+- 2026-12-21T09:02Z agent, iteration 3: The other people are out of the bar, to its left; the bar is 32 pt tall (it was 37) and the pictures 32 pt to match (they were 28)
+  - inside the bar the icons are now as far from its ends as from its top and bottom (the bar's distance from the screen's top and right edges was already equal, 24 pt)
+  - waiting for: the bar; the time is next (a shader change, so a rebuild)
+- 2026-12-21T09:03Z owner: Much better for the layout. Wifi is probably going to be an icon, so users can click an have a menu to pick a network. So it might be only the battery to the left of the buttons.
+- 2026-12-21T09:03Z agent, state: seen
+- 2026-12-21T09:03Z agent, state: working on it: wifi as a button with a menu of networks; the time's lighting is being made tunable (a rebuild, after this)
+- 2026-12-21T09:05Z agent, iteration 4: Wi-Fi is now a button with a menu of networks (Home, Home 5G, Corner Café, Library); the battery alone is left of the buttons
+  - waiting for: the bar; the time's lighting comes next, after a rebuild
 
 ## Done when
 
