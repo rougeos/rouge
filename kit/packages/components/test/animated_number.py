@@ -35,7 +35,7 @@ Timing: the mid-roll picture is taken about 60 ms after the change; on a loaded 
 come after the roll has settled, and then that part prints UNJUDGED (not a pass).
 
     python3 animated_number.py   # in the headless session (tests/lib/session.sh). Linux only."""
-import json, os, sys, time
+import json, os, re, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -83,6 +83,11 @@ def press(a, id):
 def digits(frame, prefix):
     """The digits of number `prefix` in a frame: {id: node}."""
     return {k: v for k, v in frame.items() if k.startswith(prefix + "-") and k.split("-")[1].isdigit()}
+
+
+def bare(k):
+    """A digit's id without the count of swaps at once (`an-0-4-s12` is `an-0-4`)."""
+    return re.sub(r"-s\d+$", "", k)
 
 
 def snapshot(a, id, name):
@@ -204,9 +209,9 @@ def main():
             time.sleep(0.4)
             before = record(a, lambda: None, 0.1)
             frames = record(a, lambda: press(a, button), 1.8)
-            ids_before = sorted(k for k in (before[-1] if before else {}) if not before[-1][k]["exiting"])
+            ids_before = sorted(bare(k) for k in (before[-1] if before else {}) if not before[-1][k]["exiting"])
             last = frames[-1] if frames else {}
-            ids_after = sorted(last)
+            ids_after = sorted(bare(k) for k in last)
             leaving = [k for k, v in last.items() if v["exiting"]]
             # The most glyphs with ink in one place in one frame, and the largest step of a digit.
             # And the frames in which a place shows no digit at more than half its ink: a place
@@ -214,7 +219,7 @@ def main():
             # Counted from the first frame that shows the second value: the first change of a
             # stream is an ordinary roll, whose old and new digits are never both at full ink.
             second = SECOND[name]
-            start = next((i for i, f in enumerate(frames) if second in f and not f[second]["exiting"] and f[second]["opacity"] > 0.5), len(frames))
+            start = next((i for i, f in enumerate(frames) if any(bare(k) == second and not v["exiting"] and v["opacity"] > 0.5 for k, v in f.items())), len(frames))
             most, step, blank, seen = 0, 0.0, 0, []
             prev = {}
             for n, f in enumerate(frames[start:]):

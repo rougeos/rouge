@@ -56,6 +56,8 @@ export interface AnimatedNumberProps {
   readonly size?: "xs" | "sm" | "base" | "lg" | "xl";
   readonly tone?: "primary" | "secondary" | "tertiary" | "danger";
   readonly weight?: "normal" | "medium" | "semibold";
+  /** The number's test id. Each digit's is `<id>-<place>-<digit>` (the place counted from the
+   *  end, 0 for the last), with `-s<n>` after it once the number has swapped at once n times. */
   readonly testID?: string;
 }
 
@@ -134,7 +136,9 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   // Rolling resumes once changes slow down.
   const isQuick = isChange && performance.now() - last.changedAt < QUICK_MS;
   const swaps = (last?.swaps ?? 0) + (isQuick ? 1 : 0);
-  const digitKey = (key: string, digit: string) => `${key}:${digit}:${swaps}`;
+  // The swap's count is in the digits' test ids too: an element's test id is its identity below
+  // React, so a digit whose test id stayed would carry on with its roll.
+  const digitKey = (key: string, digit: string) => `${key}-${digit}${swaps ? `-s${swaps}` : ""}`;
   // A digit made by a change rolls in; one drawn in the first render, or by a quick change,
   // appears at rest, and a digit that stays keeps the entrance it was made with (changing it
   // would touch a running roll).
@@ -150,7 +154,7 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   return (
     <Layout $roll={isQuick ? undefined : roll} $steady={hasSteadyWidth} $size={size} $tone={tone} $weight={weight} role={isLive ? "status" : undefined} aria-label={text} testID={testID}>
       {cells.map((c) => (c.isDigit
-        ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} role="none" testID={testID && `${testID}-${c.key}-${c.text}`}>{c.text}</Digit>
+        ? <Digit key={digitKey(c.key, c.text)} $enter={enters.get(digitKey(c.key, c.text))} role="none" testID={testID && `${testID}-${digitKey(c.key, c.text)}`}>{c.text}</Digit>
         : <Mark key={c.key} role="none" testID={testID && `${testID}-${c.key}`}>{c.text}</Mark>))}
     </Layout>
   );
