@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:07Z
+updated: 2026-12-21T13:25Z
 ---
 
 ## Goal
@@ -192,3 +192,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - G7 adds: the strip light beside light windows (its colour against Tasks' sidebar), and a misspelled word typed in Messages' field marked in its inspect tree, with en_US.
   - On today's image the strip reads 38,38,38 against the sidebar's 236,236,236, so the first check fails there as it should.
   - It waits for run 50795208818 to end and for the kit coordinator's word that main's kit run on 3fe20749 is read.
+- 2026-12-21T13:10Z Second push's target moved to main 3b40a7a0 (kit coordinator, adds the cursor set, T312); the local pin commit now names it; vendored inputs unchanged from 3fe20749; a local source fetch of the five passes.
+  - The cursor line for G7 waits on one fact read on the first image: whether a QEMU screen dump shows the pointer at all (virtio-gpu may put it on its own cursor plane). The check is written from that.
+- 2026-12-21T13:13Z G7 cursor line written (local commit, not pushed), as the kit coordinator asked for the 3b40a7a0 push:
+  - G7's VM gains a USB tablet and keyboard so QMP input reaches the session (the spelling check types through it too).
+  - Two screen dumps per spot, the pointer there and then far away; the changed pixels around the spot give the cursor's box from its hot spot: the arrow over empty desktop, a resize shape 4 points outside a framed window's edge at a spot no other window covers; and no 'could not paint' line.
+  - A dump of the earlier image shows the pointer in the picture (seen in a by-hand picture), so dumps can read it.
+- 2026-12-21T13:25Z Run 50795208818: its x86_64 graphics job sat 38 minutes in an artifact download; the kit coordinator cancelled it and reran that job (attempt 2, the other 20 jobs kept as passed). Waiting on attempt 2, bounded at 40 minutes (the job took 13 minutes in the branch's previous run).

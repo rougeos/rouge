@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:01Z
+updated: 2026-12-21T13:28Z
 preview: canvas kit/t283-round3: Animated number; Blur fade
 ---
 
@@ -206,3 +206,8 @@ A number whose digits move when it changes, as when counting down a time; an all
 - 2026-12-21T12:55Z Fourth run on the same check, so ruled by the coordinator instead of another round: the burst's never-blank check becomes a timing check (judged when frames come every 20 ms or less, UNJUDGED on a slower runner, as our other timing checks). The frame times printed show the queue working as the owner settled (rolls 120 ms apart); what failed was a 5 ms burst painted on the CPU at 20 to 50 frames a second, where each roll had barely begun when the next replaced it. Needed to land: a judged pass on the remote machine at this head, the workflow green, and one line in the docs. A queue counted in drawn progress (it needs a frame signal from the core) is filed only if the owner sees the effect on real hardware.
 - 2026-12-21T13:01Z Coordinator decided (12:55): never-blank stays a timing check. Remote run 20261221-125512-0ebe at 0b4e78b2 passed, never-blank judged: burst drawn every 18.4 ms (median), least ink 0.37; every-frame drawn every 16.9 ms, least ink 0.46.
   - The doc line for slow frames is in the component's README row (0eac080a, Markdown only, no run). Waiting for workflow run on 0b4e78b2.
+- 2026-12-21T13:22Z Run 50805254000 (0b4e78b2) failed never-blank judged: the burst was drawn every 19.2 ms (median), yet a place had no ink for six frames.
+  - The frames show why: a place's rolls were drawn about 80 ms apart although the app spaces them 120 ms, so the runner brought commits to the screen about 40 ms late; each roll had barely started when the next came.
+  - So the check is also left unjudged when a place's rolls are drawn under 100 ms apart (2ac813e6, pushed). Remote run 20261221-132221-7922 started for a judged result.
+- 2026-12-21T13:22Z Fifth run on the burst check: judged at a 19 ms frame pace it still failed, because the runner put commits on screen about 40 ms late (rolls drawn 80 ms apart for 120 ms asked). Coordinator: the check's precondition becomes 'the renderer kept the app's timing' (frames every 20 ms or less and rolls drawn at least 100 ms apart), unjudged with both numbers otherwise; no further narrowing, and the gap itself is filed as its own task (T349).
+- 2026-12-21T13:28Z Remote run 20261221-132221-7922 at 2ac813e6 passed, never-blank judged: burst drawn every 18.0 ms (median), a place's rolls 108 ms apart at the closest, least ink 0.32; every-frame every 18.8 ms, rolls 109 ms apart, least ink 0.46. Waiting for the workflow at 2ac813e6.

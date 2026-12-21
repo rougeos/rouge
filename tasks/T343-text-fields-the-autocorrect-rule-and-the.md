@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:01Z
+updated: 2026-12-21T13:22Z
 ---
 
 ## Goal
@@ -47,3 +47,9 @@ Later, each its own task: the mark and the bubble (a design round with the owner
   - Lists made from them: English 15.6 million word types, German 13.9 million (lower case, letters and inner apostrophes only).
   - A blend with Tatoeba's counts (the larger of the two per billion words, word by word) is measured too, for the informal words books lack.
   - The study's inputs fetched again by the new fetch.py hash the same as the study's (Mitton's lists, FrequencyWords, the English dictionaries); German Wikipedia's typo list has 1,200 pairs today against 1,187 then.
+- 2026-12-21T13:22Z Measured (rule P, all guards), Google Books 1990-2019 (CC BY 3.0) against FrequencyWords (CC BY-SA):
+  - The same or better on every list of real misspellings and news slips, in both languages (e.g. Wikipedia's misspellings 44.5% fixed against 31.2%; German typo list 17.1% against 11.5%).
+  - Correct words wrongly changed, read by hand per 10,000 words: English everyday prose 0.11 against 0.14, web 0.19 against 0.59, news 0.17 against 0.27; German everyday 0.10 against 0.33, news 0.11 against 0.24.
+  - The weakness, measured on everyday prose (held-out Tatoeba sentences): typing slips fixed 50.4% against 52.6% (English), 51.3% against 53.8% (German): conversational words rank low in books (gonna 6,737 against 96; lecker, fährst outside the top 20,000).
+  - Mixing Tatoeba in recovers those 2 points, but corrects more old and dialect German forms; not recommended.
+  - Counting all years instead of 1990-2019 fixes fewer typos for the same wrong changes.

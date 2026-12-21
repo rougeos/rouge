@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:06Z
+updated: 2026-12-21T13:25Z
 ---
 
 ## Goal
@@ -152,3 +152,8 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - main had moved (T329's shadows, f2016807): merged as 261a8bde. Two conflicts, both test requests added side by side (control.rs; the list of steps). TestShadow now asks at draw_scale, the scale the frame asks its shadow at in either way. Running the whole check on the merge now.
 - 2026-12-21T13:06Z The merge 261a8bde on the remote machine, both renderers: the whole check 1091 passes (28 of them main's shadow checks), no failure; 21 unit tests; clippy clean.
   - Pushed kit/t292-scale at 261a8bde, this round's one push; desktop run 50806966383 started.
+- 2026-12-21T13:19Z T312 (cursors, 3b40a7a0) landed on main just after the push. Merged as faa14c16; done myself, as it was a few lines.
+  - git put main's cursor hunk into this branch's cursor helper on its own. cursor_prepare asks at draw_scale, the scale the helper draws at in both ways, so it needed no change.
+  - Two conflicts: the probe's imports and the list of steps, both sides kept.
+  - Running the whole check on it (cursors included) on the remote machine; it will be pushed when green.
+- 2026-12-21T13:25Z desktop run 50806966383 on 261a8bde: green (build, unit tests, clippy, the headless check on both renderers), 18 minutes.

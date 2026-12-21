@@ -5,7 +5,7 @@ status: in-progress
 owner: dropdowns agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:03Z
+updated: 2026-12-21T13:31Z
 preview: canvas kit/t337-dropdowns: Dropdowns
 ---
 
@@ -137,3 +137,7 @@ One page, found under the word the owner uses, that shows every kind of dropdown
 - 2026-12-21T13:03Z Run 50801937025 on 4eb2696c passed (arm64: unit and pictures, conformance, both behaviour shards).
   - Its Linux picture of the Dropdowns page showed the Edit menu under the View menu: Linux writes shortcuts as Ctrl+Shift+Z, wider than the Mac's symbols. Widened the page's menu columns (300) and stage (1680 by 720); the menus themselves are unchanged.
   - Pushed d44421f7; one more run follows.
+- 2026-12-21T13:31Z Phase 2 done, for the coordinator to land: head d44421f7 on kit/t337-dropdowns, run 50806657682 passed (arm64: unit and pictures, conformance, behaviour-1, behaviour-2).
+  - Pictures looked at, light and dark, on the Mac and in the run: Dropdowns (new, keyword dropdown); Menu, Menu: submenu and Context menu changed (9 pt from icon to label, the submenu 4 pt over its menu, shortcuts and chevrons at the row's end); Menu bar, Select: open, Select and the prototype's open menu bar menu unchanged (no icons, no shortcut beside a check column).
+  - No knob, context or prop of the round is left: menu-row-tuning.ts removed, select.tsx as on main.
+- 2026-12-21T13:31Z Landed on main as ce3bf4c9 (branch head d44421f7, run 50806657682 green on arm64; no Rust or architecture-specific file changed; code read by the coordinator; the owner's settlement read in the thread: 'Let's ship the current values: 9 for icon to label, and -4 for submenu gap.').
