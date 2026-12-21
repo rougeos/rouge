@@ -29,7 +29,7 @@ open(h, "w").write(s)
 k = open(sys.argv[4]).read()
 a = "                    let prev_max = st.max;\n                    st.max = overflow.max(0.0);\n"
 assert a in k
-k = k.replace(a, a + f'                    if keep_end && (st.max - prev_max).abs() > 1e-6 {{ eprintln!("T042T {{}} keep_end extent {{}} -> {{}} offset {{}} mode_rest {{}} direct {{}}", {ms()}, prev_max, st.max, st.offset, matches!(st.mode, ScrollMode::Rest(_)), was_direct); }}\n', 1)
+k = k.replace(a, a + f'                    if keep_end && (st.max - prev_max).abs() > 1e-6 {{ eprintln!("T042T {{}} keep_end extent {{}} -> {{}} offset {{}} mode_rest {{}} direct {{}}", {ms()}, prev_max, st.max, st.offset, matches!(st.mode, ScrollMode::Rest(_)), was_direct); if prev_max > 1.0 && st.max > prev_max && st.max < 400.0 {{ static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 {{ eprintln!("T042BT {{}}", std::backtrace::Backtrace::force_capture()); }} }} }}\n', 1)
 open(sys.argv[4], "w").write(k)
 s = open(b).read()
 a = "        for _ in 0..3 {\n            if !self.virtual_window_changed() {\n                break;\n            }\n"
@@ -41,11 +41,12 @@ s = s.replace(a, f'        for t in &targets {{ if let Some(st) = self.scroll.sc
 open(b, "w").write(s)
 print("traced")
 PY
+export CARGO_PROFILE_RELEASE_STRIP=none
 crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { echo "addon build failed"; grep -E '^error' -A6 /tmp/addon.log | head -40; exit 1; }
 eval "$(tests/lib/session.sh start 1)"
-for i in 1 2; do
+for i in 1; do
   timeout 300 python3 tests/conformance/first_frame.py "Prototypes/Desktop/" 2>&1 | grep -E '^(PASS|FAIL)|"entry"' | cut -c1-200
-  echo "== trace $i"; grep -h 'T042T\|first-frame\|entry' tests/run/first-frame/canvas.log | grep T042T | grep -B2 -A12 'task-messages-thread' | head -80
+  echo "== trace $i"; grep -h 'T042T\|first-frame\|entry' tests/run/first-frame/canvas.log | grep T042T | grep -B2 -A12 'task-messages-thread' | head -40; grep -A80 'T042BT' tests/run/first-frame/canvas.log | grep -E 'T042BT|^ +[0-9]+: ' | grep -vE 'std::|core::|__libc|_start|tokio|node::|napi' | head -90
 done
 tests/lib/session.sh stop >/dev/null 2>&1
 rm -f .cargo/config.toml; git checkout -q crates/backend-rune/src/host.rs
