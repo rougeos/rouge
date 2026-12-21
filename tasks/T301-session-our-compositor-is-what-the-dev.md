@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T06:16Z
+updated: 2026-12-21T06:55Z
 ---
 
 ## Goal
@@ -44,3 +44,6 @@ It is the piece between 'the image' and 'windows on real hardware' (the owner, 2
   - Local trials done: G3, G5, G6 seen failing on main's image, then passing with this branch's files and the 54089050 compositor (one fix found and made: a dead control socket after the start limit).
   - Left: merge origin/main (f2654580) locally now; push the merge only after run 50739119369 ends, since a push now would cancel it; then a second run for the merged tree.
 - 2026-12-21T06:16Z Merged origin/main (f2654580) locally as 59c5978e: no conflict; base.yml keeps the branch line, stack.bst and product-absent are main's as they are (this branch did not touch them). No shell.d piece is installed by main's launcher yet, so ours starts no shell piece in G3. Push waits for run 50739119369 to end.
+- 2026-12-21T06:54Z Run 50739119369 (7a3fcad8, before the merge): success, 56.6 min, every job green. Graphics group: G1, G2, G3, G5, G6 pass, G4 recorded; in G3 ours logged 'the EGL device is a software one: drawing with pixman' on the CI VM's virtio card.
+  - Pushing the merge of main (59c5978e) now, as the coordinator asked; a second run for the merged tree.
+- 2026-12-21T06:55Z Pushed 59c5978e (merge of main f2654580). Base run 50746746594 queued; waiting (75 min max).

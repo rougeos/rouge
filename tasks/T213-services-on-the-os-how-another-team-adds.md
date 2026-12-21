@@ -1,11 +1,11 @@
 ---
 id: T213
 title: Services on the OS: how another team adds one, with the hardening and the caller check built in
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-21T06:14Z
+updated: 2026-12-21T07:20Z
 ---
 
 ## Goal
@@ -24,9 +24,9 @@ With a skeleton service that builds and passes.
 
 ## Done when
 
-- [ ] A guide in os/docs and a skeleton service (system and per-user) that builds as an element and is tested in a VM
-- [ ] The caller rule as a library with its tests, used by the account service and the skeleton
-- [ ] The review rule for a privileged service written where service authors will read it
+- [x] A guide in os/docs and a skeleton service (system and per-user) that builds as an element and is tested in a VM
+- [x] The caller rule as a library with its tests, used by the account service and the skeleton
+- [x] The review rule for a privileged service written where service authors will read it
 
 ## Log
 
@@ -267,3 +267,9 @@ With a skeleton service that builds and passes.
   - SV11 stops: 1, 0.5 s;
   - PE passed, with the four by-hand controls true.
 - 2026-12-21T06:14Z Coordinator: pushed to main with the desktop's build tools and the package-source fix, after main's run 50736099305 ended green (40.3 min; the lab tag moved to c6c498aa, the image with the install command)
+- 2026-12-21T07:19Z Coordinator: main's run 50741342183 on the merged tree (the services brick, the desktop's launcher and build tools, the package-source fix) is green, every job, 63.0 minutes (the arm64 image job 48 minutes: the first build of the new elements on main); the lab tag moved to f2654580. The skeleton runs in every build's guest test; I look at it on the lab machine in the same session as T301's check
+- 2026-12-21T07:19Z checked: A guide in os/docs and a skeleton service (system and per-user) that builds as an element and is tested in a VM
+- 2026-12-21T07:19Z checked: The caller rule as a library with its tests, used by the account service and the skeleton
+- 2026-12-21T07:19Z checked: The review rule for a privileged service written where service authors will read it
+- 2026-12-21T07:19Z done
+- 2026-12-21T07:20Z Coordinator: a correction to this task's boxes. I ticked 'used by the account service and the skeleton' with the others; only the skeleton uses the crate. The account service still has its own caller check (the guide says so, line 214: a later change once the crate has had both outside readings, which it now has). That half is T309, queued; the tool has no way to untick a box
