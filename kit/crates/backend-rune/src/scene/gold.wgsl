@@ -531,7 +531,7 @@ fn ground_at(uv: vec2f) -> vec3f {
 }
 
 // How strong the shafts are drawn, for one unit of scattered light.
-const SHAFT: f32 = 0.0042;
+const SHAFT: f32 = 0.0026;
 
 fn place_of(fc: vec4f) -> vec2f {
     return fc.xy - u.place.xy;
