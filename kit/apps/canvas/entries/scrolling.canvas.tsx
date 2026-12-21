@@ -15,6 +15,7 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 type Launch = "native" | "chosen";
+type Lift = "native" | "earlier";
 
 type ShortRecord = { key: string; name: string };
 
@@ -45,6 +46,14 @@ const FEW_RECORDS: ShortRecord[] = FEW.map((i) => ({ key: String(i), name: `Row 
 const LAUNCHES: { value: Launch; label: string }[] = [
   { value: "native", label: "Launch: as a native list" },
   { value: "chosen", label: "Launch: as first chosen (longer)" },
+];
+
+// How much of the fingers' speed a flick lifted past an end carries into the spring back, for
+// the whole window (T331): as a native list (fitted on the owner's recordings of one; the
+// default), or as before, which stretched about 9% deeper after such a flick.
+const LIFTS: { value: Lift; label: string }[] = [
+  { value: "native", label: "Lift past an edge: as a native list" },
+  { value: "earlier", label: "Lift past an edge: as before (deeper)" },
 ];
 
 const GRID = Array.from({ length: 20 }, (_, i) => i);
@@ -547,10 +556,14 @@ export const BounceLists = entry("Bounce when it fits: lists", () => (
 ), { group: "Lab/Scrolling" });
 
 export const Glide = entry("Glide and stretch", () => {
-  const k = useKnobs({ launch: knob<Launch>("native", ["native", "chosen"]) });
+  const k = useKnobs({ launch: knob<Launch>("native", ["native", "chosen"]), lift: knob<Lift>("native", ["native", "earlier"]) });
   useEffect(() => { request({ op: "launch", launch: k.launch }); }, [k.launch]);
-  // Back to the default when the entry goes away: the setting is the window's.
-  useEffect(() => () => { request({ op: "launch", launch: "native" }); }, []);
+  useEffect(() => { request({ op: "lift-return", lift: k.lift }); }, [k.lift]);
+  // Back to the defaults when the entry goes away: the settings are the window's.
+  useEffect(() => () => {
+    request({ op: "launch", launch: "native" });
+    request({ op: "lift-return", lift: "native" });
+  }, []);
   return (
     <FullStrip>
       <Side>
@@ -564,6 +577,10 @@ export const Glide = entry("Glide and stretch", () => {
         <RadioGroup label="Launch" testID="launch" size="small" options={LAUNCHES} value={k.launch} onChange={(v) => setKnobs({ launch: v })} />
         <Paragraph>
           A native list's launch is the default. The first one you chose carries the same flick about 2.5 times as far.
+        </Paragraph>
+        <RadioGroup label="Lift past an edge" testID="lift" size="small" options={LIFTS} value={k.lift} onChange={(v) => setKnobs({ lift: v })} />
+        <Paragraph>
+          A flick at the top of a list, lifted while it is still stretched, springs a little further before it comes back. A native list's spring is the default; before, ours went about 9% deeper after the same flick.
         </Paragraph>
       </Side>
       <FullPane>

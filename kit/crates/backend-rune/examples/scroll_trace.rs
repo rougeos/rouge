@@ -80,11 +80,18 @@ fn main() {
         let launch = kit_core::backend::GlideLaunch::parse(&l).expect("SCROLL_LAUNCH: chosen or native");
         p = kit_backend_rune::with_launch(p, launch);
     }
+    // SCROLL_LIFT=native|earlier: how much of the fingers' speed a lift past an end carries into
+    // the return under our physics (unset: the default, LiftReturn::default()).
+    if let (true, Ok(l)) = (ours, std::env::var("SCROLL_LIFT")) {
+        let lift = kit_core::backend::LiftReturn::parse(&l).expect("SCROLL_LIFT: native or earlier");
+        p = kit_backend_rune::with_lift(p, lift);
+    }
     let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
     if let Some(v) = num("RUBBER_COEFF") { p.rubber_coeff = v; }
     if let Some(v) = num("RUBBER_DIM") { p.rubber_dim = v; }
     if let Some(v) = num("REBOUND_RATE") { p.rebound_rate = v; }
     if let Some(v) = num("REBOUND_CARRY") { p.rebound_carry = v as f32; }
+    if let Some(v) = num("LIFT_CARRY") { p.lift_carry = v as f32; }
     if let Some(v) = num("REBOUND_KICK") { p.rebound_kick = v != 0.0; }
     if let Some(v) = num("MOMENTUM_DECAY") { p.momentum_decay = v as f32; }
     if let Some(v) = num("RELEASE_GAIN") { p.release_gain = v as f32; }
