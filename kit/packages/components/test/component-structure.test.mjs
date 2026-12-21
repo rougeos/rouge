@@ -153,8 +153,10 @@ test("the controller rule catches what it names", () => {
   const ok = `import { controller } from "@rouge-kit/react";\n\nexport const useNoteList = controller(function useNoteList(folder: string) {\n  return { folder };\n});\n`;
   assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok), []);
   assert.deepEqual(analyzeControllers("x/notes.ts", ok), ["controllers: useNoteList is not in useNoteList.ts"]);
-  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("function useNoteList(", "(")), ["controllers: not `export const useNoteList = controller(function useNoteList(…) { … })`".replace("useNoteList = controller(function useNoteList", "useName = controller(function useName")]);
-  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("export const", "const")).length, 1);
+  const shape = ["controllers: not `export const useName = controller(function useName(…) { … })`"];
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("function useNoteList(folder: string) {", "(folder: string) => {")), shape, "an arrow, unnamed");
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("function useNoteList(", "function useNotes(")), shape, "a function named otherwise");
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("export const", "const")), shape, "not exported");
   assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok + ok.split("\n\n")[1].replaceAll("useNoteList", "useNoteCount")), ["controllers: 2 in one file, one expected", "controllers: useNoteCount is not in useNoteCount.ts"]);
   assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace('from "@rouge-kit/react"', 'from "./mine.ts"')), [], "another function named controller");
 });
