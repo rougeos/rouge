@@ -141,9 +141,5 @@ Found while gathering this page, for whoever owns each document:
   `design/README.md` say fields show the ring and the border does not change.
 - `design/components.md` predates the owner's decisions of 2026-12-15 on hover, motion and sizes;
   `design/README.md` says its decisions win.
-- Class strings: the style README says plain `className` strings still work for one-off styles,
-  and the canvas README says to style entries with `className`; component-style.md allows one
-  class at a call site of another module's component and none on host elements, the canvas's own
-  entries included.
 - `null`: component-style.md says `undefined`; the Tasks app still writes `null` in many places,
   and the rows it reads from SQLite carry SQLite's `null`.

@@ -179,7 +179,7 @@ The variants grid has two forms:
 
 Rows and columns are objects whose keys become the labels.
 
-Style entries with `className`, as in an app. The classes are compiled at build time (`packages/style`).
+Style entries as in an app, with Tiwi components (`kit/docs/component-style.md`); the classes are compiled at build time (`packages/style`).
 
 ### Fake data
 

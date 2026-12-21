@@ -36,7 +36,7 @@ const BigCard = tiwi(Card)`rounded-2xl ${{ size: { huge: "p-8" } }}`; // extensi
   So `shadow-red-200` in a variant recolours the base's `shadow-md` (Tailwind ties shadows, rings
   and gradient stops to their colours through shared variables), and `left-4` in a variant places
   an element the base made `absolute`.
-- Plain `className="…"` strings and the `tw\`…\`` tag still work for one-off styles.
+- Plain `className="…"` strings and the `tw\`…\`` tag still compile, but in components and apps an element's look is a Tiwi component, and `className` is only for one adjustment at the call site of another module's component (D94, `kit/docs/component-style.md`).
 
 ## What a class means here
 
