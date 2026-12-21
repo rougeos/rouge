@@ -637,11 +637,16 @@ frame, or a close it sends; never at a client's own request (a move or resize re
 without one). At most once a second; no pong within 3 s and the client is *not answering*. A hung
 app nobody touches is not marked, as on macOS, where the spinning cursor appears only when you use
 the app. The state belongs to the client's connection (one record however many `xdg_wm_base` it
-binds, none once it is gone), so all of its windows show it. At the moment it starts, what the
-client held of the person's input is taken back, as at the take-out (`mode::release_input`): its
-popups are dismissed, and a grab of the pointer or the keyboard that is the client's ends (a popup
-grab, a drag and drop it started, which is cancelled, a move or resize it asked for; the
-compositor's own move of its window is kept); while it lasts, the client is refused popup grabs.
+binds, none once it is gone), so all of its windows show it. A ping sent through a bind the client
+has since destroyed can never be answered: it is forgotten, marks nothing, and the next one goes
+through the window's own bind. A client gone before its timeout is forgotten without a word. At
+the moment it starts, what the client held of the person's input is taken back, as at the
+take-out (`mode::release_input`): its popups are dismissed, and the last grab it was given (a
+popup grab, a drag and drop it started, which is cancelled, a move or resize it asked for;
+`Comp::client_grab`, recorded when it is installed) ends if it is still the pointer's or the
+keyboard's, its serial says so; the keyboard goes back from the popup to its toplevel. The
+compositor's own move of its window is kept. While it lasts, the client is refused popup grabs,
+moves, resizes and drags, and a popup it makes is dismissed at once.
 It ends at the pong (`client_pong`): the layer goes at the next frame, what each of its windows
 kept for it is dropped then, shown or not, and a drag already in progress runs until the release.
 

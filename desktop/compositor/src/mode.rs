@@ -528,16 +528,36 @@ impl Comp {
                 }
             }
         }
-        let theirs = |s: Option<&WlSurface>| match client {
-            None => true,
-            Some(id) => s.and_then(|s| s.client()).is_some_and(|c| &c.id() == id),
+        // Which grabs end: at the take-out, any; for a client, the one it
+        // was given (`client_grab`), if it is still the pointer's or the
+        // keyboard's (its serial says so). A grab's start data is not read:
+        // a popup grab's has no focus, nor often a drag's.
+        let (end_pointer, end_keyboard, root) = match client {
+            None => (pointer.is_grabbed(), keyboard.is_grabbed(), None),
+            Some(id) => match self.client_grab.as_ref().filter(|g| &g.client == id) {
+                Some(g) => (pointer.with_grab(|s, _| s) == Some(g.serial), keyboard.with_grab(|s, _| s) == Some(g.serial), g.popup_root.clone()),
+                None => (false, false, None),
+            },
         };
-        if pointer.is_grabbed() && theirs(pointer.grab_start_data().and_then(|d| d.focus.map(|(s, _)| s)).as_ref()) {
+        if client.is_none() || self.client_grab.as_ref().is_some_and(|g| Some(&g.client) == client) {
+            self.client_grab = None;
+        }
+        if end_pointer {
             let time = smithay::backend::input::InputTime::now();
+            // A move or resize grab clears `grab_window` itself as it ends
+            // (grabs.rs, `unset`).
             pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), time);
         }
-        if keyboard.is_grabbed() && theirs(keyboard.current_focus().as_ref()) {
+        if end_keyboard {
             keyboard.unset_grab(self);
+            // The keyboard was on the popup: back to its toplevel (keys
+            // still reach the client, as designed).
+            if let Some(root) = root.filter(|r| r.is_alive()) {
+                let on_popup = keyboard.current_focus().is_some_and(|f| f != root && f.client().map(|c| c.id()).as_ref() == client);
+                if on_popup {
+                    keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+                }
+            }
         }
     }
 
