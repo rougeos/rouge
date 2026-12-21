@@ -5,19 +5,42 @@ status: in-progress
 owner: first-click research agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T02:43Z
+updated: 2026-12-21T02:44Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 Owner, 2026-12-21: 'One thing to explore: whether windows that are unfocused accept the first click right away, or is the first click only to focus, and doesn't actually perform an action. I have a feeling macOS is a little all over the place for this. Can you have an agent do some research of different systems/OSes/Apps, and then present me with a choice?'
 
+## Choice
+
+When you click in a window that is not the active one, should that click also act?
+Today every click acts, as on Windows and GNOME. Classic Mac OS never acted. macOS leaves it to each control, which is why its apps disagree (your feeling is right: Safari's toolbar acts and its page does not; Mail's Reply acts and Delete does not; the Finder's toolbar does not act but its icons select).
+The research and the options in full: desktop/compositor/docs/proposals/first-click.md on main.
+
+Recommended with any option, unless you say otherwise in a note:
+(a) Scrolling works in the window under the pointer without bringing it forward, as today.
+(b) A window's close and minimize buttons act on the first click without bringing the window forward; zoom brings it forward.
+(c) Command held while dragging a window moves it without raising it.
+(d) A drag of a file or of text out of a background window leaves that window where it is; otherwise a background window comes forward when the button is released.
+
+Not verified: how today's macOS apps behave in detail (the reports found are old, and nothing was tried on a Mac).
+
+1. C (recommended): in our apps, the window's buttons and toolbar act; a click in the content only brings the window forward. Other toolkits' apps: every click acts
+2. A: every click acts, in every app (as today, Windows and GNOME)
+3. B: the first click only brings the window forward, in every app (classic Mac OS)
+4. D: in our apps, everything acts except selecting, placing the caret, links and destructive buttons. Other toolkits' apps: every click acts
+
+Lean: 1
+
 ## Done when
 
 - [x] What other systems and apps do with a click on a window that is not the active one, from their documentation and guidelines, with where they are inconsistent
 - [x] What our compositor and our framework do today, and what each option would take in each
 - [x] Options with pros and cons, and a recommendation
-- [ ] The choice put to the owner
+- [x] The choice put to the owner
 - [ ] The choice recorded as a decision and placed in the plan as the work it implies
 
 ## Log
@@ -30,3 +53,6 @@ Owner, 2026-12-21: 'One thing to explore: whether windows that are unfocused acc
 - 2026-12-21T02:43Z checked: What other systems and apps do with a click on a window that is not the active one, from their documentation and guidelines, with where they are inconsistent
 - 2026-12-21T02:43Z checked: What our compositor and our framework do today, and what each option would take in each
 - 2026-12-21T02:43Z checked: Options with pros and cons, and a recommendation
+- 2026-12-21T02:44Z asked: When you click in a window that is not the active one, should that click also act? Today every click acts, as on Windows and GNOME. Classic Mac OS never acted. macOS leaves it to each control, which is why its apps disagree (your feeling is right: Safari's toolbar acts and its page does not; Mail's Reply acts and Delete does not; the Finder's toolbar does not act but its icons select). The research and the options in full: desktop/compositor/docs/proposals/first-click.md on main. Recommended with any option, unless you say otherwise in a note: (a) Scrolling works in the window under the pointer without bringing it forward, as today. (b) A window's close and minimize buttons act on the first click without bringing the window forward; zoom brings it forward. (c) Command held while dragging a window moves it without raising it. (d) A drag of a file or of text out of a background window leaves that window where it is; otherwise a background window comes forward when the button is released. Not verified: how today's macOS apps behave in detail (the reports found are old, and nothing was tried on a Mac). (1: C (recommended): in our apps, the window's buttons and toolbar act; a click in the content only brings the window forward. Other toolkits' apps: every click acts; 2: A: every click acts, in every app (as today, Windows and GNOME); 3: B: the first click only brings the window forward, in every app (classic Mac OS); 4: D: in our apps, everything acts except selecting, placing the caret, links and destructive buttons. Other toolkits' apps: every click acts)
+- 2026-12-21T02:44Z checked: The choice put to the owner
+- 2026-12-21T02:44Z The proposal is on main (desktop/compositor/docs/proposals/first-click.md), read by the coordinator; the choice is in the owner's inbox with the agent's recommendation (C) and four side answers proposed with any option. The coordinator's note on C: it gives two behaviors on one desktop (our apps and other toolkits'), and a plain button in a window's content takes two clicks; B is the alternative if one rule for every app matters more.
