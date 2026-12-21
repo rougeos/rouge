@@ -55,7 +55,11 @@ impl Host {
         }
         if b.notify {
             let seq = b.seq;
-            tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
+            // A shell app's tree has no window to present it until a surface shows it: then the
+            // surface's first frame answers (shell.rs).
+            if !crate::shell::defer_presented(seq) {
+                tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
+            }
         }
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();

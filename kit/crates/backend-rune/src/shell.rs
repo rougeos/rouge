@@ -97,6 +97,22 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
+/// Batches whose presentation the app asked for (`Batch::notify`) while its tree had no surface
+/// to show it: a shell app's tree lives in the app's own state, which no window presents, until
+/// its first surface is shown. They are answered when that surface's first frame is presented.
+static PRESENTED_PENDING: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+/// For a batch the app wants told of when presented: whether it waits here for the first
+/// surface's first frame (a shell app whose tree has not moved into a surface yet). Otherwise the
+/// caller asks the transaction it applies in, as for a window or for a surface already made.
+pub(crate) fn defer_presented(seq: u64) -> bool {
+    if !active() || OVERLAY.get().is_some() {
+        return false;
+    }
+    PRESENTED_PENDING.lock().unwrap().push(seq);
+    true
+}
+
 /// The overlay the tree lives in, once it has moved there.
 pub(crate) fn overlay() -> Option<&'static OverlayHandle<Host>> {
     OVERLAY.get()
@@ -262,6 +278,10 @@ fn show(o: &OverlayHandle<Host>, needs_zone: bool) -> Phase {
         trace_at(&format!("first frame presented after the show: {p:?}"));
         if p.is_presented() {
             phase_event(PhaseEvent::FramePresented { show: n });
+            let ms = crate::now_ms();
+            for seq in std::mem::take(&mut *PRESENTED_PENDING.lock().unwrap()) {
+                crate::emit(kit_core::protocol::Event::Presented { seq, ms });
+            }
         }
     });
     step(Phase::Hidden, PhaseEvent::ShowRequested { show: n, needs_zone })
