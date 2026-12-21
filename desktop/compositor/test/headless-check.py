@@ -6645,6 +6645,16 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     a = ap.parse_args()
     steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_cost]
+    # TEMPORARY (T357): the stuck step on GLES twenty times, to catch S1's failure on the
+    # workflow's runner with the compositor's lines; reverted in the next commit.
+    def again(i):
+        def step(r, t, w):
+            d = os.path.join(w, f"again-{i}")
+            os.mkdir(d)
+            print(f"--- stuck, try {i}", flush=True)
+            stuck(r, t, d)
+        return step
+    steps, a.renderer, a.only = [again(i) for i in range(20)], "gles", None
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     else:
