@@ -551,7 +551,7 @@ def t_room_signin():
         v.login(300)
         ok &= signed_in(v, ev)
         pw = "r4-pass-t262"
-        _, out = v.run(f"NEWPASSWORD={pw} rouge-accounts create r4 | head -c 200; echo; "
+        _, out = v.run(f"NEWPASSWORD={pw} rouge-accounts create r4 | sed -E 's/\"recovery_key\":\"[^\"]*\"/\"recovery_key\":\"(not shown)\"/' | head -c 200; echo; "
                        f"PASSWORD={pw} rouge-accounts signin r4 | head -c 200; echo", timeout=300)
         ev.append(f"--- a second account, r4:\n{out}")
         # r4's folder filled to the last few MiB, then signed out.
