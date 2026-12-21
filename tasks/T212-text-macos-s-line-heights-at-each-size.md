@@ -5,7 +5,7 @@ status: in-progress
 owner: type scale agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
+updated: 2026-12-21T02:43Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -16,18 +16,20 @@ The owner, 2026-12-18, after a table showing our text lines taller than macOS's 
 
 ## Choice
 
-macOS's line heights are now the only ones (the toggle is gone from the canvas toolbar), live in your canvas and the Tasks app.
-As you said, the window header needs a tweak: under the shorter lines the title and the subtitle nearly touch (1 pt of clear space; it was 3).
-Patterns / Toolbar, 'Toolbar title: under macOS's lines (compare)' shows today's and three candidates.
-A: the gap restored (13 over 13 pt, the subtitle 2 pt lower: the spacing you approved before, both on macOS's lines).
-B: macOS's own pair, a 13 pt title over an 11 pt subtitle, the same gap.
-C: the pair back on its earlier 18 pt lines (draws like A, but is an exception to the new rule).
-The agent's pick is A.
-Also to look at, no answer needed unless it bothers you: on a link that wraps, the keyboard focus rings of its two lines now touch (Components / Text, 'inline runs').
+The window header's title and subtitle: twelve options are in your canvas, as you asked (more space, and a smaller subtitle).
+Patterns / Toolbar, 'Toolbar title: gap and subtitle size (options)'.
+Across: the space between the title and the subtitle, from today's 2.5 pt to 4.5, 5.5 and 6.5 pt.
+Down: the subtitle at 13 pt (today), 12 pt and 11 pt (macOS's size).
+Each cell has a name (B3 is a 12 pt subtitle 5.5 pt under the title).
+Pick one below, or write any cell's name.
+My pick is B2: a little more space and a slightly smaller subtitle; the 11 pt one reads as fine print beside a 13 pt title.
 
-1. A: the gap restored, both lines 13 pt
-2. B: macOS's pair, 13 over 11 pt
-3. Leave the header as it is today
+The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and C2 of this grid and is superseded by it.
+
+1. B2: subtitle 12 pt, 4.5 pt under the title
+2. B3: subtitle 12 pt, 5.5 pt under the title
+3. C2: subtitle 11 pt (macOS), 4.5 pt under the title
+4. A2: subtitle stays 13 pt, 4.5 pt under the title
 
 ## Done when
 
@@ -63,3 +65,5 @@ Also to look at, no answer needed unless it bothers you: on a link that wraps, t
 - 2026-12-19T02:17Z The second stage landed on main as bf935292: macOS's lines are the scale and the switch is gone (branch run 50428158881 read: everything green but one conformance check, first-frame on the lock screen's backgrounds grid, which fails the same way on main since the dust landed and is being fixed under T226's rule for scenes without a real GPU; not this branch's). The agent's identity proof against main with the switch on macOS: 433 of 444 pictures identical, the 11 explained. Merged tree type-checked, structure and style tests 10/10. Mac module rebuilt (67 s), the owner's canvas and Tasks app reopened (healthy, 227 entries; the toolbar no longer holds the line heights control; recording rec-62). On the Mac 48 of 452 pictures equal the ones from before, as expected when every line changes. The coordinator looked at the header candidates entry and at the inline runs (the two rings of a wrapped link now touch). D62's record carries a refinement pointing at D98. The header's question is in the owner's inbox.
 - 2026-12-19T02:17Z asked: macOS's line heights are now the only ones (the toggle is gone from the canvas toolbar), live in your canvas and the Tasks app. As you said, the window header needs a tweak: under the shorter lines the title and the subtitle nearly touch (1 pt of clear space; it was 3). Patterns / Toolbar, 'Toolbar title: under macOS's lines (compare)' shows today's and three candidates. A: the gap restored (13 over 13 pt, the subtitle 2 pt lower: the spacing you approved before, both on macOS's lines). B: macOS's own pair, a 13 pt title over an 11 pt subtitle, the same gap. C: the pair back on its earlier 18 pt lines (draws like A, but is an exception to the new rule). The agent's pick is A. Also to look at, no answer needed unless it bothers you: on a link that wraps, the keyboard focus rings of its two lines now touch (Components / Text, 'inline runs'). (1: A: the gap restored, both lines 13 pt; 2: B: macOS's pair, 13 over 11 pt; 3: Leave the header as it is today)
 - 2026-12-21T02:07Z reworded: macOS's line heights are now the only ones (the toggle is gone from the canvas toolbar), live in your canvas and the Tasks app. As you said, the window header needs a tweak: under the shorter lines the title and the subtitle nearly touch (1 pt of clear space; it was 3). Patterns / Toolbar, 'Toolbar title: under macOS's lines (compare)' shows today's and three candidates. A: the gap restored (13 over 13 pt, the subtitle 2 pt lower: the spacing you approved before, both on macOS's lines). B: macOS's own pair, a 13 pt title over an 11 pt subtitle, the same gap. C: the pair back on its earlier 18 pt lines (draws like A, but is an exception to the new rule). The agent's pick is A. Also to look at, no answer needed unless it bothers you: on a link that wraps, the keyboard focus rings of its two lines now touch (Components / Text, 'inline runs'). (1: A: the gap restored, both lines 13 pt; 2: B: macOS's pair, 13 over 11 pt; 3: Leave the header as it is today)
+- 2026-12-21T02:43Z reworded: The window header's title and subtitle: twelve options are in your canvas, as you asked (more space, and a smaller subtitle). Patterns / Toolbar, 'Toolbar title: gap and subtitle size (options)'. Across: the space between the title and the subtitle, from today's 2.5 pt to 4.5, 5.5 and 6.5 pt. Down: the subtitle at 13 pt (today), 12 pt and 11 pt (macOS's size). Each cell has a name (B3 is a 12 pt subtitle 5.5 pt under the title). Pick one below, or write any cell's name. My pick is B2: a little more space and a slightly smaller subtitle; the 11 pt one reads as fine print beside a 13 pt title. The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and C2 of this grid and is superseded by it. (1: B2: subtitle 12 pt, 4.5 pt under the title; 2: B3: subtitle 12 pt, 5.5 pt under the title; 3: C2: subtitle 11 pt (macOS), 4.5 pt under the title; 4: A2: subtitle stays 13 pt, 4.5 pt under the title)
+- 2026-12-21T02:43Z Owner, 2026-12-21: 'On the standard app window, the title and subtitle are too close (Like Tasks and X tasks). Let's add a little bit of space, and maybe try with the subtitle between a little smaller. Give me a canvas with options.' Built: a canvas entry with twelve options on one window bar, four gaps (the distance from the title's baseline to the subtitle's capitals: 2.5 pt today, 4.5, 5.5, 6.5) by three subtitle sizes (13, 12, 11 pt), through a trial top margin on the title's subtitle; nothing changes by default. Rendered off screen and read; in the owner's canvas, reopened (242 entries, every file loaded). On branch kit/t212-title-gaps (961eb982, run 50716145716).

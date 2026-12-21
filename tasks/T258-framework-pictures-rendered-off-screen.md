@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T02:26Z
+updated: 2026-12-21T02:42Z
 ---
 
 ## Goal
@@ -53,3 +53,4 @@ The compositor's window frames, shadows, corner masks and pointer pictures are p
 - 2026-12-21T02:25Z Stage 3 started: plan and three questions to the coordinator (the compositor's frame geometry against the design's, the shadow's 48 pt reach against shadow-window's ~104, the appearance always light and the lights' group hover). Building the parts that do not depend on them: kit/apps/shell-painter and the canvas entry.
 - 2026-12-21T02:26Z Stage 2 landed on main as b79bffce (run 50711541980 green on both architectures and macOS, read by the coordinator; the painter part 22 of 22 at scale 1 and 2 against our compositor, built by the workflow's new arm64 job). Stage 3 agreed with three rulings: the frame's geometry is the design's and the compositor changes its constants after the fullscreen round; the shadow is the token's own, so the compositor raises its reach and the shadow piece's bound, and until then the client refuses it and the compositor draws its built-in one; the lights' group hover is the compositor's to send.
 - 2026-12-21T02:26Z Rulings received (geometry: the design's, changed in the compositor by its agent; shadow: the token's own, the compositor's reach limit raised later, until then refused here as badNumbers; group hover: the compositor's). origin/main merged (stage 2 on main as b79bffce). Launcher: a declaration field kit.hasSurfaces (false: an app that draws nothing, run with no drawing loop so that the shell's connection stays the painter's), with its tests.
+- 2026-12-21T02:42Z Stage 3: kit/apps/shell-painter (io.rouge.Painter, kit.hasSurfaces false) paints bars, controls, titles, shadows and corner masks from WindowControl and WindowTitle (taken out of windowFrame.tsx, which now uses them) and the window shadow tokens; cursors answered failed (T106). painter.shadowReach reads the reach from the compiled token: light 104 active / 22 inactive, dark 59 / 24 points. Found and fixed on the way: a batch made only to be read gave out shared style ids the backend never learned (the next piece failed 'style 13 is not defined'); batchOf's isRead keeps them inline. Painter part, locally in the build machine: the real app's checks pass at scale 1 and 2 (bar edge and line, the controls' steps, the title, the mask, the active shadow refused as badNumbers and painted when asked large enough, the cursor refused); the app's painter resident at about 108-110 MB.
