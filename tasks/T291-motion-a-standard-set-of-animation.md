@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:35Z
+updated: 2026-12-21T06:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -99,3 +99,12 @@ Lean: 1
   - The behaviour check fails: the panel's first motion after the control API set the stage to what it was had 0 of 437 samples between its ends.
   - Hot reload, probed: after another entry file was saved, the open entry's first motion jumped (0 samples between; 125 with no reload).
   - The fix is pushed as 6ab977a2: flush clears pendingAnimate when it has nothing to send.
+- 2026-12-21T05:39Z After the fix (6ab977a2), on the build machine:
+  - react unit tests 8 of 8 pass, the new one included.
+  - Behaviour part motion-set passes, with no replay: the first motion after the empty instant commit had 120 of 535 samples between its ends.
+  - Hot reload probe: the first motion after another entry file was saved now travels (124 samples between).
+  - Workflow run 50736213974 in progress.
+  - T283's names for blur fade agreed (blur-fade, blur-fade-<n>, blur-fade-none).
+- 2026-12-21T06:01Z Stage 2 ready to land: kit/t291-instantly at 6ab977a2, workflow run 50736213974 passed (arm64: build, unit-pictures, conformance, behaviour-1, behaviour-2).
+- 2026-12-21T06:03Z Stage 2 landed on main (signed, d40af1bc) from 6ab977a2; run 50736213974 read through the agent's report and its head checked. An instantly() commit that changes nothing no longer makes the next commit instant.
+  - It had been hitting the owner's canvas: after a hot reload that did not change the open entry, that entry's next motion jumped (0 samples between its ends before the fix, 124 after).

@@ -118,7 +118,7 @@ jobs:
       with: {name: repro-b, path: b, run-id: '${{ inputs.run-id || github.run_id }}', github-token: '${{ github.token }}'}
     - name: Install diffoscope
       run: |
-        sudo apt-get update -q
+        os/tools/ci-apt-update
         sudo apt-get install -y -q --no-install-recommends diffoscope-minimal binutils cpio zstd xz-utils skopeo \
           python3-libarchive-c python3-magic file squashfs-tools erofs-utils dracut-core 2>&1 | tail -2 || true
     - name: Compare

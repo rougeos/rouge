@@ -5,7 +5,7 @@ status: in-progress
 owner: agent (OS, delegated)
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:13Z
+updated: 2026-12-21T06:05Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -205,3 +205,8 @@ Lean: 1
   - To express it the patch gained three things: desktop-portal interfaces one at a time (portal) beside whole portal services (portal-service), a ceiling wildcard covering the names under it, and 'all devices' given as dri.
   - The lint refuses #open and #yes blocks on a product image. Rebuilt; F9 extended to check each; trying in the VM.
 - 2026-12-21T05:13Z Base run 50727425532 on 2e429636 (the first version, OPEN-ANY list): green in 48.9 min, all jobs; F9 PASS on x86_64 in accounts O; the lint reported the TEST list's OPEN-ANY lines as open and passed the product image with no ceiling. D190 version (f27770db) tried in the aarch64 VM: F9 fails on the unpatched Flatpak (9 escapes, reader and finer grants) and passes with the patch; F5's greedy app and its three sub-sandboxes work under the new TEST list (~/user, its data, /dev/dri). Pushing it for a second run.
+- 2026-12-21T06:03Z Base run 50733604337 on f27770db (the D190 list): green in 46.9 min, all jobs. F1-F7 and F4 pass under the new TEST list, F8 recorded, F9 PASS on x86_64; the lint reports the TEST list's 32 #open/#yes lines and passes the product image (no ceiling). Not yet done for item 3: the three real Flathub apps under the ceiling. Stage 1 ready for the two outside readers; the base.yml push entry is to be restored at merge.
+- 2026-12-21T06:05Z Coordinator: the agent's stage 1 report read, and the patch read line by line (715 lines, four files of Flatpak): the strict reader, the intersection of each kind, the bus proxy's rules for the portals, the two places it is applied. I found no fault, which for a mechanism of this kind is not a verdict: both outside readers are reading the patch, the TEST list and the format's document now (from an empty folder outside the repository, the project's name replaced)
+  - branch base/flatpak-ceiling, two runs green (50727425532, 50733604337)
+  - not merged before both readings are ruled on
+  - still open in this task: three real apps from Flathub under the ceiling (item 3)

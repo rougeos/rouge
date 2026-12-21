@@ -5,8 +5,8 @@ import { tiwi } from "@rouge-kit/style";
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { isInside, useHold, type Pt } from "./menu-hold.ts";
-import type { MenuTriggerProps } from "./menu.tsx";
 import { MenuList } from "./menuList.tsx";
+import { PressableContext } from "./usePressable.ts";
 
 //
 // Types.
@@ -28,8 +28,9 @@ export interface MenuBarProps {
   readonly defaultOpen?: string;
   /** A title's key is `${testID}-${its title in lower case}`, its menu's that and `-menu`. */
   readonly testID: string;
-  /** Renders a title: given the props that open its menu, as Menu's trigger. */
-  readonly title: (menu: MenuBarMenu, props: MenuTriggerProps) => ReactNode;
+  /** Renders a title: a pressable control, which takes the press that opens its menu, its open
+   *  state and its key from the menu bar by itself, as Menu's trigger. */
+  readonly title: (menu: MenuBarMenu) => ReactNode;
   readonly onAction: (value: string) => void;
 }
 
@@ -104,7 +105,9 @@ export const MenuBar: FC<MenuBarProps> = props => {
     <>
       {menus.map((m, i) => (
         <TitleBox key={m.title} ref={(n: any) => { refs.current[i] = n; }} measure role="none" testID={`${keyOf(i)}-at`}>
-          {title(m, { onPress: () => { if (!hold.isOurs()) show(i, false); }, onTrack: (e) => { if (e.phase === "down") pressed.current = i; hold.onTrack(e); }, isOpen: open?.i === i, popup: "menu", testID: keyOf(i) })}
+          <PressableContext.Provider value={{ isOpen: open?.i === i, popup: "menu", testID: keyOf(i), onPress: () => { if (!hold.isOurs()) show(i, false); }, onTrack: (e) => { if (e.phase === "down") pressed.current = i; hold.onTrack(e); } }}>
+            {title(m)}
+          </PressableContext.Provider>
         </TitleBox>
       ))}
       {open && menu ? (

@@ -120,3 +120,16 @@ fn a_layout_moves_whole_children_and_siblings_follow_the_curve_that_moves_them()
     let d = Curve::Spring { duration: 0.5, bounce: 0.0 };
     assert_eq!(plan(&Props::default(), &own, Some(d)).layout, Some(c));
 }
+
+#[test]
+fn children_removed_by_a_batch_leave_on_the_parent_s_curve() {
+    // A counter's row: its own spring is the curve its removed digits leave on, whatever their
+    // own exit (a digit that came in on a roll has none, and would leave at once).
+    let s = style(json!({"motion": {"d": 0.35, "b": 0.15}, "child_exit": "roll-up"}));
+    let p = plan(&Props::default(), &s, None);
+    assert_eq!(p.child_exit, Some(Presence { effect: Transition::RollUp, curve: Curve::Spring { duration: 0.35, bounce: 0.15 } }));
+    // With no curve of its own, on the exit curve.
+    let s = style(json!({"child_exit": "roll-down"}));
+    assert_eq!(plan(&Props::default(), &s, None).child_exit, Some(Presence { effect: Transition::RollDown, curve: theme::EXIT_CURVE }));
+    assert_eq!(plan(&Props::default(), &Style::default(), None).child_exit, None);
+}

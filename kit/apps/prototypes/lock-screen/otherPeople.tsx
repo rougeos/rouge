@@ -7,7 +7,7 @@
 // changes on hover; a press is not animated.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Menu, Row, pressable, useForced } from "@rouge-kit/components";
+import { Button, Menu, Pressable, Row } from "@rouge-kit/components";
 import { Avatar } from "./avatar.tsx";
 import type { LockUser } from "./users.ts";
 import { strings } from "./strings.ts";
@@ -44,7 +44,7 @@ const Layout = tiwi(Row)`
   gap-1
 `;
 
-const Person = tiwi.view`
+const Person = tiwi(Pressable)`
   flex
   items-center
   justify-center
@@ -57,10 +57,9 @@ const Person = tiwi.view`
 
 const OtherPerson: FC<OtherPersonProps> = props => {
   const { user, onPress } = props;
-  const forced = useForced(undefined);
 
   return (
-    <Person {...pressable({ label: strings.userLabel(user.name, user.isSignedIn), onPress, testID: `lock-other-${user.id}` }, forced)} focusable={false}>
+    <Person label={strings.userLabel(user.name, user.isSignedIn)} isFocusable={false} testID={`lock-other-${user.id}`} onPress={onPress}>
       <Avatar name={user.name} color={user.color} size="bar" />
     </Person>
   );
@@ -84,7 +83,7 @@ export const OtherPeople: FC<OtherPeopleProps> = props => {
           align="end"
           entries={rest.map(o => ({ value: String(o.i), label: strings.userLabel(o.u.name, o.u.isSignedIn) }))}
           testID="lock-others-more"
-          trigger={t => <Button isPill label={strings.morePeople(rest.length)} {...t}>{`+${rest.length}`}</Button>}
+          trigger={<Button isPill label={strings.morePeople(rest.length)}>{`+${rest.length}`}</Button>}
           onAction={v => onChoose(Number(v))}
         />
       ) : null}
