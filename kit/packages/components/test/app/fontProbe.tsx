@@ -1,8 +1,9 @@
 // The font probe (tests/tools/font-probe/probe.py; T251): one line in each script that our own
-// fonts (Inter, Fira Code) lack, at the three weights of the design (400, 500, 600), each beside a
-// Latin label. The probe names the face each line is drawn in by drawing the same app again with
-// one candidate face as the interface font and comparing the lines' ink. The lines are in
-// tests/tools/font-probe/lines.json, which the probe reads too.
+// fonts (Inter, Fira Code) lack, at the three weights of the design (400, 500, 600) side by side,
+// one row a script, small enough for a laptop's screen. The probe names the face each line is
+// drawn in by drawing the same app again with one candidate face as the interface font and
+// comparing the lines' ink. The lines are in tests/tools/font-probe/lines.json, which the probe
+// reads too.
 //   fp-<key>-<weight>  a line: words without spaces, so that every character is drawn by the
 //                      fallback (a space would be drawn by Inter, and by the candidate when the
 //                      candidate is the interface font).
@@ -32,6 +33,10 @@ const WEIGHTS: readonly (readonly [Weight, number])[] = [
   ["semibold", 600],
 ];
 
+// FONT_PROBE_ONLY (keys, comma-separated) draws those lines alone: a script whose fallback is the
+// first the app loads, as in an app with no other.
+const ONLY = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.FONT_PROBE_ONLY?.split(",");
+
 //
 // Style.
 //
@@ -54,9 +59,21 @@ const Line = tiwi.view`
 `;
 
 const Label = tiwi.text`
-  w-40
+  w-44
   text-sm
   text-secondary
+`;
+
+const Cell = tiwi.view`
+  flex
+  flex-row
+
+  ${{
+    width: {
+      line: `w-64`,
+      form: `w-28`,
+    },
+  }}
 `;
 
 const Sample = tiwi.text`
@@ -78,24 +95,36 @@ const Sample = tiwi.text`
 
 const App: FC = () => (
   <Page>
-    {PROBE.lines.flatMap(line => WEIGHTS.map(([weight, value]) => (
-      <Line key={`${line.key}-${value}`}>
-        <Label>{`${line.name} ${value}`}</Label>
-        <Sample $weight={weight} testID={`fp-${line.key}-${value}`}>{line.text}</Sample>
-      </Line>
-    )))}
-    {WEIGHTS.map(([weight, value]) => (
-      <Line key={`mixed-${value}`}>
-        <Label>{`Latin and Hebrew ${value}`}</Label>
-        <Sample $weight={weight} testID={`fp-mixed-${value}`}>{"Title כותרת ארוכה"}</Sample>
+    {PROBE.lines.filter(line => !ONLY || ONLY.includes(line.key)).map(line => (
+      <Line key={line.key}>
+        <Label>{line.name}</Label>
+        {WEIGHTS.map(([weight, value]) => (
+          <Cell key={value} $width="line">
+            <Sample $weight={weight} testID={`fp-${line.key}-${value}`}>{line.text}</Sample>
+          </Cell>
+        ))}
       </Line>
     ))}
-    {PROBE.forms.map(form => (
-      <Line key={`forms-${form.key}`}>
-        <Label>{`Han, ${form.name}`}</Label>
-        <Sample $weight="normal" testID={`fp-forms-${form.key}`}>{form.text}</Sample>
+    {!ONLY && (
+      <Line>
+        <Label>{"Latin and Hebrew"}</Label>
+        {WEIGHTS.map(([weight, value]) => (
+          <Cell key={value} $width="line">
+            <Sample $weight={weight} testID={`fp-mixed-${value}`}>{"Title כותרת ארוכה"}</Sample>
+          </Cell>
+        ))}
       </Line>
-    ))}
+    )}
+    {!ONLY && (
+      <Line>
+        <Label>{PROBE.forms.map(form => form.key).join(", ")}</Label>
+        {PROBE.forms.map(form => (
+          <Cell key={form.key} $width="form">
+            <Sample $weight="normal" testID={`fp-forms-${form.key}`}>{form.text}</Sample>
+          </Cell>
+        ))}
+      </Line>
+    )}
   </Page>
 );
 

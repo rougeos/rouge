@@ -3,7 +3,7 @@
 # headless session, names the face each line is drawn in with the box's own fonts, and stops the
 # session. The native module must be built (crates/node-host/build-addon.sh).
 #
-#   tests/tools/font-probe/run.sh [OUT]       # default tests/results/font-probe
+#   tests/tools/font-probe/run.sh [OUT] [-- PROBE-ARGS]  # default tests/results/font-probe; e.g. -- --only he
 #   tests/tools/font-probe/run.sh --pack TAR  # the bundle and the probe in one archive, to run
 #                                             # where the box is not (the image: README.md)
 #
@@ -27,7 +27,9 @@ if [ "${1:-}" = "--pack" ]; then
   exit 0
 fi
 
-out=${1:-$kit/tests/results/font-probe}
+out=$kit/tests/results/font-probe
+if [ $# -gt 0 ] && [ "$1" != "--" ]; then out=$1; shift; fi
+[ "${1:-}" = "--" ] && shift
 eval "$("$kit/tests/lib/session.sh" start 1)"
 trap '"$kit/tests/lib/session.sh" stop >/dev/null 2>&1 || true' EXIT
-python3 "$here/probe.py" --bundle "$app/dist/fontProbe.mjs" --out "$out"
+python3 "$here/probe.py" --bundle "$app/dist/fontProbe.mjs" --out "$out" "$@"

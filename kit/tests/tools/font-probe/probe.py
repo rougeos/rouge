@@ -18,7 +18,10 @@ It needs python3, node, fc-list and fc-match, and a Wayland session the app can 
 No Pillow: the pictures are read here.
 
     probe.py --bundle dist/fontProbe.mjs --out DIR [--cli kit-react.mjs] [--jobs 4]
-             [--interface-fonts A.ttf:B.ttf] [--code-fonts C.ttf]
+             [--interface-fonts A.ttf:B.ttf] [--code-fonts C.ttf] [--only he,ar]
+
+--only draws those lines alone, so that their script's fallback is the first the app loads (with
+the whole page, an emoji line loads the symbol families, DejaVu Sans among them, first).
 
 Writes DIR/report.txt (one row a line and weight), DIR/report.json, DIR/page.png (the first run's
 window) and DIR/lines/*.png (each line as first drawn). Exit status 0 when every line was named,
@@ -45,7 +48,7 @@ WEIGHTS = (400, 500, 600)
 LANG = {"ja": "ja", "zh-hans": "zh-CN", "zh-hant": "zh-CN", "ko": "ko"}
 # Characters no font is asked for (joiners, variation selectors): left out of the coverage query.
 NO_FONT = {0x200D, 0xFE0E, 0xFE0F}
-SIZE = "900x1200"
+SIZE = "1000x440"
 FAMILIES_SORTED = 4
 
 
@@ -75,6 +78,8 @@ class App:
         if os.path.exists(self.sock):
             os.remove(self.sock)
         env = dict(os.environ, KIT_INSPECT=self.sock, KIT_TITLE=f"font-probe {name}")
+        if args.only:
+            env["FONT_PROBE_ONLY"] = args.only
         if args.interface_fonts:
             env["KIT_FONT_INTERFACE"] = args.interface_fonts
         if args.code_fonts:
@@ -357,7 +362,11 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--interface-fonts", default=None)
     ap.add_argument("--code-fonts", default=None)
+    ap.add_argument("--only", default=None, help="these lines alone (keys, comma-separated): a script whose fallback is the first the app loads")
     args = ap.parse_args()
+    global LINES
+    if args.only:
+        LINES = [l for l in LINES if l["key"] in args.only.split(",")]
 
     out = os.path.abspath(args.out)
     shutil.rmtree(out, ignore_errors=True)
@@ -395,7 +404,8 @@ def main():
     try:
         first.ready()
         first.call("snapshot", path=os.path.join(out, "page.png"))
-        drawn = pictures(first, ids + [f"fp-mixed-{w}" for w in WEIGHTS] + [f"fp-forms-{f['key']}" for f in FORMS], lines_dir)
+        extra = [] if args.only else [f"fp-mixed-{w}" for w in WEIGHTS] + [f"fp-forms-{f['key']}" for f in FORMS]
+        drawn = pictures(first, ids + extra, lines_dir)
     finally:
         first.stop()
     drawn_ink = {id: ink(p) for id, p in drawn.items()}
@@ -456,7 +466,7 @@ def main():
             rows.append((l["name"], str(w), drawn_in, how,
                          os.path.basename(face["file"]) + (f"#{face['index']}" if face["index"] else ""),
                          said[l["key"]]["first"].split("\t")[0], l["intended"], is_intended))
-    forms = han_forms(drawn)
+    forms = "" if args.only else han_forms(drawn)
     head = ("line", "weight", "drawn in", "how sure", "file", "fontconfig's first", "intended", "as intended")
     widths = [max(len(r[i]) for r in rows + [head]) for i in range(len(head))]
     text = "\n".join("  ".join(c.ljust(widths[i]) for i, c in enumerate(r)) for r in [head] + rows)
