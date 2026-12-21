@@ -118,6 +118,8 @@ impl PointerGrab<Comp> for MoveGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
+        // A move shows the arrow (D63).
+        data.grab_cursor = Some("default");
         // A window destroyed or unmapped during the move is not put back.
         if !self.window.alive() || data.space.element_location(&self.window).is_none() {
             handle.unset_grab(self, data, event.serial, event.time, true);
@@ -162,6 +164,7 @@ impl PointerGrab<Comp> for MoveGrab {
         if data.grab_window.as_ref() == Some(&self.window) {
             data.grab_window = None;
         }
+        data.grab_cursor = None;
     }
 }
 
@@ -231,6 +234,8 @@ impl PointerGrab<Comp> for ResizeGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
+        // The edge's cursor, wherever the pointer is.
+        data.grab_cursor = Some(crate::cursor::for_edges(self.edges));
         // Only a mapped window in `Normal` is resized (a mode change or an
         // unmap ends the grab before this; kept true here too).
         if !self.window.alive()
@@ -291,6 +296,7 @@ impl PointerGrab<Comp> for ResizeGrab {
         if data.grab_window.as_ref() == Some(&self.window) {
             data.grab_window = None;
         }
+        data.grab_cursor = None;
         let Some(tl) = self.window.toplevel() else { return };
         if !tl.alive() {
             return;

@@ -5,7 +5,7 @@ status: in-progress
 owner: dropdowns agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:01Z
+updated: 2026-12-21T13:03Z
 preview: canvas kit/t337-dropdowns: Dropdowns
 ---
 
@@ -127,3 +127,13 @@ One page, found under the word the owner uses, that shows every kind of dropdown
   - Failed as meant: submenu.placement, submenu.flips-at-edge, submenu.gap, context.submenu-gap (the 1 pt gap), menus.checkable-row-no-shortcut (Ctrl+1, Ctrl+2 drawn), menus.check-at-end (check drawn to 230, edge 282), menus.shortcut-and-chevron-at-end (undo's shortcut ends 26 pt short of find's chevron).
   - Also failed: the picture check of the Dropdowns page of that commit (its knob lines made it 896 tall in an 860 stage); the change drops the knobs.
   - Pushed the change, 9ded1b59; its workflow run is next.
+- 2026-12-21T12:13Z Run 50796112549 on 9ded1b59: its build waited about 9 minutes for a runner (pushed 12:02Z, build started about 12:11Z).
+- 2026-12-21T12:35Z Run 50796112549 on 9ded1b59: conformance and behaviour-2 passed (behaviour-2 took 20.5 minutes); behaviour-1 and the pictures failed, on my checks and page, not on the change:
+  - The Dropdowns page was 832 tall in its 720 stage (room under the second line); now 720.
+  - menus.check-at-end and the chevron in menus.shortcut-and-chevron-at-end: the end column is no node of the accessibility tree, so the checks found nothing; they now read it where it is drawn, by an id on the column (<row>-end).
+  - menus.checkable-row-no-shortcut expected the label as a text node; a row's label is its name, so the row must draw no text at all.
+  - triangle.{start,end}.diagonal-keeps-submenu judged the submenu's side with no overlap; now with SUBMENU_GAP (the triangle itself held: the submenu stayed and Bottom was chosen).
+  - Pushed d371a098 and 4eb2696c; a new run follows.
+- 2026-12-21T13:03Z Run 50801937025 on 4eb2696c passed (arm64: unit and pictures, conformance, both behaviour shards).
+  - Its Linux picture of the Dropdowns page showed the Edit menu under the View menu: Linux writes shortcuts as Ctrl+Shift+Z, wider than the Mac's symbols. Widened the page's menu columns (300) and stage (1680 by 720); the menus themselves are unchanged.
+  - Pushed d44421f7; one more run follows.

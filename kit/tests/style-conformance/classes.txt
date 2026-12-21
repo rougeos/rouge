@@ -222,6 +222,17 @@ truncate-fade-6
 truncate-fade-[20px]
 truncate truncate-fade
 truncate-fade text-ellipsis
+truncate-fade line-clamp-2
+edge-fade-4
+edge-fade-e-6
+edge-fade-s-[12px]
+edge-fade-t-2 edge-fade-b-2
+edge-fade-inset-e-[60px]
+edge-fade-e-6 edge-fade-inset-e-[60px] edge-fade-band-e-b-5
+edge-fade-band-t-s-10
+edge-fade-band-s-t-[30px]
+edge-fade-none
+edge-fade-e-6 edge-fade-none
 line-clamp-2
 line-clamp-none
 select-none

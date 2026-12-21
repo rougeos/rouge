@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:57Z
+updated: 2026-12-21T13:07Z
 ---
 
 ## Goal
@@ -187,3 +187,8 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - 2bf98aec: the compositor, node-host, launcher, play and painter pinned to main's f2016807, the commit the kit coordinator named (the window behaviours, the first click, shadows; the renderer at d4eb1a3f). node-host's cargo-vendor digest moved with kit's Cargo.lock (tracked on main 91b4b01a, whose Cargo inputs are the same; a source fetch at the pinned refs passed). G7 also checks a shadow under the active window and no 'could not paint' line.
   - Local checks before the push: integrity.py parses; the workflow is unchanged (lint block 20,060 characters).
   - Waiter bounded at 90 minutes (the cold run took 77).
+- 2026-12-21T13:07Z Second image push prepared on base/kit-play, local only (two commits, not pushed):
+  - the five elements pinned to main 3fe20749; the node-host vendor digest recomputed (kit's Cargo inputs moved with the renderer at b928a1ff); a local source fetch of all five passes; desktop/compositor is the same as at f2016807.
+  - G7 adds: the strip light beside light windows (its colour against Tasks' sidebar), and a misspelled word typed in Messages' field marked in its inspect tree, with en_US.
+  - On today's image the strip reads 38,38,38 against the sidebar's 236,236,236, so the first check fails there as it should.
+  - It waits for run 50795208818 to end and for the kit coordinator's word that main's kit run on 3fe20749 is read.

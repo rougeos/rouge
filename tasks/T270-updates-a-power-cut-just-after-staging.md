@@ -1,11 +1,11 @@
 ---
 id: T270
 title: Updates: a power cut just after staging blocks every later update
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T11:57Z
+updated: 2026-12-21T13:03Z
 ---
 
 ## Goal
@@ -298,3 +298,10 @@ Lean: 1
 - 2026-12-21T11:57Z checked: A test: stage an update, cut the power within seconds, start: bootc status works, a new update stages and starts, a rollback works (seen failing without the fix)
 - 2026-12-21T11:57Z checked: Both outside readings, with the boot-pieces tool
 - 2026-12-21T11:57Z checked: The owner is asked whether to raise the missing sync with bootc's project
+- 2026-12-21T13:03Z Coordinator: main's run 50793112269 on the merge (e7d151f4) is green, every job, 73.5 min; the dev image is published with the patched updater.
+  - On the lab PC (NVMe with a volatile write cache, the dev account signed in): the update to that image staged in 5 s and ran after one restart, 0 failed units, start in 16.1 s, the staged folder gone, two entries and two kernel images on the EFI partition and nothing foreign beside them.
+  - With the patched updater running there: a rollback queued and then undone, no restart: 58 and 57 ms, 12 and 11 flush requests on the disk during each (the disk's own counter), the entries back to their first contents.
+  - A rollback and return across two restarts also done: each came up in the expected version, 0 failed units.
+  - My first count read the wrong column of the disk's statistics (discards) and showed 0; counted again on the right one.
+  - Item 2 of this task (the tidy step as its own unit) was set aside after three review rounds and is carried by T265 as a step of the update command; the cleaner is parked on base/staged-cleaner
+- 2026-12-21T13:03Z done

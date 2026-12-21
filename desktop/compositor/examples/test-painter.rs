@@ -19,6 +19,11 @@
 //! a hard-edged quarter disc; a spinner's sheet, each of its 116 cells a
 //! dark disc with a white arc a third of a turn long, turned by its phase.
 //!
+//! A cursor is its box in a color of its name's own (FNV-1a of the name,
+//! each channel 64 to 191), its hot spot a quarter of the way in on each
+//! side, marked by one white pixel, and clear above and left of the hot
+//! spot (as an arrow is: nothing up and left of its tip).
+//!
 //! Modes: `normal`; `silent` (answers nothing); `fail` (answers `failed`);
 //! `back` (names its set, then within 300 ms the set `--back`, then answers
 //! the first set's questions); `fail-first` (its first `--count` answers
@@ -61,6 +66,7 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-painter-v1.xml");
 const SHADOW: u32 = mgr::Kind::Shadow as u32;
 const CORNER_MASK: u32 = mgr::Kind::CornerMask as u32;
 const SPINNER: u32 = mgr::Kind::Spinner as u32;
+const CURSOR: u32 = mgr::Kind::Cursor as u32;
 
 struct Paint {
     serial: u32,
@@ -69,6 +75,7 @@ struct Paint {
     state: u32,
     width: i32,
     height: i32,
+    text: String,
 }
 
 #[derive(Default)]
@@ -82,12 +89,12 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 
 impl Dispatch<RougePainterManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougePainterManagerV1, ev: mgr::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        let mgr::Event::Paint { serial, kind, state, scale, width, height, .. } = ev;
+        let mgr::Event::Paint { serial, kind, state, scale, width, height, text, .. } = ev;
         let kind = match kind {
             wayland_client::WEnum::Value(k) => k as u32,
             wayland_client::WEnum::Unknown(k) => k,
         };
-        st.asked.push(Paint { serial, scale, kind, state, width: width as i32, height: height as i32 });
+        st.asked.push(Paint { serial, scale, kind, state, width: width as i32, height: height as i32, text });
     }
 }
 
@@ -120,6 +127,16 @@ fn buffer(shm: &WlShm, qh: &QueueHandle<State>, w: i32, h: i32, px: impl Fn(i32,
 }
 
 /// --styled: a color for each kind and state (RGB).
+/// A cursor's stand-in color, from its name (FNV-1a), each channel from 64
+/// to 191: the check computes the same.
+fn cursor_color(name: &str) -> [u8; 3] {
+    let mut h: u32 = 0x811c_9dc5;
+    for b in name.bytes() {
+        h = (h ^ b as u32).wrapping_mul(0x0100_0193);
+    }
+    [64 + (h & 0x7f) as u8, 64 + ((h >> 8) & 0x7f) as u8, 64 + ((h >> 16) & 0x7f) as u8]
+}
+
 fn styled_color(kind: u32, state: u32, bar: [u8; 3]) -> [u8; 3] {
     const BUTTON: u32 = mgr::Kind::Button as u32;
     const TITLE: u32 = mgr::Kind::Title as u32;
@@ -270,6 +287,24 @@ fn main() {
                         if on { [255, 255, 255, 255] } else { [0x20, 0x20, 0x20, 255] }
                     });
                     (buf, file, 0, 0)
+                }
+                // A cursor's stand-in: its box in the name's own color
+                // (`cursor_color`), its hot spot a quarter of the way in on
+                // each side and marked by one white pixel, clear above and
+                // left of it.
+                CURSOR => {
+                    let [cr, cg, cb] = cursor_color(&p.text);
+                    let (hx, hy) = (w / 4, h / 4);
+                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
+                        if (x, y) == (hx, hy) {
+                            [255, 255, 255, 255]
+                        } else if x < hx || y < hy {
+                            [0, 0, 0, 0]
+                        } else {
+                            [cb, cg, cr, 255]
+                        }
+                    });
+                    (buf, file, hx, hy)
                 }
                 CORNER_MASK => {
                     let n = w as f64;

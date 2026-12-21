@@ -1,0 +1,357 @@
+diff --git a/changelog/unreleased/2026-12-17-wayland-dead-display-uaf-and-clipboard-freeze.md b/changelog/unreleased/2026-12-17-wayland-dead-display-uaf-and-clipboard-freeze.md
+new file mode 100644
+index 0000000000..bfc1de0d86
+--- /dev/null
++++ b/changelog/unreleased/2026-12-17-wayland-dead-display-uaf-and-clipboard-freeze.md
+@@ -0,0 +1 @@
++- **Wayland dead-display teardown, clipboard unlink, and drag-icon hotspot clamping (`rune`).** Reset `DragSourceWire` to `Idle` and delegated `on_display_lost` to `abandon_dead_display` so dead foreign `wl_display` connections never execute proxy `.destroy()` calls (preventing use-after-free while cancelling active drags once), routed all Wayland drag-out cancellation callbacks through `report_done` so unwinding callbacks are caught, attached `teardown::display_liveness` to `drop::wire::Controller` so clean `wl_display_disconnect` marks controllers dead across address reuse, unlinked the global `CLIPBOARD` handle and drained queued `ClipboardCmd`s immediately on display loss so waiting clipboard callers fail/disconnect without blocking for the 2,000 ms timeout, and negated/clamped drag-icon hotspots and `press - frame` deltas in `f64` to `[i32::MIN + 1, i32::MAX]` to eliminate `-i32::MIN` overflow panics.
+diff --git a/crates/rune/src/platform/wayland/drag_source/icon.rs b/crates/rune/src/platform/wayland/drag_source/icon.rs
+index 383c3a69ba..8aac9011d2 100644
+--- a/crates/rune/src/platform/wayland/drag_source/icon.rs
++++ b/crates/rune/src/platform/wayland/drag_source/icon.rs
+@@ -84,6 +84,15 @@ pub(crate) fn prepare_icon(
+     prepare_icon_with_viewport(image, rect, press, window_scale, false)
+ }
+ 
++/// Negates and rounds a finite hotspot coordinate in `f64`, clamping into
++/// `[i32::MIN + 1, i32::MAX]` so extreme values such as `i32::MIN as f32` never overflow on
++/// unary negation. Returns `None` for non-finite inputs.
++#[cfg(feature = "png")]
++pub(super) fn negate_hotspot_coord(v: f64) -> Option<i32> {
++    v.is_finite()
++        .then(|| (-v).round().clamp(f64::from(i32::MIN + 1), f64::from(i32::MAX)) as i32)
++}
++
+ /// Like [`prepare_icon`], additionally using `wp_viewport.set_destination` when
+ /// `has_viewporter` is true and fractional scaling or explicit [`DragImage::size`] cannot be
+ /// represented by an integer `wl_surface.set_buffer_scale`.
+@@ -123,12 +132,17 @@ pub(crate) fn prepare_icon_with_viewport(
+         } else {
+             (int_scale, None)
+         };
+-        let (hx, hy) = match image.hotspot_point() {
+-            Some((x, y)) => (x.round() as i32, y.round() as i32),
+-            None => ((press.0 - frame[0]).round() as i32, (press.1 - frame[1]).round() as i32),
++        let offset = match image.hotspot_point() {
++            Some((x, y)) => {
++                (negate_hotspot_coord(f64::from(x))?, negate_hotspot_coord(f64::from(y))?)
++            }
++            None => (
++                negate_hotspot_coord(f64::from(press.0) - f64::from(frame[0]))?,
++                negate_hotspot_coord(f64::from(press.1) - f64::from(frame[1]))?,
++            ),
+         };
+         let argb8888 = rgba_to_premultiplied_argb8888(decoded.as_raw());
+-        Some(PreparedIcon { width, height, argb8888, buffer_scale, viewport_size, offset: (-hx, -hy) })
++        Some(PreparedIcon { width, height, argb8888, buffer_scale, viewport_size, offset })
+     }
+     #[cfg(not(feature = "png"))]
+     {
+diff --git a/crates/rune/src/platform/wayland/drag_source/wire.rs b/crates/rune/src/platform/wayland/drag_source/wire.rs
+index fac0de4f84..3bce6340a2 100644
+--- a/crates/rune/src/platform/wayland/drag_source/wire.rs
++++ b/crates/rune/src/platform/wayland/drag_source/wire.rs
+@@ -250,16 +250,16 @@ impl DragSourceWire {
+         }
+     }
+ 
+-    pub(in crate::platform::wayland) fn on_display_lost(&mut self, wakers: &WakePool, needs_flush: &mut bool) {
+-        let effects = machine::step(&mut self.state, Event::DisplayLost);
+-        for effect in effects {
+-            self.apply_effect(effect, wakers, needs_flush);
+-        }
++    /// Abandons any active drag source after the display connection fails without emitting wire
++    /// `.destroy()` requests against a dead `libwayland-client` display.
++    pub(in crate::platform::wayland) fn on_display_lost(&mut self) {
++        self.abandon_dead_display();
+     }
+ 
+-    /// Stops writer threads and forgets every Wayland proxy without touching `libwayland-client`,
+-    /// used when the foreign display connection has already failed or closed.
++    /// Resets state to idle, stops writer threads, and forgets every Wayland proxy without touching
++    /// `libwayland-client`, used when the foreign display connection has already failed or closed.
+     pub(in crate::platform::wayland) fn abandon_dead_display(&mut self) {
++        self.state = machine::State::Idle;
+         self.pending_fds.clear();
+         for (_, mut live) in self.sources.drain() {
+             ActiveWriter::cancel_and_join_all(&mut live.writers);
+diff --git a/crates/rune/src/platform/wayland/drop/wire.rs b/crates/rune/src/platform/wayland/drop/wire.rs
+index 64071364e9..f1bfa03ab2 100644
+--- a/crates/rune/src/platform/wayland/drop/wire.rs
++++ b/crates/rune/src/platform/wayland/drop/wire.rs
+@@ -42,6 +42,7 @@ use crate::machine::{Attempt, Seq};
+ use crate::platform::wayland::drag_source::icon::PreparedIcon;
+ use crate::platform::wayland::drag_source::machine::DragId;
+ use crate::platform::wayland::drag_source::mime::OfferedMime;
++use crate::platform::wayland::drag_source::report_done;
+ use crate::platform::wayland::serial;
+ use crate::platform::wayland::drag_source::wire::{Done, DragSourceWire};
+ use crate::runtime::Waker;
+@@ -119,11 +120,11 @@ pub(crate) fn begin_drag(
+     done: Done,
+ ) {
+     let Some((display_ptr, surface_id, surface_obj_id)) = wayland_surface_id(window) else {
+-        done(DragOutcome::Cancelled);
++        report_done(done, DragOutcome::Cancelled);
+         return;
+     };
+     let Some(captured) = serial::wire::latest_press(display_ptr, surface_id) else {
+-        done(DragOutcome::Cancelled);
++        report_done(done, DragOutcome::Cancelled);
+         return;
+     };
+     let mut done_opt = Some(done);
+@@ -134,7 +135,7 @@ pub(crate) fn begin_drag(
+             controller.begin_drag(captured.seat, captured.serial, surface_id, surface_obj_id, within_app, offers, actions_mask, icon, done);
+         }
+     });
+-    if let Some(done) = done_opt { done(DragOutcome::Cancelled); }
++    if let Some(done) = done_opt { report_done(done, DragOutcome::Cancelled); }
+ }
+ 
+ /// Whether `window`'s display controller currently has an outgoing Wayland drag in flight.
+@@ -502,6 +503,7 @@ impl Dispatch<WlDataOffer, ()> for QueueState {
+ 
+ struct Controller {
+     display_ptr: usize,
++    liveness: Arc<std::sync::atomic::AtomicBool>,
+     conn: Connection,
+     globals: Option<GlobalList>,
+     queue: EventQueue<QueueState>,
+@@ -521,6 +523,7 @@ struct Controller {
+ impl Controller {
+     #[allow(unsafe_code)]
+     fn new(display_ptr: *mut std::ffi::c_void) -> Option<Self> {
++        let liveness = crate::platform::wayland::teardown::display_liveness(display_ptr as usize);
+         // SAFETY: winit owns `wl_display` for the life of the event loop, and this controller is
+         // removed and dropped before `wl_display` closes (or marked dead on display teardown).
+         let backend = unsafe { Backend::from_foreign_display(display_ptr.cast()) };
+@@ -553,7 +556,7 @@ impl Controller {
+         state.needs_flush = false;
+         queue.flush().ok();
+         Some(Self {
+-            display_ptr: display_ptr as usize, conn, globals: Some(globals), queue, state,
++            display_ptr: display_ptr as usize, liveness, conn, globals: Some(globals), queue, state,
+             reply_rx, clipboard_holds: Vec::new(), clipboard_token: 1 << 63,
+             clipboard_rx: None, display_clipboard: false, clipboard_serial: None, dead: false,
+         })
+@@ -610,16 +613,16 @@ impl Controller {
+         done: Done,
+     ) {
+         let Ok(origin_wl_surface) = WlSurface::from_id(&self.conn, origin_obj_id) else {
+-            done(DragOutcome::Cancelled);
++            report_done(done, DragOutcome::Cancelled);
+             return;
+         };
+         if self.state.manager.is_none() || !self.state.seats.contains_key(&seat) {
+-            done(DragOutcome::Cancelled);
++            report_done(done, DragOutcome::Cancelled);
+             return;
+         }
+         self.state.cancel_app_drag_for_drag_out();
+         let (Some(manager), Some(seat_dev)) = (&self.state.manager, self.state.seats.get(&seat)) else {
+-            done(DragOutcome::Cancelled);
++            report_done(done, DragOutcome::Cancelled);
+             return;
+         };
+         let qh = self.queue.handle();
+@@ -635,6 +638,7 @@ impl Controller {
+     fn pump(&mut self) -> bool {
+         if self.is_dead() {
+             self.mark_dead_and_abandon_clipboard(true);
++            self.state.drag_source.abandon_dead_display();
+             self.state.on_app_drag_display_lost();
+             return true;
+         }
+@@ -651,7 +655,7 @@ impl Controller {
+         let lost = dispatch_err || cmds_err || flush_err || crate::platform::wayland::foreign_connection_is_dead(&self.conn);
+         if lost {
+             self.mark_dead_and_abandon_clipboard(true);
+-            self.state.drag_source.on_display_lost(&self.state.wakers, &mut self.state.needs_flush);
++            self.state.drag_source.on_display_lost();
+             self.state.on_app_drag_display_lost();
+         }
+         lost
+diff --git a/crates/rune/src/platform/wayland/drop/wire/clipboard.rs b/crates/rune/src/platform/wayland/drop/wire/clipboard.rs
+index de9d990b35..e9f3230931 100644
+--- a/crates/rune/src/platform/wayland/drop/wire/clipboard.rs
++++ b/crates/rune/src/platform/wayland/drop/wire/clipboard.rs
+@@ -282,15 +282,19 @@ pub(crate) fn owns_clipboard() -> bool {
+ }
+ 
+ /// Marks the controller for `display_ptr` dead so teardown skips all `libwayland-client` calls
+-/// after a fatal display error or once winit closes `wl_display`.
++/// after a fatal display error or once winit closes `wl_display`, unlinking and draining the
++/// clipboard before notifying callers outside `CONTROLLERS`.
+ pub(crate) fn mark_display_dead(display_ptr: usize) {
+-    CONTROLLERS.try_with(|map| {
+-        if let Ok(mut map) = map.try_borrow_mut()
+-            && let Some(controller) = map.get_mut(&display_ptr)
+-        {
+-            controller.dead = true;
+-        }
+-    }).ok();
++    let abandoned = CONTROLLERS
++        .try_with(|map| {
++            let mut map = map.try_borrow_mut().ok()?;
++            Some(map.get_mut(&display_ptr)?.detach_dead_clipboard(true))
++        })
++        .ok()
++        .flatten();
++    if let Some(abandoned) = abandoned {
++        abandoned.notify();
++    }
+ }
+ 
+ #[cfg(test)]
+@@ -528,13 +532,35 @@ impl Dispatch<WlDataSource, ClipboardSource> for QueueState {
+     }
+ }
+ 
++/// Detached owned offer and queued commands notified after releasing `CONTROLLERS` and `CLIPBOARD`.
++struct AbandonedClipboard {
++    owned_offer: Option<ClipboardOffer>,
++    queued: Vec<ClipboardCmd>,
++}
++
++impl AbandonedClipboard {
++    fn notify(self) {
++        if let Some(offer) = self.owned_offer {
++            offer.fire_lost();
++        }
++        for cmd in self.queued {
++            if let ClipboardCmd::Write { offer, cancelled, reply, .. } = cmd
++                && !cancelled.swap(true, Ordering::AcqRel)
++            {
++                offer.fire_lost();
++                reply.send(Err("Wayland display connection lost".into())).ok();
++            }
++        }
++    }
++}
++
+ impl Controller {
+-    fn hold_clipboard(&mut self, wake: Waker) -> WindowToken {
++    pub(super) fn hold_clipboard(&mut self, wake: Waker) -> WindowToken {
+         self.clipboard_token += 1;
+         let token = self.clipboard_token;
+         self.state.wakers.add(token, wake);
+         self.clipboard_holds.push(token);
+-        if self.clipboard_rx.is_none() {
++        if !self.is_dead() && self.clipboard_rx.is_none() {
+             let (tx, rx) = mpsc::channel();
+             self.clipboard_rx = Some(rx);
+             *clipboard_link() = Some((self.display_ptr, tx, self.state.wakers.clone()));
+@@ -542,8 +568,17 @@ impl Controller {
+         token
+     }
+ 
++    #[cfg(test)]
++    pub(super) fn set_test_clipboard(&mut self, offer: ClipboardOffer) {
++        let mgr = self.state.manager.as_ref().expect("manager");
++        let source = mgr.create_data_source(&self.queue.handle(), ClipboardSource);
++        self.state.clipboard = Some(OwnedClipboard { offer, secret: false, source, newest: true });
++    }
++
+     pub(super) fn is_dead(&self) -> bool {
+-        self.dead || foreign_connection_is_dead(&self.conn)
++        self.dead
++            || !self.liveness.load(Ordering::Acquire)
++            || foreign_connection_is_dead(&self.conn)
+     }
+ 
+     pub(super) fn needs_wayland_wake(&self) -> bool {
+@@ -578,27 +613,25 @@ impl Controller {
+         }
+     }
+ 
+-    /// Marks this controller dead and drops any owned clipboard state without touching
+-    /// `libwayland-client` (`wl_data_source.destroy`).
+-    pub(super) fn mark_dead_and_abandon_clipboard(&mut self, fire_lost: bool) {
++    /// Marks this controller dead, unlinks `CLIPBOARD`, and detaches owned/queued clipboard state
++    /// without touching `libwayland-client` or invoking callbacks while locks/borrows are held.
++    fn detach_dead_clipboard(&mut self, fire_lost: bool) -> AbandonedClipboard {
+         self.dead = true;
+         self.state.needs_flush = false;
+-        if let Some(owned) = self.state.clipboard.take() {
++        let owned_offer = self.state.clipboard.take().and_then(|owned| {
+             std::mem::forget(owned.source);
+-            if fire_lost {
+-                owned.offer.fire_lost();
+-            }
+-        }
+-        if let Some(rx) = &self.clipboard_rx {
+-            for cmd in rx.try_iter() {
+-                if let ClipboardCmd::Write { offer, cancelled, reply, .. } = cmd
+-                    && !cancelled.swap(true, Ordering::AcqRel)
+-                {
+-                    offer.fire_lost();
+-                    reply.send(Err("Wayland display connection lost".into())).ok();
+-                }
+-            }
+-        }
++            fire_lost.then_some(owned.offer)
++        });
++        let rx = self.clipboard_rx.take();
++        self.unlink_clipboard();
++        let queued = rx.map(|rx| rx.try_iter().collect()).unwrap_or_default();
++        AbandonedClipboard { owned_offer, queued }
++    }
++
++    /// Marks this controller dead and abandons any owned or queued clipboard state without
++    /// touching `libwayland-client` (`wl_data_source.destroy`).
++    pub(super) fn mark_dead_and_abandon_clipboard(&mut self, fire_lost: bool) {
++        self.detach_dead_clipboard(fire_lost).notify();
+     }
+ 
+     /// Forgets every remaining foreign-display proxy and retains the dead backend handle so
+@@ -637,14 +670,10 @@ impl Controller {
+         if needs_read {
+             read_socket_nonblocking(&self.queue);
+             if !drain_queue(&mut self.queue, &mut self.state) || foreign_connection_is_dead(&self.conn) {
+-                for cmd in cmds {
+-                    if let ClipboardCmd::Write { offer, cancelled, reply, .. } = cmd
+-                        && !cancelled.swap(true, Ordering::AcqRel)
+-                    {
+-                        offer.fire_lost();
+-                        reply.send(Err("Wayland display connection lost".into())).ok();
+-                    }
+-                }
++                let mut abandoned = self.detach_dead_clipboard(true);
++                let tail = std::mem::replace(&mut abandoned.queued, cmds);
++                abandoned.queued.extend(tail);
++                abandoned.notify();
+                 return true;
+             }
+         }
+@@ -658,11 +687,11 @@ impl Controller {
+         self.state.wakers.remove(token);
+         self.clipboard_holds.retain(|t| *t != token);
+         if self.clipboard_holds.is_empty() {
+-            self.unlink_clipboard();
+             if self.is_dead() {
+                 self.mark_dead_and_abandon_clipboard(true);
+                 return;
+             }
++            self.unlink_clipboard();
+             if !self.display_clipboard {
+                 self.state.drop_clipboard(true);
+                 let _ = self.flush_queue();
+@@ -671,11 +700,12 @@ impl Controller {
+     }
+ 
+     pub(super) fn unlink_clipboard(&mut self) {
+-        self.clipboard_rx = None;
+-        let mut link = clipboard_link();
+-        if link.as_ref().is_some_and(|(display, _, _)| *display == self.display_ptr) {
+-            *link = None;
+-        }
++        let rx = self.clipboard_rx.take();
++        let removed = {
++            let mut link = clipboard_link();
++            link.take_if(|(display, _, _)| *display == self.display_ptr)
++        };
++        drop((removed, rx));
+     }
+ 
+     fn install_clipboard_source(&mut self, offer: ClipboardOffer, secret: bool, input: CapturedSerial) -> bool {

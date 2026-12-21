@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:42Z
+updated: 2026-12-21T12:30Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ To do: one part a line (or one file a part) in both places, so that two branches
 - 2026-12-21T10:44Z The intermittent stuck check on GLES (S1 pass 2 fault 1) is explained by the display scale agent: the check clicks through the control socket and at once asks the probe for a popup grab on its last serial; the control's answer leaves before the click's events are flushed to the client, so a slow probe takes an older serial and the grab is rightly refused. A race in the test; fixed in the probe with a roundtrip before the grab (in the display scale branch, 6a0b0542). It had failed 2 of 3 runs there.
 - 2026-12-21T11:34Z Bottleneck seen 2026-12-21 at 11:19Z to 11:35Z: the remote build machine's queue. Five kit jobs queued behind two slots (probe ablations of the fork's patches, the animated number's suite running since 11:06Z, the port's compile check queued 16 minutes without starting). Six agents now use a machine sized for two jobs. Ruling given: an agent that finds the queue longer than its job goes to the workflow at once (the rule already says never to wait on the remote). What would lift it: a third slot there if the macOS test VM's share allows, or the larger Linux machine the owner mentioned.
 - 2026-12-21T11:42Z Read at 11:43Z: the remote queue was not stuck. Both slots were held by one agent's two long runs (the fork's patch probes, since 11:16Z), with four agents queued behind. Rule given: one agent holds at most one remote slot while others are queued. The tool could enforce it (a per-branch-family limit) at the weekly review.
+- 2026-12-21T12:30Z Measured at 12:31Z on a branch run (50795620831, created 11:59Z): its second behaviour shard started at 12:14Z, eight minutes after the other test jobs' start, and the run is past 30 minutes where 15 is usual. Cause: runners, not the suite; a dozen kit branches pushed within the hour (design rounds going to verification, three landings on main, the port) plus two base runs. Nothing to fix today; if it repeats daily, the cut is fewer full runs per branch (a targeted remote run for the first proof, one workflow run to land), which the queue on the two remote slots works against: a third remote slot is the lever, and it is the owner's machine to give.

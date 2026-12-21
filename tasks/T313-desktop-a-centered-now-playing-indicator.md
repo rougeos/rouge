@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing prototype agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:04Z
+updated: 2026-12-21T12:46Z
 preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
 ---
 
@@ -383,3 +383,18 @@ A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candid
   - Merged main into the branch (clean); pushed kit/t313-now-playing at 284def50 with [skip ci].
   - New checks: test app apps/prototypes/test/app/nowPlaying.tsx and now_playing_checks in apps/prototypes/test/behaviour.py (the item's name and place, a press opens the panel to its place, Next and a quick double Next, the pointer leaving, the shape starting as a pill around the item and coming to rest with its last step under half a point).
   - Running the prototypes' behaviour part on the remote machine first; the workflow run follows once they pass.
+- 2026-12-21T12:11Z Remote run of the prototypes' behaviour part on 284def50:
+  - Passed: np.item, np.starts-as-a-pill-around-the-item (first frame 247.8 pt wide for an item of 235.8 + 12, 27.8 pt high, at the bar's top), np.comes-to-rest (35 frames, last steps 0.09 to 0.03 pt, 0.44 pt past rest at most, ending at 340, 36, 320, 90), all liquid checks.
+  - Failed, faults of the checks: the shape has no role, so it is not in the tree (rest place read as nothing), and the item, faded out while the panel is out, is not in it either (its states and name read as nothing). Fixed in 540c487969: the panel is read in the tree, the titles in the panel, and the item's name once it is back.
+  - Also failed: onblack.edge-eases-into-rest (T225's check, not touched here; one rise between frames on the loaded remote machine). To be read again in the workflow run.
+  - Rerunning on the remote machine.
+- 2026-12-21T12:18Z Remote rerun on 540c4879: all eight np checks pass, 0 failures in the prototypes' part (onblack.edge-eases-into-rest passed this time).
+  - np.starts-as-a-pill-around-the-item: first frame 247.6 by 28 at the bar's top, for an item 235.6 wide.
+  - np.comes-to-rest: last steps 0.09, 0.06, 0.06, 0.03, 0.05, 0.03 pt; at most 0.44 pt past rest; ends at 340, 36, 320, 90.
+  - main has no kit change since the merge; workflow run 50798907054 started by hand on 540c4879 (the head commit carries [skip ci]).
+- 2026-12-21T12:46Z Workflow run 50798907054 (540c4879) failed two jobs; everything else that had finished passed (build, behaviour-1).
+  - unit-pictures: the structure check refused nowPlayingFade.tsx's fade variants written on one line (one utility a line).
+  - conformance, first-frame.entries: 4 failures, the first the bar's live entry. Both live entries play by themselves (the level moves, the time counts), which the check reads as a frame that does not settle.
+  - Fixed in 68f7ed1b-era commit below: the variants one class a line, and the two live entries declared moving: true (as the lock screen's entry is).
+  - main merged in (9932921a, the renderer's pin fa381538 from main, no conflict); type check clean; pushed, run 50803775608 started 12:46Z.
+- 2026-12-21T12:46Z Correction to the entry above: the fixes are dd379172 (not "68f7ed1b-era"); the branch head is 9932921a.
