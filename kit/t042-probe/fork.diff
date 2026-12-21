@@ -1,0 +1,674 @@
+diff --git a/changelog/unreleased/2026-12-16-system-momentum.md b/changelog/unreleased/2026-12-16-system-momentum.md
+deleted file mode 100644
+index 300963aa58..0000000000
+--- a/changelog/unreleased/2026-12-16-system-momentum.md
++++ /dev/null
+@@ -1 +0,0 @@
+-- **`ScrollPhysics::system_momentum`: the platform's glide with Rune's own edges.** With the renderer's own trackpad scrolling on (`App::trackpad_momentum(true)`), lifting the fingers in bounds starts no coast of Rune's: the platform's momentum events (macOS momentum phase, now told apart on macOS; `WheelEvent::momentum` elsewhere) move the viewport the fingers left, point for point, past `on_wheel` handlers. Where that glide would cross an end it stops there and leaves at the momentum's own speed (over its last two events), so the stretch and return are the physics' own, as for Rune's coast; the rest of that momentum is ignored, and fingers down stop it. A finger drag past an end stretches as before, and momentum after fingers lift past an end is ignored. Off by default in `RUNE` and `APPKIT`.
+diff --git a/changelog/unreleased/2026-12-17-scroll-release-gain.md b/changelog/unreleased/2026-12-17-scroll-release-gain.md
+deleted file mode 100644
+index 18bfaca426..0000000000
+--- a/changelog/unreleased/2026-12-17-scroll-release-gain.md
++++ /dev/null
+@@ -1 +0,0 @@
+-- Add `ScrollPhysics::release_gain`: a trackpad glide starts at the measured release speed times this (1.0 in every preset, as before). macOS's own glide starts at about 1.7 times an average of the speeds its finger events show, so a physics fitted to it sets the gain there.
+diff --git a/changelog/unreleased/2026-12-18-selection-follows-caret.md b/changelog/unreleased/2026-12-18-selection-follows-caret.md
+deleted file mode 100644
+index a56165812d..0000000000
+--- a/changelog/unreleased/2026-12-18-selection-follows-caret.md
++++ /dev/null
+@@ -1 +0,0 @@
+-- `CaretStyle::selection_follows()`: an opt-in field selection highlight that spans, on each line, what the caret spans there (its `baseline` span, or its share of the line box), so a selection on one line is exactly as tall as the caret and in its place, as AppKit draws it. Over several lines each line's highlight reaches up to the bottom of the line above's, so no stripe is left between selected lines. New `pub` field `CaretStyle::selection_follows` (a struct literal needs `..CaretStyle::DEFAULT`). Default unchanged: the highlight fills the line box.
+diff --git a/crates/rune/src/el/selection_style.rs b/crates/rune/src/el/selection_style.rs
+index b0275cbdd5..480072094e 100644
+--- a/crates/rune/src/el/selection_style.rs
++++ b/crates/rune/src/el/selection_style.rs
+@@ -54,8 +54,7 @@ impl SelectionStyle {
+ ///
+ /// Defaults match Rune's built-in caret (`width: 1.5` pt, `inset: 0.0` pt, `radius: 0.0` pt,
+ /// `pulse: None`, `cycle: None`, i.e. standard on/off blinking, `extent: None`, i.e. 80% of
+-/// the line box, `baseline: None`, i.e. centred on the line box, `selection_follows: false`,
+-/// i.e. the selection highlight fills the line box, and `selection_one_shape: false`, i.e. each
++/// the line box, `baseline: None`, i.e. centred on the line box, and `selection_one_shape: false`, i.e. each
+ /// line's highlight is its selected boxes, each rounded). Non-finite or out-of-range values are clamped via [`Self::sanitized`] when
+ /// applied to an element.
+ ///
+@@ -102,13 +101,6 @@ pub struct CaretStyle {
+     /// (`El::text_geometry`) and positioned text keep the centred caret. Each clamped to
+     /// `0.0..=1024.0`.
+     pub baseline: Option<[f32; 2]>,
+-    /// The field's selection highlight spans, on each line, what the caret spans there (its
+-    /// [`Self::baseline`] span, or its share of the line box with [`Self::inset`]), so a selection
+-    /// on one line is exactly as tall as the caret and in its place; on a selection over several
+-    /// lines each line's highlight reaches up to the bottom of the line above's, so no stripe is
+-    /// left between them (default `false`: the whole line box). Applies where the caret is hung
+-    /// from the renderer's layout (fields, editable text).
+-    pub selection_follows: bool,
+     /// The field's selection over several lines is one shape, as AppKit draws it in a text view:
+     /// a line the selection runs past the end of is highlighted to the text's edge on the side
+     /// it ends (the right for a left-to-right paragraph, the left for a right-to-left one), each
+@@ -231,7 +223,6 @@ impl CaretStyle {
+         cycle: None,
+         extent: None,
+         baseline: None,
+-        selection_follows: false,
+         selection_one_shape: false,
+     };
+ 
+@@ -291,14 +282,6 @@ impl CaretStyle {
+         self
+     }
+ 
+-    /// Makes the field's selection highlight span what the caret spans on each line, joined
+-    /// between lines ([`Self::selection_follows`]).
+-    #[inline]
+-    pub const fn selection_follows(mut self) -> Self {
+-        self.selection_follows = true;
+-        self
+-    }
+-
+     /// Draws the field's selection over several lines as one shape, to the text's edges, with
+     /// square joins ([`Self::selection_one_shape`]).
+     #[inline]
+@@ -349,7 +332,7 @@ impl CaretStyle {
+             .baseline
+             .filter(|b| b.iter().all(|v| v.is_finite()))
+             .map(|b| b.map(|v| v.clamp(0.0, Self::MAX_INSET)));
+-        Self { width, inset, radius, pulse, cycle: self.cycle, extent, baseline, selection_follows: self.selection_follows, selection_one_shape: self.selection_one_shape }
++        Self { width, inset, radius, pulse, cycle: self.cycle, extent, baseline, selection_one_shape: self.selection_one_shape }
+     }
+ 
+     /// Whether every field matches [`Self::DEFAULT`] bit-for-bit.
+@@ -360,7 +343,7 @@ impl CaretStyle {
+ 
+     #[inline]
+     #[allow(clippy::type_complexity)]
+-    pub(crate) fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>, Option<[u32; 2]>, bool, bool) {
++    pub(crate) fn bits(self) -> (u32, u32, u32, Option<std::time::Duration>, Option<CaretCycle>, Option<u32>, Option<[u32; 2]>, bool) {
+         (
+             self.width.to_bits(),
+             self.inset.to_bits(),
+@@ -369,7 +352,6 @@ impl CaretStyle {
+             self.cycle,
+             self.extent.map(f32::to_bits),
+             self.baseline.map(|b| b.map(f32::to_bits)),
+-            self.selection_follows,
+             self.selection_one_shape,
+         )
+     }
+diff --git a/crates/rune/src/runtime/input/gesture.rs b/crates/rune/src/runtime/input/gesture.rs
+index e4c346028e..adce7ae2c6 100644
+--- a/crates/rune/src/runtime/input/gesture.rs
++++ b/crates/rune/src/runtime/input/gesture.rs
+@@ -66,12 +66,6 @@ impl RuntimeCore {
+             self.touch_wheel_event_at(ev, (x, y));
+             return;
+         }
+-        // The platform's momentum moves what the fingers left, past handlers and the gesture
+-        // lock (`ScrollPhysics::system_momentum`).
+-        if ev.momentum && self.follows_system_momentum() {
+-            self.system_momentum_event(ev);
+-            return;
+-        }
+         if !self.pointer.is_touch_input() {
+             self.sync_primary_pointer(cx::PrimaryPointer::Hover);
+         }
+diff --git a/crates/rune/src/runtime/paint/content/text/field.rs b/crates/rune/src/runtime/paint/content/text/field.rs
+index e0528b32b0..d6f05243ca 100644
+--- a/crates/rune/src/runtime/paint/content/text/field.rs
++++ b/crates/rune/src/runtime/paint/content/text/field.rs
+@@ -293,7 +293,6 @@ impl RuntimeCore {
+         }
+         if e.focused && !departing {
+             let style = n.input.as_ref().and_then(|i| i.caret_style);
+-            let follow = style.filter(|st| st.selection_follows);
+             // One shape over several lines, out to the text's edges (`selection_one_shape`).
+             let shape = style.filter(|st| st.selection_one_shape).map(|_| [x0, x1]);
+             let (instances, sel_rects, extra_carets) = (
+@@ -306,7 +305,7 @@ impl RuntimeCore {
+                 &mut leaf.caret, extra_carets,
+                 |flow, highlight, sa, sb| {
+                     selectable::push_field_selection(
+-                        instances, sel_rects, flow, sa, sb, origin, tk, premul(highlight, o, srgb), s, clip, fade, follow, shape,
++                        instances, sel_rects, flow, sa, sb, origin, tk, premul(highlight, o, srgb), s, clip, fade, None, shape,
+                     );
+                 },
+             ) {
+diff --git a/crates/rune/src/runtime/paint/helpers.rs b/crates/rune/src/runtime/paint/helpers.rs
+index 99b357bd36..0ab2a91653 100644
+--- a/crates/rune/src/runtime/paint/helpers.rs
++++ b/crates/rune/src/runtime/paint/helpers.rs
+@@ -18,7 +18,6 @@ pub(in crate::runtime) fn highlight_caret_style(h: &crate::text::TextHighlight)
+         cycle: None,
+         extent: None,
+         baseline: None,
+-        selection_follows: false,
+         selection_one_shape: false,
+     }
+     .sanitized()
+@@ -123,8 +122,7 @@ pub(in crate::runtime) fn caret_pixel_rect(
+ /// The caret's `(top, height)` in device px on a line whose box starts `bb_y0` (unscaled layout
+ /// space, below `origin_y` device px) and is `line_h` tall, with `baseline` its drawn baseline in
+ /// the same space: hung from the baseline by [`crate::CaretStyle::baseline`] when both are given,
+-/// else centred on the line box. The selection highlight that follows the caret
+-/// ([`crate::CaretStyle::selection_follows`]) takes the same span.
++/// else centred on the line box.
+ #[inline]
+ pub(in crate::runtime) fn caret_line_span(
+     origin_y: f32,
+diff --git a/crates/rune/src/runtime/scroll.rs b/crates/rune/src/runtime/scroll.rs
+index ff332ab22e..c53d689344 100644
+--- a/crates/rune/src/runtime/scroll.rs
++++ b/crates/rune/src/runtime/scroll.rs
+@@ -17,7 +17,6 @@ pub(super) mod reveal;
+ pub(super) mod snap;
+ pub(super) mod sticky;
+ pub(super) mod stop;
+-pub(super) mod system_glide;
+ pub(super) mod touch;
+ pub(super) mod trackpad;
+ pub(super) mod watch;
+diff --git a/crates/rune/src/runtime/scroll/requests.rs b/crates/rune/src/runtime/scroll/requests.rs
+index e1b1d17ecf..d2e9ceb2df 100644
+--- a/crates/rune/src/runtime/scroll/requests.rs
++++ b/crates/rune/src/runtime/scroll/requests.rs
+@@ -50,8 +50,6 @@ pub(crate) struct ScrollTables {
+     trackpad: super::trackpad::State,
+     /// A trackpad gesture panning a two-way viewport on both axes (`El::free_pan`).
+     pub(super) free_pan: Option<super::free_pan::FreePan>,
+-    /// The platform's momentum followed after the fingers lift (`ScrollPhysics::system_momentum`).
+-    pub(super) system_glide: super::system_glide::SystemGlide,
+     /// Frame-paced edge auto-scroll of viewports under an active in-app drag (`runtime/scroll/drag_edge.rs`).
+     pub(in crate::runtime) drag_edge: super::drag_edge::DragEdgeScroll,
+     /// Synthesize trackpad rubber-band and release coasting for hosts without OS momentum.
+@@ -91,7 +89,6 @@ impl ScrollTables {
+             wheel_lock: Default::default(),
+             trackpad: super::trackpad::State::Idle,
+             free_pan: None,
+-            system_glide: super::system_glide::SystemGlide::Idle,
+             drag_edge: Default::default(),
+             trackpad_momentum: false,
+             wheel_glide: true,
+diff --git a/crates/rune/src/runtime/scroll/system_glide.rs b/crates/rune/src/runtime/scroll/system_glide.rs
+deleted file mode 100644
+index 064cee202d..0000000000
+--- a/crates/rune/src/runtime/scroll/system_glide.rs
++++ /dev/null
+@@ -1,214 +0,0 @@
+-//! The platform's momentum followed with the renderer's own edges
+-//! ([`ScrollPhysics::system_momentum`](crate::ScrollPhysics::system_momentum)).
+-//!
+-//! The fingers pan and stretch as with the renderer's own trackpad scrolling, but lifting them in
+-//! bounds starts no coast of its own: the platform's momentum events (macOS) move the viewport
+-//! the fingers left, point for point. When that glide would cross an end, it stops at the end and
+-//! leaves with the glide's speed, so the stretch and return past the end are the renderer's own,
+-//! as for its own coast; the rest of that momentum is ignored. Fingers lifted past an end return
+-//! from there, and the momentum that follows is ignored too.
+-
+-use super::*;
+-use crate::machine::Effects;
+-
+-/// Where the platform's momentum after a lift stands.
+-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+-pub(in crate::runtime) enum SystemGlide {
+-    /// Nothing to follow: no lift yet, or the fingers are down again.
+-    #[default]
+-    Idle,
+-    /// The fingers lifted from viewport `id` at `at`, in bounds: momentum moves it from there.
+-    Lifted { id: NodeId, horizontal: bool, at: f64 },
+-    /// Momentum moves viewport `id`: `travel` points so far. `trail` holds the momentum's own
+-    /// travel two events back and one back, `(time, travel)`, for its speed where it reaches an
+-    /// end.
+-    Gliding { id: NodeId, horizontal: bool, travel: f32, trail: Trail },
+-    /// The glide reached an end, or the fingers lifted past one: the rest is ignored.
+-    Spent,
+-}
+-
+-/// The momentum's travel at its last two events, `(time, travel)`, oldest first.
+-#[derive(Clone, Copy, Debug, PartialEq)]
+-pub(in crate::runtime) struct Trail {
+-    back: [(f64, f32); 2],
+-}
+-
+-impl Trail {
+-    fn from_lift(at: f64) -> Self {
+-        Trail { back: [(at, 0.0); 2] }
+-    }
+-
+-    /// Adds a delta at `at`; the speed over the last two intervals, in points per second (the
+-    /// momentum decelerates smoothly, so a short span is the speed it arrives with; two
+-    /// intervals, so one late event does not double it).
+-    fn push(&mut self, at: f64, delta: f32) -> f32 {
+-        let (t0, s0) = self.back[0];
+-        let sum = self.back[1].1 + delta;
+-        self.back = [self.back[1], (at, sum)];
+-        let span = at - t0;
+-        if span > 1e-4 { (f64::from(sum - s0) / span) as f32 } else { 0.0 }
+-    }
+-}
+-
+-impl SystemGlide {
+-    /// The viewport and axis momentum moves now, if any.
+-    fn target(&self) -> Option<(NodeId, bool)> {
+-        match *self {
+-            SystemGlide::Lifted { id, horizontal, .. } | SystemGlide::Gliding { id, horizontal, .. } => {
+-                Some((id, horizontal))
+-            }
+-            SystemGlide::Idle | SystemGlide::Spent => None,
+-        }
+-    }
+-}
+-
+-#[derive(Clone, Copy, Debug, PartialEq)]
+-pub(in crate::runtime) enum Event {
+-    /// The fingers lifted from viewport `id` at `at`; `overscrolled`: past an end.
+-    Lift { id: NodeId, horizontal: bool, at: f64, overscrolled: bool },
+-    /// The fingers touched down.
+-    Touch,
+-    /// A momentum delta along the target's axis at `at`; `room`: how far the viewport can move
+-    /// that way before an end.
+-    Delta { delta: f32, at: f64, room: f32 },
+-    /// The momentum ended.
+-    End,
+-}
+-
+-#[derive(Clone, Copy, Debug, PartialEq)]
+-pub(in crate::runtime) enum Effect {
+-    /// Hold viewport `id` from its current offset, as a pan does.
+-    Start { id: NodeId, horizontal: bool },
+-    /// Move it `travel` points from where it was held.
+-    Move { id: NodeId, travel: f32 },
+-    /// Let it go at `velocity` points per second: past an end, the stretch and return.
+-    Release { id: NodeId, horizontal: bool, velocity: f32 },
+-}
+-
+-pub(in crate::runtime) fn step(state: &mut SystemGlide, event: Event) -> Effects<Effect> {
+-    match (*state, event) {
+-        (_, Event::Lift { id, horizontal, at, overscrolled }) => {
+-            *state = if overscrolled { SystemGlide::Spent } else { SystemGlide::Lifted { id, horizontal, at } };
+-            Effects::none()
+-        }
+-        (SystemGlide::Gliding { id, horizontal, .. }, Event::Touch | Event::End) => {
+-            *state = SystemGlide::Idle;
+-            Effects::one(Effect::Release { id, horizontal, velocity: 0.0 })
+-        }
+-        (_, Event::Touch | Event::End) => {
+-            *state = SystemGlide::Idle;
+-            Effects::none()
+-        }
+-        (SystemGlide::Lifted { id, horizontal, at: lift }, Event::Delta { delta, at, room }) => {
+-            let mut effects = Effects::one(Effect::Start { id, horizontal });
+-            glide(state, id, horizontal, 0.0, Trail::from_lift(lift), delta, at, room, &mut effects);
+-            effects
+-        }
+-        (SystemGlide::Gliding { id, horizontal, travel, trail }, Event::Delta { delta, at, room }) => {
+-            let mut effects = Effects::none();
+-            glide(state, id, horizontal, travel, trail, delta, at, room, &mut effects);
+-            effects
+-        }
+-        (SystemGlide::Idle | SystemGlide::Spent, Event::Delta { .. }) => Effects::none(),
+-    }
+-}
+-
+-#[allow(clippy::too_many_arguments)]
+-fn glide(
+-    state: &mut SystemGlide,
+-    id: NodeId,
+-    horizontal: bool,
+-    travel: f32,
+-    mut trail: Trail,
+-    delta: f32,
+-    at: f64,
+-    room: f32,
+-    effects: &mut Effects<Effect>,
+-) {
+-    let speed = trail.push(at, delta);
+-    if delta.abs() <= room {
+-        let travel = travel + delta;
+-        *state = SystemGlide::Gliding { id, horizontal, travel, trail };
+-        if delta != 0.0 {
+-            effects.push(Effect::Move { id, travel });
+-        }
+-        return;
+-    }
+-    // Up to the end, then off it at the glide's own speed.
+-    let travel = travel + room.max(0.0).copysign(delta);
+-    *state = SystemGlide::Spent;
+-    effects.push(Effect::Move { id, travel });
+-    effects.push(Effect::Release { id, horizontal, velocity: speed });
+-}
+-
+-impl RuntimeCore {
+-    /// The platform's momentum moves what the fingers left (`ScrollPhysics::system_momentum`
+-    /// with the renderer's own trackpad scrolling on).
+-    pub(crate) fn follows_system_momentum(&self) -> bool {
+-        self.scroll.trackpad_momentum() && crate::scroll_physics::scroll_physics().system_momentum
+-    }
+-
+-    /// The fingers lifted from viewport `id` with release `velocity`: the velocity the pan lets
+-    /// go with. Following the platform's momentum, none in bounds (the momentum moves it).
+-    pub(in crate::runtime) fn system_glide_lift(&mut self, id: NodeId, horizontal: bool, velocity: f32) -> f32 {
+-        if !self.follows_system_momentum() {
+-            return velocity;
+-        }
+-        let overscrolled = self.scroll.scrolls.get(&id).is_some_and(|st| {
+-            let (off, max) = if horizontal { (st.x.offset, st.x.max) } else { (st.offset, st.max) };
+-            off < 0.0 || off > max
+-        });
+-        let at = self.input_clock();
+-        self.step_system_glide(Event::Lift { id, horizontal, at, overscrolled });
+-        if overscrolled { velocity } else { 0.0 }
+-    }
+-
+-    /// The fingers touched down: whatever the momentum was moving stops.
+-    pub(in crate::runtime) fn system_glide_touch(&mut self) {
+-        if !matches!(self.scroll.system_glide, SystemGlide::Idle) {
+-            self.step_system_glide(Event::Touch);
+-        }
+-    }
+-
+-    /// One of the platform's momentum events, following it (`follows_system_momentum`).
+-    pub(in crate::runtime) fn system_momentum_event(&mut self, ev: crate::WheelEvent) {
+-        if let Some((id, horizontal)) = self.scroll.system_glide.target() {
+-            let delta = if horizontal { ev.dx } else { ev.dy };
+-            if delta != 0.0 {
+-                let Some(room) = self.scroll.scrolls.get(&id).map(|st| {
+-                    let (off, max, change) = if horizontal {
+-                        (st.x.offset, st.x.max, st.x.toward(f64::from(delta)))
+-                    } else {
+-                        (st.offset, st.max, -f64::from(delta))
+-                    };
+-                    (if change < 0.0 { off } else { max - off }).max(0.0) as f32
+-                }) else {
+-                    self.scroll.system_glide = SystemGlide::Idle;
+-                    return;
+-                };
+-                let at = ev.time.filter(|t| t.is_finite()).unwrap_or_else(|| self.input_clock());
+-                self.step_system_glide(Event::Delta { delta, at, room });
+-            }
+-        }
+-        if ev.phase == crate::GesturePhase::Ended {
+-            self.step_system_glide(Event::End);
+-        }
+-    }
+-
+-    fn step_system_glide(&mut self, event: Event) {
+-        for effect in step(&mut self.scroll.system_glide, event) {
+-            match effect {
+-                Effect::Start { id, horizontal } => self.trackpad_start_pan(id, horizontal),
+-                Effect::Move { id, travel } => {
+-                    self.wheel_input_begins();
+-                    self.touch_scroll_move(id, travel);
+-                }
+-                Effect::Release { id, horizontal, velocity } => self.trackpad_end_pan(id, horizontal, velocity),
+-            }
+-        }
+-    }
+-}
+-
+-#[cfg(test)]
+-#[path = "system_glide_tests.rs"]
+-mod tests;
+diff --git a/crates/rune/src/runtime/scroll/system_glide_tests.rs b/crates/rune/src/runtime/scroll/system_glide_tests.rs
+deleted file mode 100644
+index 9e08f0bb02..0000000000
+--- a/crates/rune/src/runtime/scroll/system_glide_tests.rs
++++ /dev/null
+@@ -1,59 +0,0 @@
+-use super::*;
+-
+-const ID: NodeId = NodeId(7);
+-
+-fn lifted() -> SystemGlide {
+-    let mut s = SystemGlide::Idle;
+-    let fx = step(&mut s, Event::Lift { id: ID, horizontal: false, at: 1.0, overscrolled: false });
+-    assert!(fx.into_iter().next().is_none());
+-    s
+-}
+-
+-fn effects(s: &mut SystemGlide, e: Event) -> Vec<Effect> {
+-    step(s, e).into_iter().collect()
+-}
+-
+-#[test]
+-fn momentum_moves_point_for_point_in_bounds() {
+-    let mut s = lifted();
+-    assert_eq!(
+-        effects(&mut s, Event::Delta { delta: 10.0, at: 1.008, room: 500.0 }),
+-        vec![Effect::Start { id: ID, horizontal: false }, Effect::Move { id: ID, travel: 10.0 }]
+-    );
+-    assert_eq!(effects(&mut s, Event::Delta { delta: 9.0, at: 1.016, room: 490.0 }), vec![Effect::Move { id: ID, travel: 19.0 }]);
+-    assert_eq!(effects(&mut s, Event::End), vec![Effect::Release { id: ID, horizontal: false, velocity: 0.0 }]);
+-    assert_eq!(s, SystemGlide::Idle);
+-}
+-
+-#[test]
+-fn reaching_an_end_leaves_at_the_glides_speed_and_ignores_the_rest() {
+-    let mut s = lifted();
+-    let mut t = 1.0;
+-    for _ in 0..5 {
+-        t += 1.0 / 120.0;
+-        step(&mut s, Event::Delta { delta: 10.0, at: t, room: 1000.0 });
+-    }
+-    t += 1.0 / 120.0;
+-    let fx = effects(&mut s, Event::Delta { delta: 10.0, at: t, room: 4.0 });
+-    assert_eq!(fx[0], Effect::Move { id: ID, travel: 54.0 });
+-    let Effect::Release { velocity, .. } = fx[1] else { panic!("{fx:?}") };
+-    assert!((velocity - 1200.0).abs() < 60.0, "{velocity}");
+-    assert_eq!(s, SystemGlide::Spent);
+-    assert!(effects(&mut s, Event::Delta { delta: 9.0, at: t + 0.008, room: 0.0 }).is_empty());
+-    assert!(effects(&mut s, Event::End).is_empty());
+-}
+-
+-#[test]
+-fn a_lift_past_an_end_ignores_the_momentum() {
+-    let mut s = SystemGlide::Idle;
+-    step(&mut s, Event::Lift { id: ID, horizontal: false, at: 1.0, overscrolled: true });
+-    assert!(effects(&mut s, Event::Delta { delta: 10.0, at: 1.01, room: 0.0 }).is_empty());
+-}
+-
+-#[test]
+-fn fingers_down_stop_the_glide() {
+-    let mut s = lifted();
+-    step(&mut s, Event::Delta { delta: -10.0, at: 1.01, room: 100.0 });
+-    assert_eq!(effects(&mut s, Event::Touch), vec![Effect::Release { id: ID, horizontal: false, velocity: 0.0 }]);
+-    assert!(effects(&mut s, Event::Delta { delta: -10.0, at: 1.02, room: 100.0 }).is_empty());
+-}
+diff --git a/crates/rune/src/runtime/scroll/trackpad.rs b/crates/rune/src/runtime/scroll/trackpad.rs
+index ecf0f6c17e..13b6e4a826 100644
+--- a/crates/rune/src/runtime/scroll/trackpad.rs
++++ b/crates/rune/src/runtime/scroll/trackpad.rs
+@@ -261,7 +261,6 @@ impl VelocityTrack {
+     /// cap as [`Self::release_velocity`].
+     pub(in crate::runtime) fn release_for(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
+         let physics = crate::scroll_physics::scroll_physics();
+-        let gain = physics.release_gain;
+         let v = self.release_measured(now, release);
+         let min_gap = match release {
+             crate::scroll_physics::Release::Average { min_gap, .. } => min_gap,
+@@ -270,11 +269,7 @@ impl VelocityTrack {
+         if v != 0.0 && physics.min_lift_speed > 0.0 && self.last_speed(min_gap) < f64::from(physics.min_lift_speed) {
+             return 0.0;
+         }
+-        if gain == 1.0 || v == 0.0 || !gain.is_finite() || gain <= 0.0 {
+-            return v;
+-        }
+-        let max = crate::scroll_physics::scroll_physics().max_glide_speed;
+-        (v * gain).clamp(-max, max)
++        v
+     }
+ 
+     /// The speed of the last movement recorded (points per second, unsigned): from the newest
+@@ -296,7 +291,7 @@ impl VelocityTrack {
+         f64::INFINITY
+     }
+ 
+-    /// The release speed `release` measures, before [`crate::ScrollPhysics::release_gain`].
++    /// The release speed `release` measures.
+     fn release_measured(&self, now: f64, release: crate::scroll_physics::Release) -> f32 {
+         let crate::scroll_physics::Release::Average { weight, min_gap, reset } = release else {
+             return self.release_velocity(now);
+@@ -445,7 +440,6 @@ pub(in crate::runtime) fn step(state: &mut State, event: Event) -> Effects<Effec
+ impl RuntimeCore {
+     /// Fingers touched down for a phased trackpad gesture on a host without OS momentum.
+     pub(in crate::runtime) fn trackpad_began(&mut self, now: f64) {
+-        self.system_glide_touch();
+         let effects = step(self.scroll.trackpad_mut(), Event::Began { now });
+         self.apply_trackpad_effects(effects);
+     }
+@@ -696,10 +690,7 @@ impl RuntimeCore {
+                 Effect::ReleaseCatch => self.trackpad_release_catch(),
+                 Effect::StartPan { id, horizontal } => self.trackpad_start_pan(id, horizontal),
+                 Effect::Pan { id, horizontal: _, travel } => self.touch_scroll_move(id, travel),
+-                Effect::End { id, horizontal, velocity } => {
+-                    let velocity = self.system_glide_lift(id, horizontal, velocity);
+-                    self.trackpad_end_pan(id, horizontal, velocity)
+-                }
++                Effect::End { id, horizontal, velocity } => self.trackpad_end_pan(id, horizontal, velocity),
+             }
+         }
+     }
+@@ -769,7 +760,7 @@ impl RuntimeCore {
+         }
+     }
+ 
+-    pub(super) fn trackpad_start_pan(&mut self, id: NodeId, horizontal: bool) {
++    fn trackpad_start_pan(&mut self, id: NodeId, horizontal: bool) {
+         if let Some(prev) = self.pointer.touch_scroll()
+             && (prev.id() != id || prev.horizontal() != horizontal)
+             && let Some(st) = self.scroll.scrolls.get_mut(&prev.id())
+@@ -799,7 +790,7 @@ impl RuntimeCore {
+         *self.pointer.touch_scroll_mut() = Some(scroll_touch::TouchScroll::Dragging { id, origin, horizontal });
+     }
+ 
+-    pub(super) fn trackpad_end_pan(&mut self, id: NodeId, horizontal: bool, velocity: f32) {
++    fn trackpad_end_pan(&mut self, id: NodeId, horizontal: bool, velocity: f32) {
+         if self.reduced_motion || self.settled {
+             self.interrupt_scroll_coast(Some((id, horizontal)));
+             self.snap_at_rest(id, horizontal);
+diff --git a/crates/rune/src/runtime/selection/selectable/runs.rs b/crates/rune/src/runtime/selection/selectable/runs.rs
+index 53bc765408..155245c2a0 100644
+--- a/crates/rune/src/runtime/selection/selectable/runs.rs
++++ b/crates/rune/src/runtime/selection/selectable/runs.rs
+@@ -94,8 +94,7 @@ pub(in crate::runtime) fn push_selection(
+ }
+ 
+ /// A text field's selection: one layout, so no runs to join, and a field's own fill behind it
+-/// is the field, not a chip the highlight should stretch to. With `caret` (a caret style whose
+-/// [`selection_follows`](crate::CaretStyle::selection_follows) is set), each line's highlight
++/// is the field, not a chip the highlight should stretch to. With `caret`, each line's highlight
+ /// spans what the caret spans on that line, and from the second line on reaches up to the bottom
+ /// of the line above's, so lines join with no stripe. With `shape` (the left and right edges of
+ /// the field's text, device px; [`selection_one_shape`](crate::CaretStyle::selection_one_shape)),
+diff --git a/crates/rune/src/scroll_physics.rs b/crates/rune/src/scroll_physics.rs
+index b60918ff16..8a1db5b62d 100644
+--- a/crates/rune/src/scroll_physics.rs
++++ b/crates/rune/src/scroll_physics.rs
+@@ -33,10 +33,6 @@ pub struct ScrollPhysics {
+     pub glide: Glide,
+     /// How a trackpad pan's speed at lift is measured from its last movements.
+     pub release: Release,
+-    /// The glide starts at the measured release speed times this. macOS's trackpad glide starts
+-    /// well above the speed its finger events show (about 1.7 times an average of the last
+-    /// movements, on recordings of a real trackpad), so a physics fitted to it sets that here.
+-    pub release_gain: f32,
+     /// The fastest a trackpad glide starts or reaches an end (points per second).
+     pub max_glide_speed: f32,
+     /// A trackpad pan whose last movement before the fingers lift (its distance over the time
+@@ -49,12 +45,6 @@ pub struct ScrollPhysics {
+     /// scrolls nothing, as in AppKit (its axis is locked to the dominant one), instead of
+     /// scrolling the other axis by its smaller share.
+     pub cross_axis_inert: bool,
+-    /// With the renderer's own trackpad scrolling on (`App::trackpad_momentum(true)`), the glide
+-    /// after the fingers lift follows the platform's momentum events (macOS) instead of one
+-    /// computed from the release velocity. Where that glide reaches an end it turns into this
+-    /// physics' stretch and return, and the rest of the platform's momentum is ignored. A finger
+-    /// drag past an end stretches as without it.
+-    pub system_momentum: bool,
+ }
+ 
+ /// The shape of the glide after the fingers lift (a fling's momentum).
+@@ -114,11 +104,9 @@ impl ScrollPhysics {
+         momentum_decay: 2.002,
+         glide: Glide::Exponential,
+         release: Release::LeastSquares,
+-        release_gain: 1.0,
+         max_glide_speed: 8000.0,
+         min_lift_speed: 0.0,
+         cross_axis_inert: false,
+-        system_momentum: false,
+     };
+ 
+     /// The classic AppKit model with WebKit's published constants (`rubberbandStiffness` 20,
+@@ -135,7 +123,6 @@ impl ScrollPhysics {
+         momentum_decay: 3.6,
+         glide: Glide::Exponential,
+         release: Release::LeastSquares,
+-        release_gain: 1.0,
+         max_glide_speed: 8000.0,
+         min_lift_speed: 0.0,
+         cross_axis_inert: true,
+@@ -160,11 +147,9 @@ impl ScrollPhysics {
+         momentum_decay: 3.6,
+         glide: Glide::Cubic { k: 0.063 },
+         release: Release::Average { weight: 0.8, min_gap: 0.002, reset: 0.2 },
+-        release_gain: 1.0,
+         max_glide_speed: 20000.0,
+         min_lift_speed: 100.0,
+         cross_axis_inert: true,
+-        system_momentum: false,
+     };
+ 
+     /// Whether momentum crossing an edge needs the split-frame entry (any non-Rune rebound shape).
+diff --git a/crates/rune/src/window/host/events/window/pointer/gestures.rs b/crates/rune/src/window/host/events/window/pointer/gestures.rs
+index 35f9e39b47..065204b2f1 100644
+--- a/crates/rune/src/window/host/events/window/pointer/gestures.rs
++++ b/crates/rune/src/window/host/events/window/pointer/gestures.rs
+@@ -2,16 +2,6 @@ use super::{DriverBridge, Host, gesture_step, host_events};
+ #[cfg(target_os = "windows")]
+ use super::map_mods;
+ 
+-/// Whether the scroll event AppKit is dispatching belongs to its momentum after a lift.
+-#[cfg(target_os = "macos")]
+-fn momentum_phase() -> bool {
+-    use objc2_app_kit::{NSApplication, NSEventPhase, NSEventType};
+-    let Some(mtm) = objc2::MainThreadMarker::new() else { return false };
+-    NSApplication::sharedApplication(mtm)
+-        .currentEvent()
+-        .is_some_and(|e| e.r#type() == NSEventType::ScrollWheel && e.momentumPhase() != NSEventPhase::None)
+-}
+-
+ impl Host {
+     pub(in super::super) fn on_wheel(&mut self, delta: winit::event::MouseScrollDelta, phase: winit::event::TouchPhase) {
+         let Some(l) = self.win.as_mut() else { return };
+@@ -25,30 +15,6 @@ impl Host {
+         let app = &mut *self.app;
+         let scale = l.window.scale_factor() as f32;
+         let (phase, cancelled) = gesture_step(phase);
+-        // winit folds AppKit's momentum phase into the ordinary phase: tell the momentum apart
+-        // here when the runtime follows it (`ScrollPhysics::system_momentum`).
+-        #[cfg(target_os = "macos")]
+-        if matches!(delta, winit::event::MouseScrollDelta::PixelDelta(_))
+-            && app.rt().follows_system_momentum()
+-            && momentum_phase()
+-        {
+-            let (dx, dy, _) = crate::runtime::wheel_delta_routed(delta, scale, false, 0.0);
+-            let rt = app.rt_mut();
+-            let zoom = rt.zoom();
+-            if zoom.is_finite() && zoom > 0.0 {
+-                rt.wheel_event(
+-                    crate::WheelEvent::new(dx / zoom, dy / zoom)
+-                        .phase(phase)
+-                        .cancelled(cancelled)
+-                        .momentum(true)
+-                        .precise(true)
+-                        .notch(false),
+-                );
+-            }
+-            l.request_redraw();
+-            let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
+-            return;
+-        }
+         if app.has_pointer_map() && app.rt().pointer_left() {
+             match phase {
+                 crate::GesturePhase::Began => app.rt_mut().wheel_began(),

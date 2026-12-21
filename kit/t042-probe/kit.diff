@@ -1,0 +1,12 @@
+diff --git a/kit/crates/backend-rune/examples/scroll_trace.rs b/kit/crates/backend-rune/examples/scroll_trace.rs
+index 7aed9d59..0cb0ee63 100644
+--- a/kit/crates/backend-rune/examples/scroll_trace.rs
++++ b/kit/crates/backend-rune/examples/scroll_trace.rs
+@@ -87,7 +87,6 @@ fn main() {
+     if let Some(v) = num("REBOUND_CARRY") { p.rebound_carry = v as f32; }
+     if let Some(v) = num("REBOUND_KICK") { p.rebound_kick = v != 0.0; }
+     if let Some(v) = num("MOMENTUM_DECAY") { p.momentum_decay = v as f32; }
+-    if let Some(v) = num("RELEASE_GAIN") { p.release_gain = v as f32; }
+     if let Some(v) = num("MAX_GLIDE_SPEED") { p.max_glide_speed = v as f32; }
+     // RELEASE_AVERAGE=weight: the release as a weighted average of each movement's speed;
+     // RELEASE_AVERAGE=0: least squares over the last 60 ms.

@@ -1,0 +1,9 @@
+batch D: the three drop candidates reverted together (6b310427 release_gain, 78297903 system_momentum, 30d8d9a9 selection_follows); kit's scroll_trace without RELEASE_GAIN
+
+The question: does anything of ours use them? Expect: the build passes and every check passes.
+Fork (fork.diff, from patched 3c837460 with git revert, conflicts resolved by hand):
+- 6b310427 release_gain: the gain dropped from VelocityTrack's release (min_lift_speed kept)
+- 78297903 system_momentum: system_glide.rs and its hooks removed (free_pan kept)
+- 30d8d9a9 selection_follows: the field, its setter and its one reader removed; caret_line_span and
+  64c5dbfc's selection_one_shape kept (its `caret` argument is now always None)
+Kit (kit.diff): scroll_trace's RELEASE_GAIN override removed (nothing sets it).
