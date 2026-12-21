@@ -12,6 +12,8 @@ import { strings } from "./strings.ts";
 //
 
 interface LockClockProps {
+  /** The time's id: a scene drawn around the clock names it (lockScreen.tsx). */
+  readonly timeID: string;
   readonly isLarge?: boolean;
 }
 
@@ -68,12 +70,12 @@ const Day = tiwi.text`
 //
 
 export const LockClock: FC<LockClockProps> = props => {
-  const { isLarge } = props;
+  const { timeID, isLarge } = props;
   const size = isLarge ? "large" : "medium";
 
   return (
     <Layout role="group" aria-label={`${strings.time}, ${strings.date}`} testID="lock-clock">
-      <Time role="none" testID="lock-time" $size={size}>{strings.time}</Time>
+      <Time role="none" testID={timeID} $size={size}>{strings.time}</Time>
       <Day role="none" $size={size}>{strings.date}</Day>
     </Layout>
   );
