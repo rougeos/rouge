@@ -105,20 +105,49 @@ export const nowPlayingSpectrum = (track: NowPlayingTrack, t: number): number[] 
 export const NOW_PLAYING_RATE = 20;
 export const NOW_PLAYING_RATES = [10, 15, 20, 30] as const;
 
+/** One way's fades, in milliseconds: the one leaving fades out over `out` from the start, the one
+ *  coming in fades in over `in` from `inAt`. Each is 100, 120, 140, 180 or 200 long. */
+export interface NowPlayingFades {
+  readonly out: number;
+  readonly in: number;
+  readonly inAt: number;
+}
+
 /** How the panel grows out of the item and back, and how the item and the panel's content fade
  *  into each other on the way. Proposals, with the choices to try. */
 export interface NowPlayingGrow {
   /** Its time, in milliseconds: an eased curve's exact time, or a spring's. */
   readonly duration: number;
-  /** An ease in and out of this strength, or a spring. */
-  readonly curve: (typeof NOW_PLAYING_GROW_CURVES)[number] | "spring";
-  /** A spring's bounce, 0 for none (unused by an eased curve). */
+  /** An ease in and out of this strength, a spring, or the reference app's curve. */
+  readonly curve: (typeof NOW_PLAYING_GROW_CURVES)[number] | "spring" | "reference";
+  /** A spring's bounce, 0 for none (unused by the others). */
   readonly bounce: number;
-  /** How long the item and the panel's content each take to fade, in milliseconds. */
-  readonly fade: 100 | 200;
-  /** When the one coming in starts to fade in, in milliseconds after the one leaving started. */
-  readonly secondFadeAt: number;
+  /** Going out: the item leaves, the panel's content comes in. */
+  readonly opening: NowPlayingFades;
+  /** Going back: the panel's content leaves, the item comes in. */
+  readonly closing: NowPlayingFades;
+  /** Whether the fades blur too. */
+  readonly hasBlur: boolean;
 }
+
+/** The two motions the entries offer (a switch, its first the default). */
+export const NOW_PLAYING_MOTIONS = ["current", "reference"] as const;
+export type NowPlayingMotion = (typeof NOW_PLAYING_MOTIONS)[number];
+
+/** The reference app's motion for its own pill, as the coordinator read it for the owner (2026-12-21:
+ *  "can we try the [reference app's] timings/curves (or spring equivalent)"): the shape both ways
+ *  in 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1), which our style resolver draws as its spring
+ *  equivalent (0.3 s, no bounce); opening, the item fades out over 100 ms and the panel's content
+ *  in over 180 ms from 100 ms; closing, the content out over 120 ms and the item in over 140 ms
+ *  from 100 ms; plain fades, a blur only if the owner switches it on. */
+export const nowPlayingReferenceGrow = (hasBlur: boolean): NowPlayingGrow => ({
+  duration: 300,
+  curve: "reference",
+  bounce: 0,
+  opening: { out: 100, in: 180, inAt: 100 },
+  closing: { out: 120, in: 140, inAt: 100 },
+  hasBlur,
+});
 
 /** In the bar: a spring, as the island's motion is (the owner, 2026-12-21, after the eased curve:
  *  "the curves are still not good. Look up the dynamic island curves online (and timing)"). Apple
@@ -128,10 +157,24 @@ export interface NowPlayingGrow {
 export const NOW_PLAYING_SPRING_DURATIONS = [300, 400, 500] as const;
 export const NOW_PLAYING_SPRING_BOUNCES = [0, 0.15, 0.3] as const;
 export const NOW_PLAYING_OVERLAPS = [0, 0.25, 0.5, 0.75] as const;
-export const NOW_PLAYING_GROW: NowPlayingGrow = { duration: 400, curve: "spring", bounce: 0.15, fade: 200, secondFadeAt: 100 };
+export const NOW_PLAYING_GROW: NowPlayingGrow = {
+  duration: 400,
+  curve: "spring",
+  bounce: 0.15,
+  opening: { out: 200, in: 200, inAt: 100 },
+  closing: { out: 200, in: 200, inAt: 100 },
+  hasBlur: true,
+};
 
 /** Around the notch, kept as the owner saw it (2026-12-21: "Notch version is pretty good for
  *  now"): eased in and out strongly in 0.3 s, a fade to black between the two. */
 export const NOW_PLAYING_GROW_DURATIONS = [200, 300, 400] as const;
 export const NOW_PLAYING_GROW_CURVES = ["medium", "strong", "strongest"] as const;
-export const NOW_PLAYING_NOTCH_GROW: NowPlayingGrow = { duration: 300, curve: "strong", bounce: 0, fade: 100, secondFadeAt: 150 };
+export const NOW_PLAYING_NOTCH_GROW: NowPlayingGrow = {
+  duration: 300,
+  curve: "strong",
+  bounce: 0,
+  opening: { out: 100, in: 100, inAt: 150 },
+  closing: { out: 100, in: 100, inAt: 150 },
+  hasBlur: true,
+};

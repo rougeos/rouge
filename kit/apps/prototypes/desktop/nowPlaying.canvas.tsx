@@ -17,6 +17,7 @@ import { ScreenMask } from "./screenMask.tsx";
 import { NowPlayingIndicator } from "./nowPlayingIndicator.tsx";
 import {
   NOW_PLAYING_GROW,
+  NOW_PLAYING_MOTIONS,
   NOW_PLAYING_OVERLAPS,
   NOW_PLAYING_SPRING_BOUNCES,
   NOW_PLAYING_SPRING_DURATIONS,
@@ -24,7 +25,9 @@ import {
   NOW_PLAYING_RATE,
   NOW_PLAYING_RATES,
   NOW_PLAYING_TRACKS,
+  nowPlayingReferenceGrow,
   type NowPlayingGrow,
+  type NowPlayingMotion,
   type NowPlayingState,
   type NowPlayingTrack,
 } from "./nowPlaying.ts";
@@ -65,6 +68,14 @@ const RATES = NOW_PLAYING_RATES.map(r => ({ value: String(r), label: `${r} a sec
 const SPRING_DURATIONS = NOW_PLAYING_SPRING_DURATIONS.map(d => ({ value: String(d), label: `${d / 1000} s` }));
 const SPRING_BOUNCES = NOW_PLAYING_SPRING_BOUNCES.map(b => ({ value: String(b), label: b === 0 ? "No bounce" : `Bounce ${b}` }));
 const OVERLAPS = NOW_PLAYING_OVERLAPS.map(o => ({ value: String(o), label: `${o * 100}% overlap` }));
+const MOTIONS: { value: NowPlayingMotion; label: string }[] = [
+  { value: "current", label: "Current" },
+  { value: "reference", label: "Reference app's" },
+];
+const BLURS = [
+  { value: "off", label: "Plain" },
+  { value: "on", label: "With blur" },
+];
 
 const STATES: { value: NowPlayingState; label: string }[] = [
   { value: "playing", label: "Playing" },
@@ -102,12 +113,13 @@ const PANEL_STILLS: Still[] = [
 
 const NOTES = [
   "For the owner (T313): what is playing, in the middle of the black bar, as you chose (A): an item like a menu title in the bar's own height, with the artwork small, the title, the artist in the quieter ink, and a tiny live level. The bar keeps its own things: the app's menus at the start, the status, the Control Center and the clock at the end; the item is never wider than what is free in the middle, also at 1280 pt (the third entry). B and C are gone.",
-  "Changed after your ninth note: a spring, as the island's motion is. Apple publishes no values for the island, but its springs are given by a time and a bounce, as ours are; this one is 0.4 s with a bounce of 0.15 (a guess: it overshoots by half a percent, about 2 pt, and settles). It leaves at speed rather than easing in, and keeps its speed when the pointer turns it around. The item and the panel's content each fade over 0.2 s, half over each other: the content starts 0.1 s in. The Panel switches try 0.3, 0.4 and 0.5 s, no bounce to 0.3, and an overlap from none to 75% (all proposals).",
-  "From your seventh and eighth notes, as the island: the item in the bar itself grows into the panel. A black shape starts as the item's own box in the bar and grows to the panel's place 8 pt under the bar, the item growing with it toward the panel's middle and the panel's content growing from the item's size; let go, it shrinks back into the item. The liquid motion is gone from this entry (it is kept in the branch's history).",
+  "Current, after your ninth note: a spring, as the island's motion is (Apple publishes no values for it; its springs are given by a time and a bounce, as ours are): 0.4 s with a bounce of 0.15, a guess that overshoots by about 2 pt. It keeps its speed when the pointer turns it around. The item and the panel's content each fade over 0.2 s, half over each other. Its switches try other times, bounces and overlaps.",
+  "Reference app's, as you asked: that app's timings for its pill. The shape moves in 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1), drawn as its spring equivalent, 0.3 s with no bounce. Out, the item fades out over 100 ms and the content in over 180 ms from 100 ms; back, 120 ms out and 140 ms in from 100 ms. Plain fades; With blur adds ours. Current stays the default, and the pictures show it.",
+  "From your seventh and eighth notes, as the island: the item in the bar grows into the panel, a black shape from the item's box to the panel's place 8 pt under the bar, the panel's content growing from the item's size; let go, it shrinks back into the item.",
   "Kept from your fifth note: while the panel is out, the bar above it and the 8 pt between the bar and it keep it out too, besides the item and the panel; it goes back 90 ms after the pointer has left them. In the panel, what is in its corners sits on the corners' 22 pt circles: the artwork 14 pt in, next and the two times centered on their corners' circles; 320 by 90 pt.",
   "From your third note: the pointer over the item brings the panel out, and a press does the same, for a keyboard or a touch. The panel is tighter: one row with the artwork, the title over the artist and previous, play or pause, next, then the position with the times on either side; the app's name is gone. Its icons are filled (a filled previous was added to the icon set for it).",
   "Kept from the earlier notes: when the track changes, the artwork flips over on its vertical axis, as a card turned over (160 ms each half), only when the artwork changes (Next goes Salt and Cedar, then Tidewater from the same album, then another album), and the text changes with a blur fade in place (0.3 s), now with the library's CrossFade, the standard control you asked for. A title or an artist too long for its place fades out over its last 16 pt.",
-  "The level reads a spectrum, the energy in 26 bands by frequency from bass to treble (thirds of an octave), the shape of what the system will give the shell; each of its three bars shows the loudest of its share of the bands. Until the system gives it, the spectrum is made up from each track's tempo: a kick on each beat in the low bands, a bass line, a snare on the off-beat across the middle, voices swelling over four bars, hats on the half-beat at the top. It is read 20 times a second (a proposal; the switch tries 10, 15, 20 and 30) and each bar moves between readings on a spring with no bounce.",
+  "The level reads a spectrum, the energy in 26 bands by frequency from bass to treble (thirds of an octave), the shape of what the system will give the shell; each of its three bars shows the loudest of its share of the bands. Until the system gives it, the spectrum is made up from each track's tempo. It is read 20 times a second (a proposal; the switch tries 10, 15, 20 and 30) and each bar moves between readings on a spring with no bounce.",
   "The notch case is its own entry: Desktop: now playing around a notch (compare). The sizes, the inks and the times are proposals.",
 ];
 
@@ -249,14 +261,15 @@ const Compare: FC = () => {
     growTime: knob<string>(String(NOW_PLAYING_GROW.duration), NOW_PLAYING_SPRING_DURATIONS.map(String)),
     bounce: knob<string>(String(NOW_PLAYING_GROW.bounce), NOW_PLAYING_SPRING_BOUNCES.map(String)),
     overlap: knob<string>("0.5", NOW_PLAYING_OVERLAPS.map(String)),
+    motion: knob<NowPlayingMotion>("current", [...NOW_PLAYING_MOTIONS]),
+    blur: knob<string>("off", ["off", "on"]),
   });
-  // The panel's content starts to fade in this far into the item's fade.
-  const grow: NowPlayingGrow = {
-    ...NOW_PLAYING_GROW,
-    duration: Number(k.growTime),
-    bounce: Number(k.bounce),
-    secondFadeAt: NOW_PLAYING_GROW.fade * (1 - Number(k.overlap)),
-  };
+  // Ours: the one coming in starts to fade in this far into the other's fade.
+  const fades = { out: 200, in: 200, inAt: 200 * (1 - Number(k.overlap)) };
+  const grow: NowPlayingGrow =
+    k.motion === "reference"
+      ? nowPlayingReferenceGrow(k.blur === "on")
+      : { ...NOW_PLAYING_GROW, duration: Number(k.growTime), bounce: Number(k.bounce), opening: fades, closing: fades };
   const [index, setIndex] = useState(0);
   const [elapsed, setElapsed] = useState(ELAPSED);
   const screenW = Number(k.width);
@@ -290,6 +303,11 @@ const Compare: FC = () => {
         </Controls>
         <Controls>
           <ControlLabel>Panel</ControlLabel>
+          <SegmentedControl label="Motion" options={MOTIONS} value={k.motion} size="small" testID="np-motion" onChange={v => setKnobs({ motion: v })} />
+          <SegmentedControl label="Reference's fades" options={BLURS} value={k.blur} size="small" testID="np-motion-blur" onChange={v => setKnobs({ blur: v })} />
+        </Controls>
+        <Controls>
+          <ControlLabel>Current</ControlLabel>
           <SegmentedControl label="Panel's spring time" options={SPRING_DURATIONS} value={k.growTime} size="small" testID="np-grow-time" onChange={v => setKnobs({ growTime: v })} />
           <SegmentedControl label="Panel's bounce" options={SPRING_BOUNCES} value={k.bounce} size="small" testID="np-grow-bounce" onChange={v => setKnobs({ bounce: v })} />
           <SegmentedControl label="Cross-fade overlap" options={OVERLAPS} value={k.overlap} size="small" testID="np-grow-overlap" onChange={v => setKnobs({ overlap: v })} />

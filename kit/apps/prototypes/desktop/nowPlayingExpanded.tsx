@@ -11,6 +11,7 @@
 // moment of either way.
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { NowPlayingFade } from "./nowPlayingFade.tsx";
 import { NowPlayingMover } from "./nowPlayingMover.tsx";
 import { NOW_PLAYING_PANEL, NowPlayingPanel } from "./nowPlayingPanel.tsx";
 import type { NowPlayingGrow, NowPlayingTrack } from "./nowPlaying.ts";
@@ -87,17 +88,6 @@ const Shape = tiwi.view`
   corner-continuous
 `;
 
-const Fade = tiwi.view`
-  transition
-  ease-out
-  ${{
-    time: {
-      quick: `duration-100`,
-      slow: `duration-200`,
-    },
-  }}
-`;
-
 //
 // Component.
 //
@@ -112,11 +102,11 @@ export const nowPlayingPanelBox = (screenWidth: number): NowPlayingBox => ({
 
 /** How far a held moment (a share of the grow's time) is grown, 0 the item to 1 the panel: on
  *  a spring of that time and bounce (stiffness (2π/time)², damping 4π(1 − bounce)/time, a mass
- *  of 1), or eased in and out. */
+ *  of 1; the reference app's curve is drawn as such a spring with no bounce), or eased in and out. */
 export const nowPlayingGrown = (hold: NowPlayingHold, grow: NowPlayingGrow) => {
   const t = Math.min(1, Math.max(0, hold.at));
   let e: number;
-  if (grow.curve === "spring") {
+  if (grow.curve === "spring" || grow.curve === "reference") {
     const w = (2 * Math.PI) / (grow.duration / 1000);
     const s = t * (grow.duration / 1000);
     const z = 1 - grow.bounce;
@@ -130,13 +120,14 @@ export const nowPlayingGrown = (hold: NowPlayingHold, grow: NowPlayingGrow) => {
 };
 
 /** How much of the item and of the panel's content shows at a held moment of the grow: the one
- *  leaving fades from the start, the other from the grow's second fade on. */
+ *  leaving fades from the start, the other from when that way's fades say. */
 export const nowPlayingFades = (hold: NowPlayingHold, grow: NowPlayingGrow) => {
   const clamp = (v: number) => Math.min(1, Math.max(0, v));
   const ms = hold.at * grow.duration;
-  const first = 1 - clamp(ms / grow.fade);
-  const second = clamp((ms - grow.secondFadeAt) / grow.fade);
-  return hold.isReturning ? { item: second, content: first } : { item: first, content: second };
+  const fades = hold.isReturning ? grow.closing : grow.opening;
+  const leaving = 1 - clamp(ms / fades.out);
+  const coming = clamp((ms - fades.inAt) / fades.in);
+  return hold.isReturning ? { item: coming, content: leaving } : { item: leaving, content: coming };
 };
 
 export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
@@ -151,7 +142,7 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
     if (isHeld) return undefined;
     if (isShown) {
       // The content comes in when the grow says, after the item has started to fade.
-      const content = setTimeout(() => setContentShown(true), grow.secondFadeAt);
+      const content = setTimeout(() => setContentShown(true), grow.opening.inAt);
       if (stageRef.current !== "gone") {
         setStage("out");
         return () => clearTimeout(content);
@@ -170,7 +161,7 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
     // A spring settles a little after its time; the shape is black on the bar's black by then.
     const t = setTimeout(() => setStage("gone"), grow.duration * 1.5);
     return () => clearTimeout(t);
-  }, [isShown, isHeld, grow.duration, grow.secondFadeAt]);
+  }, [isShown, isHeld, grow.duration, grow.opening.inAt]);
 
   if (!isHeld && stage === "gone") return null;
   const to = nowPlayingPanelBox(screenWidth);
@@ -184,9 +175,9 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
     <NowPlayingMover grow={grow} style={{ abs: [mix(from.x, to.x), mix(from.y, to.y)], w: mix(from.w, to.w), h: mix(from.h, to.h) }}>
       <Shape role="none" testID={`${testID}-shape`} onHoverChange={onHoverChange}>
         <NowPlayingMover grow={grow} style={{ w: to.w, h: to.h, scale }}>
-          <Fade role="none" $time={grow.fade === 100 ? "quick" : "slow"} style={{ opacity: shown, blur: BLUR * (1 - shown) }}>
+          <NowPlayingFade shown={shown} time={isContentShown ? grow.opening.in : grow.closing.out} blur={grow.hasBlur ? BLUR : 0}>
             <NowPlayingPanel track={track} isPlaying={isPlaying} elapsed={elapsed} testID={`${testID}-panel`} onPrevious={onPrevious} onPlayPause={onPlayPause} onNext={onNext} />
-          </Fade>
+          </NowPlayingFade>
         </NowPlayingMover>
       </Shape>
     </NowPlayingMover>

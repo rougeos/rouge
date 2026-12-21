@@ -34,9 +34,9 @@ export const useNowPlayingHover = (grow: NowPlayingGrow) => {
       setItemShown(false);
       return undefined;
     }
-    const t = setTimeout(() => setItemShown(true), grow.secondFadeAt);
+    const t = setTimeout(() => setItemShown(true), grow.closing.inAt);
     return () => clearTimeout(t);
-  }, [isHovered, grow.secondFadeAt]);
+  }, [isHovered, grow.closing.inAt]);
 
   const isOver = isOverItem || isOverGap || isOverPanel;
   useEffect(() => {

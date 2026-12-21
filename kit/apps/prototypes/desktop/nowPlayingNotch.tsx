@@ -16,6 +16,7 @@ import { Pressable, Row } from "@rouge-kit/components";
 import { BarFillet, BAR_FILLET } from "./barFillet.tsx";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded, nowPlayingFades, nowPlayingGrown, nowPlayingPanelBox } from "./nowPlayingExpanded.tsx";
+import { NowPlayingFade } from "./nowPlayingFade.tsx";
 import { NowPlayingMover } from "./nowPlayingMover.tsx";
 import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
@@ -170,17 +171,6 @@ const Place = tiwi.view`
   absolute
 `;
 
-const Fade = tiwi.view`
-  flex
-  items-center
-  justify-center
-  w-full
-  h-full
-  transition
-  duration-100
-  ease-out
-`;
-
 //
 // Component.
 //
@@ -222,7 +212,10 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   const dy = (to.y + to.h / 2 - BAR / 2) * p;
   const down = isShowingTitle ? 1 : 0;
   const shown = Math.min(hold ? nowPlayingFades(hold, grow).item : isItemShown ? 1 : 0, 1 - down);
-  const fadeStyle = { opacity: shown, blur: AWAY_BLUR * (1 - shown) };
+  // Their fade's time, and its blur: a plain fade if the grow says so, but still a blur into the
+  // pill (the owner's "crossblurfade").
+  const fadeTime = shown > 0 ? grow.closing.in : grow.opening.out;
+  const fadeBlur = grow.hasBlur || down ? AWAY_BLUR : 0;
   const art = { x: mid - notchWidth / 2 - GAP - ART, y: (BAR - ART) / 2 };
   const level = { x: mid + notchWidth / 2 + GAP, y: (BAR - LEVEL_H) / 2 };
   const moveStyle = (x: number, y: number, w: number, h: number) => ({
@@ -277,16 +270,16 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
         <>
           <Place role="none" style={{ abs: [art.x, art.y], w: ART, h: ART }}>
             <NowPlayingMover grow={grow} style={moveStyle(art.x, art.y, ART, ART)}>
-              <Fade role="none" style={fadeStyle}>
+              <NowPlayingFade shown={shown} time={fadeTime} blur={fadeBlur}>
                 <NowPlayingArtwork track={track} size={ART} />
-              </Fade>
+              </NowPlayingFade>
             </NowPlayingMover>
           </Place>
           <Place role="none" style={{ abs: [level.x, level.y], w: LEVEL_W, h: LEVEL_H }}>
             <NowPlayingMover grow={grow} style={moveStyle(level.x, level.y, LEVEL_W, LEVEL_H)}>
-              <Fade role="none" style={fadeStyle}>
+              <NowPlayingFade shown={shown} time={fadeTime} blur={fadeBlur}>
                 <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
-              </Fade>
+              </NowPlayingFade>
             </NowPlayingMover>
           </Place>
         </>

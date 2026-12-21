@@ -12,6 +12,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Pressable } from "@rouge-kit/components";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded, nowPlayingFades, nowPlayingGrown, nowPlayingPanelBox } from "./nowPlayingExpanded.tsx";
+import { NowPlayingFade } from "./nowPlayingFade.tsx";
 import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
 import { NowPlayingMover } from "./nowPlayingMover.tsx";
 import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
@@ -95,17 +96,6 @@ const Place = tiwi.view`
   blur-fade
 `;
 
-const Fade = tiwi.view`
-  transition
-  ease-out
-  ${{
-    time: {
-      quick: `duration-100`,
-      slow: `duration-200`,
-    },
-  }}
-`;
-
 const Item = tiwi(Pressable)`
   flex
   flex-row
@@ -181,13 +171,13 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
         {isShown ? (
           <Place ref={place} measure role="none" onHoverChange={onPlaceHover}>
             <NowPlayingMover grow={grow} style={moveStyle}>
-              <Fade role="none" $time={grow.fade === 100 ? "quick" : "slow"} style={{ opacity: shown, blur: AWAY_BLUR * (1 - shown) }}>
+              <NowPlayingFade shown={shown} time={isItemShown ? grow.closing.in : grow.opening.out} blur={grow.hasBlur ? AWAY_BLUR : 0}>
                 <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
                   <NowPlayingArtwork track={track} size={16} flip={change} />
                   <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />
                   <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
                 </Item>
-              </Fade>
+              </NowPlayingFade>
             </NowPlayingMover>
           </Place>
         ) : null}

@@ -44,6 +44,9 @@ const Mover = tiwi.view`
       medium: `ease-[cubic-bezier(0.65,-0.001,0.35,1)]`,
       strong: `ease-[cubic-bezier(0.8,-0.001,0.2,1)]`,
       strongest: `ease-[cubic-bezier(0.9,-0.001,0.1,1)]`,
+      // The reference app's curve: it stays inside 0..1, so it is drawn as its spring equivalent
+      // (of its time, with no bounce), which keeps its speed when turned around.
+      reference: `ease-[cubic-bezier(0.22,0.61,0.36,1)]`,
     },
   }}
 `;
