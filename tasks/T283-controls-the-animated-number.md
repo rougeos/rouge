@@ -5,7 +5,7 @@ status: in-progress
 owner: animated number agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T02:56Z
+updated: 2026-12-21T03:05Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ Owner, 2026-12-21 (T177, D201), on the lively pieces (group 5 of kit/docs/propos
 - 2026-12-21T02:45Z started
 - 2026-12-21T02:48Z Read the framework's motion: the core has enter/exit presence (fade, scale, 16 pt slides, horizontal push, blur), per-element springs and tweens, and layout flow; the renderer has an exact counter roll (old glyph out by its height, new one in, never overlapping) that the core does not expose; reduced motion is applied by the renderer itself (presence becomes a short fade) and is not exposed to the interface or to tests. Asked the coordinator before touching the core: expose enter-roll-up/down and exit-roll-up/down, and a test-only inspect op for reduced motion.
 - 2026-12-21T02:56Z Coordinator approved two core additions, each its own commit on kit/t283-animated-number: the roll (enter-roll-up/down, exit-roll-up/down) and a parent style child_exit (exit-children-roll-up/down: how the children a batch removes leave, since an element otherwise leaves with the exit it had when last drawn, so a digit could not leave the way a reversed change goes); and a test-only inspect op reduced_motion. Remote run 20261221-025311-0049: core and resolver tests pass, backend compiles, style conformance 706/706 lines and 71 components equal.
+- 2026-12-21T03:05Z Built AnimatedNumber (animatedNumber.tsx, number-cells.ts), canvas entries (Components/Animated number), a code example (countdown, TSX and proposed Rust), README and inventory rows, unit tests and a behaviour part 'animated-number' in shard 2. Remote run 20261221-025955-13cb: roll up/down, clipping, first render at rest, settled = fresh render, steady width, slide, bursts leave nothing behind, reduced motion without travel all pass. Found: under rapid changes the renderer's roll left a changing place blank (64 of 90 frames in a 5 ms burst) because a digit replaced before 45% of its roll never shows. Agreed with the coordinator: a change within 350 ms of the last swaps the whole number at once; checks added that every frame is readable from the second value of a stream on, and that rolling resumes.

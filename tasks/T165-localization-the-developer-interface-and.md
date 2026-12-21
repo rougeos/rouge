@@ -5,9 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T03:06Z
 ---
 
 ## Goal
@@ -23,6 +21,10 @@ Which way on the main ones?
 1. Go with the recommendations (Tr / tr / tr!, generated ids, JSON files per language, formatting in the core)
 2. I will read it and answer in detail
 3. Use Trans / t as the names, the rest as recommended
+
+## Answer
+
+- 2026-12-21T03:06Z wrote: Give me the choices directly here, not in a different doc.
 
 ## Done when
 
@@ -58,3 +60,4 @@ Which way on the main ones?
 - 2026-12-18T07:34Z Pushed kit/t165-2 (8e428019, signed, Markdown only): names Tr/t/t! and D95 marked decided; 3.12 the shadowed t (binding resolved, build error); Rust section opens with why a macro, the three forms side by side, what Rust projects use (crates.io 2026-12-18 and each toolkit's source); section 7, Lingui as run: 6.13.0 macro needed (bundle fails without it), Babel and SWC run in our esbuild build in one combined onLoad, Tasks sources 117-170 ms style alone, 264-438 with Babel, 231-297 with SWC; ids reproduced exactly; 126 deps, none copyleft; what we reuse (id scheme, JSX text rules, its test cases, MIT). Section 9, the build plan in eight stages, four choices that block stage 1, the OS coordinator's five needs (a Msg names its domain and crosses processes as JSON; the compiled file carries CLDR plural rules for a small reader; ICU4X data measured 1.31 MB for plurals, decimals, dates, lists and relative time, every compiled locale). Lingui run time in our renderer stopped at D95.
 - 2026-12-18T07:35Z The reworked proposal landed on main as a782c892: the owner's decisions marked (D95), why a macro in Rust, what was run of the existing library, the base system's five needs (section 9.3, sent to the OS coordinator), and a build plan in eight stages (section 9). Four choices of the owner's block stage 1 (section 9.1): the message syntax (MessageFormat 2), ids generated from the message and its context, a value that is not a plain name is a build error, and t returns a message value and not a string. Leftovers for the owner to delete or keep: build/t165/ (223 MB, gitignored) and a Cargo target folder inside the build machine, outside the project.
 - 2026-12-21T02:07Z reworded: The localization proposal is ready for your review: kit/docs/proposals/localization.md (section 1 is the short version, section 3 the TSX interface case by case, section 8 your sixteen choices with a recommendation each). Nothing is built. Which way on the main ones? (1: Go with the recommendations (Tr / tr / tr!, generated ids, JSON files per language, formatting in the core); 2: I will read it and answer in detail; 3: Use Trans / t as the names, the rest as recommended)
+- 2026-12-21T03:06Z answered: Give me the choices directly here, not in a different doc.

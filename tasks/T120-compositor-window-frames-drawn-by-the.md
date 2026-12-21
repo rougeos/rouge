@@ -5,9 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T03:02Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T03:08Z
 ---
 
 ## Goal
@@ -41,6 +39,10 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
 1. All as the coordinator recommends: 1a, 2c, 3a
 2. As recommended, but minimize rolls up to the title bar (2a)
 3. Something else (I'll write it)
+
+## Answer
+
+- 2026-12-21T03:06Z option 3: Something else (I'll write it); 1. Maybe we could remember the last "draggable area" that was marked by the app, and still allow that to move the window? Or does that never make its way to the OS? In any case, I think we should at least do C (let dock + window overview move the window), and maybe let stuck windows be moved anywhere in the window. 2. Let's wait for the dock to support it. 3. Let's have an overlay that darkens the window and a spinner, to indicate that the app is stuck. We can also let the user drag it in that case (unless it's full screen).
 
 ## Done when
 
@@ -103,3 +105,5 @@ Not asked, decided by me as a technical design (say if you want it otherwise): t
 - 2026-12-21T02:26Z Follow-up for the compositor after the fullscreen round (from the painter's stage 3): the frame's constants to the design's (38 pt bar, 12 pt lights at the design's places, radius 18); the shadow's reach limit and the shadow piece's bound raised to hold the window shadow token (asked: reach 112, 1024 px; numbers to confirm from the tokens' real maximum); hover sent for all three buttons while the pointer is over any of them.
 - 2026-12-21T03:02Z reworded: Three choices for windows, from the design (desktop/compositor/docs/window-frames.md, section 7). Each has a recommendation. (1) Which keys move or resize ANY window by dragging anywhere in it, even when its app has hung? (a) Control and Command held. Correction: this is not what macOS does out of the box; macOS has it only behind a hidden setting that is off by default, so almost nobody knows it. It is still my pick because nothing else uses those two keys with a drag. (b) Command alone: simpler, but it takes Command-click away from apps, which use it to add to a selection. (Other Linux desktops use this one: the Super key, which is our Command, with a drag.) (c) None: only the dock and the window overview can move a stuck window. Recommended: (a). (2) What does minimize do until there is a dock? (a) The window rolls up to its title bar and opens again from it, as Mac OS 8 and 9 did. (b) The window hides and comes back from a menu. (c) No minimize until the dock. The agent recommends (a); I recommend (c): (a) and (b) would be built only to be removed, and nothing waits on minimize. (3) When an app stops answering: how soon does the desktop say so, and what does closing its window do? (a) After 3 seconds: the busy pointer over it and our own bar on its window; closing offers Force Quit. (b) The same after 5 seconds. (c) After 3 seconds, and closing quits it at once without asking. Recommended: (a). Not asked, decided by me as a technical design (say if you want it otherwise): the frames are painted by a separate desktop process using our own renderer and assembled by the compositor, so the look is exactly ours and a crash of that process changes nothing on screen. (1: All as the coordinator recommends: 1a, 2c, 3a; 2: As recommended, but minimize rolls up to the title bar (2a); 3: Something else (I'll write it))
 - 2026-12-21T03:02Z The owner asked whether macOS really moves any window with Control and Command (they had never seen it). It does not by default: macOS has it only behind a hidden setting, off unless turned on by hand. The question in the inbox and the design's text are corrected; the recommendation stands on a different reason (nothing else uses those keys with a drag).
+- 2026-12-21T03:06Z answered: option 3 (Something else (I'll write it)); 1. Maybe we could remember the last "draggable area" that was marked by the app, and still allow that to move the window? Or does that never make its way to the OS? In any case, I think we should at least do C (let dock + window overview move the window), and maybe let stuck windows be moved anywhere in the window. 2. Let's wait for the dock to support it. 3. Let's have an overlay that darkens the window and a spinner, to indicate that the app is stuck. We can also let the user drag it in that case (unless it's full screen).
+- 2026-12-21T03:08Z Answered by the owner; recorded as D202 (on main): no key chord; a window that is not answering is darkened with a spinner after 3 seconds and dragged from anywhere unless fullscreen; our own apps' drag region is already the compositor's; minimize waits for the dock (its button drawn disabled until then, the coordinator's choice). Still to put to the owner with the Force Quit stage: how a stuck window that draws its own frame is closed. The Control-Command drag stays, unadvertised, only until another way out of fullscreen exists.

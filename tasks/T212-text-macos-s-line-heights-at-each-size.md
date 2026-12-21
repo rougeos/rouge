@@ -1,11 +1,11 @@
 ---
 id: T212
 title: Text: macOS's line heights at each size, as a switch for the whole canvas
-status: in-progress
+status: done
 owner: type scale agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:46Z
+updated: 2026-12-21T03:08Z
 ---
 
 ## Goal
@@ -37,7 +37,7 @@ The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and
 
 - [x] macOS's line height measured for Inter at every size we use (the macOS test VM's AppKit, as T181 did for 12, 13 and 14), and the scale written down beside ours
 - [x] A switch in the canvas that flips all text between the two scales, live; fixed-height controls keep their height and their text does not go soft or move by a half pixel at scale 1; the list of what changes height
-- [ ] The owner's choice; the chosen scale the default, in the tokens, the docs and D62
+- [x] The owner's choice; the chosen scale the default, in the tokens, the docs and D62
 
 ## Log
 
@@ -70,3 +70,9 @@ The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and
 - 2026-12-21T02:43Z reworded: The window header's title and subtitle: twelve options are in your canvas, as you asked (more space, and a smaller subtitle). Patterns / Toolbar, 'Toolbar title: gap and subtitle size (options)'. Across: the space between the title and the subtitle, from today's 2.5 pt to 4.5, 5.5 and 6.5 pt. Down: the subtitle at 13 pt (today), 12 pt and 11 pt (macOS's size). Each cell has a name (B3 is a 12 pt subtitle 5.5 pt under the title). Pick one below, or write any cell's name. My pick is B2: a little more space and a slightly smaller subtitle; the 11 pt one reads as fine print beside a 13 pt title. The earlier entry ('Toolbar title: under macOS's lines (compare)') showed A2 and C2 of this grid and is superseded by it. (1: B2: subtitle 12 pt, 4.5 pt under the title; 2: B3: subtitle 12 pt, 5.5 pt under the title; 3: C2: subtitle 11 pt (macOS), 4.5 pt under the title; 4: A2: subtitle stays 13 pt, 4.5 pt under the title)
 - 2026-12-21T02:43Z Owner, 2026-12-21: 'On the standard app window, the title and subtitle are too close (Like Tasks and X tasks). Let's add a little bit of space, and maybe try with the subtitle between a little smaller. Give me a canvas with options.' Built: a canvas entry with twelve options on one window bar, four gaps (the distance from the title's baseline to the subtitle's capitals: 2.5 pt today, 4.5, 5.5, 6.5) by three subtitle sizes (13, 12, 11 pt), through a trial top margin on the title's subtitle; nothing changes by default. Rendered off screen and read; in the owner's canvas, reopened (242 entries, every file loaded). On branch kit/t212-title-gaps (961eb982, run 50716145716).
 - 2026-12-21T02:46Z answered: option 3 (C2: subtitle 11 pt (macOS), 4.5 pt under the title); For the previous question of the multi-line link focus: would it be tricky to merge the area when there's overlap so that it's just one big area?
+- 2026-12-21T03:08Z checked: The owner's choice; the chosen scale the default, in the tokens, the docs and D62
+- 2026-12-21T03:08Z done
+
+## Result
+
+The owner chose C2: the subtitle at 11 pt, 4 pt from the title's baseline to its capitals (measured from the pixels; macOS's own pair). On main as 92157d85 (branch run 50716768649 green on arm64); the trial entries and props are removed.

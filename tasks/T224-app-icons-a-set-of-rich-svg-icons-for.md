@@ -5,9 +5,7 @@ status: in-progress
 owner: app icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-21T03:07Z
 ---
 
 ## Goal
@@ -27,6 +25,10 @@ A note can name any other mix (for example 'S3, green, F2') and anything in the 
 2. The agent's picks, but the lighter silver for Settings (S3)
 3. Another mix: I will say which in a note
 4. Not there yet: another round on what I describe
+
+## Answer
+
+- 2026-12-21T03:07Z option 1: The agent's picks: mid grey, sky browser with Files deeper, soft folder; Recommended set is a good start. Let's move on to the other apps.
 
 ## Done when
 
@@ -55,3 +57,4 @@ A note can name any other mix (for example 'S3, green, F2') and anything in the 
 - 2026-12-19T01:09Z Round 2 read by the coordinator (the page's text and markup in full; the folders, the browser family rows and the recommended four as pictures) and put on the owner's private page, now titled 'App icons: direction C, round 2'. Question in the inbox.
 - 2026-12-19T01:09Z asked: App icons, round 2 of direction C, on the same private page (now 'App icons: direction C, round 2'): only what you named changed. (1) Settings: four greys from the present one to light silver. (2) Browser: teal, sky, indigo, violet and green, each shown as the four icons together. (3) The folder: three constructions (classic closed, slightly open, a soft silhouette after our interface's folder glyph). (4) A palette strip: one tile color for each of the sixteen apps of the first set, from one rule, so you can judge the colors before the rest is drawn. The agent's picks: the mid grey (S2), sky for the browser with Files one step deeper, the soft folder (F3). With your picks the whole set is drawn. A note can name any other mix (for example 'S3, green, F2') and anything in the palette to change. (1: The agent's picks: mid grey, sky browser with Files deeper, soft folder; 2: The agent's picks, but the lighter silver for Settings (S3); 3: Another mix: I will say which in a note; 4: Not there yet: another round on what I describe)
 - 2026-12-21T02:07Z reworded: App icons, round 2 of direction C, on the same private page (now 'App icons: direction C, round 2'): only what you named changed. (1) Settings: four greys from the present one to light silver. (2) Browser: teal, sky, indigo, violet and green, each shown as the four icons together. (3) The folder: three constructions (classic closed, slightly open, a soft silhouette after our interface's folder glyph). (4) A palette strip: one tile color for each of the sixteen apps of the first set, from one rule, so you can judge the colors before the rest is drawn. The agent's picks: the mid grey (S2), sky for the browser with Files one step deeper, the soft folder (F3). With your picks the whole set is drawn. A note can name any other mix (for example 'S3, green, F2') and anything in the palette to change. (1: The agent's picks: mid grey, sky browser with Files deeper, soft folder; 2: The agent's picks, but the lighter silver for Settings (S3); 3: Another mix: I will say which in a note; 4: Not there yet: another round on what I describe)
+- 2026-12-21T03:07Z answered: option 1 (The agent's picks: mid grey, sky browser with Files deeper, soft folder); Recommended set is a good start. Let's move on to the other apps.
