@@ -134,7 +134,7 @@ export const CanvasSidebar: FC<CanvasSidebarProps> = props => {
   return (
     <Panel>
       <FilterBox>
-        <TextInput testID="canvas-filter" label="Filter entries" placeholder="Filter" leading={search} isClearable value={settings.filter}
+        <TextInput testID="canvas-filter" label="Filter entries" placeholder="Filter" spelling="off" leading={search} isClearable value={settings.filter}
           onChange={(t) => set({ filter: t })} />
       </FilterBox>
       <List testID="canvas-list" role="listbox" aria-label="Entries">

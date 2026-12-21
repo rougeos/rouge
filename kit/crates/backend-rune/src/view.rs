@@ -269,6 +269,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if p.secure {
                 e = e.secure()
             }
+            // Spelling: only when asked, and never in a secure field (the core's rule, T317).
+            // `Correct` marks as `Check` does until the correcting rule exists (T343, D216).
+            if p.effective_spelling() != kit_core::props::Spelling::Off {
+                e = e.spellcheck(true)
+            }
             if !p.multiline {
                 e = e.single_line()
             } else if p.return_submits {

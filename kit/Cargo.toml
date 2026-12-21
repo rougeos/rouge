@@ -25,8 +25,8 @@ serde_json = "1"
 # next (Cargo has no variables). To move the pin, replace the revision on all twelve and run
 # `cargo update -p rune`; nothing else in the tree names them.
 # Its default features, written out, all but `hunspell` (spell checking through `spellbook`,
-# MPL-2.0), which crates/backend-rune turns on with a `hunspell` feature of ours, on by default:
-# the image's build turns it off until the owner rules on the licence (T257, Q71). When the pin
+# MPL-2.0), which crates/backend-rune turns on with a `hunspell` feature of ours, on by default;
+# the image's build names it too, since the owner allowed it unchanged (D211). When the pin
 # moves, compare this list with the renderer's `default` (crates/rune/Cargo.toml). Its entries of
 # the form `rune-render/default` cannot be written in a dependency's features: they are the three
 # crates below, taken with their defaults (rune-render's own default covers rune-core, rune-gpu,

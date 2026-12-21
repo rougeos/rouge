@@ -520,7 +520,7 @@ pub(crate) fn inspect_tree() -> kit_core::inspect::InspectNode {
                 value: Some(level.name().into()),
                 bounds: [0.0, 0.0, r[2], r[3]],
                 states,
-                children: vec![],
+                ..Default::default()
             }
         })
         .collect();
