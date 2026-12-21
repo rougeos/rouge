@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T13:03Z
+updated: 2026-12-21T13:04Z
 waiting: the owner
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
@@ -73,3 +73,8 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - Found there: the end's run is held to half the width, so a short pill loses its straight edge, and a square badge stops being a circle (a rounded square).
   - Coordinator: a switch is added, kit side only, that holds a short pill's smoothing by its own shape, so a square stays a circle and the value grows evenly up to a pill twice as long as tall.
   - The question for the owner in that iteration: this end for every pill, or only the bar's.
+- 2026-12-21T13:04Z The Short pills switch, on the coordinator's word (41d3b676, local):
+  - eased to a circle, the default: a shape's smoothing is held by its own proportion, s_eff = min(s, long side / short side - 1), with the length and the exponent brought down together;
+  - as given: the end as set, held to half the width;
+  - done in the entry's stand-ins only for the round: the backend does not know an element's size where it sets the end; the renderer's continuous_radius does, so phase 2 would ease there;
+  - checked off screen at 2x: eased, the one-digit badge is a true circle and the thumb gets length 1.38 and exponent 2.75 at s = 0.5.

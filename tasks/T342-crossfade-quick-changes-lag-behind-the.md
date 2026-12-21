@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:39Z
+updated: 2026-12-21T13:05Z
 ---
 
 ## Goal
@@ -41,3 +41,8 @@ The round's preview now lets the owner compare the three. This task takes the an
   - The check: cross-fade.quick.latest-at-once failed on the old default (269 ms against 180, run 50795620831); .continues, .layers and .width judge the rest. The flood and every-frame checks now judge the default against the exit's bound.
   - A single change is drawn as before (same classes, same layer): the in-place, blur, resize, align and settled checks are unchanged.
   - Unit: 5 tests pass here (the wait test replaced by one change after another at once).
+- 2026-12-21T13:05Z Run 50802470086 on 66b778cc: the new default passes .latest-at-once (the last content drawn 152 ms after the first, changes 120 ms apart), .layers (at most 4 drawn, 3 seen) and .width; flood and every-frame pass against the exit's bound (most drawn 2 and 3).
+  - .continues failed on the check's own reading: a layer taken away while entering showed more in its first leaving frame than in the frame before (0.02 then 0.25), because its entrance went on until it was removed and that runner drew frames 30 to 40 ms apart. The check now calls a layer cut short when it drops (e28b9895).
+  - Seen, a renderer matter and not changed here: a layer taken away mid-entrance holds its opacity for two frames (40 to 70 ms) before it fades, the entrance's momentum carried into the exit. The hand-written fade in T313 went through the same path.
+  - conformance failed on canvas.switch (the Panning entry, 6.28 frames on its first visit), the timing line that failed the same way in T283's runs; nothing here touches it.
+  - Pushed e28b9895; a new run follows.

@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:49Z
+updated: 2026-12-21T13:06Z
 ---
 
 ## Goal
@@ -150,3 +150,5 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - every p3 check passes, B5 included; the whole check 1079 passes, no failure; 21 unit tests; clippy -D warnings clean; stuck, popup_grabs and first_place twice more, all green.
   - An earlier run had applied a stale patch: two runs uploading at once shared one file. The runner now uploads each run to its own file and checks the sum; the earlier runs printed their applied commit and stand.
   - main had moved (T329's shadows, f2016807): merged as 261a8bde. Two conflicts, both test requests added side by side (control.rs; the list of steps). TestShadow now asks at draw_scale, the scale the frame asks its shadow at in either way. Running the whole check on the merge now.
+- 2026-12-21T13:06Z The merge 261a8bde on the remote machine, both renderers: the whole check 1091 passes (28 of them main's shadow checks), no failure; 21 unit tests; clippy clean.
+  - Pushed kit/t292-scale at 261a8bde, this round's one push; desktop run 50806966383 started.
