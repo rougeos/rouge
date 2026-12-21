@@ -28,10 +28,24 @@ needed, in that order. Read in Linux v7.3.8:
 
 So syncfs alone leaves its writes in a drive's volatile cache, which may
 then reorder them with the frees that follow; the fsync after it flushes.
-Both report a write-back error that happened after their descriptor was
-opened, so an exchange opens one descriptor before it starts and syncs
-through it until it is done (esp_fd, sync_esp_fd): an error between the
-exchange and the sync after it is returned, not missed.
+
+Each step that changes the partition opens one descriptor before its
+first change and syncs through it until it is done (esp_fd, sync_esp_fd).
+What that does and does not report, read in the same source and not
+measured:
+
+- syncfs reports, per descriptor, an error recorded against the file
+  system after the descriptor was opened (fs/sync.c:162). On vfat that is
+  an error on a buffer that FAT ties to one of its inodes: the FAT, and a
+  folder's slots as entries are added or removed (mmb_mark_buffer_dirty).
+- The short directory entries that a rename or an exchange rewrites are
+  written as plain buffers of the block device (__fat_write_inode,
+  fs/fat/inode.c:948). An error on those is recorded on the device's
+  mapping (mark_buffer_write_io_error, fs/buffer.c:1042), not against the
+  file system, and is reported once, by the check at the end of
+  sync_blockdev (filemap_check_errors, mm/filemap.c:345), to whichever
+  sync of the device runs first: ours, or another process's sync of the
+  same partition in between, which would take it.
 
 Called:
 
@@ -44,14 +58,31 @@ Called:
   were none;
 - before any removal of a staged folder that bootc finds left from an
   earlier command (staging, rollback, update, and delete of a staged
-  entry): such a folder may be one that an earlier command exchanged in
-  memory and did not sync, and freeing its clusters first would free what
-  the disk still names the live entries;
+  entry, and the staged add-ons at rollback and delete), always and not
+  after a check that the folder exists: such a folder may be one that an
+  earlier command exchanged in memory and did not sync, and freeing its
+  clusters first would free what the disk still names the live entries;
+  and after the removal of a staged entries folder;
 - after the garbage collection at the end of the finalize; after the
   removal of entries in delete.
 
-The add-ons, the collection, the delete and the removals of a folder found
-were not exercised by the tests: the images tested stage no add-ons.
+Where a removal or the collection fails part way, the sync after it runs
+all the same and the first error is returned: what was freed reaches the
+disk with the folder that no longer names it.
+
+The add-ons, the collection and the delete were not exercised by the
+power-cut tests: the images tested stage no add-ons. The removal of a
+staged folder found is exercised by the switch after a cut that followed
+staging.
+
+Block traces in a VM (aarch64, no cut; the system's syscalls and block
+requests in one trace), of bootc's removal of a staged folder that a cut
+leaves (an update staged, its marker in /run gone, then a switch):
+before these last changes, the folder's entries were unlinked and bootc
+went on, or, when the removal failed part way (a mount inside the folder
+made its last rmdir fail), exited, with no sync after; with them, a
+syncfs, its writes, and an fsync with its flush follow the unlinks in
+both cases.
 
 What the tests showed, and did not. Power cuts in VMs (QEMU killed, or
 the guest reset with sysrq b), on a virtio disk over a qcow2 file: with
@@ -63,18 +94,13 @@ four places, none of 60 cuts (30 on each architecture: 10 after switch,
 cuts inside the sync calls, and real drives: a killed QEMU keeps what the
 guest had written in the host's page cache, so these cuts could not show
 a missing cache flush, which is why the fsync is added on the strength of
-the source above. A cut inside a sync call leaves the step before it on
-the disk; a drive that tears a sector or ignores flushes may still leave
-both sets unreadable.
+the source above. A sync that returned has put the step before it on the
+disk, on a drive that honours flushes; a cut inside a sync call leaves an
+unknown part of that step written. A drive that tears a sector or ignores
+flushes may still leave both sets unreadable.
 
 Accepted, not changed:
 
-- If a sync fails after the exchange, the command returns an error with
-  the exchange done in memory; a later command may then remove the old
-  set before the data is on the disk. Breaking a start needs that
-  failure, then a second command, then a cut. (A later command syncs
-  before it removes a staged folder it finds, which narrows this to a
-  write-back that keeps failing.)
 - The added calls can return an error where the old code went on; that
   is wanted.
 - The renaming of older UKIs (backwards_compat/bcompat_boot.rs) renames
@@ -85,6 +111,17 @@ Accepted, not changed:
 
 Not covered:
 
+- A write error on the partition that clears. If a sync after an exchange
+  fails, the command returns an error with the exchange done in memory.
+  The error is then spent: the buffers that failed are no longer dirty,
+  so a later command's sync succeeds without writing them, and its
+  removal of the staged folder frees the clusters that the disk still
+  names the live entries. A cut after that leaves no entry to start. It
+  needs a write error on the partition at that moment, then a second
+  bootc command in the same start, then a cut. bootc as built has the
+  same exposure without the write error. Not made safe here: our update
+  command will refuse a second command after a failed one until the
+  machine has restarted (task T265).
 - Two bootc commands at once. Both hold the composefs repository's lock
   shared, so one's exchange can fall between the other's steps (its
   removal of a staged folder, its writes of one). Not made safe here: on
@@ -110,56 +147,206 @@ Not covered:
 ---
 --- a/crates/lib/src/bootc_composefs/boot.rs
 +++ b/crates/lib/src/bootc_composefs/boot.rs
-@@ -1829,6 +1829,11 @@ fn write_type1_entries(
+@@ -1825,13 +1825,25 @@ fn write_type1_entries(
+     os_id: &str,
+     entry: &BLSConfig,
+ ) -> Result<()> {
++    // One descriptor from before the first change to the end (rollback.rs,
++    // esp_fd).
++    let fd = crate::bootc_composefs::rollback::esp_fd(boot_dir)?;
+     let (entries_path, booted_bls) = match setup_type {
          BootSetupType::Setup(..) => (TYPE1_ENT_PATH, None),
  
          BootSetupType::Upgrade((_, booted_cfs, ..)) => {
-+            // As in rollback.rs: the disk first, then a staged folder found.
-+            if boot_dir.exists(TYPE1_ENT_PATH_STAGED) {
-+                crate::bootc_composefs::rollback::sync_esp(boot_dir)
-+                    .context("Syncing before removing staged entries")?;
-+            }
-             boot_dir
+-            boot_dir
++            // As in rollback.rs: the disk first, then a staged folder found;
++            // always, not after a check that it exists.
++            crate::bootc_composefs::rollback::sync_esp_fd(&fd)
++                .context("Syncing before removing staged entries")?;
++            let removed = boot_dir
                  .remove_all_optional(TYPE1_ENT_PATH_STAGED)
-                 .with_context(|| format!("Removing {TYPE1_ENT_PATH_STAGED}"))?;
-@@ -1859,7 +1864,9 @@ fn write_type1_entries(
+-                .with_context(|| format!("Removing {TYPE1_ENT_PATH_STAGED}"))?;
++                .with_context(|| format!("Removing {TYPE1_ENT_PATH_STAGED}"));
++            // The removal on the disk, also one that failed part way.
++            let synced = crate::bootc_composefs::rollback::sync_esp_fd(&fd)
++                .context("Syncing after removing staged entries");
++            removed?;
++            synced?;
+ 
+             let mut booted_bls = get_booted_bls(boot_dir, booted_cfs)?;
+             booted_bls.sort_key = Some(secondary_sort_key(os_id));
+@@ -1859,7 +1871,10 @@ fn write_type1_entries(
          )?;
      }
  
 -    rustix::fs::fsync(entries_dir.reopen_as_ownedfd()?).context("fsync")?;
-+    // The entries and the UKI written before them on the disk before this
++    // The entries, and whatever else is still in memory (the UKI written
++    // before them was synced by its own write), on the disk before this
 +    // returns: an fsync of the folder alone leaves the renamed entries empty.
-+    crate::bootc_composefs::rollback::sync_esp(&entries_dir).context("Syncing the staged entries")?;
++    crate::bootc_composefs::rollback::sync_esp_fd(&fd).context("Syncing the staged entries")?;
  
      Ok(())
  }
 --- a/crates/lib/src/bootc_composefs/delete.rs
 +++ b/crates/lib/src/bootc_composefs/delete.rs
-@@ -34,6 +34,13 @@ fn delete_type1_conf_file(
+@@ -34,74 +34,94 @@ fn delete_type1_conf_file(
          TYPE1_ENT_PATH
      };
  
+-    let entries_dir = boot_dir
+-        .open_dir(entries_dir_path)
+-        .context("Opening entries dir")?;
+-
+-    for entry in entries_dir.entries_utf8()? {
+-        let entry = entry?;
+-        let file_name = entry.file_name()?;
+-
+-        if !file_name.ends_with(".conf") {
+-            // We don't put any non .conf file in the entries dir
+-            // This is here just for sanity
+-            tracing::debug!("Found non .conf file '{file_name}' in entries dir");
+-            continue;
+-        }
++    // One descriptor from before the first removal to the last sync
++    // (rollback.rs, esp_fd).
++    let fd = crate::bootc_composefs::rollback::esp_fd(boot_dir)?;
 +    if deleting_staged {
 +        // As in rollback.rs: the disk first, then the staged folder's first
 +        // removal below.
-+        crate::bootc_composefs::rollback::sync_esp(boot_dir)
++        crate::bootc_composefs::rollback::sync_esp_fd(&fd)
 +            .context("Syncing before removing staged entries")?;
 +    }
-+
-     let entries_dir = boot_dir
-         .open_dir(entries_dir_path)
-         .context("Opening entries dir")?;
-@@ -101,6 +108,10 @@ fn delete_type1_conf_file(
-             .context("Removing staged entries dir")?;
-     }
  
+-        let cfg = entries_dir
+-            .read_to_string(&file_name)
+-            .with_context(|| format!("Reading {file_name}"))?;
++    let removed = (|| -> Result<()> {
++        let entries_dir = boot_dir
++            .open_dir(entries_dir_path)
++            .context("Opening entries dir")?;
+ 
+-        let bls_config = parse_bls_config(&cfg)?;
++        for entry in entries_dir.entries_utf8()? {
++            let entry = entry?;
++            let file_name = entry.file_name()?;
+ 
+-        match &bls_config.cfg_type {
+-            BLSConfigType::EFI { key } => {
+-                let path = match key {
+-                    EFIKey::Efi(path) | EFIKey::Uki(path) => path,
+-                };
+-                if !path.as_str().contains(&depl.deployment.verity) {
+-                    continue;
+-                }
++            if !file_name.ends_with(".conf") {
++                // We don't put any non .conf file in the entries dir
++                // This is here just for sanity
++                tracing::debug!("Found non .conf file '{file_name}' in entries dir");
++                continue;
++            }
+ 
+-                // Boot dir in case of EFI will be the ESP
+-                tracing::debug!("Deleting EFI .conf file: {}", file_name);
+-                entry.remove_file().context("Removing .conf file")?;
++            let cfg = entries_dir
++                .read_to_string(&file_name)
++                .with_context(|| format!("Reading {file_name}"))?;
+ 
+-                break;
+-            }
++            let bls_config = parse_bls_config(&cfg)?;
+ 
+-            BLSConfigType::NonEFI { options, .. } => {
+-                let options = options
+-                    .as_ref()
+-                    .ok_or(anyhow::anyhow!("options not found in BLS config file"))?;
++            match &bls_config.cfg_type {
++                BLSConfigType::EFI { key } => {
++                    let path = match key {
++                        EFIKey::Efi(path) | EFIKey::Uki(path) => path,
++                    };
++                    if !path.as_str().contains(&depl.deployment.verity) {
++                        continue;
++                    }
+ 
+-                if !options.contains(&depl.deployment.verity) {
+-                    continue;
++                    // Boot dir in case of EFI will be the ESP
++                    tracing::debug!("Deleting EFI .conf file: {}", file_name);
++                    entry.remove_file().context("Removing .conf file")?;
++
++                    break;
+                 }
+ 
+-                tracing::debug!("Deleting non-EFI .conf file: {}", file_name);
+-                entry.remove_file().context("Removing .conf file")?;
++                BLSConfigType::NonEFI { options, .. } => {
++                    let options = options
++                        .as_ref()
++                        .ok_or(anyhow::anyhow!("options not found in BLS config file"))?;
++
++                    if !options.contains(&depl.deployment.verity) {
++                        continue;
++                    }
+ 
+-                break;
++                    tracing::debug!("Deleting non-EFI .conf file: {}", file_name);
++                    entry.remove_file().context("Removing .conf file")?;
++
++                    break;
++                }
++
++                BLSConfigType::Unknown => anyhow::bail!("Unknown BLS Config Type"),
+             }
++        }
+ 
+-            BLSConfigType::Unknown => anyhow::bail!("Unknown BLS Config Type"),
++        if deleting_staged {
++            tracing::debug!(
++                "Deleting staged entries directory: {}",
++                TYPE1_ENT_PATH_STAGED
++            );
++
++            boot_dir
++                .remove_dir_all(TYPE1_ENT_PATH_STAGED)
++                .context("Removing staged entries dir")?;
+         }
+-    }
+ 
+-    if deleting_staged {
+-        tracing::debug!(
+-            "Deleting staged entries directory: {}",
+-            TYPE1_ENT_PATH_STAGED
+-        );
+-
+-        boot_dir
+-            .remove_dir_all(TYPE1_ENT_PATH_STAGED)
+-            .context("Removing staged entries dir")?;
+-    }
++        Ok(())
++    })();
+ 
+-    Ok(())
 +    // A removed entry's clusters are freed in the FAT at once: its folder on
 +    // the disk with it, or the boot-time check truncates it to an empty .conf.
-+    crate::bootc_composefs::rollback::sync_esp(boot_dir).context("Syncing after removing entries")?;
-+
-     Ok(())
++    // Also after a removal that failed part way; the first error is returned.
++    let synced =
++        crate::bootc_composefs::rollback::sync_esp_fd(&fd).context("Syncing after removing entries");
++    removed?;
++    synced
  }
  
+ #[fn_error_context::context("Removing Grub Menuentry")]
+@@ -274,6 +294,9 @@ pub(crate) async fn delete_composefs_deployment(
+         if deleting_staged {
+             let boot_mount = storage.require_boot_mount()?;
+ 
++            // As in rollback.rs: the disk first, then the staged add-ons.
++            crate::bootc_composefs::rollback::sync_esp(&boot_mount.fd)
++                .context("Syncing before removing staged Global UKI Addons")?;
+             boot_mount
+                 .fd
+                 .remove_all_optional(STAGED_GLOBAL_UKI_ADDONS_DIR)
 --- a/crates/lib/src/bootc_composefs/finalize.rs
 +++ b/crates/lib/src/bootc_composefs/finalize.rs
 @@ -2,7 +2,9 @@ use std::{path::Path, process::Command};
@@ -168,39 +355,46 @@ Not covered:
  use crate::bootc_composefs::gc::{GCOpts, composefs_gc};
 -use crate::bootc_composefs::rollback::{rename_exchange_bls_entries, rename_exchange_user_cfg};
 +use crate::bootc_composefs::rollback::{
-+    esp_fd, rename_exchange_bls_entries, rename_exchange_user_cfg, sync_esp, sync_esp_fd,
++    esp_fd, rename_exchange_bls_entries, rename_exchange_user_cfg, sync_esp_fd,
 +};
  use crate::bootc_composefs::status::get_composefs_status;
  use crate::bootc_composefs::{aboot, boot::BootType};
  use crate::composefs_consts::STATE_DIR_ABS;
-@@ -167,6 +169,11 @@ pub(crate) async fn composefs_backend_finalize(
+@@ -167,6 +169,12 @@ pub(crate) async fn composefs_backend_finalize(
  
      // Un-stage Global UKI Addons (if present) as the penultimate step
      if boot_mount.fd.exists(STAGED_GLOBAL_UKI_ADDONS_DIR) {
 +        // The same pattern as the entries' exchange (rollback.rs,
 +        // rename_exchange_bls_entries), for staged global UKI add-ons. Not
 +        // exercised by our tests: our images stage no add-ons.
-+        let fd = esp_fd(&boot_mount.fd)?;
++        // The add-ons' parent, so that the fsync is the folder's own.
++        let fd = esp_fd(&boot_mount.fd.open_dir("loader").context("Opening loader")?)?;
 +        sync_esp_fd(&fd).context("Syncing before exchanging Global UKI Addons")?;
          if boot_mount.fd.exists(GLOBAL_UKI_ADDONS_DIR) {
              tracing::debug!(
                  "Atomically exchanging {STAGED_GLOBAL_UKI_ADDONS_DIR} and {GLOBAL_UKI_ADDONS_DIR}"
-@@ -181,10 +188,14 @@ pub(crate) async fn composefs_backend_finalize(
+@@ -181,10 +189,18 @@ pub(crate) async fn composefs_backend_finalize(
              )
              .context("Atomically exchanging staged Global UKI Addons")?;
  
+-            boot_mount
 +            sync_esp_fd(&fd).context("Syncing after exchanging Global UKI Addons")?;
 +
-             boot_mount
++            let removed = boot_mount
                  .fd
                  .remove_dir_all(STAGED_GLOBAL_UKI_ADDONS_DIR)
-                 .context("Removing staged Global UKI Addons dir")?;
+-                .context("Removing staged Global UKI Addons dir")?;
++                .context("Removing staged Global UKI Addons dir");
 +
-+            sync_esp_fd(&fd).context("Syncing after removing the old Global UKI Addons")?;
++            // Also after a removal that failed part way.
++            let synced =
++                sync_esp_fd(&fd).context("Syncing after removing the old Global UKI Addons");
++            removed?;
++            synced?;
          } else {
              tracing::debug!(
                  "No global addons in the current deployment. Finalizing global UKI Addons"
-@@ -197,6 +208,8 @@ pub(crate) async fn composefs_backend_finalize(
+@@ -197,6 +213,8 @@ pub(crate) async fn composefs_backend_finalize(
                  GLOBAL_UKI_ADDONS_DIR,
              )
              .context("Finalizing global UKI Addons")?;
@@ -209,16 +403,37 @@ Not covered:
          }
      }
  
-@@ -230,6 +243,9 @@ pub(crate) async fn composefs_backend_finalize(
-     )
-     .await?;
+@@ -218,9 +236,13 @@ pub(crate) async fn composefs_backend_finalize(
+         }
+     };
  
-+    // What the garbage collection removed from the EFI partition, on the disk.
-+    sync_esp(&storage.require_boot_mount()?.fd).context("Syncing after the garbage collection")?;
++    // One descriptor from before the collection to its sync (rollback.rs,
++    // esp_fd).
++    let gc_fd = esp_fd(&storage.require_boot_mount()?.fd)?;
 +
-     Ok(())
+     // Now that we have successfully updated bootloader entries, we can GC the unreferenced ones
+     // We do not prune the composefs repository here though
+-    composefs_gc(
++    let collected = composefs_gc(
+         storage,
+         booted_cfs,
+         GCOpts {
+@@ -228,9 +250,13 @@ pub(crate) async fn composefs_backend_finalize(
+             prune_repo: false,
+         },
+     )
+-    .await?;
++    .await;
+ 
+-    Ok(())
++    // What the garbage collection removed from the EFI partition, on the
++    // disk; also after a collection that failed part way.
++    let synced = sync_esp_fd(&gc_fd).context("Syncing after the garbage collection");
++    collected?;
++    synced
  }
  
+ /// Keep /boot open until we're killed, which systemd does with SIGTERM
 --- a/crates/lib/src/bootc_composefs/rollback.rs
 +++ b/crates/lib/src/bootc_composefs/rollback.rs
 @@ -5,7 +5,7 @@ use cap_std_ext::cap_std::fs::Dir;
@@ -230,7 +445,7 @@ Not covered:
  
  use crate::bootc_composefs::aboot;
  use crate::bootc_composefs::boot::{
-@@ -54,6 +54,33 @@ pub(crate) fn rename_exchange_user_cfg(grub2_dir: &Dir) -> Result<()> {
+@@ -54,6 +54,40 @@ pub(crate) fn rename_exchange_user_cfg(grub2_dir: &Dir) -> Result<()> {
      Ok(())
  }
  
@@ -246,10 +461,17 @@ Not covered:
 +    sync_esp_fd(&esp_fd(dir)?)
 +}
 +
-+/// A descriptor of `dir` for [`sync_esp_fd`]. syncfs and fsync report a
-+/// write-back error that happened after the descriptor was opened: one
-+/// opened before a step and kept until the sync after it sees an error in
-+/// between, which a descriptor opened only for the sync would not.
++/// A descriptor of `dir` for [`sync_esp_fd`], opened before a step and kept
++/// until the sync after it. syncfs reports, per descriptor, a write-back
++/// error recorded against the file system after the descriptor was opened:
++/// on vfat that is an error on a buffer that FAT ties to one of its inodes
++/// (the FAT itself, a folder's slots as entries are added or removed). Not
++/// the directory entries that a rename or an exchange rewrites: FAT writes
++/// those as plain buffers of the block device (fs/fat/inode.c,
++/// __fat_write_inode), and an error there is recorded on the device's
++/// mapping (mapping_set_error) and reported once, by sync_blockdev's check,
++/// to whichever caller checks first (filemap_check_errors), not per
++/// descriptor. (Read in Linux v7.3.8; not measured.)
 +pub(crate) fn esp_fd(dir: &Dir) -> Result<std::os::fd::OwnedFd> {
 +    dir.reopen_as_ownedfd().context("Reopening as owned fd")
 +}
@@ -264,7 +486,7 @@ Not covered:
  /// Atomically rename exchange "entries" <-> "entries.staged"
  /// Performed as the last step in rollback/update/switch operation
  ///
-@@ -61,6 +88,11 @@ pub(crate) fn rename_exchange_user_cfg(grub2_dir: &Dir) -> Result<()> {
+@@ -61,6 +95,11 @@ pub(crate) fn rename_exchange_user_cfg(grub2_dir: &Dir) -> Result<()> {
  /// Ex: entries_dir = ESP/loader or boot/loader
  #[context("Atomically exchanging BLS entries")]
  pub(crate) fn rename_exchange_bls_entries(entries_dir: &Dir) -> Result<()> {
@@ -276,7 +498,7 @@ Not covered:
      tracing::debug!("Atomically exchanging {STAGED_BOOT_LOADER_ENTRIES} and {BOOT_LOADER_ENTRIES}");
      renameat_with(
          &entries_dir,
-@@ -71,17 +103,16 @@ pub(crate) fn rename_exchange_bls_entries(entries_dir: &Dir) -> Result<()> {
+@@ -71,19 +110,19 @@ pub(crate) fn rename_exchange_bls_entries(entries_dir: &Dir) -> Result<()> {
      )
      .context("renameat")?;
  
@@ -284,44 +506,83 @@ Not covered:
 +    sync_esp_fd(&fd).context("Syncing after the exchange")?;
 +
      tracing::debug!("Removing {STAGED_BOOT_LOADER_ENTRIES}");
-     entries_dir
+-    entries_dir
++    let removed = entries_dir
          .remove_dir_all(STAGED_BOOT_LOADER_ENTRIES)
-         .context("Removing staged dir")?;
+-        .context("Removing staged dir")?;
++        .context("Removing staged dir");
  
++    // Also after a removal that failed part way: what it freed, on the disk.
      tracing::debug!("Syncing to disk");
 -    let entries_dir = entries_dir
 -        .reopen_as_ownedfd()
 -        .context("Reopening as owned fd")?;
 -
 -    fsync(entries_dir).context("fsync")?;
-+    sync_esp_fd(&fd).context("Syncing after the removal")?;
- 
-     Ok(())
+-
+-    Ok(())
++    let synced = sync_esp_fd(&fd).context("Syncing after the removal");
++    removed?;
++    synced
  }
-@@ -157,7 +188,13 @@ fn rollback_composefs_entries(host: &Host, boot_dir: &Dir, bootloader: Bootloade
+ 
+ #[context("Rolling back Grub UKI")]
+@@ -157,10 +196,21 @@ fn rollback_composefs_entries(host: &Host, boot_dir: &Dir, bootloader: Bootloade
      // Ostree will drop any staged deployment on rollback
      // We follow the same approach for now
      //
 -    // Cleanup any previous staged entries
+-    boot_dir
 +    // Cleanup any previous staged entries. A staged folder found here may
 +    // be one an earlier command exchanged in memory and did not sync: the
 +    // disk first, so that its clusters are not freed while the disk still
-+    // names them the live entries.
-+    if boot_dir.exists(TYPE1_ENT_PATH_STAGED) {
-+        sync_esp(boot_dir).context("Syncing before removing staged entries")?;
-+    }
-     boot_dir
++    // names them the live entries. Always, not after a check that the
++    // folder exists: a check that fails would skip the sync and not the
++    // removal.
++    let fd = esp_fd(boot_dir)?;
++    sync_esp_fd(&fd).context("Syncing before removing staged entries")?;
++    let removed = boot_dir
          .remove_all_optional(TYPE1_ENT_PATH_STAGED)
-         .context("Removing staged entries")?;
+-        .context("Removing staged entries")?;
++        .context("Removing staged entries");
++    // The removal on the disk, also one that failed part way.
++    let synced = sync_esp_fd(&fd).context("Syncing after removing staged entries");
++    removed?;
++    synced?;
+ 
+     if let Some(staged) = &host.status.staged {
+         tracing::info!(
+@@ -297,6 +347,9 @@ pub(crate) async fn composefs_rollback(
+                 // The fsync for ESP is done when we rollback entries
+                 let boot_mount = storage.require_boot_mount()?;
+ 
++                // The disk first, as before the entries' removal below: the
++                // staged add-ons may be what a finalize exchanged in memory.
++                sync_esp(&boot_mount.fd).context("Syncing before removing staged Global UKI Addons")?;
+                 boot_mount
+                     .fd
+                     .remove_all_optional(STAGED_GLOBAL_UKI_ADDONS_DIR)
 --- a/crates/lib/src/bootc_composefs/update.rs
 +++ b/crates/lib/src/bootc_composefs/update.rs
-@@ -115,6 +115,9 @@ pub(crate) fn ensure_delta_source_present(repo: &ComposefsRepository, delta: &De
+@@ -115,9 +115,19 @@ pub(crate) fn ensure_delta_source_present(repo: &ComposefsRepository, delta: &De
  
  fn rm_staged_type1_ent(boot_dir: &Dir) -> Result<()> {
      if boot_dir.exists(TYPE1_ENT_PATH_STAGED) {
-+        // As in rollback.rs: the disk first, then a staged folder found.
-+        crate::bootc_composefs::rollback::sync_esp(boot_dir)
+-        boot_dir
++        // As in rollback.rs: the disk first, then a staged folder found,
++        // and the removal on the disk after it, also after one that failed
++        // part way.
++        let fd = crate::bootc_composefs::rollback::esp_fd(boot_dir)?;
++        crate::bootc_composefs::rollback::sync_esp_fd(&fd)
 +            .context("Syncing before removing staged entries")?;
-         boot_dir
++        let removed = boot_dir
              .remove_dir_all(TYPE1_ENT_PATH_STAGED)
-             .context("Removing staged bootloader entry")?;
+-            .context("Removing staged bootloader entry")?;
++            .context("Removing staged bootloader entry");
++        let synced = crate::bootc_composefs::rollback::sync_esp_fd(&fd)
++            .context("Syncing after removing staged entries");
++        removed?;
++        synced?;
+     }
+ 
+     Ok(())
